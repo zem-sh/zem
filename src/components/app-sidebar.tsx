@@ -18,8 +18,7 @@ import {
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
-  ArrowLeft, BellIcon, BotIcon, ChevronDown, ChevronRight, Folder, Info, Keyboard, Plus,
-  PlusIcon,
+  ArrowLeft, BellIcon, BotIcon, ChevronRight, Folder, Info, Keyboard, Plus,
   SearchIcon,
   Settings, Terminal,
 } from "lucide-react"
@@ -27,7 +26,6 @@ import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { cn } from '@/lib/utils'
 import { Kbd } from './ui/kbd'
-import { CommandDialogTrigger } from './ui/command'
 
 const settingsNav = [
   { tab: 'general', label: 'General', icon: Settings },
@@ -37,7 +35,7 @@ const settingsNav = [
 
 export function AppSidebar() {
   const navigate = useNavigate()
-  const { state } = useSidebar()
+  const { sidebarMode } = useSidebar()
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
   const currentTab = isSettings
@@ -75,7 +73,7 @@ export function AppSidebar() {
   }, [navigate])
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible={sidebarMode === 'floating' ? 'floating' : 'icon'}>
       <SidebarHeader>
         <div data-tauri-drag-region className='flex justify-between'>
           <div className='flex  items-center  gap-2'>
@@ -84,11 +82,11 @@ export function AppSidebar() {
               <span className="size-3.5  bg-muted-foreground/50 rounded-full"></span>
               <span className="size-3.5  bg-muted-foreground/50 rounded-full"></span>
             </div>
-            {state !== 'collapsed' &&
+            {sidebarMode !== 'icon' &&
               <SidebarTrigger />
             }
           </div>
-          {state !== 'collapsed' &&
+          {sidebarMode !== 'icon' &&
             <div>
               <Button variant={"ghost"}>
                 <BellIcon />
@@ -226,8 +224,6 @@ export function AppSidebar() {
 
       <SidebarFooter className="flex-row justify-center items-center">
         <SidebarMenuButton
-          // variant="ghost"
-          // size="icon-lg"
           className={cn(" text-muted-foreground", isSettings && 'text-sidebar-accent-foreground')}
           onClick={() => navigate({ to: isSettings ? '/' : '/settings', search: { tab: 'general' } })}
         >
@@ -235,13 +231,12 @@ export function AppSidebar() {
             <ArrowLeft />
             Back
           </> : <>
-
             <Settings />
             Settings
           </>}
         </SidebarMenuButton>
       </SidebarFooter>
-      <SidebarRail />
+      {sidebarMode !== 'floating' && <SidebarRail />}
     </Sidebar>
   )
 }

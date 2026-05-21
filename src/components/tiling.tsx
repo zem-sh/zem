@@ -53,11 +53,21 @@ export default function TilingLayout() {
         const { wsIdx, tileIdx, startX, startWidth } = tileResizeDrag
         const base = containerRef.current?.clientWidth ?? 800
         const delta = (e.clientX - startX) / base
-        const width = Math.max(0.25, Math.min(4, startWidth + delta))
+        const width = Math.max(0.1, Math.min(1, startWidth + delta))
         applyTileResize(wsIdx, tileIdx, width)
       }
     }
-    const onUp = () => { setPaneResizeDrag(null); setTileResizeDrag(null) }
+    const onUp = () => {
+      const idx = tileResizeDrag?.tileIdx ?? paneResizeDrag?.tileIdx
+      if (idx !== undefined) {
+        requestAnimationFrame(() => {
+          const el = containerRef.current?.children[idx] as HTMLElement | undefined
+          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        })
+      }
+      setPaneResizeDrag(null)
+      setTileResizeDrag(null)
+    }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
     return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
@@ -83,8 +93,22 @@ export default function TilingLayout() {
       if (e.key === 'j') { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
 
       // Tile width resize
-      if (e.key === '[' && !e.shiftKey) { e.preventDefault(); applyTileResize(focusedWs, tileIdx, Math.max(0.25, (w.tileWidths[tileIdx] ?? 0.5) - 0.1)) }
-      if (e.key === ']' && !e.shiftKey) { e.preventDefault(); applyTileResize(focusedWs, tileIdx, Math.min(4, (w.tileWidths[tileIdx] ?? 0.5) + 0.1)) }
+      if (e.key === '[' && !e.shiftKey) {
+        e.preventDefault()
+        applyTileResize(focusedWs, tileIdx, Math.max(0.1, (w.tileWidths[tileIdx] ?? 0.5) - 0.1))
+        requestAnimationFrame(() => {
+          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
+          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        })
+      }
+      if (e.key === ']' && !e.shiftKey) {
+        e.preventDefault()
+        applyTileResize(focusedWs, tileIdx, Math.min(1, (w.tileWidths[tileIdx] ?? 0.5) + 0.1))
+        requestAnimationFrame(() => {
+          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
+          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        })
+      }
 
       // Pane height resize
       if (e.key === '[' && e.shiftKey) { e.preventDefault(); adjustPaneHeight(focusedWs, tileIdx, paneIdx, -0.05) }
@@ -102,6 +126,10 @@ export default function TilingLayout() {
           savedWidths.current[tileIdx] = current
           applyTileResize(focusedWs, tileIdx, 1)
         }
+        requestAnimationFrame(() => {
+          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
+          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        })
       }
 
       // Cycle width presets
@@ -110,6 +138,10 @@ export default function TilingLayout() {
         const current = w.tileWidths[tileIdx]
         const next = WIDTH_PRESETS.find(p => p > current + 0.01) ?? WIDTH_PRESETS[0]
         applyTileResize(focusedWs, tileIdx, next)
+        requestAnimationFrame(() => {
+          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
+          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+        })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -148,7 +180,7 @@ export default function TilingLayout() {
   return (
     <div
       ref={containerRef}
-      className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
+      className="flex flex-row h-full w-full overflow-x-auto py-2 ml-2 overflow-y-hidden scrollbar-none min-h-0"
       onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); dropPane() }}
       onDragEnd={() => { setDragState(null); setDragTarget(null) }}
@@ -166,14 +198,14 @@ export default function TilingLayout() {
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
             onMouseDown={() => focusPane(focusedWs, tileIdx, tile.focusedPane)}
           >
-            <div className="flex flex-col flex-1 min-h-0 pr-2 gap-1">
+            <div className="flex flex-col flex-1 min-h-0 gap-1">
               {tile.panes.map((pane, paneIdx) => {
                 const isFocused = isFocusedTile && pane.id === focusedPaneId
                 const heightPct = `calc(${((tile.paneHeights[paneIdx] / totalPaneRatio) * 100).toFixed(2)}% - ${0.75 + ((tile.panes.length - 1) * 1)}px)`
                 const isTarget = dragTarget?.wsIdx === focusedWs && dragTarget.tileIdx === tileIdx && dragTarget.paneIdx === paneIdx
 
                 return (
-                  <div key={pane.id} className="flex flex-col flex-shrink-0" style={{ height: heightPct }}>
+                  <div key={pane.id} className="flex flex-col pr-2 shrink-0" style={{ height: heightPct }}>
                     <div
                       className="relative flex-1 min-h-0"
                       onMouseDown={e => { e.stopPropagation(); focusPane(focusedWs, tileIdx, paneIdx) }}
