@@ -42,7 +42,7 @@ export function AppSidebar() {
     ? new URLSearchParams(window.location.search).get('tab') || 'general'
     : null
 
-  const { workspaces, focusedWs, selectWorkspace, newWorkspace, renameWorkspace } = useTilingStore()
+  const { workspaces, focusedWs, focusedPaneId, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -174,11 +174,20 @@ export function AppSidebar() {
                         </div>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        {ws.tiles.map((tile) => (
-                          <div className='text-muted-foreground p-2 border-l-[0.1px] border-muted-foreground mx-1.5 flex items-center gap-2' >
-                            <Terminal size={14} />
-                            <span>{tile.id}</span>
-                          </div>
+                        {ws.tiles.map((tile, ti) => (
+                          tile.panes.map((pane, pi) => (
+                            <div
+                              key={pane.id}
+                              onClick={() => focusPane(i, ti, pi)}
+                              className={cn(
+                                'p-2 border-l-[0.1px] border-muted-foreground mx-1.5 flex items-center gap-2 cursor-pointer',
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                              )}
+                            >
+                              <Terminal size={14} />
+                              <span>{pane.title} #{pane.id}</span>
+                            </div>
+                          ))
                         ))}
                       </CollapsibleContent>
                     </Collapsible>
