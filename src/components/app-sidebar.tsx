@@ -233,7 +233,7 @@ export function AppSidebar() {
 
       <SidebarFooter className="flex-row justify-center items-center">
         <SidebarMenuButton
-          className={cn(" text-muted-foreground", isSettings && 'text-sidebar-accent-foreground')}
+          className={cn(" text-muted-foreground text-xs", isSettings && 'text-sidebar-accent-foreground')}
           onClick={() => navigate({ to: isSettings ? '/' : '/settings', search: { tab: 'general' } })}
         >
           {isSettings ? <>
@@ -249,12 +249,3 @@ export function AppSidebar() {
     </Sidebar>
   )
 }
-
-// <SidebarGroup>
-//   <SidebarGroupContent>
-//     <Button variant="ghost" className="w-full gap-2" onClick={newWorkspace}>
-//       <Plus size={14} />
-//       New workspace
-//     </Button>
-//   </SidebarGroupContent>
-// </SidebarGroup>

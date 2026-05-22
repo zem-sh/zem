@@ -165,7 +165,8 @@ function SidebarProvider({
 
 function Sidebar({
   side = "left",
-  collapsible = "offcanvas",
+  collapsible = "icon",
+
   className,
   children,
   ...props
@@ -269,8 +270,8 @@ function FloatingSidebar({
         data-side={side}
         className={cn(
           "fixed left-2 top-2 bottom-2 z-40",
-          "border-[0.5px] border-sidebar-border bg-sidebar p-1 rounded-xl text-sidebar-foreground",
-          "flex flex-col h-full min-w-[14rem]",
+          "border-[0.5px] shadow-2xl border-white/35 bg-sidebar p-1 rounded-xl text-sidebar-foreground",
+          "flex flex-col min-w-56",
           "transition-transform duration-300 ease-in-out",
           open ? "translate-x-0" : "-translate-x-[calc(100%+1rem)]",
           "w-(--sidebar-width)",
