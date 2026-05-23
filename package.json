@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter maal dev",
-    "build": "pnpm --filter maal build",
+    "build": "pnpm --filter terminal build && pnpm --filter maal build",
     "tauri": "pnpm --filter maal tauri"
   }
 }

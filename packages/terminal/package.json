@@ -1,0 +1,60 @@
+{
+  "name": "terminal",
+  "version": "0.1.35",
+  "private": true,
+  "description": "Browser terminal rendering library powered by WASM, WebGPU/WebGL2, and TypeScript text shaping.",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/restty.js",
+  "module": "./dist/restty.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/restty.js",
+      "default": "./dist/restty.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js",
+      "default": "./dist/internal.js"
+    },
+    "./xterm": {
+      "types": "./dist/xterm.d.ts",
+      "import": "./dist/xterm.js",
+      "default": "./dist/xterm.js"
+    }
+  },
+  "scripts": {
+    "clean:dist": "rm -rf dist && mkdir -p dist",
+    "build:themes": "tsx scripts/generate-builtin-themes.ts",
+    "build:wasm": "tsx scripts/build-wasm.ts",
+    "build:lib": "tsx scripts/build-lib.ts",
+    "build:esm": "tsx scripts/build-esm.ts",
+    "build:types": "tsc -p tsconfig.build.json",
+    "build": "pnpm run build:themes && pnpm run clean:dist && pnpm run build:lib && pnpm run build:esm && pnpm run build:types",
+    "lint": "oxlint src playground scripts tests",
+    "format:base": "oxfmt src --config .oxfmtrc.json --ignore-path .gitignore --ignore-path .oxfmtignore",
+    "format": "pnpm run format:base --write",
+    "format:check": "pnpm run format:base --check",
+    "prepublishOnly": "pnpm run build"
+  },
+  "dependencies": {
+    "text-shaper": "0.1.22"
+  },
+  "devDependencies": {
+    "@webcontainer/api": "^1.6.1",
+    "@webgpu/types": "^0.1.69",
+    "esbuild": "^0.25.2",
+    "oxfmt": "^0.28.0",
+    "oxlint": "^1.19.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3",
+    "wgpu-polyfill": "^0.1.0"
+  }
+}

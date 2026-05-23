@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Restty } from 'restty'
+import { Restty } from 'terminal'
 import { invoke } from '@tauri-apps/api/core'
 import { useTilingStore } from '@/store/tiling-store'
 
@@ -47,7 +47,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
 
       resttyRef.current = restty
 
-      restty.applyTheme({ raw: {}, colors: { background: { r: 0, g: 0, b: 0, a: 255 }, palette: Array.from({ length: 256 }) } })
+      // restty.applyTheme({ raw: {}, colors: { background: { r: 0, g: 0, b: 0, a: 255 }, palette: Array.from({ length: 256 }) } })
 
       invoke<number>('get_pty_port').then(port => {
         if (!mounted) return
