@@ -8,9 +8,6 @@ import { mapKeySequenceForPty } from "./keymap/pty-map";
 
 export { sequences };
 
-/**
- * Encode a KeyboardEvent into a terminal byte sequence.
- */
 export function encodeKeyEvent(
   event: KeyboardEvent,
   config: InputHandlerConfig = DEFAULT_CONFIG,
@@ -38,16 +35,10 @@ export function encodeKeyEvent(
   return seq;
 }
 
-/**
- * Encode beforeinput events (IME/paste/backspace) into terminal sequences.
- */
 export function encodeBeforeInput(event: InputEvent): string {
   return encodeBeforeInputEvent(event);
 }
 
-/**
- * Map input sequences to PTY expectations (e.g., DEL vs backspace).
- */
 export function mapKeyForPty(seq: string): string {
   return mapKeySequenceForPty(seq);
 }

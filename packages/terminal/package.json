@@ -1,5 +1,5 @@
 {
-  "name": "terminal",
+  "name": "@maal/terminal",
   "version": "0.1.35",
   "private": true,
   "description": "Browser terminal rendering library powered by WASM, WebGPU/WebGL2, and TypeScript text shaping.",
@@ -44,8 +44,9 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
+    "@maal/keyboard": "workspace:*",
     "text-shaper": "0.1.22",
-    "theme": "workspace:*"
+    "@maal/theme": "workspace:*"
   },
   "devDependencies": {
     "@webcontainer/api": "^1.6.1",

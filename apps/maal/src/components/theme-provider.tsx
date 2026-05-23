@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react"
-import { applyTheme, themeVariantToTerminalTheme } from "theme"
+import { applyTheme, themeVariantToTerminalTheme } from "@maal/theme"
 import { useTerminalSettings } from "@/store/terminal-settings-store"
 
 type Theme = "dark" | "light" | "system"

@@ -13,6 +13,15 @@ importers:
       '@base-ui/react':
         specifier: ^1.4.1
         version: 1.4.1(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@maal/keyboard':
+        specifier: workspace:*
+        version: link:../../packages/keyboard
+      '@maal/terminal':
+        specifier: workspace:*
+        version: link:../../packages/terminal
+      '@maal/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@tailwindcss/vite':
         specifier: ^4.3.0
         version: 4.3.0(vite@7.3.3(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.3))
@@ -58,12 +67,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.0
         version: 4.3.0
-      terminal:
-        specifier: workspace:*
-        version: link:../../packages/terminal
-      theme:
-        specifier: workspace:*
-        version: link:../../packages/theme
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -99,14 +102,29 @@ importers:
         specifier: ^7.0.4
         version: 7.3.3(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.3)
 
+  packages/keyboard:
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.8
+        version: 19.2.14
+      react:
+        specifier: ^19.1.0
+        version: 19.2.6
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/terminal:
     dependencies:
+      '@maal/keyboard':
+        specifier: workspace:*
+        version: link:../keyboard
+      '@maal/theme':
+        specifier: workspace:*
+        version: link:../theme
       text-shaper:
         specifier: 0.1.22
         version: 0.1.22(typescript@5.9.3)
-      theme:
-        specifier: workspace:*
-        version: link:../theme
     devDependencies:
       '@webcontainer/api':
         specifier: ^1.6.1

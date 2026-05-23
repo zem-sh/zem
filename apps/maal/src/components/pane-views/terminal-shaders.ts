@@ -1,4 +1,4 @@
-import type { ResttyShaderStage } from 'terminal/internal'
+import type { ResttyShaderStage } from '@maal/terminal/internal'
 
 export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green'
 

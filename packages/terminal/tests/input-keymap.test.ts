@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { encodeBeforeInput, encodeKeyEvent, mapKeyForPty, sequences } from "../src/input/keymap";
+import { encodeBeforeInput, encodeKeyEvent, mapKeyForPty, sequences } from "@maal/keyboard";
 
 type KeyEventOverrides = Partial<KeyboardEvent> & {
   key: string;

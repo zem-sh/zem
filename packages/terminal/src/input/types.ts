@@ -1,3 +1,5 @@
+import type { InputHandlerConfig } from "@maal/keyboard";
+
 /**
  * 1-based cursor position (terminal coordinates).
  */
@@ -21,16 +23,6 @@ export type CellPosition = {
  * - off: never report mouse
  */
 export type MouseMode = "auto" | "on" | "off";
-
-/**
- * Input handler configuration flags.
- */
-export type InputHandlerConfig = {
-  /**
-   * Encode Ctrl+<key> combos to control characters (default true).
-   */
-  enableCtrlCombos?: boolean;
-};
 
 /** Default terminal colors for OSC 10/11/12 query responses (RGB 0-255). */
 export type DefaultColors = {

@@ -55,9 +55,6 @@ export function isKittyKeyboardSequence(seq: string): boolean {
   return parseKittyKeySequence(seq) !== null;
 }
 
-/**
- * Map input sequences to PTY expectations (e.g., DEL vs backspace).
- */
 export function mapKeySequenceForPty(seq: string): string {
   const kitty = parseKittyKeySequence(seq);
   if (kitty) {

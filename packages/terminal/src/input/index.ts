@@ -1,4 +1,4 @@
-import { encodeBeforeInput, encodeKeyEvent, mapKeyForPty, sequences } from "./keymap";
+import { encodeBeforeInput, encodeKeyEvent, mapKeyForPty, sequences } from "@maal/keyboard";
 import { MouseController } from "./mouse";
 import { OutputFilter } from "./output/index";
 import type { InputHandler, InputHandlerConfig, InputHandlerOptions, MouseMode } from "./types";

@@ -4,9 +4,9 @@ import {
   type PtyTransport,
   type ResttyFontSource,
   type ResttyManagedAppPane,
-} from 'terminal/internal'
+} from '@maal/terminal/internal'
 
-import { getBuiltinTheme, type GhosttyTheme } from 'theme'
+import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
 import { useEffect, useRef, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'

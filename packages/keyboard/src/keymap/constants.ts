@@ -1,8 +1,5 @@
 import type { InputHandlerConfig } from "../types";
 
-/**
- * Standard sequences used by terminal emulators.
- */
 export const sequences = {
   enter: "\r",
   backspace: "\x7f",

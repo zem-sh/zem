@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { encodeKeyEvent } from "../src/input/keymap";
+import { encodeKeyEvent } from "@maal/keyboard";
 
 const KITTY_FLAG_DISAMBIGUATE = 1 << 0;
 const KITTY_FLAG_REPORT_EVENTS = 1 << 1;

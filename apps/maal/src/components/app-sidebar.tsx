@@ -25,7 +25,7 @@ import {
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { cn } from '@/lib/utils'
-import { Kbd } from './ui/kbd'
+import { Kbd } from '@maal/keyboard/kbd'
 
 const settingsNav = [
   { tab: 'general', label: 'General', icon: Settings },

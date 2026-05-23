@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { listBuiltinThemeNames } from 'theme'
+import { listBuiltinThemeNames } from '@maal/theme'
 import type { ShaderPreset } from '@/components/pane-views/terminal-shaders'
 import type { DemoKind } from '@/components/pane-views/terminal-demos'
 
