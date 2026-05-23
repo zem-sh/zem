@@ -61,6 +61,9 @@ importers:
       terminal:
         specifier: workspace:*
         version: link:../../packages/terminal
+      theme:
+        specifier: workspace:*
+        version: link:../../packages/theme
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -101,6 +104,9 @@ importers:
       text-shaper:
         specifier: 0.1.22
         version: 0.1.22(typescript@5.9.3)
+      theme:
+        specifier: workspace:*
+        version: link:../theme
     devDependencies:
       '@webcontainer/api':
         specifier: ^1.6.1
@@ -126,6 +132,15 @@ importers:
       wgpu-polyfill:
         specifier: ^0.1.0
         version: 0.1.0
+
+  packages/theme:
+    devDependencies:
+      tsx:
+        specifier: ^4.19.0
+        version: 4.22.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
 packages:
 
@@ -3628,7 +3643,6 @@ packages:
   wgpu-polyfill@0.1.0:
     resolution: {integrity: sha512-baSM+uVnbatKAyuYcBGmACkxEVDgDVGAiEORFeCpp6YmQ8EdN4kXj2Jsc5cqGySw8DI5xj6BpTisUbrf3vM9FQ==}
     engines: {bun: '>=1.0.0'}
-    cpu: [x64, arm64]
     os: [darwin, linux, win32]
 
   which@2.0.2:

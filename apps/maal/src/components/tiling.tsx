@@ -142,24 +142,6 @@ export default function TilingLayout() {
     tileEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
   }, [focusedWs, ws.focusedTile, ws.tiles.length])
 
-  // ── Drag over handler ─────────────────────────────────────────────────────────
-  const handleDragOver = useCallback((
-    e: React.DragEvent,
-    wsIdx: number,
-    tileIdx: number,
-    paneIdx: number,
-  ) => {
-    e.preventDefault()
-    const rect = e.currentTarget.getBoundingClientRect()
-    const relX = (e.clientX - rect.left) / rect.width
-    const relY = (e.clientY - rect.top) / rect.height
-    let zone: 'top' | 'bottom' | 'left' | 'right'
-    if (relX < 0.2) zone = 'left'
-    else if (relX > 0.8) zone = 'right'
-    else if (relY < 0.33) zone = 'top'
-    else zone = 'bottom'
-    setDragTarget({ wsIdx, tileIdx, paneIdx, zone })
-  }, [setDragTarget])
 
   if (!ws) return null
 
@@ -188,36 +170,17 @@ export default function TilingLayout() {
               {tile.panes.map((pane, paneIdx) => {
                 const isFocused = isFocusedTile && pane.id === focusedPaneId
                 const heightPct = `calc(${((tile.paneHeights[paneIdx] / totalPaneRatio) * 100).toFixed(2)}% - ${0.75 + ((tile.panes.length - 1) * 1)}px)`
-                const isTarget = dragTarget?.wsIdx === focusedWs && dragTarget.tileIdx === tileIdx && dragTarget.paneIdx === paneIdx
 
                 return (
                   <div key={pane.id} className="flex flex-col pr-2 shrink-0" style={{ height: heightPct }}>
                     <div
                       className="relative flex-1 min-h-0"
-                      onMouseDown={e => { e.stopPropagation(); focusPane(focusedWs, tileIdx, paneIdx) }}
-                      onDragOver={e => handleDragOver(e, focusedWs, tileIdx, paneIdx)}
                     >
                       <div className={cn(
-                        'w-full h-full rounded-xl  bg-card border overflow-hidden transition-all duration-150 relative',
-                        isFocused ? 'border-white/35' : 'border-border',
+                        'w-full h-full rounded-xl border  bg-card  overflow-hidden transition-all duration-150 relative',
+                        isFocused ? 'border-white/35 opacity-100' : 'border-border opacity-80',
                       )}>
-                        {/* Drag grab strip */}
-                        <div
-                          className="absolute top-0 left-0 right-0 h-5 z-10 cursor-grab opacity-0 hover:opacity-100 hover:bg-white/10 transition-opacity rounded-t-xl"
-                          draggable
-                          onDragStart={e => {
-                            e.dataTransfer.effectAllowed = 'move'
-                            setDragState({ wsIdx: focusedWs, tileIdx, paneIdx })
-                          }}
-                        />
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
-                        {!isFocused && <div className="absolute inset-0 rounded-xl pointer-events-none bg-black/15" />}
-
-                        {/* Drop zone indicators */}
-                        {isTarget && dragTarget.zone === 'top' && <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-400/80 rounded-t-xl z-30" />}
-                        {isTarget && dragTarget.zone === 'bottom' && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-400/80 rounded-b-xl z-30" />}
-                        {isTarget && dragTarget.zone === 'left' && <div className="absolute top-0 left-0 bottom-0 w-0.5 bg-blue-400/80 rounded-l-xl z-30" />}
-                        {isTarget && dragTarget.zone === 'right' && <div className="absolute top-0 right-0 bottom-0 w-0.5 bg-blue-400/80 rounded-r-xl z-30" />}
                       </div>
                     </div>
 
@@ -256,28 +219,6 @@ export default function TilingLayout() {
 }
 
 
-// {/* Split button */}
-// {isFocusedTile && tile.panes.length < 4 && (
-//   <button
-//     className="flex-shrink-0 h-6 mr-2 rounded-lg border border-dashed border-white/10 text-white/20 hover:text-white/50 hover:border-white/20 hover:bg-white/5 transition-all text-xs"
-//     onClick={e => { e.stopPropagation(); splitDown(focusedWs, tileIdx) }}
-//   >+ split</button>
-// )}
 
 
-// {/* New tile button */}
-// <div className="flex-shrink-0 flex items-center px-1">
-//   <button
-//     className="w-7 h-full max-h-24 rounded-lg border border-dashed border-white/10 text-white/20 hover:text-white/50 hover:border-white/20 hover:bg-white/5 transition-all text-sm flex items-center justify-center"
-//     onClick={newTile}
-//     title="New tile (⌘N)"
-//   >+</button>
-// </div>
-
-
-// {/* Hint bar */}
-// <div className="flex items-center gap-3 px-1 h-5 flex-shrink-0 text-[10px] text-white/15 select-none" data-tauri-drag-region>
-//   {[['⌘N', 'tile'], ['⌘S', 'split'], ['⌘C', 'close pane'], ['⌘⇧C', 'close tile'], ['⌘H/L', '←→'], ['⌘J/K', '↑↓']].map(([k, l]) => (
-//     <span key={k}><span className="text-white/25">{k}</span> {l}</span>
-//   ))}
-// </div>
+// {!isFocused && <div className="absolute inset-0 rounded-xl pointer-events-none bg-black/15" />}

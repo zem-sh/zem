@@ -15,7 +15,7 @@ import {
 } from "../fonts";
 import type { ResttyWasm, RenderState, ResttyWasmExports } from "../wasm";
 import { createWebSocketPtyTransport, type PtyTransport } from "../pty";
-import { type GhosttyTheme } from "../theme";
+import type { GhosttyTheme } from "theme";
 import {
   ensureInstanceBuffer,
   ensureGLInstanceBuffer,

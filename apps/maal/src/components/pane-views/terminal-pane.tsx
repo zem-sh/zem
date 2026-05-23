@@ -1,12 +1,12 @@
 import {
   Restty,
   createWebSocketPtyTransport,
-  getBuiltinTheme,
   type PtyTransport,
   type ResttyFontSource,
   type ResttyManagedAppPane,
-  type GhosttyTheme,
 } from 'terminal/internal'
+
+import { getBuiltinTheme, type GhosttyTheme } from 'theme'
 
 import { useEffect, useRef, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
@@ -166,7 +166,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
       root: el,
       createInitialPane: false,
       autoInit: false,
-      paneStyles: { inactivePaneOpacity: 0.9 },
+      paneStyles: { inactivePaneOpacity: 1.0 },
       appOptions: () => ({
         renderer,
         fontSize,

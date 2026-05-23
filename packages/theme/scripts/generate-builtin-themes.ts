@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const themesDir = resolve(root, "assets/themes");
 const manifestPath = resolve(themesDir, "manifest.json");
-const outPath = resolve(root, "src/theme/builtin-themes.ts");
+const outPath = resolve(root, "src/builtin-themes.ts");
 
 const manifestRaw = await readFile(manifestPath, "utf8");
 const manifest = JSON.parse(manifestRaw) as ThemeManifest;

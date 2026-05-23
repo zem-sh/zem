@@ -42,15 +42,6 @@ export type {
   ResttyPaneSearchUiCloseOptions,
 } from "./surface/pane-search-ui";
 
-export {
-  getBuiltinTheme,
-  getBuiltinThemeSource,
-  isBuiltinThemeName,
-  listBuiltinThemeNames,
-  parseGhosttyTheme,
-} from "./theme";
-export type { GhosttyTheme, ResttyBuiltinThemeName } from "./theme";
-
 export type {
   ResttyFontHintTarget,
   ResttyFontSource,

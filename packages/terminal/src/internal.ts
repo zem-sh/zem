@@ -183,19 +183,6 @@ export type {
   ResttyWasmOptions,
 } from "./wasm";
 
-// Theme
-export {
-  parseGhosttyTheme,
-  parseGhosttyColor,
-  colorToFloats,
-  colorToRgbU32,
-  listBuiltinThemeNames,
-  isBuiltinThemeName,
-  getBuiltinThemeSource,
-  getBuiltinTheme,
-} from "./theme";
-export type { GhosttyTheme, ThemeColor, ResttyBuiltinThemeName } from "./theme";
-
 // App / high-level integration
 export { Restty } from "./surface/restty";
 export type { ResttyOptions } from "./surface/restty";

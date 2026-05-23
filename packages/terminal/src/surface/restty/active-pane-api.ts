@@ -1,5 +1,5 @@
 import type { InputHandler, MouseMode } from "../../input";
-import type { GhosttyTheme } from "../../theme";
+import type { GhosttyTheme } from "theme";
 import type { ResttyPaneHandle } from "../restty-pane-handle";
 import type {
   ResttyPaneSearchUiCloseOptions,
