@@ -1,23 +1,9 @@
 import { useCallback, useRef, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore } from '@/store/tiling-store'
+import { PaneViewRenderer } from './pane-views'
 
 const WIDTH_PRESETS = [0.33, 0.5, 0.66]
-
-// ─── Pane content placeholder ─────────────────────────────────────────────────
-
-function PaneContent({ id, title, isFocused }: { id: number; title: string; isFocused: boolean }) {
-  return (
-    <div className="w-full h-full flex items-center justify-center select-none pointer-events-none">
-      <div className="text-center">
-        <div className={cn('text-xs font-mono mb-1 transition-colors', isFocused ? 'text-white/60' : 'text-white/20')}>
-          {title} #{id}
-        </div>
-        <div className={cn('w-2 h-2 rounded-full mx-auto transition-colors', isFocused ? 'bg-blue-400/60' : 'bg-white/10')} />
-      </div>
-    </div>
-  )
-}
 
 // ─── TilingLayout ─────────────────────────────────────────────────────────────
 
@@ -212,8 +198,8 @@ export default function TilingLayout() {
                       onDragOver={e => handleDragOver(e, focusedWs, tileIdx, paneIdx)}
                     >
                       <div className={cn(
-                        'w-full h-full rounded-xl  bg-card border overflow-hidden transition-all duration-150',
-                        isFocused ? 'border-white/35' : 'opacity-80 border-border',
+                        'w-full h-full rounded-xl  bg-card border overflow-hidden transition-all duration-150 relative',
+                        isFocused ? 'border-white/35' : 'border-border',
                       )}>
                         {/* Drag grab strip */}
                         <div
@@ -224,7 +210,8 @@ export default function TilingLayout() {
                             setDragState({ wsIdx: focusedWs, tileIdx, paneIdx })
                           }}
                         />
-                        <PaneContent id={pane.id} title={pane.title} isFocused={isFocused} />
+                        <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
+                        {!isFocused && <div className="absolute inset-0 rounded-xl pointer-events-none bg-black/15" />}
 
                         {/* Drop zone indicators */}
                         {isTarget && dragTarget.zone === 'top' && <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-400/80 rounded-t-xl z-30" />}

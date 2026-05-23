@@ -1,18 +1,44 @@
+use std::sync::Mutex;
 use tauri::Manager;
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod pty_server;
+
+struct PtyPort(u16);
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[tauri::command]
+fn get_pty_port(state: tauri::State<'_, Mutex<PtyPort>>) -> u16 {
+    state.lock().unwrap().0
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .manage(Mutex::new(PtyPort(0)))
+        .invoke_handler(tauri::generate_handler![greet, get_pty_port])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                match pty_server::start_pty_server().await {
+                    Ok(port) => {
+                        let state = handle.state::<Mutex<PtyPort>>();
+                        *state.lock().unwrap() = PtyPort(port);
+                        println!("PTY server started on port {}", port);
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to start PTY server: {}", e);
+                    }
+                }
+            });
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

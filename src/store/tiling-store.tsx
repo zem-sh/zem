@@ -2,9 +2,12 @@ import { create } from 'zustand'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+export type PaneKind = 'terminal' | 'explorer' | 'rest-client' | 'db'
+
 export interface Pane {
   id: number
   title: string
+  kind: PaneKind
 }
 
 export interface Tile {
@@ -60,7 +63,7 @@ const newId = () => _nextId++
 
 // ─── Factory helpers ──────────────────────────────────────────────────────────
 
-export const makePane = (title = 'Terminal'): Pane => ({ id: newId(), title })
+export const makePane = (title = 'Terminal', kind: PaneKind = 'terminal'): Pane => ({ id: newId(), title, kind })
 
 export const makeTile = (): Tile => {
   const pane = makePane()
@@ -106,6 +109,7 @@ interface TilingState {
   splitDown: (wsIdx: number, tileIdx: number) => void
   closePane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
+  focusPaneById: (paneId: number) => void
 
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
@@ -275,6 +279,39 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             },
         ),
       }
+    }),
+
+  focusPaneById: (paneId) =>
+    set(s => {
+      if (s.focusedPaneId === paneId) return s
+      for (let wi = 0; wi < s.workspaces.length; wi++) {
+        const w = s.workspaces[wi]
+        if (!w) continue
+        for (let ti = 0; ti < w.tiles.length; ti++) {
+          const t = w.tiles[ti]
+          if (!t) continue
+          for (let pi = 0; pi < t.panes.length; pi++) {
+            if (t.panes[pi].id === paneId) {
+              return {
+                focusedWs: wi,
+                focusedPaneId: paneId,
+                workspaces: s.workspaces.map((w2, wi2) =>
+                  wi2 !== wi
+                    ? w2
+                    : {
+                      ...w2,
+                      focusedTile: ti,
+                      tiles: w2.tiles.map((t2, ti2) =>
+                        ti2 !== ti ? t2 : { ...t2, focusedPane: pi },
+                      ),
+                    },
+                ),
+              }
+            }
+          }
+        }
+      }
+      return s
     }),
 
   // ── Resize ────────────────────────────────────────────────────────────────
