@@ -677,6 +677,18 @@ export const themes: ThemeDefinition[] = [
   },
 ]
 
+export const themeVariantToTerminalTheme: Record<string, { dark: string; light: string }> = {
+  default: { dark: 'Default Style Dark', light: 'Default Style Light' },
+  amoled: { dark: 'Ultra Dark', light: '' },
+  catppuccin: { dark: 'Catppuccin Mocha', light: 'Catppuccin Latte' },
+  dracula: { dark: 'Dracula', light: 'Dracula' },
+  'one-dark-pro': { dark: 'Atom One Dark', light: 'Atom One Light' },
+  'tokyo-night': { dark: 'TokyoNight', light: 'TokyoNight Day' },
+  nord: { dark: 'Nord', light: 'Nord Light' },
+  gruvbox: { dark: 'Gruvbox Dark', light: 'Gruvbox Light' },
+  solarized: { dark: 'Solarized Dark Higher Contrast', light: 'Solarized Darcula' },
+}
+
 export function getThemeColors(themeId: string, mode: 'dark' | 'light'): Record<string, string> | null {
   const theme = themes.find(t => t.id === themeId)
   if (!theme) return null

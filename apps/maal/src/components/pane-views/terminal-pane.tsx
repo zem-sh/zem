@@ -5,12 +5,32 @@ import {
   type PtyTransport,
   type ResttyFontSource,
   type ResttyManagedAppPane,
+  type GhosttyTheme,
 } from 'terminal/internal'
 
 import { useEffect, useRef, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { createDemoController } from './terminal-demos'
 import { shaderStagesForPreset } from './terminal-shaders'
+
+function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } | null {
+  const el = document.createElement('div')
+  el.style.color = raw
+  document.body.appendChild(el)
+  const rgb = getComputedStyle(el).color
+  el.remove()
+  const m = rgb.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  if (!m) return null
+  return { r: parseInt(m[1]), g: parseInt(m[2]), b: parseInt(m[3]) }
+}
+
+function patchCardBg(theme: GhosttyTheme, name: string) {
+  if (name !== 'Default Style Dark' && name !== 'Default Style Light') return
+  const cardVal = getComputedStyle(document.documentElement).getPropertyValue('--card').trim()
+  if (!cardVal) return
+  const rgb = resolveCssColorToRgb(cardVal)
+  if (rgb) theme.colors.background = rgb
+}
 import { useTerminalSettings } from '@/store/terminal-settings-store'
 import { useTilingStore } from '@/store/tiling-store'
 
@@ -168,7 +188,10 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
           await pane.app.init()
           if (activeTheme) {
             const theme = getBuiltinTheme(activeTheme)
-            if (theme) pane.app.applyTheme(theme, activeTheme)
+            if (theme) {
+              patchCardBg(theme, activeTheme)
+              pane.app.applyTheme(theme, activeTheme)
+            }
           }
           await new Promise(r => requestAnimationFrame(() => r(undefined)))
           pane.app.updateSize(true)
@@ -237,7 +260,10 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     if (!activeTheme) { p.app.resetTheme(); return }
     const theme = getBuiltinTheme(activeTheme)
     if (!theme) return
-    try { p.app.applyTheme(theme, activeTheme) } catch { /* ignore */ }
+    try {
+      patchCardBg(theme, activeTheme)
+      p.app.applyTheme(theme, activeTheme)
+    } catch { /* ignore */ }
   }, [activeTheme])
 
   useEffect(() => {

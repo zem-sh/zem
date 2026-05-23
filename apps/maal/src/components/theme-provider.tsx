@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react"
-import { applyTheme } from "@/lib/themes"
+import { applyTheme, themeVariantToTerminalTheme } from "@/lib/themes"
+import { useTerminalSettings } from "@/store/terminal-settings-store"
 
 type Theme = "dark" | "light" | "system"
 
@@ -61,6 +62,11 @@ export function ThemeProvider({
 
     root.classList.add(resolved)
     applyTheme(themeVariant, resolved)
+
+    const terminalTheme = themeVariantToTerminalTheme[themeVariant]?.[resolved]
+    if (terminalTheme !== undefined) {
+      useTerminalSettings.getState().setActiveTheme(terminalTheme)
+    }
   }, [theme, themeVariant])
 
   useEffect(() => {
@@ -71,6 +77,10 @@ export function ThemeProvider({
       document.documentElement.classList.remove("dark", "light")
       document.documentElement.classList.add(resolved)
       applyTheme(themeVariant, resolved)
+      const terminalTheme = themeVariantToTerminalTheme[themeVariant]?.[resolved]
+      if (terminalTheme !== undefined) {
+        useTerminalSettings.getState().setActiveTheme(terminalTheme)
+      }
     }
     mq.addEventListener("change", handler)
     return () => mq.removeEventListener("change", handler)

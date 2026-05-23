@@ -188,32 +188,6 @@ export function TerminalSettings() {
           <Separator className="my-1" />
           <div className="flex p-2 justify-between items-center">
             <div>
-              <h2 className="text-xs font-semibold">Theme</h2>
-              <span className="text-xs text-muted-foreground">Terminal color scheme</span>
-            </div>
-            <div className="flex gap-2 items-center">
-              <select
-                value={s.activeTheme}
-                onChange={e => s.setActiveTheme(e.target.value)}
-                className="text-xs px-2 py-1 border border-border rounded bg-background text-foreground outline-none focus:border-primary w-36"
-              >
-                <option value="">Default</option>
-                {s.themeNames.map(n => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <label className="relative overflow-hidden inline-flex cursor-pointer">
-                <input
-                  type="file"
-                  accept=".conf,.theme,.txt"
-                  className="absolute inset-0 opacity-0 cursor-pointer"
-                  onChange={e => { const f = e.target.files?.[0]; if (f) { /* theme upload handled by terminal pane via file */ } e.target.value = '' }}
-                />
-                <span className="text-xs px-2 py-1 border border-border rounded bg-background text-foreground hover:bg-accent">Upload</span>
-              </label>
-            </div>
-          </div>
-          <Separator className="my-1" />
-          <div className="flex p-2 justify-between items-center">
-            <div>
               <h2 className="text-xs font-semibold">Mouse Mode</h2>
               <span className="text-xs text-muted-foreground">Terminal mouse tracking</span>
             </div>
