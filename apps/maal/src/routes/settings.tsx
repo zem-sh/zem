@@ -5,6 +5,7 @@ import { ArrowLeft, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { TerminalSettings } from '@/components/terminal-settings'
 
 export const Route = createFileRoute('/settings')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -18,6 +19,7 @@ function SettingsPage() {
 
   const content = {
     general: <GeneralSettings />,
+    terminal: <TerminalSettings />,
     keybindings: <KeybindingsSettings />,
     about: <AboutSettings />,
   }[tab as string] || <GeneralSettings />

@@ -151,6 +151,7 @@ export {
   type PtyConnectionState,
   type PtyCallbacks,
   type PtyConnectOptions,
+  type PtyResizeMeta,
   type PtyTransport,
   createPtyConnection,
   connectPty,

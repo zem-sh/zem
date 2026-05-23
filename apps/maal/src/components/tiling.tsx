@@ -62,7 +62,7 @@ export default function TilingLayout() {
   // ── Keyboard shortcuts ────────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const meta = e.metaKey || e.ctrlKey
+      const meta = e.metaKey
       if (!meta) return
       const w = workspaces[focusedWs]
       if (!w) return
@@ -71,7 +71,7 @@ export default function TilingLayout() {
 
       if (e.key === 'n' && !e.shiftKey) { e.preventDefault(); newTile() }
       if (e.key === 's') { e.preventDefault(); splitDown(focusedWs, tileIdx) }
-      if (e.key === 'c' && !e.shiftKey) { e.preventDefault(); closePane(focusedWs, tileIdx, paneIdx) }
+      if (e.key === 'w' && !e.shiftKey) { e.preventDefault(); closePane(focusedWs, tileIdx, paneIdx) }
       if (e.key === 'c' && e.shiftKey) { e.preventDefault(); closeTile(focusedWs, tileIdx) }
       if (e.key === 'h') { e.preventDefault(); focusPane(focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
       if (e.key === 'l') { e.preventDefault(); focusPane(focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }

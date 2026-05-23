@@ -1,7 +1,85 @@
-import { useEffect, useRef } from 'react'
-import { Restty } from 'terminal'
+import {
+  Restty,
+  createWebSocketPtyTransport,
+  getBuiltinTheme,
+  type PtyTransport,
+  type ResttyFontSource,
+  type ResttyManagedAppPane,
+} from 'terminal/internal'
+
+import { useEffect, useRef, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { createDemoController } from './terminal-demos'
+import { shaderStagesForPreset } from './terminal-shaders'
+import { useTerminalSettings } from '@/store/terminal-settings-store'
 import { useTilingStore } from '@/store/tiling-store'
+
+type FontPresetKey = 'fira-code' | 'jetbrains'
+
+const FONT_URL_FIRA_CODE = '/playground/public/fonts/FiraCode-Regular.ttf'
+const FONT_URL_JETBRAINS_MONO = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Regular/JetBrainsMonoNLNerdFontMono-Regular.ttf'
+const FONT_URL_JETBRAINS_MONO_BOLD = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Bold/JetBrainsMonoNLNerdFontMono-Bold.ttf'
+const FONT_URL_JETBRAINS_MONO_ITALIC = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Italic/JetBrainsMonoNLNerdFontMono-Italic.ttf'
+const FONT_URL_JETBRAINS_MONO_BOLD_ITALIC = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/BoldItalic/JetBrainsMonoNLNerdFontMono-BoldItalic.ttf'
+const FONT_URL_NERD_SYMBOLS = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf'
+const FONT_URL_NOTO_SYMBOLS = 'https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansSymbols2/NotoSansSymbols2-Regular.ttf'
+const FONT_URL_SYMBOLA = 'https://cdn.jsdelivr.net/gh/ChiefMikeK/ttf-symbola@master/Symbola.ttf'
+const FONT_URL_NOTO_CANADIAN_ABORIGINAL = 'https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansCanadianAboriginal/NotoSansCanadianAboriginal-Regular.ttf'
+const FONT_URL_NOTO_COLOR_EMOJI = 'https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/fonts/NotoColorEmoji.ttf'
+const FONT_URL_OPENMOJI = 'https://cdn.jsdelivr.net/gh/hfg-gmuend/openmoji@master/font/OpenMoji-black-glyf/OpenMoji-black-glyf.ttf'
+const FONT_URL_NOTO_CJK_SC = 'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf'
+
+const FONT_PRESETS: Record<FontPresetKey, { localVariants: Array<{ suffix: string; matchers: string[] }>; bundledFaces?: Array<{ label: string; url: string }> }> = {
+  'fira-code': {
+    localVariants: [
+      { suffix: '', matchers: ['fira code', 'firacode', 'fira code regular'] },
+      { suffix: 'bold', matchers: ['fira code bold', 'firacode bold'] },
+      { suffix: 'italic', matchers: ['fira code italic', 'firacode italic'] },
+      { suffix: 'bold italic', matchers: ['fira code bold italic', 'firacode bold italic', 'fira code retina'] },
+    ],
+    bundledFaces: [{ label: 'Fira Code Regular', url: FONT_URL_FIRA_CODE }],
+  },
+  jetbrains: {
+    localVariants: [
+      { suffix: '', matchers: ['jetbrains mono nl nerd font mono regular', 'jetbrains mono nl nerd font mono', 'jetbrains mono nl', 'jetbrains mono'] },
+      { suffix: 'bold', matchers: ['jetbrains mono nl nerd font mono bold', 'jetbrains mono nl bold', 'jetbrains mono bold', 'jetbrainsmono nerd font mono bold'] },
+      { suffix: 'italic', matchers: ['jetbrains mono nl nerd font mono italic', 'jetbrains mono nl italic', 'jetbrains mono italic', 'jetbrainsmono nerd font mono italic'] },
+      { suffix: 'bold italic', matchers: ['jetbrains mono nl nerd font mono bold italic', 'jetbrains mono nl bold italic', 'jetbrains mono bold italic', 'jetbrains mono nl italic bold', 'jetbrains mono italic bold', 'jetbrainsmono nerd font mono bold italic'] },
+    ],
+  },
+}
+
+function buildFontSourcesForSelection(value: string, localMatcher: string): ResttyFontSource[] {
+  const sources: ResttyFontSource[] = []
+  if (localMatcher) {
+    sources.push({ type: 'local', label: `local:${localMatcher}`, matchers: [localMatcher], required: true })
+  }
+  const preset = FONT_PRESETS[value as FontPresetKey]
+  if (preset) {
+    const baseLabel = value.replace('-', ' ')
+    for (const variant of preset.localVariants) {
+      sources.push({ type: 'local', label: variant.suffix ? `local:${baseLabel} ${variant.suffix}` : `local:${baseLabel}`, matchers: variant.matchers })
+    }
+    for (const face of preset.bundledFaces ?? []) {
+      sources.push({ type: 'url', label: face.label, url: face.url })
+    }
+  }
+  sources.push({ type: 'url', label: 'JetBrains Mono Regular', url: FONT_URL_JETBRAINS_MONO })
+  sources.push({ type: 'url', label: 'JetBrains Mono Bold', url: FONT_URL_JETBRAINS_MONO_BOLD })
+  sources.push({ type: 'url', label: 'JetBrains Mono Italic', url: FONT_URL_JETBRAINS_MONO_ITALIC })
+  sources.push({ type: 'url', label: 'JetBrains Mono Bold Italic', url: FONT_URL_JETBRAINS_MONO_BOLD_ITALIC })
+  sources.push({ type: 'url', label: 'Symbols Nerd Font Mono', url: FONT_URL_NERD_SYMBOLS })
+  sources.push({ type: 'local', label: 'Apple Symbols', matchers: ['apple symbols', 'applesymbols', 'apple symbols regular'], required: true })
+  sources.push({ type: 'url', label: 'Noto Sans Symbols 2', url: FONT_URL_NOTO_SYMBOLS })
+  sources.push({ type: 'url', label: 'Symbola', url: FONT_URL_SYMBOLA })
+  sources.push({ type: 'local', label: 'Noto Sans Canadian Aboriginal / Euphemia UCAS', matchers: ['noto sans canadian aboriginal', 'notosanscanadianaboriginal', 'euphemia ucas', 'euphemiaucas'] })
+  sources.push({ type: 'url', label: 'Noto Sans Canadian Aboriginal', url: FONT_URL_NOTO_CANADIAN_ABORIGINAL })
+  sources.push({ type: 'local', label: 'Apple Color Emoji', matchers: ['apple color emoji', 'applecoloremoji'], required: true })
+  sources.push({ type: 'url', label: 'Noto Color Emoji', url: FONT_URL_NOTO_COLOR_EMOJI })
+  sources.push({ type: 'url', label: 'OpenMoji', url: FONT_URL_OPENMOJI })
+  sources.push({ type: 'url', label: 'Noto Sans CJK SC', url: FONT_URL_NOTO_CJK_SC })
+  return sources
+}
 
 interface TerminalPaneProps {
   id: number
@@ -11,68 +89,179 @@ interface TerminalPaneProps {
 export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const resttyRef = useRef<Restty | null>(null)
+  const paneRef = useRef<ResttyManagedAppPane | null>(null)
+  const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
+  const resizeRafRef = useRef(0)
+  const ptyTransportRef = useRef<PtyTransport | null>(null)
   const focusPaneById = useTilingStore(s => s.focusPaneById)
 
+  const renderer = useTerminalSettings(s => s.renderer)
+  const fontSize = useTerminalSettings(s => s.fontSize)
+  const fontFamily = useTerminalSettings(s => s.fontFamily)
+  const ligatures = useTerminalSettings(s => s.ligatures)
+  const fontHinting = useTerminalSettings(s => s.fontHinting)
+  const fontHintTarget = useTerminalSettings(s => s.fontHintTarget)
+  const selectedLocalFont = useTerminalSettings(s => s.selectedLocalFont)
+  const activeTheme = useTerminalSettings(s => s.activeTheme)
+  const mouseMode = useTerminalSettings(s => s.mouseMode)
+  const shaderPreset = useTerminalSettings(s => s.shaderPreset)
+
+  const handlePointerDown = useCallback(() => focusPaneById(id), [id, focusPaneById])
+
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
-
-    const onPointerDown = () => focusPaneById(id)
+    const onPointerDown = () => handlePointerDown()
     el.addEventListener('pointerdown', onPointerDown, { capture: true })
     return () => el.removeEventListener('pointerdown', onPointerDown, { capture: true })
-  }, [id, focusPaneById])
+  }, [handlePointerDown])
+
+  const queueResize = useCallback(() => {
+    if (resizeRafRef.current) return
+    resizeRafRef.current = requestAnimationFrame(() => {
+      resizeRafRef.current = 0
+      const p = paneRef.current
+      if (p) p.app.updateSize(true)
+    })
+  }, [])
+
+  const getAdaptivePtyTransport = useCallback((): PtyTransport => {
+    if (!ptyTransportRef.current) {
+      ptyTransportRef.current = createWebSocketPtyTransport()
+    }
+    return ptyTransportRef.current
+  }, [])
 
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
+    const setPaused = (value: boolean) => {
+      const p = paneRef.current
+      if (!p) return
+      p.paused = value
+      p.app.setPaused(value)
+    }
 
-    let mounted = true
-    const raf = requestAnimationFrame(() => {
-      const restty = new Restty({
-        root: el,
-        createInitialPane: { focus: true },
-        paneStyles: {
-          splitBackground: 'transparent',
-          paneBackground: 'transparent',
-          inactivePaneOpacity: 1,
-          activePaneOpacity: 1,
-          dividerThicknessPx: 0,
-          opacityTransitionMs: 0,
-        },
-        shortcuts: false,
-        defaultContextMenu: false,
-      })
-
-      if (!mounted) { restty.destroy(); return }
-
-      resttyRef.current = restty
-
-      // restty.applyTheme({ raw: {}, colors: { background: { r: 0, g: 0, b: 0, a: 255 }, palette: Array.from({ length: 256 }) } })
-
-      invoke<number>('get_pty_port').then(port => {
-        if (!mounted) return
-        if (port > 0) {
-          restty.connectPty(`ws://127.0.0.1:${port}/pty`)
-        }
-      }).catch(() => {
-        // PTY server not available
-      })
+    const r = new Restty({
+      root: el,
+      createInitialPane: false,
+      autoInit: false,
+      paneStyles: { inactivePaneOpacity: 0.9 },
+      appOptions: () => ({
+        renderer,
+        fontSize,
+        ligatures,
+        fontHinting,
+        fontHintTarget,
+        fontSizeMode: 'em' as const,
+        alphaBlending: 'native' as const,
+        fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
+        ptyTransport: getAdaptivePtyTransport(),
+      }),
+      onPaneCreated: (pane) => {
+        paneRef.current = pane
+        pane.paused = false
+        pane.setPaused = setPaused
+        demoRef.current = createDemoController(pane.app)
+        pane.app.setMouseMode(mouseMode)
+        void (async () => {
+          await pane.app.init()
+          if (activeTheme) {
+            const theme = getBuiltinTheme(activeTheme)
+            if (theme) pane.app.applyTheme(theme, activeTheme)
+          }
+          await new Promise(r => requestAnimationFrame(() => r(undefined)))
+          pane.app.updateSize(true)
+          pane.canvas.focus({ preventScroll: true })
+        })()
+      },
+      onPaneClosed: () => {
+        demoRef.current?.stop()
+        paneRef.current = null
+      },
+      onLayoutChanged: () => queueResize(),
     })
+    resttyRef.current = r
+    const firstPane = r.createInitialPane({ focus: true })
+    paneRef.current = firstPane
+    r.setShaderStages(shaderStagesForPreset(shaderPreset))
+
+    invoke<number>('get_pty_port').then(port => {
+      if (port > 0) {
+        r.getActivePane()?.app.connectPty(`ws://127.0.0.1:${port}/pty`)
+      }
+    }).catch(() => { /* PTY server not available */ })
 
     return () => {
-      mounted = false
-      cancelAnimationFrame(raf)
-      resttyRef.current?.destroy()
+      demoRef.current?.stop()
+      r.destroy()
+      ptyTransportRef.current?.destroy?.()
       resttyRef.current = null
+      paneRef.current = null
     }
   }, [id])
 
   useEffect(() => {
-    if (isFocused) {
-      resttyRef.current?.focus()
-    }
+    const p = paneRef.current
+    if (!p) return
+    p.app.setRenderer(renderer)
+  }, [renderer])
+
+  useEffect(() => {
+    const p = paneRef.current
+    if (!p) return
+    p.app.setFontSize(fontSize)
+  }, [fontSize])
+
+  useEffect(() => {
+    const r = resttyRef.current
+    if (!r) return
+    void (async () => {
+      try {
+        await r.setFontSources(buildFontSourcesForSelection(fontFamily, selectedLocalFont))
+      } catch { /* ignore */ }
+    })()
+  }, [fontFamily, selectedLocalFont])
+
+  useEffect(() => {
+    const p = paneRef.current
+    if (!p) return
+    p.app.setLigatures(ligatures)
+    p.app.setFontHintTarget(fontHintTarget)
+    p.app.setFontHinting(fontHinting)
+  }, [ligatures, fontHintTarget, fontHinting])
+
+  useEffect(() => {
+    const p = paneRef.current
+    if (!p) return
+    if (!activeTheme) { p.app.resetTheme(); return }
+    const theme = getBuiltinTheme(activeTheme)
+    if (!theme) return
+    try { p.app.applyTheme(theme, activeTheme) } catch { /* ignore */ }
+  }, [activeTheme])
+
+  useEffect(() => {
+    const p = paneRef.current
+    if (!p) return
+    p.app.setMouseMode(mouseMode)
+  }, [mouseMode])
+
+  useEffect(() => {
+    const r = resttyRef.current
+    if (!r) return
+    r.setShaderStages(shaderStagesForPreset(shaderPreset))
+  }, [shaderPreset])
+
+  useEffect(() => {
+    if (!isFocused) return
+    const p = paneRef.current
+    if (p) p.canvas.focus({ preventScroll: true })
   }, [isFocused])
 
-  return <div ref={rootRef} className="w-full h-full mix-blend-screen" />
+  useEffect(() => {
+    window.addEventListener('resize', queueResize)
+    return () => window.removeEventListener('resize', queueResize)
+  }, [queueResize])
 
+  return <div ref={rootRef} className="w-full h-full" />
 }

@@ -20,7 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collap
 import {
   ArrowLeft, BellIcon, BotIcon, ChevronRight, Folder, Info, Keyboard, Plus,
   SearchIcon,
-  Settings, Terminal,
+  Settings, Monitor, Terminal,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
@@ -29,6 +29,7 @@ import { Kbd } from './ui/kbd'
 
 const settingsNav = [
   { tab: 'general', label: 'General', icon: Settings },
+  { tab: 'terminal', label: 'Terminal', icon: Monitor },
   { tab: 'keybindings', label: 'Keybindings', icon: Keyboard },
   { tab: 'about', label: 'About', icon: Info },
 ] as const
