@@ -10,7 +10,7 @@ const WIDTH_PRESETS = [0.33, 0.5, 0.66]
 export default function TilingLayout() {
   const {
     workspaces, focusedWs, focusedPaneId,
-    dragState, dragTarget,
+    dragTarget,
     paneResizeDrag, tileResizeDrag,
     newTile, closeTile, splitDown, closePane, focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,

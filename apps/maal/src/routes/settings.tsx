@@ -1,8 +1,7 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useTheme } from '@/components/theme-provider'
 import { themes } from '@/lib/themes'
-import { cn } from '@/lib/utils'
-import { ArrowLeft, CheckCircle, Moon, RefreshCw, Sun } from 'lucide-react'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -24,7 +23,7 @@ function SettingsPage() {
   }[tab as string] || <GeneralSettings />
 
   return (
-    <div className="flex-1 pr-2 overflow-auto">
+    <div className="flex-1 p-2 overflow-auto">
       {content}
     </div>
   )

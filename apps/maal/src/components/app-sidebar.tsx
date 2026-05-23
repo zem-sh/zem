@@ -203,11 +203,10 @@ export function AppSidebar() {
                 <Plus /> <span className="sr-only">Add Workspace</span>
               </SidebarGroupAction>
               <SidebarGroupContent>
-                {workspaces.map((ws, i) => {
-                  const isFocused = i === focusedWs
+                {workspaces.map((ws) => {
                   return (
                     <div>
-                      {ws.tiles.map((tile) => (
+                      {ws.tiles.map(() => (
                         <div className='text-foreground py-2 mx-1.5 flex items-center justify-between' >
                           <div className='flex gap-3 items-center'>
                             <div className='size-2 bg-green-400/80 rounded-full'></div>
