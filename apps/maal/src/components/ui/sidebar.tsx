@@ -186,7 +186,7 @@ function Sidebar({
 
   return (
     <div
-      className="group peer hidden border-[0.5px] my-2 ml-2 border-sidebar-border bg-sidebar p-1 rounded-xl text-sidebar-foreground md:block"
+      className="group peer hidden ring ring-sidebar-border shadow-xl my-2 ml-2 bg-sidebar p-1 rounded-xl text-sidebar-foreground md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-side={side}
@@ -269,8 +269,8 @@ function FloatingSidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed left-2 top-2 bottom-2 z-40",
-          "border-[0.5px] shadow-2xl border-white/35 bg-sidebar p-1 rounded-xl text-sidebar-foreground",
+          "fixed left-2 top-2 ring ring-sidebar-border  bottom-2 z-40",
+          "shadow-2xl bg-sidebar p-1 rounded-xl text-sidebar-foreground",
           "flex flex-col min-w-56",
           "transition-transform duration-300 ease-in-out",
           open ? "translate-x-0" : "-translate-x-[calc(100%+1rem)]",

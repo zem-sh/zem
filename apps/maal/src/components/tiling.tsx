@@ -177,8 +177,8 @@ export default function TilingLayout() {
                       className="relative flex-1 min-h-0"
                     >
                       <div className={cn(
-                        'w-full h-full rounded-xl border  bg-card  overflow-hidden transition-all duration-150 relative',
-                        isFocused ? 'border-white/35 opacity-100' : 'border-border opacity-80',
+                        'w-full h-full rounded-xl border  bg-card  overflow-hidden border-border  transition-all duration-150 relative',
+                        isFocused ? 'opacity-100 shadow-2xl' : ' shadow-none opacity-60',
                       )}>
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
                       </div>
