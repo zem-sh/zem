@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect } from 'react'
+import { useRef, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore } from '@/store/tiling-store'
 import { PaneViewRenderer } from './pane-views'
@@ -10,7 +10,7 @@ const WIDTH_PRESETS = [0.33, 0.5, 0.66]
 export default function TilingLayout() {
   const {
     workspaces, focusedWs, focusedPaneId,
-    dragTarget,
+    padding, paneGap,
     paneResizeDrag, tileResizeDrag,
     newTile, closeTile, splitDown, closePane, focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
@@ -145,10 +145,13 @@ export default function TilingLayout() {
 
   if (!ws) return null
 
+  const pad = padding * 4
+  const gap = paneGap * 4
   return (
     <div
       ref={containerRef}
-      className="flex flex-row h-full w-full overflow-x-auto py-2 ml-2 overflow-y-hidden scrollbar-none min-h-0"
+      className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
+      style={{ padding: `${pad}px 0 ${pad}px ${pad}px` }}
       onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); dropPane() }}
       onDragEnd={() => { setDragState(null); setDragTarget(null) }}
@@ -162,23 +165,23 @@ export default function TilingLayout() {
         return (
           <div
             key={tile.id}
-            className={cn("flex flex-col relative h-full", isSingle ? "flex-1" : "flex-grow flex-shrink-0")}
+            className={cn("flex flex-col relative h-full", isSingle ? "flex-1" : "grow shrink-0")}
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
             onMouseDown={() => focusPane(focusedWs, tileIdx, tile.focusedPane)}
           >
-            <div className="flex flex-col flex-1 min-h-0 gap-1">
+            <div className="flex flex-col flex-1 min-h-0" style={{ gap: `${gap}px` }}>
               {tile.panes.map((pane, paneIdx) => {
                 const isFocused = isFocusedTile && pane.id === focusedPaneId
                 const heightPct = `calc(${((tile.paneHeights[paneIdx] / totalPaneRatio) * 100).toFixed(2)}% - ${0.75 + ((tile.panes.length - 1) * 1)}px)`
 
                 return (
-                  <div key={pane.id} className="flex flex-col pr-2 shrink-0" style={{ height: heightPct }}>
+                  <div key={pane.id} className="flex flex-col shrink-0" style={{ height: heightPct, paddingRight: `${pad}px` }}>
                     <div
                       className="relative flex-1 min-h-0"
                     >
                       <div className={cn(
-                        'w-full h-full rounded-xl border  bg-card  overflow-hidden border-border  transition-all duration-150 relative',
-                        isFocused ? 'opacity-100 shadow-2xl' : ' shadow-none opacity-60',
+                        'w-full h-full border bg-card overflow-hidden border-border transition-all duration-150 relative rounded-[var(--radius-lg)]',
+                        isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-60',
                       )}>
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
                       </div>
@@ -187,7 +190,7 @@ export default function TilingLayout() {
                     {/* Pane resize handle */}
                     {paneIdx < tile.panes.length - 1 && (
                       <div
-                        className="h-1 w-full flex-shrink-0 cursor-row-resize hover:bg-white/10 transition-colors rounded"
+                        className="h-1 w-full shrink-0 cursor-row-resize hover:bg-white/10 transition-colors rounded"
                         onMouseDown={e => {
                           e.preventDefault()
                           setPaneResizeDrag({ wsIdx: focusedWs, tileIdx, paneIdx, startY: e.clientY, startHeights: [...tile.paneHeights] })

@@ -15,6 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useTilingStore } from "@/store/tiling-store"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -175,18 +176,20 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none" | "floating"
 }) {
   const { state } = useSidebar()
+  const { padding } = useTilingStore()
 
   if (collapsible === "floating") {
     return (
-      <div className="w-0 h-full flex-shrink-0  overflow-visible">
+      <div className="w-0 h-full shrink-0  overflow-visible">
         <FloatingSidebar side={side} className={className} {...props}>{children}</FloatingSidebar>
       </div>
     )
   }
-
+  console.log({ padding })
   return (
     <div
-      className="group peer hidden ring ring-sidebar-border shadow-xl my-2 ml-2 bg-sidebar p-1 rounded-xl text-sidebar-foreground md:block"
+      className={cn(`group my-${padding} ml-${padding} ring ring-sidebar-border shadow-xl bg-sidebar p-1 rounded-xl text-sidebar-foreground md:block`
+      )}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-side={side}
@@ -195,7 +198,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) max-w-[40rem] bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) max-w-160 bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))] group-data-[collapsible=icon]:max-w-none"

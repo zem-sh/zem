@@ -89,6 +89,11 @@ interface TilingState {
   focusedWs: number
   focusedPaneId: number | null
 
+  // Layout options
+  padding: number
+  paneGap: number
+  borderRadius: number
+
   // Drag state
   dragState: DragState | null
   dragTarget: PaneDragTarget | null
@@ -118,6 +123,11 @@ interface TilingState {
   applyTileResize: (wsIdx: number, tileIdx: number, width: number) => void
   adjustPaneHeight: (wsIdx: number, tileIdx: number, paneIdx: number, delta: number) => void
 
+  // ── Layout actions
+  setPadding: (v: number) => void
+  setPaneGap: (v: number) => void
+  setBorderRadius: (v: number) => void
+
   // ── Drag & drop
   setDragState: (drag: DragState | null) => void
   setDragTarget: (target: PaneDragTarget | null) => void
@@ -130,6 +140,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   workspaces: [makeWorkspace(0)],
   focusedWs: 0,
   focusedPaneId: null,
+  padding: 2,
+  paneGap: 1,
+  borderRadius: 14,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -369,6 +382,15 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       ),
     })),
 
+  // ── Layout ────────────────────────────────────────────────────────────────
+
+  setPadding: (v) => set({ padding: v }),
+  setPaneGap: (v) => set({ paneGap: v }),
+  setBorderRadius: (v) => {
+    document.documentElement.style.setProperty('--radius', `${v}px`)
+    set({ borderRadius: v })
+  },
+
   // ── Drag & drop ───────────────────────────────────────────────────────────
 
   setDragState: (drag) => set({ dragState: drag }),
@@ -397,7 +419,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         paneHeights: [...t.paneHeights],
       })),
       tileWidths: [...w.tileWidths],
-    }))
+}))
+
+if (typeof document !== 'undefined') {
+  document.documentElement.style.setProperty('--radius', `14px`)
+}
 
     // Extract pane from source
     const srcTile = next[sWs].tiles[sTile]

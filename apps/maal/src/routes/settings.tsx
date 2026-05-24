@@ -1,10 +1,12 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useTheme } from '@/components/theme-provider'
 import { themes } from '@maal/theme'
-import { ArrowLeft, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, RefreshCw } from 'lucide-react'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useTilingStore } from '@/store/tiling-store'
 import { TerminalSettings } from '@/components/terminal-settings'
 
 export const Route = createFileRoute('/settings')({
@@ -19,7 +21,6 @@ function SettingsPage() {
 
   const content = {
     general: <GeneralSettings />,
-    terminal: <TerminalSettings />,
     keybindings: <KeybindingsSettings />,
     about: <AboutSettings />,
   }[tab as string] || <GeneralSettings />
@@ -34,6 +35,9 @@ function SettingsPage() {
 function GeneralSettings() {
   const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
   const navigate = useNavigate()
+  const padding = useTilingStore(s => s.padding) * 4
+  const paneGap = useTilingStore(s => s.paneGap) * 4
+  const borderRadius = useTilingStore(s => s.borderRadius)
 
   return (
     <div className=" space-y-2">
@@ -127,6 +131,71 @@ function GeneralSettings() {
           </div>
         </div>
       </div>
+      <div>
+        <h1 className="text-muted-foreground p-3 text-[11px]">LAYOUT</h1>
+        <div className="bg-card border border-border p-2 rounded-xl space-y-3">
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Padding</h2>
+              <span className="text-xs text-muted-foreground">Space around panes (px)</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setPadding(Math.max(0, Math.round(padding / 4) - 1))}><Minus /></Button>
+              <Input
+                type="number"
+                min={0}
+                max={32}
+                step={4}
+                value={padding}
+                onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) useTilingStore.getState().setPadding(Math.max(0, Math.min(8, Math.round(v / 4)))) }}
+                className="w-16 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setPadding(Math.min(8, Math.round(padding / 4) + 1))}><Plus /></Button>
+            </div>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Pane Gap</h2>
+              <span className="text-xs text-muted-foreground">Space between panes (px)</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setPaneGap(Math.max(0, Math.round(paneGap / 4) - 1))}><Minus /></Button>
+              <Input
+                type="number"
+                min={0}
+                max={16}
+                step={4}
+                value={paneGap}
+                onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) useTilingStore.getState().setPaneGap(Math.max(0, Math.min(4, Math.round(v / 4)))) }}
+                className="w-16 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setPaneGap(Math.min(4, Math.round(paneGap / 4) + 1))}><Plus /></Button>
+            </div>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Border Radius</h2>
+              <span className="text-xs text-muted-foreground">Pane corner rounding (px)</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setBorderRadius(Math.max(0, borderRadius - 1))}><Minus /></Button>
+              <Input
+                type="number"
+                min={0}
+                max={24}
+                step={1}
+                value={borderRadius}
+                onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) useTilingStore.getState().setBorderRadius(Math.max(0, Math.min(24, Math.round(v)))) }}
+                className="w-16 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <Button variant="outline" size="icon-sm" onClick={() => useTilingStore.getState().setBorderRadius(Math.min(24, borderRadius + 1))}><Plus /></Button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <TerminalSettings />
     </div >
   )
 }
