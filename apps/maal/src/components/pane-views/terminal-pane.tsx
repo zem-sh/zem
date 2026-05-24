@@ -11,7 +11,7 @@ import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 import { useEffect, useRef, useCallback } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { createDemoController } from './terminal-demos'
-import { shaderStagesForPreset } from './terminal-shaders'
+import { shaderStagesForPresets } from './terminal-shaders'
 
 function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } | null {
   const el = document.createElement('div')
@@ -124,7 +124,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const selectedLocalFont = useTerminalSettings(s => s.selectedLocalFont)
   const activeTheme = useTerminalSettings(s => s.activeTheme)
   const mouseMode = useTerminalSettings(s => s.mouseMode)
-  const shaderPreset = useTerminalSettings(s => s.shaderPreset)
+  const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const handlePointerDown = useCallback(() => focusPaneById(id), [id, focusPaneById])
 
@@ -207,7 +207,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     resttyRef.current = r
     const firstPane = r.createInitialPane({ focus: true })
     paneRef.current = firstPane
-    r.setShaderStages(shaderStagesForPreset(shaderPreset))
+    r.setShaderStages(shaderStagesForPresets(activeShaders))
 
     invoke<number>('get_pty_port').then(port => {
       if (port > 0) {
@@ -275,8 +275,8 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   useEffect(() => {
     const r = resttyRef.current
     if (!r) return
-    r.setShaderStages(shaderStagesForPreset(shaderPreset))
-  }, [shaderPreset])
+    r.setShaderStages(shaderStagesForPresets(activeShaders))
+  }, [activeShaders])
 
   useEffect(() => {
     if (!isFocused) return

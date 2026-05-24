@@ -144,13 +144,14 @@ export function AppSidebar() {
           </SidebarGroup>
         ) : (
           <>
-            <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-xs p-2 text-muted-foreground">
-              <div className='flex  items-center gap-1'>
-                <SearchIcon size={14} />
-                {sidebarMode !== 'icon' && <span>Search</span>}
+            {sidebarMode !== 'icon' &&
+              <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-xs p-2 text-muted-foreground">
+                <div className='flex  items-center gap-1'>
+                  <SearchIcon size={14} />
+                  <span>Search</span>
+                </div>
               </div>
-              {sidebarMode !== 'icon' && <Kbd>⌘ P</Kbd>}
-            </div>
+            }
             <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
               <SidebarGroup className="overflow-y-auto min-h-0" style={{ flex: splitRatio }}>
                 {sidebarMode !== 'icon' && <SidebarGroupLabel>

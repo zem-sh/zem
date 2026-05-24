@@ -163,3 +163,12 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
 
   return []
 }
+
+export function shaderStagesForPresets(presets: ShaderPreset[]): ResttyShaderStage[] {
+  const stages: ResttyShaderStage[] = []
+  for (const preset of presets) {
+    if (preset === 'none') continue
+    stages.push(...shaderStagesForPreset(preset))
+  }
+  return stages
+}

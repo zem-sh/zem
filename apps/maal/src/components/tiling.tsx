@@ -24,6 +24,12 @@ export default function TilingLayout() {
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
   useEffect(() => {
+    const container = containerRef.current
+
+    if (paneResizeDrag || tileResizeDrag) {
+      container?.querySelectorAll('.t-resize').forEach(el => (el as HTMLElement).style.setProperty('transition', 'none'))
+    }
+
     const onMove = (e: MouseEvent) => {
       if (paneResizeDrag) {
         const { wsIdx, tileIdx, paneIdx, startY, startHeights } = paneResizeDrag
@@ -51,12 +57,17 @@ export default function TilingLayout() {
           el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
         })
       }
+      container?.querySelectorAll('.t-resize').forEach(el => (el as HTMLElement).style.removeProperty('transition'))
       setPaneResizeDrag(null)
       setTileResizeDrag(null)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
-    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      container?.querySelectorAll('.t-resize').forEach(el => (el as HTMLElement).style.removeProperty('transition'))
+    }
   }, [paneResizeDrag, tileResizeDrag, applyPaneResize, applyTileResize, setPaneResizeDrag, setTileResizeDrag])
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────────
@@ -151,7 +162,7 @@ export default function TilingLayout() {
     <div
       ref={containerRef}
       className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
-      style={{ padding: `${pad}px 0 ${pad}px ${pad}px` }}
+      style={{ padding: `${pad}px 0 ${pad}px 0`, marginLeft: pad }}
       onDragOver={e => e.preventDefault()}
       onDrop={e => { e.preventDefault(); dropPane() }}
       onDragEnd={() => { setDragState(null); setDragTarget(null) }}
@@ -165,7 +176,7 @@ export default function TilingLayout() {
         return (
           <div
             key={tile.id}
-            className={cn("flex flex-col relative h-full", isSingle ? "flex-1" : "grow shrink-0")}
+            className={cn("flex flex-col relative h-full t-resize", isSingle ? "flex-1" : "grow shrink-0")}
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
             onMouseDown={() => focusPane(focusedWs, tileIdx, tile.focusedPane)}
           >
@@ -175,7 +186,7 @@ export default function TilingLayout() {
                 const heightPct = `calc(${((tile.paneHeights[paneIdx] / totalPaneRatio) * 100).toFixed(2)}% - ${0.75 + ((tile.panes.length - 1) * 1)}px)`
 
                 return (
-                  <div key={pane.id} className="flex flex-col shrink-0" style={{ height: heightPct, paddingRight: `${pad}px` }}>
+                  <div key={pane.id} className="flex flex-col shrink-0 t-resize" style={{ height: heightPct, paddingRight: `${pad}px` }}>
                     <div
                       className="relative flex-1 min-h-0"
                     >

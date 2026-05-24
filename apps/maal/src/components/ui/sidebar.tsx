@@ -319,6 +319,11 @@ function SidebarResizeHandle() {
         const w = parseFloat(widthRef.current)
         setSidebarWidth(w <= 5 ? '16rem' : widthRef.current)
       }
+      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      gap?.style.setProperty('transition', 'none')
+      container?.style.setProperty('transition', 'none')
     }
 
     const onMove = (e: MouseEvent) => {
@@ -340,6 +345,11 @@ function SidebarResizeHandle() {
         return
       }
       setSidebarWidth(widthRef.current)
+      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      gap?.style.removeProperty('transition')
+      container?.style.removeProperty('transition')
     }
 
     el.addEventListener('mousedown', onDown)
@@ -410,6 +420,11 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       wasDrag.current = false
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
+      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      gap?.style.setProperty('transition', 'none')
+      container?.style.setProperty('transition', 'none')
     }
 
     const onMove = (e: MouseEvent) => {
@@ -436,6 +451,11 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       document.body.style.userSelect = ''
       if (!wasDrag.current) return
       setSidebarWidth(widthRef.current)
+      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      gap?.style.removeProperty('transition')
+      container?.style.removeProperty('transition')
     }
 
     el.addEventListener('mousedown', onDown)

@@ -20,7 +20,7 @@ interface TerminalSettingsState {
   activeTheme: string
   themeNames: string[]
   mouseMode: 'auto' | 'on' | 'off'
-  shaderPreset: ShaderPreset
+  activeShaders: ShaderPreset[]
   demoKind: DemoKind
   fontHint: string
 
@@ -36,7 +36,7 @@ interface TerminalSettingsState {
   setActiveTheme: (v: string) => void
   setThemeNames: (v: string[]) => void
   setMouseMode: (v: 'auto' | 'on' | 'off') => void
-  setShaderPreset: (v: ShaderPreset) => void
+  toggleShader: (v: ShaderPreset) => void
   setDemoKind: (v: DemoKind) => void
   setFontHint: (v: string) => void
 }
@@ -58,7 +58,7 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   activeTheme: initialTheme,
   themeNames: defaultThemeNames,
   mouseMode: 'auto',
-  shaderPreset: 'none',
+  activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
 
@@ -74,7 +74,11 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   setActiveTheme: (v) => set({ activeTheme: v }),
   setThemeNames: (v) => set({ themeNames: v }),
   setMouseMode: (v) => set({ mouseMode: v }),
-  setShaderPreset: (v) => set({ shaderPreset: v }),
+  toggleShader: (v) => set(s => ({
+    activeShaders: s.activeShaders.includes(v)
+      ? s.activeShaders.filter(p => p !== v)
+      : [...s.activeShaders, v],
+  })),
   setDemoKind: (v) => set({ demoKind: v }),
   setFontHint: (v) => set({ fontHint: v }),
 }))

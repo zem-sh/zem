@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { useTerminalSettings, type RendererChoice, type FontPresetKey, type FontHintTarget } from '@/store/terminal-settings-store'
-import { type ShaderPreset } from '@/components/pane-views/terminal-shaders'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Input } from '@/components/ui/input'
@@ -203,24 +202,30 @@ export function TerminalSettings() {
           </Select>
         </div>
         <Separator className="my-1" />
-        <div className="flex p-2 justify-between items-center">
-          <div>
-            <h2 className="text-xs font-semibold">Shader</h2>
-            <span className="text-xs text-muted-foreground">Post-processing effect</span>
-          </div>
-          <Select value={s.shaderPreset} onValueChange={v => s.setShaderPreset(v as ShaderPreset)}>
-            <SelectTrigger className="w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None</SelectItem>
-              <SelectItem value="scanline">Scanline</SelectItem>
-              <SelectItem value="aurora">Aurora</SelectItem>
-              <SelectItem value="crt-lite">CRT Lite</SelectItem>
-              <SelectItem value="mono-green">Mono Green</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="px-2 pt-2 pb-1">
+          <h2 className="text-xs font-semibold">Shaders</h2>
+          <span className="text-xs text-muted-foreground">Post-processing effects</span>
         </div>
+        {([
+          ['scanline', 'Scanline', 'CRT scanline effect'],
+          ['aurora', 'Aurora', 'Aurora borealis effect'],
+          ['crt-lite', 'CRT Lite', 'CRT vignette + mask'],
+          ['mono-green', 'Mono Green', 'Monochrome green tint'],
+        ] as const).map(([key, label, desc]) => (
+          <div key={key} className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">{label}</h2>
+              <span className="text-xs text-muted-foreground">{desc}</span>
+            </div>
+            <Button
+              variant={s.activeShaders.includes(key) ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => s.toggleShader(key)}
+            >
+              {s.activeShaders.includes(key) ? 'On' : 'Off'}
+            </Button>
+          </div>
+        ))}
       </div>
     </div>
   )
