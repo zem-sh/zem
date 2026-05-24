@@ -91,4 +91,6 @@ export type LifecycleThemeSizeDeps = {
   setShaderStagesDirty: (value: boolean) => void;
   markNeedsRender: () => void;
   resetLastRenderTime: () => void;
+  /** Force an immediate synchronous render after resizing/resetting the canvas. */
+  forceRender?: () => void;
 };

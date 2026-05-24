@@ -106,6 +106,7 @@ export function createLifecycleCanvasHandlers(deps: LifecycleThemeSizeDeps) {
     deps.updateGrid();
     deps.markNeedsRender();
     deps.resetLastRenderTime();
+    deps.forceRender?.();
   }
 
   function resize(cols: number, rows: number) {
@@ -138,6 +139,7 @@ export function createLifecycleCanvasHandlers(deps: LifecycleThemeSizeDeps) {
     deps.updateGrid();
     deps.markNeedsRender();
     deps.resetLastRenderTime();
+    deps.forceRender?.();
   }
 
   function scheduleSizeUpdate() {

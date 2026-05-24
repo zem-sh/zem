@@ -806,6 +806,14 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
     setShaderStagesDirty,
     markNeedsRender: () => (needsRender = true),
     resetLastRenderTime: () => (lastRenderTime = 0),
+    forceRender: () => {
+      if (!activeState) return;
+      if (currentContextType === "webgpu" && "device" in activeState) {
+        tickWebGPU(activeState as WebGPUState);
+      } else if (currentContextType === "webgl2" && "gl" in activeState) {
+        tickWebGL(activeState as WebGLState);
+      }
+    },
   });
   const {
     applyTheme,
