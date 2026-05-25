@@ -19,50 +19,14 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
   ArrowLeft, BellIcon, BotIcon, ChevronRight, Folder, Info, Keyboard, Plus,
-  SearchIcon, Settings, Terminal,
+  SearchIcon, Settings, Terminal, MoreHorizontal,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { cn } from '@/lib/utils'
 import { FileExplorer } from "./file-explorer"
 import { SourceControl } from "./source-control"
-
-
-function ScrollFade({ children, className, style, ...props }: { children: React.ReactNode; className?: string; style?: React.CSSProperties } & React.ComponentPropsWithoutRef<"div">) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [atTop, setAtTop] = useState(true)
-  const [atBottom, setAtBottom] = useState(true)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () => {
-      setAtTop(el.scrollTop <= 2)
-      setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
-    }
-    update()
-    el.addEventListener("scroll", update, { passive: true })
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    return () => {
-      el.removeEventListener("scroll", update)
-      ro.disconnect()
-    }
-  }, [])
-
-  const topFade = atTop ? "black 0%" : "transparent 0%"
-  const topEnd = atTop ? "black 0px" : "black 32px"
-  const botStart = atBottom ? "black calc(100% - 0px)" : "black calc(100% - 32px)"
-  const botFade = atBottom ? "black 100%" : "transparent 100%"
-
-  const mask = `linear-gradient(to bottom, ${topFade}, ${topEnd}, ${botStart}, ${botFade})`
-
-  return (
-    <div ref={ref} data-slot="sidebar-group-content" data-sidebar="group-content" className={`overflow-y-auto scrollbar-none min-h-0 flex-1 ${className ?? ""}`} style={{ ...style, maskImage: mask, WebkitMaskImage: mask }} {...props}>
-      {children}
-    </div>
-  )
-}
+import { ScrollFade } from "./scroll-fade"
 
 const settingsNav = [
   { tab: 'general', label: 'General', icon: Settings },
@@ -85,11 +49,11 @@ export function AppSidebar() {
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const [splitRatio, setSplitRatio] = useState(0.25)
-  const [agentsRatio, setAgentsRatio] = useState(1 / 3)
-  const [explorerRatio, setExplorerRatio] = useState(0.5)
+  const [ratios, setRatios] = useState([0.25, 0.25, 0.25, 0.25])
+  const [gitBranch, setGitBranch] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set())
   const splitContainerRef = useRef<HTMLDivElement>(null)
-  const isDragging = useRef<'workspaces' | 'agents' | 'explorer' | null>(null)
+  const isDragging = useRef<number | null>(null)
 
   const startRename = (i: number, current: string) => {
     setRenaming(i)
@@ -115,20 +79,35 @@ export function AppSidebar() {
     return () => window.removeEventListener('keydown', handler)
   }, [navigate])
 
-  const startSplitDrag = (type: 'workspaces' | 'agents' | 'explorer') => (e: React.MouseEvent) => {
+  const toggleCollapse = (i: number) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      next.has(i) ? next.delete(i) : next.add(i)
+      return next
+    })
+
+  const groupFlex = (i: number, base: number): string =>
+    collapsed.has(i) ? "0 0 auto" : String(base)
+
+  const startSplitDrag = (index: number) => (e: React.MouseEvent) => {
     e.preventDefault()
-    isDragging.current = type
+    isDragging.current = index
     const startY = e.clientY
-    const ratioMap = { workspaces: splitRatio, agents: agentsRatio, explorer: explorerRatio }
-    const setterMap = { workspaces: setSplitRatio, agents: setAgentsRatio, explorer: setExplorerRatio } as const
-    const startRatio = ratioMap[type]
-    const setter = setterMap[type]
+    const startRatios = [...ratios]
 
     const onMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current || !splitContainerRef.current) return
+      if (isDragging.current !== index || !splitContainerRef.current) return
       const rect = splitContainerRef.current.getBoundingClientRect()
-      const clamped = Math.max(0.1, Math.min(0.8, startRatio + (e.clientY - startY) / rect.height))
-      setter(clamped)
+      const d = (e.clientY - startY) / rect.height
+      const pair = startRatios[index] + startRatios[index + 1]
+      const r = Math.max(0.05, Math.min(0.95, startRatios[index] / pair + d / pair))
+
+      setRatios((prev) => {
+        const next = [...prev]
+        next[index] = r * pair
+        next[index + 1] = (1 - r) * pair
+        return next
+      })
     }
 
     const onMouseUp = () => {
@@ -194,8 +173,8 @@ export function AppSidebar() {
                 </div>
               </div>
             }
-            <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-              <SidebarGroup className="min-h-0" style={{ flex: splitRatio }}>
+            <div ref={splitContainerRef} className="flex-1 flex flex-col-reverse min-h-0 gap-0">
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: 1, order: 1 }}>
                 {sidebarMode !== 'icon' && <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>}
                 {sidebarMode !== 'icon' && <SidebarGroupAction onClick={newWorkspace}>
                   <Plus /> <span className="sr-only">Add Workspace</span>
@@ -266,66 +245,110 @@ export function AppSidebar() {
                 </ScrollFade>
               </SidebarGroup>
 
+
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(3, ratios[3]) }}>
+                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                    <CollapsibleTrigger className="flex items-center gap-2">
+                      <ChevronRight
+                        className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
+                      />
+                      <SidebarGroupLabel className="px-0">
+                        GIT
+                        {gitBranch != null && (
+                          <span className="text-muted-foreground font-normal ml-1">
+                            [{gitBranch || "\u2026"}]
+                          </span>
+                        )}
+                      </SidebarGroupLabel>
+                    </CollapsibleTrigger>
+                    <SidebarGroupAction>
+                      <MoreHorizontal className="size-3.5" />
+                    </SidebarGroupAction>
+                  </div>
+                  <CollapsibleContent className="flex-1 min-h-0 overflow-hidden">
+                    <SourceControl onBranch={setGitBranch} />
+                  </CollapsibleContent>
+                </Collapsible>
+              </SidebarGroup>
+
               <div
                 className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-                onMouseDown={startSplitDrag('workspaces')}
+                style={{ display: !collapsed.has(1) ? undefined : "none" }}
+                onMouseDown={startSplitDrag(0)}
               />
 
-              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * agentsRatio }}>
-                {sidebarMode !== 'icon' && <SidebarGroupLabel>AGENTS</SidebarGroupLabel>}
-                {sidebarMode !== 'icon' && <SidebarGroupAction>
-                  <Plus /> <span className="sr-only">Add Agent</span>
-                </SidebarGroupAction>}
-                <ScrollFade>
-                  {workspaces.map((ws) => (
-                    <div key={ws.id}>
-                      {ws.tiles.map((_, ti) => (
-                        <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
-                          <div className='flex gap-3 items-center'>
-                            <div className='size-2 bg-green-400/80 rounded-full'></div>
-                            <div className='flex items-center text-foreground text-xs gap-2'>
-                              <BotIcon className='size-3.5' />
-                              <span>opencode</span>
-                              <span className='text-muted-foreground text-[11px]'>(ws 1)</span>
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(2, ratios[2]) }}>
+                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(2)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                    <CollapsibleTrigger className="flex items-center gap-2">
+                      <ChevronRight
+                        className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
+                      />
+                      <SidebarGroupLabel className="px-0">EXPLORER</SidebarGroupLabel>
+                    </CollapsibleTrigger>
+                    <SidebarGroupAction>
+                      <Plus />
+                    </SidebarGroupAction>
+                  </div>
+                  <CollapsibleContent className="flex-1 min-h-0 overflow-hidden">
+                    <ScrollFade>
+                      <FileExplorer />
+                    </ScrollFade>
+                  </CollapsibleContent>
+                </Collapsible>
+              </SidebarGroup>
+              <div
+                className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
+                style={{ display: !collapsed.has(2) && !collapsed.has(3) ? undefined : "none" }}
+                onMouseDown={startSplitDrag(2)}
+              />
+
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(1, ratios[1]) }}>
+                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(1)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                    <CollapsibleTrigger className="flex items-center gap-2">
+                      <ChevronRight
+                        className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
+                      />
+                      <SidebarGroupLabel className="px-0">AGENTS</SidebarGroupLabel>
+                    </CollapsibleTrigger>
+                    <SidebarGroupAction>
+                      <Plus />
+                    </SidebarGroupAction>
+                  </div>
+                  <CollapsibleContent className="flex-1 min-h-0 overflow-hidden">
+                    <ScrollFade>
+                      {workspaces.map((ws) => (
+                        <div key={ws.id}>
+                          {ws.tiles.map((_, ti) => (
+                            <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
+                              <div className='flex gap-3 items-center'>
+                                <div className='size-2 bg-green-400/80 rounded-full'></div>
+                                <div className='flex items-center text-foreground text-xs gap-2'>
+                                  <BotIcon className='size-3.5' />
+                                  <span>opencode</span>
+                                  <span className='text-muted-foreground text-[11px]'>(ws 1)</span>
+                                </div>
+                              </div>
+                              <div className='text-muted-foreground text-xs'>1h ago</div>
                             </div>
-                          </div>
-                          <div className='text-muted-foreground text-xs'>1h ago</div>
+                          ))}
                         </div>
                       ))}
-                    </div>
-                  ))}
-                </ScrollFade>
+                    </ScrollFade>
+                  </CollapsibleContent>
+                </Collapsible>
               </SidebarGroup>
 
               <div
                 className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-                onMouseDown={startSplitDrag('agents')}
+                style={{ display: !collapsed.has(1) && !collapsed.has(2) ? undefined : "none" }}
+                onMouseDown={startSplitDrag(1)}
               />
 
-              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) * explorerRatio }}>
-                {sidebarMode !== 'icon' && <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>}
-                {sidebarMode !== 'icon' && <SidebarGroupAction>
-                  <Plus /> <span className="sr-only">Add Folder</span>
-                </SidebarGroupAction>}
-                <ScrollFade>
-                  <FileExplorer />
-                </ScrollFade>
-              </SidebarGroup>
 
-              <div
-                className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-                onMouseDown={startSplitDrag('explorer')}
-              />
 
-              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) * (1 - explorerRatio) }}>
-                {sidebarMode !== 'icon' && <SidebarGroupLabel>GIT</SidebarGroupLabel>}
-                {sidebarMode !== 'icon' && <SidebarGroupAction>
-                  <Plus /> <span className="sr-only">Source Control</span>
-                </SidebarGroupAction>}
-                <ScrollFade>
-                  <SourceControl />
-                </ScrollFade>
-              </SidebarGroup>
             </div>
           </>
         )}

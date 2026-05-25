@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback } from "react"
 import { invoke } from "@tauri-apps/api/core"
-import {
-  GitBranch, Circle, Plus, Pencil, Trash2, Loader2, GitCommitHorizontal,
-} from "lucide-react"
+import { Circle, Plus, Pencil, Trash2, Loader2, GitCommitHorizontal, GitBranch } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FileIcon } from "@react-symbols/icons/utils"
+import { ScrollFade } from "./scroll-fade"
 
 interface GitFileStatus {
   path: string
@@ -41,7 +40,7 @@ const statusColor: Record<string, string> = {
   C: "text-green-400",
 }
 
-export function SourceControl() {
+export function SourceControl({ onBranch }: { onBranch?: (branch: string) => void }) {
   const [status, setStatus] = useState<GitStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -53,10 +52,13 @@ export function SourceControl() {
     setLoading(true)
     setError(null)
     invoke<GitStatus>("git_status", { path: "." })
-      .then(setStatus)
+      .then((s) => {
+        setStatus(s)
+        onBranch?.(s.branch)
+      })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false))
-  }, [])
+  }, [onBranch])
 
   useEffect(() => { loadStatus() }, [loadStatus])
 
@@ -97,9 +99,10 @@ export function SourceControl() {
   }
 
   if (isNotRepo) {
+    onBranch?.("")
     return (
-      <div className="px-3 py-4 text-xs text-muted-foreground space-y-3">
-        <p>Not a git repository</p>
+      <div className="flex flex-col items-start gap-3 px-3 py-4 text-xs text-muted-foreground">
+        <span>Not a git repository</span>
         <button
           onClick={handleInit}
           disabled={initLoading}
@@ -131,21 +134,8 @@ export function SourceControl() {
   )
 
   return (
-    <div className="select-none text-xs">
-      <div className="flex items-center gap-1.5 px-2 py-1.5 text-muted-foreground">
-        <GitBranch className="size-3.5 shrink-0" />
-        <span className="truncate font-medium">{status.branch}</span>
-      </div>
-
-      {sorted.length > 0 ? (
-        sorted.map((f) => <GitFileRow key={f.path} file={f} />)
-      ) : (
-        <div className="px-2 py-3 text-muted-foreground text-center">
-          No changes
-        </div>
-      )}
-
-      <div className="border-t border-sidebar-border mt-1 p-2 space-y-1.5">
+    <div className="flex flex-col min-h-0 flex-1">
+      <div className="border-t border-sidebar-border p-2 shrink-0">
         <div className="flex gap-1.5">
           <input
             value={message}
@@ -172,6 +162,18 @@ export function SourceControl() {
           </button>
         </div>
       </div>
+
+      <ScrollFade>
+        {sorted.length > 0 ? (
+          <div className="select-none text-xs pb-1">
+            {sorted.map((f) => <GitFileRow key={f.path} file={f} />)}
+          </div>
+        ) : (
+          <div className="px-2 py-3 text-xs text-muted-foreground text-center">
+            No changes
+          </div>
+        )}
+      </ScrollFade>
     </div>
   )
 }
