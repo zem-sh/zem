@@ -19,13 +19,49 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
   ArrowLeft, BellIcon, BotIcon, ChevronRight, Folder, Info, Keyboard, Plus,
-  SearchIcon,
-  Settings, Terminal,
+  SearchIcon, Settings, Terminal,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { cn } from '@/lib/utils'
+import { FileExplorer } from "./file-explorer"
 
+
+function ScrollFade({ children, className, style, ...props }: { children: React.ReactNode; className?: string; style?: React.CSSProperties } & React.ComponentPropsWithoutRef<"div">) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [atTop, setAtTop] = useState(true)
+  const [atBottom, setAtBottom] = useState(true)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      setAtTop(el.scrollTop <= 2)
+      setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
+    }
+    update()
+    el.addEventListener("scroll", update, { passive: true })
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => {
+      el.removeEventListener("scroll", update)
+      ro.disconnect()
+    }
+  }, [])
+
+  const topFade = atTop ? "black 0%" : "transparent 0%"
+  const topEnd = atTop ? "black 0px" : "black 32px"
+  const botStart = atBottom ? "black calc(100% - 0px)" : "black calc(100% - 32px)"
+  const botFade = atBottom ? "black 100%" : "transparent 100%"
+
+  const mask = `linear-gradient(to bottom, ${topFade}, ${topEnd}, ${botStart}, ${botFade})`
+
+  return (
+    <div ref={ref} data-slot="sidebar-group-content" data-sidebar="group-content" className={`overflow-y-auto scrollbar-none min-h-0 flex-1 ${className ?? ""}`} style={{ ...style, maskImage: mask, WebkitMaskImage: mask }} {...props}>
+      {children}
+    </div>
+  )
+}
 
 const settingsNav = [
   { tab: 'general', label: 'General', icon: Settings },
@@ -48,9 +84,10 @@ export function AppSidebar() {
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const [splitRatio, setSplitRatio] = useState(0.5)
+  const [splitRatio, setSplitRatio] = useState(1 / 3)
+  const [agentsRatio, setAgentsRatio] = useState(0.5)
   const splitContainerRef = useRef<HTMLDivElement>(null)
-  const isDragging = useRef(false)
+  const isDragging = useRef<'workspaces' | 'agents' | null>(null)
 
   const startRename = (i: number, current: string) => {
     setRenaming(i)
@@ -76,21 +113,25 @@ export function AppSidebar() {
     return () => window.removeEventListener('keydown', handler)
   }, [navigate])
 
-  const onSplitMouseDown = (e: React.MouseEvent) => {
+  const startSplitDrag = (type: 'workspaces' | 'agents') => (e: React.MouseEvent) => {
     e.preventDefault()
-    isDragging.current = true
+    isDragging.current = type
     const startY = e.clientY
-    const startRatio = splitRatio
+    const startRatio = type === 'workspaces' ? splitRatio : agentsRatio
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current || !splitContainerRef.current) return
       const rect = splitContainerRef.current.getBoundingClientRect()
-      const ratio = Math.max(0.15, Math.min(0.85, startRatio + (e.clientY - startY) / rect.height))
-      setSplitRatio(ratio)
+      const clamped = Math.max(0.1, Math.min(0.8, startRatio + (e.clientY - startY) / rect.height))
+      if (type === 'workspaces') {
+        setSplitRatio(clamped)
+      } else {
+        setAgentsRatio(clamped)
+      }
     }
 
     const onMouseUp = () => {
-      isDragging.current = false
+      isDragging.current = null
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
     }
@@ -153,14 +194,12 @@ export function AppSidebar() {
               </div>
             }
             <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-              <SidebarGroup className="overflow-y-auto min-h-0" style={{ flex: splitRatio }}>
-                {sidebarMode !== 'icon' && <SidebarGroupLabel>
-                  WORKSPACES
-                </SidebarGroupLabel>}
+              <SidebarGroup className="min-h-0" style={{ flex: splitRatio }}>
+                {sidebarMode !== 'icon' && <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>}
                 {sidebarMode !== 'icon' && <SidebarGroupAction onClick={newWorkspace}>
                   <Plus /> <span className="sr-only">Add Workspace</span>
                 </SidebarGroupAction>}
-                <SidebarGroupContent>
+                <ScrollFade>
                   {workspaces.map((ws, i) => {
                     const isFocused = i === focusedWs
                     return (
@@ -223,44 +262,53 @@ export function AppSidebar() {
                       </Collapsible>
                     )
                   })}
-                </SidebarGroupContent>
+                </ScrollFade>
               </SidebarGroup>
 
               <div
                 className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-                onMouseDown={onSplitMouseDown}
+                onMouseDown={startSplitDrag('workspaces')}
               />
 
-              <SidebarGroup className="overflow-y-auto min-h-0" style={{ flex: 1 - splitRatio }}>
-                {sidebarMode !== 'icon' && <SidebarGroupLabel>
-                  AGENTS
-                </SidebarGroupLabel>}
-                {sidebarMode !== 'icon' && <SidebarGroupAction onClick={newWorkspace}>
-                  <Plus /> <span className="sr-only">Add Workspace</span>
+              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * agentsRatio }}>
+                {sidebarMode !== 'icon' && <SidebarGroupLabel>AGENTS</SidebarGroupLabel>}
+                {sidebarMode !== 'icon' && <SidebarGroupAction>
+                  <Plus /> <span className="sr-only">Add Agent</span>
                 </SidebarGroupAction>}
-                <SidebarGroupContent>
-                  {workspaces.map((ws) => {
-                    return (
-                      <div>
-                        {ws.tiles.map(() => (
-                          <div className='text-foreground py-2 mx-1.5 flex items-center justify-between' >
-                            <div className='flex gap-3 items-center'>
-                              <div className='size-2 bg-green-400/80 rounded-full'></div>
-                              <div className='flex items-center text-foreground text-xs gap-2'>
-                                <BotIcon className='size-3.5' />
-                                {sidebarMode !== 'icon' && <span>opencode</span>}
-                                {sidebarMode !== 'icon' && <span className='text-muted-foreground text-[11px]'>(ws 1)</span>}
-                              </div>
+                <ScrollFade>
+                  {workspaces.map((ws) => (
+                    <div key={ws.id}>
+                      {ws.tiles.map((_, ti) => (
+                        <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
+                          <div className='flex gap-3 items-center'>
+                            <div className='size-2 bg-green-400/80 rounded-full'></div>
+                            <div className='flex items-center text-foreground text-xs gap-2'>
+                              <BotIcon className='size-3.5' />
+                              <span>opencode</span>
+                              <span className='text-muted-foreground text-[11px]'>(ws 1)</span>
                             </div>
-                            {sidebarMode !== 'icon' && <div className='text-muted-foreground text-xs'>
-                              1h ago
-                            </div>}
                           </div>
-                        ))}
-                      </div>
-                    )
-                  })}
-                </SidebarGroupContent>
+                          <div className='text-muted-foreground text-xs'>1h ago</div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </ScrollFade>
+              </SidebarGroup>
+
+              <div
+                className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
+                onMouseDown={startSplitDrag('agents')}
+              />
+
+              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) }}>
+                {sidebarMode !== 'icon' && <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>}
+                {sidebarMode !== 'icon' && <SidebarGroupAction>
+                  <Plus /> <span className="sr-only">Add Folder</span>
+                </SidebarGroupAction>}
+                <ScrollFade>
+                  <FileExplorer />
+                </ScrollFade>
               </SidebarGroup>
             </div>
           </>

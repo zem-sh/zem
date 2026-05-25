@@ -3,6 +3,7 @@ use tauri::Manager;
 #[cfg(target_os = "macos")]
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
+mod fs_commands;
 mod pty_server;
 
 struct PtyPort(u16);
@@ -22,7 +23,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(PtyPort(0)))
-        .invoke_handler(tauri::generate_handler![greet, get_pty_port])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            get_pty_port,
+            fs_commands::list_directory,
+            fs_commands::home_dir
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
