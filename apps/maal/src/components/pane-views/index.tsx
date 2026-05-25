@@ -1,8 +1,10 @@
 import type { PaneKind } from '@/store/tiling-store'
 import { TerminalPane } from './terminal-pane'
+import { ExplorerPane } from './file-explorer-pane'
 
 export type { PaneKind }
 export { TerminalPane } from './terminal-pane'
+export { ExplorerPane } from './file-explorer-pane'
 
 export const DEFAULT_PANE_KIND: PaneKind = 'terminal'
 
@@ -16,6 +18,8 @@ export function PaneViewRenderer({ kind, paneId, isFocused }: PaneViewRendererPr
   switch (kind) {
     case 'terminal':
       return <TerminalPane key={paneId} id={paneId} isFocused={isFocused} />
+    case 'explorer':
+      return <ExplorerPane key={paneId} id={paneId} isFocused={isFocused} />
     default:
       return <TerminalPane key={paneId} id={paneId} isFocused={isFocused} />
   }

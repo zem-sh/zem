@@ -63,10 +63,24 @@ const newId = () => _nextId++
 
 // ─── Factory helpers ──────────────────────────────────────────────────────────
 
-export const makePane = (title = 'Terminal', kind: PaneKind = 'terminal'): Pane => ({ id: newId(), title, kind })
+const paneTitleForKind = (kind: PaneKind): string => {
+  switch (kind) {
+    case 'terminal': return 'Terminal'
+    case 'explorer': return 'Explorer'
+    case 'rest-client': return 'REST'
+    case 'db': return 'Database'
+    default: return 'Pane'
+  }
+}
 
-export const makeTile = (): Tile => {
-  const pane = makePane()
+export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => ({
+  id: newId(),
+  title: title ?? paneTitleForKind(kind),
+  kind,
+})
+
+export const makeTile = (kind: PaneKind = 'terminal'): Tile => {
+  const pane = makePane(kind)
   return { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
 }
 
@@ -106,11 +120,11 @@ interface TilingState {
   selectWorkspace: (wsIdx: number) => void
 
   // ── Tile actions
-  newTile: () => void
+  newTile: (kind?: PaneKind) => void
   closeTile: (wsIdx: number, tileIdx: number) => void
 
   // ── Pane actions
-  splitDown: (wsIdx: number, tileIdx: number) => void
+  splitDown: (wsIdx: number, tileIdx: number, kind?: PaneKind) => void
   closePane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPaneById: (paneId: number) => void
@@ -184,9 +198,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Tile ──────────────────────────────────────────────────────────────────
 
-  newTile: () =>
+  newTile: (kind = 'terminal') =>
     set(s => {
-      const tile = makeTile()
+      const tile = makeTile(kind)
       const workspaces = s.workspaces.map((w, i) => {
         if (i !== s.focusedWs) return w
         const count = w.tiles.length
@@ -213,7 +227,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Pane ──────────────────────────────────────────────────────────────────
 
-  splitDown: (wsIdx, tileIdx) =>
+  splitDown: (wsIdx, tileIdx, kind?: PaneKind) =>
     set(s => {
       let focusedPaneId: number | null = s.focusedPaneId
       const workspaces = s.workspaces.map((w, wi) => {
@@ -222,7 +236,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           ...w,
           tiles: w.tiles.map((t, ti) => {
             if (ti !== tileIdx || t.panes.length >= 4) return t
-            const pane = makePane()
+            const effectiveKind = kind ?? t.panes[t.focusedPane]?.kind ?? 'terminal'
+            const pane = makePane(effectiveKind)
             const insertAt = t.focusedPane + 1
             const panes = [...t.panes]
             panes.splice(insertAt, 0, pane)

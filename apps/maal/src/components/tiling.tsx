@@ -82,6 +82,7 @@ export default function TilingLayout() {
 
       if (e.key === 'n' && !e.shiftKey) { e.preventDefault(); newTile() }
       if (e.key === 's') { e.preventDefault(); splitDown(focusedWs, tileIdx) }
+      if (e.key === 'e') { e.preventDefault(); newTile('explorer') }
       if (e.key === 'w' && !e.shiftKey) { e.preventDefault(); closePane(focusedWs, tileIdx, paneIdx) }
       if (e.key === 'c' && e.shiftKey) { e.preventDefault(); closeTile(focusedWs, tileIdx) }
       if (e.key === 'h') { e.preventDefault(); focusPane(focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
@@ -190,7 +191,7 @@ export default function TilingLayout() {
                   <div key={pane.id} className="flex flex-col shrink-0 t-resize relative" style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}>
                     <div className="relative flex-1 min-h-0">
                       <div className={cn(
-                        'w-full h-full border bg-card overflow-hidden border-border transition-all duration-150 relative rounded-[var(--radius-lg)]',
+                        'w-full h-full  bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
                         isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-60',
                       )}>
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />

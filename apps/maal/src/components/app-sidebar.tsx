@@ -173,8 +173,8 @@ export function AppSidebar() {
                 </div>
               </div>
             }
-            <div ref={splitContainerRef} className="flex-1 flex flex-col-reverse min-h-0 gap-0">
-              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: 1, order: 1 }}>
+            <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: 1 }}>
                 {sidebarMode !== 'icon' && <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>}
                 {sidebarMode !== 'icon' && <SidebarGroupAction onClick={newWorkspace}>
                   <Plus /> <span className="sr-only">Add Workspace</span>
@@ -247,8 +247,8 @@ export function AppSidebar() {
 
 
               <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(3, ratios[3]) }}>
-                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                <Collapsible open={!collapsed.has(3)} onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 p-1.5">
                     <CollapsibleTrigger className="flex items-center gap-2">
                       <ChevronRight
                         className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
@@ -279,8 +279,8 @@ export function AppSidebar() {
               />
 
               <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(2, ratios[2]) }}>
-                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(2)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                <Collapsible open={!collapsed.has(2)} onOpenChange={() => toggleCollapse(2)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 p-1.5">
                     <CollapsibleTrigger className="flex items-center gap-2">
                       <ChevronRight
                         className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
@@ -305,8 +305,8 @@ export function AppSidebar() {
               />
 
               <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(1, ratios[1]) }}>
-                <Collapsible defaultOpen onOpenChange={() => toggleCollapse(1)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                  <div className="flex items-center justify-between shrink-0 pl-2 pr-3 py-1">
+                <Collapsible open={!collapsed.has(1)} onOpenChange={() => toggleCollapse(1)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                  <div className="flex items-center justify-between shrink-0 p-1.5">
                     <CollapsibleTrigger className="flex items-center gap-2">
                       <ChevronRight
                         className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
