@@ -25,6 +25,7 @@ import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { cn } from '@/lib/utils'
 import { FileExplorer } from "./file-explorer"
+import { SourceControl } from "./source-control"
 
 
 function ScrollFade({ children, className, style, ...props }: { children: React.ReactNode; className?: string; style?: React.CSSProperties } & React.ComponentPropsWithoutRef<"div">) {
@@ -84,10 +85,11 @@ export function AppSidebar() {
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const [splitRatio, setSplitRatio] = useState(1 / 3)
-  const [agentsRatio, setAgentsRatio] = useState(0.5)
+  const [splitRatio, setSplitRatio] = useState(0.25)
+  const [agentsRatio, setAgentsRatio] = useState(1 / 3)
+  const [explorerRatio, setExplorerRatio] = useState(0.5)
   const splitContainerRef = useRef<HTMLDivElement>(null)
-  const isDragging = useRef<'workspaces' | 'agents' | null>(null)
+  const isDragging = useRef<'workspaces' | 'agents' | 'explorer' | null>(null)
 
   const startRename = (i: number, current: string) => {
     setRenaming(i)
@@ -113,21 +115,20 @@ export function AppSidebar() {
     return () => window.removeEventListener('keydown', handler)
   }, [navigate])
 
-  const startSplitDrag = (type: 'workspaces' | 'agents') => (e: React.MouseEvent) => {
+  const startSplitDrag = (type: 'workspaces' | 'agents' | 'explorer') => (e: React.MouseEvent) => {
     e.preventDefault()
     isDragging.current = type
     const startY = e.clientY
-    const startRatio = type === 'workspaces' ? splitRatio : agentsRatio
+    const ratioMap = { workspaces: splitRatio, agents: agentsRatio, explorer: explorerRatio }
+    const setterMap = { workspaces: setSplitRatio, agents: setAgentsRatio, explorer: setExplorerRatio } as const
+    const startRatio = ratioMap[type]
+    const setter = setterMap[type]
 
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current || !splitContainerRef.current) return
       const rect = splitContainerRef.current.getBoundingClientRect()
       const clamped = Math.max(0.1, Math.min(0.8, startRatio + (e.clientY - startY) / rect.height))
-      if (type === 'workspaces') {
-        setSplitRatio(clamped)
-      } else {
-        setAgentsRatio(clamped)
-      }
+      setter(clamped)
     }
 
     const onMouseUp = () => {
@@ -301,13 +302,28 @@ export function AppSidebar() {
                 onMouseDown={startSplitDrag('agents')}
               />
 
-              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) }}>
+              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) * explorerRatio }}>
                 {sidebarMode !== 'icon' && <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>}
                 {sidebarMode !== 'icon' && <SidebarGroupAction>
                   <Plus /> <span className="sr-only">Add Folder</span>
                 </SidebarGroupAction>}
                 <ScrollFade>
                   <FileExplorer />
+                </ScrollFade>
+              </SidebarGroup>
+
+              <div
+                className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
+                onMouseDown={startSplitDrag('explorer')}
+              />
+
+              <SidebarGroup className="min-h-0" style={{ flex: (1 - splitRatio) * (1 - agentsRatio) * (1 - explorerRatio) }}>
+                {sidebarMode !== 'icon' && <SidebarGroupLabel>GIT</SidebarGroupLabel>}
+                {sidebarMode !== 'icon' && <SidebarGroupAction>
+                  <Plus /> <span className="sr-only">Source Control</span>
+                </SidebarGroupAction>}
+                <ScrollFade>
+                  <SourceControl />
                 </ScrollFade>
               </SidebarGroup>
             </div>

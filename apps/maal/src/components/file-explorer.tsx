@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { Loader2 } from "lucide-react"
-import { cn } from "@/lib/utils"
 import {
   FolderIcon,
   FileIcon,

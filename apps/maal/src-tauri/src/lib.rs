@@ -4,6 +4,7 @@ use tauri::Manager;
 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
 
 mod fs_commands;
+mod git_commands;
 mod pty_server;
 
 struct PtyPort(u16);
@@ -27,7 +28,12 @@ pub fn run() {
             greet,
             get_pty_port,
             fs_commands::list_directory,
-            fs_commands::home_dir
+            fs_commands::home_dir,
+            git_commands::git_status,
+            git_commands::git_branch,
+            git_commands::git_root,
+            git_commands::git_init,
+            git_commands::git_commit
         ])
         .setup(|app| {
             let handle = app.handle().clone();
