@@ -1,4 +1,4 @@
-import type { ResttyPaneDefinition, ResttyPaneSplitDirection } from "../panes-types";
+import type { TerminalPaneDefinition, TerminalPaneSplitDirection } from "../panes-types";
 
 type SplitResizeState = {
   pointerId: number;
@@ -43,7 +43,7 @@ const getRectCenterDistanceSquared = (
   return dx ** 2 + dy ** 2;
 };
 
-export function findClosestPaneToRect<TPane extends ResttyPaneDefinition>(
+export function findClosestPaneToRect<TPane extends TerminalPaneDefinition>(
   sourceRect: DOMRectReadOnly | null,
   panes: Iterable<TPane>,
 ): TPane | null {
@@ -90,11 +90,11 @@ export function createSplitDividerFactory(options: {
   minPaneSize: number;
   requestLayoutSync: () => void;
 }): {
-  createSplitDivider: (direction: ResttyPaneSplitDirection) => HTMLDivElement;
+  createSplitDivider: (direction: TerminalPaneSplitDirection) => HTMLDivElement;
 } {
   let splitResizeState: SplitResizeState | null = null;
 
-  const createSplitDivider = (direction: ResttyPaneSplitDirection): HTMLDivElement => {
+  const createSplitDivider = (direction: TerminalPaneSplitDirection): HTMLDivElement => {
     const divider = document.createElement("div");
     divider.className = `pane-divider ${direction === "vertical" ? "is-vertical" : "is-horizontal"}`;
     divider.setAttribute("role", "separator");

@@ -5,7 +5,7 @@ import type {
   CompiledWebGLShaderStage,
   WebGLStageTargets,
 } from "../create-app-types";
-import type { ResttyShaderStage } from "../types";
+import type { TerminalShaderStage } from "../types";
 import {
   cloneShaderStages,
   isShaderStageEnabledForBackend,
@@ -30,8 +30,8 @@ export type CreateShaderStageRuntimeOptions = {
 };
 
 export type ShaderStageRuntime = {
-  setShaderStages: (stages: ResttyShaderStage[]) => void;
-  getShaderStages: () => ResttyShaderStage[];
+  setShaderStages: (stages: TerminalShaderStage[]) => void;
+  getShaderStages: () => TerminalShaderStage[];
   isShaderStagesDirty: () => boolean;
   setShaderStagesDirty: (value: boolean) => void;
   getCompiledWebGPUShaderStages: () => CompiledWebGPUShaderStage[];
@@ -49,14 +49,14 @@ export type ShaderStageRuntime = {
 export function createShaderStageRuntime(
   options: CreateShaderStageRuntimeOptions,
 ): ShaderStageRuntime {
-  let shaderStages: ResttyShaderStage[] = [];
+  let shaderStages: TerminalShaderStage[] = [];
   let compiledWebGPUShaderStages: CompiledWebGPUShaderStage[] = [];
   let compiledWebGLShaderStages: CompiledWebGLShaderStage[] = [];
   let webgpuStageTargets: WebGPUStageTargets | null = null;
   let webglStageTargets: WebGLStageTargets | null = null;
   let shaderStagesDirty = true;
 
-  function reportShaderStageError(stage: ResttyShaderStage, message: string): void {
+  function reportShaderStageError(stage: TerminalShaderStage, message: string): void {
     const text = `[shader-stage:${stage.id}] ${message}`;
     options.appendLog(text);
     console.warn(text);
@@ -67,12 +67,12 @@ export function createShaderStageRuntime(
     }
   }
 
-  function parseShaderStages(stages: ResttyShaderStage[]): ResttyShaderStage[] {
+  function parseShaderStages(stages: TerminalShaderStage[]): TerminalShaderStage[] {
     return sortShaderStages(normalizeShaderStages(cloneShaderStages(stages)));
   }
 
-  function getActiveShaderStagesForBackend(target: ShaderBackend): ResttyShaderStage[] {
-    const out: ResttyShaderStage[] = [];
+  function getActiveShaderStagesForBackend(target: ShaderBackend): TerminalShaderStage[] {
+    const out: TerminalShaderStage[] = [];
     for (let i = 0; i < shaderStages.length; i += 1) {
       const stage = shaderStages[i];
       if (!isShaderStageEnabledForBackend(stage, target)) continue;
@@ -212,7 +212,7 @@ export function createShaderStageRuntime(
     }
   }
 
-  function setShaderStages(stages: ResttyShaderStage[]): void {
+  function setShaderStages(stages: TerminalShaderStage[]): void {
     try {
       shaderStages = parseShaderStages(stages ?? []);
     } catch (error: unknown) {

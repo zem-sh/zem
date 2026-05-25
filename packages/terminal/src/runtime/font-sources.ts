@@ -1,7 +1,7 @@
-import type { ResttyFontPreset, ResttyFontSource } from "./types";
+import type { TerminalFontPreset, TerminalFontSource } from "./types";
 
 /** Local-first default font fallback chain with CDN fallback for JetBrains Mono, Nerd symbols, emoji, and CJK support. */
-export const DEFAULT_FONT_SOURCES: ResttyFontSource[] = [
+export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   {
     type: "local",
     matchers: [
@@ -128,7 +128,7 @@ export const DEFAULT_FONT_SOURCES: ResttyFontSource[] = [
   },
 ];
 
-function validateFontSource(source: ResttyFontSource, index: number): ResttyFontSource {
+function validateFontSource(source: TerminalFontSource, index: number): TerminalFontSource {
   if (!source || typeof source !== "object" || !("type" in source)) {
     throw new Error(`fontSources[${index}] must be a typed source object`);
   }
@@ -168,11 +168,11 @@ function validateFontSource(source: ResttyFontSource, index: number): ResttyFont
 
 /** Validates user-provided font sources or returns defaults based on preset (none returns empty array, otherwise default CDN fonts). */
 export function normalizeFontSources(
-  sources: ResttyFontSource[] | undefined,
-  preset: ResttyFontPreset | undefined,
-): ResttyFontSource[] {
+  sources: TerminalFontSource[] | undefined,
+  preset: TerminalFontPreset | undefined,
+): TerminalFontSource[] {
   if (sources && sources.length) {
-    const normalized: ResttyFontSource[] = new Array(sources.length);
+    const normalized: TerminalFontSource[] = new Array(sources.length);
     for (let i = 0; i < sources.length; i += 1) {
       normalized[i] = validateFontSource(sources[i], i);
     }

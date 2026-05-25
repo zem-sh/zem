@@ -1,7 +1,7 @@
 .{
-    .name = .restty_wasm,
+    .name = .terminal_wasm,
     .version = "0.0.0",
-    .fingerprint = 0x1d960b595966b365,
+    .fingerprint = 0x12667484f6d17027,
     .minimum_zig_version = "0.15.2",
     .paths = .{""},
     .dependencies = .{

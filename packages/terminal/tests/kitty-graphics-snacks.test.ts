@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rewriteKittyFileMediaToDirect } from "../src/pty/kitty-media";
-import { loadResttyWasm } from "../src/wasm/runtime/restty-wasm";
+import { loadTerminalWasm } from "../src/wasm/runtime/terminal-wasm";
 
 const PNG_1X1_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO6pNwAAAABJRU5ErkJggg==";
@@ -13,7 +13,7 @@ const PLACEHOLDER_GRID_4X2 =
   "\u{10EEEE}\u030D\u0305\u{10EEEE}\u030D\u030D\u{10EEEE}\u030D\u030E\u{10EEEE}\u030D\u0310\n";
 
 test("snacks-style file-medium + unicode placeholders produce virtual placements", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "restty-snacks-kitty-"));
+  const dir = mkdtempSync(join(tmpdir(), "terminal-snacks-kitty-"));
   try {
     const file = join(dir, "image.png");
     writeFileSync(file, Buffer.from(PNG_1X1_BASE64, "base64"));
@@ -31,7 +31,7 @@ test("snacks-style file-medium + unicode placeholders produce virtual placements
     const coloredPlaceholders = `\x1b[38;2;${r};${g};${b}m${PLACEHOLDER_GRID_4X2}\x1b[39m`;
     const place = `\x1b_Ga=p,U=1,i=${imageId},p=11,C=1,c=4,r=2,q=2\x1b\\`;
 
-    const wasm = await loadResttyWasm();
+    const wasm = await loadTerminalWasm();
     const handle = wasm.create(120, 40, 1000);
     expect(handle).toBeGreaterThan(0);
     wasm.setPixelSize(handle, 1200, 800);

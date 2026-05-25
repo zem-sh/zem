@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createRuntimeSearch } from "../src/runtime/create-runtime/search-runtime";
-import type { ResttySearchState } from "../src/runtime/types";
+import type { TerminalSearchState } from "../src/runtime/types";
 import type { SearchStatus, SearchViewportMatch } from "../src/wasm";
 
 type FrameCallback = (time: number) => void;
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 test("createRuntimeSearch syncs query state, viewport matches, and navigation", () => {
-  const states: ResttySearchState[] = [];
+  const states: TerminalSearchState[] = [];
   let markNeedsRenderCount = 0;
   let setQueryArg = "";
   let stepBudget = -1;

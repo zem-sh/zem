@@ -1,18 +1,18 @@
 import { initWebGPUCore, type WebGPUCoreState } from "../renderer";
-import { loadResttyWasm, type ResttyWasm } from "../wasm";
-import { createResttyFontResourceStore } from "./font-resource-store";
-import type { ResttyAppSession, ResttyWasmLogListener } from "./types";
+import { loadTerminalWasm, type TerminalWasm } from "../wasm";
+import { createTerminalFontResourceStore } from "./font-resource-store";
+import type { TerminalAppSession, TerminalWasmLogListener } from "./types";
 
 /**
  * Create a new app session that lazily loads the WASM module and
  * initializes the WebGPU core on first use. Multiple panes can
  * share a single session to avoid duplicate resource loading.
  */
-export function createResttyAppSession(): ResttyAppSession {
-  let wasmPromise: Promise<ResttyWasm> | null = null;
+export function createTerminalAppSession(): TerminalAppSession {
+  let wasmPromise: Promise<TerminalWasm> | null = null;
   let webgpuCorePromise: Promise<WebGPUCoreState | null> | null = null;
-  const wasmLogListeners = new Set<ResttyWasmLogListener>();
-  const fontResourceStore = createResttyFontResourceStore();
+  const wasmLogListeners = new Set<TerminalWasmLogListener>();
+  const fontResourceStore = createTerminalFontResourceStore();
 
   const forwardWasmLog = (message: string) => {
     for (const listener of wasmLogListeners) {
@@ -23,7 +23,7 @@ export function createResttyAppSession(): ResttyAppSession {
   return {
     getWasm: () => {
       if (!wasmPromise) {
-        wasmPromise = loadResttyWasm({ log: forwardWasmLog });
+        wasmPromise = loadTerminalWasm({ log: forwardWasmLog });
       }
       return wasmPromise;
     },
@@ -34,21 +34,21 @@ export function createResttyAppSession(): ResttyAppSession {
       return webgpuCorePromise;
     },
     getFontResourceStore: () => fontResourceStore,
-    addWasmLogListener: (listener: ResttyWasmLogListener) => {
+    addWasmLogListener: (listener: TerminalWasmLogListener) => {
       wasmLogListeners.add(listener);
     },
-    removeWasmLogListener: (listener: ResttyWasmLogListener) => {
+    removeWasmLogListener: (listener: TerminalWasmLogListener) => {
       wasmLogListeners.delete(listener);
     },
   };
 }
 
-let defaultResttyAppSession: ResttyAppSession | null = null;
+let defaultTerminalAppSession: TerminalAppSession | null = null;
 
 /** Return the global default session, creating it on first call. */
-export function getDefaultResttyAppSession(): ResttyAppSession {
-  if (!defaultResttyAppSession) {
-    defaultResttyAppSession = createResttyAppSession();
+export function getDefaultTerminalAppSession(): TerminalAppSession {
+  if (!defaultTerminalAppSession) {
+    defaultTerminalAppSession = createTerminalAppSession();
   }
-  return defaultResttyAppSession;
+  return defaultTerminalAppSession;
 }

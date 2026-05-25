@@ -16,8 +16,8 @@ function createReporting(options: {
     getWasmExports: () =>
       debugCursor
         ? ({
-            restty_active_cursor_x: () => debugCursor.col,
-            restty_active_cursor_y: () => debugCursor.row,
+            terminal_active_cursor_x: () => debugCursor.col,
+            terminal_active_cursor_y: () => debugCursor.row,
           } as never)
         : null,
     callbacks: undefined,

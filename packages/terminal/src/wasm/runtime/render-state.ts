@@ -1,10 +1,10 @@
 import { readRenderStatePtrs, unpackCursor } from "./abi";
-import type { RenderState, RenderViewCache, ResttyWasmExports, WasmAbi } from "./types";
+import type { RenderState, RenderViewCache, TerminalWasmExports, WasmAbi } from "./types";
 import { getCachedView } from "./view-cache";
 
 export function readRenderState(
   abi: WasmAbi,
-  exports: ResttyWasmExports,
+  exports: TerminalWasmExports,
   memory: WebAssembly.Memory,
   handle: number,
   cache: RenderViewCache,

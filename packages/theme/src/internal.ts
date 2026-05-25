@@ -1,5 +1,5 @@
 // Re-export everything from public API
-export type { ThemeColor, ThemeTerminalColor, GhosttyTheme, ResttyBuiltinThemeName, ThemeDefinition } from "./ghostty";
+export type { ThemeColor, ThemeTerminalColor, GhosttyTheme, TerminalBuiltinThemeName, ThemeDefinition } from "./ghostty";
 export type { BuiltinThemeName } from "./builtin-themes";
 export {
   parseGhosttyTheme,

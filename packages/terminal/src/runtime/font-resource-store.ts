@@ -6,14 +6,14 @@ import type {
   NavigatorWithLocalFontAccess,
 } from "./create-app-types";
 import type {
-  ResttyFontResourceFace,
-  ResttyFontResourceLease,
-  ResttyFontResourceStore,
-  ResttyFontSource,
+  TerminalFontResourceFace,
+  TerminalFontResourceLease,
+  TerminalFontResourceStore,
+  TerminalFontSource,
 } from "./types";
 
 type ParsedFontFace = {
-  font: ResttyFontResourceFace["font"];
+  font: TerminalFontResourceFace["font"];
   metadataLabel?: string;
   index?: number;
 };
@@ -41,7 +41,7 @@ type UrlCacheRecord = {
   expiresAt: number;
 };
 
-export type CreateResttyFontResourceStoreOptions = {
+export type CreateTerminalFontResourceStoreOptions = {
   now?: () => number;
   /** Max in-memory source-byte cache budget across unleased and leased entries. */
   maxSourceCacheBytes?: number;
@@ -50,7 +50,7 @@ export type CreateResttyFontResourceStoreOptions = {
   /** Toggle persistent URL-byte cache (IndexedDB). */
   usePersistentUrlCache?: boolean;
   /** Override source loading (used by tests/mocks). */
-  loadSourceBuffer?: (source: ResttyFontSource, sourceKey: string) => Promise<ArrayBuffer | null>;
+  loadSourceBuffer?: (source: TerminalFontSource, sourceKey: string) => Promise<ArrayBuffer | null>;
   /** Override parse step (used by tests/mocks). */
   parseBuffer?: (buffer: ArrayBuffer, sourceKey: string) => Promise<ParsedFontFace[]>;
 };
@@ -58,7 +58,7 @@ export type CreateResttyFontResourceStoreOptions = {
 const DEFAULT_MAX_SOURCE_CACHE_BYTES = 256 * 1024 * 1024;
 const DEFAULT_URL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILED_SOURCE_RETRY_MS = 5000;
-const URL_CACHE_DB_NAME = "restty-font-cache-v1";
+const URL_CACHE_DB_NAME = "terminal-font-cache-v1";
 const URL_CACHE_STORE_NAME = "url-bytes";
 
 const LOCAL_FONTS_PERMISSION_NAME = "local-fonts";
@@ -111,14 +111,14 @@ function resolveFaceLabel(baseLabel: string, face: ParsedFontFace): string {
   return baseLabel;
 }
 
-function sourceBaseLabel(source: ResttyFontSource, index: number): string {
+function sourceBaseLabel(source: TerminalFontSource, index: number): string {
   if (source.label) return source.label;
   if (source.type === "url") return sourceLabelFromUrl(source.url, index);
   if (source.type === "local") return source.matchers[0] ?? `local-font-${index + 1}`;
   return `font-buffer-${index + 1}`;
 }
 
-function getSourceMatchers(source: ResttyFontSource): string[] {
+function getSourceMatchers(source: TerminalFontSource): string[] {
   if (source.type !== "local") return [];
   const normalized: string[] = [];
   for (let i = 0; i < source.matchers.length; i += 1) {
@@ -131,7 +131,7 @@ function getSourceMatchers(source: ResttyFontSource): string[] {
   return normalized;
 }
 
-function toSourceBuffer(source: ResttyFontSource): ArrayBuffer | null {
+function toSourceBuffer(source: TerminalFontSource): ArrayBuffer | null {
   if (source.type !== "buffer") return null;
   const data = source.data;
   if (data instanceof ArrayBuffer) return data;
@@ -152,7 +152,7 @@ function createSourceKeyResolver() {
     return assigned;
   };
 
-  return (source: ResttyFontSource): string => {
+  return (source: TerminalFontSource): string => {
     if (source.type === "url") {
       return `url:${normalizeUrlKey(source.url)}`;
     }
@@ -174,7 +174,7 @@ function createSourceKeyResolver() {
 
 function createUrlByteCache(
   deps: Pick<
-    CreateResttyFontResourceStoreOptions,
+    CreateTerminalFontResourceStoreOptions,
     "now" | "urlCacheTtlMs" | "usePersistentUrlCache"
   >,
 ) {
@@ -379,9 +379,9 @@ async function parseFontFacesFromBuffer(buffer: ArrayBuffer): Promise<ParsedFont
   return parsed;
 }
 
-export function createResttyFontResourceStore(
-  options: CreateResttyFontResourceStoreOptions = {},
-): ResttyFontResourceStore {
+export function createTerminalFontResourceStore(
+  options: CreateTerminalFontResourceStoreOptions = {},
+): TerminalFontResourceStore {
   const now = options.now ?? nowMs;
   const maxSourceCacheBytes = options.maxSourceCacheBytes ?? DEFAULT_MAX_SOURCE_CACHE_BYTES;
   const resolveSourceKey = createSourceKeyResolver();
@@ -434,7 +434,7 @@ export function createResttyFontResourceStore(
   };
 
   const defaultLoadSourceBuffer = async (
-    source: ResttyFontSource,
+    source: TerminalFontSource,
     sourceKey: string,
   ): Promise<ArrayBuffer | null> => {
     if (source.type === "buffer") {
@@ -456,7 +456,7 @@ export function createResttyFontResourceStore(
     options.parseBuffer ?? (async (buffer: ArrayBuffer) => parseFontFacesFromBuffer(buffer));
 
   const loadSourceBufferCached = async (
-    source: ResttyFontSource,
+    source: TerminalFontSource,
     sourceKey: string,
   ): Promise<ArrayBuffer | null> => {
     const cached = sourceCache.get(sourceKey);
@@ -551,8 +551,8 @@ export function createResttyFontResourceStore(
     pruneSourceCache();
   };
 
-  const acquire = async (sources: ResttyFontSource[]): Promise<ResttyFontResourceLease> => {
-    const faces: ResttyFontResourceFace[] = [];
+  const acquire = async (sources: TerminalFontSource[]): Promise<TerminalFontResourceLease> => {
+    const faces: TerminalFontResourceFace[] = [];
     const sourceRefs = new Map<string, number>();
 
     for (let sourceIndex = 0; sourceIndex < sources.length; sourceIndex += 1) {

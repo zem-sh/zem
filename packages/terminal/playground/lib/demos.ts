@@ -11,7 +11,7 @@ function joinLines(lines: string[]) {
 
 function demoBasic() {
   const lines = [
-    "restty demo: basics",
+    "terminal demo: basics",
     "",
     "Styles: " +
       "\x1b[1mBold\x1b[0m " +
@@ -39,7 +39,7 @@ function demoBasic() {
 }
 
 function demoPalette() {
-  const lines = ["restty demo: palette", ""];
+  const lines = ["terminal demo: palette", ""];
   const blocks: string[] = [];
   for (let i = 0; i < 16; i += 1) {
     blocks.push(`\x1b[48;5;${i}m  \x1b[0m`);
@@ -68,7 +68,7 @@ function demoPalette() {
 
 function demoUnicode() {
   const lines = [
-    "restty demo: unicode",
+    "terminal demo: unicode",
     "",
     "Arrows: ← ↑ → ↓  ↖ ↗ ↘ ↙",
     "Math:   ∑ √ ∞ ≈ ≠ ≤ ≥",
@@ -106,7 +106,7 @@ export function createDemoController(app: DemoApp) {
       const bar = "█".repeat(fill) + " ".repeat(Math.max(0, barWidth - fill));
 
       const lines = [
-        `restty demo: animation ${spinner}`,
+        `terminal demo: animation ${spinner}`,
         "",
         `time ${elapsed.toFixed(2)}s`,
         `progress [${bar}]`,

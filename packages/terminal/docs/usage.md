@@ -1,25 +1,25 @@
 # Usage
 
-This guide focuses on the primary integration path: `new Restty(...)`.
+This guide focuses on the primary integration path: `new Terminal(...)`.
 
 ## 1) Minimal integration
 
 ```ts
-import { Restty } from "restty";
+import { Terminal } from "terminal";
 
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("paneRoot") as HTMLElement,
 });
 
-restty.connectPty("ws://localhost:8787/pty");
+terminal.connectPty("ws://localhost:8787/pty");
 ```
 
 ## 2) Constructor options you will use most
 
 ```ts
-import { Restty } from "restty";
+import { Terminal } from "terminal";
 
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("paneRoot") as HTMLElement,
 
   // Pane manager behavior
@@ -63,40 +63,40 @@ Touch mode summary:
 These methods target the current active pane.
 
 ```ts
-restty.connectPty("ws://localhost:8787/pty");
-restty.setRenderer("auto");
-restty.setFontSize(15);
-restty.setLigatures(true);
+terminal.connectPty("ws://localhost:8787/pty");
+terminal.setRenderer("auto");
+terminal.setFontSize(15);
+terminal.setLigatures(true);
 
-restty.sendInput("echo 'hello'\n");
-restty.sendKeyInput("\u001b[A");
+terminal.sendInput("echo 'hello'\n");
+terminal.sendKeyInput("\u001b[A");
 
-restty.setMouseMode("auto");
-await restty.copySelectionToClipboard();
-await restty.pasteFromClipboard();
-restty.selectWordAtClientPoint(120, 48);
+terminal.setMouseMode("auto");
+await terminal.copySelectionToClipboard();
+await terminal.pasteFromClipboard();
+terminal.selectWordAtClientPoint(120, 48);
 
-restty.focus();
-restty.resize(120, 32);
-restty.blur();
-restty.updateSize();
-restty.disconnectPty();
+terminal.focus();
+terminal.resize(120, 32);
+terminal.blur();
+terminal.updateSize();
+terminal.disconnectPty();
 ```
 
 ## 4) Multi-pane workflow
 
-Use pane splitting APIs, then operate per pane through `ResttyPaneHandle`.
+Use pane splitting APIs, then operate per pane through `TerminalPaneHandle`.
 
 ```ts
-restty.splitActivePane("vertical");
-restty.splitActivePane("horizontal");
+terminal.splitActivePane("vertical");
+terminal.splitActivePane("horizontal");
 
-for (const pane of restty.panes()) {
+for (const pane of terminal.panes()) {
   pane.connectPty("ws://localhost:8787/pty");
   pane.setFontSize(14);
 }
 
-const focused = restty.focusedPane();
+const focused = terminal.focusedPane();
 if (focused) {
   focused.sendInput("pwd\n");
 }
@@ -104,25 +104,25 @@ if (focused) {
 
 If needed, legacy/raw pane objects are still available:
 
-- `restty.getPanes()`
-- `restty.getActivePane()`
-- `restty.getFocusedPane()`
+- `terminal.getPanes()`
+- `terminal.getActivePane()`
+- `terminal.getFocusedPane()`
 
 ## 5) Themes
 
 ### Built-in themes
 
 ```ts
-import { getBuiltinTheme } from "restty";
+import { getBuiltinTheme } from "terminal";
 
 const theme = getBuiltinTheme("Aizen Dark");
-if (theme) restty.applyTheme(theme);
+if (theme) terminal.applyTheme(theme);
 ```
 
 ### Ghostty theme text
 
 ```ts
-import { parseGhosttyTheme } from "restty";
+import { parseGhosttyTheme } from "terminal";
 
 const theme = parseGhosttyTheme(`
 foreground = #c0caf5
@@ -130,17 +130,17 @@ background = #1a1b26
 cursor-color = #c0caf5
 `);
 
-restty.applyTheme(theme, "inline");
+terminal.applyTheme(theme, "inline");
 ```
 
 ## 6) Fonts
 
-By default, restty loads a local-first font preset with CDN fallback.
+By default, terminal loads a local-first font preset with CDN fallback.
 
 To fully control font loading:
 
 ```ts
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("paneRoot") as HTMLElement,
   appOptions: {
     fontPreset: "none",
@@ -163,7 +163,7 @@ const restty = new Restty({
 Update all panes at runtime:
 
 ```ts
-await restty.setFontSources([
+await terminal.setFontSources([
   { type: "local", matchers: ["sf mono"], required: true },
   {
     type: "url",
@@ -175,47 +175,47 @@ await restty.setFontSources([
 Ligature note:
 
 - Programming ligatures are enabled by default.
-- Toggle them at runtime with `restty.setLigatures(false)` when you want strict per-cell operator rendering.
+- Toggle them at runtime with `terminal.setLigatures(false)` when you want strict per-cell operator rendering.
 
 ## 7) Standalone ESM bundles
 
 Use the bundled entrypoints when you want a self-contained browser ESM artifact:
 
 ```ts
-import { Restty } from "restty/esm";
-import { Terminal } from "restty/esm/xterm";
+import { Terminal } from "terminal/esm";
+import { Terminal } from "terminal/esm/xterm";
 ```
 
 Available subpaths:
 
-- `restty/esm`
-- `restty/esm/internal`
-- `restty/esm/xterm`
+- `terminal/esm`
+- `terminal/esm/internal`
+- `terminal/esm/xterm`
 
 ## 8) Cleanup
 
 ```ts
-restty.destroy();
+terminal.destroy();
 ```
 
 Call `destroy()` when removing the terminal from the page to release GPU/WASM/PTY resources.
 
 ## 9) Advanced modules
 
-Use these only if `Restty` is not enough:
+Use these only if `Terminal` is not enough:
 
-- `restty/internal`: full internal barrel (unstable; includes low-level WASM/PTY/input APIs)
-- `restty/esm/internal`: bundled internal barrel for browser ESM use
+- `terminal/internal`: full internal barrel (unstable; includes low-level WASM/PTY/input APIs)
+- `terminal/esm/internal`: bundled internal barrel for browser ESM use
 
 Low-level example:
 
 ```ts
-import { loadResttyWasm } from "restty/internal";
+import { loadTerminalWasm } from "terminal/internal";
 
-const wasm = await loadResttyWasm();
+const wasm = await loadTerminalWasm();
 const handle = wasm.create(80, 24, 2000);
 
-wasm.write(handle, "echo 'hello from restty'\r\n");
+wasm.write(handle, "echo 'hello from terminal'\r\n");
 wasm.renderUpdate(handle);
 
 const state = wasm.getRenderState(handle);
@@ -229,9 +229,9 @@ wasm.destroy(handle);
 ## 10) Plugin host (native)
 
 ```ts
-import type { ResttyPlugin } from "restty";
+import type { TerminalPlugin } from "terminal";
 
-const logPlugin: ResttyPlugin = {
+const logPlugin: TerminalPlugin = {
   id: "example/log-pane-events",
   version: "1.0.0",
   apiVersion: 1,
@@ -259,7 +259,7 @@ const logPlugin: ResttyPlugin = {
       uniforms: [0.05],
       shader: {
         wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   return vec4f(min(vec3f(1.0), color.rgb + vec3f(params0.x, 0.0, 0.0)), color.a);
 }
 `,
@@ -277,13 +277,13 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
   },
 };
 
-await restty.use(logPlugin);
-console.log(restty.plugins()); // ["example/log-pane-events"]
-console.log(restty.pluginInfo("example/log-pane-events"));
-restty.unuse("example/log-pane-events");
+await terminal.use(logPlugin);
+console.log(terminal.plugins()); // ["example/log-pane-events"]
+console.log(terminal.pluginInfo("example/log-pane-events"));
+terminal.unuse("example/log-pane-events");
 
 // Optional manifest + registry loading
-await restty.loadPlugins(
+await terminal.loadPlugins(
   [{ id: "example/log-pane-events", options: { level: "info" } }],
   {
     "example/log-pane-events": () => logPlugin,
@@ -296,7 +296,7 @@ await restty.loadPlugins(
 Use shader stages when you want frame-level visual effects.
 
 ```ts
-restty.setShaderStages([
+terminal.setShaderStages([
   {
     id: "app/crt-lite",
     mode: "after-main",
@@ -304,7 +304,7 @@ restty.setShaderStages([
     uniforms: [0.24, 0.12],
     shader: {
       wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let v = clamp(params0.x, 0.0, 0.8);
   let centered = (uv - vec2f(0.5, 0.5)) * 2.0;
   let vignette = max(0.0, 1.0 - v * dot(centered, centered));
@@ -315,13 +315,13 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
   },
 ]);
 
-const stage = restty.addShaderStage({
+const stage = terminal.addShaderStage({
   id: "app/mono",
   mode: "after-main",
   uniforms: [1.0],
   shader: {
     wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let l = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
   return vec4f(l * 0.12, l * 0.95, l * 0.35, color.a);
 }
@@ -337,7 +337,7 @@ stage.dispose();
 ## 11) xterm compatibility shim
 
 ```ts
-import { Terminal } from "restty/xterm";
+import { Terminal } from "terminal/xterm";
 
 const term = new Terminal({ cols: 100, rows: 30 });
 term.open(document.getElementById("term")!);

@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 - `src/` contains the TypeScript library code and package entrypoints (`src/index.ts`, `src/internal.ts`, `src/xterm.ts`).
 - Core modules under `src/`:
-- `surface/`: public `Restty` API, pane orchestration, plugin runtime/dispatch.
+- `surface/`: public `Terminal` API, pane orchestration, plugin runtime/dispatch.
 - `runtime/`: terminal runtime (`create-runtime`), render loop/ticks, interaction lifecycle, atlas helpers.
 - `renderer/`: shaders, glyph/shape drawing, WebGPU/WebGL setup.
 - `input/` and `pty/`: ANSI/input mapping, PTY integration, Kitty protocol/media helpers.

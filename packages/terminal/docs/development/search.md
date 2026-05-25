@@ -7,13 +7,13 @@
 
 ## Goal
 
-Add terminal search to Restty with these properties:
+Add terminal search to Terminal with these properties:
 
 - Search the active screen and scrollback, not just the visible viewport.
 - Keep input/render responsiveness under load.
 - Highlight all visible matches and distinguish the selected match.
 - Expose enough state for an app-owned search UI without forcing a DOM overlay into core.
-- Reuse Ghostty’s architecture where it fits, but adapt it to Restty’s browser/WASM runtime.
+- Reuse Ghostty’s architecture where it fits, but adapt it to Terminal’s browser/WASM runtime.
 
 ## What Ghostty Does
 
@@ -39,11 +39,11 @@ Ghostty splits search into four layers:
    - `reference/ghostty/src/renderer/message.zig`
    - `reference/ghostty/src/renderer/generic.zig`
 
-Important Ghostty detail for Restty: `terminal/search.zig` explicitly notes that the threaded wrapper is unavailable in `libghostty` because of the `xev` dependency. The reusable part is the search model and state split, not the exact worker implementation.
+Important Ghostty detail for Terminal: `terminal/search.zig` explicitly notes that the threaded wrapper is unavailable in `libghostty` because of the `xev` dependency. The reusable part is the search model and state split, not the exact worker implementation.
 
-## Restty Constraints
+## Terminal Constraints
 
-Restty already has most of the rendering seams needed for search highlights:
+Terminal already has most of the rendering seams needed for search highlights:
 
 - Selection overlays are drawn row-by-row in:
   - `src/runtime/create-runtime/render-tick-webgpu-cell-pass.ts`
@@ -71,9 +71,9 @@ Conclusion:
 
 Use Ghostty’s separation of concerns, but replace the native thread with a cooperative search engine stepped from JS.
 
-### 1. Search engine lives in `wasm/src/restty.zig`
+### 1. Search engine lives in `wasm/src/terminal.zig`
 
-Add a `ResttySearch` state owned by each `Restty` handle.
+Add a `TerminalSearch` state owned by each `Terminal` handle.
 
 Responsibilities:
 
@@ -124,7 +124,7 @@ Instead:
   - non-selected matches
   - selected match
 
-Restty’s current render order is:
+Terminal’s current render order is:
 
 - backgrounds
 - selection rects
@@ -148,15 +148,15 @@ Add cooperative search exports to the wrapper.
 
 Suggested shape:
 
-- `restty_search_set_query(handle, ptr, len) -> u32`
-- `restty_search_clear(handle) -> u32`
-- `restty_search_step(handle, budget) -> u32`
-- `restty_search_status_ptr(handle) -> usize`
-- `restty_search_viewport_match_count(handle) -> u32`
-- `restty_search_viewport_matches_ptr(handle) -> usize`
-- `restty_search_select_next(handle) -> u32`
-- `restty_search_select_prev(handle) -> u32`
-- `restty_search_select_index(handle, index) -> u32`
+- `terminal_search_set_query(handle, ptr, len) -> u32`
+- `terminal_search_clear(handle) -> u32`
+- `terminal_search_step(handle, budget) -> u32`
+- `terminal_search_status_ptr(handle) -> usize`
+- `terminal_search_viewport_match_count(handle) -> u32`
+- `terminal_search_viewport_matches_ptr(handle) -> usize`
+- `terminal_search_select_next(handle) -> u32`
+- `terminal_search_select_prev(handle) -> u32`
+- `terminal_search_select_index(handle, index) -> u32`
 
 Suggested status payload:
 
@@ -178,24 +178,24 @@ Suggested viewport match payload:
 
 Keep the viewport result format flat and renderer-friendly. Do not expose internal Ghostty page/search structures directly.
 
-## Proposed Restty Runtime API
+## Proposed Terminal Runtime API
 
-Extend `ResttyApp` in `src/runtime/types.ts` with search methods:
+Extend `TerminalApp` in `src/runtime/types.ts` with search methods:
 
 - `setSearchQuery(query: string): void`
 - `clearSearch(): void`
 - `searchNext(): void`
 - `searchPrevious(): void`
-- `getSearchState(): ResttySearchState`
+- `getSearchState(): TerminalSearchState`
 
 Add optional callbacks:
 
-- `onSearchState?(state: ResttySearchState): void`
+- `onSearchState?(state: TerminalSearchState): void`
 
 Suggested JS type:
 
 ```ts
-export type ResttySearchState = {
+export type TerminalSearchState = {
   query: string;
   active: boolean;
   pending: boolean;
@@ -228,7 +228,7 @@ Work:
 
 Files:
 
-- `wasm/src/restty.zig`
+- `wasm/src/terminal.zig`
 - `src/wasm/runtime/types.ts`
 - `src/wasm/runtime/abi.ts`
 - `src/wasm/runtime/render-state.ts` if search viewport data is folded into render reads
@@ -237,7 +237,7 @@ Work:
 
 - add exported functions and typed-array decoding
 - cache search status and visible match spans
-- ensure buffers remain stable until the next `restty_search_step` or `restty_render_update`
+- ensure buffers remain stable until the next `terminal_search_step` or `terminal_render_update`
 
 ### Phase 3: renderer support
 
@@ -293,7 +293,7 @@ Possible locations:
 Recommendation:
 
 - ship core API first
-- add built-in UI only if Restty wants a canonical search affordance
+- add built-in UI only if Terminal wants a canonical search affordance
 
 ## Search Semantics
 
@@ -316,7 +316,7 @@ Defer for later:
 ## Performance Rules
 
 - Never scan the full history in one JS task.
-- `restty_search_step` must accept a bounded budget.
+- `terminal_search_step` must accept a bounded budget.
 - Each step should do limited work and return whether more work remains.
 - JS should only keep stepping while:
   - search is active
@@ -340,7 +340,7 @@ Recommended scheduler:
 
 ### TypeScript tests
 
-- public API updates `ResttySearchState`
+- public API updates `TerminalSearchState`
 - renderer receives visible spans and paints them in the right order
 - clearing search removes highlight buffers
 - theme parsing reads new Ghostty search colors

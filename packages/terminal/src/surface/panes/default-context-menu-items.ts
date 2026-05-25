@@ -1,11 +1,11 @@
 import type {
-  CreateDefaultResttyPaneContextMenuItemsOptions,
-  ResttyPaneContextMenuItem,
-  ResttyPaneWithApp,
+  CreateDefaultTerminalPaneContextMenuItemsOptions,
+  TerminalPaneContextMenuItem,
+  TerminalPaneWithApp,
 } from "../panes-types";
 
 /** Return the platform-appropriate shortcut modifier label ("Cmd" on macOS, "Ctrl" elsewhere). */
-export function getResttyShortcutModifierLabel(): "Cmd" | "Ctrl" {
+export function getTerminalShortcutModifierLabel(): "Cmd" | "Ctrl" {
   const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
   return isMac ? "Cmd" : "Ctrl";
 }
@@ -14,11 +14,11 @@ export function getResttyShortcutModifierLabel(): "Cmd" | "Ctrl" {
  * Build the standard right-click context menu items for a pane
  * (copy, paste, split, close, clear, PTY toggle, pause toggle).
  */
-export function createDefaultResttyPaneContextMenuItems<TPane extends ResttyPaneWithApp>(
-  options: CreateDefaultResttyPaneContextMenuItemsOptions<TPane>,
-): Array<ResttyPaneContextMenuItem | "separator"> {
+export function createDefaultTerminalPaneContextMenuItems<TPane extends TerminalPaneWithApp>(
+  options: CreateDefaultTerminalPaneContextMenuItemsOptions<TPane>,
+): Array<TerminalPaneContextMenuItem | "separator"> {
   const { pane, manager, getPtyUrl } = options;
-  const mod = options.modKeyLabel ?? getResttyShortcutModifierLabel();
+  const mod = options.modKeyLabel ?? getTerminalShortcutModifierLabel();
   const closeEnabled = manager.getPanes().length > 1;
   const pauseLabel =
     typeof pane.paused === "boolean"

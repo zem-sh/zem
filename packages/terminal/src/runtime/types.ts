@@ -2,14 +2,14 @@ import type { DesktopNotification, InputHandler, MouseMode } from "../input";
 import type { PtyTransport } from "../pty";
 import type { WebGPUCoreState } from "../renderer";
 import type { GhosttyTheme } from "@maal/theme";
-import type { ResttyWasm } from "../wasm";
+import type { TerminalWasm } from "../wasm";
 import type { SearchViewportMatch } from "../wasm";
 import type { Font as TextShaperFont } from "text-shaper";
 
 /** Callback for WASM log messages. */
-export type ResttyWasmLogListener = (message: string) => void;
+export type TerminalWasmLogListener = (message: string) => void;
 
-export type ResttySearchState = {
+export type TerminalSearchState = {
   query: string;
   active: boolean;
   pending: boolean;
@@ -18,10 +18,10 @@ export type ResttySearchState = {
   selectedIndex: number | null;
 };
 
-export type ResttySearchViewportMatch = SearchViewportMatch;
+export type TerminalSearchViewportMatch = SearchViewportMatch;
 
 /** Shared parsed font face reused across panes within a session. */
-export type ResttyFontResourceFace = {
+export type TerminalFontResourceFace = {
   /** Human-readable label for debug/log output. */
   label: string;
   /** Parsed text-shaper font instance. */
@@ -29,39 +29,39 @@ export type ResttyFontResourceFace = {
 };
 
 /** Lease handle returned by the shared font resource store. */
-export type ResttyFontResourceLease = {
+export type TerminalFontResourceLease = {
   /** Ordered parsed faces (primary + fallbacks). */
-  faces: ResttyFontResourceFace[];
+  faces: TerminalFontResourceFace[];
   /** Release the lease when pane/runtime no longer needs the faces. */
   release: () => void;
 };
 
 /** Session-level font resource store for deduped loading/parsing and caching. */
-export type ResttyFontResourceStore = {
+export type TerminalFontResourceStore = {
   /** Acquire parsed faces for a source list. */
-  acquire: (sources: ResttyFontSource[]) => Promise<ResttyFontResourceLease>;
+  acquire: (sources: TerminalFontSource[]) => Promise<TerminalFontResourceLease>;
 };
 
 /**
  * Session provider that supplies shared WASM and WebGPU resources.
  */
-export type ResttyAppSession = {
+export type TerminalAppSession = {
   /** Lazily initialize and return the WASM module. */
-  getWasm: () => Promise<ResttyWasm>;
+  getWasm: () => Promise<TerminalWasm>;
   /** Lazily initialize and return the WebGPU renderer core for a canvas. */
   getWebGPUCore: (canvas: HTMLCanvasElement) => Promise<WebGPUCoreState | null>;
   /** Return the shared font resource store for this session/tab. */
-  getFontResourceStore?: () => ResttyFontResourceStore;
+  getFontResourceStore?: () => TerminalFontResourceStore;
   /** Subscribe to WASM log output. */
-  addWasmLogListener?: (listener: ResttyWasmLogListener) => void;
+  addWasmLogListener?: (listener: TerminalWasmLogListener) => void;
   /** Unsubscribe from WASM log output. */
-  removeWasmLogListener?: (listener: ResttyWasmLogListener) => void;
+  removeWasmLogListener?: (listener: TerminalWasmLogListener) => void;
 };
 
 /**
  * Optional DOM elements for debug/status displays.
  */
-export type ResttyAppElements = {
+export type TerminalAppElements = {
   /** Renderer backend name display. */
   backendEl?: HTMLElement | null;
   /** Frames-per-second counter display. */
@@ -99,7 +99,7 @@ export type ResttyAppElements = {
 /**
  * Callbacks fired by the app when internal state changes.
  */
-export type ResttyAppCallbacks = {
+export type TerminalAppCallbacks = {
   /** A log line was emitted. */
   onLog?: (line: string) => void;
   /** Renderer backend was determined. */
@@ -129,14 +129,14 @@ export type ResttyAppCallbacks = {
   /** Terminal requested a desktop notification via OSC 9 / OSC 777. */
   onDesktopNotification?: (notification: DesktopNotification) => void;
   /** Terminal search state changed. */
-  onSearchState?: (state: ResttySearchState) => void;
+  onSearchState?: (state: TerminalSearchState) => void;
 };
 
 /** Raw font data as an ArrayBuffer or typed-array view. */
-export type ResttyFontBufferData = ArrayBuffer | ArrayBufferView;
+export type TerminalFontBufferData = ArrayBuffer | ArrayBufferView;
 
 /** Font source loaded from a URL. */
-export type ResttyUrlFontSource = {
+export type TerminalUrlFontSource = {
   type: "url";
   /** URL to fetch the font file from. */
   url: string;
@@ -145,16 +145,16 @@ export type ResttyUrlFontSource = {
 };
 
 /** Font source loaded from an in-memory buffer. */
-export type ResttyBufferFontSource = {
+export type TerminalBufferFontSource = {
   type: "buffer";
   /** Raw font file bytes. */
-  data: ResttyFontBufferData;
+  data: TerminalFontBufferData;
   /** Human-readable label for debug/log output. */
   label?: string;
 };
 
 /** Font source resolved from locally installed fonts via the Local Font Access API. */
-export type ResttyLocalFontSource = {
+export type TerminalLocalFontSource = {
   type: "local";
   /** Font family name patterns to match against installed fonts. */
   matchers: string[];
@@ -170,76 +170,76 @@ export type ResttyLocalFontSource = {
  * - buffer: provided as in-memory bytes
  * - local: resolved from locally installed fonts
  */
-export type ResttyFontSource = ResttyUrlFontSource | ResttyBufferFontSource | ResttyLocalFontSource;
-/** Alias for ResttyFontSource. */
-export type FontSource = ResttyFontSource;
+export type TerminalFontSource = TerminalUrlFontSource | TerminalBufferFontSource | TerminalLocalFontSource;
+/** Alias for TerminalFontSource. */
+export type FontSource = TerminalFontSource;
 /**
  * Built-in font preset.
  * - default-cdn: load the default font from CDN
  * - none: do not load any preset fonts
  */
-export type ResttyFontPreset = "default-cdn" | "none";
+export type TerminalFontPreset = "default-cdn" | "none";
 /**
  * Touch-based text selection behavior.
  * - drag: immediate drag-selection on touch
  * - long-press: selection starts after a long-press timeout
  * - off: disable touch selection entirely
  */
-export type ResttyTouchSelectionMode = "drag" | "long-press" | "off";
+export type TerminalTouchSelectionMode = "drag" | "long-press" | "off";
 /** Hinting target mode used when TrueType hinting is enabled. */
-export type ResttyFontHintTarget = "auto" | "light" | "normal";
+export type TerminalFontHintTarget = "auto" | "light" | "normal";
 
-/** Input payload passed to ResttyApp before-input hooks. */
-export type ResttyAppInputPayload = {
+/** Input payload passed to TerminalApp before-input hooks. */
+export type TerminalAppInputPayload = {
   text: string;
   source: string;
 };
 
 /** Render-stage phase ordering. */
-export type ResttyShaderStageMode = "before-main" | "after-main" | "replace-main";
+export type TerminalShaderStageMode = "before-main" | "after-main" | "replace-main";
 /** Target backend(s) for a shader stage. */
-export type ResttyShaderStageBackend = "webgpu" | "webgl2" | "both";
+export type TerminalShaderStageBackend = "webgpu" | "webgl2" | "both";
 /** Stage shader source definitions. */
-export type ResttyShaderStageSource = {
+export type TerminalShaderStageSource = {
   /**
    * WGSL source that defines:
-   * fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f
+   * fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f
    */
   wgsl?: string;
   /**
    * GLSL source that defines:
-   * vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1)
+   * vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1)
    */
   glsl?: string;
 };
 /** User-defined frame shader stage. */
-export type ResttyShaderStage = {
+export type TerminalShaderStage = {
   id: string;
-  mode?: ResttyShaderStageMode;
-  backend?: ResttyShaderStageBackend;
+  mode?: TerminalShaderStageMode;
+  backend?: TerminalShaderStageBackend;
   priority?: number;
   enabled?: boolean;
   /** Optional numeric uniforms packed into params0/params1 (up to 8 values). */
   uniforms?: number[];
-  shader: ResttyShaderStageSource;
+  shader: TerminalShaderStageSource;
   /** Optional compile/runtime error callback for this stage. */
   onError?: (message: string) => void;
 };
 
 /**
- * Options for creating a ResttyApp instance.
+ * Options for creating a TerminalApp instance.
  */
-export type ResttyAppOptions = {
+export type TerminalAppOptions = {
   /** Target canvas element for terminal rendering. */
   canvas: HTMLCanvasElement;
   /** Shared session for WASM/WebGPU resource reuse across panes. */
-  session?: ResttyAppSession;
+  session?: TerminalAppSession;
   /** Hidden textarea for IME composition input. */
   imeInput?: HTMLTextAreaElement | null;
   /** Optional DOM elements for debug/status displays. */
-  elements?: ResttyAppElements;
+  elements?: TerminalAppElements;
   /** Callbacks for state-change notifications. */
-  callbacks?: ResttyAppCallbacks;
+  callbacks?: TerminalAppCallbacks;
   /** Renderer backend preference (default "auto"). */
   renderer?: "auto" | "webgpu" | "webgl2";
   /** Font size in CSS pixels. */
@@ -254,7 +254,7 @@ export type ResttyAppOptions = {
    * - light: prefer light/subpixel-like vertical hinting
    * - normal: prefer full hinting
    */
-  fontHintTarget?: ResttyFontHintTarget;
+  fontHintTarget?: TerminalFontHintTarget;
   /**
    * Font sizing mode used by text-shaper scale resolution.
    * - em: interpret fontSize as EM size
@@ -269,9 +269,9 @@ export type ResttyAppOptions = {
    */
   alphaBlending?: "native" | "linear" | "linear-corrected";
   /** Built-in font preset to load. */
-  fontPreset?: ResttyFontPreset;
+  fontPreset?: TerminalFontPreset;
   /** Custom font sources to load. */
-  fontSources?: ResttyFontSource[];
+  fontSources?: TerminalFontSource[];
   /** Maximum scale factor for the symbol atlas texture. */
   maxSymbolAtlasScale?: number;
   /** Per-glyph scale overrides matched by regex. */
@@ -290,7 +290,7 @@ export type ResttyAppOptions = {
    * - long-press: selection starts after press timeout (default)
    * - off: disable touch selection, keep touch scrolling
    */
-  touchSelectionMode?: ResttyTouchSelectionMode;
+  touchSelectionMode?: TerminalTouchSelectionMode;
   /**
    * Long-press timeout in ms for touch selection intent.
    * Only used when touchSelectionMode is "long-press".
@@ -309,14 +309,14 @@ export type ResttyAppOptions = {
    * Optional hook to transform or suppress terminal/program input
    * before it is written to the terminal core.
    */
-  beforeInput?: (payload: ResttyAppInputPayload) => string | null | void;
+  beforeInput?: (payload: TerminalAppInputPayload) => string | null | void;
   /**
    * Optional hook to transform or suppress PTY output before it is
    * queued for rendering.
    */
-  beforeRenderOutput?: (payload: ResttyAppInputPayload) => string | null | void;
+  beforeRenderOutput?: (payload: TerminalAppInputPayload) => string | null | void;
   /** Optional render-stage shader chain. */
-  shaderStages?: ResttyShaderStage[];
+  shaderStages?: TerminalShaderStage[];
   /**
    * Maximum scrollback buffer size in bytes passed to the WASM terminal.
    * Default is 10_000_000 (10MB).
@@ -332,7 +332,7 @@ export type ResttyAppOptions = {
 /**
  * Public API for a terminal app instance.
  */
-export type ResttyApp = {
+export type TerminalApp = {
   /** Initialize the renderer, fonts, and terminal state. */
   init: () => Promise<void>;
   /** Tear down all resources and event listeners. */
@@ -350,9 +350,9 @@ export type ResttyApp = {
   /** Enable or disable TrueType hinting for atlas glyph rasterization. */
   setFontHinting: (value: boolean) => void;
   /** Update hinting target mode used when hinting is enabled. */
-  setFontHintTarget: (value: ResttyFontHintTarget) => void;
+  setFontHintTarget: (value: TerminalFontHintTarget) => void;
   /** Replace the active font sources and reload fonts. */
-  setFontSources: (sources: ResttyFontSource[]) => Promise<void>;
+  setFontSources: (sources: TerminalFontSource[]) => Promise<void>;
   /** Apply a Ghostty color theme. */
   applyTheme: (theme: GhosttyTheme, sourceLabel?: string) => void;
   /** Reset colors to the default theme. */
@@ -388,7 +388,7 @@ export type ResttyApp = {
   /** Navigate to the previous terminal search match. */
   searchPrevious: () => void;
   /** Get the current terminal search state. */
-  getSearchState: () => ResttySearchState;
+  getSearchState: () => TerminalSearchState;
   /** Dump the glyph atlas entry for a given Unicode codepoint. */
   dumpAtlasForCodepoint: (cp: number) => void;
   /** Resize terminal grid to explicit columns/rows. */
@@ -402,7 +402,7 @@ export type ResttyApp = {
   /** Return the name of the active renderer backend. */
   getBackend: () => string;
   /** Replace the active shader stage list. */
-  setShaderStages: (stages: ResttyShaderStage[]) => void;
+  setShaderStages: (stages: TerminalShaderStage[]) => void;
   /** Get the current shader stage list. */
-  getShaderStages: () => ResttyShaderStage[];
+  getShaderStages: () => TerminalShaderStage[];
 };

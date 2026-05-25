@@ -1,22 +1,22 @@
 import {
-  RESTTY_PLUGIN_API_VERSION,
-  type ResttyLifecycleHookPayload,
-  type ResttyPlugin,
-  type ResttyPluginEvents,
-  type ResttyPluginInfo,
-  type ResttyPluginLoadResult,
-  type ResttyPluginManifestEntry,
-  type ResttyPluginRegistry,
-  type ResttyRenderHookPayload,
-} from "../restty-plugin-types";
+  TERMINAL_PLUGIN_API_VERSION,
+  type TerminalLifecycleHookPayload,
+  type TerminalPlugin,
+  type TerminalPluginEvents,
+  type TerminalPluginInfo,
+  type TerminalPluginLoadResult,
+  type TerminalPluginManifestEntry,
+  type TerminalPluginRegistry,
+  type TerminalRenderHookPayload,
+} from "../terminal-plugin-types";
 import {
-  type ResttyPluginRuntime,
-  type ResttyPluginDiagnostic,
+  type TerminalPluginRuntime,
+  type TerminalPluginDiagnostic,
   teardownPluginRuntime,
   setPluginLoadError,
   patchPluginDiagnostic,
   buildPluginInfo,
-} from "../restty-plugin-runtime";
+} from "../terminal-plugin-runtime";
 import {
   assertPluginCompatibility,
   errorToMessage,
@@ -24,32 +24,32 @@ import {
   normalizePluginCleanup,
   normalizePluginMetadata,
   resolvePluginRegistryEntry,
-} from "../restty-plugin-utils";
-import { ResttyPluginDispatcher, type ResttyPluginHostDeps } from "./plugin-dispatcher";
+} from "../terminal-plugin-utils";
+import { TerminalPluginDispatcher, type TerminalPluginHostDeps } from "./plugin-dispatcher";
 
-export class ResttyPluginOps {
-  private readonly pluginRuntimes = new Map<string, ResttyPluginRuntime>();
-  private readonly pluginDiagnostics = new Map<string, ResttyPluginDiagnostic>();
-  private readonly dispatcher: ResttyPluginDispatcher;
+export class TerminalPluginOps {
+  private readonly pluginRuntimes = new Map<string, TerminalPluginRuntime>();
+  private readonly pluginDiagnostics = new Map<string, TerminalPluginDiagnostic>();
+  private readonly dispatcher: TerminalPluginDispatcher;
 
-  constructor(deps: ResttyPluginHostDeps) {
-    this.dispatcher = new ResttyPluginDispatcher(deps);
+  constructor(deps: TerminalPluginHostDeps) {
+    this.dispatcher = new TerminalPluginDispatcher(deps);
   }
 
-  async use(plugin: ResttyPlugin, options?: unknown): Promise<void> {
+  async use(plugin: TerminalPlugin, options?: unknown): Promise<void> {
     if (!plugin || typeof plugin !== "object") {
-      throw new Error("Restty plugin must be an object");
+      throw new Error("Terminal plugin must be an object");
     }
     const pluginId = plugin.id?.trim?.() ?? "";
     if (!pluginId) {
-      throw new Error("Restty plugin id is required");
+      throw new Error("Terminal plugin id is required");
     }
     if (typeof plugin.activate !== "function") {
-      throw new Error(`Restty plugin ${pluginId} must define activate(context)`);
+      throw new Error(`Terminal plugin ${pluginId} must define activate(context)`);
     }
     if (this.pluginRuntimes.has(pluginId)) return;
     try {
-      assertPluginCompatibility(pluginId, plugin, RESTTY_PLUGIN_API_VERSION);
+      assertPluginCompatibility(pluginId, plugin, TERMINAL_PLUGIN_API_VERSION);
     } catch (error) {
       this.pluginDiagnostics.set(pluginId, {
         id: pluginId,
@@ -63,7 +63,7 @@ export class ResttyPluginOps {
       throw error;
     }
 
-    const runtime: ResttyPluginRuntime = {
+    const runtime: TerminalPluginRuntime = {
       plugin: normalizePluginMetadata(plugin, pluginId),
       cleanup: null,
       activatedAt: Date.now(),
@@ -108,10 +108,10 @@ export class ResttyPluginOps {
   }
 
   async loadPlugins(
-    manifest: ReadonlyArray<ResttyPluginManifestEntry>,
-    registry: ResttyPluginRegistry,
-  ): Promise<ResttyPluginLoadResult[]> {
-    const results: ResttyPluginLoadResult[] = [];
+    manifest: ReadonlyArray<TerminalPluginManifestEntry>,
+    registry: TerminalPluginRegistry,
+  ): Promise<TerminalPluginLoadResult[]> {
+    const results: TerminalPluginLoadResult[] = [];
     for (let i = 0; i < manifest.length; i += 1) {
       const item = manifest[i];
       const pluginId = item.id?.trim?.() ?? "";
@@ -119,7 +119,7 @@ export class ResttyPluginOps {
         results.push({
           id: "",
           status: "failed",
-          error: "Restty plugin manifest entry is missing id",
+          error: "Terminal plugin manifest entry is missing id",
         });
         continue;
       }
@@ -130,13 +130,13 @@ export class ResttyPluginOps {
 
       const entry = lookupPluginRegistryEntry(registry, pluginId);
       if (!entry) {
-        const message = `Restty plugin ${pluginId} was not found in registry`;
+        const message = `Terminal plugin ${pluginId} was not found in registry`;
         this.setPluginLoadError(pluginId, message);
         results.push({ id: pluginId, status: "missing", error: message });
         continue;
       }
 
-      let plugin: ResttyPlugin;
+      let plugin: TerminalPlugin;
       try {
         plugin = await resolvePluginRegistryEntry(entry);
       } catch (error) {
@@ -148,7 +148,7 @@ export class ResttyPluginOps {
 
       const resolvedId = plugin.id?.trim?.() ?? "";
       if (resolvedId !== pluginId) {
-        const message = `Restty plugin registry entry ${pluginId} resolved to id ${resolvedId || "(empty)"}`;
+        const message = `Terminal plugin registry entry ${pluginId} resolved to id ${resolvedId || "(empty)"}`;
         this.setPluginLoadError(pluginId, message);
         results.push({ id: pluginId, status: "failed", error: message });
         continue;
@@ -187,9 +187,9 @@ export class ResttyPluginOps {
     return Array.from(this.pluginRuntimes.keys());
   }
 
-  pluginInfo(pluginId: string): ResttyPluginInfo | null;
-  pluginInfo(): ResttyPluginInfo[];
-  pluginInfo(pluginId?: string): ResttyPluginInfo | ResttyPluginInfo[] | null {
+  pluginInfo(pluginId: string): TerminalPluginInfo | null;
+  pluginInfo(): TerminalPluginInfo[];
+  pluginInfo(pluginId?: string): TerminalPluginInfo | TerminalPluginInfo[] | null {
     if (typeof pluginId === "string") {
       const key = pluginId.trim();
       if (!key) return null;
@@ -201,7 +201,7 @@ export class ResttyPluginOps {
     return Array.from(keys)
       .sort((a, b) => a.localeCompare(b))
       .map((key) => this.buildPluginInfo(key))
-      .filter((entry): entry is ResttyPluginInfo => entry !== null);
+      .filter((entry): entry is TerminalPluginInfo => entry !== null);
   }
 
   destroy(): void {
@@ -219,17 +219,17 @@ export class ResttyPluginOps {
     return this.dispatcher.applyOutputInterceptors(paneId, text, source);
   }
 
-  runLifecycleHooks(payload: ResttyLifecycleHookPayload): void {
+  runLifecycleHooks(payload: TerminalLifecycleHookPayload): void {
     this.dispatcher.runLifecycleHooks(payload);
   }
 
-  runRenderHooks(payload: ResttyRenderHookPayload): void {
+  runRenderHooks(payload: TerminalRenderHookPayload): void {
     this.dispatcher.runRenderHooks(payload);
   }
 
-  emitPluginEvent<E extends keyof ResttyPluginEvents>(
+  emitPluginEvent<E extends keyof TerminalPluginEvents>(
     event: E,
-    payload: ResttyPluginEvents[E],
+    payload: TerminalPluginEvents[E],
   ): void {
     this.dispatcher.emitPluginEvent(event, payload);
   }
@@ -240,16 +240,16 @@ export class ResttyPluginOps {
 
   private updatePluginDiagnostic(
     pluginId: string,
-    patch: Partial<Pick<ResttyPluginDiagnostic, "active" | "activatedAt" | "lastError">>,
+    patch: Partial<Pick<TerminalPluginDiagnostic, "active" | "activatedAt" | "lastError">>,
   ): void {
     patchPluginDiagnostic(this.pluginDiagnostics, pluginId, patch);
   }
 
-  private buildPluginInfo(pluginId: string): ResttyPluginInfo | null {
+  private buildPluginInfo(pluginId: string): TerminalPluginInfo | null {
     return buildPluginInfo(pluginId, this.pluginDiagnostics, this.pluginRuntimes);
   }
 
-  private teardownPluginRuntime(runtime: ResttyPluginRuntime): void {
+  private teardownPluginRuntime(runtime: TerminalPluginRuntime): void {
     teardownPluginRuntime(runtime);
   }
 }

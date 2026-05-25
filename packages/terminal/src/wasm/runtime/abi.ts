@@ -1,6 +1,6 @@
-import type { CursorInfo, RenderPtrs, ResttyWasmExports, WasmAbi } from "./types";
+import type { CursorInfo, RenderPtrs, TerminalWasmExports, WasmAbi } from "./types";
 
-export function resolveWasmAbi(exports: ResttyWasmExports): WasmAbi | null {
+export function resolveWasmAbi(exports: TerminalWasmExports): WasmAbi | null {
   if (exports.restty_render_info) {
     return { kind: "info" };
   }
@@ -35,7 +35,7 @@ export function unpackCursor(buffer: ArrayBufferLike, ptr: number): CursorInfo |
   };
 }
 
-export function readRenderInfo(exports: ResttyWasmExports, handle: number): RenderPtrs | null {
+export function readRenderInfo(exports: TerminalWasmExports, handle: number): RenderPtrs | null {
   if (!exports.restty_render_info) return null;
   const base = exports.restty_render_info(handle);
   if (!base) return null;
@@ -84,7 +84,7 @@ export function readRenderInfo(exports: ResttyWasmExports, handle: number): Rend
   };
 }
 
-export function readRenderPtrs(exports: ResttyWasmExports, handle: number): RenderPtrs {
+export function readRenderPtrs(exports: TerminalWasmExports, handle: number): RenderPtrs {
   const rows = exports.restty_render_rows
     ? exports.restty_render_rows(handle)
     : exports.restty_rows!(handle);
@@ -116,7 +116,7 @@ export function readRenderPtrs(exports: ResttyWasmExports, handle: number): Rend
   };
 }
 
-export function readCellPtrs(exports: ResttyWasmExports, handle: number): RenderPtrs {
+export function readCellPtrs(exports: TerminalWasmExports, handle: number): RenderPtrs {
   const rows = exports.restty_rows!(handle);
   const cols = exports.restty_cols!(handle);
   return {
@@ -148,7 +148,7 @@ export function readCellPtrs(exports: ResttyWasmExports, handle: number): Render
 
 export function readRenderStatePtrs(
   abi: WasmAbi,
-  exports: ResttyWasmExports,
+  exports: TerminalWasmExports,
   handle: number,
 ): RenderPtrs | null {
   if (abi.kind === "info") {

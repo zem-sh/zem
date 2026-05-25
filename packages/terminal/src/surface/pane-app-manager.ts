@@ -1,30 +1,30 @@
 import {
-  type ResttyPaneStyleOptions,
-  type ResttyPaneStylesOptions,
-  type ResttyPaneContextMenuOptions,
-  type ResttyPaneManager,
-  type ResttyPaneShortcutsOptions,
-  type ResttyPaneWithApp,
+  type TerminalPaneStyleOptions,
+  type TerminalPaneStylesOptions,
+  type TerminalPaneContextMenuOptions,
+  type TerminalPaneManager,
+  type TerminalPaneShortcutsOptions,
+  type TerminalPaneWithApp,
 } from "./panes-types";
-import { createDefaultResttyPaneContextMenuItems } from "./panes/default-context-menu-items";
-import { createResttyPaneManager } from "./panes/manager";
-import { getDefaultResttyAppSession } from "../runtime/session";
-import { createResttyApp } from "./app-factory";
-import type { ResttyAppCallbacks, ResttyAppOptions, ResttyAppSession } from "../runtime/types";
+import { createDefaultTerminalPaneContextMenuItems } from "./panes/default-context-menu-items";
+import { createTerminalPaneManager } from "./panes/manager";
+import { getDefaultTerminalAppSession } from "../runtime/session";
+import { createTerminalApp } from "./app-factory";
+import type { TerminalAppCallbacks, TerminalAppOptions, TerminalAppSession } from "../runtime/types";
 import {
   createPaneSearchUiController,
   type PaneSearchUiController,
-  type ResttyPaneSearchUiCloseOptions,
-  type ResttyPaneSearchUiOpenOptions,
-  type ResttyPaneSearchUiOptions,
-  type ResttyPaneSearchUiStyleOptions,
+  type TerminalPaneSearchUiCloseOptions,
+  type TerminalPaneSearchUiOpenOptions,
+  type TerminalPaneSearchUiOptions,
+  type TerminalPaneSearchUiStyleOptions,
 } from "./pane-search-ui";
 
 /**
  * A pane created by the app pane manager, extending the base pane
  * with DOM elements needed by the terminal app.
  */
-export type ResttyManagedAppPane = ResttyPaneWithApp & {
+export type TerminalManagedAppPane = TerminalPaneWithApp & {
   /** The canvas element used for terminal rendering. */
   canvas: HTMLCanvasElement;
   /** Hidden textarea for IME composition input. */
@@ -36,45 +36,45 @@ export type ResttyManagedAppPane = ResttyPaneWithApp & {
 /**
  * Default CSS class names for pane DOM elements.
  */
-export type ResttyPaneDomDefaults = {
+export type TerminalPaneDomDefaults = {
   paneClassName?: string;
   canvasClassName?: string;
   imeInputClassName?: string;
   termDebugClassName?: string;
 };
 
-/** Style options for managed panes (alias for ResttyPaneStyleOptions). */
-export type ResttyManagedPaneStyleOptions = ResttyPaneStyleOptions;
-/** Style configuration including enabled flag (alias for ResttyPaneStylesOptions). */
-export type ResttyManagedPaneStylesOptions = ResttyPaneStylesOptions;
+/** Style options for managed panes (alias for TerminalPaneStyleOptions). */
+export type TerminalManagedPaneStyleOptions = TerminalPaneStyleOptions;
+/** Style configuration including enabled flag (alias for TerminalPaneStylesOptions). */
+export type TerminalManagedPaneStylesOptions = TerminalPaneStylesOptions;
 /** Style configuration for the built-in pane search UI. */
-export type ResttyManagedPaneSearchUiStyleOptions = ResttyPaneSearchUiStyleOptions;
+export type TerminalManagedPaneSearchUiStyleOptions = TerminalPaneSearchUiStyleOptions;
 /** Built-in pane search UI configuration. */
-export type ResttyManagedPaneSearchUiOptions = ResttyPaneSearchUiOptions;
+export type TerminalManagedPaneSearchUiOptions = TerminalPaneSearchUiOptions;
 
 /** App options minus the DOM/session fields that the pane manager provides. */
-export type ResttyPaneAppOptionsInput = Omit<ResttyAppOptions, "canvas" | "imeInput" | "session">;
+export type TerminalPaneAppOptionsInput = Omit<TerminalAppOptions, "canvas" | "imeInput" | "session">;
 
-export type ResttyAppPaneManager = ResttyPaneManager<ResttyManagedAppPane> & {
-  openPaneSearch: (id: number, options?: ResttyPaneSearchUiOpenOptions) => void;
-  closePaneSearch: (id: number, options?: ResttyPaneSearchUiCloseOptions) => void;
+export type TerminalAppPaneManager = TerminalPaneManager<TerminalManagedAppPane> & {
+  openPaneSearch: (id: number, options?: TerminalPaneSearchUiOpenOptions) => void;
+  closePaneSearch: (id: number, options?: TerminalPaneSearchUiCloseOptions) => void;
   togglePaneSearch: (
     id: number,
-    options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions,
+    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
   ) => void;
   isPaneSearchOpen: (id: number) => boolean;
-  getSearchUiStyleOptions: () => Readonly<Required<ResttyPaneSearchUiStyleOptions>>;
-  setSearchUiStyleOptions: (options: ResttyPaneSearchUiStyleOptions) => void;
+  getSearchUiStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
+  setSearchUiStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
 };
 
 /**
  * Configuration for the built-in default context menu.
  */
-export type ResttyDefaultPaneContextMenuOptions = {
+export type TerminalDefaultPaneContextMenuOptions = {
   /** Whether the default context menu is enabled (default true). */
   enabled?: boolean;
   /** Guard predicate; return false to suppress the menu for a given event. */
-  canOpen?: (event: MouseEvent, pane: ResttyManagedAppPane) => boolean;
+  canOpen?: (event: MouseEvent, pane: TerminalManagedAppPane) => boolean;
   /** Override the modifier key label shown in shortcut hints. */
   modKeyLabel?: string;
   /** Provide the PTY WebSocket URL for the connect/disconnect menu item. */
@@ -85,49 +85,49 @@ export type ResttyDefaultPaneContextMenuOptions = {
  * Options for creating an app-level pane manager that wires up DOM
  * elements, the terminal app, and the shared session automatically.
  */
-export type CreateResttyAppPaneManagerOptions = {
+export type CreateTerminalAppPaneManagerOptions = {
   /** Root element that will contain all pane DOM trees. */
   root: HTMLElement;
   /** Shared session for WASM/WebGPU resources (defaults to the global session). */
-  session?: ResttyAppSession;
+  session?: TerminalAppSession;
   /** Per-pane app options, static object or factory receiving pane context. */
   appOptions?:
-    | ResttyPaneAppOptionsInput
+    | TerminalPaneAppOptionsInput
     | ((context: {
         id: number;
-        sourcePane: ResttyManagedAppPane | null;
+        sourcePane: TerminalManagedAppPane | null;
         canvas: HTMLCanvasElement;
         imeInput: HTMLTextAreaElement;
         termDebugEl: HTMLPreElement;
-      }) => ResttyPaneAppOptionsInput);
+      }) => TerminalPaneAppOptionsInput);
   /** Override default CSS class names for pane DOM elements. */
-  paneDom?: ResttyPaneDomDefaults;
+  paneDom?: TerminalPaneDomDefaults;
   /** Automatically call app.init() after pane creation (default true). */
   autoInit?: boolean;
   /** Minimum pane size in pixels during split-resize (default 96). */
   minPaneSize?: number;
   /** Enable or configure built-in pane CSS styles. */
-  paneStyles?: boolean | ResttyManagedPaneStylesOptions;
+  paneStyles?: boolean | TerminalManagedPaneStylesOptions;
   /** Enable or configure the built-in pane search UI. */
-  searchUi?: boolean | ResttyManagedPaneSearchUiOptions;
+  searchUi?: boolean | TerminalManagedPaneSearchUiOptions;
   /** Enable or configure keyboard shortcuts for splitting. */
-  shortcuts?: boolean | ResttyPaneShortcutsOptions;
+  shortcuts?: boolean | TerminalPaneShortcutsOptions;
   /** Custom context menu implementation (overrides defaultContextMenu). */
-  contextMenu?: ResttyPaneContextMenuOptions<ResttyManagedAppPane> | null;
+  contextMenu?: TerminalPaneContextMenuOptions<TerminalManagedAppPane> | null;
   /** Enable or configure the built-in default context menu. */
-  defaultContextMenu?: boolean | ResttyDefaultPaneContextMenuOptions;
+  defaultContextMenu?: boolean | TerminalDefaultPaneContextMenuOptions;
   /** Called after a new pane is created. */
-  onPaneCreated?: (pane: ResttyManagedAppPane) => void;
+  onPaneCreated?: (pane: TerminalManagedAppPane) => void;
   /** Called after a pane is closed. */
-  onPaneClosed?: (pane: ResttyManagedAppPane) => void;
+  onPaneClosed?: (pane: TerminalManagedAppPane) => void;
   /** Called after a pane is split. */
   onPaneSplit?: (
-    sourcePane: ResttyManagedAppPane,
-    createdPane: ResttyManagedAppPane,
+    sourcePane: TerminalManagedAppPane,
+    createdPane: TerminalManagedAppPane,
     direction: "vertical" | "horizontal",
   ) => void;
   /** Called when the active pane changes (or becomes null). */
-  onActivePaneChange?: (pane: ResttyManagedAppPane | null) => void;
+  onActivePaneChange?: (pane: TerminalManagedAppPane | null) => void;
   /** Called when the layout changes (splits, closes, resizes). */
   onLayoutChanged?: () => void;
 };
@@ -162,7 +162,7 @@ function createImeInput(className: string): HTMLTextAreaElement {
 function defaultInputTargetPredicate(target: HTMLElement): boolean {
   return (
     target.classList.contains("pane-ime-input") ||
-    target.classList.contains("restty-pane-ime-input")
+    target.classList.contains("terminal-pane-ime-input")
   );
 }
 
@@ -170,16 +170,16 @@ function defaultInputTargetPredicate(target: HTMLElement): boolean {
  * Create an app-aware pane manager that automatically constructs
  * canvas, IME input, and terminal app instances for each pane.
  */
-export function createResttyAppPaneManager(
-  options: CreateResttyAppPaneManagerOptions,
-): ResttyAppPaneManager {
-  const session = options.session ?? getDefaultResttyAppSession();
+export function createTerminalAppPaneManager(
+  options: CreateTerminalAppPaneManagerOptions,
+): TerminalAppPaneManager {
+  const session = options.session ?? getDefaultTerminalAppSession();
   const autoInit = options.autoInit ?? true;
 
   const paneClassName = options.paneDom?.paneClassName ?? "pane";
   const canvasClassName = options.paneDom?.canvasClassName ?? "pane-canvas";
   const imeInputClassName =
-    options.paneDom?.imeInputClassName ?? "pane-ime-input restty-pane-ime-input";
+    options.paneDom?.imeInputClassName ?? "pane-ime-input terminal-pane-ime-input";
   const termDebugClassName = options.paneDom?.termDebugClassName ?? "pane-term-debug";
 
   let contextMenu = options.contextMenu ?? null;
@@ -198,7 +198,7 @@ export function createResttyAppPaneManager(
       contextMenu = {
         canOpen: config?.canOpen,
         getItems: (pane, manager) =>
-          createDefaultResttyPaneContextMenuItems({
+          createDefaultTerminalPaneContextMenuItems({
             pane,
             manager,
             modKeyLabel: config?.modKeyLabel,
@@ -221,7 +221,7 @@ export function createResttyAppPaneManager(
     };
   }
 
-  let manager: ResttyPaneManager<ResttyManagedAppPane>;
+  let manager: TerminalPaneManager<TerminalManagedAppPane>;
   const searchUiConfig =
     typeof options.searchUi === "object" && options.searchUi ? options.searchUi : undefined;
   const searchUiController: PaneSearchUiController = createPaneSearchUiController({
@@ -240,7 +240,7 @@ export function createResttyAppPaneManager(
     getFocusedPane: () => manager.getFocusedPane(),
   });
 
-  manager = createResttyPaneManager<ResttyManagedAppPane>({
+  manager = createTerminalPaneManager<TerminalManagedAppPane>({
     root: options.root,
     minPaneSize: options.minPaneSize,
     styles: options.paneStyles,
@@ -271,7 +271,7 @@ export function createResttyAppPaneManager(
         ...baseOptions.elements,
         termDebugEl: baseOptions.elements?.termDebugEl ?? termDebugEl,
       };
-      const mergedCallbacks: ResttyAppCallbacks = {
+      const mergedCallbacks: TerminalAppCallbacks = {
         ...baseOptions.callbacks,
         onSearchState: (state) => {
           baseOptions.callbacks?.onSearchState?.(state);
@@ -279,7 +279,7 @@ export function createResttyAppPaneManager(
         },
       };
 
-      const app = createResttyApp({
+      const app = createTerminalApp({
         ...baseOptions,
         canvas,
         imeInput,

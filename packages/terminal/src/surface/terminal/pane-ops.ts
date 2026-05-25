@@ -1,53 +1,53 @@
 import type {
-  ResttyAppPaneManager,
-  ResttyManagedAppPane,
-  ResttyManagedPaneStyleOptions,
-  ResttyManagedPaneSearchUiStyleOptions,
+  TerminalAppPaneManager,
+  TerminalManagedAppPane,
+  TerminalManagedPaneStyleOptions,
+  TerminalManagedPaneSearchUiStyleOptions,
 } from "../pane-app-manager";
-import type { ResttyPaneManager, ResttyPaneSplitDirection } from "../panes-types";
-import { ResttyPaneHandle } from "../restty-pane-handle";
-import type { ResttyLifecycleHookPayload, ResttyPluginEvents } from "../restty-plugin-types";
+import type { TerminalPaneManager, TerminalPaneSplitDirection } from "../panes-types";
+import { TerminalPaneHandle } from "../terminal-pane-handle";
+import type { TerminalLifecycleHookPayload, TerminalPluginEvents } from "../terminal-plugin-types";
 import type {
-  ResttyPaneSearchUiCloseOptions,
-  ResttyPaneSearchUiOpenOptions,
+  TerminalPaneSearchUiCloseOptions,
+  TerminalPaneSearchUiOpenOptions,
 } from "../pane-search-ui";
 
-type ResttyPaneLookup = {
-  getPanes: () => ResttyManagedAppPane[];
-  getPaneById: (id: number) => ResttyManagedAppPane | null;
-  getActivePane: () => ResttyManagedAppPane | null;
-  getFocusedPane: () => ResttyManagedAppPane | null;
-  openPaneSearch: (id: number, options?: ResttyPaneSearchUiOpenOptions) => void;
-  closePaneSearch: (id: number, options?: ResttyPaneSearchUiCloseOptions) => void;
+type TerminalPaneLookup = {
+  getPanes: () => TerminalManagedAppPane[];
+  getPaneById: (id: number) => TerminalManagedAppPane | null;
+  getActivePane: () => TerminalManagedAppPane | null;
+  getFocusedPane: () => TerminalManagedAppPane | null;
+  openPaneSearch: (id: number, options?: TerminalPaneSearchUiOpenOptions) => void;
+  closePaneSearch: (id: number, options?: TerminalPaneSearchUiCloseOptions) => void;
   togglePaneSearch: (
     id: number,
-    options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions,
+    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
   ) => void;
   isPaneSearchOpen: (id: number) => boolean;
-  getSearchUiStyleOptions: () => Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>>;
-  setSearchUiStyleOptions: (options: ResttyManagedPaneSearchUiStyleOptions) => void;
+  getSearchUiStyleOptions: () => Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>>;
+  setSearchUiStyleOptions: (options: TerminalManagedPaneSearchUiStyleOptions) => void;
 };
 
-type ResttyLifecycleEmitter = {
-  runLifecycleHooks: (payload: ResttyLifecycleHookPayload) => void;
-  emitPluginEvent: <E extends keyof ResttyPluginEvents>(
+type TerminalLifecycleEmitter = {
+  runLifecycleHooks: (payload: TerminalLifecycleHookPayload) => void;
+  emitPluginEvent: <E extends keyof TerminalPluginEvents>(
     event: E,
-    payload: ResttyPluginEvents[E],
+    payload: TerminalPluginEvents[E],
   ) => void;
 };
 
 export function requirePaneById(
-  getPaneById: (id: number) => ResttyManagedAppPane | null,
+  getPaneById: (id: number) => TerminalManagedAppPane | null,
   id: number,
-): ResttyManagedAppPane {
+): TerminalManagedAppPane {
   const pane = getPaneById(id);
-  if (!pane) throw new Error(`Restty pane ${id} does not exist`);
+  if (!pane) throw new Error(`Terminal pane ${id} does not exist`);
   return pane;
 }
 
 export function makePaneHandle(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getPaneById"
     | "openPaneSearch"
     | "closePaneSearch"
@@ -57,8 +57,8 @@ export function makePaneHandle(
     | "setSearchUiStyleOptions"
   >,
   id: number,
-): ResttyPaneHandle {
-  return new ResttyPaneHandle(() => requirePaneById(lookup.getPaneById, id), {
+): TerminalPaneHandle {
+  return new TerminalPaneHandle(() => requirePaneById(lookup.getPaneById, id), {
     open: (paneId, options) => {
       lookup.openPaneSearch(paneId, options);
     },
@@ -78,7 +78,7 @@ export function makePaneHandle(
 
 export function requireActivePaneHandle(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getActivePane"
     | "getPaneById"
     | "openPaneSearch"
@@ -88,17 +88,17 @@ export function requireActivePaneHandle(
     | "getSearchUiStyleOptions"
     | "setSearchUiStyleOptions"
   >,
-): ResttyPaneHandle {
+): TerminalPaneHandle {
   const pane = lookup.getActivePane();
   if (!pane) {
-    throw new Error("Restty has no active pane. Create or focus a pane first.");
+    throw new Error("Terminal has no active pane. Create or focus a pane first.");
   }
   return makePaneHandle(lookup, pane.id);
 }
 
 export function panes(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getPanes"
     | "getPaneById"
     | "openPaneSearch"
@@ -108,13 +108,13 @@ export function panes(
     | "getSearchUiStyleOptions"
     | "setSearchUiStyleOptions"
   >,
-): ResttyPaneHandle[] {
+): TerminalPaneHandle[] {
   return lookup.getPanes().map((pane) => makePaneHandle(lookup, pane.id));
 }
 
 export function pane(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getPaneById"
     | "openPaneSearch"
     | "closePaneSearch"
@@ -124,14 +124,14 @@ export function pane(
     | "setSearchUiStyleOptions"
   >,
   id: number,
-): ResttyPaneHandle | null {
+): TerminalPaneHandle | null {
   if (!lookup.getPaneById(id)) return null;
   return makePaneHandle(lookup, id);
 }
 
 export function activePane(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getActivePane"
     | "getPaneById"
     | "openPaneSearch"
@@ -141,7 +141,7 @@ export function activePane(
     | "getSearchUiStyleOptions"
     | "setSearchUiStyleOptions"
   >,
-): ResttyPaneHandle | null {
+): TerminalPaneHandle | null {
   const active = lookup.getActivePane();
   if (!active) return null;
   return makePaneHandle(lookup, active.id);
@@ -149,7 +149,7 @@ export function activePane(
 
 export function focusedPane(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getFocusedPane"
     | "getPaneById"
     | "openPaneSearch"
@@ -159,7 +159,7 @@ export function focusedPane(
     | "getSearchUiStyleOptions"
     | "setSearchUiStyleOptions"
   >,
-): ResttyPaneHandle | null {
+): TerminalPaneHandle | null {
   const focused = lookup.getFocusedPane();
   if (!focused) return null;
   return makePaneHandle(lookup, focused.id);
@@ -167,7 +167,7 @@ export function focusedPane(
 
 export function forEachPane(
   lookup: Pick<
-    ResttyPaneLookup,
+    TerminalPaneLookup,
     | "getPanes"
     | "getPaneById"
     | "openPaneSearch"
@@ -177,7 +177,7 @@ export function forEachPane(
     | "getSearchUiStyleOptions"
     | "setSearchUiStyleOptions"
   >,
-  visitor: (pane: ResttyPaneHandle) => void,
+  visitor: (pane: TerminalPaneHandle) => void,
 ): void {
   const all = lookup.getPanes();
   for (let i = 0; i < all.length; i += 1) {
@@ -186,10 +186,10 @@ export function forEachPane(
 }
 
 export function createInitialPane(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   options?: { focus?: boolean },
-): ResttyManagedAppPane {
+): TerminalManagedAppPane {
   hooks.runLifecycleHooks({ phase: "before", action: "create-initial-pane" });
   const pane = paneManager.createInitialPane(options);
   hooks.runLifecycleHooks({
@@ -202,11 +202,11 @@ export function createInitialPane(
 }
 
 export function splitActivePane(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  lookup: Pick<ResttyPaneLookup, "getActivePane">,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
-  direction: ResttyPaneSplitDirection,
-): ResttyManagedAppPane | null {
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  lookup: Pick<TerminalPaneLookup, "getActivePane">,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
+  direction: TerminalPaneSplitDirection,
+): TerminalManagedAppPane | null {
   const sourcePaneId = lookup.getActivePane()?.id ?? null;
   hooks.runLifecycleHooks({
     phase: "before",
@@ -227,11 +227,11 @@ export function splitActivePane(
 }
 
 export function splitPane(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   id: number,
-  direction: ResttyPaneSplitDirection,
-): ResttyManagedAppPane | null {
+  direction: TerminalPaneSplitDirection,
+): TerminalManagedAppPane | null {
   hooks.runLifecycleHooks({
     phase: "before",
     action: "split-pane",
@@ -251,8 +251,8 @@ export function splitPane(
 }
 
 export function closePane(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   id: number,
 ): boolean {
   hooks.runLifecycleHooks({ phase: "before", action: "close-pane", paneId: id });
@@ -267,9 +267,9 @@ export function closePane(
 }
 
 export function setActivePane(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  lookup: Pick<ResttyPaneLookup, "getActivePane">,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  lookup: Pick<TerminalPaneLookup, "getActivePane">,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   id: number,
   options?: { focus?: boolean },
 ): void {
@@ -289,9 +289,9 @@ export function setActivePane(
 }
 
 export function markPaneFocused(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  lookup: Pick<ResttyPaneLookup, "getFocusedPane">,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  lookup: Pick<TerminalPaneLookup, "getFocusedPane">,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   id: number,
   options?: { focus?: boolean },
 ): void {
@@ -311,8 +311,8 @@ export function markPaneFocused(
 }
 
 export function connectPty(
-  lookup: Pick<ResttyPaneLookup, "getActivePane" | "getPaneById">,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  lookup: Pick<TerminalPaneLookup, "getActivePane" | "getPaneById">,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
   url = "",
 ): void {
   const pane = requireActivePaneHandle(lookup);
@@ -331,8 +331,8 @@ export function connectPty(
 }
 
 export function disconnectPty(
-  lookup: Pick<ResttyPaneLookup, "getActivePane" | "getPaneById">,
-  hooks: Pick<ResttyLifecycleEmitter, "runLifecycleHooks">,
+  lookup: Pick<TerminalPaneLookup, "getActivePane" | "getPaneById">,
+  hooks: Pick<TerminalLifecycleEmitter, "runLifecycleHooks">,
 ): void {
   const pane = requireActivePaneHandle(lookup);
   hooks.runLifecycleHooks({
@@ -350,8 +350,8 @@ export function disconnectPty(
 }
 
 export function resize(
-  lookup: Pick<ResttyPaneLookup, "getActivePane" | "getPaneById">,
-  hooks: ResttyLifecycleEmitter,
+  lookup: Pick<TerminalPaneLookup, "getActivePane" | "getPaneById">,
+  hooks: TerminalLifecycleEmitter,
   cols: number,
   rows: number,
 ): void {
@@ -376,8 +376,8 @@ export function resize(
 }
 
 export function focus(
-  lookup: Pick<ResttyPaneLookup, "getActivePane" | "getPaneById">,
-  hooks: ResttyLifecycleEmitter,
+  lookup: Pick<TerminalPaneLookup, "getActivePane" | "getPaneById">,
+  hooks: TerminalLifecycleEmitter,
 ): void {
   const pane = requireActivePaneHandle(lookup);
   hooks.runLifecycleHooks({
@@ -396,8 +396,8 @@ export function focus(
 }
 
 export function blur(
-  lookup: Pick<ResttyPaneLookup, "getActivePane" | "getPaneById">,
-  hooks: ResttyLifecycleEmitter,
+  lookup: Pick<TerminalPaneLookup, "getActivePane" | "getPaneById">,
+  hooks: TerminalLifecycleEmitter,
 ): void {
   const pane = requireActivePaneHandle(lookup);
   hooks.runLifecycleHooks({
@@ -416,27 +416,27 @@ export function blur(
 }
 
 export function getPaneStyleOptions(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-): Readonly<Required<ResttyManagedPaneStyleOptions>> {
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+): Readonly<Required<TerminalManagedPaneStyleOptions>> {
   return paneManager.getStyleOptions();
 }
 
 export function setPaneStyleOptions(
-  paneManager: ResttyPaneManager<ResttyManagedAppPane>,
-  options: ResttyManagedPaneStyleOptions,
+  paneManager: TerminalPaneManager<TerminalManagedAppPane>,
+  options: TerminalManagedPaneStyleOptions,
 ): void {
   paneManager.setStyleOptions(options);
 }
 
 export function getSearchUiStyleOptions(
-  paneManager: Pick<ResttyAppPaneManager, "getSearchUiStyleOptions">,
-): Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>> {
+  paneManager: Pick<TerminalAppPaneManager, "getSearchUiStyleOptions">,
+): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
   return paneManager.getSearchUiStyleOptions();
 }
 
 export function setSearchUiStyleOptions(
-  paneManager: Pick<ResttyAppPaneManager, "setSearchUiStyleOptions">,
-  options: ResttyManagedPaneSearchUiStyleOptions,
+  paneManager: Pick<TerminalAppPaneManager, "setSearchUiStyleOptions">,
+  options: TerminalManagedPaneSearchUiStyleOptions,
 ): void {
   paneManager.setSearchUiStyleOptions(options);
 }

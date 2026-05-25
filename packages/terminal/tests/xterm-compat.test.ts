@@ -222,7 +222,7 @@ function createFakeManager(options: any): FakeManager {
 }
 
 mock.module("../src/surface/pane-app-manager", () => ({
-  createResttyAppPaneManager: (options: any) => createFakeManager(options),
+  createTerminalAppPaneManager: (options: any) => createFakeManager(options),
 }));
 
 const { Terminal } = await import("../src/xterm");
@@ -251,7 +251,7 @@ test("xterm compat open/write/writeln flushes queued output as pty stream", () =
   ]);
 });
 
-test("xterm compat resize/focus/blur map to restty active pane", () => {
+test("xterm compat resize/focus/blur map to terminal active pane", () => {
   const term = new Terminal({ cols: 90, rows: 20 });
   term.resize(120, 40);
 
@@ -323,13 +323,13 @@ test("xterm compat onData and onResize events emit expected payloads", () => {
 
   term.open({} as HTMLElement);
   term.resize(111, 33);
-  term.restty?.sendKeyInput("k", "key");
-  term.restty?.sendInput("paste", "program");
-  term.restty?.sendInput("from-pty", "pty");
+  term.terminal?.sendKeyInput("k", "key");
+  term.terminal?.sendInput("paste", "program");
+  term.terminal?.sendInput("from-pty", "pty");
 
   dataDisposable.dispose();
   resizeDisposable.dispose();
-  term.restty?.sendKeyInput("ignored", "key");
+  term.terminal?.sendKeyInput("ignored", "key");
   term.resize(120, 40);
 
   expect(dataEvents).toEqual(["k", "paste"]);
@@ -362,7 +362,7 @@ test("xterm compat options, clear, and reset are available", () => {
 
 test("xterm migration sample runs without xterm-specific rewrites", () => {
   const sample = runXtermMigrationSample({} as HTMLElement);
-  sample.term.restty?.sendKeyInput("ls", "key");
+  sample.term.terminal?.sendKeyInput("ls", "key");
 
   expect(sample.calls.addonActivated).toBe(1);
   expect(sample.calls.resizeEvents).toEqual([{ cols: 120, rows: 30 }]);

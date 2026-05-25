@@ -10,14 +10,14 @@
     "LICENSE"
   ],
   "type": "module",
-  "main": "./dist/restty.js",
-  "module": "./dist/restty.js",
+  "main": "./dist/terminal.js",
+  "module": "./dist/terminal.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/restty.js",
-      "default": "./dist/restty.js"
+      "import": "./dist/terminal.js",
+      "default": "./dist/terminal.js"
     },
     "./internal": {
       "types": "./dist/internal.d.ts",

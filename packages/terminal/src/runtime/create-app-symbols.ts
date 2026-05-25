@@ -1,6 +1,6 @@
 import { getNerdConstraint, type NerdConstraint } from "../fonts";
 import { isSymbolCp } from "../renderer";
-import type { ResttyTouchSelectionMode } from "./types";
+import type { TerminalTouchSelectionMode } from "./types";
 
 const RENDERER_SYMBOL_FALLBACK_RANGES: ReadonlyArray<readonly [number, number]> = [
   // Geometric Shapes: includes boxed/dot indicators often used in prompts.
@@ -32,8 +32,8 @@ export const DEFAULT_EMOJI_CONSTRAINT: NerdConstraint = {
 };
 
 export function normalizeTouchSelectionMode(
-  value: ResttyTouchSelectionMode | undefined,
-): ResttyTouchSelectionMode {
+  value: TerminalTouchSelectionMode | undefined,
+): TerminalTouchSelectionMode {
   if (value === "drag" || value === "long-press" || value === "off") return value;
   return "long-press";
 }

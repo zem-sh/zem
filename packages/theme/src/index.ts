@@ -1,6 +1,6 @@
 // Terminal builtin theme types & parsing
 export type { ThemeColor, ThemeTerminalColor, GhosttyTheme } from "./ghostty";
-export type { ResttyBuiltinThemeName } from "./catalog";
+export type { TerminalBuiltinThemeName } from "./catalog";
 export {
   parseGhosttyTheme,
   parseGhosttyColor,

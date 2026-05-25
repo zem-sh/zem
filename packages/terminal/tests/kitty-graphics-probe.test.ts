@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { loadResttyWasm } from "../src/wasm/runtime/restty-wasm";
+import { loadTerminalWasm } from "../src/wasm/runtime/terminal-wasm";
 
 test("kitty graphics query returns OK", async () => {
-  const wasm = await loadResttyWasm();
+  const wasm = await loadTerminalWasm();
   const handle = wasm.create(80, 24, 1000);
   expect(handle).toBeGreaterThan(0);
 

@@ -1,8 +1,8 @@
-import type { ResttyShaderStage } from '@maal/terminal/internal'
+import type { TerminalShaderStage } from '@maal/terminal/internal'
 
 export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green'
 
-export function shaderStagesForPreset(preset: ShaderPreset): ResttyShaderStage[] {
+export function shaderStagesForPreset(preset: ShaderPreset): TerminalShaderStage[] {
   if (preset === 'scanline') {
     return [
       {
@@ -11,7 +11,7 @@ export function shaderStagesForPreset(preset: ShaderPreset): ResttyShaderStage[]
         uniforms: [0.38, 1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let strength = clamp(params0.x, 0.0, 0.85);
   let speed = max(params0.y, 0.1);
   let stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -22,7 +22,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float strength = clamp(params0.x, 0.0, 0.85);
   float speed = max(params0.y, 0.1);
   float stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -45,7 +45,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.28, 1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let mixAmount = clamp(params0.x, 0.0, 0.65);
   let speed = max(params0.y, 0.1);
   let phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -64,7 +64,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float mixAmount = clamp(params0.x, 0.0, 0.65);
   float speed = max(params0.y, 0.1);
   float phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -95,7 +95,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.24, 0.12],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let vignetteStrength = clamp(params0.x, 0.0, 0.7);
   let maskStrength = clamp(params0.y, 0.0, 0.35);
   let centered = (uv - vec2f(0.5, 0.5)) * 2.0;
@@ -113,7 +113,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float vignetteStrength = clamp(params0.x, 0.0, 0.7);
   float maskStrength = clamp(params0.y, 0.0, 0.35);
   vec2 centered = (uv - vec2(0.5)) * 2.0;
@@ -143,14 +143,14 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let gain = clamp(params0.x, 0.25, 2.0);
   let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
   return vec4f(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float gain = clamp(params0.x, 0.25, 2.0);
   float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   return vec4(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
@@ -164,8 +164,8 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   return []
 }
 
-export function shaderStagesForPresets(presets: ShaderPreset[]): ResttyShaderStage[] {
-  const stages: ResttyShaderStage[] = []
+export function shaderStagesForPresets(presets: ShaderPreset[]): TerminalShaderStage[] {
+  const stages: TerminalShaderStage[] = []
   for (const preset of presets) {
     if (preset === 'none') continue
     stages.push(...shaderStagesForPreset(preset))

@@ -1,6 +1,6 @@
 # Playground and Testing
 
-Hosted demo: `https://restty.pages.dev/`
+Hosted demo: `https://terminal.pages.dev/`
 
 ## Quick Start (Bun)
 1. Start local playground stack:
@@ -50,7 +50,7 @@ Cloudflare Pages static deploy:
 From repo root:
 - `bun run build:wasm`
 
-This builds the wasm module and refreshes `src/wasm/embedded.ts` directly from `wasm/zig-out/bin/restty.wasm`.
+This builds the wasm module and refreshes `src/wasm/embedded.ts` directly from `wasm/zig-out/bin/terminal.wasm`.
 
 Requires Zig 0.15.2+ (matches Ghostty's minimum).
 

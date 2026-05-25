@@ -90,7 +90,7 @@ export type RenderState = {
 };
 
 /** WASM module exports for terminal core API. */
-export type ResttyWasmExports = WebAssembly.Exports & {
+export type TerminalWasmExports = WebAssembly.Exports & {
   memory: WebAssembly.Memory;
   restty_create: (cols: number, rows: number, maxScrollback: number) => number;
   restty_destroy: (handle: number) => void;
@@ -172,7 +172,7 @@ export type ResttyWasmExports = WebAssembly.Exports & {
 };
 
 /** Construction options for WASM runtime. */
-export type ResttyWasmOptions = {
+export type TerminalWasmOptions = {
   log?: (message: string) => void;
 };
 

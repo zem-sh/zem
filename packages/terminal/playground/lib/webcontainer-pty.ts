@@ -26,7 +26,7 @@ const WEB_CONTAINER_WELCOME = (() => {
   const CSI = `${ESC}[`;
   const OSC = `${ESC}]`;
   const ST = `${ESC}\\`;
-  const githubUrl = "https://github.com/wiedymi/restty";
+  const githubUrl = "https://github.com/wiedymi/terminal";
   const githubLabel = `${CSI}4;38;5;81m${githubUrl}${CSI}0m`;
   const githubLink = `${OSC}8;;${githubUrl}${ST}${githubLabel}${OSC}8;;${ST}`;
   const lines = [
@@ -38,7 +38,7 @@ const WEB_CONTAINER_WELCOME = (() => {
     `${CSI}1;38;5;225m██║  ██║███████╗███████║   ██║      ██║      ██║   ${CSI}0m`,
     `${CSI}1;38;5;219m╚═╝  ╚═╝╚══════╝╚══════╝   ╚═╝      ╚═╝      ╚═╝   ${CSI}0m`,
     "",
-    `${CSI}1mWelcome to restty WebContainer mode${CSI}0m`,
+    `${CSI}1mWelcome to terminal WebContainer mode${CSI}0m`,
     `GitHub: ${githubLink}`,
     "",
     `${CSI}38;5;117mTry:${CSI}0m node demo.js`,
@@ -53,7 +53,7 @@ const WEB_CONTAINER_WELCOME = (() => {
 })();
 
 const FALLBACK_DEMO_JS = `#!/usr/bin/env node
-console.log("restty demo fallback");
+console.log("terminal demo fallback");
 console.log("Run: node ansi-art.js");
 console.log("Run: node animation.js");
 console.log("Run: node colors.js");
@@ -62,7 +62,7 @@ console.log("Run: node test.js");
 `;
 
 const FALLBACK_TEST_JS = `#!/usr/bin/env node
-console.log("restty test fallback");
+console.log("terminal test fallback");
 console.log("Node is available.");
 console.log("Run: node colors.js");
 console.log("Run: node kitty.js");

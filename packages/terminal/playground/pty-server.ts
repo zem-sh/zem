@@ -8,8 +8,8 @@ import {
 const port = Number(Bun.env.PTY_PORT ?? 8787);
 const defaultShell = Bun.env.SHELL ?? "fish";
 const textDecoder = new TextDecoder();
-const forceGhosttyProfile = Bun.env.RESTTY_PTY_FORCE_GHOSTTY === "1";
-const rewriteKittyFileMedia = Bun.env.RESTTY_KITTY_REWRITE_FILE_MEDIA === "1";
+const forceGhosttyProfile = Bun.env.TERMINAL_PTY_FORCE_GHOSTTY === "1";
+const rewriteKittyFileMedia = Bun.env.TERMINAL_KITTY_REWRITE_FILE_MEDIA === "1";
 const O_RDWR = 0x0002;
 const TIOCSWINSZ = process.platform === "darwin" ? 0x80087467 : 0x5414;
 
@@ -252,7 +252,7 @@ const server = Bun.serve<PtySocket>({
     if (url.pathname === "/pty" && server.upgrade(req, { data: { url } })) {
       return;
     }
-    return new Response("restty pty server");
+    return new Response("terminal pty server");
   },
   websocket: {
     open(ws) {
@@ -384,4 +384,4 @@ const server = Bun.serve<PtySocket>({
   },
 });
 
-console.log(`restty pty server running on ws://localhost:${server.port}/pty`);
+console.log(`terminal pty server running on ws://localhost:${server.port}/pty`);

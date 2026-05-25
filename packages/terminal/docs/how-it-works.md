@@ -1,23 +1,23 @@
-# How restty works
+# How terminal works
 
-This page explains the runtime pipeline behind `new Restty(...)`.
+This page explains the runtime pipeline behind `new Terminal(...)`.
 
 ## Big picture
 
-restty has three main layers:
+terminal has three main layers:
 - PTY transport (`src/pty/`): websocket connection to a shell/backend.
 - Terminal core (`src/wasm/`): WASM wrapper around `libghostty-vt`.
 - Renderer (`src/renderer/`): WebGPU first, WebGL2 fallback.
 
-`src/surface/` coordinates those layers and exposes the ergonomic `Restty` API.
+`src/surface/` coordinates those layers and exposes the ergonomic `Terminal` API.
 `src/runtime/` implements the per-pane terminal runtime (`create-runtime`) used by `surface`.
 
 ## Startup flow
 
-1. You create `new Restty({ root, ... })`.
+1. You create `new Terminal({ root, ... })`.
 2. Pane manager creates pane DOM (container + canvas + hidden IME textarea).
-3. `ResttyApp` boots each pane:
-   - loads WASM (`loadResttyWasm`)
+3. `TerminalApp` boots each pane:
+   - loads WASM (`loadTerminalWasm`)
    - creates terminal handle (`create(cols, rows, scrollback)`)
    - initializes renderer (`webgpu` or `webgl2`)
 4. Initial render starts and waits for PTY or direct input.
@@ -41,7 +41,7 @@ restty has three main layers:
 ## Terminal responses (WASM -> PTY)
 
 Some terminal replies (for example DSR/DA responses) are produced by WASM.
-restty drains that output (`wasm.drainOutput(...)`) and forwards it to the PTY transport.
+terminal drains that output (`wasm.drainOutput(...)`) and forwards it to the PTY transport.
 
 ## Theme/font flow
 
@@ -51,7 +51,7 @@ restty drains that output (`wasm.drainOutput(...)`) and forwards it to the PTY t
 
 ## Plugin/shader flow
 
-1. Plugins are activated by `Restty` in `src/surface/` (`use`, `loadPlugins`).
+1. Plugins are activated by `Terminal` in `src/surface/` (`use`, `loadPlugins`).
 2. Plugin hooks/interceptors run around pane lifecycle and PTY text processing.
 3. Plugin render stages (`addRenderStage`) are merged into the shader-stage pipeline.
 4. Runtime render loop in `src/runtime/create-runtime.ts` executes stages for WebGPU/WebGL2.

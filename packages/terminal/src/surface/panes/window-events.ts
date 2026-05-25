@@ -1,4 +1,4 @@
-import type { ResttyPaneShortcutsOptions, ResttyPaneSplitDirection } from "../panes-types";
+import type { TerminalPaneShortcutsOptions, TerminalPaneSplitDirection } from "../panes-types";
 
 export function attachPaneManagerWindowEvents(options: {
   contextMenuController?: {
@@ -6,8 +6,8 @@ export function attachPaneManagerWindowEvents(options: {
     containsTarget: (target: EventTarget | null) => boolean;
   } | null;
   hideContextMenu: () => void;
-  shortcutOptions: ResttyPaneShortcutsOptions;
-  splitActivePane: (direction: ResttyPaneSplitDirection) => void;
+  shortcutOptions: TerminalPaneShortcutsOptions;
+  splitActivePane: (direction: TerminalPaneSplitDirection) => void;
 }): () => void {
   const onWindowPointerDown = (event: PointerEvent) => {
     if (!options.contextMenuController?.isOpen()) return;

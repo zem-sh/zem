@@ -2,18 +2,18 @@ import {
   selectionForRow as selectionRangeForRow,
   getSelectionText as extractSelectionText,
 } from "../../selection";
-import type { CursorInfo, RenderState, ResttyWasm, ResttyWasmExports } from "../../wasm";
-import type { ResttyAppCallbacks } from "../types";
+import type { CursorInfo, RenderState, TerminalWasm, TerminalWasmExports } from "../../wasm";
+import type { TerminalAppCallbacks } from "../types";
 import type { RuntimeSelectionState } from "./interaction-runtime/types";
 
 export type CreateRuntimeReportingOptions = {
   selectionState: RuntimeSelectionState;
   getLastRenderState: () => RenderState | null;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
-  getWasmExports: () => ResttyWasmExports | null;
-  callbacks?: ResttyAppCallbacks;
+  getWasmExports: () => TerminalWasmExports | null;
+  callbacks?: TerminalAppCallbacks;
   termSizeEl: HTMLElement | null;
   cursorPosEl: HTMLElement | null;
   dbgEl: HTMLElement | null;
@@ -89,14 +89,14 @@ export function createRuntimeReporting(options: CreateRuntimeReportingOptions) {
     const wasmHandle = options.getWasmHandle();
     const getActiveCursor = (): { col: number; row: number } | null => {
       if (
-        !wasmExports?.restty_active_cursor_x ||
-        !wasmExports?.restty_active_cursor_y ||
+        !wasmExports?.terminal_active_cursor_x ||
+        !wasmExports?.terminal_active_cursor_y ||
         !wasmHandle
       ) {
         return null;
       }
-      const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-      const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+      const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+      const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
       if (!inBounds(activeCol, activeRow)) return null;
       return { col: activeCol, row: activeRow };
     };

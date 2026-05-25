@@ -1,12 +1,12 @@
-# restty documentation
+# terminal documentation
 
 This folder is organized by audience and depth.
 
-Live demo: `https://restty.pages.dev/`
+Live demo: `https://terminal.pages.dev/`
 
 ## Start Here
 
-If you are integrating restty into an app, read in this order:
+If you are integrating terminal into an app, read in this order:
 1. [`../README.md`](../README.md) for install and quick start.
 2. [`usage.md`](./usage.md) for real integration patterns.
 3. [`how-it-works.md`](./how-it-works.md) for runtime mental model.

@@ -1,38 +1,38 @@
 import type { DesktopNotification } from "../../input";
-import type { CreateResttyAppPaneManagerOptions, ResttyManagedAppPane } from "../pane-app-manager";
-import type { ResttyPluginEvents, ResttyRenderHookPayload } from "../restty-plugin-types";
-import type { ResttyFontSource } from "../../runtime/types";
-import type { ResttyPluginOps } from "./plugin-ops";
-import type { ResttyShaderOps } from "./shader-ops";
+import type { CreateTerminalAppPaneManagerOptions, TerminalManagedAppPane } from "../pane-app-manager";
+import type { TerminalPluginEvents, TerminalRenderHookPayload } from "../terminal-plugin-types";
+import type { TerminalFontSource } from "../../runtime/types";
+import type { TerminalPluginOps } from "./plugin-ops";
+import type { TerminalShaderOps } from "./shader-ops";
 
 type PaneManagerEventHandlers = Pick<
-  CreateResttyAppPaneManagerOptions,
+  CreateTerminalAppPaneManagerOptions,
   "onPaneCreated" | "onPaneClosed" | "onPaneSplit" | "onActivePaneChange" | "onLayoutChanged"
 >;
 
 type MergedPaneAppOptionsDeps = {
-  appOptions: CreateResttyAppPaneManagerOptions["appOptions"] | undefined;
-  getFontSources: () => ResttyFontSource[] | undefined;
+  appOptions: CreateTerminalAppPaneManagerOptions["appOptions"] | undefined;
+  getFontSources: () => TerminalFontSource[] | undefined;
   onDesktopNotification?: (notification: DesktopNotification & { paneId: number }) => void;
   shaderOps: Pick<
-    ResttyShaderOps,
+    TerminalShaderOps,
     "normalizePaneShaderStages" | "setPaneBaseShaderStages" | "buildMergedShaderStages"
   >;
-  pluginOps: Pick<ResttyPluginOps, "applyInputInterceptors" | "applyOutputInterceptors">;
-  runRenderHooks: (payload: ResttyRenderHookPayload) => void;
+  pluginOps: Pick<TerminalPluginOps, "applyInputInterceptors" | "applyOutputInterceptors">;
+  runRenderHooks: (payload: TerminalRenderHookPayload) => void;
 };
 
 type PaneManagerCallbacksDeps = PaneManagerEventHandlers & {
-  shaderOps: Pick<ResttyShaderOps, "syncPaneShaderStages" | "removePaneBaseShaderStages">;
-  emitPluginEvent: <E extends keyof ResttyPluginEvents>(
+  shaderOps: Pick<TerminalShaderOps, "syncPaneShaderStages" | "removePaneBaseShaderStages">;
+  emitPluginEvent: <E extends keyof TerminalPluginEvents>(
     event: E,
-    payload: ResttyPluginEvents[E],
+    payload: TerminalPluginEvents[E],
   ) => void;
 };
 
 export function createMergedPaneAppOptions(
   deps: MergedPaneAppOptionsDeps,
-): CreateResttyAppPaneManagerOptions["appOptions"] {
+): CreateTerminalAppPaneManagerOptions["appOptions"] {
   return (context) => {
     const paneId = context.id;
     const resolved =
@@ -102,12 +102,12 @@ export function createPaneManagerEventHandlers(
   deps: PaneManagerCallbacksDeps,
 ): PaneManagerEventHandlers {
   return {
-    onPaneCreated: (pane: ResttyManagedAppPane) => {
+    onPaneCreated: (pane: TerminalManagedAppPane) => {
       deps.shaderOps.syncPaneShaderStages(pane.id);
       deps.emitPluginEvent("pane:created", { paneId: pane.id });
       deps.onPaneCreated?.(pane);
     },
-    onPaneClosed: (pane: ResttyManagedAppPane) => {
+    onPaneClosed: (pane: TerminalManagedAppPane) => {
       deps.shaderOps.removePaneBaseShaderStages(pane.id);
       deps.emitPluginEvent("pane:closed", { paneId: pane.id });
       deps.onPaneClosed?.(pane);

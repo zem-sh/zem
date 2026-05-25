@@ -50,4 +50,4 @@ Bun.serve({
   },
 });
 
-console.log(`restty playground: http://localhost:${port}`);
+console.log(`terminal playground: http://localhost:${port}`);

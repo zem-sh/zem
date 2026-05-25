@@ -1,8 +1,8 @@
 import type {
-  ResttyPaneContextMenuItem,
-  ResttyPaneContextMenuOptions,
-  ResttyPaneDefinition,
-  ResttyPaneManager,
+  TerminalPaneContextMenuItem,
+  TerminalPaneContextMenuOptions,
+  TerminalPaneDefinition,
+  TerminalPaneManager,
 } from "./panes-types";
 
 /**
@@ -14,18 +14,18 @@ import type {
  * - hide: hides the menu
  * - destroy: removes the menu from the DOM
  */
-export type PaneContextMenuController<TPane extends ResttyPaneDefinition> = {
+export type PaneContextMenuController<TPane extends TerminalPaneDefinition> = {
   element: HTMLDivElement;
   isOpen: () => boolean;
   containsTarget: (target: EventTarget | null) => boolean;
-  show: (pane: TPane, clientX: number, clientY: number, manager: ResttyPaneManager<TPane>) => void;
+  show: (pane: TPane, clientX: number, clientY: number, manager: TerminalPaneManager<TPane>) => void;
   hide: () => void;
   destroy: () => void;
 };
 
 /** Creates a context menu controller that renders menu items, handles positioning within viewport bounds, and manages click-to-hide behavior. */
-export function createPaneContextMenuController<TPane extends ResttyPaneDefinition>(options: {
-  contextMenu: ResttyPaneContextMenuOptions<TPane>;
+export function createPaneContextMenuController<TPane extends TerminalPaneDefinition>(options: {
+  contextMenu: TerminalPaneContextMenuOptions<TPane>;
   doc: Document;
   win: Window;
 }): PaneContextMenuController<TPane> {
@@ -45,7 +45,7 @@ export function createPaneContextMenuController<TPane extends ResttyPaneDefiniti
     contextMenuEl.appendChild(separator);
   };
 
-  const render = (items: Array<ResttyPaneContextMenuItem | "separator">) => {
+  const render = (items: Array<TerminalPaneContextMenuItem | "separator">) => {
     contextMenuEl.innerHTML = "";
     for (const item of items) {
       if (item === "separator") {
@@ -83,7 +83,7 @@ export function createPaneContextMenuController<TPane extends ResttyPaneDefiniti
     pane: TPane,
     clientX: number,
     clientY: number,
-    manager: ResttyPaneManager<TPane>,
+    manager: TerminalPaneManager<TPane>,
   ) => {
     const items = options.contextMenu.getItems(pane, manager);
     render(items);

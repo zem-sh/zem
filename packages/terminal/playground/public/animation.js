@@ -46,7 +46,7 @@ async function colorWave(rows, width, delayMs) {
 
 async function main() {
   write(`${CSI}?25l`);
-  write(`${CSI}1mrestty animation showcase${CSI}0m\n\n`);
+  write(`${CSI}1mterminal animation showcase${CSI}0m\n\n`);
   await spinner("warming render pipeline", 32, 35);
   write("\n");
   await progressBar("atlas update", 40, 18);

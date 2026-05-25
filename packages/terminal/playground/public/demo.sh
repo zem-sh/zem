@@ -31,7 +31,7 @@ fi
 
 printf '%s?25l%s2J%sH' "$CSI" "$CSI" "$CSI"
 printf '+--------------------------------------------------------------------------+\n'
-printf '| restty webcontainer demo                                                 |\n'
+printf '| terminal webcontainer demo                                                 |\n'
 printf '| animated terminal capabilities                                           |\n'
 printf '+--------------------------------------------------------------------------+\n'
 printf '%s38;5;81mLaunching demo scenes...%s0m\n\n' "$CSI" "$CSI"

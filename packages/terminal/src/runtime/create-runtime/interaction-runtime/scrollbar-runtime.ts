@@ -6,7 +6,7 @@ import type {
   RuntimeScrollbarState,
   RuntimeSelectionState,
 } from "./types";
-import type { ResttyWasm, ResttyWasmExports } from "../../../wasm";
+import type { TerminalWasm, TerminalWasmExports } from "../../../wasm";
 
 export type CreateScrollbarRuntimeOptions = {
   scrollbarState: RuntimeScrollbarState;
@@ -15,9 +15,9 @@ export type CreateScrollbarRuntimeOptions = {
   getCanvas: () => HTMLCanvasElement;
   getGridState: () => RuntimeGridState;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
-  getWasmExports: () => ResttyWasmExports | null;
+  getWasmExports: () => TerminalWasmExports | null;
   updateLinkHover: (cell: null) => void;
   markNeedsRender: () => void;
   markSearchDirty?: () => void;
@@ -71,8 +71,8 @@ export function createScrollbarRuntime(options: CreateScrollbarRuntimeOptions): 
   const getViewportScrollOffset = () => {
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!wasmHandle || !wasmExports?.restty_scrollbar_offset) return 0;
-    return wasmExports.restty_scrollbar_offset(wasmHandle) || 0;
+    if (!wasmHandle || !wasmExports?.terminal_scrollbar_offset) return 0;
+    return wasmExports.terminal_scrollbar_offset(wasmHandle) || 0;
   };
 
   const shiftSelectionByRows = (deltaRows: number) => {
@@ -156,11 +156,11 @@ export function createScrollbarRuntime(options: CreateScrollbarRuntimeOptions): 
     const wasm = getWasm();
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.restty_scrollbar_total) return;
-    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
-    const len = wasmExports.restty_scrollbar_len ? wasmExports.restty_scrollbar_len(wasmHandle) : 0;
-    const current = wasmExports.restty_scrollbar_offset
-      ? wasmExports.restty_scrollbar_offset(wasmHandle)
+    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.terminal_scrollbar_total) return;
+    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
+    const len = wasmExports.terminal_scrollbar_len ? wasmExports.terminal_scrollbar_len(wasmHandle) : 0;
+    const current = wasmExports.terminal_scrollbar_offset
+      ? wasmExports.terminal_scrollbar_offset(wasmHandle)
       : 0;
     const maxOffset = Math.max(0, total - len);
     const clamped = clamp(Math.round(nextOffset), 0, maxOffset);

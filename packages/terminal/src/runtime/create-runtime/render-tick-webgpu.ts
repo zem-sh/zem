@@ -141,12 +141,12 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
   let imeCursorPos = cursorPos;
   if (
     cursor?.visible === 0 &&
-    wasmExports?.restty_active_cursor_x &&
-    wasmExports?.restty_active_cursor_y &&
+    wasmExports?.terminal_active_cursor_x &&
+    wasmExports?.terminal_active_cursor_y &&
     wasmHandle
   ) {
-    const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-    const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+    const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+    const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
     const inViewport =
       Number.isFinite(activeCol) &&
       Number.isFinite(activeRow) &&
@@ -164,29 +164,29 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
   }
   const cursorImeAnchor = resolveImeAnchor(imeCursorPos, cols, rows);
   if (dbgEl && wasmExports && wasmHandle) {
-    const cx = wasmExports.restty_active_cursor_x
-      ? wasmExports.restty_active_cursor_x(wasmHandle)
+    const cx = wasmExports.terminal_active_cursor_x
+      ? wasmExports.terminal_active_cursor_x(wasmHandle)
       : 0;
-    const cy = wasmExports.restty_active_cursor_y
-      ? wasmExports.restty_active_cursor_y(wasmHandle)
+    const cy = wasmExports.terminal_active_cursor_y
+      ? wasmExports.terminal_active_cursor_y(wasmHandle)
       : 0;
-    const sl = wasmExports.restty_debug_scroll_left
-      ? wasmExports.restty_debug_scroll_left(wasmHandle)
+    const sl = wasmExports.terminal_debug_scroll_left
+      ? wasmExports.terminal_debug_scroll_left(wasmHandle)
       : 0;
-    const sr = wasmExports.restty_debug_scroll_right
-      ? wasmExports.restty_debug_scroll_right(wasmHandle)
+    const sr = wasmExports.terminal_debug_scroll_right
+      ? wasmExports.terminal_debug_scroll_right(wasmHandle)
       : 0;
-    const tc = wasmExports.restty_debug_term_cols
-      ? wasmExports.restty_debug_term_cols(wasmHandle)
+    const tc = wasmExports.terminal_debug_term_cols
+      ? wasmExports.terminal_debug_term_cols(wasmHandle)
       : 0;
-    const tr = wasmExports.restty_debug_term_rows
-      ? wasmExports.restty_debug_term_rows(wasmHandle)
+    const tr = wasmExports.terminal_debug_term_rows
+      ? wasmExports.terminal_debug_term_rows(wasmHandle)
       : 0;
-    const pc = wasmExports.restty_debug_page_cols
-      ? wasmExports.restty_debug_page_cols(wasmHandle)
+    const pc = wasmExports.terminal_debug_page_cols
+      ? wasmExports.terminal_debug_page_cols(wasmHandle)
       : 0;
-    const pr = wasmExports.restty_debug_page_rows
-      ? wasmExports.restty_debug_page_rows(wasmHandle)
+    const pr = wasmExports.terminal_debug_page_rows
+      ? wasmExports.terminal_debug_page_rows(wasmHandle)
       : 0;
     const text = `${cx},${cy} | ${sl}-${sr} | t:${tc}x${tr} p:${pc}x${pr}`;
     reportDebugText(text);

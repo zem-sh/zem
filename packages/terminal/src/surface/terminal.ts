@@ -1,90 +1,90 @@
 import type { DesktopNotification } from "../input";
 import {
-  createResttyAppPaneManager,
-  type ResttyAppPaneManager,
-  type CreateResttyAppPaneManagerOptions,
-  type ResttyManagedAppPane,
-  type ResttyManagedPaneStyleOptions,
-  type ResttyManagedPaneSearchUiStyleOptions,
-  type ResttyPaneAppOptionsInput,
+  createTerminalAppPaneManager,
+  type TerminalAppPaneManager,
+  type CreateTerminalAppPaneManagerOptions,
+  type TerminalManagedAppPane,
+  type TerminalManagedPaneStyleOptions,
+  type TerminalManagedPaneSearchUiStyleOptions,
+  type TerminalPaneAppOptionsInput,
 } from "./pane-app-manager";
-import type { ResttyPaneSplitDirection } from "./panes-types";
-import type { ResttyFontSource, ResttyShaderStage } from "../runtime/types";
-import { ResttyPaneHandle } from "./restty-pane-handle";
-import { ResttyActivePaneApi } from "./restty/active-pane-api";
+import type { TerminalPaneSplitDirection } from "./panes-types";
+import type { TerminalFontSource, TerminalShaderStage } from "../runtime/types";
+import { TerminalPaneHandle } from "./terminal-pane-handle";
+import { TerminalActivePaneApi } from "./terminal/active-pane-api";
 import {
   createMergedPaneAppOptions,
   createPaneManagerEventHandlers,
-} from "./restty/manager-options";
+} from "./terminal/manager-options";
 import {
-  RESTTY_PLUGIN_API_VERSION,
-  type ResttyPluginApiRange,
-  type ResttyPluginRequires,
-  type ResttyPluginInfo,
-  type ResttyPluginManifestEntry,
-  type ResttyPluginRegistryEntry,
-  type ResttyPluginRegistry,
-  type ResttyPluginLoadStatus,
-  type ResttyPluginLoadResult,
-  type ResttyPluginEvents,
-  type ResttyPluginDisposable,
-  type ResttyPluginCleanup,
-  type ResttyInputInterceptorPayload,
-  type ResttyOutputInterceptorPayload,
-  type ResttyInputInterceptor,
-  type ResttyOutputInterceptor,
-  type ResttyLifecycleHookPayload,
-  type ResttyLifecycleHook,
-  type ResttyRenderHookPayload,
-  type ResttyRenderHook,
-  type ResttyInterceptorOptions,
-  type ResttyRenderStageHandle,
-  type ResttyPluginContext,
-  type ResttyPlugin,
-} from "./restty-plugin-types";
-import { ResttyPluginOps } from "./restty/plugin-ops";
-import * as paneOps from "./restty/pane-ops";
-import { ResttyShaderOps } from "./restty/shader-ops";
+  TERMINAL_PLUGIN_API_VERSION,
+  type TerminalPluginApiRange,
+  type TerminalPluginRequires,
+  type TerminalPluginInfo,
+  type TerminalPluginManifestEntry,
+  type TerminalPluginRegistryEntry,
+  type TerminalPluginRegistry,
+  type TerminalPluginLoadStatus,
+  type TerminalPluginLoadResult,
+  type TerminalPluginEvents,
+  type TerminalPluginDisposable,
+  type TerminalPluginCleanup,
+  type TerminalInputInterceptorPayload,
+  type TerminalOutputInterceptorPayload,
+  type TerminalInputInterceptor,
+  type TerminalOutputInterceptor,
+  type TerminalLifecycleHookPayload,
+  type TerminalLifecycleHook,
+  type TerminalRenderHookPayload,
+  type TerminalRenderHook,
+  type TerminalInterceptorOptions,
+  type TerminalRenderStageHandle,
+  type TerminalPluginContext,
+  type TerminalPlugin,
+} from "./terminal-plugin-types";
+import { TerminalPluginOps } from "./terminal/plugin-ops";
+import * as paneOps from "./terminal/pane-ops";
+import { TerminalShaderOps } from "./terminal/shader-ops";
 
-export { ResttyPaneHandle } from "./restty-pane-handle";
-export type { ResttyPaneApi } from "./restty-pane-handle";
-export { RESTTY_PLUGIN_API_VERSION } from "./restty-plugin-types";
+export { TerminalPaneHandle } from "./terminal-pane-handle";
+export type { TerminalPaneApi } from "./terminal-pane-handle";
+export { TERMINAL_PLUGIN_API_VERSION } from "./terminal-plugin-types";
 export type {
-  ResttyPluginApiRange,
-  ResttyPluginRequires,
-  ResttyPluginInfo,
-  ResttyPluginManifestEntry,
-  ResttyPluginRegistryEntry,
-  ResttyPluginRegistry,
-  ResttyPluginLoadStatus,
-  ResttyPluginLoadResult,
-  ResttyPluginEvents,
-  ResttyPluginDisposable,
-  ResttyPluginCleanup,
-  ResttyInputInterceptorPayload,
-  ResttyOutputInterceptorPayload,
-  ResttyInputInterceptor,
-  ResttyOutputInterceptor,
-  ResttyLifecycleHookPayload,
-  ResttyLifecycleHook,
-  ResttyRenderHookPayload,
-  ResttyRenderHook,
-  ResttyInterceptorOptions,
-  ResttyRenderStageHandle,
-  ResttyPluginContext,
-  ResttyPlugin,
-} from "./restty-plugin-types";
+  TerminalPluginApiRange,
+  TerminalPluginRequires,
+  TerminalPluginInfo,
+  TerminalPluginManifestEntry,
+  TerminalPluginRegistryEntry,
+  TerminalPluginRegistry,
+  TerminalPluginLoadStatus,
+  TerminalPluginLoadResult,
+  TerminalPluginEvents,
+  TerminalPluginDisposable,
+  TerminalPluginCleanup,
+  TerminalInputInterceptorPayload,
+  TerminalOutputInterceptorPayload,
+  TerminalInputInterceptor,
+  TerminalOutputInterceptor,
+  TerminalLifecycleHookPayload,
+  TerminalLifecycleHook,
+  TerminalRenderHookPayload,
+  TerminalRenderHook,
+  TerminalInterceptorOptions,
+  TerminalRenderStageHandle,
+  TerminalPluginContext,
+  TerminalPlugin,
+} from "./terminal-plugin-types";
 
 /**
- * Top-level configuration for creating a Restty instance.
+ * Top-level configuration for creating a Terminal instance.
  */
-export type ResttyOptions = Omit<CreateResttyAppPaneManagerOptions, "appOptions"> & {
+export type TerminalOptions = Omit<CreateTerminalAppPaneManagerOptions, "appOptions"> & {
   /** Per-pane app options, static or factory. */
-  appOptions?: CreateResttyAppPaneManagerOptions["appOptions"];
+  appOptions?: CreateTerminalAppPaneManagerOptions["appOptions"];
   /** Font sources applied to every pane. */
-  fontSources?: ResttyPaneAppOptionsInput["fontSources"];
+  fontSources?: TerminalPaneAppOptionsInput["fontSources"];
   /** Global shader stages synchronized to all panes. */
-  shaderStages?: ResttyShaderStage[];
+  shaderStages?: TerminalShaderStage[];
   /** Global handler for desktop notifications emitted by any pane. */
   onDesktopNotification?: (notification: DesktopNotification & { paneId: number }) => void;
   /** Whether to create the first pane automatically (default true). */
@@ -92,17 +92,17 @@ export type ResttyOptions = Omit<CreateResttyAppPaneManagerOptions, "appOptions"
 };
 
 /**
- * Main entry point for the restty terminal widget. Manages a set of
+ * Main entry point for the terminal terminal widget. Manages a set of
  * split panes, each running its own terminal app, and exposes
  * convenience methods that operate on the active pane.
  */
-export class Restty extends ResttyActivePaneApi {
-  readonly paneManager: ResttyAppPaneManager;
-  private fontSources: ResttyFontSource[] | undefined;
-  private readonly shaderOps: ResttyShaderOps;
-  private readonly pluginOps: ResttyPluginOps;
+export class Terminal extends TerminalActivePaneApi {
+  readonly paneManager: TerminalAppPaneManager;
+  private fontSources: TerminalFontSource[] | undefined;
+  private readonly shaderOps: TerminalShaderOps;
+  private readonly pluginOps: TerminalPluginOps;
 
-  constructor(options: ResttyOptions) {
+  constructor(options: TerminalOptions) {
     super();
     const {
       createInitialPane = true,
@@ -119,15 +119,15 @@ export class Restty extends ResttyActivePaneApi {
     } = options;
 
     this.fontSources = fontSources ? [...fontSources] : undefined;
-    this.shaderOps = new ResttyShaderOps(
+    this.shaderOps = new TerminalShaderOps(
       {
         getPanes: () => this.paneManager.getPanes(),
         getPaneById: (id) => this.paneManager.getPaneById(id),
       },
       shaderStages,
     );
-    this.pluginOps = new ResttyPluginOps({
-      restty: this,
+    this.pluginOps = new TerminalPluginOps({
+      terminal: this,
       panes: () => this.panes(),
       pane: (id) => this.pane(id),
       activePane: () => this.activePane(),
@@ -155,7 +155,7 @@ export class Restty extends ResttyActivePaneApi {
       onLayoutChanged,
     });
 
-    this.paneManager = createResttyAppPaneManager({
+    this.paneManager = createTerminalAppPaneManager({
       ...paneManagerOptions,
       appOptions: mergedAppOptions,
       ...paneManagerEventHandlers,
@@ -168,43 +168,43 @@ export class Restty extends ResttyActivePaneApi {
     }
   }
 
-  getPanes(): ResttyManagedAppPane[] {
+  getPanes(): TerminalManagedAppPane[] {
     return this.paneManager.getPanes();
   }
 
-  getPaneById(id: number): ResttyManagedAppPane | null {
+  getPaneById(id: number): TerminalManagedAppPane | null {
     return this.paneManager.getPaneById(id);
   }
 
-  getActivePane(): ResttyManagedAppPane | null {
+  getActivePane(): TerminalManagedAppPane | null {
     return this.paneManager.getActivePane();
   }
 
-  getFocusedPane(): ResttyManagedAppPane | null {
+  getFocusedPane(): TerminalManagedAppPane | null {
     return this.paneManager.getFocusedPane();
   }
 
-  panes(): ResttyPaneHandle[] {
+  panes(): TerminalPaneHandle[] {
     return paneOps.panes(this.paneLookup());
   }
 
-  pane(id: number): ResttyPaneHandle | null {
+  pane(id: number): TerminalPaneHandle | null {
     return paneOps.pane(this.paneLookup(), id);
   }
 
-  activePane(): ResttyPaneHandle | null {
+  activePane(): TerminalPaneHandle | null {
     return paneOps.activePane(this.paneLookup());
   }
 
-  focusedPane(): ResttyPaneHandle | null {
+  focusedPane(): TerminalPaneHandle | null {
     return paneOps.focusedPane(this.paneLookup());
   }
 
-  forEachPane(visitor: (pane: ResttyPaneHandle) => void): void {
+  forEachPane(visitor: (pane: TerminalPaneHandle) => void): void {
     paneOps.forEachPane(this.paneLookup(), visitor);
   }
 
-  async setFontSources(sources: ResttyFontSource[]): Promise<void> {
+  async setFontSources(sources: TerminalFontSource[]): Promise<void> {
     this.fontSources = sources.length ? [...sources] : undefined;
     const panes = this.getPanes();
     const updates: Array<Promise<void>> = new Array(panes.length);
@@ -214,15 +214,15 @@ export class Restty extends ResttyActivePaneApi {
     await Promise.all(updates);
   }
 
-  setShaderStages(stages: ResttyShaderStage[]): void {
+  setShaderStages(stages: TerminalShaderStage[]): void {
     this.shaderOps.setShaderStages(stages);
   }
 
-  getShaderStages(): ResttyShaderStage[] {
+  getShaderStages(): TerminalShaderStage[] {
     return this.shaderOps.getShaderStages();
   }
 
-  addShaderStage(stage: ResttyShaderStage): ResttyRenderStageHandle {
+  addShaderStage(stage: TerminalShaderStage): TerminalRenderStageHandle {
     return this.shaderOps.addShaderStage(stage);
   }
 
@@ -230,11 +230,11 @@ export class Restty extends ResttyActivePaneApi {
     return this.shaderOps.removeShaderStage(id);
   }
 
-  createInitialPane(options?: { focus?: boolean }): ResttyManagedAppPane {
+  createInitialPane(options?: { focus?: boolean }): TerminalManagedAppPane {
     return paneOps.createInitialPane(this.paneManager, this.lifecycleHooks(), options);
   }
 
-  splitActivePane(direction: ResttyPaneSplitDirection): ResttyManagedAppPane | null {
+  splitActivePane(direction: TerminalPaneSplitDirection): TerminalManagedAppPane | null {
     return paneOps.splitActivePane(
       this.paneManager,
       this.paneLookup(),
@@ -243,7 +243,7 @@ export class Restty extends ResttyActivePaneApi {
     );
   }
 
-  splitPane(id: number, direction: ResttyPaneSplitDirection): ResttyManagedAppPane | null {
+  splitPane(id: number, direction: TerminalPaneSplitDirection): TerminalManagedAppPane | null {
     return paneOps.splitPane(this.paneManager, this.lifecycleHooks(), id, direction);
   }
 
@@ -251,19 +251,19 @@ export class Restty extends ResttyActivePaneApi {
     return paneOps.closePane(this.paneManager, this.lifecycleHooks(), id);
   }
 
-  getPaneStyleOptions(): Readonly<Required<ResttyManagedPaneStyleOptions>> {
+  getPaneStyleOptions(): Readonly<Required<TerminalManagedPaneStyleOptions>> {
     return paneOps.getPaneStyleOptions(this.paneManager);
   }
 
-  setPaneStyleOptions(options: ResttyManagedPaneStyleOptions): void {
+  setPaneStyleOptions(options: TerminalManagedPaneStyleOptions): void {
     paneOps.setPaneStyleOptions(this.paneManager, options);
   }
 
-  getSearchUiStyleOptions(): Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>> {
+  getSearchUiStyleOptions(): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
     return paneOps.getSearchUiStyleOptions(this.paneManager);
   }
 
-  setSearchUiStyleOptions(options: ResttyManagedPaneSearchUiStyleOptions): void {
+  setSearchUiStyleOptions(options: TerminalManagedPaneSearchUiStyleOptions): void {
     paneOps.setSearchUiStyleOptions(this.paneManager, options);
   }
 
@@ -289,14 +289,14 @@ export class Restty extends ResttyActivePaneApi {
     this.paneManager.hideContextMenu();
   }
 
-  async use(plugin: ResttyPlugin, options?: unknown): Promise<void> {
+  async use(plugin: TerminalPlugin, options?: unknown): Promise<void> {
     await this.pluginOps.use(plugin, options);
   }
 
   async loadPlugins(
-    manifest: ReadonlyArray<ResttyPluginManifestEntry>,
-    registry: ResttyPluginRegistry,
-  ): Promise<ResttyPluginLoadResult[]> {
+    manifest: ReadonlyArray<TerminalPluginManifestEntry>,
+    registry: TerminalPluginRegistry,
+  ): Promise<TerminalPluginLoadResult[]> {
     return this.pluginOps.loadPlugins(manifest, registry);
   }
 
@@ -308,9 +308,9 @@ export class Restty extends ResttyActivePaneApi {
     return this.pluginOps.plugins();
   }
 
-  pluginInfo(pluginId: string): ResttyPluginInfo | null;
-  pluginInfo(): ResttyPluginInfo[];
-  pluginInfo(pluginId?: string): ResttyPluginInfo | ResttyPluginInfo[] | null {
+  pluginInfo(pluginId: string): TerminalPluginInfo | null;
+  pluginInfo(): TerminalPluginInfo[];
+  pluginInfo(pluginId?: string): TerminalPluginInfo | TerminalPluginInfo[] | null {
     if (typeof pluginId === "string") return this.pluginOps.pluginInfo(pluginId);
     return this.pluginOps.pluginInfo();
   }
@@ -342,16 +342,16 @@ export class Restty extends ResttyActivePaneApi {
   }
 
   private paneLookup(): {
-    getPanes: () => ResttyManagedAppPane[];
-    getPaneById: (id: number) => ResttyManagedAppPane | null;
-    getActivePane: () => ResttyManagedAppPane | null;
-    getFocusedPane: () => ResttyManagedAppPane | null;
-    openPaneSearch: ResttyAppPaneManager["openPaneSearch"];
-    closePaneSearch: ResttyAppPaneManager["closePaneSearch"];
-    togglePaneSearch: ResttyAppPaneManager["togglePaneSearch"];
-    isPaneSearchOpen: ResttyAppPaneManager["isPaneSearchOpen"];
-    getSearchUiStyleOptions: ResttyAppPaneManager["getSearchUiStyleOptions"];
-    setSearchUiStyleOptions: ResttyAppPaneManager["setSearchUiStyleOptions"];
+    getPanes: () => TerminalManagedAppPane[];
+    getPaneById: (id: number) => TerminalManagedAppPane | null;
+    getActivePane: () => TerminalManagedAppPane | null;
+    getFocusedPane: () => TerminalManagedAppPane | null;
+    openPaneSearch: TerminalAppPaneManager["openPaneSearch"];
+    closePaneSearch: TerminalAppPaneManager["closePaneSearch"];
+    togglePaneSearch: TerminalAppPaneManager["togglePaneSearch"];
+    isPaneSearchOpen: TerminalAppPaneManager["isPaneSearchOpen"];
+    getSearchUiStyleOptions: TerminalAppPaneManager["getSearchUiStyleOptions"];
+    setSearchUiStyleOptions: TerminalAppPaneManager["setSearchUiStyleOptions"];
   } {
     const paneManager = this.paneManager;
     return {
@@ -377,7 +377,7 @@ export class Restty extends ResttyActivePaneApi {
   }
 
   private lifecycleHooks(): {
-    runLifecycleHooks: (payload: ResttyLifecycleHookPayload) => void;
+    runLifecycleHooks: (payload: TerminalLifecycleHookPayload) => void;
   } {
     return {
       runLifecycleHooks: (payload) => this.runLifecycleHooks(payload),
@@ -385,10 +385,10 @@ export class Restty extends ResttyActivePaneApi {
   }
 
   private lifecycleAndPluginHooks(): {
-    runLifecycleHooks: (payload: ResttyLifecycleHookPayload) => void;
-    emitPluginEvent: <E extends keyof ResttyPluginEvents>(
+    runLifecycleHooks: (payload: TerminalLifecycleHookPayload) => void;
+    emitPluginEvent: <E extends keyof TerminalPluginEvents>(
       event: E,
-      payload: ResttyPluginEvents[E],
+      payload: TerminalPluginEvents[E],
     ) => void;
   } {
     return {
@@ -397,27 +397,27 @@ export class Restty extends ResttyActivePaneApi {
     };
   }
 
-  protected requireActivePaneHandle(): ResttyPaneHandle {
+  protected requireActivePaneHandle(): TerminalPaneHandle {
     return paneOps.requireActivePaneHandle(this.paneLookup());
   }
 
-  private runLifecycleHooks(payload: ResttyLifecycleHookPayload): void {
+  private runLifecycleHooks(payload: TerminalLifecycleHookPayload): void {
     this.pluginOps.runLifecycleHooks(payload);
   }
 
-  private runRenderHooks(payload: ResttyRenderHookPayload): void {
+  private runRenderHooks(payload: TerminalRenderHookPayload): void {
     this.pluginOps.runRenderHooks(payload);
   }
 
-  private emitPluginEvent<E extends keyof ResttyPluginEvents>(
+  private emitPluginEvent<E extends keyof TerminalPluginEvents>(
     event: E,
-    payload: ResttyPluginEvents[E],
+    payload: TerminalPluginEvents[E],
   ): void {
     this.pluginOps.emitPluginEvent(event, payload);
   }
 }
 
-/** Create a new Restty instance with the given options. */
-export function createRestty(options: ResttyOptions): Restty {
-  return new Restty(options);
+/** Create a new Terminal instance with the given options. */
+export function createTerminal(options: TerminalOptions): Terminal {
+  return new Terminal(options);
 }

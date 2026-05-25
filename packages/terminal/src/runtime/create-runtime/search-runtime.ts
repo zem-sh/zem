@@ -1,11 +1,11 @@
-import type { ResttyWasm, SearchStatus, SearchViewportMatch } from "../../wasm";
-import type { ResttyAppCallbacks, ResttySearchState } from "../types";
+import type { TerminalWasm, SearchStatus, SearchViewportMatch } from "../../wasm";
+import type { TerminalAppCallbacks, TerminalSearchState } from "../types";
 
 type CreateRuntimeSearchOptions = {
-  callbacks?: ResttyAppCallbacks;
+  callbacks?: TerminalAppCallbacks;
   cleanupFns: Array<() => void>;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
   markNeedsRender: () => void;
 };
@@ -15,7 +15,7 @@ type RuntimeSearch = {
   clear: () => void;
   next: () => void;
   previous: () => void;
-  getState: () => ResttySearchState;
+  getState: () => TerminalSearchState;
   getViewportMatches: () => SearchViewportMatch[];
   markDirty: () => void;
   handleWasmReset: () => void;
@@ -41,7 +41,7 @@ export function createRuntimeSearch(options: CreateRuntimeSearchOptions): Runtim
   let viewportDirty = false;
   let lastGeneration = 0;
   let viewportMatches: SearchViewportMatch[] = [];
-  let state: ResttySearchState = {
+  let state: TerminalSearchState = {
     query: "",
     active: false,
     pending: false,
@@ -50,7 +50,7 @@ export function createRuntimeSearch(options: CreateRuntimeSearchOptions): Runtim
     selectedIndex: null,
   };
 
-  const emitState = (next: ResttySearchState) => {
+  const emitState = (next: TerminalSearchState) => {
     if (
       state.query === next.query &&
       state.active === next.active &&
@@ -65,7 +65,7 @@ export function createRuntimeSearch(options: CreateRuntimeSearchOptions): Runtim
     options.callbacks?.onSearchState?.(next);
   };
 
-  const getWasmContext = (): { wasm: ResttyWasm; handle: number } | null => {
+  const getWasmContext = (): { wasm: TerminalWasm; handle: number } | null => {
     if (!options.getWasmReady()) return null;
     const wasm = options.getWasm();
     const handle = options.getWasmHandle();

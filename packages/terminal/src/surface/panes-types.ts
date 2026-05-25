@@ -1,16 +1,16 @@
-import type { ResttyApp } from "../runtime/types";
+import type { TerminalApp } from "../runtime/types";
 
 /**
  * Direction for splitting a pane.
  * - vertical: split left/right
  * - horizontal: split top/bottom
  */
-export type ResttyPaneSplitDirection = "vertical" | "horizontal";
+export type TerminalPaneSplitDirection = "vertical" | "horizontal";
 
 /**
  * A single item in a pane context menu.
  */
-export type ResttyPaneContextMenuItem = {
+export type TerminalPaneContextMenuItem = {
   /** Display text for the menu item. */
   label: string;
   /** Keyboard shortcut hint shown alongside the label. */
@@ -26,7 +26,7 @@ export type ResttyPaneContextMenuItem = {
 /**
  * Minimum definition of a pane managed by the pane manager.
  */
-export type ResttyPaneDefinition = {
+export type TerminalPaneDefinition = {
   /** Unique numeric identifier for this pane. */
   id: number;
   /** DOM container element that holds the pane content. */
@@ -38,7 +38,7 @@ export type ResttyPaneDefinition = {
 /**
  * Configuration for pane keyboard shortcuts.
  */
-export type ResttyPaneShortcutsOptions = {
+export type TerminalPaneShortcutsOptions = {
   /** Enable or disable shortcut handling (default true). */
   enabled?: boolean;
   /** Guard that determines whether a keyboard event should be handled. */
@@ -50,20 +50,20 @@ export type ResttyPaneShortcutsOptions = {
 /**
  * Configuration for the pane right-click context menu.
  */
-export type ResttyPaneContextMenuOptions<TPane extends ResttyPaneDefinition> = {
+export type TerminalPaneContextMenuOptions<TPane extends TerminalPaneDefinition> = {
   /** Guard that determines whether the context menu may open for a given event and pane. */
   canOpen?: (event: MouseEvent, pane: TPane) => boolean;
   /** Build the list of menu items and separators for a pane. */
   getItems: (
     pane: TPane,
-    manager: ResttyPaneManager<TPane>,
-  ) => Array<ResttyPaneContextMenuItem | "separator">;
+    manager: TerminalPaneManager<TPane>,
+  ) => Array<TerminalPaneContextMenuItem | "separator">;
 };
 
 /**
  * Visual styling options for pane layout and dividers.
  */
-export type ResttyPaneStyleOptions = {
+export type TerminalPaneStyleOptions = {
   /** CSS background color for the split container. */
   splitBackground?: string;
   /** CSS background color for individual panes. */
@@ -81,7 +81,7 @@ export type ResttyPaneStyleOptions = {
 /**
  * Pane style options with an enable/disable toggle.
  */
-export type ResttyPaneStylesOptions = ResttyPaneStyleOptions & {
+export type TerminalPaneStylesOptions = TerminalPaneStyleOptions & {
   /** Enable or disable automatic pane styling (default true). */
   enabled?: boolean;
 };
@@ -89,14 +89,14 @@ export type ResttyPaneStylesOptions = ResttyPaneStyleOptions & {
 /**
  * Options for creating a pane manager instance.
  */
-export type CreateResttyPaneManagerOptions<TPane extends ResttyPaneDefinition> = {
+export type CreateTerminalPaneManagerOptions<TPane extends TerminalPaneDefinition> = {
   /** Root DOM element that contains all pane containers. */
   root: HTMLElement;
   /** Factory function called to create a new pane. */
   createPane: (context: {
     id: number;
     sourcePane: TPane | null;
-    manager: ResttyPaneManager<TPane>;
+    manager: TerminalPaneManager<TPane>;
   }) => TPane;
   /** Cleanup function called when a pane is removed. */
   destroyPane?: (pane: TPane) => void;
@@ -108,7 +108,7 @@ export type CreateResttyPaneManagerOptions<TPane extends ResttyPaneDefinition> =
   onPaneSplit?: (
     sourcePane: TPane,
     createdPane: TPane,
-    direction: ResttyPaneSplitDirection,
+    direction: TerminalPaneSplitDirection,
   ) => void;
   /** Called when the active pane changes (null when all panes are closed). */
   onActivePaneChange?: (pane: TPane | null) => void;
@@ -117,17 +117,17 @@ export type CreateResttyPaneManagerOptions<TPane extends ResttyPaneDefinition> =
   /** Minimum pane size in CSS pixels before further splits are rejected. */
   minPaneSize?: number;
   /** Context menu configuration, or null to disable. */
-  contextMenu?: ResttyPaneContextMenuOptions<TPane> | null;
+  contextMenu?: TerminalPaneContextMenuOptions<TPane> | null;
   /** Keyboard shortcut configuration, or a boolean to enable/disable with defaults. */
-  shortcuts?: boolean | ResttyPaneShortcutsOptions;
+  shortcuts?: boolean | TerminalPaneShortcutsOptions;
   /** Pane styling configuration, or a boolean to enable/disable with defaults. */
-  styles?: boolean | ResttyPaneStylesOptions;
+  styles?: boolean | TerminalPaneStylesOptions;
 };
 
 /**
  * Public API for managing a split-pane layout.
  */
-export type ResttyPaneManager<TPane extends ResttyPaneDefinition> = {
+export type TerminalPaneManager<TPane extends TerminalPaneDefinition> = {
   /** Return all currently open panes. */
   getPanes: () => TPane[];
   /** Look up a pane by its numeric ID, or null if not found. */
@@ -143,15 +143,15 @@ export type ResttyPaneManager<TPane extends ResttyPaneDefinition> = {
   /** Mark a pane as focused by ID without necessarily changing the active pane. */
   markPaneFocused: (id: number, options?: { focus?: boolean }) => void;
   /** Split an existing pane by ID in the given direction, returning the new pane or null on failure. */
-  splitPane: (id: number, direction: ResttyPaneSplitDirection) => TPane | null;
+  splitPane: (id: number, direction: TerminalPaneSplitDirection) => TPane | null;
   /** Split the currently active pane, returning the new pane or null on failure. */
-  splitActivePane: (direction: ResttyPaneSplitDirection) => TPane | null;
+  splitActivePane: (direction: TerminalPaneSplitDirection) => TPane | null;
   /** Close a pane by ID, returning true if it was found and removed. */
   closePane: (id: number) => boolean;
   /** Return the current resolved style options. */
-  getStyleOptions: () => Readonly<Required<ResttyPaneStyleOptions>>;
+  getStyleOptions: () => Readonly<Required<TerminalPaneStyleOptions>>;
   /** Update style options and reapply them to the layout. */
-  setStyleOptions: (options: ResttyPaneStyleOptions) => void;
+  setStyleOptions: (options: TerminalPaneStyleOptions) => void;
   /** Schedule an asynchronous layout recalculation. */
   requestLayoutSync: () => void;
   /** Dismiss any open context menu. */
@@ -161,11 +161,11 @@ export type ResttyPaneManager<TPane extends ResttyPaneDefinition> = {
 };
 
 /**
- * Pane definition extended with a ResttyApp instance and pause control.
+ * Pane definition extended with a TerminalApp instance and pause control.
  */
-export type ResttyPaneWithApp = ResttyPaneDefinition & {
+export type TerminalPaneWithApp = TerminalPaneDefinition & {
   /** The terminal app running inside this pane. */
-  app: ResttyApp;
+  app: TerminalApp;
   /** Whether the pane's renderer is currently paused. */
   paused?: boolean;
   /** Pause or resume this pane's renderer. */
@@ -175,11 +175,11 @@ export type ResttyPaneWithApp = ResttyPaneDefinition & {
 /**
  * Options for building the default set of context menu items for a pane with an app.
  */
-export type CreateDefaultResttyPaneContextMenuItemsOptions<TPane extends ResttyPaneWithApp> = {
+export type CreateDefaultTerminalPaneContextMenuItemsOptions<TPane extends TerminalPaneWithApp> = {
   /** The pane the context menu was opened on. */
   pane: TPane;
   /** Subset of the pane manager API needed for split/close actions. */
-  manager: Pick<ResttyPaneManager<TPane>, "splitPane" | "closePane" | "getPanes">;
+  manager: Pick<TerminalPaneManager<TPane>, "splitPane" | "closePane" | "getPanes">;
   /** Platform modifier key label (e.g. "Cmd" or "Ctrl") shown in shortcut hints. */
   modKeyLabel?: string;
   /** Provider for the current PTY URL, used for reconnect/copy-URL items. */

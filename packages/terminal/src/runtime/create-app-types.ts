@@ -1,4 +1,4 @@
-import type { ResttyShaderStage } from "./types";
+import type { TerminalShaderStage } from "./types";
 
 export type LocalFontsPermissionDescriptor = PermissionDescriptor & { name: "local-fonts" };
 
@@ -21,7 +21,7 @@ export type GlobalWithLocalFontAccess = typeof globalThis & {
   navigator?: NavigatorWithLocalFontAccess;
 };
 
-export type ResttyDebugWindow = Window &
+export type TerminalDebugWindow = Window &
   typeof globalThis & {
     diagnoseCodepoint?: (cp: number) => void;
     dumpGlyphMetrics?: (cp: number) => { fontIndex: number; glyphId: number } | null;
@@ -36,7 +36,7 @@ export type ResttyDebugWindow = Window &
   };
 
 export type CompiledWebGPUShaderStage = {
-  stage: ResttyShaderStage;
+  stage: TerminalShaderStage;
   pipeline: GPURenderPipeline;
   uniformBuffer: GPUBuffer;
   uniformData: Float32Array;
@@ -59,7 +59,7 @@ export type WebGPUStageTargets = {
 };
 
 export type CompiledWebGLShaderStage = {
-  stage: ResttyShaderStage;
+  stage: TerminalShaderStage;
   program: WebGLProgram;
   sourceLoc: WebGLUniformLocation;
   resolutionLoc: WebGLUniformLocation;

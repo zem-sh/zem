@@ -1,20 +1,20 @@
-export type ResttyPluginApiRangeLike = {
+export type TerminalPluginApiRangeLike = {
   min: number;
   max?: number;
 };
 
-export type ResttyPluginRequiresLike = {
-  pluginApi?: number | ResttyPluginApiRangeLike;
+export type TerminalPluginRequiresLike = {
+  pluginApi?: number | TerminalPluginApiRangeLike;
 };
 
-export type ResttyPluginLike = {
+export type TerminalPluginLike = {
   id: string;
   version?: string;
   apiVersion?: number;
-  requires?: ResttyPluginRequiresLike;
+  requires?: TerminalPluginRequiresLike;
 };
 
-export type ResttyPluginCleanupLike =
+export type TerminalPluginCleanupLike =
   | void
   | (() => void)
   | {
@@ -26,7 +26,7 @@ export function errorToMessage(error: unknown): string {
   return String(error);
 }
 
-export function normalizePluginMetadata<T extends ResttyPluginLike>(
+export function normalizePluginMetadata<T extends TerminalPluginLike>(
   plugin: T,
   pluginId: string,
 ): T {
@@ -43,23 +43,23 @@ export function normalizePluginMetadata<T extends ResttyPluginLike>(
 
 export function assertPluginCompatibility(
   pluginId: string,
-  plugin: ResttyPluginLike,
+  plugin: TerminalPluginLike,
   pluginApiVersion: number,
 ): void {
   const version = plugin.version?.trim?.();
   if (version !== undefined && !version) {
-    throw new Error(`Restty plugin ${pluginId} has an empty version`);
+    throw new Error(`Terminal plugin ${pluginId} has an empty version`);
   }
 
   if (plugin.apiVersion !== undefined) {
     if (!Number.isInteger(plugin.apiVersion) || plugin.apiVersion < 1) {
       throw new Error(
-        `Restty plugin ${pluginId} has invalid apiVersion ${String(plugin.apiVersion)}`,
+        `Terminal plugin ${pluginId} has invalid apiVersion ${String(plugin.apiVersion)}`,
       );
     }
     if (plugin.apiVersion !== pluginApiVersion) {
       throw new Error(
-        `Restty plugin ${pluginId} requires apiVersion ${plugin.apiVersion}, current is ${pluginApiVersion}`,
+        `Terminal plugin ${pluginId} requires apiVersion ${plugin.apiVersion}, current is ${pluginApiVersion}`,
       );
     }
   }
@@ -68,11 +68,11 @@ export function assertPluginCompatibility(
   if (requirement === undefined) return;
   if (typeof requirement === "number") {
     if (!Number.isInteger(requirement) || requirement < 1) {
-      throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi value`);
+      throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi value`);
     }
     if (requirement !== pluginApiVersion) {
       throw new Error(
-        `Restty plugin ${pluginId} requires pluginApi ${requirement}, current is ${pluginApiVersion}`,
+        `Terminal plugin ${pluginId} requires pluginApi ${requirement}, current is ${pluginApiVersion}`,
       );
     }
     return;
@@ -81,15 +81,15 @@ export function assertPluginCompatibility(
   const min = requirement.min;
   const max = requirement.max;
   if (!Number.isInteger(min) || min < 1) {
-    throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi.min`);
+    throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi.min`);
   }
   if (max !== undefined && (!Number.isInteger(max) || max < min)) {
-    throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi.max`);
+    throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi.max`);
   }
   if (pluginApiVersion < min || (max !== undefined && pluginApiVersion > max)) {
     const range = max === undefined ? `>=${min}` : `${min}-${max}`;
     throw new Error(
-      `Restty plugin ${pluginId} requires pluginApi range ${range}, current is ${pluginApiVersion}`,
+      `Terminal plugin ${pluginId} requires pluginApi range ${range}, current is ${pluginApiVersion}`,
     );
   }
 }
@@ -114,7 +114,7 @@ export async function resolvePluginRegistryEntry<T>(entry: T | (() => T | Promis
   return entry;
 }
 
-export function normalizePluginCleanup(cleanup: ResttyPluginCleanupLike): (() => void) | null {
+export function normalizePluginCleanup(cleanup: TerminalPluginCleanupLike): (() => void) | null {
   if (!cleanup) return null;
   if (typeof cleanup === "function") return cleanup;
   if (typeof cleanup === "object" && typeof cleanup.dispose === "function") {

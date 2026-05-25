@@ -1,4 +1,4 @@
-import { createRestty, type Restty, type ResttyOptions } from "./surface/restty";
+import { createTerminal, type Terminal, type TerminalOptions } from "./surface/terminal";
 import { createCompatAppOptions } from "./xterm/app-options";
 import { normalizeDimension } from "./xterm/dimensions";
 import { addListener, emitWithGuard } from "./xterm/listeners";
@@ -13,7 +13,7 @@ export type TerminalResizeEvent = {
 };
 
 /**
- * Subset of xterm.js addon contract supported by the restty compatibility layer.
+ * Subset of xterm.js addon contract supported by the terminal compatibility layer.
  */
 export type TerminalAddon = {
   activate: (terminal: Terminal) => void;
@@ -25,29 +25,29 @@ export type TerminalAddon = {
  *
  * `root` is intentionally omitted because xterm-style flow mounts via `open(element)`.
  * Additional unknown keys are accepted for migration ergonomics and kept in
- * the terminal option bag, but are not forwarded to restty internals.
+ * the terminal option bag, but are not forwarded to terminal internals.
  */
-export type TerminalOptions = Omit<ResttyOptions, "root"> & {
+export type TerminalOptions = Omit<TerminalOptions, "root"> & {
   cols?: number;
   rows?: number;
   [key: string]: unknown;
 };
 
 /**
- * xterm.js-style compatibility wrapper backed by `Restty`.
+ * xterm.js-style compatibility wrapper backed by `Terminal`.
  *
  * This intentionally implements a focused subset needed for migration.
  */
 export class Terminal {
-  private readonly resttyOptionsBase: Omit<ResttyOptions, "root" | "appOptions">;
-  private readonly userAppOptions: ResttyOptions["appOptions"];
+  private readonly terminalOptionsBase: Omit<TerminalOptions, "root" | "appOptions">;
+  private readonly userAppOptions: TerminalOptions["appOptions"];
   private readonly addons = new Set<TerminalAddon>();
   private readonly pendingOutput: string[] = [];
   private readonly dataListeners = new Set<(data: string) => void>();
   private readonly resizeListeners = new Set<(size: TerminalResizeEvent) => void>();
   private readonly optionValues: Record<string, unknown>;
 
-  private resttyInstance: Restty | null = null;
+  private terminalInstance: Terminal | null = null;
   private elementRef: HTMLElement | null = null;
   private disposed = false;
   private opened = false;
@@ -57,8 +57,8 @@ export class Terminal {
   rows: number;
 
   constructor(options: TerminalOptions = {}) {
-    const { cols, rows, appOptions, ...resttyOptionsBase } = options;
-    this.resttyOptionsBase = resttyOptionsBase as Omit<ResttyOptions, "root" | "appOptions">;
+    const { cols, rows, appOptions, ...terminalOptionsBase } = options;
+    this.terminalOptionsBase = terminalOptionsBase as Omit<TerminalOptions, "root" | "appOptions">;
     this.userAppOptions = appOptions;
     this.optionValues = { ...options };
     delete this.optionValues.cols;
@@ -76,9 +76,9 @@ export class Terminal {
     return this.elementRef;
   }
 
-  /** Underlying restty instance after `open`, null otherwise. */
-  get restty(): Restty | null {
-    return this.resttyInstance;
+  /** Underlying terminal instance after `open`, null otherwise. */
+  get terminal(): Terminal | null {
+    return this.terminalInstance;
   }
 
   /** xterm-like option bag (compat-focused subset). */
@@ -102,8 +102,8 @@ export class Terminal {
     }
     this.opened = true;
     this.elementRef = parent;
-    this.resttyInstance = createRestty({
-      ...this.resttyOptionsBase,
+    this.terminalInstance = createTerminal({
+      ...this.terminalOptionsBase,
       appOptions: createCompatAppOptions(this.userAppOptions, (data) => {
         emitWithGuard(this.dataListeners, data, "onData");
       }),
@@ -111,12 +111,12 @@ export class Terminal {
     });
 
     if (this.pendingSize) {
-      this.resttyInstance.resize(this.pendingSize.cols, this.pendingSize.rows);
+      this.terminalInstance.resize(this.pendingSize.cols, this.pendingSize.rows);
     }
 
     if (this.pendingOutput.length > 0) {
       for (let i = 0; i < this.pendingOutput.length; i += 1) {
-        this.resttyInstance.sendInput(this.pendingOutput[i], "pty");
+        this.terminalInstance.sendInput(this.pendingOutput[i], "pty");
       }
       this.pendingOutput.length = 0;
     }
@@ -128,8 +128,8 @@ export class Terminal {
       callback?.();
       return;
     }
-    if (this.resttyInstance) {
-      this.resttyInstance.sendInput(data, "pty");
+    if (this.terminalInstance) {
+      this.terminalInstance.sendInput(data, "pty");
     } else {
       this.pendingOutput.push(data);
     }
@@ -149,24 +149,24 @@ export class Terminal {
     this.cols = next.cols;
     this.rows = next.rows;
     this.pendingSize = next;
-    this.resttyInstance?.resize(next.cols, next.rows);
+    this.terminalInstance?.resize(next.cols, next.rows);
     emitWithGuard(this.resizeListeners, next, "onResize");
   }
 
   focus(): void {
     if (this.disposed) return;
-    this.resttyInstance?.focus();
+    this.terminalInstance?.focus();
   }
 
   blur(): void {
     if (this.disposed) return;
-    this.resttyInstance?.blur();
+    this.terminalInstance?.blur();
   }
 
   clear(): void {
     this.ensureUsable();
-    if (this.resttyInstance) {
-      this.resttyInstance.clearScreen();
+    if (this.terminalInstance) {
+      this.terminalInstance.clearScreen();
       return;
     }
     this.pendingOutput.length = 0;
@@ -175,9 +175,9 @@ export class Terminal {
   reset(): void {
     this.ensureUsable();
     this.clear();
-    if (this.resttyInstance) {
+    if (this.terminalInstance) {
       // ESC c (RIS) is the classic terminal reset control sequence.
-      this.resttyInstance.sendInput("\u001bc", "pty");
+      this.terminalInstance.sendInput("\u001bc", "pty");
     }
   }
 
@@ -233,9 +233,9 @@ export class Terminal {
     this.dataListeners.clear();
     this.resizeListeners.clear();
 
-    if (this.resttyInstance) {
-      this.resttyInstance.destroy();
-      this.resttyInstance = null;
+    if (this.terminalInstance) {
+      this.terminalInstance.destroy();
+      this.terminalInstance = null;
     }
   }
 

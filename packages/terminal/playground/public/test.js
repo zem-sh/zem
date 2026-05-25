@@ -11,7 +11,7 @@ function line(text = "") {
   write(`${text}\n`);
 }
 
-line(`${CSI}1mrestty capability test (node)${CSI}0m`);
+line(`${CSI}1mterminal capability test (node)${CSI}0m`);
 line("---------------------------------");
 line();
 

@@ -1,73 +1,73 @@
 import {
-  type ResttyInterceptorOptions,
-  type ResttyInputInterceptor,
-  type ResttyLifecycleHook,
-  type ResttyLifecycleHookPayload,
-  type ResttyOutputInterceptor,
-  type ResttyPluginContext,
-  type ResttyPluginEvents,
-  type ResttyRenderHook,
-  type ResttyRenderHookPayload,
-  type ResttyRenderStageHandle,
-} from "../restty-plugin-types";
+  type TerminalInterceptorOptions,
+  type TerminalInputInterceptor,
+  type TerminalLifecycleHook,
+  type TerminalLifecycleHookPayload,
+  type TerminalOutputInterceptor,
+  type TerminalPluginContext,
+  type TerminalPluginEvents,
+  type TerminalRenderHook,
+  type TerminalRenderHookPayload,
+  type TerminalRenderStageHandle,
+} from "../terminal-plugin-types";
 import {
-  type ResttyPluginRuntimeDisposerKind,
-  type ResttyPluginRuntime,
-  type ResttyRegisteredInterceptor,
+  type TerminalPluginRuntimeDisposerKind,
+  type TerminalPluginRuntime,
+  type TerminalRegisteredInterceptor,
   registerPluginInterceptor,
   applyPluginInterceptors,
   runPluginHooks,
   attachRuntimeDisposer,
   onPluginEvent,
   emitPluginEvent,
-} from "../restty-plugin-runtime";
+} from "../terminal-plugin-runtime";
 import { normalizeShaderStage } from "../../runtime/shader-stages";
-import type { ResttyShaderStage } from "../../runtime/types";
-import type { ResttyPaneHandle } from "../restty-pane-handle";
-import type { Restty } from "../restty";
+import type { TerminalShaderStage } from "../../runtime/types";
+import type { TerminalPaneHandle } from "../terminal-pane-handle";
+import type { Terminal } from "../terminal";
 
-export type ResttyPluginHostDeps = {
-  restty: Restty;
-  panes: () => ResttyPaneHandle[];
-  pane: (id: number) => ResttyPaneHandle | null;
-  activePane: () => ResttyPaneHandle | null;
-  focusedPane: () => ResttyPaneHandle | null;
+export type TerminalPluginHostDeps = {
+  terminal: Terminal;
+  panes: () => TerminalPaneHandle[];
+  pane: (id: number) => TerminalPaneHandle | null;
+  activePane: () => TerminalPaneHandle | null;
+  focusedPane: () => TerminalPaneHandle | null;
   addRenderStage: (
-    stage: ResttyShaderStage,
+    stage: TerminalShaderStage,
     ownerPluginId: string | null,
-  ) => ResttyRenderStageHandle;
+  ) => TerminalRenderStageHandle;
 };
 
-export class ResttyPluginDispatcher {
-  private readonly deps: ResttyPluginHostDeps;
+export class TerminalPluginDispatcher {
+  private readonly deps: TerminalPluginHostDeps;
   private readonly pluginListeners = new Map<
-    keyof ResttyPluginEvents,
+    keyof TerminalPluginEvents,
     Set<(payload: unknown) => void>
   >();
-  private readonly inputInterceptors: Array<ResttyRegisteredInterceptor<ResttyInputInterceptor>> =
+  private readonly inputInterceptors: Array<TerminalRegisteredInterceptor<TerminalInputInterceptor>> =
     [];
-  private readonly outputInterceptors: Array<ResttyRegisteredInterceptor<ResttyOutputInterceptor>> =
+  private readonly outputInterceptors: Array<TerminalRegisteredInterceptor<TerminalOutputInterceptor>> =
     [];
-  private readonly lifecycleHooks: Array<ResttyRegisteredInterceptor<ResttyLifecycleHook>> = [];
-  private readonly renderHooks: Array<ResttyRegisteredInterceptor<ResttyRenderHook>> = [];
+  private readonly lifecycleHooks: Array<TerminalRegisteredInterceptor<TerminalLifecycleHook>> = [];
+  private readonly renderHooks: Array<TerminalRegisteredInterceptor<TerminalRenderHook>> = [];
   private nextInterceptorId = 1;
   private nextInterceptorOrder = 1;
 
-  constructor(deps: ResttyPluginHostDeps) {
+  constructor(deps: TerminalPluginHostDeps) {
     this.deps = deps;
   }
 
-  createPluginContext(runtime: ResttyPluginRuntime): ResttyPluginContext {
+  createPluginContext(runtime: TerminalPluginRuntime): TerminalPluginContext {
     return {
-      restty: this.deps.restty,
+      terminal: this.deps.terminal,
       options: runtime.options,
       panes: this.deps.panes,
       pane: this.deps.pane,
       activePane: this.deps.activePane,
       focusedPane: this.deps.focusedPane,
-      on: <E extends keyof ResttyPluginEvents>(
+      on: <E extends keyof TerminalPluginEvents>(
         event: E,
-        listener: (payload: ResttyPluginEvents[E]) => void,
+        listener: (payload: TerminalPluginEvents[E]) => void,
       ) => {
         return {
           dispose: this.attachRuntimeDisposer(
@@ -116,7 +116,7 @@ export class ResttyPluginDispatcher {
       addRenderStage: (stage) => {
         const rawId = stage?.id?.trim?.() ?? "";
         if (!rawId) {
-          throw new Error(`Restty plugin ${runtime.plugin.id} render stage id is required`);
+          throw new Error(`Terminal plugin ${runtime.plugin.id} render stage id is required`);
         }
         const stageId = `${runtime.plugin.id}:${rawId}`;
         const normalized = normalizeShaderStage({ ...stage, id: stageId });
@@ -137,24 +137,24 @@ export class ResttyPluginDispatcher {
     return this.applyInterceptors(this.outputInterceptors, "output", { paneId, text, source });
   }
 
-  runLifecycleHooks(payload: ResttyLifecycleHookPayload): void {
+  runLifecycleHooks(payload: TerminalLifecycleHookPayload): void {
     this.runHooks(this.lifecycleHooks, "lifecycle", payload);
   }
 
-  runRenderHooks(payload: ResttyRenderHookPayload): void {
+  runRenderHooks(payload: TerminalRenderHookPayload): void {
     this.runHooks(this.renderHooks, "render", payload);
   }
 
-  emitPluginEvent<E extends keyof ResttyPluginEvents>(
+  emitPluginEvent<E extends keyof TerminalPluginEvents>(
     event: E,
-    payload: ResttyPluginEvents[E],
+    payload: TerminalPluginEvents[E],
   ): void {
     emitPluginEvent(this.pluginListeners, event, payload);
   }
 
   private attachRuntimeDisposer(
-    runtime: ResttyPluginRuntime,
-    kind: ResttyPluginRuntimeDisposerKind,
+    runtime: TerminalPluginRuntime,
+    kind: TerminalPluginRuntimeDisposerKind,
     dispose: () => void,
   ): () => void {
     return attachRuntimeDisposer(runtime, kind, dispose);
@@ -162,41 +162,41 @@ export class ResttyPluginDispatcher {
 
   private addInputInterceptor(
     pluginId: string,
-    interceptor: ResttyInputInterceptor,
-    options?: ResttyInterceptorOptions,
+    interceptor: TerminalInputInterceptor,
+    options?: TerminalInterceptorOptions,
   ): () => void {
     return this.registerInterceptor(this.inputInterceptors, pluginId, interceptor, options);
   }
 
   private addOutputInterceptor(
     pluginId: string,
-    interceptor: ResttyOutputInterceptor,
-    options?: ResttyInterceptorOptions,
+    interceptor: TerminalOutputInterceptor,
+    options?: TerminalInterceptorOptions,
   ): () => void {
     return this.registerInterceptor(this.outputInterceptors, pluginId, interceptor, options);
   }
 
   private addLifecycleHook(
     pluginId: string,
-    hook: ResttyLifecycleHook,
-    options?: ResttyInterceptorOptions,
+    hook: TerminalLifecycleHook,
+    options?: TerminalInterceptorOptions,
   ): () => void {
     return this.registerInterceptor(this.lifecycleHooks, pluginId, hook, options);
   }
 
   private addRenderHook(
     pluginId: string,
-    hook: ResttyRenderHook,
-    options?: ResttyInterceptorOptions,
+    hook: TerminalRenderHook,
+    options?: TerminalInterceptorOptions,
   ): () => void {
     return this.registerInterceptor(this.renderHooks, pluginId, hook, options);
   }
 
   private registerInterceptor<T extends (payload: unknown) => string | null | void>(
-    bucket: Array<ResttyRegisteredInterceptor<T>>,
+    bucket: Array<TerminalRegisteredInterceptor<T>>,
     pluginId: string,
     interceptor: T,
-    options?: ResttyInterceptorOptions,
+    options?: TerminalInterceptorOptions,
   ): () => void {
     const result = registerPluginInterceptor(bucket, pluginId, interceptor, options, {
       nextId: this.nextInterceptorId,
@@ -208,7 +208,7 @@ export class ResttyPluginDispatcher {
   }
 
   private applyInterceptors<TPayload extends { text: string }>(
-    bucket: Array<ResttyRegisteredInterceptor<(payload: TPayload) => string | null | void>>,
+    bucket: Array<TerminalRegisteredInterceptor<(payload: TPayload) => string | null | void>>,
     kind: "input" | "output",
     payload: TPayload,
   ): string | null {
@@ -216,16 +216,16 @@ export class ResttyPluginDispatcher {
   }
 
   private runHooks<TPayload>(
-    bucket: Array<ResttyRegisteredInterceptor<(payload: TPayload) => void>>,
+    bucket: Array<TerminalRegisteredInterceptor<(payload: TPayload) => void>>,
     kind: "lifecycle" | "render",
     payload: TPayload,
   ): void {
     runPluginHooks(bucket, kind, payload);
   }
 
-  private onPluginEvent<E extends keyof ResttyPluginEvents>(
+  private onPluginEvent<E extends keyof TerminalPluginEvents>(
     event: E,
-    listener: (payload: ResttyPluginEvents[E]) => void,
+    listener: (payload: TerminalPluginEvents[E]) => void,
   ): () => void {
     return onPluginEvent(this.pluginListeners, event, listener);
   }

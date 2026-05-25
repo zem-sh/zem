@@ -7,12 +7,12 @@ import type { GlyphConstraintMeta } from "../atlas-builder";
 import type {
   KittyPlacement,
   RenderState,
-  ResttyWasm,
-  ResttyWasmExports,
+  TerminalWasm,
+  TerminalWasmExports,
   SearchViewportMatch,
 } from "../../wasm";
 import type { KittyDrawPlan, KittyDrawSlice } from "./kitty-render-runtime";
-import type { ResttyFontHintTarget } from "../types";
+import type { TerminalFontHintTarget } from "../types";
 
 export type CursorPosition = {
   col: number;
@@ -113,7 +113,7 @@ export type SharedTickDeps = {
   FONT_SCALE_OVERRIDES: Array<{ match: RegExp; scale: number }>;
   getLigatures: () => boolean;
   getFontHinting: () => boolean;
-  getFontHintTarget: () => ResttyFontHintTarget;
+  getFontHintTarget: () => TerminalFontHintTarget;
   isSymbolFont: (entry: FontEntry) => boolean;
   isColorEmojiFont: (entry: FontEntry) => boolean;
   fontAdvanceUnits: (
@@ -293,7 +293,7 @@ export type SharedTickDeps = {
   webgpuUniforms: Float32Array;
   ensureInstanceBuffer: (state: WebGPUState, kind: "rect" | "glyph", minBytes: number) => void;
   GLYPH_INSTANCE_FLOATS: number;
-  wasm: ResttyWasm | null;
+  wasm: TerminalWasm | null;
   collectKittyDrawPlan: (
     placements: KittyPlacement[],
     cellW: number,
@@ -366,7 +366,7 @@ export type RuntimeTickDeps = SharedTickDeps & {
     rows: number,
   ) => { row: number; col: number } | null;
   dbgEl: HTMLElement | null;
-  wasmExports: ResttyWasmExports | null;
+  wasmExports: TerminalWasmExports | null;
   wasmHandle: number;
   gridState: {
     cellW: number;
@@ -438,7 +438,7 @@ export type AugmentWebGPUFrameParams = {
 export type DrawWebGPUFrameParams = {
   deps: SharedTickDeps & {
     wasmHandle: number;
-    wasmExports: ResttyWasmExports | null;
+    wasmExports: TerminalWasmExports | null;
     canvas: HTMLCanvasElement;
   };
   state: WebGPUState;

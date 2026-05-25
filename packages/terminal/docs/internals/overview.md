@@ -1,4 +1,4 @@
-# restty Architecture Overview
+# terminal Architecture Overview
 
 ## Goals
 - Terminal emulator library for browsers using libghostty-vt (WASM) for VT state.
@@ -6,7 +6,7 @@
 - High-quality text shaping and rasterization using text-shaper (TypeScript).
 - Ligatures on by default.
 - Runtime fonts are local-first with CDN fallback; the playground bundles Fira Code for ligature validation.
-- Native Restty API first, with optional xterm compatibility shim (`restty/xterm`).
+- Native Terminal API first, with optional xterm compatibility shim (`terminal/xterm`).
 
 ## Non-goals (for v1)
 - Full app UI (tabs, split panes, profile UI).
@@ -35,7 +35,7 @@
 - `src/fonts/` font loading and fallback/font-metadata helpers.
 - `src/input/` key/mouse encoding and output filtering.
 - `src/pty/` websocket PTY connection helpers.
-- `src/surface/` high-level orchestration and `Restty` API.
+- `src/surface/` high-level orchestration and `Terminal` API.
 - `src/runtime/` terminal runtime implementation (`create-runtime`).
 - `docs/internals/` internal architecture docs.
 

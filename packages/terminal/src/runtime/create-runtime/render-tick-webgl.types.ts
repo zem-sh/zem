@@ -1,6 +1,6 @@
 import type { FontEntry } from "../../fonts";
 import type { Color, WebGLState } from "../../renderer";
-import type { CursorInfo, RenderState, ResttyWasmExports } from "../../wasm";
+import type { CursorInfo, RenderState, TerminalWasmExports } from "../../wasm";
 import type { CompiledWebGLShaderStage, WebGLStageTargets } from "../create-app-types";
 import type {
   BuildFontAtlasParams,
@@ -61,7 +61,7 @@ export type WebGLTickDeps = SharedTickDeps & {
     yPad: number;
   };
   updateImePosition: (cursor: { row: number; col: number }, cellW: number, cellH: number) => void;
-  wasmExports: ResttyWasmExports | null;
+  wasmExports: TerminalWasmExports | null;
   wasmHandle: number;
   canvas: HTMLCanvasElement;
   buildFontAtlasIfNeeded: (params: BuildFontAtlasParams) => BuildFontAtlasResult;

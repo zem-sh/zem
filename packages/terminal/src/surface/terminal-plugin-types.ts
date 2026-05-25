@@ -1,28 +1,28 @@
-import type { ResttyPaneSplitDirection } from "./panes-types";
-import type { ResttyShaderStage } from "../runtime/types";
-import type { ResttyPaneHandle } from "./restty-pane-handle";
-import type { Restty } from "./restty";
+import type { TerminalPaneSplitDirection } from "./panes-types";
+import type { TerminalShaderStage } from "../runtime/types";
+import type { TerminalPaneHandle } from "./terminal-pane-handle";
+import type { Terminal } from "./terminal";
 
-/** Current Restty plugin API version. */
-export const RESTTY_PLUGIN_API_VERSION = 1;
+/** Current Terminal plugin API version. */
+export const TERMINAL_PLUGIN_API_VERSION = 1;
 
 /** Plugin API version requirements. */
-export type ResttyPluginApiRange = {
+export type TerminalPluginApiRange = {
   min: number;
   max?: number;
 };
 
 /** Optional compatibility requirements declared by plugins. */
-export type ResttyPluginRequires = {
-  pluginApi?: number | ResttyPluginApiRange;
+export type TerminalPluginRequires = {
+  pluginApi?: number | TerminalPluginApiRange;
 };
 
 /** Diagnostics snapshot for a plugin. */
-export type ResttyPluginInfo = {
+export type TerminalPluginInfo = {
   id: string;
   version: string | null;
   apiVersion: number | null;
-  requires: ResttyPluginRequires | null;
+  requires: TerminalPluginRequires | null;
   active: boolean;
   activatedAt: number | null;
   lastError: string | null;
@@ -35,32 +35,32 @@ export type ResttyPluginInfo = {
 };
 
 /** Declarative plugin manifest entry for registry-based loading. */
-export type ResttyPluginManifestEntry = {
+export type TerminalPluginManifestEntry = {
   id: string;
   enabled?: boolean;
   options?: unknown;
 };
 
 /** Provider entry for plugin registry lookups. */
-export type ResttyPluginRegistryEntry = ResttyPlugin | (() => ResttyPlugin | Promise<ResttyPlugin>);
+export type TerminalPluginRegistryEntry = TerminalPlugin | (() => TerminalPlugin | Promise<TerminalPlugin>);
 
 /** Registry shape accepted by loadPlugins. */
-export type ResttyPluginRegistry =
-  | ReadonlyMap<string, ResttyPluginRegistryEntry>
-  | Record<string, ResttyPluginRegistryEntry>;
+export type TerminalPluginRegistry =
+  | ReadonlyMap<string, TerminalPluginRegistryEntry>
+  | Record<string, TerminalPluginRegistryEntry>;
 
 /** Status for manifest-driven plugin load attempts. */
-export type ResttyPluginLoadStatus = "loaded" | "skipped" | "missing" | "failed";
+export type TerminalPluginLoadStatus = "loaded" | "skipped" | "missing" | "failed";
 
 /** Result row returned by loadPlugins. */
-export type ResttyPluginLoadResult = {
+export type TerminalPluginLoadResult = {
   id: string;
-  status: ResttyPluginLoadStatus;
+  status: TerminalPluginLoadStatus;
   error: string | null;
 };
 
-/** Event payloads emitted by the Restty plugin host. */
-export type ResttyPluginEvents = {
+/** Event payloads emitted by the Terminal plugin host. */
+export type TerminalPluginEvents = {
   "plugin:activated": { pluginId: string };
   "plugin:deactivated": { pluginId: string };
   "pane:created": { paneId: number };
@@ -68,7 +68,7 @@ export type ResttyPluginEvents = {
   "pane:split": {
     sourcePaneId: number;
     createdPaneId: number;
-    direction: ResttyPaneSplitDirection;
+    direction: TerminalPaneSplitDirection;
   };
   "pane:active-changed": { paneId: number | null };
   "layout:changed": {};
@@ -78,39 +78,39 @@ export type ResttyPluginEvents = {
 };
 
 /** A disposable resource returned by plugin APIs. */
-export type ResttyPluginDisposable = {
+export type TerminalPluginDisposable = {
   dispose: () => void;
 };
 
 /** Optional cleanup return supported by plugin activation. */
-export type ResttyPluginCleanup = void | (() => void) | ResttyPluginDisposable;
+export type TerminalPluginCleanup = void | (() => void) | TerminalPluginDisposable;
 
 /** Payload passed to input interceptors before terminal/program input is written. */
-export type ResttyInputInterceptorPayload = {
+export type TerminalInputInterceptorPayload = {
   paneId: number;
   text: string;
   source: string;
 };
 
 /** Payload passed to output interceptors before PTY data is rendered. */
-export type ResttyOutputInterceptorPayload = {
+export type TerminalOutputInterceptorPayload = {
   paneId: number;
   text: string;
   source: string;
 };
 
 /** Input interceptor contract. */
-export type ResttyInputInterceptor = (
-  payload: ResttyInputInterceptorPayload,
+export type TerminalInputInterceptor = (
+  payload: TerminalInputInterceptorPayload,
 ) => string | null | void;
 
 /** Output interceptor contract. */
-export type ResttyOutputInterceptor = (
-  payload: ResttyOutputInterceptorPayload,
+export type TerminalOutputInterceptor = (
+  payload: TerminalOutputInterceptorPayload,
 ) => string | null | void;
 
 /** Payload passed to lifecycle hooks registered by plugins. */
-export type ResttyLifecycleHookPayload = {
+export type TerminalLifecycleHookPayload = {
   phase: "before" | "after";
   action:
     | "create-initial-pane"
@@ -127,7 +127,7 @@ export type ResttyLifecycleHookPayload = {
   paneId?: number | null;
   sourcePaneId?: number;
   createdPaneId?: number | null;
-  direction?: ResttyPaneSplitDirection;
+  direction?: TerminalPaneSplitDirection;
   cols?: number;
   rows?: number;
   ok?: boolean;
@@ -135,10 +135,10 @@ export type ResttyLifecycleHookPayload = {
 };
 
 /** Lifecycle hook contract. */
-export type ResttyLifecycleHook = (payload: ResttyLifecycleHookPayload) => void;
+export type TerminalLifecycleHook = (payload: TerminalLifecycleHookPayload) => void;
 
 /** Payload passed to render hooks registered by plugins. */
-export type ResttyRenderHookPayload = {
+export type TerminalRenderHookPayload = {
   phase: "before" | "after";
   paneId: number;
   text: string;
@@ -147,14 +147,14 @@ export type ResttyRenderHookPayload = {
 };
 
 /** Render hook contract. */
-export type ResttyRenderHook = (payload: ResttyRenderHookPayload) => void;
+export type TerminalRenderHook = (payload: TerminalRenderHookPayload) => void;
 
 /** Shared options for interceptor ordering. */
-export type ResttyInterceptorOptions = {
+export type TerminalInterceptorOptions = {
   priority?: number;
 };
 
-export type ResttyRenderStageHandle = {
+export type TerminalRenderStageHandle = {
   id: string;
   setUniforms: (uniforms: number[]) => void;
   setEnabled: (value: boolean) => void;
@@ -162,44 +162,44 @@ export type ResttyRenderStageHandle = {
 };
 
 /** Context object provided to each plugin on activation. */
-export type ResttyPluginContext = {
-  restty: Restty;
+export type TerminalPluginContext = {
+  terminal: Terminal;
   options: unknown;
-  panes: () => ResttyPaneHandle[];
-  pane: (id: number) => ResttyPaneHandle | null;
-  activePane: () => ResttyPaneHandle | null;
-  focusedPane: () => ResttyPaneHandle | null;
-  on: <E extends keyof ResttyPluginEvents>(
+  panes: () => TerminalPaneHandle[];
+  pane: (id: number) => TerminalPaneHandle | null;
+  activePane: () => TerminalPaneHandle | null;
+  focusedPane: () => TerminalPaneHandle | null;
+  on: <E extends keyof TerminalPluginEvents>(
     event: E,
-    listener: (payload: ResttyPluginEvents[E]) => void,
-  ) => ResttyPluginDisposable;
+    listener: (payload: TerminalPluginEvents[E]) => void,
+  ) => TerminalPluginDisposable;
   addInputInterceptor: (
-    interceptor: ResttyInputInterceptor,
-    options?: ResttyInterceptorOptions,
-  ) => ResttyPluginDisposable;
+    interceptor: TerminalInputInterceptor,
+    options?: TerminalInterceptorOptions,
+  ) => TerminalPluginDisposable;
   addOutputInterceptor: (
-    interceptor: ResttyOutputInterceptor,
-    options?: ResttyInterceptorOptions,
-  ) => ResttyPluginDisposable;
+    interceptor: TerminalOutputInterceptor,
+    options?: TerminalInterceptorOptions,
+  ) => TerminalPluginDisposable;
   addLifecycleHook: (
-    hook: ResttyLifecycleHook,
-    options?: ResttyInterceptorOptions,
-  ) => ResttyPluginDisposable;
+    hook: TerminalLifecycleHook,
+    options?: TerminalInterceptorOptions,
+  ) => TerminalPluginDisposable;
   addRenderHook: (
-    hook: ResttyRenderHook,
-    options?: ResttyInterceptorOptions,
-  ) => ResttyPluginDisposable;
-  addRenderStage: (stage: ResttyShaderStage) => ResttyRenderStageHandle;
+    hook: TerminalRenderHook,
+    options?: TerminalInterceptorOptions,
+  ) => TerminalPluginDisposable;
+  addRenderStage: (stage: TerminalShaderStage) => TerminalRenderStageHandle;
 };
 
-/** Plugin contract for extending Restty behavior. */
-export type ResttyPlugin = {
+/** Plugin contract for extending Terminal behavior. */
+export type TerminalPlugin = {
   id: string;
   version?: string;
   apiVersion?: number;
-  requires?: ResttyPluginRequires;
+  requires?: TerminalPluginRequires;
   activate: (
-    context: ResttyPluginContext,
+    context: TerminalPluginContext,
     options?: unknown,
-  ) => ResttyPluginCleanup | Promise<ResttyPluginCleanup>;
+  ) => TerminalPluginCleanup | Promise<TerminalPluginCleanup>;
 };

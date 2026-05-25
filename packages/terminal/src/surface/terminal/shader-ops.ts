@@ -1,7 +1,7 @@
-import type { ResttyManagedAppPane } from "../pane-app-manager";
-import type { ResttyRenderStageHandle } from "../restty-plugin-types";
-import type { ResttyShaderStage } from "../../runtime/types";
-import type { ResttyManagedShaderStage } from "../restty-plugin-runtime";
+import type { TerminalManagedAppPane } from "../pane-app-manager";
+import type { TerminalRenderStageHandle } from "../terminal-plugin-types";
+import type { TerminalShaderStage } from "../../runtime/types";
+import type { TerminalManagedShaderStage } from "../terminal-plugin-runtime";
 import {
   cloneShaderStages,
   normalizeShaderStage,
@@ -9,18 +9,18 @@ import {
   sortShaderStages,
 } from "../../runtime/shader-stages";
 
-type ResttyShaderOpsDeps = {
-  getPanes: () => ResttyManagedAppPane[];
-  getPaneById: (id: number) => ResttyManagedAppPane | null;
+type TerminalShaderOpsDeps = {
+  getPanes: () => TerminalManagedAppPane[];
+  getPaneById: (id: number) => TerminalManagedAppPane | null;
 };
 
-export class ResttyShaderOps {
-  private readonly paneBaseShaderStages = new Map<number, ResttyShaderStage[]>();
-  private readonly globalShaderStages = new Map<string, ResttyManagedShaderStage>();
+export class TerminalShaderOps {
+  private readonly paneBaseShaderStages = new Map<number, TerminalShaderStage[]>();
+  private readonly globalShaderStages = new Map<string, TerminalManagedShaderStage>();
   private nextShaderStageOrder = 1;
-  private readonly deps: ResttyShaderOpsDeps;
+  private readonly deps: TerminalShaderOpsDeps;
 
-  constructor(deps: ResttyShaderOpsDeps, shaderStages?: ResttyShaderStage[]) {
+  constructor(deps: TerminalShaderOpsDeps, shaderStages?: TerminalShaderStage[]) {
     this.deps = deps;
     if (shaderStages?.length) {
       const normalized = sortShaderStages(normalizeShaderStages(shaderStages));
@@ -36,7 +36,7 @@ export class ResttyShaderOps {
     }
   }
 
-  setShaderStages(stages: ResttyShaderStage[]): void {
+  setShaderStages(stages: TerminalShaderStage[]): void {
     this.globalShaderStages.clear();
     const normalized = sortShaderStages(normalizeShaderStages(stages ?? []));
     for (let i = 0; i < normalized.length; i += 1) {
@@ -51,19 +51,19 @@ export class ResttyShaderOps {
     this.syncPaneShaderStages();
   }
 
-  getShaderStages(): ResttyShaderStage[] {
+  getShaderStages(): TerminalShaderStage[] {
     return cloneShaderStages(this.listGlobalShaderStages().map((entry) => entry.stage));
   }
 
-  addShaderStage(stage: ResttyShaderStage): ResttyRenderStageHandle {
+  addShaderStage(stage: TerminalShaderStage): TerminalRenderStageHandle {
     const normalized = normalizeShaderStage(stage);
     return this.addManagedShaderStage(normalized, null);
   }
 
   addManagedShaderStage(
-    stage: ResttyShaderStage,
+    stage: TerminalShaderStage,
     ownerPluginId: string | null,
-  ): ResttyRenderStageHandle {
+  ): TerminalRenderStageHandle {
     const normalized = normalizeShaderStage(stage);
     this.globalShaderStages.set(normalized.id, {
       id: normalized.id,
@@ -117,19 +117,19 @@ export class ResttyShaderOps {
   }
 
   normalizePaneShaderStages(
-    stages: ResttyShaderStage[] | undefined,
+    stages: TerminalShaderStage[] | undefined,
     paneId: number,
-  ): ResttyShaderStage[] {
+  ): TerminalShaderStage[] {
     if (!stages?.length) return [];
     try {
       return sortShaderStages(normalizeShaderStages(stages));
     } catch (error) {
-      console.warn(`[restty shader-stage] invalid pane stage config for pane ${paneId}:`, error);
+      console.warn(`[terminal shader-stage] invalid pane stage config for pane ${paneId}:`, error);
       return [];
     }
   }
 
-  setPaneBaseShaderStages(paneId: number, stages: ResttyShaderStage[]): void {
+  setPaneBaseShaderStages(paneId: number, stages: TerminalShaderStage[]): void {
     this.paneBaseShaderStages.set(paneId, stages);
   }
 
@@ -137,8 +137,8 @@ export class ResttyShaderOps {
     this.paneBaseShaderStages.delete(paneId);
   }
 
-  buildMergedShaderStages(baseStages: ResttyShaderStage[]): ResttyShaderStage[] {
-    const merged = new Map<string, ResttyShaderStage>();
+  buildMergedShaderStages(baseStages: TerminalShaderStage[]): TerminalShaderStage[] {
+    const merged = new Map<string, TerminalShaderStage>();
     for (let i = 0; i < baseStages.length; i += 1) {
       const stage = baseStages[i];
       merged.set(stage.id, stage);
@@ -153,7 +153,7 @@ export class ResttyShaderOps {
   }
 
   syncPaneShaderStages(paneId?: number): void {
-    const panes: ResttyManagedAppPane[] = [];
+    const panes: TerminalManagedAppPane[] = [];
     if (paneId === undefined) {
       panes.push(...this.deps.getPanes());
     } else {
@@ -172,7 +172,7 @@ export class ResttyShaderOps {
     this.paneBaseShaderStages.clear();
   }
 
-  private listGlobalShaderStages(): ResttyManagedShaderStage[] {
+  private listGlobalShaderStages(): TerminalManagedShaderStage[] {
     return Array.from(this.globalShaderStages.values()).sort((a, b) => a.order - b.order);
   }
 }

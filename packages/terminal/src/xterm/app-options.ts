@@ -1,9 +1,9 @@
-import type { ResttyOptions } from "../surface/restty";
+import type { TerminalOptions } from "../surface/terminal";
 
 export function createCompatAppOptions(
-  userAppOptions: ResttyOptions["appOptions"],
+  userAppOptions: TerminalOptions["appOptions"],
   emitData: (data: string) => void,
-): ResttyOptions["appOptions"] {
+): TerminalOptions["appOptions"] {
   return (context) => {
     const resolved =
       typeof userAppOptions === "function" ? userAppOptions(context) : (userAppOptions ?? {});

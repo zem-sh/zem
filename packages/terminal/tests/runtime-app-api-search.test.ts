@@ -4,7 +4,7 @@ import {
   type RuntimeAppApiSharedState,
 } from "../src/runtime/create-runtime/runtime-app-api";
 
-test("runtime app api exposes search controls on the public Restty app", () => {
+test("runtime app api exposes search controls on the public Terminal app", () => {
   const sharedState: RuntimeAppApiSharedState = {
     wasm: null,
     wasmExports: null,

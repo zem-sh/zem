@@ -3,14 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rewriteKittyFileMediaToDirect } from "../src/pty/kitty-media";
-import { loadResttyWasm } from "../src/wasm/runtime/restty-wasm";
+import { loadTerminalWasm } from "../src/wasm/runtime/terminal-wasm";
 
 function kittyApc(params: string, payload: string, useBel = false): string {
   return `\x1b_G${params};${payload}${useBel ? "\x07" : "\x1b\\"}`;
 }
 
 test("rewrites kitty file-medium transfer to direct-medium", () => {
-  const dir = mkdtempSync(join(tmpdir(), "restty-kitty-media-"));
+  const dir = mkdtempSync(join(tmpdir(), "terminal-kitty-media-"));
   try {
     const file = join(dir, "image.bin");
     const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
@@ -32,7 +32,7 @@ test("rewrites kitty file-medium transfer to direct-medium", () => {
 });
 
 test("handles chunk boundaries without leaking partial APC", () => {
-  const dir = mkdtempSync(join(tmpdir(), "restty-kitty-media-"));
+  const dir = mkdtempSync(join(tmpdir(), "terminal-kitty-media-"));
   try {
     const file = join(dir, "image.bin");
     const bytes = Buffer.from("PNGDATA");
@@ -100,7 +100,7 @@ test("drops invalid placement dimensions without mutating valid values", () => {
 });
 
 test("rewritten APC is accepted by kitty graphics parser", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "restty-kitty-media-"));
+  const dir = mkdtempSync(join(tmpdir(), "terminal-kitty-media-"));
   try {
     const file = join(dir, "image.png");
     const png1x1 = Buffer.from(
@@ -117,7 +117,7 @@ test("rewritten APC is accepted by kitty graphics parser", async () => {
       (path) => new Uint8Array(readFileSync(path)),
     );
 
-    const wasm = await loadResttyWasm();
+    const wasm = await loadTerminalWasm();
     const handle = wasm.create(80, 24, 1000);
     expect(handle).toBeGreaterThan(0);
     wasm.setPixelSize(handle, 800, 480);

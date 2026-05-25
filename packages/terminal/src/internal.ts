@@ -1,4 +1,4 @@
-// restty library - main entry point
+// terminal library - main entry point
 
 // Renderer - shapes, WebGPU, shaders
 export {
@@ -173,40 +173,40 @@ export type {
 } from "./input";
 
 // WASM runtime
-export { loadResttyWasm, ResttyWasm } from "./wasm";
+export { loadTerminalWasm, TerminalWasm } from "./wasm";
 export type {
   WasmAbi,
   WasmAbiKind,
   CursorInfo,
   RenderState,
-  ResttyWasmExports,
-  ResttyWasmOptions,
+  TerminalWasmExports,
+  TerminalWasmOptions,
 } from "./wasm";
 
 // App / high-level integration
-export { Restty } from "./surface/restty";
-export type { ResttyOptions } from "./surface/restty";
+export { Terminal } from "./surface/terminal";
+export type { TerminalOptions } from "./surface/terminal";
 export type {
-  ResttyManagedAppPane,
-  ResttyPaneDomDefaults,
-  ResttyManagedPaneStyleOptions,
-  ResttyManagedPaneStylesOptions,
-  ResttyManagedPaneSearchUiOptions,
-  ResttyManagedPaneSearchUiStyleOptions,
-  ResttyPaneAppOptionsInput,
+  TerminalManagedAppPane,
+  TerminalPaneDomDefaults,
+  TerminalManagedPaneStyleOptions,
+  TerminalManagedPaneStylesOptions,
+  TerminalManagedPaneSearchUiOptions,
+  TerminalManagedPaneSearchUiStyleOptions,
+  TerminalPaneAppOptionsInput,
 } from "./surface/pane-app-manager";
 export type {
-  ResttyPaneSearchUiOpenOptions,
-  ResttyPaneSearchUiCloseOptions,
+  TerminalPaneSearchUiOpenOptions,
+  TerminalPaneSearchUiCloseOptions,
 } from "./surface/pane-search-ui";
 export type {
-  ResttyFontHintTarget,
-  ResttyFontSource,
-  ResttyUrlFontSource,
-  ResttyBufferFontSource,
-  ResttyLocalFontSource,
-  ResttyShaderStage,
-  ResttyShaderStageMode,
-  ResttyShaderStageBackend,
-  ResttyShaderStageSource,
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalUrlFontSource,
+  TerminalBufferFontSource,
+  TerminalLocalFontSource,
+  TerminalShaderStage,
+  TerminalShaderStageMode,
+  TerminalShaderStageBackend,
+  TerminalShaderStageSource,
 } from "./runtime/types";

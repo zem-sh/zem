@@ -3,8 +3,8 @@ import type { FontManagerState } from "../../fonts";
 import type { Color, WebGLState, WebGPUState } from "../../renderer";
 import type { GhosttyTheme } from "@maal/theme";
 import type { RuntimeTerminalColor } from "./highlight-terminal-color-utils";
-import type { ResttyWasm } from "../../wasm";
-import type { ResttyAppCallbacks } from "../types";
+import type { TerminalWasm } from "../../wasm";
+import type { TerminalAppCallbacks } from "../types";
 
 export type ActiveState = WebGPUState | WebGLState | null;
 
@@ -42,7 +42,7 @@ export type LifecycleThemeSizeDeps = {
   imeInput: HTMLTextAreaElement | null;
   dprEl: HTMLElement | null;
   sizeEl: HTMLElement | null;
-  callbacks: ResttyAppCallbacks | undefined;
+  callbacks: TerminalAppCallbacks | undefined;
   cleanupFns: Array<() => void>;
   cleanupCanvasFns: Array<() => void>;
   gridState: GridStateRef;
@@ -77,7 +77,7 @@ export type LifecycleThemeSizeDeps = {
   setSearchCurrentMatchTextColor: (value: RuntimeTerminalColor) => void;
   setCursorFallback: (value: Color) => void;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
   appendLog: (line: string) => void;
   bindCanvasEvents: () => void;

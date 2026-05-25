@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { createResttyFontResourceStore } from "../src/runtime/font-resource-store";
-import type { ResttyFontSource } from "../src/runtime/types";
+import { createTerminalFontResourceStore } from "../src/runtime/font-resource-store";
+import type { TerminalFontSource } from "../src/runtime/types";
 
 function wait(ms: number) {
   return new Promise<void>((resolve) => {
@@ -11,7 +11,7 @@ function wait(ms: number) {
 test("font resource store dedupes parse work for concurrent buffer acquires", async () => {
   const sharedFont = { family: "TestMono" } as any;
   let parseCalls = 0;
-  const store = createResttyFontResourceStore({
+  const store = createTerminalFontResourceStore({
     usePersistentUrlCache: false,
     parseBuffer: async () => {
       parseCalls += 1;
@@ -20,7 +20,7 @@ test("font resource store dedupes parse work for concurrent buffer acquires", as
     },
   });
 
-  const source: ResttyFontSource = {
+  const source: TerminalFontSource = {
     type: "buffer",
     data: new ArrayBuffer(8),
     label: "Test Mono",
@@ -54,12 +54,12 @@ test("font resource store dedupes url fetches and reuses in-memory bytes", async
 
   try {
     const sharedFont = { family: "UrlFont" } as any;
-    const store = createResttyFontResourceStore({
+    const store = createTerminalFontResourceStore({
       usePersistentUrlCache: false,
       parseBuffer: async () => [{ font: sharedFont }],
     });
 
-    const source: ResttyFontSource = {
+    const source: TerminalFontSource = {
       type: "url",
       url: "https://example.test/font.ttf",
       label: "URL Font",

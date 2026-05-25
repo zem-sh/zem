@@ -1,7 +1,7 @@
-import type { ResttyAppInputPayload } from "../types";
+import type { TerminalAppInputPayload } from "../types";
 
 type RuntimeInputHook =
-  | ((payload: ResttyAppInputPayload) => string | null | void)
+  | ((payload: TerminalAppInputPayload) => string | null | void)
   | null
   | undefined;
 
@@ -40,8 +40,8 @@ export function createRuntimeInputHooks(
 
   return {
     runBeforeInputHook: (text: string, source: string) =>
-      runHook(beforeInputHook, text, source, "[restty] beforeInput hook error:"),
+      runHook(beforeInputHook, text, source, "[terminal] beforeInput hook error:"),
     runBeforeRenderOutputHook: (text: string, source: string) =>
-      runHook(beforeRenderOutputHook, text, source, "[restty] beforeRenderOutput hook error:"),
+      runHook(beforeRenderOutputHook, text, source, "[terminal] beforeRenderOutput hook error:"),
   };
 }

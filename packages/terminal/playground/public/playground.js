@@ -20059,13 +20059,13 @@ bgEAAPJZEgDwWRIA7lkSAOxZEgDwWRIA7FkSAOpZEgDqWRIADwAAAP8AAAD/DwAA//8AAABBiNbKAAsI
 
 // src/wasm/runtime/abi.ts
 function resolveWasmAbi(exports) {
-  if (exports.restty_render_info) {
+  if (exports.terminal_render_info) {
     return { kind: "info" };
   }
-  if (exports.restty_render_codepoints_ptr) {
+  if (exports.terminal_render_codepoints_ptr) {
     return { kind: "render" };
   }
-  if (exports.restty_cell_codepoints_ptr) {
+  if (exports.terminal_cell_codepoints_ptr) {
     return { kind: "cells" };
   }
   return null;
@@ -20095,9 +20095,9 @@ function unpackCursor(buffer, ptr) {
   };
 }
 function readRenderInfo(exports, handle) {
-  if (!exports.restty_render_info)
+  if (!exports.terminal_render_info)
     return null;
-  const base = exports.restty_render_info(handle);
+  const base = exports.terminal_render_info(handle);
   if (!base)
     return null;
   const mem = exports.memory;
@@ -20144,53 +20144,53 @@ function readRenderInfo(exports, handle) {
   };
 }
 function readRenderPtrs(exports, handle) {
-  const rows = exports.restty_render_rows ? exports.restty_render_rows(handle) : exports.restty_rows(handle);
-  const cols = exports.restty_render_cols ? exports.restty_render_cols(handle) : exports.restty_cols(handle);
+  const rows = exports.terminal_render_rows ? exports.terminal_render_rows(handle) : exports.terminal_rows(handle);
+  const cols = exports.terminal_render_cols ? exports.terminal_render_cols(handle) : exports.terminal_cols(handle);
   return {
     rows,
     cols,
-    codepointsPtr: exports.restty_render_codepoints_ptr(handle),
+    codepointsPtr: exports.terminal_render_codepoints_ptr(handle),
     contentTagsPtr: 0,
     widePtr: 0,
     flagsPtr: 0,
     styleFlagsPtr: 0,
     linkIdsPtr: 0,
-    fgPtr: exports.restty_render_fg_rgba_ptr(handle),
-    bgPtr: exports.restty_render_bg_rgba_ptr(handle),
-    ulPtr: exports.restty_render_ul_rgba_ptr(handle),
-    ulStylePtr: exports.restty_render_ul_style_ptr(handle),
-    graphemeOffsetPtr: exports.restty_render_grapheme_offset_ptr(handle),
-    graphemeLenPtr: exports.restty_render_grapheme_len_ptr(handle),
-    graphemeBufferPtr: exports.restty_render_grapheme_buffer_ptr(handle),
-    graphemeBufferLen: exports.restty_render_grapheme_buffer_len ? exports.restty_render_grapheme_buffer_len(handle) : 0,
-    selectionStartPtr: exports.restty_render_selection_start_ptr(handle),
-    selectionEndPtr: exports.restty_render_selection_end_ptr(handle),
-    cursorPtr: exports.restty_render_cursor_ptr(handle)
+    fgPtr: exports.terminal_render_fg_rgba_ptr(handle),
+    bgPtr: exports.terminal_render_bg_rgba_ptr(handle),
+    ulPtr: exports.terminal_render_ul_rgba_ptr(handle),
+    ulStylePtr: exports.terminal_render_ul_style_ptr(handle),
+    graphemeOffsetPtr: exports.terminal_render_grapheme_offset_ptr(handle),
+    graphemeLenPtr: exports.terminal_render_grapheme_len_ptr(handle),
+    graphemeBufferPtr: exports.terminal_render_grapheme_buffer_ptr(handle),
+    graphemeBufferLen: exports.terminal_render_grapheme_buffer_len ? exports.terminal_render_grapheme_buffer_len(handle) : 0,
+    selectionStartPtr: exports.terminal_render_selection_start_ptr(handle),
+    selectionEndPtr: exports.terminal_render_selection_end_ptr(handle),
+    cursorPtr: exports.terminal_render_cursor_ptr(handle)
   };
 }
 function readCellPtrs(exports, handle) {
-  const rows = exports.restty_rows(handle);
-  const cols = exports.restty_cols(handle);
+  const rows = exports.terminal_rows(handle);
+  const cols = exports.terminal_cols(handle);
   return {
     rows,
     cols,
-    codepointsPtr: exports.restty_cell_codepoints_ptr(handle),
-    contentTagsPtr: exports.restty_cell_content_tags_ptr ? exports.restty_cell_content_tags_ptr(handle) : 0,
-    widePtr: exports.restty_cell_wide_ptr ? exports.restty_cell_wide_ptr(handle) : 0,
-    flagsPtr: exports.restty_cell_flags_ptr ? exports.restty_cell_flags_ptr(handle) : 0,
-    styleFlagsPtr: exports.restty_cell_style_flags_ptr ? exports.restty_cell_style_flags_ptr(handle) : 0,
-    linkIdsPtr: exports.restty_cell_link_ids_ptr ? exports.restty_cell_link_ids_ptr(handle) : 0,
-    fgPtr: exports.restty_cell_fg_rgba_ptr(handle),
-    bgPtr: exports.restty_cell_bg_rgba_ptr(handle),
-    ulPtr: exports.restty_cell_ul_rgba_ptr(handle),
-    ulStylePtr: exports.restty_cell_underline_styles_ptr(handle),
-    graphemeOffsetPtr: exports.restty_cell_grapheme_offsets_ptr(handle),
-    graphemeLenPtr: exports.restty_cell_grapheme_lengths_ptr(handle),
-    graphemeBufferPtr: exports.restty_grapheme_buffer_ptr(handle),
-    graphemeBufferLen: exports.restty_grapheme_buffer_len(handle),
-    selectionStartPtr: exports.restty_row_selection_start_ptr(handle),
-    selectionEndPtr: exports.restty_row_selection_end_ptr(handle),
-    cursorPtr: exports.restty_cursor_info_ptr(handle)
+    codepointsPtr: exports.terminal_cell_codepoints_ptr(handle),
+    contentTagsPtr: exports.terminal_cell_content_tags_ptr ? exports.terminal_cell_content_tags_ptr(handle) : 0,
+    widePtr: exports.terminal_cell_wide_ptr ? exports.terminal_cell_wide_ptr(handle) : 0,
+    flagsPtr: exports.terminal_cell_flags_ptr ? exports.terminal_cell_flags_ptr(handle) : 0,
+    styleFlagsPtr: exports.terminal_cell_style_flags_ptr ? exports.terminal_cell_style_flags_ptr(handle) : 0,
+    linkIdsPtr: exports.terminal_cell_link_ids_ptr ? exports.terminal_cell_link_ids_ptr(handle) : 0,
+    fgPtr: exports.terminal_cell_fg_rgba_ptr(handle),
+    bgPtr: exports.terminal_cell_bg_rgba_ptr(handle),
+    ulPtr: exports.terminal_cell_ul_rgba_ptr(handle),
+    ulStylePtr: exports.terminal_cell_underline_styles_ptr(handle),
+    graphemeOffsetPtr: exports.terminal_cell_grapheme_offsets_ptr(handle),
+    graphemeLenPtr: exports.terminal_cell_grapheme_lengths_ptr(handle),
+    graphemeBufferPtr: exports.terminal_grapheme_buffer_ptr(handle),
+    graphemeBufferLen: exports.terminal_grapheme_buffer_len(handle),
+    selectionStartPtr: exports.terminal_row_selection_start_ptr(handle),
+    selectionEndPtr: exports.terminal_row_selection_end_ptr(handle),
+    cursorPtr: exports.terminal_cursor_info_ptr(handle)
   };
 }
 function readRenderStatePtrs(abi, exports, handle) {
@@ -20207,16 +20207,16 @@ function readRenderStatePtrs(abi, exports, handle) {
 var KITTY_PLACEMENT_STRIDE_V1 = 68;
 var KITTY_PLACEMENT_STRIDE_V2 = 76;
 function readKittyPlacements(exports, memory, handle) {
-  if (!exports.restty_kitty_placement_count || !exports.restty_kitty_placements_ptr) {
+  if (!exports.terminal_kitty_placement_count || !exports.terminal_kitty_placements_ptr) {
     return [];
   }
-  const count = exports.restty_kitty_placement_count(handle) >>> 0;
+  const count = exports.terminal_kitty_placement_count(handle) >>> 0;
   if (!count)
     return [];
-  const ptr = exports.restty_kitty_placements_ptr(handle) >>> 0;
+  const ptr = exports.terminal_kitty_placements_ptr(handle) >>> 0;
   if (!ptr)
     return [];
-  const stride = exports.restty_kitty_placement_stride ? exports.restty_kitty_placement_stride() >>> 0 : KITTY_PLACEMENT_STRIDE_V1;
+  const stride = exports.terminal_kitty_placement_stride ? exports.terminal_kitty_placement_stride() >>> 0 : KITTY_PLACEMENT_STRIDE_V1;
   if (!stride)
     return [];
   const view = new DataView(memory.buffer, ptr, count * stride);
@@ -20314,13 +20314,13 @@ function readRenderState(abi, exports, memory, handle, cache) {
   const bgBytes = getCachedView(cache.bgBytes, buffer, info.bgPtr, cellCount * 4, Uint8Array);
   const ulBytes = getCachedView(cache.ulBytes, buffer, info.ulPtr, cellCount * 4, Uint8Array);
   const ulStyle = getCachedView(cache.ulStyle, buffer, info.ulStylePtr, cellCount, Uint8Array);
-  const linkCount = exports.restty_link_count ? exports.restty_link_count(handle) : 0;
-  const linkOffsetsPtr = linkCount && exports.restty_link_offsets_ptr ? exports.restty_link_offsets_ptr(handle) : 0;
-  const linkLengthsPtr = linkCount && exports.restty_link_lengths_ptr ? exports.restty_link_lengths_ptr(handle) : 0;
+  const linkCount = exports.terminal_link_count ? exports.terminal_link_count(handle) : 0;
+  const linkOffsetsPtr = linkCount && exports.terminal_link_offsets_ptr ? exports.terminal_link_offsets_ptr(handle) : 0;
+  const linkLengthsPtr = linkCount && exports.terminal_link_lengths_ptr ? exports.terminal_link_lengths_ptr(handle) : 0;
   const linkOffsets = getCachedView(cache.linkOffsets, buffer, linkOffsetsPtr, linkCount, Uint32Array);
   const linkLengths = getCachedView(cache.linkLengths, buffer, linkLengthsPtr, linkCount, Uint32Array);
-  const linkBufferLen = exports.restty_link_buffer_len ? exports.restty_link_buffer_len(handle) : 0;
-  const linkBufferPtr = linkBufferLen && exports.restty_link_buffer_ptr ? exports.restty_link_buffer_ptr(handle) : 0;
+  const linkBufferLen = exports.terminal_link_buffer_len ? exports.terminal_link_buffer_len(handle) : 0;
+  const linkBufferPtr = linkBufferLen && exports.terminal_link_buffer_ptr ? exports.terminal_link_buffer_ptr(handle) : 0;
   const linkBuffer = getCachedView(cache.linkBuffer, buffer, linkBufferPtr, linkBufferLen, Uint8Array);
   const graphemeOffset = getCachedView(cache.graphemeOffset, buffer, info.graphemeOffsetPtr, cellCount, Uint32Array);
   const graphemeLen = getCachedView(cache.graphemeLen, buffer, info.graphemeLenPtr, cellCount, Uint32Array);
@@ -20354,23 +20354,23 @@ function readRenderState(abi, exports, memory, handle, cache) {
   };
 }
 
-// src/wasm/runtime/restty-wasm.ts
+// src/wasm/runtime/terminal-wasm.ts
 var textDecoder3 = new TextDecoder;
 var textEncoder2 = new TextEncoder;
 var SEARCH_STATUS_BYTES = 16;
 var SEARCH_VIEWPORT_MATCH_BYTES = 8;
 var requiredWasmExports = [
   "memory",
-  "restty_create",
-  "restty_destroy",
-  "restty_write",
-  "restty_resize",
-  "restty_render_update",
-  "restty_alloc",
-  "restty_free"
+  "terminal_create",
+  "terminal_destroy",
+  "terminal_write",
+  "terminal_resize",
+  "terminal_render_update",
+  "terminal_alloc",
+  "terminal_free"
 ];
 
-class ResttyWasm {
+class TerminalWasm {
   exports;
   abi;
   memory;
@@ -20409,14 +20409,14 @@ class ResttyWasm {
     if (!abi) {
       throw new Error("missing render ABI exports");
     }
-    return new ResttyWasm(exports, abi);
+    return new TerminalWasm(exports, abi);
   }
   create(cols, rows, maxScrollback) {
-    return this.exports.restty_create(cols, rows, maxScrollback);
+    return this.exports.terminal_create(cols, rows, maxScrollback);
   }
   destroy(handle) {
     this.renderViewCaches.delete(handle);
-    this.exports.restty_destroy(handle);
+    this.exports.terminal_destroy(handle);
   }
   getRenderViewCache(handle) {
     let cache = this.renderViewCaches.get(handle);
@@ -20427,81 +20427,81 @@ class ResttyWasm {
     return cache;
   }
   resize(handle, cols, rows) {
-    this.exports.restty_resize(handle, cols, rows);
+    this.exports.terminal_resize(handle, cols, rows);
   }
   setPixelSize(handle, widthPx, heightPx) {
-    if (!this.exports.restty_set_pixel_size)
+    if (!this.exports.terminal_set_pixel_size)
       return;
-    this.exports.restty_set_pixel_size(handle, widthPx, heightPx);
+    this.exports.terminal_set_pixel_size(handle, widthPx, heightPx);
   }
   renderUpdate(handle) {
-    this.exports.restty_render_update(handle);
+    this.exports.terminal_render_update(handle);
   }
   scrollViewport(handle, delta) {
-    if (!this.exports.restty_scroll_viewport)
+    if (!this.exports.terminal_scroll_viewport)
       return;
-    this.exports.restty_scroll_viewport(handle, delta);
+    this.exports.terminal_scroll_viewport(handle, delta);
   }
   drainOutput(handle) {
-    if (!this.exports.restty_output_ptr || !this.exports.restty_output_len)
+    if (!this.exports.terminal_output_ptr || !this.exports.terminal_output_len)
       return "";
-    const len = this.exports.restty_output_len(handle);
+    const len = this.exports.terminal_output_len(handle);
     if (!len)
       return "";
-    const ptr = this.exports.restty_output_ptr(handle);
+    const ptr = this.exports.terminal_output_ptr(handle);
     if (!ptr)
       return "";
     const bytes = new Uint8Array(this.memory.buffer, ptr, len);
     const copy = new Uint8Array(len);
     copy.set(bytes);
-    if (this.exports.restty_output_consume) {
-      this.exports.restty_output_consume(handle, len);
+    if (this.exports.terminal_output_consume) {
+      this.exports.terminal_output_consume(handle, len);
     }
     return textDecoder3.decode(copy);
   }
   getKittyKeyboardFlags(handle) {
-    if (!this.exports.restty_kitty_keyboard_flags)
+    if (!this.exports.terminal_kitty_keyboard_flags)
       return 0;
-    return this.exports.restty_kitty_keyboard_flags(handle) >>> 0;
+    return this.exports.terminal_kitty_keyboard_flags(handle) >>> 0;
   }
   setSearchQuery(handle, query) {
-    if (!this.exports.restty_search_set_query)
+    if (!this.exports.terminal_search_set_query)
       return;
     const bytes = textEncoder2.encode(query);
     if (!bytes.length) {
       this.clearSearch(handle);
       return;
     }
-    const ptr = this.exports.restty_alloc(bytes.length);
+    const ptr = this.exports.terminal_alloc(bytes.length);
     if (!ptr)
       return;
     const view = new Uint8Array(this.memory.buffer, ptr, bytes.length);
     view.set(bytes);
-    this.exports.restty_search_set_query(handle, ptr, bytes.length);
-    this.exports.restty_free(ptr, bytes.length);
+    this.exports.terminal_search_set_query(handle, ptr, bytes.length);
+    this.exports.terminal_free(ptr, bytes.length);
   }
   clearSearch(handle) {
-    if (!this.exports.restty_search_clear)
+    if (!this.exports.terminal_search_clear)
       return;
-    this.exports.restty_search_clear(handle);
+    this.exports.terminal_search_clear(handle);
   }
   stepSearch(handle, budget) {
-    if (!this.exports.restty_search_step)
+    if (!this.exports.terminal_search_step)
       return;
-    this.exports.restty_search_step(handle, Math.max(0, Math.floor(budget)));
+    this.exports.terminal_search_step(handle, Math.max(0, Math.floor(budget)));
   }
   searchNext(handle) {
-    if (!this.exports.restty_search_select_next)
+    if (!this.exports.terminal_search_select_next)
       return;
-    this.exports.restty_search_select_next(handle);
+    this.exports.terminal_search_select_next(handle);
   }
   searchPrevious(handle) {
-    if (!this.exports.restty_search_select_prev)
+    if (!this.exports.terminal_search_select_prev)
       return;
-    this.exports.restty_search_select_prev(handle);
+    this.exports.terminal_search_select_prev(handle);
   }
   getSearchStatus(handle) {
-    const ptr = this.exports.restty_search_status_ptr?.(handle) ?? 0;
+    const ptr = this.exports.terminal_search_status_ptr?.(handle) ?? 0;
     if (!ptr) {
       return {
         active: false,
@@ -20524,8 +20524,8 @@ class ResttyWasm {
     };
   }
   getSearchViewportMatches(handle) {
-    const count = this.exports.restty_search_viewport_match_count?.(handle) ?? 0;
-    const ptr = this.exports.restty_search_viewport_matches_ptr?.(handle) ?? 0;
+    const count = this.exports.terminal_search_viewport_match_count?.(handle) ?? 0;
+    const ptr = this.exports.terminal_search_viewport_matches_ptr?.(handle) ?? 0;
     if (!count || !ptr)
       return [];
     const view = new DataView(this.memory.buffer, ptr, count * SEARCH_VIEWPORT_MATCH_BYTES);
@@ -20548,44 +20548,44 @@ class ResttyWasm {
     if (!text2)
       return;
     const bytes = textEncoder2.encode(text2);
-    const ptr = this.exports.restty_alloc(bytes.length);
+    const ptr = this.exports.terminal_alloc(bytes.length);
     if (!ptr)
       return;
     const view = new Uint8Array(this.memory.buffer, ptr, bytes.length);
     view.set(bytes);
-    this.exports.restty_write(handle, ptr, bytes.length);
-    this.exports.restty_free(ptr, bytes.length);
+    this.exports.terminal_write(handle, ptr, bytes.length);
+    this.exports.terminal_free(ptr, bytes.length);
   }
   setDefaultColors(handle, fg, bg, cursor) {
-    if (!this.exports.restty_set_default_colors)
+    if (!this.exports.terminal_set_default_colors)
       return;
-    this.exports.restty_set_default_colors(handle, fg, bg, cursor);
+    this.exports.terminal_set_default_colors(handle, fg, bg, cursor);
   }
   setPalette(handle, colors, count) {
-    if (!this.exports.restty_set_palette)
+    if (!this.exports.terminal_set_palette)
       return;
     if (count <= 0 || colors.length < count * 3)
       return;
     const byteLen = count * 3;
-    const ptr = this.exports.restty_alloc(byteLen);
+    const ptr = this.exports.terminal_alloc(byteLen);
     if (!ptr)
       return;
     const view = new Uint8Array(this.memory.buffer, ptr, byteLen);
     view.set(colors.subarray(0, byteLen));
-    this.exports.restty_set_palette(handle, ptr, count);
-    this.exports.restty_free(ptr, byteLen);
+    this.exports.terminal_set_palette(handle, ptr, count);
+    this.exports.terminal_free(ptr, byteLen);
   }
   resetPalette(handle) {
-    if (!this.exports.restty_reset_palette)
+    if (!this.exports.terminal_reset_palette)
       return;
-    this.exports.restty_reset_palette(handle);
+    this.exports.terminal_reset_palette(handle);
   }
   getRenderState(handle) {
     return readRenderState(this.abi, this.exports, this.memory, handle, this.getRenderViewCache(handle));
   }
 }
-async function loadResttyWasm(options = {}) {
-  return ResttyWasm.load(options);
+async function loadTerminalWasm(options = {}) {
+  return TerminalWasm.load(options);
 }
 // src/theme/ghostty.ts
 var BASIC_COLOR_NAMES = {
@@ -31796,13 +31796,13 @@ function getBuiltinTheme(name) {
   return parsed;
 }
 // src/surface/panes/default-context-menu-items.ts
-function getResttyShortcutModifierLabel() {
+function getTerminalShortcutModifierLabel() {
   const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
   return isMac ? "Cmd" : "Ctrl";
 }
-function createDefaultResttyPaneContextMenuItems(options) {
+function createDefaultTerminalPaneContextMenuItems(options) {
   const { pane, manager, getPtyUrl } = options;
-  const mod = options.modKeyLabel ?? getResttyShortcutModifierLabel();
+  const mod = options.modKeyLabel ?? getTerminalShortcutModifierLabel();
   const closeEnabled = manager.getPanes().length > 1;
   const pauseLabel = typeof pane.paused === "boolean" ? pane.paused ? "Resume Renderer" : "Pause Renderer" : "Toggle Renderer Pause";
   return [
@@ -31948,10 +31948,10 @@ function createPaneContextMenuController(options) {
 }
 
 // src/surface/panes-styles.ts
-var RESTTY_PANE_ROOT_CLASS = "restty-pane-root";
-var RESTTY_PANE_STYLE_MARKER = "data-restty-pane-styles";
-var RESTTY_PANE_STYLE_TEXT = `
-.${RESTTY_PANE_ROOT_CLASS} {
+var TERMINAL_PANE_ROOT_CLASS = "terminal-pane-root";
+var TERMINAL_PANE_STYLE_MARKER = "data-terminal-pane-styles";
+var TERMINAL_PANE_STYLE_TEXT = `
+.${TERMINAL_PANE_ROOT_CLASS} {
   display: flex;
   width: 100%;
   height: 100%;
@@ -31959,59 +31959,59 @@ var RESTTY_PANE_STYLE_TEXT = `
   min-height: 0;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-split {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-split {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   gap: 0;
   padding: 0;
-  background: var(--restty-pane-split-background, #000);
+  background: var(--terminal-pane-split-background, #000);
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-split.is-vertical {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-split.is-vertical {
   flex-direction: row;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-split.is-horizontal {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-split.is-horizontal {
   flex-direction: column;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane {
+.${TERMINAL_PANE_ROOT_CLASS} .pane {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  background: var(--restty-pane-background, #000);
+  background: var(--terminal-pane-background, #000);
   border: 0;
   overflow: hidden;
-  opacity: var(--restty-pane-inactive-opacity, 0.9);
-  transition: opacity var(--restty-pane-opacity-transition, 140ms) ease-out;
+  opacity: var(--terminal-pane-inactive-opacity, 0.9);
+  transition: opacity var(--terminal-pane-opacity-transition, 140ms) ease-out;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane.is-active {
-  opacity: var(--restty-pane-active-opacity, 1);
+.${TERMINAL_PANE_ROOT_CLASS} .pane.is-active {
+  opacity: var(--terminal-pane-active-opacity, 1);
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider {
   position: relative;
   z-index: 2;
-  flex: 0 0 var(--restty-pane-divider-thickness, 1px);
+  flex: 0 0 var(--terminal-pane-divider-thickness, 1px);
   touch-action: none;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-vertical {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-vertical {
   cursor: col-resize;
   background: transparent;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-horizontal {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-horizontal {
   cursor: row-resize;
   background: transparent;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-vertical:hover,
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-vertical.is-dragging {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-vertical:hover,
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-vertical.is-dragging {
   background:
     radial-gradient(
       100px 46% at 50% 50%,
@@ -32023,8 +32023,8 @@ var RESTTY_PANE_STYLE_TEXT = `
     rgba(185, 185, 185, 0.24);
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-horizontal:hover,
-.${RESTTY_PANE_ROOT_CLASS} .pane-divider.is-horizontal.is-dragging {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-horizontal:hover,
+.${TERMINAL_PANE_ROOT_CLASS} .pane-divider.is-horizontal.is-dragging {
   background:
     radial-gradient(
       46% 100px at 50% 50%,
@@ -32040,14 +32040,14 @@ body.is-resizing-split {
   user-select: none;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-canvas {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-canvas {
   width: 100%;
   height: 100%;
   display: block;
   outline: none;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-ime-input {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-ime-input {
   position: fixed;
   left: 0;
   top: 0;
@@ -32066,7 +32066,7 @@ body.is-resizing-split {
   pointer-events: none;
 }
 
-.${RESTTY_PANE_ROOT_CLASS} .pane-term-debug {
+.${TERMINAL_PANE_ROOT_CLASS} .pane-term-debug {
   display: none;
 }
 
@@ -32124,7 +32124,7 @@ body.is-resizing-split {
   background: #2a2a2a;
 }
 `;
-var DEFAULT_RESTTY_PANE_STYLE_OPTIONS = {
+var DEFAULT_TERMINAL_PANE_STYLE_OPTIONS = {
   splitBackground: "#000",
   paneBackground: "#000",
   inactivePaneOpacity: 0.9,
@@ -32142,44 +32142,44 @@ function normalizeColor(value, fallback) {
   return trimmed ? trimmed : fallback;
 }
 function normalizePaneStyleOptions(options) {
-  const inactivePaneOpacity = Number.isFinite(options.inactivePaneOpacity) ? clampNumber(Number(options.inactivePaneOpacity), 0, 1) : DEFAULT_RESTTY_PANE_STYLE_OPTIONS.inactivePaneOpacity;
-  const activePaneOpacity = Number.isFinite(options.activePaneOpacity) ? clampNumber(Number(options.activePaneOpacity), 0, 1) : DEFAULT_RESTTY_PANE_STYLE_OPTIONS.activePaneOpacity;
-  const opacityTransitionMs = Number.isFinite(options.opacityTransitionMs) ? clampNumber(Number(options.opacityTransitionMs), 0, 5000) : DEFAULT_RESTTY_PANE_STYLE_OPTIONS.opacityTransitionMs;
-  const dividerThicknessPx = Number.isFinite(options.dividerThicknessPx) ? clampNumber(Number(options.dividerThicknessPx), 1, 32) : DEFAULT_RESTTY_PANE_STYLE_OPTIONS.dividerThicknessPx;
+  const inactivePaneOpacity = Number.isFinite(options.inactivePaneOpacity) ? clampNumber(Number(options.inactivePaneOpacity), 0, 1) : DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.inactivePaneOpacity;
+  const activePaneOpacity = Number.isFinite(options.activePaneOpacity) ? clampNumber(Number(options.activePaneOpacity), 0, 1) : DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.activePaneOpacity;
+  const opacityTransitionMs = Number.isFinite(options.opacityTransitionMs) ? clampNumber(Number(options.opacityTransitionMs), 0, 5000) : DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.opacityTransitionMs;
+  const dividerThicknessPx = Number.isFinite(options.dividerThicknessPx) ? clampNumber(Number(options.dividerThicknessPx), 1, 32) : DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.dividerThicknessPx;
   return {
-    splitBackground: normalizeColor(options.splitBackground, DEFAULT_RESTTY_PANE_STYLE_OPTIONS.splitBackground),
-    paneBackground: normalizeColor(options.paneBackground, DEFAULT_RESTTY_PANE_STYLE_OPTIONS.paneBackground),
+    splitBackground: normalizeColor(options.splitBackground, DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.splitBackground),
+    paneBackground: normalizeColor(options.paneBackground, DEFAULT_TERMINAL_PANE_STYLE_OPTIONS.paneBackground),
     inactivePaneOpacity,
     activePaneOpacity,
     opacityTransitionMs,
     dividerThicknessPx
   };
 }
-function ensureResttyPaneStylesDocument(doc) {
-  if (doc.querySelector(`style[${RESTTY_PANE_STYLE_MARKER}="1"]`))
+function ensureTerminalPaneStylesDocument(doc) {
+  if (doc.querySelector(`style[${TERMINAL_PANE_STYLE_MARKER}="1"]`))
     return;
   const style = doc.createElement("style");
-  style.setAttribute(RESTTY_PANE_STYLE_MARKER, "1");
-  style.textContent = RESTTY_PANE_STYLE_TEXT;
+  style.setAttribute(TERMINAL_PANE_STYLE_MARKER, "1");
+  style.textContent = TERMINAL_PANE_STYLE_TEXT;
   doc.head.appendChild(style);
 }
 function applyPaneStyleOptionsToRoot(root, options) {
-  root.classList.add(RESTTY_PANE_ROOT_CLASS);
-  root.style.setProperty("--restty-pane-split-background", options.splitBackground);
-  root.style.setProperty("--restty-pane-background", options.paneBackground);
-  root.style.setProperty("--restty-pane-inactive-opacity", options.inactivePaneOpacity.toFixed(3));
-  root.style.setProperty("--restty-pane-active-opacity", options.activePaneOpacity.toFixed(3));
-  root.style.setProperty("--restty-pane-opacity-transition", `${options.opacityTransitionMs}ms`);
-  root.style.setProperty("--restty-pane-divider-thickness", `${options.dividerThicknessPx}px`);
+  root.classList.add(TERMINAL_PANE_ROOT_CLASS);
+  root.style.setProperty("--terminal-pane-split-background", options.splitBackground);
+  root.style.setProperty("--terminal-pane-background", options.paneBackground);
+  root.style.setProperty("--terminal-pane-inactive-opacity", options.inactivePaneOpacity.toFixed(3));
+  root.style.setProperty("--terminal-pane-active-opacity", options.activePaneOpacity.toFixed(3));
+  root.style.setProperty("--terminal-pane-opacity-transition", `${options.opacityTransitionMs}ms`);
+  root.style.setProperty("--terminal-pane-divider-thickness", `${options.dividerThicknessPx}px`);
 }
 function clearPaneStyleOptionsFromRoot(root) {
-  root.classList.remove(RESTTY_PANE_ROOT_CLASS);
-  root.style.removeProperty("--restty-pane-split-background");
-  root.style.removeProperty("--restty-pane-background");
-  root.style.removeProperty("--restty-pane-inactive-opacity");
-  root.style.removeProperty("--restty-pane-active-opacity");
-  root.style.removeProperty("--restty-pane-opacity-transition");
-  root.style.removeProperty("--restty-pane-divider-thickness");
+  root.classList.remove(TERMINAL_PANE_ROOT_CLASS);
+  root.style.removeProperty("--terminal-pane-split-background");
+  root.style.removeProperty("--terminal-pane-background");
+  root.style.removeProperty("--terminal-pane-inactive-opacity");
+  root.style.removeProperty("--terminal-pane-active-opacity");
+  root.style.removeProperty("--terminal-pane-opacity-transition");
+  root.style.removeProperty("--terminal-pane-divider-thickness");
 }
 
 // src/surface/panes/layout.ts
@@ -32429,11 +32429,11 @@ function attachPaneManagerWindowEvents(options) {
 }
 
 // src/surface/panes/manager.ts
-function createResttyPaneManager(options) {
+function createTerminalPaneManager(options) {
   const { root, createPane } = options;
   const isElementLike = typeof HTMLElement !== "undefined" ? root instanceof HTMLElement : !!root && typeof root.ownerDocument !== "undefined";
   if (!isElementLike) {
-    throw new Error("createResttyPaneManager requires a root HTMLElement");
+    throw new Error("createTerminalPaneManager requires a root HTMLElement");
   }
   const panes = new Map;
   const minPaneSize = Number.isFinite(options.minPaneSize) ? Math.max(24, Number(options.minPaneSize)) : 96;
@@ -32441,12 +32441,12 @@ function createResttyPaneManager(options) {
   const stylesInput = typeof options.styles === "object" && options.styles ? options.styles : undefined;
   const stylesEnabled = options.styles === false ? false : stylesInput?.enabled ?? true;
   let styleOptions = normalizePaneStyleOptions({
-    ...DEFAULT_RESTTY_PANE_STYLE_OPTIONS,
+    ...DEFAULT_TERMINAL_PANE_STYLE_OPTIONS,
     ...stylesInput
   });
   if (stylesEnabled) {
     const doc = root.ownerDocument ?? document;
-    ensureResttyPaneStylesDocument(doc);
+    ensureTerminalPaneStylesDocument(doc);
     applyPaneStyleOptionsToRoot(root, styleOptions);
   }
   let nextPaneId = 1;
@@ -32538,10 +32538,10 @@ function createResttyPaneManager(options) {
     nextPaneId += 1;
     const pane = createPane({ id, sourcePane, manager: api });
     if (pane.id !== id) {
-      throw new Error(`createResttyPaneManager expected pane.id=${id}, received ${pane.id}`);
+      throw new Error(`createTerminalPaneManager expected pane.id=${id}, received ${pane.id}`);
     }
     if (!(pane.container instanceof HTMLDivElement)) {
-      throw new Error("createResttyPaneManager createPane() must return { container: HTMLDivElement }");
+      throw new Error("createTerminalPaneManager createPane() must return { container: HTMLDivElement }");
     }
     pane.container.classList.add("pane");
     pane.container.dataset.paneId = `${id}`;
@@ -56134,7 +56134,7 @@ function fitTextTailToWidth(text2, maxWidthPx, measureWidthPx) {
 var DEFAULT_MAX_SOURCE_CACHE_BYTES = 256 * 1024 * 1024;
 var DEFAULT_URL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 var FAILED_SOURCE_RETRY_MS = 5000;
-var URL_CACHE_DB_NAME = "restty-font-cache-v1";
+var URL_CACHE_DB_NAME = "terminal-font-cache-v1";
 var URL_CACHE_STORE_NAME = "url-bytes";
 var LOCAL_FONTS_PERMISSION_NAME = "local-fonts";
 function nowMs() {
@@ -56436,7 +56436,7 @@ async function parseFontFacesFromBuffer(buffer) {
   }
   return parsed;
 }
-function createResttyFontResourceStore(options = {}) {
+function createTerminalFontResourceStore(options = {}) {
   const now = options.now ?? nowMs;
   const maxSourceCacheBytes = options.maxSourceCacheBytes ?? DEFAULT_MAX_SOURCE_CACHE_BYTES;
   const resolveSourceKey = createSourceKeyResolver();
@@ -56642,11 +56642,11 @@ function createResttyFontResourceStore(options = {}) {
 }
 
 // src/runtime/session.ts
-function createResttyAppSession() {
+function createTerminalAppSession() {
   let wasmPromise = null;
   let webgpuCorePromise = null;
   const wasmLogListeners = new Set;
-  const fontResourceStore = createResttyFontResourceStore();
+  const fontResourceStore = createTerminalFontResourceStore();
   const forwardWasmLog = (message) => {
     for (const listener of wasmLogListeners) {
       listener(message);
@@ -56655,7 +56655,7 @@ function createResttyAppSession() {
   return {
     getWasm: () => {
       if (!wasmPromise) {
-        wasmPromise = loadResttyWasm({ log: forwardWasmLog });
+        wasmPromise = loadTerminalWasm({ log: forwardWasmLog });
       }
       return wasmPromise;
     },
@@ -56674,12 +56674,12 @@ function createResttyAppSession() {
     }
   };
 }
-var defaultResttyAppSession = null;
-function getDefaultResttyAppSession() {
-  if (!defaultResttyAppSession) {
-    defaultResttyAppSession = createResttyAppSession();
+var defaultTerminalAppSession = null;
+function getDefaultTerminalAppSession() {
+  if (!defaultTerminalAppSession) {
+    defaultTerminalAppSession = createTerminalAppSession();
   }
-  return defaultResttyAppSession;
+  return defaultTerminalAppSession;
 }
 
 // src/runtime/atlas-builder.ts
@@ -57917,7 +57917,7 @@ function createRuntimeLogger(options) {
 }
 
 // src/runtime/shader-stages.ts
-var RESTTY_SHADER_STAGE_UNIFORM_CAP = 8;
+var TERMINAL_SHADER_STAGE_UNIFORM_CAP = 8;
 var MODE_RANK = {
   "before-main": 0,
   "after-main": 1,
@@ -57941,17 +57941,17 @@ function cloneShaderStages(stages) {
 }
 function normalizeShaderStage(stage) {
   if (!stage || typeof stage !== "object") {
-    throw new Error("Restty shader stage must be an object");
+    throw new Error("Terminal shader stage must be an object");
   }
   const id = stage.id?.trim?.() ?? "";
   if (!id) {
-    throw new Error("Restty shader stage id is required");
+    throw new Error("Terminal shader stage id is required");
   }
   const mode = isStageMode(stage.mode) ? stage.mode : "after-main";
   const backend = isStageBackend(stage.backend) ? stage.backend : "both";
   const priority = Number.isFinite(stage.priority) ? Number(stage.priority) : 0;
   const enabled = stage.enabled ?? true;
-  const uniforms = (stage.uniforms ?? []).filter((value) => Number.isFinite(value)).slice(0, RESTTY_SHADER_STAGE_UNIFORM_CAP);
+  const uniforms = (stage.uniforms ?? []).filter((value) => Number.isFinite(value)).slice(0, TERMINAL_SHADER_STAGE_UNIFORM_CAP);
   const shader = {
     wgsl: stage.shader?.wgsl?.trim?.() || undefined,
     glsl: stage.shader?.glsl?.trim?.() || undefined
@@ -57973,7 +57973,7 @@ function normalizeShaderStages(stages) {
   for (let i3 = 0;i3 < stages.length; i3 += 1) {
     const stage = normalizeShaderStage(stages[i3]);
     if (ids.has(stage.id)) {
-      throw new Error(`Restty shader stage id ${stage.id} is duplicated`);
+      throw new Error(`Terminal shader stage id ${stage.id} is duplicated`);
     }
     ids.add(stage.id);
     normalized.push(stage);
@@ -57994,9 +57994,9 @@ function sortShaderStages(stages) {
   return indexed.map((entry) => entry.stage);
 }
 function packShaderStageUniforms(stage) {
-  const out = new Float32Array(RESTTY_SHADER_STAGE_UNIFORM_CAP);
+  const out = new Float32Array(TERMINAL_SHADER_STAGE_UNIFORM_CAP);
   const input = stage.uniforms ?? [];
-  const count = input.length > RESTTY_SHADER_STAGE_UNIFORM_CAP ? RESTTY_SHADER_STAGE_UNIFORM_CAP : input.length;
+  const count = input.length > TERMINAL_SHADER_STAGE_UNIFORM_CAP ? TERMINAL_SHADER_STAGE_UNIFORM_CAP : input.length;
   for (let i3 = 0;i3 < count; i3 += 1) {
     const value = input[i3];
     if (Number.isFinite(value))
@@ -58038,7 +58038,7 @@ out vec4 fragColor;
 var FULLSCREEN_STAGE_SHADER_GL_SUFFIX = `
 void main() {
   vec4 color = texture(u_source, v_uv);
-  fragColor = resttyStage(color, v_uv, u_time, u_params0, u_params1);
+  fragColor = terminalStage(color, v_uv, u_time, u_params0, u_params1);
 }
 `;
 var FULLSCREEN_STAGE_SHADER_WGSL_PREFIX = `
@@ -58072,7 +58072,7 @@ var FULLSCREEN_STAGE_SHADER_WGSL_SUFFIX = `
 @fragment
 fn fsMain(input: VSOut) -> @location(0) vec4f {
   let color = textureSample(sourceTex, sourceSampler, input.uv);
-  return resttyStage(
+  return terminalStage(
     color,
     input.uv,
     stageUniforms.time,
@@ -59184,8 +59184,8 @@ function createRuntimeInputHooks(options) {
     }
   }
   return {
-    runBeforeInputHook: (text2, source) => runHook(beforeInputHook, text2, source, "[restty] beforeInput hook error:"),
-    runBeforeRenderOutputHook: (text2, source) => runHook(beforeRenderOutputHook, text2, source, "[restty] beforeRenderOutput hook error:")
+    runBeforeInputHook: (text2, source) => runHook(beforeInputHook, text2, source, "[terminal] beforeInput hook error:"),
+    runBeforeRenderOutputHook: (text2, source) => runHook(beforeRenderOutputHook, text2, source, "[terminal] beforeRenderOutput hook error:")
   };
 }
 
@@ -59904,7 +59904,7 @@ function computeOverlayScrollbarLayout(total, offset, len, canvasWidth, canvasHe
 }
 
 // src/runtime/create-runtime/native-scrollbar-host.ts
-var NATIVE_SCROLLBAR_STYLE_MARKER = "data-restty-native-scrollbar";
+var NATIVE_SCROLLBAR_STYLE_MARKER = "data-terminal-native-scrollbar";
 var MAX_NATIVE_SCROLL_RANGE_PX = 8000000;
 var FADE_DELAY_MS = 160;
 var FADE_DURATION_MS = 520;
@@ -59919,7 +59919,7 @@ function ensureNativeScrollbarStyles() {
   const style = document.createElement("style");
   style.setAttribute(NATIVE_SCROLLBAR_STYLE_MARKER, "true");
   style.textContent = `
-.restty-native-scroll-host {
+.terminal-native-scroll-host {
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -59932,13 +59932,13 @@ function ensureNativeScrollbarStyles() {
   -webkit-overflow-scrolling: touch;
 }
 
-.restty-native-scroll-host::-webkit-scrollbar {
+.terminal-native-scroll-host::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
 }
 
-.restty-native-scroll-root {
+.terminal-native-scroll-root {
   position: relative;
   width: 100%;
   height: 100%;
@@ -59947,7 +59947,7 @@ function ensureNativeScrollbarStyles() {
   overflow: hidden;
 }
 
-.restty-native-scroll-canvas {
+.terminal-native-scroll-canvas {
   position: sticky;
   top: 0;
   left: 0;
@@ -59959,13 +59959,13 @@ function ensureNativeScrollbarStyles() {
   will-change: transform;
 }
 
-.restty-native-scroll-spacer {
+.terminal-native-scroll-spacer {
   width: 1px;
   min-width: 1px;
   pointer-events: none;
 }
 
-.restty-native-scroll-chrome {
+.terminal-native-scroll-chrome {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -59973,7 +59973,7 @@ function ensureNativeScrollbarStyles() {
   overflow: hidden;
 }
 
-.restty-native-scroll-thumb {
+.terminal-native-scroll-thumb {
   position: absolute;
   top: 0;
   left: 0;
@@ -60008,20 +60008,20 @@ function createNativeScrollbarHost(options) {
   }
   ensureNativeScrollbarStyles();
   const root = document.createElement("div");
-  root.className = "restty-native-scroll-root";
+  root.className = "terminal-native-scroll-root";
   const host = document.createElement("div");
-  host.className = "restty-native-scroll-host";
+  host.className = "terminal-native-scroll-host";
   const spacer = document.createElement("div");
-  spacer.className = "restty-native-scroll-spacer";
+  spacer.className = "terminal-native-scroll-spacer";
   const chrome = document.createElement("div");
-  chrome.className = "restty-native-scroll-chrome";
+  chrome.className = "terminal-native-scroll-chrome";
   const thumb = document.createElement("div");
-  thumb.className = "restty-native-scroll-thumb";
+  thumb.className = "terminal-native-scroll-thumb";
   chrome.append(thumb);
   parent.insertBefore(root, canvas);
   root.append(host, chrome);
   host.append(canvas, spacer);
-  canvas.classList.add("restty-native-scroll-canvas");
+  canvas.classList.add("terminal-native-scroll-canvas");
   let destroyed = false;
   let currentLayout = null;
   let currentDenom = 0;
@@ -60205,7 +60205,7 @@ function createNativeScrollbarHost(options) {
       thumb.removeEventListener("pointerleave", onThumbPointerLeave);
       const currentCanvas = root.querySelector("canvas");
       if (currentCanvas && root.parentElement) {
-        currentCanvas.classList.remove("restty-native-scroll-canvas");
+        currentCanvas.classList.remove("terminal-native-scroll-canvas");
         currentCanvas.style.transform = "";
         root.parentElement.replaceChild(currentCanvas, root);
       } else {
@@ -60248,9 +60248,9 @@ function createScrollbarRuntime(options) {
   const getViewportScrollOffset = () => {
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!wasmHandle || !wasmExports?.restty_scrollbar_offset)
+    if (!wasmHandle || !wasmExports?.terminal_scrollbar_offset)
       return 0;
-    return wasmExports.restty_scrollbar_offset(wasmHandle) || 0;
+    return wasmExports.terminal_scrollbar_offset(wasmHandle) || 0;
   };
   const shiftSelectionByRows = (deltaRows) => {
     if (!deltaRows)
@@ -60332,11 +60332,11 @@ function createScrollbarRuntime(options) {
     const wasm = getWasm();
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.restty_scrollbar_total)
+    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.terminal_scrollbar_total)
       return;
-    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
-    const len = wasmExports.restty_scrollbar_len ? wasmExports.restty_scrollbar_len(wasmHandle) : 0;
-    const current = wasmExports.restty_scrollbar_offset ? wasmExports.restty_scrollbar_offset(wasmHandle) : 0;
+    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
+    const len = wasmExports.terminal_scrollbar_len ? wasmExports.terminal_scrollbar_len(wasmHandle) : 0;
+    const current = wasmExports.terminal_scrollbar_offset ? wasmExports.terminal_scrollbar_offset(wasmHandle) : 0;
     const maxOffset = Math.max(0, total - len);
     const clamped = clamp(Math.round(nextOffset), 0, maxOffset);
     const delta = clamped - current;
@@ -61816,9 +61816,9 @@ function buildWebGLTickContext(deps, state2) {
     cursorCell = { row, col, wide: wideCell };
   }
   let imeCursorPos = cursorPos;
-  if (cursor?.visible === 0 && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y && wasmHandle) {
-    const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-    const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+  if (cursor?.visible === 0 && wasmExports?.terminal_active_cursor_x && wasmExports?.terminal_active_cursor_y && wasmHandle) {
+    const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+    const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
     const inViewport = Number.isFinite(activeCol) && Number.isFinite(activeRow) && activeCol >= 0 && activeRow >= 0 && activeCol < cols && activeRow < rows;
     if (inViewport) {
       imeCursorPos = {
@@ -62708,10 +62708,10 @@ function populateWebGLOverlays(ctx) {
       }
     }
   }
-  if (wasmExports && wasmHandle && wasmExports.restty_scrollbar_total) {
-    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
-    const offset = wasmExports.restty_scrollbar_offset ? wasmExports.restty_scrollbar_offset(wasmHandle) : 0;
-    const len = wasmExports.restty_scrollbar_len ? wasmExports.restty_scrollbar_len(wasmHandle) : rows;
+  if (wasmExports && wasmHandle && wasmExports.terminal_scrollbar_total) {
+    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
+    const offset = wasmExports.terminal_scrollbar_offset ? wasmExports.terminal_scrollbar_offset(wasmHandle) : 0;
+    const len = wasmExports.terminal_scrollbar_len ? wasmExports.terminal_scrollbar_len(wasmHandle) : rows;
     if (total !== scrollbarState.lastTotal || offset !== scrollbarState.lastOffset || len !== scrollbarState.lastLen) {
       scrollbarState.lastTotal = total;
       scrollbarState.lastOffset = offset;
@@ -63943,10 +63943,10 @@ function drawWebGPUFrame(params) {
       }
     }
   }
-  if (wasmExports && wasmHandle && wasmExports.restty_scrollbar_total) {
-    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
-    const offset = wasmExports.restty_scrollbar_offset ? wasmExports.restty_scrollbar_offset(wasmHandle) : 0;
-    const len = wasmExports.restty_scrollbar_len ? wasmExports.restty_scrollbar_len(wasmHandle) : rows;
+  if (wasmExports && wasmHandle && wasmExports.terminal_scrollbar_total) {
+    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
+    const offset = wasmExports.terminal_scrollbar_offset ? wasmExports.terminal_scrollbar_offset(wasmHandle) : 0;
+    const len = wasmExports.terminal_scrollbar_len ? wasmExports.terminal_scrollbar_len(wasmHandle) : rows;
     if (total !== scrollbarState.lastTotal || offset !== scrollbarState.lastOffset || len !== scrollbarState.lastLen) {
       scrollbarState.lastTotal = total;
       scrollbarState.lastOffset = offset;
@@ -64464,9 +64464,9 @@ function tickWebGPU(deps, state2) {
     cursorCell = { row, col, wide: wideCell };
   }
   let imeCursorPos = cursorPos;
-  if (cursor?.visible === 0 && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y && wasmHandle) {
-    const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-    const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+  if (cursor?.visible === 0 && wasmExports?.terminal_active_cursor_x && wasmExports?.terminal_active_cursor_y && wasmHandle) {
+    const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+    const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
     const inViewport = Number.isFinite(activeCol) && Number.isFinite(activeRow) && activeCol >= 0 && activeRow >= 0 && activeCol < cols && activeRow < rows;
     if (inViewport) {
       imeCursorPos = {
@@ -64478,14 +64478,14 @@ function tickWebGPU(deps, state2) {
   }
   const cursorImeAnchor = resolveImeAnchor2(imeCursorPos, cols, rows);
   if (dbgEl && wasmExports && wasmHandle) {
-    const cx = wasmExports.restty_active_cursor_x ? wasmExports.restty_active_cursor_x(wasmHandle) : 0;
-    const cy = wasmExports.restty_active_cursor_y ? wasmExports.restty_active_cursor_y(wasmHandle) : 0;
-    const sl = wasmExports.restty_debug_scroll_left ? wasmExports.restty_debug_scroll_left(wasmHandle) : 0;
-    const sr = wasmExports.restty_debug_scroll_right ? wasmExports.restty_debug_scroll_right(wasmHandle) : 0;
-    const tc = wasmExports.restty_debug_term_cols ? wasmExports.restty_debug_term_cols(wasmHandle) : 0;
-    const tr = wasmExports.restty_debug_term_rows ? wasmExports.restty_debug_term_rows(wasmHandle) : 0;
-    const pc = wasmExports.restty_debug_page_cols ? wasmExports.restty_debug_page_cols(wasmHandle) : 0;
-    const pr = wasmExports.restty_debug_page_rows ? wasmExports.restty_debug_page_rows(wasmHandle) : 0;
+    const cx = wasmExports.terminal_active_cursor_x ? wasmExports.terminal_active_cursor_x(wasmHandle) : 0;
+    const cy = wasmExports.terminal_active_cursor_y ? wasmExports.terminal_active_cursor_y(wasmHandle) : 0;
+    const sl = wasmExports.terminal_debug_scroll_left ? wasmExports.terminal_debug_scroll_left(wasmHandle) : 0;
+    const sr = wasmExports.terminal_debug_scroll_right ? wasmExports.terminal_debug_scroll_right(wasmHandle) : 0;
+    const tc = wasmExports.terminal_debug_term_cols ? wasmExports.terminal_debug_term_cols(wasmHandle) : 0;
+    const tr = wasmExports.terminal_debug_term_rows ? wasmExports.terminal_debug_term_rows(wasmHandle) : 0;
+    const pc = wasmExports.terminal_debug_page_cols ? wasmExports.terminal_debug_page_cols(wasmHandle) : 0;
+    const pr = wasmExports.terminal_debug_page_rows ? wasmExports.terminal_debug_page_rows(wasmHandle) : 0;
     const text2 = `${cx},${cy} | ${sl}-${sr} | t:${tc}x${tr} p:${pc}x${pr}`;
     reportDebugText(text2);
   }
@@ -65141,11 +65141,11 @@ function createRuntimeReporting(options) {
     const wasmExports = options.getWasmExports();
     const wasmHandle = options.getWasmHandle();
     const getActiveCursor = () => {
-      if (!wasmExports?.restty_active_cursor_x || !wasmExports?.restty_active_cursor_y || !wasmHandle) {
+      if (!wasmExports?.terminal_active_cursor_x || !wasmExports?.terminal_active_cursor_y || !wasmHandle) {
         return null;
       }
-      const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-      const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+      const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+      const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
       if (!inBounds(activeCol, activeRow))
         return null;
       return { col: activeCol, row: activeRow };
@@ -65413,9 +65413,9 @@ function createRuntimeAppApi(options) {
     }
     if (source === "key") {
       let before = "";
-      if (shared.wasmExports?.restty_active_cursor_x && shared.wasmExports?.restty_active_cursor_y) {
-        const bx = shared.wasmExports.restty_active_cursor_x(shared.wasmHandle);
-        const by = shared.wasmExports.restty_active_cursor_y(shared.wasmHandle);
+      if (shared.wasmExports?.terminal_active_cursor_x && shared.wasmExports?.terminal_active_cursor_y) {
+        const bx = shared.wasmExports.terminal_active_cursor_x(shared.wasmHandle);
+        const by = shared.wasmExports.terminal_active_cursor_y(shared.wasmHandle);
         before = ` cursor=${bx},${by}`;
       }
       appendLog(`[key] ${JSON.stringify(normalized)}${before}`);
@@ -65436,9 +65436,9 @@ function createRuntimeAppApi(options) {
     }
     ptyInputRuntime.cancelSyncOutputReset();
     shared.wasm.renderUpdate(shared.wasmHandle);
-    if (source === "key" && shared.wasmExports?.restty_active_cursor_x && shared.wasmExports?.restty_active_cursor_y) {
-      const ax = shared.wasmExports.restty_active_cursor_x(shared.wasmHandle);
-      const ay = shared.wasmExports.restty_active_cursor_y(shared.wasmHandle);
+    if (source === "key" && shared.wasmExports?.terminal_active_cursor_x && shared.wasmExports?.terminal_active_cursor_y) {
+      const ax = shared.wasmExports.terminal_active_cursor_x(shared.wasmHandle);
+      const ay = shared.wasmExports.terminal_active_cursor_y(shared.wasmHandle);
       appendLog(`[key] after cursor=${ax},${ay}`);
     }
     writeState({ needsRender: true });
@@ -65592,7 +65592,7 @@ function createRuntimeAppApi(options) {
       const rows = gridState.rows || 24;
       const wasmHandle = instance.create(cols, rows, maxScrollbackBytes);
       if (!wasmHandle) {
-        throw new Error("restty create failed (restty_create returned 0)");
+        throw new Error("terminal create failed (terminal_create returned 0)");
       }
       const canvas = getCanvas();
       instance.setPixelSize(wasmHandle, canvas.width, canvas.height);
@@ -65605,7 +65605,7 @@ function createRuntimeAppApi(options) {
       handleSearchWasmReset();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`restty error: ${message}`);
+      console.error(`terminal error: ${message}`);
     }
   }
   async function init() {
@@ -65802,7 +65802,7 @@ var FALLBACK_LOCAL_FONT_SOURCES = [
     label: "fallback-jetbrains"
   }
 ];
-function createResttyApp(options) {
+function createTerminalApp(options) {
   const { canvas: canvasInput, imeInput: imeInputInput, elements, callbacks } = options;
   const beforeInputHook = options.beforeInput;
   const beforeRenderOutputHook = options.beforeRenderOutput;
@@ -65810,11 +65810,11 @@ function createResttyApp(options) {
     beforeInputHook,
     beforeRenderOutputHook
   });
-  const session = options.session ?? getDefaultResttyAppSession();
-  const fontResourceStore = session.getFontResourceStore?.() ?? createResttyFontResourceStore();
+  const session = options.session ?? getDefaultTerminalAppSession();
+  const fontResourceStore = session.getFontResourceStore?.() ?? createTerminalFontResourceStore();
   const textShaper = exports_dist;
   if (!canvasInput) {
-    throw new Error("createResttyApp requires a canvas element");
+    throw new Error("createTerminalApp requires a canvas element");
   }
   const {
     UnicodeBuffer,
@@ -65951,9 +65951,9 @@ function createResttyApp(options) {
   });
   let lastCursorForCpr = { row: 1, col: 1 };
   function resolveCursorForCpr() {
-    if (wasmHandle && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y) {
-      const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-      const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+    if (wasmHandle && wasmExports?.terminal_active_cursor_x && wasmExports?.terminal_active_cursor_y) {
+      const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+      const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
       const cols = lastRenderState?.cols ?? 0;
       const rows = lastRenderState?.rows ?? 0;
       const inBounds = cols > 0 && rows > 0 && Number.isFinite(activeCol) && Number.isFinite(activeRow) && activeCol >= 0 && activeRow >= 0 && activeCol < cols && activeRow < rows;
@@ -66856,37 +66856,37 @@ function createResttyApp(options) {
 }
 
 // src/surface/app-factory.ts
-function createResttyApp2(options) {
-  return createResttyApp(options);
+function createTerminalApp2(options) {
+  return createTerminalApp(options);
 }
 
 // src/surface/pane-search-ui.ts
-var ROOT_CLASS = "restty-search-ui-root";
-var STYLE_MARKER = "data-restty-pane-search-ui-styles";
+var ROOT_CLASS = "terminal-search-ui-root";
+var STYLE_MARKER = "data-terminal-pane-search-ui-styles";
 var STYLE_TEXT = `
-.${ROOT_CLASS} .restty-pane-search {
+.${ROOT_CLASS} .terminal-pane-search {
   position: absolute;
-  top: var(--restty-search-ui-top, 10px);
-  right: var(--restty-search-ui-right, 10px);
-  z-index: var(--restty-search-ui-z-index, 8);
-  width: min(var(--restty-search-ui-max-width, 332px), calc(100% - 20px));
-  min-width: var(--restty-search-ui-min-width, 232px);
+  top: var(--terminal-search-ui-top, 10px);
+  right: var(--terminal-search-ui-right, 10px);
+  z-index: var(--terminal-search-ui-z-index, 8);
+  width: min(var(--terminal-search-ui-max-width, 332px), calc(100% - 20px));
+  min-width: var(--terminal-search-ui-min-width, 232px);
   display: none;
   align-items: center;
   padding: 6px;
-  border: 1px solid var(--restty-search-ui-border, #2a2a2a);
-  border-radius: var(--restty-search-ui-radius, 8px);
-  background: var(--restty-search-ui-background, #161616);
-  color: var(--restty-search-ui-text, #d6d6d6);
-  backdrop-filter: blur(var(--restty-search-ui-blur, 8px));
-  box-shadow: var(--restty-search-ui-shadow, 0 14px 40px rgba(0, 0, 0, 0.45));
+  border: 1px solid var(--terminal-search-ui-border, #2a2a2a);
+  border-radius: var(--terminal-search-ui-radius, 8px);
+  background: var(--terminal-search-ui-background, #161616);
+  color: var(--terminal-search-ui-text, #d6d6d6);
+  backdrop-filter: blur(var(--terminal-search-ui-blur, 8px));
+  box-shadow: var(--terminal-search-ui-shadow, 0 14px 40px rgba(0, 0, 0, 0.45));
 }
 
-.${ROOT_CLASS} .restty-pane-search[data-open="1"] {
+.${ROOT_CLASS} .terminal-pane-search[data-open="1"] {
   display: flex;
 }
 
-.${ROOT_CLASS} .restty-pane-search-row {
+.${ROOT_CLASS} .terminal-pane-search-row {
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
@@ -66894,8 +66894,8 @@ var STYLE_TEXT = `
   align-items: center;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input,
-.${ROOT_CLASS} .restty-pane-search-button {
+.${ROOT_CLASS} .terminal-pane-search-input,
+.${ROOT_CLASS} .terminal-pane-search-button {
   min-width: 0;
   height: 28px;
   border: 1px solid transparent;
@@ -66907,48 +66907,48 @@ var STYLE_TEXT = `
     transform 120ms ease-out;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input {
+.${ROOT_CLASS} .terminal-pane-search-input {
   padding: 0 10px;
-  background: var(--restty-search-ui-input-background, #252525);
-  color: var(--restty-search-ui-input-text, #d6d6d6);
+  background: var(--terminal-search-ui-input-background, #252525);
+  color: var(--terminal-search-ui-input-text, #d6d6d6);
   outline: none;
   font-size: 11px;
   letter-spacing: 0.01em;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input::placeholder {
-  color: var(--restty-search-ui-input-placeholder, #868686);
+.${ROOT_CLASS} .terminal-pane-search-input::placeholder {
+  color: var(--terminal-search-ui-input-placeholder, #868686);
 }
 
-.${ROOT_CLASS} .restty-pane-search-input:focus {
+.${ROOT_CLASS} .terminal-pane-search-input:focus {
   border-color: #3a3a3a;
 }
 
-.${ROOT_CLASS} .restty-pane-search-button {
+.${ROOT_CLASS} .terminal-pane-search-button {
   padding: 0 8px;
-  background: var(--restty-search-ui-button-background, transparent);
-  color: var(--restty-search-ui-button-text, #d6d6d6);
+  background: var(--terminal-search-ui-button-background, transparent);
+  color: var(--terminal-search-ui-button-text, #d6d6d6);
   cursor: pointer;
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:hover:not(:disabled) {
-  background: var(--restty-search-ui-button-hover, #252525);
+.${ROOT_CLASS} .terminal-pane-search-button:hover:not(:disabled) {
+  background: var(--terminal-search-ui-button-hover, #252525);
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:disabled {
+.${ROOT_CLASS} .terminal-pane-search-button:disabled {
   cursor: default;
-  opacity: var(--restty-search-ui-button-disabled-opacity, 0.42);
+  opacity: var(--terminal-search-ui-button-disabled-opacity, 0.42);
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:focus-visible {
+.${ROOT_CLASS} .terminal-pane-search-button:focus-visible {
   outline: none;
   border-color: #3a3a3a;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status {
+.${ROOT_CLASS} .terminal-pane-search-status {
   min-width: 0;
   height: 28px;
   display: inline-flex;
@@ -66960,21 +66960,21 @@ var STYLE_TEXT = `
   border: 1px solid #2a2a2a;
   font-size: 10px;
   line-height: 1;
-  color: var(--restty-search-ui-status, #868686);
+  color: var(--terminal-search-ui-status, #868686);
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-empty="1"] {
+.${ROOT_CLASS} .terminal-pane-search-status[data-empty="1"] {
   display: none;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-active="1"] {
-  color: var(--restty-search-ui-status-active, #d6d6d6);
+.${ROOT_CLASS} .terminal-pane-search-status[data-active="1"] {
+  color: var(--terminal-search-ui-status-active, #d6d6d6);
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-complete="1"] {
-  color: var(--restty-search-ui-status-complete, #868686);
+.${ROOT_CLASS} .terminal-pane-search-status[data-complete="1"] {
+  color: var(--terminal-search-ui-status-complete, #868686);
 }
 `;
 var DEFAULT_STYLE_OPTIONS = {
@@ -67044,51 +67044,51 @@ function ensurePaneSearchUiStyles(doc) {
 }
 function applySearchUiStyleOptions(root, options) {
   root.classList.add(ROOT_CLASS);
-  root.style.setProperty("--restty-search-ui-top", `${options.offsetTopPx}px`);
-  root.style.setProperty("--restty-search-ui-right", `${options.offsetRightPx}px`);
-  root.style.setProperty("--restty-search-ui-min-width", `${options.minWidthPx}px`);
-  root.style.setProperty("--restty-search-ui-max-width", `${options.maxWidthPx}px`);
-  root.style.setProperty("--restty-search-ui-z-index", `${options.zIndex}`);
-  root.style.setProperty("--restty-search-ui-radius", `${options.borderRadiusPx}px`);
-  root.style.setProperty("--restty-search-ui-blur", `${options.backdropBlurPx}px`);
-  root.style.setProperty("--restty-search-ui-background", options.panelBackground);
-  root.style.setProperty("--restty-search-ui-border", options.panelBorderColor);
-  root.style.setProperty("--restty-search-ui-text", options.panelTextColor);
-  root.style.setProperty("--restty-search-ui-shadow", options.panelShadow);
-  root.style.setProperty("--restty-search-ui-input-background", options.inputBackground);
-  root.style.setProperty("--restty-search-ui-input-text", options.inputTextColor);
-  root.style.setProperty("--restty-search-ui-input-placeholder", options.inputPlaceholderColor);
-  root.style.setProperty("--restty-search-ui-button-background", options.buttonBackground);
-  root.style.setProperty("--restty-search-ui-button-text", options.buttonTextColor);
-  root.style.setProperty("--restty-search-ui-button-hover", options.buttonHoverBackground);
-  root.style.setProperty("--restty-search-ui-button-disabled-opacity", options.buttonDisabledOpacity.toFixed(3));
-  root.style.setProperty("--restty-search-ui-status", options.statusTextColor);
-  root.style.setProperty("--restty-search-ui-status-active", options.statusActiveTextColor);
-  root.style.setProperty("--restty-search-ui-status-complete", options.statusCompleteTextColor);
+  root.style.setProperty("--terminal-search-ui-top", `${options.offsetTopPx}px`);
+  root.style.setProperty("--terminal-search-ui-right", `${options.offsetRightPx}px`);
+  root.style.setProperty("--terminal-search-ui-min-width", `${options.minWidthPx}px`);
+  root.style.setProperty("--terminal-search-ui-max-width", `${options.maxWidthPx}px`);
+  root.style.setProperty("--terminal-search-ui-z-index", `${options.zIndex}`);
+  root.style.setProperty("--terminal-search-ui-radius", `${options.borderRadiusPx}px`);
+  root.style.setProperty("--terminal-search-ui-blur", `${options.backdropBlurPx}px`);
+  root.style.setProperty("--terminal-search-ui-background", options.panelBackground);
+  root.style.setProperty("--terminal-search-ui-border", options.panelBorderColor);
+  root.style.setProperty("--terminal-search-ui-text", options.panelTextColor);
+  root.style.setProperty("--terminal-search-ui-shadow", options.panelShadow);
+  root.style.setProperty("--terminal-search-ui-input-background", options.inputBackground);
+  root.style.setProperty("--terminal-search-ui-input-text", options.inputTextColor);
+  root.style.setProperty("--terminal-search-ui-input-placeholder", options.inputPlaceholderColor);
+  root.style.setProperty("--terminal-search-ui-button-background", options.buttonBackground);
+  root.style.setProperty("--terminal-search-ui-button-text", options.buttonTextColor);
+  root.style.setProperty("--terminal-search-ui-button-hover", options.buttonHoverBackground);
+  root.style.setProperty("--terminal-search-ui-button-disabled-opacity", options.buttonDisabledOpacity.toFixed(3));
+  root.style.setProperty("--terminal-search-ui-status", options.statusTextColor);
+  root.style.setProperty("--terminal-search-ui-status-active", options.statusActiveTextColor);
+  root.style.setProperty("--terminal-search-ui-status-complete", options.statusCompleteTextColor);
 }
 function clearSearchUiStyleOptions(root) {
   root.classList.remove(ROOT_CLASS);
-  root.style.removeProperty("--restty-search-ui-top");
-  root.style.removeProperty("--restty-search-ui-right");
-  root.style.removeProperty("--restty-search-ui-min-width");
-  root.style.removeProperty("--restty-search-ui-max-width");
-  root.style.removeProperty("--restty-search-ui-z-index");
-  root.style.removeProperty("--restty-search-ui-radius");
-  root.style.removeProperty("--restty-search-ui-blur");
-  root.style.removeProperty("--restty-search-ui-background");
-  root.style.removeProperty("--restty-search-ui-border");
-  root.style.removeProperty("--restty-search-ui-text");
-  root.style.removeProperty("--restty-search-ui-shadow");
-  root.style.removeProperty("--restty-search-ui-input-background");
-  root.style.removeProperty("--restty-search-ui-input-text");
-  root.style.removeProperty("--restty-search-ui-input-placeholder");
-  root.style.removeProperty("--restty-search-ui-button-background");
-  root.style.removeProperty("--restty-search-ui-button-text");
-  root.style.removeProperty("--restty-search-ui-button-hover");
-  root.style.removeProperty("--restty-search-ui-button-disabled-opacity");
-  root.style.removeProperty("--restty-search-ui-status");
-  root.style.removeProperty("--restty-search-ui-status-active");
-  root.style.removeProperty("--restty-search-ui-status-complete");
+  root.style.removeProperty("--terminal-search-ui-top");
+  root.style.removeProperty("--terminal-search-ui-right");
+  root.style.removeProperty("--terminal-search-ui-min-width");
+  root.style.removeProperty("--terminal-search-ui-max-width");
+  root.style.removeProperty("--terminal-search-ui-z-index");
+  root.style.removeProperty("--terminal-search-ui-radius");
+  root.style.removeProperty("--terminal-search-ui-blur");
+  root.style.removeProperty("--terminal-search-ui-background");
+  root.style.removeProperty("--terminal-search-ui-border");
+  root.style.removeProperty("--terminal-search-ui-text");
+  root.style.removeProperty("--terminal-search-ui-shadow");
+  root.style.removeProperty("--terminal-search-ui-input-background");
+  root.style.removeProperty("--terminal-search-ui-input-text");
+  root.style.removeProperty("--terminal-search-ui-input-placeholder");
+  root.style.removeProperty("--terminal-search-ui-button-background");
+  root.style.removeProperty("--terminal-search-ui-button-text");
+  root.style.removeProperty("--terminal-search-ui-button-hover");
+  root.style.removeProperty("--terminal-search-ui-button-disabled-opacity");
+  root.style.removeProperty("--terminal-search-ui-status");
+  root.style.removeProperty("--terminal-search-ui-status-active");
+  root.style.removeProperty("--terminal-search-ui-status-complete");
 }
 function defaultStatusFormatter(state2) {
   if (!state2.query)
@@ -67196,14 +67196,14 @@ function createPaneSearchUiController(options) {
     if (!enabled)
       return;
     const root = ownerDoc.createElement("div");
-    root.className = "restty-pane-search";
+    root.className = "terminal-pane-search";
     root.dataset.open = "0";
     root.setAttribute("role", "search");
     root.setAttribute("aria-label", "Search terminal scrollback");
     const row = ownerDoc.createElement("div");
-    row.className = "restty-pane-search-row";
+    row.className = "terminal-pane-search-row";
     const input = ownerDoc.createElement("input");
-    input.className = "restty-pane-search-input";
+    input.className = "terminal-pane-search-input";
     input.type = "text";
     input.placeholder = placeholder;
     input.spellcheck = false;
@@ -67211,27 +67211,27 @@ function createPaneSearchUiController(options) {
     input.autocomplete = "off";
     input.autocorrect = "off";
     const prevButton = ownerDoc.createElement("button");
-    prevButton.className = "restty-pane-search-button";
+    prevButton.className = "terminal-pane-search-button";
     prevButton.type = "button";
     prevButton.textContent = previousButtonText;
     prevButton.title = "Match above";
     const nextButton = ownerDoc.createElement("button");
-    nextButton.className = "restty-pane-search-button";
+    nextButton.className = "terminal-pane-search-button";
     nextButton.type = "button";
     nextButton.textContent = nextButtonText;
     nextButton.title = "Match below";
     const clearButton = ownerDoc.createElement("button");
-    clearButton.className = "restty-pane-search-button";
+    clearButton.className = "terminal-pane-search-button";
     clearButton.type = "button";
     clearButton.textContent = clearButtonText;
     const closeButton = ownerDoc.createElement("button");
-    closeButton.className = "restty-pane-search-button";
+    closeButton.className = "terminal-pane-search-button";
     closeButton.type = "button";
     closeButton.textContent = closeButtonText;
     closeButton.title = "Close search";
     closeButton.setAttribute("aria-label", "Close search");
     const status = ownerDoc.createElement("div");
-    status.className = "restty-pane-search-status";
+    status.className = "terminal-pane-search-status";
     row.append(input, status, prevButton, nextButton, clearButton, closeButton);
     root.append(row);
     if (!pane.container.style.position) {
@@ -67422,14 +67422,14 @@ function createImeInput(className) {
   return imeInput;
 }
 function defaultInputTargetPredicate(target) {
-  return target.classList.contains("pane-ime-input") || target.classList.contains("restty-pane-ime-input");
+  return target.classList.contains("pane-ime-input") || target.classList.contains("terminal-pane-ime-input");
 }
-function createResttyAppPaneManager(options) {
-  const session = options.session ?? getDefaultResttyAppSession();
+function createTerminalAppPaneManager(options) {
+  const session = options.session ?? getDefaultTerminalAppSession();
   const autoInit = options.autoInit ?? true;
   const paneClassName = options.paneDom?.paneClassName ?? "pane";
   const canvasClassName = options.paneDom?.canvasClassName ?? "pane-canvas";
-  const imeInputClassName = options.paneDom?.imeInputClassName ?? "pane-ime-input restty-pane-ime-input";
+  const imeInputClassName = options.paneDom?.imeInputClassName ?? "pane-ime-input terminal-pane-ime-input";
   const termDebugClassName = options.paneDom?.termDebugClassName ?? "pane-term-debug";
   let contextMenu = options.contextMenu ?? null;
   if (!contextMenu) {
@@ -67439,7 +67439,7 @@ function createResttyAppPaneManager(options) {
       const config = typeof defaultMenuConfig === "object" && defaultMenuConfig ? defaultMenuConfig : undefined;
       contextMenu = {
         canOpen: config?.canOpen,
-        getItems: (pane, manager2) => createDefaultResttyPaneContextMenuItems({
+        getItems: (pane, manager2) => createDefaultTerminalPaneContextMenuItems({
           pane,
           manager: manager2,
           modKeyLabel: config?.modKeyLabel,
@@ -67477,7 +67477,7 @@ function createResttyAppPaneManager(options) {
     getActivePane: () => manager.getActivePane(),
     getFocusedPane: () => manager.getFocusedPane()
   });
-  manager = createResttyPaneManager({
+  manager = createTerminalPaneManager({
     root: options.root,
     minPaneSize: options.minPaneSize,
     styles: options.paneStyles,
@@ -67506,7 +67506,7 @@ function createResttyAppPaneManager(options) {
           searchUiController.handleSearchState(id, state2);
         }
       };
-      const app = createResttyApp2({
+      const app = createTerminalApp2({
         ...baseOptions,
         canvas,
         imeInput,
@@ -67568,8 +67568,8 @@ function createResttyAppPaneManager(options) {
   };
 }
 
-// src/surface/restty/active-pane-api.ts
-class ResttyActivePaneApi {
+// src/surface/terminal/active-pane-api.ts
+class TerminalActivePaneApi {
   isPtyConnected() {
     return this.requireActivePaneHandle().isPtyConnected();
   }
@@ -67641,7 +67641,7 @@ class ResttyActivePaneApi {
   }
 }
 
-// src/surface/restty/manager-options.ts
+// src/surface/terminal/manager-options.ts
 function createMergedPaneAppOptions(deps) {
   return (context) => {
     const paneId = context.id;
@@ -67734,10 +67734,10 @@ function createPaneManagerEventHandlers(deps) {
   };
 }
 
-// src/surface/restty-plugin-types.ts
-var RESTTY_PLUGIN_API_VERSION = 1;
+// src/surface/terminal-plugin-types.ts
+var TERMINAL_PLUGIN_API_VERSION = 1;
 
-// src/surface/restty-plugin-runtime.ts
+// src/surface/terminal-plugin-runtime.ts
 function registerPluginInterceptor(bucket, pluginId, interceptor, options, seq) {
   const entry = {
     id: seq.nextId,
@@ -67774,7 +67774,7 @@ function applyPluginInterceptors(bucket, kind, payload) {
       if (typeof result === "string")
         currentText = result;
     } catch (error) {
-      console.error(`[restty plugin] ${kind} interceptor error (${entry.pluginId}):`, error);
+      console.error(`[terminal plugin] ${kind} interceptor error (${entry.pluginId}):`, error);
     }
   }
   return currentText;
@@ -67785,7 +67785,7 @@ function runPluginHooks(bucket, kind, payload) {
     try {
       entry.interceptor(payload);
     } catch (error) {
-      console.error(`[restty plugin] ${kind} hook error (${entry.pluginId}):`, error);
+      console.error(`[terminal plugin] ${kind} hook error (${entry.pluginId}):`, error);
     }
   }
 }
@@ -67817,7 +67817,7 @@ function teardownPluginRuntime(runtime) {
   try {
     cleanup();
   } catch (error) {
-    console.error(`[restty plugin] cleanup error (${runtime.plugin.id}):`, error);
+    console.error(`[terminal plugin] cleanup error (${runtime.plugin.id}):`, error);
   }
 }
 function setPluginLoadError(pluginDiagnostics, pluginId, message) {
@@ -67900,12 +67900,12 @@ function emitPluginEvent(pluginListeners, event, payload) {
     try {
       snapshot[i3](payload);
     } catch (error) {
-      console.error(`[restty plugin] listener error (${String(event)}):`, error);
+      console.error(`[terminal plugin] listener error (${String(event)}):`, error);
     }
   }
 }
 
-// src/surface/restty-plugin-utils.ts
+// src/surface/terminal-plugin-utils.ts
 function errorToMessage(error) {
   if (error instanceof Error)
     return error.message || error.name || "Unknown error";
@@ -67923,14 +67923,14 @@ function normalizePluginMetadata(plugin, pluginId) {
 function assertPluginCompatibility(pluginId, plugin, pluginApiVersion) {
   const version = plugin.version?.trim?.();
   if (version !== undefined && !version) {
-    throw new Error(`Restty plugin ${pluginId} has an empty version`);
+    throw new Error(`Terminal plugin ${pluginId} has an empty version`);
   }
   if (plugin.apiVersion !== undefined) {
     if (!Number.isInteger(plugin.apiVersion) || plugin.apiVersion < 1) {
-      throw new Error(`Restty plugin ${pluginId} has invalid apiVersion ${String(plugin.apiVersion)}`);
+      throw new Error(`Terminal plugin ${pluginId} has invalid apiVersion ${String(plugin.apiVersion)}`);
     }
     if (plugin.apiVersion !== pluginApiVersion) {
-      throw new Error(`Restty plugin ${pluginId} requires apiVersion ${plugin.apiVersion}, current is ${pluginApiVersion}`);
+      throw new Error(`Terminal plugin ${pluginId} requires apiVersion ${plugin.apiVersion}, current is ${pluginApiVersion}`);
     }
   }
   const requirement = plugin.requires?.pluginApi;
@@ -67938,24 +67938,24 @@ function assertPluginCompatibility(pluginId, plugin, pluginApiVersion) {
     return;
   if (typeof requirement === "number") {
     if (!Number.isInteger(requirement) || requirement < 1) {
-      throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi value`);
+      throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi value`);
     }
     if (requirement !== pluginApiVersion) {
-      throw new Error(`Restty plugin ${pluginId} requires pluginApi ${requirement}, current is ${pluginApiVersion}`);
+      throw new Error(`Terminal plugin ${pluginId} requires pluginApi ${requirement}, current is ${pluginApiVersion}`);
     }
     return;
   }
   const min = requirement.min;
   const max = requirement.max;
   if (!Number.isInteger(min) || min < 1) {
-    throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi.min`);
+    throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi.min`);
   }
   if (max !== undefined && (!Number.isInteger(max) || max < min)) {
-    throw new Error(`Restty plugin ${pluginId} has invalid requires.pluginApi.max`);
+    throw new Error(`Terminal plugin ${pluginId} has invalid requires.pluginApi.max`);
   }
   if (pluginApiVersion < min || max !== undefined && pluginApiVersion > max) {
     const range = max === undefined ? `>=${min}` : `${min}-${max}`;
-    throw new Error(`Restty plugin ${pluginId} requires pluginApi range ${range}, current is ${pluginApiVersion}`);
+    throw new Error(`Terminal plugin ${pluginId} requires pluginApi range ${range}, current is ${pluginApiVersion}`);
   }
 }
 function lookupPluginRegistryEntry(registry, pluginId) {
@@ -67984,8 +67984,8 @@ function normalizePluginCleanup(cleanup) {
   return null;
 }
 
-// src/surface/restty/plugin-dispatcher.ts
-class ResttyPluginDispatcher {
+// src/surface/terminal/plugin-dispatcher.ts
+class TerminalPluginDispatcher {
   deps;
   pluginListeners = new Map;
   inputInterceptors = [];
@@ -67999,7 +67999,7 @@ class ResttyPluginDispatcher {
   }
   createPluginContext(runtime) {
     return {
-      restty: this.deps.restty,
+      terminal: this.deps.terminal,
       options: runtime.options,
       panes: this.deps.panes,
       pane: this.deps.pane,
@@ -68033,7 +68033,7 @@ class ResttyPluginDispatcher {
       addRenderStage: (stage) => {
         const rawId = stage?.id?.trim?.() ?? "";
         if (!rawId) {
-          throw new Error(`Restty plugin ${runtime.plugin.id} render stage id is required`);
+          throw new Error(`Terminal plugin ${runtime.plugin.id} render stage id is required`);
         }
         const stageId = `${runtime.plugin.id}:${rawId}`;
         const normalized = normalizeShaderStage({ ...stage, id: stageId });
@@ -68095,29 +68095,29 @@ class ResttyPluginDispatcher {
   }
 }
 
-// src/surface/restty/plugin-ops.ts
-class ResttyPluginOps {
+// src/surface/terminal/plugin-ops.ts
+class TerminalPluginOps {
   pluginRuntimes = new Map;
   pluginDiagnostics = new Map;
   dispatcher;
   constructor(deps) {
-    this.dispatcher = new ResttyPluginDispatcher(deps);
+    this.dispatcher = new TerminalPluginDispatcher(deps);
   }
   async use(plugin, options) {
     if (!plugin || typeof plugin !== "object") {
-      throw new Error("Restty plugin must be an object");
+      throw new Error("Terminal plugin must be an object");
     }
     const pluginId = plugin.id?.trim?.() ?? "";
     if (!pluginId) {
-      throw new Error("Restty plugin id is required");
+      throw new Error("Terminal plugin id is required");
     }
     if (typeof plugin.activate !== "function") {
-      throw new Error(`Restty plugin ${pluginId} must define activate(context)`);
+      throw new Error(`Terminal plugin ${pluginId} must define activate(context)`);
     }
     if (this.pluginRuntimes.has(pluginId))
       return;
     try {
-      assertPluginCompatibility(pluginId, plugin, RESTTY_PLUGIN_API_VERSION);
+      assertPluginCompatibility(pluginId, plugin, TERMINAL_PLUGIN_API_VERSION);
     } catch (error) {
       this.pluginDiagnostics.set(pluginId, {
         id: pluginId,
@@ -68177,7 +68177,7 @@ class ResttyPluginOps {
         results.push({
           id: "",
           status: "failed",
-          error: "Restty plugin manifest entry is missing id"
+          error: "Terminal plugin manifest entry is missing id"
         });
         continue;
       }
@@ -68187,7 +68187,7 @@ class ResttyPluginOps {
       }
       const entry = lookupPluginRegistryEntry(registry, pluginId);
       if (!entry) {
-        const message = `Restty plugin ${pluginId} was not found in registry`;
+        const message = `Terminal plugin ${pluginId} was not found in registry`;
         this.setPluginLoadError(pluginId, message);
         results.push({ id: pluginId, status: "missing", error: message });
         continue;
@@ -68203,7 +68203,7 @@ class ResttyPluginOps {
       }
       const resolvedId = plugin.id?.trim?.() ?? "";
       if (resolvedId !== pluginId) {
-        const message = `Restty plugin registry entry ${pluginId} resolved to id ${resolvedId || "(empty)"}`;
+        const message = `Terminal plugin registry entry ${pluginId} resolved to id ${resolvedId || "(empty)"}`;
         this.setPluginLoadError(pluginId, message);
         results.push({ id: pluginId, status: "failed", error: message });
         continue;
@@ -68289,8 +68289,8 @@ class ResttyPluginOps {
   }
 }
 
-// src/surface/restty-pane-handle.ts
-class ResttyPaneHandle {
+// src/surface/terminal-pane-handle.ts
+class TerminalPaneHandle {
   resolvePane;
   searchUiOps;
   constructor(resolvePane, searchUiOps) {
@@ -68410,15 +68410,15 @@ class ResttyPaneHandle {
   }
 }
 
-// src/surface/restty/pane-ops.ts
+// src/surface/terminal/pane-ops.ts
 function requirePaneById(getPaneById, id) {
   const pane = getPaneById(id);
   if (!pane)
-    throw new Error(`Restty pane ${id} does not exist`);
+    throw new Error(`Terminal pane ${id} does not exist`);
   return pane;
 }
 function makePaneHandle(lookup, id) {
-  return new ResttyPaneHandle(() => requirePaneById(lookup.getPaneById, id), {
+  return new TerminalPaneHandle(() => requirePaneById(lookup.getPaneById, id), {
     open: (paneId, options) => {
       lookup.openPaneSearch(paneId, options);
     },
@@ -68438,7 +68438,7 @@ function makePaneHandle(lookup, id) {
 function requireActivePaneHandle(lookup) {
   const pane = lookup.getActivePane();
   if (!pane) {
-    throw new Error("Restty has no active pane. Create or focus a pane first.");
+    throw new Error("Terminal has no active pane. Create or focus a pane first.");
   }
   return makePaneHandle(lookup, pane.id);
 }
@@ -68652,8 +68652,8 @@ function setSearchUiStyleOptions(paneManager, options) {
   paneManager.setSearchUiStyleOptions(options);
 }
 
-// src/surface/restty/shader-ops.ts
-class ResttyShaderOps {
+// src/surface/terminal/shader-ops.ts
+class TerminalShaderOps {
   paneBaseShaderStages = new Map;
   globalShaderStages = new Map;
   nextShaderStageOrder = 1;
@@ -68754,7 +68754,7 @@ class ResttyShaderOps {
     try {
       return sortShaderStages(normalizeShaderStages(stages));
     } catch (error) {
-      console.warn(`[restty shader-stage] invalid pane stage config for pane ${paneId}:`, error);
+      console.warn(`[terminal shader-stage] invalid pane stage config for pane ${paneId}:`, error);
       return [];
     }
   }
@@ -68803,8 +68803,8 @@ class ResttyShaderOps {
   }
 }
 
-// src/surface/restty.ts
-class Restty extends ResttyActivePaneApi {
+// src/surface/terminal.ts
+class Terminal extends TerminalActivePaneApi {
   paneManager;
   fontSources;
   shaderOps;
@@ -68825,12 +68825,12 @@ class Restty extends ResttyActivePaneApi {
       ...paneManagerOptions
     } = options;
     this.fontSources = fontSources ? [...fontSources] : undefined;
-    this.shaderOps = new ResttyShaderOps({
+    this.shaderOps = new TerminalShaderOps({
       getPanes: () => this.paneManager.getPanes(),
       getPaneById: (id) => this.paneManager.getPaneById(id)
     }, shaderStages);
-    this.pluginOps = new ResttyPluginOps({
-      restty: this,
+    this.pluginOps = new TerminalPluginOps({
+      terminal: this,
       panes: () => this.panes(),
       pane: (id) => this.pane(id),
       activePane: () => this.activePane(),
@@ -68854,7 +68854,7 @@ class Restty extends ResttyActivePaneApi {
       onActivePaneChange,
       onLayoutChanged
     });
-    this.paneManager = createResttyAppPaneManager({
+    this.paneManager = createTerminalAppPaneManager({
       ...paneManagerOptions,
       appOptions: mergedAppOptions,
       ...paneManagerEventHandlers
@@ -69039,7 +69039,7 @@ function joinLines(lines) {
 }
 function demoBasic() {
   const lines = [
-    "restty demo: basics",
+    "terminal demo: basics",
     "",
     "Styles: " + "\x1B[1mBold\x1B[0m " + "\x1B[3mItalic\x1B[0m " + "\x1B[4mUnderline\x1B[0m " + "\x1B[7mReverse\x1B[0m " + "\x1B[9mStrike\x1B[0m",
     "",
@@ -69054,7 +69054,7 @@ function demoBasic() {
   return `\x1B[2J\x1B[H${joinLines(lines)}`;
 }
 function demoPalette() {
-  const lines = ["restty demo: palette", ""];
+  const lines = ["terminal demo: palette", ""];
   const blocks = [];
   for (let i3 = 0;i3 < 16; i3 += 1) {
     blocks.push(`\x1B[48;5;${i3}m  \x1B[0m`);
@@ -69080,7 +69080,7 @@ function demoPalette() {
 }
 function demoUnicode() {
   const lines = [
-    "restty demo: unicode",
+    "terminal demo: unicode",
     "",
     "Arrows: ← ↑ → ↓  ↖ ↗ ↘ ↙",
     "Math:   ∑ √ ∞ ≈ ≠ ≤ ≥",
@@ -69114,7 +69114,7 @@ function createDemoController(app) {
       const fill = Math.floor(barWidth * phase);
       const bar = "█".repeat(fill) + " ".repeat(Math.max(0, barWidth - fill));
       const lines = [
-        `restty demo: animation ${spinner}`,
+        `terminal demo: animation ${spinner}`,
         "",
         `time ${elapsed.toFixed(2)}s`,
         `progress [${bar}]`,
@@ -70215,7 +70215,7 @@ var WEB_CONTAINER_WELCOME = (() => {
   const CSI = `${ESC2}[`;
   const OSC = `${ESC2}]`;
   const ST = `${ESC2}\\`;
-  const githubUrl = "https://github.com/wiedymi/restty";
+  const githubUrl = "https://github.com/wiedymi/terminal";
   const githubLabel = `${CSI}4;38;5;81m${githubUrl}${CSI}0m`;
   const githubLink = `${OSC}8;;${githubUrl}${ST}${githubLabel}${OSC}8;;${ST}`;
   const lines = [
@@ -70227,7 +70227,7 @@ var WEB_CONTAINER_WELCOME = (() => {
     `${CSI}1;38;5;225m██║  ██║███████╗███████║   ██║      ██║      ██║   ${CSI}0m`,
     `${CSI}1;38;5;219m╚═╝  ╚═╝╚══════╝╚══════╝   ╚═╝      ╚═╝      ╚═╝   ${CSI}0m`,
     "",
-    `${CSI}1mWelcome to restty WebContainer mode${CSI}0m`,
+    `${CSI}1mWelcome to terminal WebContainer mode${CSI}0m`,
     `GitHub: ${githubLink}`,
     "",
     `${CSI}38;5;117mTry:${CSI}0m node demo.js`,
@@ -70243,7 +70243,7 @@ var WEB_CONTAINER_WELCOME = (() => {
 `;
 })();
 var FALLBACK_DEMO_JS = `#!/usr/bin/env node
-console.log("restty demo fallback");
+console.log("terminal demo fallback");
 console.log("Run: node ansi-art.js");
 console.log("Run: node animation.js");
 console.log("Run: node colors.js");
@@ -70251,7 +70251,7 @@ console.log("Run: node kitty.js");
 console.log("Run: node test.js");
 `;
 var FALLBACK_TEST_JS = `#!/usr/bin/env node
-console.log("restty test fallback");
+console.log("terminal test fallback");
 console.log("Node is available.");
 console.log("Run: node colors.js");
 console.log("Run: node kitty.js");
@@ -70683,7 +70683,7 @@ var FONT_URL_NOTO_CJK_SC = "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/
 var paneStates = new Map;
 var activePaneId = null;
 var resizeRaf = 0;
-var restty;
+var terminal;
 var notificationPermissionRequest = null;
 var selectedShaderPreset = shaderPresetEl?.value ?? "none";
 var initialFontSize = fontSizeInput?.value ? Number(fontSizeInput.value) : 18;
@@ -70884,7 +70884,7 @@ function shaderStagesForPreset(preset) {
         uniforms: [0.38, 1],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let strength = clamp(params0.x, 0.0, 0.85);
   let speed = max(params0.y, 0.1);
   let stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -70895,7 +70895,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float strength = clamp(params0.x, 0.0, 0.85);
   float speed = max(params0.y, 0.1);
   float stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -70917,7 +70917,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.28, 1],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let mixAmount = clamp(params0.x, 0.0, 0.65);
   let speed = max(params0.y, 0.1);
   let phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -70936,7 +70936,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float mixAmount = clamp(params0.x, 0.0, 0.65);
   float speed = max(params0.y, 0.1);
   float phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -70966,7 +70966,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.24, 0.12],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let vignetteStrength = clamp(params0.x, 0.0, 0.7);
   let maskStrength = clamp(params0.y, 0.0, 0.35);
   let centered = (uv - vec2f(0.5, 0.5)) * 2.0;
@@ -70984,7 +70984,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float vignetteStrength = clamp(params0.x, 0.0, 0.7);
   float maskStrength = clamp(params0.y, 0.0, 0.35);
   vec2 centered = (uv - vec2(0.5)) * 2.0;
@@ -71013,14 +71013,14 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [1],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let gain = clamp(params0.x, 0.25, 2.0);
   let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
   return vec4f(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float gain = clamp(params0.x, 0.25, 2.0);
   float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   return vec4(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
@@ -71033,17 +71033,17 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   return [];
 }
 function applyShaderPreset() {
-  restty.setShaderStages(shaderStagesForPreset(selectedShaderPreset));
+  terminal.setShaderStages(shaderStagesForPreset(selectedShaderPreset));
 }
 async function applyFontSourcesToAllPanes() {
   try {
-    await restty.setFontSources(getCurrentFontSources());
+    await terminal.setFontSources(getCurrentFontSources());
   } catch (err) {
     console.error("font source apply failed", err);
   }
 }
 function applyHintingToAllPanes() {
-  const panes2 = restty.getPanes();
+  const panes2 = terminal.getPanes();
   for (let i3 = 0;i3 < panes2.length; i3 += 1) {
     const pane2 = panes2[i3];
     pane2.app.setFontHintTarget(selectedFontHintTarget);
@@ -71196,13 +71196,13 @@ function isSettingsDialogOpen() {
   return Boolean(settingsDialog?.open);
 }
 function restoreTerminalFocus() {
-  const pane2 = restty.getFocusedPane() ?? restty.getActivePane() ?? restty.getPanes()[0] ?? null;
+  const pane2 = terminal.getFocusedPane() ?? terminal.getActivePane() ?? terminal.getPanes()[0] ?? null;
   if (!pane2)
     return;
   pane2.canvas.focus({ preventScroll: true });
 }
 function openSettingsDialog() {
-  restty.hideContextMenu();
+  terminal.hideContextMenu();
   if (!settingsDialog || settingsDialog.open)
     return;
   if (typeof settingsDialog.showModal === "function") {
@@ -71256,7 +71256,7 @@ function createPaneState(id, sourcePane) {
   };
 }
 function getActivePane() {
-  return restty.getActivePane();
+  return terminal.getActivePane();
 }
 function getActivePaneState() {
   if (activePaneId === null)
@@ -71309,14 +71309,14 @@ function updatePaneUi(id, update) {
   update(state2);
   if (id !== activePaneId)
     return;
-  const pane2 = restty.getPaneById(id);
+  const pane2 = terminal.getPaneById(id);
   if (!pane2)
     return;
   renderActivePaneStatus(pane2, state2);
   renderActivePaneControls(pane2, state2);
 }
 function setPanePaused(id, value) {
-  const pane2 = restty.getPaneById(id);
+  const pane2 = terminal.getPaneById(id);
   const state2 = paneStates.get(id);
   if (!pane2 || !state2)
     return;
@@ -71394,7 +71394,7 @@ function queueResizeAllPanes() {
     return;
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
-    for (const pane2 of restty.getPanes()) {
+    for (const pane2 of terminal.getPanes()) {
       pane2.app.updateSize(true);
     }
   });
@@ -71419,7 +71419,7 @@ function populateThemeSelect(names) {
 var builtinThemeNames = listBuiltinThemeNames();
 populateThemeSelect(builtinThemeNames);
 var defaultThemeName = builtinThemeNames.includes(DEFAULT_THEME_NAME) ? DEFAULT_THEME_NAME : "";
-restty = new Restty({
+terminal = new Terminal({
   root: paneRoot,
   createInitialPane: false,
   autoInit: false,
@@ -71541,13 +71541,13 @@ window.addEventListener("resize", () => {
 });
 connectionBackendEl?.addEventListener("change", () => {
   syncConnectionUi();
-  for (const pane2 of restty.getPanes()) {
+  for (const pane2 of terminal.getPanes()) {
     if (pane2.app.isPtyConnected()) {
       pane2.app.disconnectPty();
     }
   }
   if (getConnectionBackend() === "webcontainer") {
-    for (const pane2 of restty.getPanes()) {
+    for (const pane2 of terminal.getPanes()) {
       connectPaneIfNeeded(pane2);
     }
   }
@@ -71737,7 +71737,7 @@ if (supportsLocalFontPicker()) {
 } else {
   setFontFamilyHint("Local font picker is not supported in this browser.");
 }
-var firstPane = restty.createInitialPane({ focus: true });
+var firstPane = terminal.createInitialPane({ focus: true });
 activePaneId = firstPane.id;
 var firstState = paneStates.get(firstPane.id);
 if (firstState) {

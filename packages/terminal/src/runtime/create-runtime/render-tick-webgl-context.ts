@@ -161,12 +161,12 @@ export function buildWebGLTickContext(
   let imeCursorPos = cursorPos;
   if (
     cursor?.visible === 0 &&
-    wasmExports?.restty_active_cursor_x &&
-    wasmExports?.restty_active_cursor_y &&
+    wasmExports?.terminal_active_cursor_x &&
+    wasmExports?.terminal_active_cursor_y &&
     wasmHandle
   ) {
-    const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-    const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+    const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+    const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
     const inViewport =
       Number.isFinite(activeCol) &&
       Number.isFinite(activeRow) &&

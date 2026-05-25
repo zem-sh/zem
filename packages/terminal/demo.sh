@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Animated terminal showcase for restty / WebContainer demos.
+# Animated terminal showcase for terminal / WebContainer demos.
 # Usage: ./demo.sh [--fast] [--no-wait] [--plain]
 
 ESC=$'\x1b'
@@ -112,7 +112,7 @@ type_line() {
 }
 
 draw_header() {
-  local title="restty webcontainer demo"
+  local title="terminal webcontainer demo"
   local subtitle="animated terminal capabilities"
   local w=$((TERM_COLS - 6))
   local top=1

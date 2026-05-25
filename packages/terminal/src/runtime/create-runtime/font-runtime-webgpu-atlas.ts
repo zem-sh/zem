@@ -12,7 +12,7 @@ import {
 } from "../atlas-builder";
 import { buildGlyphAtlasWithConstraints } from "../font-atlas-utils/glyph-atlas-builder";
 import { nerdConstraintSignature } from "../font-atlas-utils/nerd-metrics-utils";
-import type { ResttyFontHintTarget } from "../types";
+import type { TerminalFontHintTarget } from "../types";
 import type {
   AtlasBitmapToRGBA,
   BuildAtlasFn,
@@ -26,7 +26,7 @@ import type {
 type CreateRuntimeWebGPUAtlasHelpersOptions = {
   fontState: FontManagerState;
   getFontHinting: () => boolean;
-  getFontHintTarget: () => ResttyFontHintTarget;
+  getFontHintTarget: () => TerminalFontHintTarget;
   fontScaleOverrides: Array<{ match: RegExp; scale: number }>;
   resolveGlyphPixelMode: ResolveGlyphPixelMode;
   atlasBitmapToRGBA: AtlasBitmapToRGBA;

@@ -1,21 +1,21 @@
-import type { ResttySearchState } from "../runtime/types";
+import type { TerminalSearchState } from "../runtime/types";
 
 type SearchUiPaneApp = {
   setSearchQuery: (query: string) => void;
   clearSearch: () => void;
   searchNext: () => void;
   searchPrevious: () => void;
-  getSearchState: () => ResttySearchState;
+  getSearchState: () => TerminalSearchState;
 };
 
-export type ResttyPaneSearchUiPane = {
+export type TerminalPaneSearchUiPane = {
   id: number;
   container: HTMLDivElement;
   focusTarget?: HTMLElement | null;
   app: SearchUiPaneApp;
 };
 
-export type ResttyPaneSearchUiStyleOptions = {
+export type TerminalPaneSearchUiStyleOptions = {
   offsetTopPx?: number;
   offsetRightPx?: number;
   minWidthPx?: number;
@@ -39,50 +39,50 @@ export type ResttyPaneSearchUiStyleOptions = {
   statusCompleteTextColor?: string;
 };
 
-export type ResttyPaneSearchUiShortcutOptions = {
+export type TerminalPaneSearchUiShortcutOptions = {
   enabled?: boolean;
   canOpen?: (event: KeyboardEvent, paneId: number) => boolean;
 };
 
-export type ResttyPaneSearchUiOptions = {
+export type TerminalPaneSearchUiOptions = {
   enabled?: boolean;
   placeholder?: string;
   previousButtonText?: string;
   nextButtonText?: string;
   clearButtonText?: string;
   closeButtonText?: string;
-  statusFormatter?: (state: ResttySearchState) => string;
-  shortcut?: boolean | ResttyPaneSearchUiShortcutOptions;
-  styles?: ResttyPaneSearchUiStyleOptions;
+  statusFormatter?: (state: TerminalSearchState) => string;
+  shortcut?: boolean | TerminalPaneSearchUiShortcutOptions;
+  styles?: TerminalPaneSearchUiStyleOptions;
 };
 
-export type ResttyPaneSearchUiOpenOptions = {
+export type TerminalPaneSearchUiOpenOptions = {
   selectAll?: boolean;
 };
 
-export type ResttyPaneSearchUiCloseOptions = {
+export type TerminalPaneSearchUiCloseOptions = {
   restoreFocus?: boolean;
 };
 
 export type PaneSearchUiController = {
-  registerPane: (pane: ResttyPaneSearchUiPane) => void;
+  registerPane: (pane: TerminalPaneSearchUiPane) => void;
   unregisterPane: (paneId: number) => void;
-  handleSearchState: (paneId: number, state: ResttySearchState) => void;
+  handleSearchState: (paneId: number, state: TerminalSearchState) => void;
   handleActivePaneChange: (paneId: number | null) => void;
-  open: (paneId: number, options?: ResttyPaneSearchUiOpenOptions) => void;
-  close: (paneId: number, options?: ResttyPaneSearchUiCloseOptions) => void;
+  open: (paneId: number, options?: TerminalPaneSearchUiOpenOptions) => void;
+  close: (paneId: number, options?: TerminalPaneSearchUiCloseOptions) => void;
   toggle: (
     paneId: number,
-    options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions,
+    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
   ) => void;
   isOpen: (paneId: number) => boolean;
-  getStyleOptions: () => Readonly<Required<ResttyPaneSearchUiStyleOptions>>;
-  setStyleOptions: (options: ResttyPaneSearchUiStyleOptions) => void;
+  getStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
+  setStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
   destroy: () => void;
 };
 
 type PaneSearchUiState = {
-  pane: ResttyPaneSearchUiPane;
+  pane: TerminalPaneSearchUiPane;
   root: HTMLDivElement;
   input: HTMLInputElement;
   prevButton: HTMLButtonElement;
@@ -91,36 +91,36 @@ type PaneSearchUiState = {
   closeButton: HTMLButtonElement;
   status: HTMLDivElement;
   cleanupFns: Array<() => void>;
-  state: ResttySearchState;
+  state: TerminalSearchState;
   open: boolean;
 };
 
-const ROOT_CLASS = "restty-search-ui-root";
-const STYLE_MARKER = "data-restty-pane-search-ui-styles";
+const ROOT_CLASS = "terminal-search-ui-root";
+const STYLE_MARKER = "data-terminal-pane-search-ui-styles";
 const STYLE_TEXT = `
-.${ROOT_CLASS} .restty-pane-search {
+.${ROOT_CLASS} .terminal-pane-search {
   position: absolute;
-  top: var(--restty-search-ui-top, 10px);
-  right: var(--restty-search-ui-right, 10px);
-  z-index: var(--restty-search-ui-z-index, 8);
-  width: min(var(--restty-search-ui-max-width, 332px), calc(100% - 20px));
-  min-width: var(--restty-search-ui-min-width, 232px);
+  top: var(--terminal-search-ui-top, 10px);
+  right: var(--terminal-search-ui-right, 10px);
+  z-index: var(--terminal-search-ui-z-index, 8);
+  width: min(var(--terminal-search-ui-max-width, 332px), calc(100% - 20px));
+  min-width: var(--terminal-search-ui-min-width, 232px);
   display: none;
   align-items: center;
   padding: 6px;
-  border: 1px solid var(--restty-search-ui-border, #2a2a2a);
-  border-radius: var(--restty-search-ui-radius, 8px);
-  background: var(--restty-search-ui-background, #161616);
-  color: var(--restty-search-ui-text, #d6d6d6);
-  backdrop-filter: blur(var(--restty-search-ui-blur, 8px));
-  box-shadow: var(--restty-search-ui-shadow, 0 14px 40px rgba(0, 0, 0, 0.45));
+  border: 1px solid var(--terminal-search-ui-border, #2a2a2a);
+  border-radius: var(--terminal-search-ui-radius, 8px);
+  background: var(--terminal-search-ui-background, #161616);
+  color: var(--terminal-search-ui-text, #d6d6d6);
+  backdrop-filter: blur(var(--terminal-search-ui-blur, 8px));
+  box-shadow: var(--terminal-search-ui-shadow, 0 14px 40px rgba(0, 0, 0, 0.45));
 }
 
-.${ROOT_CLASS} .restty-pane-search[data-open="1"] {
+.${ROOT_CLASS} .terminal-pane-search[data-open="1"] {
   display: flex;
 }
 
-.${ROOT_CLASS} .restty-pane-search-row {
+.${ROOT_CLASS} .terminal-pane-search-row {
   display: grid;
   width: 100%;
   grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
@@ -128,8 +128,8 @@ const STYLE_TEXT = `
   align-items: center;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input,
-.${ROOT_CLASS} .restty-pane-search-button {
+.${ROOT_CLASS} .terminal-pane-search-input,
+.${ROOT_CLASS} .terminal-pane-search-button {
   min-width: 0;
   height: 28px;
   border: 1px solid transparent;
@@ -141,48 +141,48 @@ const STYLE_TEXT = `
     transform 120ms ease-out;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input {
+.${ROOT_CLASS} .terminal-pane-search-input {
   padding: 0 10px;
-  background: var(--restty-search-ui-input-background, #252525);
-  color: var(--restty-search-ui-input-text, #d6d6d6);
+  background: var(--terminal-search-ui-input-background, #252525);
+  color: var(--terminal-search-ui-input-text, #d6d6d6);
   outline: none;
   font-size: 11px;
   letter-spacing: 0.01em;
 }
 
-.${ROOT_CLASS} .restty-pane-search-input::placeholder {
-  color: var(--restty-search-ui-input-placeholder, #868686);
+.${ROOT_CLASS} .terminal-pane-search-input::placeholder {
+  color: var(--terminal-search-ui-input-placeholder, #868686);
 }
 
-.${ROOT_CLASS} .restty-pane-search-input:focus {
+.${ROOT_CLASS} .terminal-pane-search-input:focus {
   border-color: #3a3a3a;
 }
 
-.${ROOT_CLASS} .restty-pane-search-button {
+.${ROOT_CLASS} .terminal-pane-search-button {
   padding: 0 8px;
-  background: var(--restty-search-ui-button-background, transparent);
-  color: var(--restty-search-ui-button-text, #d6d6d6);
+  background: var(--terminal-search-ui-button-background, transparent);
+  color: var(--terminal-search-ui-button-text, #d6d6d6);
   cursor: pointer;
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:hover:not(:disabled) {
-  background: var(--restty-search-ui-button-hover, #252525);
+.${ROOT_CLASS} .terminal-pane-search-button:hover:not(:disabled) {
+  background: var(--terminal-search-ui-button-hover, #252525);
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:disabled {
+.${ROOT_CLASS} .terminal-pane-search-button:disabled {
   cursor: default;
-  opacity: var(--restty-search-ui-button-disabled-opacity, 0.42);
+  opacity: var(--terminal-search-ui-button-disabled-opacity, 0.42);
 }
 
-.${ROOT_CLASS} .restty-pane-search-button:focus-visible {
+.${ROOT_CLASS} .terminal-pane-search-button:focus-visible {
   outline: none;
   border-color: #3a3a3a;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status {
+.${ROOT_CLASS} .terminal-pane-search-status {
   min-width: 0;
   height: 28px;
   display: inline-flex;
@@ -194,25 +194,25 @@ const STYLE_TEXT = `
   border: 1px solid #2a2a2a;
   font-size: 10px;
   line-height: 1;
-  color: var(--restty-search-ui-status, #868686);
+  color: var(--terminal-search-ui-status, #868686);
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-empty="1"] {
+.${ROOT_CLASS} .terminal-pane-search-status[data-empty="1"] {
   display: none;
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-active="1"] {
-  color: var(--restty-search-ui-status-active, #d6d6d6);
+.${ROOT_CLASS} .terminal-pane-search-status[data-active="1"] {
+  color: var(--terminal-search-ui-status-active, #d6d6d6);
 }
 
-.${ROOT_CLASS} .restty-pane-search-status[data-complete="1"] {
-  color: var(--restty-search-ui-status-complete, #868686);
+.${ROOT_CLASS} .terminal-pane-search-status[data-complete="1"] {
+  color: var(--terminal-search-ui-status-complete, #868686);
 }
 `;
 
-const DEFAULT_STYLE_OPTIONS: Required<ResttyPaneSearchUiStyleOptions> = {
+const DEFAULT_STYLE_OPTIONS: Required<TerminalPaneSearchUiStyleOptions> = {
   offsetTopPx: 10,
   offsetRightPx: 10,
   minWidthPx: 232,
@@ -247,8 +247,8 @@ function normalizeColor(value: string | undefined, fallback: string): string {
 }
 
 function normalizeStyleOptions(
-  options: ResttyPaneSearchUiStyleOptions | undefined,
-): Required<ResttyPaneSearchUiStyleOptions> {
+  options: TerminalPaneSearchUiStyleOptions | undefined,
+): Required<TerminalPaneSearchUiStyleOptions> {
   return {
     offsetTopPx: Number.isFinite(options?.offsetTopPx)
       ? clampNumber(Number(options?.offsetTopPx), 0, 256)
@@ -330,61 +330,61 @@ function ensurePaneSearchUiStyles(doc: Document): void {
 
 function applySearchUiStyleOptions(
   root: HTMLElement,
-  options: Readonly<Required<ResttyPaneSearchUiStyleOptions>>,
+  options: Readonly<Required<TerminalPaneSearchUiStyleOptions>>,
 ): void {
   root.classList.add(ROOT_CLASS);
-  root.style.setProperty("--restty-search-ui-top", `${options.offsetTopPx}px`);
-  root.style.setProperty("--restty-search-ui-right", `${options.offsetRightPx}px`);
-  root.style.setProperty("--restty-search-ui-min-width", `${options.minWidthPx}px`);
-  root.style.setProperty("--restty-search-ui-max-width", `${options.maxWidthPx}px`);
-  root.style.setProperty("--restty-search-ui-z-index", `${options.zIndex}`);
-  root.style.setProperty("--restty-search-ui-radius", `${options.borderRadiusPx}px`);
-  root.style.setProperty("--restty-search-ui-blur", `${options.backdropBlurPx}px`);
-  root.style.setProperty("--restty-search-ui-background", options.panelBackground);
-  root.style.setProperty("--restty-search-ui-border", options.panelBorderColor);
-  root.style.setProperty("--restty-search-ui-text", options.panelTextColor);
-  root.style.setProperty("--restty-search-ui-shadow", options.panelShadow);
-  root.style.setProperty("--restty-search-ui-input-background", options.inputBackground);
-  root.style.setProperty("--restty-search-ui-input-text", options.inputTextColor);
-  root.style.setProperty("--restty-search-ui-input-placeholder", options.inputPlaceholderColor);
-  root.style.setProperty("--restty-search-ui-button-background", options.buttonBackground);
-  root.style.setProperty("--restty-search-ui-button-text", options.buttonTextColor);
-  root.style.setProperty("--restty-search-ui-button-hover", options.buttonHoverBackground);
+  root.style.setProperty("--terminal-search-ui-top", `${options.offsetTopPx}px`);
+  root.style.setProperty("--terminal-search-ui-right", `${options.offsetRightPx}px`);
+  root.style.setProperty("--terminal-search-ui-min-width", `${options.minWidthPx}px`);
+  root.style.setProperty("--terminal-search-ui-max-width", `${options.maxWidthPx}px`);
+  root.style.setProperty("--terminal-search-ui-z-index", `${options.zIndex}`);
+  root.style.setProperty("--terminal-search-ui-radius", `${options.borderRadiusPx}px`);
+  root.style.setProperty("--terminal-search-ui-blur", `${options.backdropBlurPx}px`);
+  root.style.setProperty("--terminal-search-ui-background", options.panelBackground);
+  root.style.setProperty("--terminal-search-ui-border", options.panelBorderColor);
+  root.style.setProperty("--terminal-search-ui-text", options.panelTextColor);
+  root.style.setProperty("--terminal-search-ui-shadow", options.panelShadow);
+  root.style.setProperty("--terminal-search-ui-input-background", options.inputBackground);
+  root.style.setProperty("--terminal-search-ui-input-text", options.inputTextColor);
+  root.style.setProperty("--terminal-search-ui-input-placeholder", options.inputPlaceholderColor);
+  root.style.setProperty("--terminal-search-ui-button-background", options.buttonBackground);
+  root.style.setProperty("--terminal-search-ui-button-text", options.buttonTextColor);
+  root.style.setProperty("--terminal-search-ui-button-hover", options.buttonHoverBackground);
   root.style.setProperty(
-    "--restty-search-ui-button-disabled-opacity",
+    "--terminal-search-ui-button-disabled-opacity",
     options.buttonDisabledOpacity.toFixed(3),
   );
-  root.style.setProperty("--restty-search-ui-status", options.statusTextColor);
-  root.style.setProperty("--restty-search-ui-status-active", options.statusActiveTextColor);
-  root.style.setProperty("--restty-search-ui-status-complete", options.statusCompleteTextColor);
+  root.style.setProperty("--terminal-search-ui-status", options.statusTextColor);
+  root.style.setProperty("--terminal-search-ui-status-active", options.statusActiveTextColor);
+  root.style.setProperty("--terminal-search-ui-status-complete", options.statusCompleteTextColor);
 }
 
 function clearSearchUiStyleOptions(root: HTMLElement): void {
   root.classList.remove(ROOT_CLASS);
-  root.style.removeProperty("--restty-search-ui-top");
-  root.style.removeProperty("--restty-search-ui-right");
-  root.style.removeProperty("--restty-search-ui-min-width");
-  root.style.removeProperty("--restty-search-ui-max-width");
-  root.style.removeProperty("--restty-search-ui-z-index");
-  root.style.removeProperty("--restty-search-ui-radius");
-  root.style.removeProperty("--restty-search-ui-blur");
-  root.style.removeProperty("--restty-search-ui-background");
-  root.style.removeProperty("--restty-search-ui-border");
-  root.style.removeProperty("--restty-search-ui-text");
-  root.style.removeProperty("--restty-search-ui-shadow");
-  root.style.removeProperty("--restty-search-ui-input-background");
-  root.style.removeProperty("--restty-search-ui-input-text");
-  root.style.removeProperty("--restty-search-ui-input-placeholder");
-  root.style.removeProperty("--restty-search-ui-button-background");
-  root.style.removeProperty("--restty-search-ui-button-text");
-  root.style.removeProperty("--restty-search-ui-button-hover");
-  root.style.removeProperty("--restty-search-ui-button-disabled-opacity");
-  root.style.removeProperty("--restty-search-ui-status");
-  root.style.removeProperty("--restty-search-ui-status-active");
-  root.style.removeProperty("--restty-search-ui-status-complete");
+  root.style.removeProperty("--terminal-search-ui-top");
+  root.style.removeProperty("--terminal-search-ui-right");
+  root.style.removeProperty("--terminal-search-ui-min-width");
+  root.style.removeProperty("--terminal-search-ui-max-width");
+  root.style.removeProperty("--terminal-search-ui-z-index");
+  root.style.removeProperty("--terminal-search-ui-radius");
+  root.style.removeProperty("--terminal-search-ui-blur");
+  root.style.removeProperty("--terminal-search-ui-background");
+  root.style.removeProperty("--terminal-search-ui-border");
+  root.style.removeProperty("--terminal-search-ui-text");
+  root.style.removeProperty("--terminal-search-ui-shadow");
+  root.style.removeProperty("--terminal-search-ui-input-background");
+  root.style.removeProperty("--terminal-search-ui-input-text");
+  root.style.removeProperty("--terminal-search-ui-input-placeholder");
+  root.style.removeProperty("--terminal-search-ui-button-background");
+  root.style.removeProperty("--terminal-search-ui-button-text");
+  root.style.removeProperty("--terminal-search-ui-button-hover");
+  root.style.removeProperty("--terminal-search-ui-button-disabled-opacity");
+  root.style.removeProperty("--terminal-search-ui-status");
+  root.style.removeProperty("--terminal-search-ui-status-active");
+  root.style.removeProperty("--terminal-search-ui-status-complete");
 }
 
-function defaultStatusFormatter(state: ResttySearchState): string {
+function defaultStatusFormatter(state: TerminalSearchState): string {
   if (!state.query) return "";
   if (state.pending) return "…";
   if (state.total <= 0) return "0";
@@ -406,12 +406,12 @@ export function createPaneSearchUiController(options: {
   nextButtonText?: string;
   clearButtonText?: string;
   closeButtonText?: string;
-  statusFormatter?: (state: ResttySearchState) => string;
-  shortcut?: boolean | ResttyPaneSearchUiShortcutOptions;
-  styles?: ResttyPaneSearchUiStyleOptions;
-  getPaneById: (paneId: number) => ResttyPaneSearchUiPane | null;
-  getActivePane: () => ResttyPaneSearchUiPane | null;
-  getFocusedPane: () => ResttyPaneSearchUiPane | null;
+  statusFormatter?: (state: TerminalSearchState) => string;
+  shortcut?: boolean | TerminalPaneSearchUiShortcutOptions;
+  styles?: TerminalPaneSearchUiStyleOptions;
+  getPaneById: (paneId: number) => TerminalPaneSearchUiPane | null;
+  getActivePane: () => TerminalPaneSearchUiPane | null;
+  getFocusedPane: () => TerminalPaneSearchUiPane | null;
 }): PaneSearchUiController {
   const enabled = options.enabled ?? true;
   const paneStates = new Map<number, PaneSearchUiState>();
@@ -419,7 +419,7 @@ export function createPaneSearchUiController(options: {
   const ownerWin = ownerDoc.defaultView ?? window;
   let styleOptions = normalizeStyleOptions(options.styles);
 
-  const shortcutOptions: ResttyPaneSearchUiShortcutOptions =
+  const shortcutOptions: TerminalPaneSearchUiShortcutOptions =
     typeof options.shortcut === "object"
       ? options.shortcut
       : { enabled: options.shortcut !== false };
@@ -478,7 +478,7 @@ export function createPaneSearchUiController(options: {
     if (selectAll) paneState.input.select();
   }
 
-  function open(paneId: number, config: ResttyPaneSearchUiOpenOptions = {}): void {
+  function open(paneId: number, config: TerminalPaneSearchUiOpenOptions = {}): void {
     if (!enabled) return;
     const paneState = paneStates.get(paneId);
     if (!paneState) return;
@@ -489,7 +489,7 @@ export function createPaneSearchUiController(options: {
     focusSearchInput(paneState, config.selectAll ?? true);
   }
 
-  function close(paneId: number, config: ResttyPaneSearchUiCloseOptions = {}): void {
+  function close(paneId: number, config: TerminalPaneSearchUiCloseOptions = {}): void {
     const paneState = paneStates.get(paneId);
     if (!paneState || !paneState.open) return;
     paneState.open = false;
@@ -501,7 +501,7 @@ export function createPaneSearchUiController(options: {
 
   function toggle(
     paneId: number,
-    config: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions = {},
+    config: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions = {},
   ): void {
     if (paneStates.get(paneId)?.open) {
       close(paneId, config);
@@ -510,19 +510,19 @@ export function createPaneSearchUiController(options: {
     open(paneId, config);
   }
 
-  function registerPane(pane: ResttyPaneSearchUiPane): void {
+  function registerPane(pane: TerminalPaneSearchUiPane): void {
     if (!enabled) return;
     const root = ownerDoc.createElement("div");
-    root.className = "restty-pane-search";
+    root.className = "terminal-pane-search";
     root.dataset.open = "0";
     root.setAttribute("role", "search");
     root.setAttribute("aria-label", "Search terminal scrollback");
 
     const row = ownerDoc.createElement("div");
-    row.className = "restty-pane-search-row";
+    row.className = "terminal-pane-search-row";
 
     const input = ownerDoc.createElement("input");
-    input.className = "restty-pane-search-input";
+    input.className = "terminal-pane-search-input";
     input.type = "text";
     input.placeholder = placeholder;
     input.spellcheck = false;
@@ -531,31 +531,31 @@ export function createPaneSearchUiController(options: {
     input.autocorrect = "off";
 
     const prevButton = ownerDoc.createElement("button");
-    prevButton.className = "restty-pane-search-button";
+    prevButton.className = "terminal-pane-search-button";
     prevButton.type = "button";
     prevButton.textContent = previousButtonText;
     prevButton.title = "Match above";
 
     const nextButton = ownerDoc.createElement("button");
-    nextButton.className = "restty-pane-search-button";
+    nextButton.className = "terminal-pane-search-button";
     nextButton.type = "button";
     nextButton.textContent = nextButtonText;
     nextButton.title = "Match below";
 
     const clearButton = ownerDoc.createElement("button");
-    clearButton.className = "restty-pane-search-button";
+    clearButton.className = "terminal-pane-search-button";
     clearButton.type = "button";
     clearButton.textContent = clearButtonText;
 
     const closeButton = ownerDoc.createElement("button");
-    closeButton.className = "restty-pane-search-button";
+    closeButton.className = "terminal-pane-search-button";
     closeButton.type = "button";
     closeButton.textContent = closeButtonText;
     closeButton.title = "Close search";
     closeButton.setAttribute("aria-label", "Close search");
 
     const status = ownerDoc.createElement("div");
-    status.className = "restty-pane-search-status";
+    status.className = "terminal-pane-search-status";
 
     row.append(input, status, prevButton, nextButton, clearButton, closeButton);
 
@@ -658,7 +658,7 @@ export function createPaneSearchUiController(options: {
     paneStates.delete(paneId);
   }
 
-  function handleSearchState(paneId: number, state: ResttySearchState): void {
+  function handleSearchState(paneId: number, state: TerminalSearchState): void {
     const paneState = paneStates.get(paneId);
     if (!paneState) return;
     paneState.state = { ...state };

@@ -185,11 +185,11 @@ function Sidebar({
       </div>
     )
   }
-  console.log({ padding })
   return (
     <div
-      className={cn(`group my-${padding} ml-${padding} ring ring-sidebar-border shadow-xl bg-sidebar p-1 rounded-xl text-sidebar-foreground md:block`
+      className={cn("group ring ring-sidebar-border shadow-xl bg-sidebar rounded-xl text-sidebar-foreground md:block"
       )}
+      style={{ margin: `${padding * 4}px 0 ${padding * 4}px ${padding * 4}px`, padding: `4px` }}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-side={side}

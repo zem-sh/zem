@@ -1,14 +1,14 @@
 import type { InputHandler, MouseMode } from "../../input";
 import type { GhosttyTheme } from "@maal/theme";
-import type { ResttyPaneHandle } from "../restty-pane-handle";
+import type { TerminalPaneHandle } from "../terminal-pane-handle";
 import type {
-  ResttyPaneSearchUiCloseOptions,
-  ResttyPaneSearchUiOpenOptions,
+  TerminalPaneSearchUiCloseOptions,
+  TerminalPaneSearchUiOpenOptions,
 } from "../pane-search-ui";
-import type { ResttyManagedPaneSearchUiStyleOptions } from "../pane-app-manager";
+import type { TerminalManagedPaneSearchUiStyleOptions } from "../pane-app-manager";
 
-export abstract class ResttyActivePaneApi {
-  protected abstract requireActivePaneHandle(): ResttyPaneHandle;
+export abstract class TerminalActivePaneApi {
+  protected abstract requireActivePaneHandle(): TerminalPaneHandle;
 
   isPtyConnected(): boolean {
     return this.requireActivePaneHandle().isPtyConnected();
@@ -66,15 +66,15 @@ export abstract class ResttyActivePaneApi {
     return this.requireActivePaneHandle().pasteFromClipboard();
   }
 
-  openSearch(options?: ResttyPaneSearchUiOpenOptions): void {
+  openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
     this.requireActivePaneHandle().openSearch(options);
   }
 
-  closeSearch(options?: ResttyPaneSearchUiCloseOptions): void {
+  closeSearch(options?: TerminalPaneSearchUiCloseOptions): void {
     this.requireActivePaneHandle().closeSearch(options);
   }
 
-  toggleSearch(options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions): void {
+  toggleSearch(options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions): void {
     this.requireActivePaneHandle().toggleSearch(options);
   }
 
@@ -82,11 +82,11 @@ export abstract class ResttyActivePaneApi {
     return this.requireActivePaneHandle().isSearchOpen();
   }
 
-  getSearchUiStyleOptions(): Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>> {
+  getSearchUiStyleOptions(): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
     return this.requireActivePaneHandle().getSearchUiStyleOptions();
   }
 
-  setSearchUiStyleOptions(options: ResttyManagedPaneSearchUiStyleOptions): void {
+  setSearchUiStyleOptions(options: TerminalManagedPaneSearchUiStyleOptions): void {
     this.requireActivePaneHandle().setSearchUiStyleOptions(options);
   }
 

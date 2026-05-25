@@ -1,6 +1,6 @@
 import type { InputHandler } from "../../../input";
 import type { createSelectionState } from "../../../selection";
-import type { RenderState, ResttyWasm, ResttyWasmExports } from "../../../wasm";
+import type { RenderState, TerminalWasm, TerminalWasmExports } from "../../../wasm";
 
 export type RuntimeCell = {
   row: number;
@@ -79,9 +79,9 @@ export type CreateRuntimeInteractionOptions = {
   getGridState: () => RuntimeGridState;
   getLastRenderState: () => RenderState | null;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
-  getWasmExports: () => ResttyWasmExports | null;
+  getWasmExports: () => TerminalWasmExports | null;
   updateLinkHover: (cell: RuntimeCell | null) => void;
   markNeedsRender: () => void;
   markSearchDirty?: () => void;

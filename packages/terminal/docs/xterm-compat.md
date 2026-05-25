@@ -1,11 +1,11 @@
 # Xterm Compatibility
 
-`restty` now ships an xterm-style shim under `restty/xterm`.
+`terminal` now ships an xterm-style shim under `terminal/xterm`.
 
 ## Supported API
 
 ```ts
-import { Terminal } from "restty/xterm";
+import { Terminal } from "terminal/xterm";
 ```
 
 Supported methods:
@@ -36,7 +36,7 @@ type TerminalAddon = {
 ## Example
 
 ```ts
-import { Terminal } from "restty/xterm";
+import { Terminal } from "terminal/xterm";
 
 const term = new Terminal({ cols: 120, rows: 32 });
 term.open(document.getElementById("term")!);
@@ -68,7 +68,7 @@ term.loadAddon({
 ## Notes
 
 - `write`/`writeln` called before `open` are buffered and flushed on `open`.
-- `onData` emits non-PTY input observed by the restty input pipeline.
+- `onData` emits non-PTY input observed by the terminal input pipeline.
 - `onResize` fires from `resize(cols, rows)`.
 - Addons are activated once and disposed when terminal is disposed.
 - Extra xterm-style option keys are accepted and stored in `options` for migration ergonomics.

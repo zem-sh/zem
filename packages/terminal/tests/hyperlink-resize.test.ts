@@ -1,10 +1,10 @@
 import { beforeAll, expect, test } from "bun:test";
-import { loadResttyWasm } from "../src/wasm/runtime/restty-wasm";
+import { loadTerminalWasm } from "../src/wasm/runtime/terminal-wasm";
 
-let wasm: Awaited<ReturnType<typeof loadResttyWasm>>;
+let wasm: Awaited<ReturnType<typeof loadTerminalWasm>>;
 
 beforeAll(async () => {
-  wasm = await loadResttyWasm();
+  wasm = await loadTerminalWasm();
 });
 
 test(

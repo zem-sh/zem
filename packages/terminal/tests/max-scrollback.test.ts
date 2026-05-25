@@ -5,16 +5,16 @@ import {
   normalizeMaxScrollbackBytes,
   resolveMaxScrollbackBytes,
 } from "../src/runtime/max-scrollback";
-import { loadResttyWasm } from "../src/wasm/runtime/restty-wasm";
+import { loadTerminalWasm } from "../src/wasm/runtime/terminal-wasm";
 
-let wasm: Awaited<ReturnType<typeof loadResttyWasm>>;
+let wasm: Awaited<ReturnType<typeof loadTerminalWasm>>;
 
 beforeAll(async () => {
-  wasm = await loadResttyWasm();
+  wasm = await loadTerminalWasm();
 });
 
 function getScrollbarTotal(handle: number): number {
-  const total = wasm.exports.restty_scrollbar_total;
+  const total = wasm.exports.terminal_scrollbar_total;
   return total ? total(handle) : 0;
 }
 

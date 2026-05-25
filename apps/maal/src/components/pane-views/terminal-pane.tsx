@@ -1,9 +1,9 @@
 import {
-  Restty,
+  Terminal,
   createWebSocketPtyTransport,
   type PtyTransport,
-  type ResttyFontSource,
-  type ResttyManagedAppPane,
+  type TerminalFontSource,
+  type TerminalManagedAppPane,
 } from '@maal/terminal/internal'
 
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
@@ -69,8 +69,8 @@ const FONT_PRESETS: Record<FontPresetKey, { localVariants: Array<{ suffix: strin
   },
 }
 
-function buildFontSourcesForSelection(value: string, localMatcher: string): ResttyFontSource[] {
-  const sources: ResttyFontSource[] = []
+function buildFontSourcesForSelection(value: string, localMatcher: string): TerminalFontSource[] {
+  const sources: TerminalFontSource[] = []
   if (localMatcher) {
     sources.push({ type: 'local', label: `local:${localMatcher}`, matchers: [localMatcher], required: true })
   }
@@ -108,8 +108,8 @@ interface TerminalPaneProps {
 
 export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const resttyRef = useRef<Restty | null>(null)
-  const paneRef = useRef<ResttyManagedAppPane | null>(null)
+  const terminalRef = useRef<Terminal | null>(null)
+  const paneRef = useRef<TerminalManagedAppPane | null>(null)
   const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
   const resizeRafRef = useRef(0)
   const ptyTransportRef = useRef<PtyTransport | null>(null)
@@ -162,7 +162,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
       p.app.setPaused(value)
     }
 
-    const r = new Restty({
+    const r = new Terminal({
       root: el,
       createInitialPane: false,
       autoInit: false,
@@ -204,7 +204,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
       },
       onLayoutChanged: () => queueResize(),
     })
-    resttyRef.current = r
+    terminalRef.current = r
     const firstPane = r.createInitialPane({ focus: true })
     paneRef.current = firstPane
     r.setShaderStages(shaderStagesForPresets(activeShaders))
@@ -219,7 +219,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
-      resttyRef.current = null
+      terminalRef.current = null
       paneRef.current = null
     }
   }, [id])
@@ -237,7 +237,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   }, [fontSize])
 
   useEffect(() => {
-    const r = resttyRef.current
+    const r = terminalRef.current
     if (!r) return
     void (async () => {
       try {
@@ -273,7 +273,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   }, [mouseMode])
 
   useEffect(() => {
-    const r = resttyRef.current
+    const r = terminalRef.current
     if (!r) return
     r.setShaderStages(shaderStagesForPresets(activeShaders))
   }, [activeShaders])

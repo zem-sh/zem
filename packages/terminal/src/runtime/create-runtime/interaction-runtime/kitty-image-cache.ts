@@ -1,4 +1,4 @@
-import type { KittyPlacement, ResttyWasm } from "../../../wasm";
+import type { KittyPlacement, TerminalWasm } from "../../../wasm";
 
 const KITTY_FMT_GRAY = 1;
 const KITTY_FMT_GRAY_ALPHA = 2;
@@ -21,7 +21,7 @@ export type KittyImageCache = {
 };
 
 export type CreateKittyImageCacheOptions = {
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   markNeedsRender: () => void;
 };
 

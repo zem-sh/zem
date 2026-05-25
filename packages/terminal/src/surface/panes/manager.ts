@@ -1,40 +1,40 @@
 import { createPaneContextMenuController } from "../panes-context-menu";
 import {
-  DEFAULT_RESTTY_PANE_STYLE_OPTIONS,
+  DEFAULT_TERMINAL_PANE_STYLE_OPTIONS,
   applyPaneStyleOptionsToRoot,
   clearPaneStyleOptionsFromRoot,
-  ensureResttyPaneStylesDocument,
+  ensureTerminalPaneStylesDocument,
   normalizePaneStyleOptions,
 } from "../panes-styles";
 import type {
-  CreateResttyPaneManagerOptions,
-  ResttyPaneDefinition,
-  ResttyPaneManager,
-  ResttyPaneShortcutsOptions,
-  ResttyPaneStyleOptions,
-  ResttyPaneSplitDirection,
+  CreateTerminalPaneManagerOptions,
+  TerminalPaneDefinition,
+  TerminalPaneManager,
+  TerminalPaneShortcutsOptions,
+  TerminalPaneStyleOptions,
+  TerminalPaneSplitDirection,
 } from "../panes-types";
 import { collapseSplitAncestors, createSplitDividerFactory, findClosestPaneToRect } from "./layout";
 import { createPaneInteractions } from "./pane-interactions";
 import { attachPaneManagerWindowEvents } from "./window-events";
 
-export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
-  options: CreateResttyPaneManagerOptions<TPane>,
-): ResttyPaneManager<TPane> {
+export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
+  options: CreateTerminalPaneManagerOptions<TPane>,
+): TerminalPaneManager<TPane> {
   const { root, createPane } = options;
   const isElementLike =
     typeof HTMLElement !== "undefined"
       ? root instanceof HTMLElement
       : !!root && typeof (root as { ownerDocument?: unknown }).ownerDocument !== "undefined";
   if (!isElementLike) {
-    throw new Error("createResttyPaneManager requires a root HTMLElement");
+    throw new Error("createTerminalPaneManager requires a root HTMLElement");
   }
 
   const panes = new Map<number, TPane>();
   const minPaneSize = Number.isFinite(options.minPaneSize)
     ? Math.max(24, Number(options.minPaneSize))
     : 96;
-  const shortcutOptions: ResttyPaneShortcutsOptions =
+  const shortcutOptions: TerminalPaneShortcutsOptions =
     typeof options.shortcuts === "object"
       ? options.shortcuts
       : { enabled: options.shortcuts !== false };
@@ -42,13 +42,13 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
     typeof options.styles === "object" && options.styles ? options.styles : undefined;
   const stylesEnabled = options.styles === false ? false : (stylesInput?.enabled ?? true);
   let styleOptions = normalizePaneStyleOptions({
-    ...DEFAULT_RESTTY_PANE_STYLE_OPTIONS,
+    ...DEFAULT_TERMINAL_PANE_STYLE_OPTIONS,
     ...stylesInput,
   });
 
   if (stylesEnabled) {
     const doc = root.ownerDocument ?? document;
-    ensureResttyPaneStylesDocument(doc);
+    ensureTerminalPaneStylesDocument(doc);
     applyPaneStyleOptionsToRoot(root, styleOptions);
   }
 
@@ -77,11 +77,11 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
 
   const { createSplitDivider } = createSplitDividerFactory({ minPaneSize, requestLayoutSync });
 
-  const getStyleOptions = (): Readonly<Required<ResttyPaneStyleOptions>> => ({
+  const getStyleOptions = (): Readonly<Required<TerminalPaneStyleOptions>> => ({
     ...styleOptions,
   });
 
-  const setStyleOptions = (next: ResttyPaneStyleOptions) => {
+  const setStyleOptions = (next: TerminalPaneStyleOptions) => {
     styleOptions = normalizePaneStyleOptions({
       ...styleOptions,
       ...next,
@@ -138,7 +138,7 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
 
   const hideContextMenu = () => contextMenuController?.hide();
 
-  let api: ResttyPaneManager<TPane>;
+  let api: TerminalPaneManager<TPane>;
   const paneInteractions = createPaneInteractions({
     contextMenu: options.contextMenu,
     contextMenuController,
@@ -152,11 +152,11 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
 
     const pane = createPane({ id, sourcePane, manager: api });
     if (pane.id !== id) {
-      throw new Error(`createResttyPaneManager expected pane.id=${id}, received ${pane.id}`);
+      throw new Error(`createTerminalPaneManager expected pane.id=${id}, received ${pane.id}`);
     }
     if (!(pane.container instanceof HTMLDivElement)) {
       throw new Error(
-        "createResttyPaneManager createPane() must return { container: HTMLDivElement }",
+        "createTerminalPaneManager createPane() must return { container: HTMLDivElement }",
       );
     }
 
@@ -169,7 +169,7 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
     return pane;
   };
 
-  const splitPane = (id: number, direction: ResttyPaneSplitDirection): TPane | null => {
+  const splitPane = (id: number, direction: TerminalPaneSplitDirection): TPane | null => {
     const target = panes.get(id);
     if (!target) return null;
     const parent = target.container.parentElement;
@@ -197,7 +197,7 @@ export function createResttyPaneManager<TPane extends ResttyPaneDefinition>(
     return created;
   };
 
-  const splitActivePane = (direction: ResttyPaneSplitDirection): TPane | null => {
+  const splitActivePane = (direction: TerminalPaneSplitDirection): TPane | null => {
     const target = getFocusedPane() ?? getActivePane();
     if (!target) return null;
     return splitPane(target.id, direction);

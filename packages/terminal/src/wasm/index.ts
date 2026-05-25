@@ -4,9 +4,9 @@ export type {
   RenderState,
   SearchStatus,
   SearchViewportMatch,
-  ResttyWasmExports,
-  ResttyWasmOptions,
+  TerminalWasmExports,
+  TerminalWasmOptions,
   WasmAbi,
   WasmAbiKind,
 } from "./runtime/types";
-export { ResttyWasm, loadResttyWasm } from "./runtime/restty-wasm";
+export { TerminalWasm, loadTerminalWasm } from "./runtime/terminal-wasm";

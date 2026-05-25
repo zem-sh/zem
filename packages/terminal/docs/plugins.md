@@ -1,24 +1,24 @@
 # Plugin Authoring
 
-This guide covers authoring native `restty` plugins.
+This guide covers authoring native `terminal` plugins.
 
 ## Plugin contract
 
 ```ts
 import type {
-  ResttyPlugin,
-  ResttyPluginContext,
-  RESTTY_PLUGIN_API_VERSION,
-} from "restty";
+  TerminalPlugin,
+  TerminalPluginContext,
+  TERMINAL_PLUGIN_API_VERSION,
+} from "terminal";
 
-export const examplePlugin: ResttyPlugin = {
+export const examplePlugin: TerminalPlugin = {
   id: "acme/example",
   version: "1.0.0",
-  apiVersion: RESTTY_PLUGIN_API_VERSION,
+  apiVersion: TERMINAL_PLUGIN_API_VERSION,
   requires: {
-    pluginApi: { min: RESTTY_PLUGIN_API_VERSION, max: RESTTY_PLUGIN_API_VERSION },
+    pluginApi: { min: TERMINAL_PLUGIN_API_VERSION, max: TERMINAL_PLUGIN_API_VERSION },
   },
-  activate(ctx: ResttyPluginContext) {
+  activate(ctx: TerminalPluginContext) {
     const paneCreated = ctx.on("pane:created", ({ paneId }) => {
       console.log("pane created", paneId);
     });
@@ -37,7 +37,7 @@ export const examplePlugin: ResttyPlugin = {
       uniforms: [0.08],
       shader: {
         wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   return vec4f(min(vec3f(1.0), color.rgb + vec3f(params0.x, 0.0, 0.0)), color.a);
 }
 `,
@@ -63,15 +63,15 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 - `apiVersion`: exact plugin API version expected by the plugin.
 - `requires.pluginApi`: exact value or `{ min, max }` range.
 
-If compatibility checks fail, `restty.use(plugin)` throws and the failure appears in `restty.pluginInfo(...)`.
+If compatibility checks fail, `terminal.use(plugin)` throws and the failure appears in `terminal.pluginInfo(...)`.
 
 ## Runtime API
 
-- `await restty.use(plugin, options?)`: activate plugin once (plugin receives `ctx.options` and second `activate` arg).
-- `await restty.loadPlugins(manifest, registry)`: load declarative manifest entries from a plugin registry.
-- `restty.unuse(pluginId)`: deactivate plugin and run cleanup.
-- `restty.plugins()`: active plugin IDs.
-- `restty.pluginInfo(pluginId?)`: diagnostics snapshot (active state, errors, listener/interceptor/hook counts).
+- `await terminal.use(plugin, options?)`: activate plugin once (plugin receives `ctx.options` and second `activate` arg).
+- `await terminal.loadPlugins(manifest, registry)`: load declarative manifest entries from a plugin registry.
+- `terminal.unuse(pluginId)`: deactivate plugin and run cleanup.
+- `terminal.plugins()`: active plugin IDs.
+- `terminal.pluginInfo(pluginId?)`: diagnostics snapshot (active state, errors, listener/interceptor/hook counts).
 - `pluginInfo(...).renderStages`: number of active shader stages owned by a plugin.
 
 Manifest/registry:
@@ -103,7 +103,7 @@ Ordering:
 ## Render stages (shader plugins)
 
 - `addRenderStage(stage)`: register a GPU frame stage owned by the plugin.
-- Returns `ResttyRenderStageHandle` with:
+- Returns `TerminalRenderStageHandle` with:
 - `setUniforms(number[])`: update stage uniforms (`params0`/`params1`, max 8 values).
 - `setEnabled(boolean)`: enable/disable without removing the stage.
 - `dispose()`: remove the stage.

@@ -4,7 +4,7 @@ import type {
   CompiledWebGLShaderStage,
   WebGLStageTargets,
 } from "./create-app-types";
-import type { ResttyShaderStage } from "./types";
+import type { TerminalShaderStage } from "./types";
 import { packShaderStageUniforms } from "./shader-stages";
 import {
   STAGE_UNIFORM_BUFFER_FLOATS,
@@ -17,8 +17,8 @@ import {
 
 export function compileShaderStageProgram(options: {
   gl: WebGL2RenderingContext;
-  stage: ResttyShaderStage;
-  reportError: (stage: ResttyShaderStage, message: string) => void;
+  stage: TerminalShaderStage;
+  reportError: (stage: TerminalShaderStage, message: string) => void;
 }): CompiledWebGLShaderStage | null {
   const { gl, stage, reportError } = options;
   const createShader = (type: number, source: string): WebGLShader | null => {
@@ -165,8 +165,8 @@ export function createWebGLStageTargets(
 export function compileShaderStagePipelineWebGPU(options: {
   device: GPUDevice;
   format: GPUTextureFormat;
-  stage: ResttyShaderStage;
-  reportError: (stage: ResttyShaderStage, message: string) => void;
+  stage: TerminalShaderStage;
+  reportError: (stage: TerminalShaderStage, message: string) => void;
 }): CompiledWebGPUShaderStage | null {
   const { device, format, stage, reportError } = options;
   const shaderSource = `${FULLSCREEN_STAGE_SHADER_WGSL_PREFIX}${stage.shader.wgsl ?? ""}${FULLSCREEN_STAGE_SHADER_WGSL_SUFFIX}`;

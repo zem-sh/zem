@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createMergedPaneAppOptions } from "../src/surface/restty/manager-options";
+import { createMergedPaneAppOptions } from "../src/surface/terminal/manager-options";
 
 test("createMergedPaneAppOptions captures paneId snapshot for callbacks and hooks", () => {
   const inputPaneIds: number[] = [];

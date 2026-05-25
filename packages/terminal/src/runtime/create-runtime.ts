@@ -13,7 +13,7 @@ import {
   type FontEntry,
   type FontManagerState,
 } from "../fonts";
-import type { ResttyWasm, RenderState, ResttyWasmExports } from "../wasm";
+import type { TerminalWasm, RenderState, TerminalWasmExports } from "../wasm";
 import { createWebSocketPtyTransport, type PtyTransport } from "../pty";
 import type { GhosttyTheme } from "@maal/theme";
 import {
@@ -55,13 +55,13 @@ import { buildFontAtlasIfNeeded } from "./atlas-builder";
 import { normalizeFontSources } from "./font-sources";
 import * as bundledTextShaper from "text-shaper";
 import type {
-  ResttyFontHintTarget,
-  ResttyFontSource,
-  ResttyApp,
-  ResttyAppOptions,
-  ResttyFontResourceLease,
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalApp,
+  TerminalAppOptions,
+  TerminalFontResourceLease,
 } from "./types";
-import { getDefaultResttyAppSession } from "./session";
+import { getDefaultTerminalAppSession } from "./session";
 import { createPtyOutputBufferController } from "./pty-output-buffer";
 import { fitTextTailToWidth, openLink } from "./create-app-io-utils";
 import { drawUnderlineStyle, drawStrikethrough, drawOverline } from "./text-decoration";
@@ -112,54 +112,54 @@ import { createRuntimeSearch } from "./create-runtime/search-runtime";
 import { createRuntimeRenderTicks } from "./create-runtime/render-ticks";
 import { createRuntimeFontRuntimeHelpers } from "./create-runtime/font-runtime-helpers";
 import { createRuntimeReporting } from "./create-runtime/runtime-reporting";
-import { createResttyFontResourceStore } from "./font-resource-store";
+import { createTerminalFontResourceStore } from "./font-resource-store";
 import type { RuntimeTerminalColor } from "./create-runtime/highlight-terminal-color-utils";
 import {
   createRuntimeAppApi,
   type RuntimeAppApiRuntime,
   type RuntimeAppApiSharedState,
 } from "./create-runtime/runtime-app-api";
-export { createResttyAppSession, getDefaultResttyAppSession } from "./session";
-export { createResttyPaneManager } from "../surface/panes/manager";
+export { createTerminalAppSession, getDefaultTerminalAppSession } from "./session";
+export { createTerminalPaneManager } from "../surface/panes/manager";
 export {
-  createDefaultResttyPaneContextMenuItems,
-  getResttyShortcutModifierLabel,
+  createDefaultTerminalPaneContextMenuItems,
+  getTerminalShortcutModifierLabel,
 } from "../surface/panes/default-context-menu-items";
 export type {
-  ResttyAppElements,
-  ResttyAppCallbacks,
+  TerminalAppElements,
+  TerminalAppCallbacks,
   FontSource,
-  ResttyFontHintTarget,
-  ResttyFontSource,
-  ResttyTouchSelectionMode,
-  ResttyUrlFontSource,
-  ResttyBufferFontSource,
-  ResttyLocalFontSource,
-  ResttyWasmLogListener,
-  ResttyAppSession,
-  ResttyAppInputPayload,
-  ResttyShaderStage,
-  ResttyShaderStageMode,
-  ResttyShaderStageBackend,
-  ResttyShaderStageSource,
-  ResttyAppOptions,
-  ResttyApp,
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalTouchSelectionMode,
+  TerminalUrlFontSource,
+  TerminalBufferFontSource,
+  TerminalLocalFontSource,
+  TerminalWasmLogListener,
+  TerminalAppSession,
+  TerminalAppInputPayload,
+  TerminalShaderStage,
+  TerminalShaderStageMode,
+  TerminalShaderStageBackend,
+  TerminalShaderStageSource,
+  TerminalAppOptions,
+  TerminalApp,
 } from "./types";
 export type {
-  ResttyPaneSplitDirection,
-  ResttyPaneContextMenuItem,
-  ResttyPaneDefinition,
-  ResttyPaneStyleOptions,
-  ResttyPaneStylesOptions,
-  ResttyPaneShortcutsOptions,
-  ResttyPaneContextMenuOptions,
-  CreateResttyPaneManagerOptions,
-  ResttyPaneManager,
-  ResttyPaneWithApp,
-  CreateDefaultResttyPaneContextMenuItemsOptions,
+  TerminalPaneSplitDirection,
+  TerminalPaneContextMenuItem,
+  TerminalPaneDefinition,
+  TerminalPaneStyleOptions,
+  TerminalPaneStylesOptions,
+  TerminalPaneShortcutsOptions,
+  TerminalPaneContextMenuOptions,
+  CreateTerminalPaneManagerOptions,
+  TerminalPaneManager,
+  TerminalPaneWithApp,
+  CreateDefaultTerminalPaneContextMenuItemsOptions,
 } from "../surface/panes-types";
 
-const FALLBACK_LOCAL_FONT_SOURCES: ResttyFontSource[] = [
+const FALLBACK_LOCAL_FONT_SOURCES: TerminalFontSource[] = [
   {
     type: "local",
     matchers: [
@@ -181,7 +181,7 @@ const FALLBACK_LOCAL_FONT_SOURCES: ResttyFontSource[] = [
   },
 ];
 
-export function createResttyApp(options: ResttyAppOptions): ResttyApp {
+export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   const { canvas: canvasInput, imeInput: imeInputInput, elements, callbacks } = options;
   const beforeInputHook = options.beforeInput;
   const beforeRenderOutputHook = options.beforeRenderOutput;
@@ -189,11 +189,11 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
     beforeInputHook,
     beforeRenderOutputHook,
   });
-  const session = options.session ?? getDefaultResttyAppSession();
-  const fontResourceStore = session.getFontResourceStore?.() ?? createResttyFontResourceStore();
+  const session = options.session ?? getDefaultTerminalAppSession();
+  const fontResourceStore = session.getFontResourceStore?.() ?? createTerminalFontResourceStore();
   const textShaper = bundledTextShaper;
   if (!canvasInput) {
-    throw new Error("createResttyApp requires a canvas element");
+    throw new Error("createTerminalApp requires a canvas element");
   }
   const {
     UnicodeBuffer,
@@ -223,7 +223,7 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
     1,
     64,
   );
-  const resolveFontHintTarget = (value: unknown): ResttyFontHintTarget => {
+  const resolveFontHintTarget = (value: unknown): TerminalFontHintTarget => {
     if (value === "light" || value === "normal" || value === "auto") return value;
     return "auto";
   };
@@ -311,8 +311,8 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
   const FONT_PICK_CACHE_LIMIT = 16000;
 
   let currentDpr = window.devicePixelRatio || 1;
-  let wasm: ResttyWasm | null = null;
-  let wasmExports: ResttyWasmExports | null = null;
+  let wasm: TerminalWasm | null = null;
+  let wasmExports: TerminalWasmExports | null = null;
   let wasmHandle = 0;
   let wasmReady = false;
   let activeState: WebGPUState | WebGLState | null = null;
@@ -347,9 +347,9 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
   });
   let lastCursorForCpr = { row: 1, col: 1 };
   function resolveCursorForCpr() {
-    if (wasmHandle && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y) {
-      const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
-      const activeRow = wasmExports.restty_active_cursor_y(wasmHandle);
+    if (wasmHandle && wasmExports?.terminal_active_cursor_x && wasmExports?.terminal_active_cursor_y) {
+      const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
+      const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
       const cols = lastRenderState?.cols ?? 0;
       const rows = lastRenderState?.rows ?? 0;
       const inBounds =
@@ -746,7 +746,7 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
 
   let fontPromise: Promise<void> | null = null;
   let fontError: Error | null = null;
-  let fontLease: ResttyFontResourceLease | null = null;
+  let fontLease: TerminalFontResourceLease | null = null;
 
   setShaderStages(options.shaderStages ?? []);
 
@@ -893,7 +893,7 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
     }
   }
 
-  async function setFontSources(sources: ResttyFontSource[]) {
+  async function setFontSources(sources: TerminalFontSource[]) {
     configuredFontSources = normalizeFontSources(sources, undefined);
     fontPromise = null;
     fontError = null;
@@ -937,7 +937,7 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
     appendLog(`[ui] ligatures ${next ? "on" : "off"}`);
   }
 
-  function setFontHintTarget(value: ResttyFontHintTarget) {
+  function setFontHintTarget(value: TerminalFontHintTarget) {
     const next = resolveFontHintTarget(value);
     if (fontHintTarget === next) return;
     fontHintTarget = next;
@@ -950,7 +950,7 @@ export function createResttyApp(options: ResttyAppOptions): ResttyApp {
   async function ensureFont() {
     if (fontState.font || fontPromise) return fontPromise;
     fontPromise = (async () => {
-      let acquiredLease: ResttyFontResourceLease | null = null;
+      let acquiredLease: TerminalFontResourceLease | null = null;
       try {
         acquiredLease = await fontResourceStore.acquire(configuredFontSources);
         if (!acquiredLease.faces.length) {

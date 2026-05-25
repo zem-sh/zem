@@ -1,14 +1,14 @@
 import type { PaneContextMenuController } from "../panes-context-menu";
 import type {
-  ResttyPaneContextMenuOptions,
-  ResttyPaneDefinition,
-  ResttyPaneManager,
+  TerminalPaneContextMenuOptions,
+  TerminalPaneDefinition,
+  TerminalPaneManager,
 } from "../panes-types";
 
-export function createPaneInteractions<TPane extends ResttyPaneDefinition>(options: {
-  contextMenu: ResttyPaneContextMenuOptions<TPane> | null | undefined;
+export function createPaneInteractions<TPane extends TerminalPaneDefinition>(options: {
+  contextMenu: TerminalPaneContextMenuOptions<TPane> | null | undefined;
   contextMenuController: PaneContextMenuController<TPane> | null;
-  getManager: () => ResttyPaneManager<TPane>;
+  getManager: () => TerminalPaneManager<TPane>;
   markPaneFocused: (id: number) => void;
 }) {
   const paneCleanupFns = new Map<number, Array<() => void>>();

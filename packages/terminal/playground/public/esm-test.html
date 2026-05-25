@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>restty ESM Bundle Test</title>
+  <title>terminal ESM Bundle Test</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #1a1a2e; color: #e0e0e0; font-family: system-ui, sans-serif; }
@@ -14,13 +14,13 @@
   </style>
 </head>
 <body>
-  <h1>restty standalone ESM bundle test</h1>
-  <p>Loads restty from a single ESM file without additional build tooling.</p>
+  <h1>terminal standalone ESM bundle test</h1>
+  <p>Loads terminal from a single ESM file without additional build tooling.</p>
   <div id="terminal"></div>
   <div class="info" id="status">Loading...</div>
 
   <script type="module">
-    import { Restty, createRestty, listBuiltinThemeNames } from "../../dist/restty.esm.js";
+    import { Terminal, createTerminal, listBuiltinThemeNames } from "../../dist/terminal.esm.js";
 
     const status = document.getElementById("status");
     const root = document.getElementById("terminal");
@@ -29,15 +29,15 @@
       const themes = listBuiltinThemeNames();
       status.textContent =
         `Module loaded. ${themes.length} built-in themes available. ` +
-        `Restty: ${typeof Restty}. createRestty: ${typeof createRestty}.`;
+        `Terminal: ${typeof Terminal}. createTerminal: ${typeof createTerminal}.`;
 
-      const restty = new Restty({
+      const terminal = new Terminal({
         root,
         theme: "Dracula",
         fonts: { regular: "monospace" },
       });
 
-      status.textContent += ` Terminal created: ${String(Boolean(restty))}.`;
+      status.textContent += ` Terminal created: ${String(Boolean(terminal))}.`;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       status.textContent = `Error: ${message}`;

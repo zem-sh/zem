@@ -1,11 +1,11 @@
 import type { Color } from "../../renderer";
-import type { ResttySearchViewportMatch } from "../types";
+import type { TerminalSearchViewportMatch } from "../types";
 
 export type SearchCellHighlightKind = 0 | 1 | 2;
 
 type AppendSearchHighlightsOptions = {
   target: number[];
-  matches: ResttySearchViewportMatch[];
+  matches: TerminalSearchViewportMatch[];
   rows: number;
   cols: number;
   cellW: number;
@@ -24,7 +24,7 @@ type AppendSearchHighlightsOptions = {
 
 export function appendSearchHighlightsForRow(
   target: number[],
-  matches: readonly ResttySearchViewportMatch[],
+  matches: readonly TerminalSearchViewportMatch[],
   startIndex: number,
   row: number,
   rowY: number,
@@ -94,7 +94,7 @@ export function appendSearchHighlights(options: AppendSearchHighlightsOptions): 
 }
 
 export function searchHighlightForColumn(
-  matches: readonly ResttySearchViewportMatch[],
+  matches: readonly TerminalSearchViewportMatch[],
   startIndex: number,
   endIndex: number,
   col: number,

@@ -1,31 +1,31 @@
 import type { InputHandler, MouseMode } from "../input";
 import type { GhosttyTheme } from "@maal/theme";
 import type {
-  ResttyManagedAppPane,
-  ResttyManagedPaneSearchUiStyleOptions,
+  TerminalManagedAppPane,
+  TerminalManagedPaneSearchUiStyleOptions,
 } from "./pane-app-manager";
-import type { ResttySearchState, ResttyShaderStage } from "../runtime/types";
+import type { TerminalSearchState, TerminalShaderStage } from "../runtime/types";
 import type {
-  ResttyPaneSearchUiCloseOptions,
-  ResttyPaneSearchUiOpenOptions,
+  TerminalPaneSearchUiCloseOptions,
+  TerminalPaneSearchUiOpenOptions,
 } from "./pane-search-ui";
 
 type PaneSearchUiHandleOps = {
-  open: (paneId: number, options?: ResttyPaneSearchUiOpenOptions) => void;
-  close: (paneId: number, options?: ResttyPaneSearchUiCloseOptions) => void;
+  open: (paneId: number, options?: TerminalPaneSearchUiOpenOptions) => void;
+  close: (paneId: number, options?: TerminalPaneSearchUiCloseOptions) => void;
   toggle: (
     paneId: number,
-    options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions,
+    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
   ) => void;
   isOpen: (paneId: number) => boolean;
-  getStyleOptions: () => Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>>;
-  setStyleOptions: (options: ResttyManagedPaneSearchUiStyleOptions) => void;
+  getStyleOptions: () => Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>>;
+  setStyleOptions: (options: TerminalManagedPaneSearchUiStyleOptions) => void;
 };
 
 /**
  * Public API surface exposed by each pane handle.
  */
-export type ResttyPaneApi = {
+export type TerminalPaneApi = {
   id: number;
   setRenderer: (value: "auto" | "webgpu" | "webgl2") => void;
   setPaused: (value: boolean) => void;
@@ -48,10 +48,10 @@ export type ResttyPaneApi = {
   clearSearch: () => void;
   searchNext: () => void;
   searchPrevious: () => void;
-  getSearchState: () => ResttySearchState;
-  openSearch: (options?: ResttyPaneSearchUiOpenOptions) => void;
-  closeSearch: (options?: ResttyPaneSearchUiCloseOptions) => void;
-  toggleSearch: (options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions) => void;
+  getSearchState: () => TerminalSearchState;
+  openSearch: (options?: TerminalPaneSearchUiOpenOptions) => void;
+  closeSearch: (options?: TerminalPaneSearchUiCloseOptions) => void;
+  toggleSearch: (options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions) => void;
   isSearchOpen: () => boolean;
   dumpAtlasForCodepoint: (cp: number) => void;
   resize: (cols: number, rows: number) => void;
@@ -59,11 +59,11 @@ export type ResttyPaneApi = {
   blur: () => void;
   updateSize: (force?: boolean) => void;
   getBackend: () => string;
-  getSearchUiStyleOptions: () => Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>>;
-  setSearchUiStyleOptions: (options: ResttyManagedPaneSearchUiStyleOptions) => void;
-  setShaderStages: (stages: ResttyShaderStage[]) => void;
-  getShaderStages: () => ResttyShaderStage[];
-  getRawPane: () => ResttyManagedAppPane;
+  getSearchUiStyleOptions: () => Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>>;
+  setSearchUiStyleOptions: (options: TerminalManagedPaneSearchUiStyleOptions) => void;
+  setShaderStages: (stages: TerminalShaderStage[]) => void;
+  getShaderStages: () => TerminalShaderStage[];
+  getRawPane: () => TerminalManagedAppPane;
 };
 
 /**
@@ -71,11 +71,11 @@ export type ResttyPaneApi = {
  * underlying app. Resolves the pane lazily so it stays valid across
  * layout changes.
  */
-export class ResttyPaneHandle implements ResttyPaneApi {
-  private readonly resolvePane: () => ResttyManagedAppPane;
+export class TerminalPaneHandle implements TerminalPaneApi {
+  private readonly resolvePane: () => TerminalManagedAppPane;
   private readonly searchUiOps: PaneSearchUiHandleOps;
 
-  constructor(resolvePane: () => ResttyManagedAppPane, searchUiOps: PaneSearchUiHandleOps) {
+  constructor(resolvePane: () => TerminalManagedAppPane, searchUiOps: PaneSearchUiHandleOps) {
     this.resolvePane = resolvePane;
     this.searchUiOps = searchUiOps;
   }
@@ -168,19 +168,19 @@ export class ResttyPaneHandle implements ResttyPaneApi {
     this.resolvePane().app.searchPrevious();
   }
 
-  getSearchState(): ResttySearchState {
+  getSearchState(): TerminalSearchState {
     return this.resolvePane().app.getSearchState();
   }
 
-  openSearch(options?: ResttyPaneSearchUiOpenOptions): void {
+  openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
     this.searchUiOps.open(this.id, options);
   }
 
-  closeSearch(options?: ResttyPaneSearchUiCloseOptions): void {
+  closeSearch(options?: TerminalPaneSearchUiCloseOptions): void {
     this.searchUiOps.close(this.id, options);
   }
 
-  toggleSearch(options?: ResttyPaneSearchUiOpenOptions & ResttyPaneSearchUiCloseOptions): void {
+  toggleSearch(options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions): void {
     this.searchUiOps.toggle(this.id, options);
   }
 
@@ -212,23 +212,23 @@ export class ResttyPaneHandle implements ResttyPaneApi {
     return this.resolvePane().app.getBackend();
   }
 
-  getSearchUiStyleOptions(): Readonly<Required<ResttyManagedPaneSearchUiStyleOptions>> {
+  getSearchUiStyleOptions(): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
     return this.searchUiOps.getStyleOptions();
   }
 
-  setSearchUiStyleOptions(options: ResttyManagedPaneSearchUiStyleOptions): void {
+  setSearchUiStyleOptions(options: TerminalManagedPaneSearchUiStyleOptions): void {
     this.searchUiOps.setStyleOptions(options);
   }
 
-  setShaderStages(stages: ResttyShaderStage[]): void {
+  setShaderStages(stages: TerminalShaderStage[]): void {
     this.resolvePane().app.setShaderStages(stages);
   }
 
-  getShaderStages(): ResttyShaderStage[] {
+  getShaderStages(): TerminalShaderStage[] {
     return this.resolvePane().app.getShaderStages();
   }
 
-  getRawPane(): ResttyManagedAppPane {
+  getRawPane(): TerminalManagedAppPane {
     return this.resolvePane();
   }
 }

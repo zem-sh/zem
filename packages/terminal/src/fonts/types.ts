@@ -14,7 +14,7 @@ export type FontAtlasBitmap = TextShaperBitmap;
 export type FontAtlasGlyphMetrics = TextShaperGlyphMetrics;
 /** text-shaper font size mode ("em" | "height"). */
 export type FontSizeMode = TextShaperFontSizeMode;
-/** Restty atlas extends text-shaper atlas with extra caches used internally. */
+/** Terminal atlas extends text-shaper atlas with extra caches used internally. */
 export type FontAtlas = TextShaperGlyphAtlas & {
   glyphsByWidth?: Map<number, Map<number, FontAtlasGlyphMetrics>>;
   inset?: number;

@@ -5,7 +5,7 @@ ESC=$(printf '\033')
 CSI="${ESC}["
 
 printf '%s?25l%s2J%sH' "$CSI" "$CSI" "$CSI"
-printf 'restty terminal capability test\n'
+printf 'terminal terminal capability test\n'
 printf '%s\n\n' '---------------------------------'
 
 printf '%s1mStyles:%s0m %s1mBold%s0m %s3mItalic%s0m %s4mUnderline%s0m\n\n' \

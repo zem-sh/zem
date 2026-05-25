@@ -40,7 +40,7 @@ function printCommands() {
 
 async function main() {
   write(`${CSI}?25l${CSI}2J${CSI}H`);
-  write(`${CSI}1;38;5;81mrestty webcontainer demo (node)${CSI}0m\n\n`);
+  write(`${CSI}1;38;5;81mterminal webcontainer demo (node)${CSI}0m\n\n`);
   await bootProgress();
   printPreview();
   printCommands();

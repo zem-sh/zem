@@ -7,8 +7,8 @@ import type {
   KittyPlacement,
   RenderState,
   RenderViewCache,
-  ResttyWasmExports,
-  ResttyWasmOptions,
+  TerminalWasmExports,
+  TerminalWasmOptions,
   SearchStatus,
   SearchViewportMatch,
   WasmAbi,
@@ -32,13 +32,13 @@ const requiredWasmExports = [
 ];
 
 /** WASM terminal core runtime with memory management and typed array caching. */
-export class ResttyWasm {
-  readonly exports: ResttyWasmExports;
+export class TerminalWasm {
+  readonly exports: TerminalWasmExports;
   readonly abi: WasmAbi;
   readonly memory: WebAssembly.Memory;
   private readonly renderViewCaches: Map<number, RenderViewCache>;
 
-  private constructor(exports: ResttyWasmExports, abi: WasmAbi) {
+  private constructor(exports: TerminalWasmExports, abi: WasmAbi) {
     this.exports = exports;
     this.abi = abi;
     this.memory = exports.memory;
@@ -46,7 +46,7 @@ export class ResttyWasm {
   }
 
   /** Load and instantiate the embedded WASM module. */
-  static async load(options: ResttyWasmOptions = {}): Promise<ResttyWasm> {
+  static async load(options: TerminalWasmOptions = {}): Promise<TerminalWasm> {
     const bytes = decodeBase64Bytes(WASM_BASE64);
     let memory: WebAssembly.Memory | null = null;
     const log = options.log;
@@ -63,7 +63,7 @@ export class ResttyWasm {
     };
 
     const { instance } = await WebAssembly.instantiate(bytes, imports);
-    const exports = instance.exports as ResttyWasmExports;
+    const exports = instance.exports as TerminalWasmExports;
     memory = exports.memory ?? null;
 
     for (const name of requiredWasmExports) {
@@ -77,7 +77,7 @@ export class ResttyWasm {
       throw new Error("missing render ABI exports");
     }
 
-    return new ResttyWasm(exports, abi);
+    return new TerminalWasm(exports, abi);
   }
 
   /** Create a new terminal instance and return its handle. */
@@ -283,6 +283,6 @@ export class ResttyWasm {
 }
 
 /** Load and instantiate the embedded WASM module (convenience function). */
-export async function loadResttyWasm(options: ResttyWasmOptions = {}): Promise<ResttyWasm> {
-  return ResttyWasm.load(options);
+export async function loadTerminalWasm(options: TerminalWasmOptions = {}): Promise<TerminalWasm> {
+  return TerminalWasm.load(options);
 }

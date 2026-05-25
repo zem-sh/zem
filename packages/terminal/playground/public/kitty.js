@@ -141,7 +141,7 @@ async function main() {
   const imageUrl = process.argv[2] || "";
   const imageId = Math.floor((Date.now() % 900000) + 100000);
 
-  write(`${CSI}1mrestty kitty graphics probe${CSI}0m\n\n`);
+  write(`${CSI}1mterminal kitty graphics probe${CSI}0m\n\n`);
   write(`Image id: ${imageId}\n`);
   if (imageUrl) write(`Image URL: ${imageUrl}\n`);
   write("\n");

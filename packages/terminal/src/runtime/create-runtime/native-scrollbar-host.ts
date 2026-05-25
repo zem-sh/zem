@@ -1,7 +1,7 @@
 import { clamp } from "../../grid";
 import { computeOverlayScrollbarLayout, type OverlayScrollbarLayout } from "../overlay-scrollbar";
 
-const NATIVE_SCROLLBAR_STYLE_MARKER = "data-restty-native-scrollbar";
+const NATIVE_SCROLLBAR_STYLE_MARKER = "data-terminal-native-scrollbar";
 const MAX_NATIVE_SCROLL_RANGE_PX = 8_000_000;
 const FADE_DELAY_MS = 160;
 const FADE_DURATION_MS = 520;
@@ -28,7 +28,7 @@ function ensureNativeScrollbarStyles() {
   const style = document.createElement("style");
   style.setAttribute(NATIVE_SCROLLBAR_STYLE_MARKER, "true");
   style.textContent = `
-.restty-native-scroll-host {
+.terminal-native-scroll-host {
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -41,13 +41,13 @@ function ensureNativeScrollbarStyles() {
   -webkit-overflow-scrolling: touch;
 }
 
-.restty-native-scroll-host::-webkit-scrollbar {
+.terminal-native-scroll-host::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
 }
 
-.restty-native-scroll-root {
+.terminal-native-scroll-root {
   position: relative;
   width: 100%;
   height: 100%;
@@ -56,7 +56,7 @@ function ensureNativeScrollbarStyles() {
   overflow: hidden;
 }
 
-.restty-native-scroll-canvas {
+.terminal-native-scroll-canvas {
   position: sticky;
   top: 0;
   left: 0;
@@ -68,13 +68,13 @@ function ensureNativeScrollbarStyles() {
   will-change: transform;
 }
 
-.restty-native-scroll-spacer {
+.terminal-native-scroll-spacer {
   width: 1px;
   min-width: 1px;
   pointer-events: none;
 }
 
-.restty-native-scroll-chrome {
+.terminal-native-scroll-chrome {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -82,7 +82,7 @@ function ensureNativeScrollbarStyles() {
   overflow: hidden;
 }
 
-.restty-native-scroll-thumb {
+.terminal-native-scroll-thumb {
   position: absolute;
   top: 0;
   left: 0;
@@ -123,22 +123,22 @@ export function createNativeScrollbarHost(
   ensureNativeScrollbarStyles();
 
   const root = document.createElement("div");
-  root.className = "restty-native-scroll-root";
+  root.className = "terminal-native-scroll-root";
   const host = document.createElement("div");
-  host.className = "restty-native-scroll-host";
+  host.className = "terminal-native-scroll-host";
   const spacer = document.createElement("div");
-  spacer.className = "restty-native-scroll-spacer";
+  spacer.className = "terminal-native-scroll-spacer";
   const chrome = document.createElement("div");
-  chrome.className = "restty-native-scroll-chrome";
+  chrome.className = "terminal-native-scroll-chrome";
   const thumb = document.createElement("div");
-  thumb.className = "restty-native-scroll-thumb";
+  thumb.className = "terminal-native-scroll-thumb";
   chrome.append(thumb);
 
   parent.insertBefore(root, canvas);
   root.append(host, chrome);
   host.append(canvas, spacer);
 
-  canvas.classList.add("restty-native-scroll-canvas");
+  canvas.classList.add("terminal-native-scroll-canvas");
 
   let destroyed = false;
   let currentLayout: OverlayScrollbarLayout | null = null;
@@ -346,7 +346,7 @@ export function createNativeScrollbarHost(
       thumb.removeEventListener("pointerleave", onThumbPointerLeave);
       const currentCanvas = root.querySelector("canvas");
       if (currentCanvas && root.parentElement) {
-        currentCanvas.classList.remove("restty-native-scroll-canvas");
+        currentCanvas.classList.remove("terminal-native-scroll-canvas");
         currentCanvas.style.transform = "";
         root.parentElement.replaceChild(currentCanvas, root);
       } else {

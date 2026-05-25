@@ -22,7 +22,7 @@ export function emitWithGuard<T>(
     try {
       listeners[i](payload);
     } catch (error) {
-      console.error(`[restty/xterm] ${label} listener error:`, error);
+      console.error(`[terminal/xterm] ${label} listener error:`, error);
     }
   }
 }

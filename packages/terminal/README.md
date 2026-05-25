@@ -1,11 +1,11 @@
-# restty
+# terminal
 
-[![Version](https://img.shields.io/npm/v/restty?style=flat-square)](https://www.npmjs.com/package/restty)
-[![Downloads](https://img.shields.io/npm/dm/restty)](https://www.npmjs.com/package/restty)
-[![Package Size](https://img.shields.io/npm/unpacked-size/restty?style=flat-square)](https://www.npmjs.com/package/restty)
-[![CI](https://img.shields.io/github/actions/workflow/status/wiedymi/restty/ci.yml?branch=main&style=flat-square)](https://github.com/wiedymi/restty/actions/workflows/ci.yml)
-[![Publish](https://img.shields.io/github/actions/workflow/status/wiedymi/restty/publish.yml?style=flat-square&label=publish)](https://github.com/wiedymi/restty/actions/workflows/publish.yml)
-[![Demo](https://img.shields.io/badge/demo-restty.pages.dev-0ea5e9?style=flat-square)](https://restty.pages.dev/)
+[![Version](https://img.shields.io/npm/v/terminal?style=flat-square)](https://www.npmjs.com/package/terminal)
+[![Downloads](https://img.shields.io/npm/dm/terminal)](https://www.npmjs.com/package/terminal)
+[![Package Size](https://img.shields.io/npm/unpacked-size/terminal?style=flat-square)](https://www.npmjs.com/package/terminal)
+[![CI](https://img.shields.io/github/actions/workflow/status/wiedymi/terminal/ci.yml?branch=main&style=flat-square)](https://github.com/wiedymi/terminal/actions/workflows/ci.yml)
+[![Publish](https://img.shields.io/github/actions/workflow/status/wiedymi/terminal/publish.yml?style=flat-square&label=publish)](https://github.com/wiedymi/terminal/actions/workflows/publish.yml)
+[![Demo](https://img.shields.io/badge/demo-terminal.pages.dev-0ea5e9?style=flat-square)](https://terminal.pages.dev/)
 
 [![GitHub](https://img.shields.io/badge/-GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/wiedymi)
 [![Twitter](https://img.shields.io/badge/-Twitter-1DA1F2?style=flat-square&logo=twitter&logoColor=white)](https://x.com/wiedymi)
@@ -15,7 +15,7 @@
 
 Powerful, lightweight browser terminal. Batteries included.
 
-Live demo: `https://restty.pages.dev/`
+Live demo: `https://terminal.pages.dev/`
 
 Powered by:
 
@@ -27,11 +27,11 @@ Recent additions:
 
 - programming ligatures with cross-cell shaping
 - desktop double-click word selection and triple-click line selection
-- standalone ESM bundles at `restty/esm`, `restty/esm/internal`, and `restty/esm/xterm`
+- standalone ESM bundles at `terminal/esm`, `terminal/esm/internal`, and `terminal/esm/xterm`
 
 ## Release Status
 
-`restty` is in an early release stage.
+`terminal` is in an early release stage.
 
 - Known issue: kitty image protocol handling can still fail in some edge cases.
 - API note: high-level APIs are usable now, but some APIs may still change to improve DX.
@@ -41,7 +41,7 @@ If you hit an issue, please open one on GitHub with repro steps.
 ## Install
 
 ```bash
-npm i restty
+npm i terminal
 ```
 
 ## Quick Start
@@ -51,33 +51,33 @@ npm i restty
 ```
 
 ```ts
-import { Restty } from "restty";
+import { Terminal } from "terminal";
 
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("terminal") as HTMLElement,
 });
 
-restty.connectPty("ws://localhost:8787/pty");
+terminal.connectPty("ws://localhost:8787/pty");
 ```
 
-That is the primary API: `new Restty(...)`.
-`restty` creates pane DOM, canvas, and hidden IME input for you.
+That is the primary API: `new Terminal(...)`.
+`terminal` creates pane DOM, canvas, and hidden IME input for you.
 
 ## Common Tasks
 
 ### Apply a built-in theme
 
 ```ts
-import { getBuiltinTheme } from "restty";
+import { getBuiltinTheme } from "terminal";
 
 const theme = getBuiltinTheme("Aizen Dark");
-if (theme) restty.applyTheme(theme);
+if (theme) terminal.applyTheme(theme);
 ```
 
 ### Parse and apply a Ghostty theme file
 
 ```ts
-import { parseGhosttyTheme } from "restty";
+import { parseGhosttyTheme } from "terminal";
 
 const theme = parseGhosttyTheme(`
 foreground = #c0caf5
@@ -85,16 +85,16 @@ background = #1a1b26
 cursor-color = #c0caf5
 `);
 
-restty.applyTheme(theme, "inline");
+terminal.applyTheme(theme, "inline");
 ```
 
 ### Split panes and operate per pane
 
 ```ts
-restty.splitActivePane("vertical");
-restty.splitActivePane("horizontal");
+terminal.splitActivePane("vertical");
+terminal.splitActivePane("horizontal");
 
-for (const pane of restty.panes()) {
+for (const pane of terminal.panes()) {
   pane.connectPty("ws://localhost:8787/pty");
 }
 ```
@@ -102,19 +102,19 @@ for (const pane of restty.panes()) {
 ### Use active-pane convenience methods
 
 ```ts
-restty.setFontSize(15);
-restty.setLigatures(true);
-restty.sendInput("ls -la\n");
-restty.copySelectionToClipboard();
-restty.selectWordAtClientPoint(120, 48);
+terminal.setFontSize(15);
+terminal.setLigatures(true);
+terminal.sendInput("ls -la\n");
+terminal.copySelectionToClipboard();
+terminal.selectWordAtClientPoint(120, 48);
 ```
 
 ### Provide custom fonts
 
-By default, restty uses a local-first font preset with CDN fallback. To fully control fonts, disable the preset and pass `fontSources`.
+By default, terminal uses a local-first font preset with CDN fallback. To fully control fonts, disable the preset and pass `fontSources`.
 
 ```ts
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("terminal") as HTMLElement,
   appOptions: {
     fontPreset: "none",
@@ -137,7 +137,7 @@ const restty = new Restty({
 Update fonts at runtime (all panes):
 
 ```ts
-await restty.setFontSources([
+await terminal.setFontSources([
   { type: "local", matchers: ["sf mono"], required: true },
   {
     type: "url",
@@ -151,22 +151,22 @@ await restty.setFontSources([
 When you want self-contained browser ESM artifacts instead of the split package entrypoints:
 
 ```ts
-import { Restty } from "restty/esm";
-import { Terminal } from "restty/esm/xterm";
+import { Terminal } from "terminal/esm";
+import { Terminal } from "terminal/esm/xterm";
 ```
 
 Package outputs:
 
-- `restty/esm` -> `dist/restty.esm.js`
-- `restty/esm/internal` -> `dist/internal.esm.js`
-- `restty/esm/xterm` -> `dist/xterm.esm.js`
+- `terminal/esm` -> `dist/terminal.esm.js`
+- `terminal/esm/internal` -> `dist/internal.esm.js`
+- `terminal/esm/xterm` -> `dist/xterm.esm.js`
 
 ### Touch behavior (pan-first by default)
 
-On touch devices, restty defaults to pan-first scrolling with long-press selection.
+On touch devices, terminal defaults to pan-first scrolling with long-press selection.
 
 ```ts
-const restty = new Restty({
+const terminal = new Terminal({
   root: document.getElementById("terminal") as HTMLElement,
   appOptions: {
     // "long-press" (default) | "drag" | "off"
@@ -180,12 +180,12 @@ const restty = new Restty({
 
 ### Plugin system (native)
 
-Use plugins when you want to extend restty behavior without patching core.
+Use plugins when you want to extend terminal behavior without patching core.
 
 ```ts
-import type { ResttyPlugin } from "restty";
+import type { TerminalPlugin } from "terminal";
 
-const metricsPlugin: ResttyPlugin = {
+const metricsPlugin: TerminalPlugin = {
   id: "example/metrics",
   apiVersion: 1,
   activate(ctx) {
@@ -202,7 +202,7 @@ const metricsPlugin: ResttyPlugin = {
       uniforms: [0.12],
       shader: {
         wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   return vec4f(min(vec3f(1.0), color.rgb + vec3f(params0.x, 0.0, 0.0)), color.a);
 }
 `,
@@ -217,15 +217,15 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
   },
 };
 
-await restty.use(metricsPlugin, { sampleRate: 1 });
-console.log(restty.pluginInfo("example/metrics"));
-restty.unuse("example/metrics");
+await terminal.use(metricsPlugin, { sampleRate: 1 });
+console.log(terminal.pluginInfo("example/metrics"));
+terminal.unuse("example/metrics");
 ```
 
 Declarative loading (manifest + registry):
 
 ```ts
-await restty.loadPlugins(
+await terminal.loadPlugins(
   [{ id: "example/metrics", options: { sampleRate: 1 } }],
   {
     "example/metrics": () => metricsPlugin,
@@ -242,7 +242,7 @@ Shader stages let you extend the final frame pipeline with WGSL/GLSL passes.
 Global stages:
 
 ```ts
-restty.setShaderStages([
+terminal.setShaderStages([
   {
     id: "app/crt-lite",
     mode: "after-main",
@@ -250,7 +250,7 @@ restty.setShaderStages([
     uniforms: [0.24, 0.12],
     shader: {
       wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let v = clamp(params0.x, 0.0, 0.8);
   let centered = (uv - vec2f(0.5, 0.5)) * 2.0;
   let vignette = max(0.0, 1.0 - v * dot(centered, centered));
@@ -261,13 +261,13 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
   },
 ]);
 
-const stage = restty.addShaderStage({
+const stage = terminal.addShaderStage({
   id: "app/mono",
   mode: "after-main",
   uniforms: [1.0],
   shader: {
     wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let l = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
   return vec4f(l * 0.12, l * 0.95, l * 0.35, color.a);
 }
@@ -276,15 +276,15 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 });
 
 stage.setEnabled(false);
-restty.removeShaderStage("app/mono");
+terminal.removeShaderStage("app/mono");
 ```
 
 ### xterm compatibility layer
 
-For migration from xterm.js-style app code, use `restty/xterm`:
+For migration from xterm.js-style app code, use `terminal/xterm`:
 
 ```ts
-import { Terminal } from "restty/xterm";
+import { Terminal } from "terminal/xterm";
 
 const term = new Terminal({ cols: 100, rows: 30 });
 term.open(document.getElementById("terminal") as HTMLElement);
@@ -305,18 +305,18 @@ Compatibility scope:
 
 - Good for common embed/migration flows.
 - Not full xterm internals parity (buffer/parser/marker ecosystem APIs are not all implemented).
-- Prefer native `Restty` API for long-term integrations.
+- Prefer native `Terminal` API for long-term integrations.
 
 ## API Snapshot
 
 Primary class:
 
-- `new Restty({ root, ...options })`
-- `createRestty(options)`
+- `new Terminal({ root, ...options })`
+- `createTerminal(options)`
 
 Xterm compatibility:
 
-- `import { Terminal } from "restty/xterm"`
+- `import { Terminal } from "terminal/xterm"`
 - Supports `open`, `write`, `writeln`, `resize`, `focus`, `blur`, `clear`, `reset`, `onData`, `onResize`, `options`, `loadAddon`, `dispose`
 
 Pane access:
@@ -352,14 +352,14 @@ Shader stages:
 
 Use these only when you need lower-level control:
 
-- `restty/internal`: full internal barrel (unstable; includes low-level modules like WASM/input/pty helpers)
-- `restty/esm`, `restty/esm/internal`, `restty/esm/xterm`: standalone bundled browser ESM entrypoints
+- `terminal/internal`: full internal barrel (unstable; includes low-level modules like WASM/input/pty helpers)
+- `terminal/esm`, `terminal/esm/internal`, `terminal/esm/xterm`: standalone bundled browser ESM entrypoints
 
 ## Local Development
 
 ```bash
-git clone https://github.com/wiedymi/restty.git
-cd restty
+git clone https://github.com/wiedymi/terminal.git
+cd terminal
 git submodule update --init --recursive
 bun install
 bun run build:themes
@@ -370,7 +370,7 @@ Open `http://localhost:5173`.
 
 ## Code Layout
 
-- `src/surface/`: public API (`Restty`), pane manager orchestration, plugin host, xterm shim.
+- `src/surface/`: public API (`Terminal`), pane manager orchestration, plugin host, xterm shim.
 - `src/runtime/`: terminal runtime/render loop implementation.
 - `src/renderer/`, `src/input/`, `src/pty/`, `src/fonts/`, `src/theme/`, `src/wasm/`, `src/selection/`: subsystem modules.
 - `src/app/`: compatibility re-export layer while internals are refactored.

@@ -25,7 +25,7 @@ out vec4 fragColor;
 export const FULLSCREEN_STAGE_SHADER_GL_SUFFIX = `
 void main() {
   vec4 color = texture(u_source, v_uv);
-  fragColor = resttyStage(color, v_uv, u_time, u_params0, u_params1);
+  fragColor = terminalStage(color, v_uv, u_time, u_params0, u_params1);
 }
 `;
 
@@ -61,7 +61,7 @@ export const FULLSCREEN_STAGE_SHADER_WGSL_SUFFIX = `
 @fragment
 fn fsMain(input: VSOut) -> @location(0) vec4f {
   let color = textureSample(sourceTex, sourceSampler, input.uv);
-  return resttyStage(
+  return terminalStage(
     color,
     input.uv,
     stageUniforms.time,

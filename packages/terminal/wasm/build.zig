@@ -5,14 +5,14 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const exe_mod = b.createModule(.{
-        .root_source_file = b.path("src/restty.zig"),
+        .root_source_file = b.path("src/terminal.zig"),
         .target = target,
         .optimize = optimize,
         .strip = optimize != .Debug,
     });
 
     const exe = b.addExecutable(.{
-        .name = "restty",
+        .name = "terminal",
         .root_module = exe_mod,
     });
 

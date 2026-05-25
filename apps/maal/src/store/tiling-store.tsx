@@ -91,7 +91,6 @@ interface TilingState {
 
   // Layout options
   padding: number
-  paneGap: number
   borderRadius: number
 
   // Drag state
@@ -125,7 +124,6 @@ interface TilingState {
 
   // ── Layout actions
   setPadding: (v: number) => void
-  setPaneGap: (v: number) => void
   setBorderRadius: (v: number) => void
 
   // ── Drag & drop
@@ -141,8 +139,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   focusedWs: 0,
   focusedPaneId: null,
   padding: 2,
-  paneGap: 1,
-  borderRadius: 14,
+  borderRadius: 12,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -385,7 +382,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   // ── Layout ────────────────────────────────────────────────────────────────
 
   setPadding: (v) => set({ padding: v }),
-  setPaneGap: (v) => set({ paneGap: v }),
   setBorderRadius: (v) => {
     document.documentElement.style.setProperty('--radius', `${v}px`)
     set({ borderRadius: v })

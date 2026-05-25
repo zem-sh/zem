@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   createPaneSearchUiController,
-  type ResttyPaneSearchUiPane,
+  type TerminalPaneSearchUiPane,
 } from "../src/surface/pane-search-ui";
-import type { ResttySearchState } from "../src/runtime/types";
+import type { TerminalSearchState } from "../src/runtime/types";
 
 type Listener = EventListenerOrEventListenerObject;
 
@@ -318,7 +318,7 @@ function createKeydownEvent(
   return event;
 }
 
-function createSearchState(overrides: Partial<ResttySearchState> = {}): ResttySearchState {
+function createSearchState(overrides: Partial<TerminalSearchState> = {}): TerminalSearchState {
   return {
     query: "",
     active: false,
@@ -372,7 +372,7 @@ function setupController() {
   const calls: string[] = [];
   let searchState = createSearchState();
 
-  const pane: ResttyPaneSearchUiPane = {
+  const pane: TerminalPaneSearchUiPane = {
     id: 1,
     container: container as unknown as HTMLDivElement,
     focusTarget: focusTarget as unknown as HTMLElement,
@@ -407,8 +407,8 @@ function setupController() {
   });
   controller.registerPane(pane);
 
-  const input = container.querySelector(".restty-pane-search-input");
-  const status = container.querySelector(".restty-pane-search-status");
+  const input = container.querySelector(".terminal-pane-search-input");
+  const status = container.querySelector(".terminal-pane-search-status");
 
   if (!input || !status) {
     throw new Error("expected pane search UI elements");
@@ -483,9 +483,9 @@ test("pane search ui style updates apply via root CSS variables and active pane 
     panelBackground: "rgba(1, 2, 3, 0.9)",
   });
 
-  expect(root.style.getPropertyValue("--restty-search-ui-top")).toBe("18px");
-  expect(root.style.getPropertyValue("--restty-search-ui-right")).toBe("22px");
-  expect(root.style.getPropertyValue("--restty-search-ui-background")).toBe("rgba(1, 2, 3, 0.9)");
+  expect(root.style.getPropertyValue("--terminal-search-ui-top")).toBe("18px");
+  expect(root.style.getPropertyValue("--terminal-search-ui-right")).toBe("22px");
+  expect(root.style.getPropertyValue("--terminal-search-ui-background")).toBe("rgba(1, 2, 3, 0.9)");
 
   controller.handleActivePaneChange(99);
   expect(controller.isOpen(pane.id)).toBe(false);

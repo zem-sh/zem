@@ -1,5 +1,5 @@
 import type { WebGPUState } from "../../renderer";
-import type { KittyPlacement, ResttyWasm } from "../../wasm";
+import type { KittyPlacement, TerminalWasm } from "../../wasm";
 import { toKittySlice } from "./kitty-overlay-utils";
 import { createKittyImageCache } from "./interaction-runtime/kitty-image-cache";
 
@@ -27,7 +27,7 @@ export type KittyDrawPlan = {
 };
 
 type CreateKittyRenderRuntimeOptions = {
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   markNeedsRender: () => void;
 };
 

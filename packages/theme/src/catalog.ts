@@ -8,15 +8,15 @@ import {
 const parsedThemeCache = new Map<BuiltinThemeName, GhosttyTheme>();
 
 /** String literal union of all builtin theme names. */
-export type ResttyBuiltinThemeName = BuiltinThemeName;
+export type TerminalBuiltinThemeName = BuiltinThemeName;
 
 /** Return an array of all builtin theme names. */
-export function listBuiltinThemeNames(): ResttyBuiltinThemeName[] {
+export function listBuiltinThemeNames(): TerminalBuiltinThemeName[] {
   return [...BUILTIN_THEME_NAMES];
 }
 
 /** Check if a string is a valid builtin theme name. */
-export function isBuiltinThemeName(name: string): name is ResttyBuiltinThemeName {
+export function isBuiltinThemeName(name: string): name is TerminalBuiltinThemeName {
   return Object.prototype.hasOwnProperty.call(BUILTIN_THEME_SOURCES, name);
 }
 

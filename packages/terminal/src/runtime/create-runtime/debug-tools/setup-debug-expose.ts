@@ -1,4 +1,4 @@
-import type { ResttyDebugWindow } from "../../create-app-types";
+import type { TerminalDebugWindow } from "../../create-app-types";
 import type { FontAtlasGlyphMetrics } from "../../../fonts";
 import type { CreateRuntimeDebugToolsOptions } from "./types";
 import { createDumpGlyphRender } from "./create-dump-glyph-render";
@@ -15,7 +15,7 @@ export function createSetupDebugExpose(
     const runtimeWindow = getWindow();
     if (!runtimeWindow) return;
 
-    const debugWindow = runtimeWindow as ResttyDebugWindow;
+    const debugWindow = runtimeWindow as TerminalDebugWindow;
     debugWindow.diagnoseCodepoint = diagnoseCodepoint;
     debugWindow.dumpGlyphMetrics = createDumpGlyphMetrics(options);
     debugWindow.dumpAtlasRegion = createDumpAtlasRegion(options);

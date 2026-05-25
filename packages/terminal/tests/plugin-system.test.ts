@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import type { ResttyPlugin } from "../src/surface/restty";
+import type { TerminalPlugin } from "../src/surface/terminal";
 
 type FakePane = {
   id: number;
@@ -241,29 +241,29 @@ function createFakeManager(options: any): FakeManager {
 }
 
 mock.module("../src/surface/pane-app-manager", () => ({
-  createResttyAppPaneManager: (options: any) => createFakeManager(options),
+  createTerminalAppPaneManager: (options: any) => createFakeManager(options),
 }));
 
-const { RESTTY_PLUGIN_API_VERSION, Restty } = await import("../src/surface/restty");
+const { TERMINAL_PLUGIN_API_VERSION, Terminal } = await import("../src/surface/terminal");
 
-function createRestty(): InstanceType<typeof Restty> {
-  return new Restty({
+function createTerminal(): InstanceType<typeof Terminal> {
+  return new Terminal({
     root: {} as any,
     createInitialPane: false,
   });
 }
 
-function activeWrites(restty: InstanceType<typeof Restty>) {
-  const pane = restty.getActivePane() as FakePane | null;
+function activeWrites(terminal: InstanceType<typeof Terminal>) {
+  const pane = terminal.getActivePane() as FakePane | null;
   if (!pane) throw new Error("expected active pane");
   return pane.__writes;
 }
 
 test("plugin lifecycle: use/unuse/plugins and cleanup", async () => {
-  const restty = createRestty();
+  const terminal = createTerminal();
   let activated = 0;
   let cleaned = 0;
-  const plugin: ResttyPlugin = {
+  const plugin: TerminalPlugin = {
     id: "plugin/lifecycle",
     activate() {
       activated += 1;
@@ -273,28 +273,28 @@ test("plugin lifecycle: use/unuse/plugins and cleanup", async () => {
     },
   };
 
-  await restty.use(plugin);
+  await terminal.use(plugin);
   expect(activated).toBe(1);
-  expect(restty.plugins()).toEqual(["plugin/lifecycle"]);
+  expect(terminal.plugins()).toEqual(["plugin/lifecycle"]);
 
-  await restty.use(plugin);
+  await terminal.use(plugin);
   expect(activated).toBe(1);
-  expect(restty.plugins()).toEqual(["plugin/lifecycle"]);
+  expect(terminal.plugins()).toEqual(["plugin/lifecycle"]);
 
-  expect(restty.unuse("plugin/lifecycle")).toBe(true);
+  expect(terminal.unuse("plugin/lifecycle")).toBe(true);
   expect(cleaned).toBe(1);
-  expect(restty.plugins()).toEqual([]);
-  expect(restty.unuse("plugin/lifecycle")).toBe(false);
+  expect(terminal.plugins()).toEqual([]);
+  expect(terminal.unuse("plugin/lifecycle")).toBe(false);
 });
 
-test("restty onDesktopNotification callback receives paneId and preserves pane callback", () => {
+test("terminal onDesktopNotification callback receives paneId and preserves pane callback", () => {
   const paneNotifications: Array<{ paneId: number; title: string; source: string }> = [];
-  const resttyNotifications: Array<{ paneId: number; title: string; source: string }> = [];
-  const restty = new Restty({
+  const terminalNotifications: Array<{ paneId: number; title: string; source: string }> = [];
+  const terminal = new Terminal({
     root: {} as any,
     createInitialPane: false,
     onDesktopNotification: (notification) => {
-      resttyNotifications.push({
+      terminalNotifications.push({
         paneId: notification.paneId,
         title: notification.title,
         source: notification.source,
@@ -313,7 +313,7 @@ test("restty onDesktopNotification callback receives paneId and preserves pane c
     }),
   });
 
-  const pane = restty.createInitialPane() as FakePane;
+  const pane = terminal.createInitialPane() as FakePane;
   pane.__callbacks.onDesktopNotification?.({
     title: "build complete",
     body: "done",
@@ -328,7 +328,7 @@ test("restty onDesktopNotification callback receives paneId and preserves pane c
       source: "osc777",
     },
   ]);
-  expect(resttyNotifications).toEqual([
+  expect(terminalNotifications).toEqual([
     {
       paneId: pane.id,
       title: "build complete",
@@ -337,42 +337,42 @@ test("restty onDesktopNotification callback receives paneId and preserves pane c
   ]);
 });
 
-test("restty shader stage API syncs stages to existing panes and supports handle updates", () => {
-  const restty = createRestty();
-  const pane = restty.createInitialPane() as FakePane;
-  const handle = restty.addShaderStage({
+test("terminal shader stage API syncs stages to existing panes and supports handle updates", () => {
+  const terminal = createTerminal();
+  const pane = terminal.createInitialPane() as FakePane;
+  const handle = terminal.addShaderStage({
     id: "fx/crt",
     mode: "after-main",
     uniforms: [0.2, 0.7],
     shader: {
       wgsl:
-        "fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f { return color; }",
+        "fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f { return color; }",
       glsl:
-        "vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) { return color; }",
+        "vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) { return color; }",
     },
   });
 
-  expect(restty.getShaderStages().map((stage) => stage.id)).toEqual(["fx/crt"]);
+  expect(terminal.getShaderStages().map((stage) => stage.id)).toEqual(["fx/crt"]);
   expect(pane.__shaderStages.map((stage) => String(stage.id))).toEqual(["fx/crt"]);
 
   handle.setUniforms([0.9, 0.1, 0.5]);
-  const afterUniforms = restty.getShaderStages()[0];
+  const afterUniforms = terminal.getShaderStages()[0];
   expect(afterUniforms?.uniforms).toEqual([0.9, 0.1, 0.5]);
 
   handle.setEnabled(false);
-  const afterEnabled = restty.getShaderStages()[0];
+  const afterEnabled = terminal.getShaderStages()[0];
   expect(afterEnabled?.enabled).toBe(false);
 
   handle.dispose();
-  expect(restty.getShaderStages()).toEqual([]);
+  expect(terminal.getShaderStages()).toEqual([]);
   expect(pane.__shaderStages).toEqual([]);
 });
 
 test("plugin addRenderStage registers namespaced stage and cleans up on unuse", async () => {
-  const restty = createRestty();
-  const pane = restty.createInitialPane() as FakePane;
+  const terminal = createTerminal();
+  const pane = terminal.createInitialPane() as FakePane;
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/stage",
     activate(ctx) {
       const stage = ctx.addRenderStage({
@@ -381,9 +381,9 @@ test("plugin addRenderStage registers namespaced stage and cleans up on unuse", 
         uniforms: [0.8],
         shader: {
           wgsl:
-            "fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f { return color; }",
+            "fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f { return color; }",
           glsl:
-            "vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) { return color; }",
+            "vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) { return color; }",
         },
       });
       stage.setEnabled(true);
@@ -391,23 +391,23 @@ test("plugin addRenderStage registers namespaced stage and cleans up on unuse", 
     },
   });
 
-  expect(restty.getShaderStages().map((stage) => stage.id)).toEqual(["plugin/stage:mono-green"]);
+  expect(terminal.getShaderStages().map((stage) => stage.id)).toEqual(["plugin/stage:mono-green"]);
   expect(pane.__shaderStages.map((stage) => String(stage.id))).toEqual(["plugin/stage:mono-green"]);
 
-  expect(restty.unuse("plugin/stage")).toBe(true);
-  expect(restty.getShaderStages()).toEqual([]);
+  expect(terminal.unuse("plugin/stage")).toBe(true);
+  expect(terminal.getShaderStages()).toEqual([]);
   expect(pane.__shaderStages).toEqual([]);
 });
 
 test("pluginInfo reports metadata, status, and active disposer counts", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
   let disposeRuntime: (() => void) | null = null;
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/info",
     version: "1.2.3",
-    apiVersion: RESTTY_PLUGIN_API_VERSION,
+    apiVersion: TERMINAL_PLUGIN_API_VERSION,
     requires: { pluginApi: { min: 1, max: 1 } },
     activate(ctx) {
       const event = ctx.on("pane:resized", () => {});
@@ -426,22 +426,22 @@ test("pluginInfo reports metadata, status, and active disposer counts", async ()
     },
   });
 
-  const info = restty.pluginInfo("plugin/info");
+  const info = terminal.pluginInfo("plugin/info");
   expect(info).not.toBeNull();
   expect(info?.id).toBe("plugin/info");
   expect(info?.active).toBe(true);
   expect(info?.version).toBe("1.2.3");
-  expect(info?.apiVersion).toBe(RESTTY_PLUGIN_API_VERSION);
+  expect(info?.apiVersion).toBe(TERMINAL_PLUGIN_API_VERSION);
   expect(info?.listeners).toBe(1);
   expect(info?.inputInterceptors).toBe(1);
   expect(info?.outputInterceptors).toBe(1);
   expect(info?.lifecycleHooks).toBe(1);
   expect(info?.renderHooks).toBe(1);
   expect(info?.renderStages).toBe(0);
-  expect(Array.isArray(restty.pluginInfo())).toBe(true);
+  expect(Array.isArray(terminal.pluginInfo())).toBe(true);
 
   disposeRuntime?.();
-  const afterManualDispose = restty.pluginInfo("plugin/info");
+  const afterManualDispose = terminal.pluginInfo("plugin/info");
   expect(afterManualDispose?.listeners).toBe(0);
   expect(afterManualDispose?.inputInterceptors).toBe(0);
   expect(afterManualDispose?.outputInterceptors).toBe(0);
@@ -451,12 +451,12 @@ test("pluginInfo reports metadata, status, and active disposer counts", async ()
 });
 
 test("manifest registry loading activates plugins and returns per-entry status", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
   let seenContextOptions: unknown = null;
   let seenActivationOptions: unknown = null;
 
-  const results = await restty.loadPlugins(
+  const results = await terminal.loadPlugins(
     [
       { id: "plugin/manifest", options: { rewrite: true } },
       { id: "plugin/disabled", enabled: false },
@@ -490,32 +490,32 @@ test("manifest registry loading activates plugins and returns per-entry status",
     {
       id: "plugin/missing",
       status: "missing",
-      error: "Restty plugin plugin/missing was not found in registry",
+      error: "Terminal plugin plugin/missing was not found in registry",
     },
     { id: "plugin/error", status: "failed", error: "registry exploded" },
     {
       id: "plugin/mismatch",
       status: "failed",
-      error: "Restty plugin registry entry plugin/mismatch resolved to id plugin/other-id",
+      error: "Terminal plugin registry entry plugin/mismatch resolved to id plugin/other-id",
     },
   ]);
 
   expect(seenContextOptions).toEqual({ rewrite: true });
   expect(seenActivationOptions).toEqual({ rewrite: true });
-  restty.sendInput("ok");
-  expect(activeWrites(restty)).toEqual([{ kind: "input", text: "ok!", source: "program" }]);
+  terminal.sendInput("ok");
+  expect(activeWrites(terminal)).toEqual([{ kind: "input", text: "ok!", source: "program" }]);
 
-  const missingInfo = restty.pluginInfo("plugin/missing");
+  const missingInfo = terminal.pluginInfo("plugin/missing");
   expect(missingInfo?.active).toBe(false);
   expect(missingInfo?.lastError).toContain("not found in registry");
 });
 
 test("lifecycle and render hooks observe extension points beyond text interceptors", async () => {
-  const restty = createRestty();
+  const terminal = createTerminal();
   const lifecycleEvents: string[] = [];
   const renderEvents: Array<{ phase: string; text: string; dropped: boolean }> = [];
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/hooks",
     activate(ctx) {
       const lifecycle = ctx.addLifecycleHook((payload) => {
@@ -538,19 +538,19 @@ test("lifecycle and render hooks observe extension points beyond text intercepto
     },
   });
 
-  const first = restty.createInitialPane();
-  const second = restty.splitPane(first.id, "vertical");
-  restty.setActivePane(first.id);
-  restty.markPaneFocused(first.id);
-  restty.connectPty();
-  restty.disconnectPty();
-  restty.resize(100, 30);
-  restty.focus();
-  restty.blur();
-  restty.sendInput("ok", "pty");
-  restty.sendInput("drop", "pty");
+  const first = terminal.createInitialPane();
+  const second = terminal.splitPane(first.id, "vertical");
+  terminal.setActivePane(first.id);
+  terminal.markPaneFocused(first.id);
+  terminal.connectPty();
+  terminal.disconnectPty();
+  terminal.resize(100, 30);
+  terminal.focus();
+  terminal.blur();
+  terminal.sendInput("ok", "pty");
+  terminal.sendInput("drop", "pty");
   if (second) {
-    restty.closePane(second.id);
+    terminal.closePane(second.id);
   }
 
   expect(lifecycleEvents).toContain("before:create-initial-pane:none");
@@ -572,10 +572,10 @@ test("lifecycle and render hooks observe extension points beyond text intercepto
 });
 
 test("plugin events are emitted for pane lifecycle + focus/blur/resize", async () => {
-  const restty = createRestty();
+  const terminal = createTerminal();
   const events: string[] = [];
   const ids: Array<number | null> = [];
-  await restty.use({
+  await terminal.use({
     id: "plugin/events",
     activate(ctx) {
       const d1 = ctx.on("pane:created", ({ paneId }) => {
@@ -613,14 +613,14 @@ test("plugin events are emitted for pane lifecycle + focus/blur/resize", async (
     },
   });
 
-  const first = restty.createInitialPane();
-  const second = restty.splitPane(first.id, "vertical");
+  const first = terminal.createInitialPane();
+  const second = terminal.splitPane(first.id, "vertical");
   expect(second).not.toBeNull();
-  restty.resize(120, 36);
-  restty.focus();
-  restty.blur();
+  terminal.resize(120, 36);
+  terminal.focus();
+  terminal.blur();
   if (second) {
-    restty.closePane(second.id);
+    terminal.closePane(second.id);
   }
 
   expect(events).toContain("pane:created");
@@ -633,11 +633,11 @@ test("plugin events are emitted for pane lifecycle + focus/blur/resize", async (
 });
 
 test("input interceptors apply by priority and can replace/drop input", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
   const calls: string[] = [];
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/input-low",
     activate(ctx) {
       const d = ctx.addInputInterceptor(
@@ -651,7 +651,7 @@ test("input interceptors apply by priority and can replace/drop input", async ()
     },
   });
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/input-high",
     activate(ctx) {
       const d1 = ctx.addInputInterceptor(
@@ -671,18 +671,18 @@ test("input interceptors apply by priority and can replace/drop input", async ()
     },
   });
 
-  restty.sendInput("ok");
-  restty.sendInput("DROP");
+  terminal.sendInput("ok");
+  terminal.sendInput("DROP");
 
   expect(calls.slice(0, 2)).toEqual(["low", "high"]);
-  expect(activeWrites(restty)).toEqual([{ kind: "input", text: "okLH", source: "program" }]);
+  expect(activeWrites(terminal)).toEqual([{ kind: "input", text: "okLH", source: "program" }]);
 });
 
 test("output interceptors can transform and drop PTY output", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/output",
     activate(ctx) {
       const d1 = ctx.addOutputInterceptor(
@@ -700,15 +700,15 @@ test("output interceptors can transform and drop PTY output", async () => {
     },
   });
 
-  restty.sendInput("ok", "pty");
-  restty.sendInput("DROP", "pty");
+  terminal.sendInput("ok", "pty");
+  terminal.sendInput("DROP", "pty");
 
-  expect(activeWrites(restty)).toEqual([{ kind: "input", text: "AokB", source: "pty" }]);
+  expect(activeWrites(terminal)).toEqual([{ kind: "input", text: "AokB", source: "pty" }]);
 });
 
 test("plugin interceptor errors are isolated and do not block following interceptors", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
   const errors: unknown[][] = [];
   const prevConsoleError = console.error;
   console.error = (...args: unknown[]) => {
@@ -716,7 +716,7 @@ test("plugin interceptor errors are isolated and do not block following intercep
   };
 
   try {
-    await restty.use({
+    await terminal.use({
       id: "plugin/error-isolation",
       activate(ctx) {
         const d1 = ctx.addInputInterceptor(() => {
@@ -730,8 +730,8 @@ test("plugin interceptor errors are isolated and do not block following intercep
       },
     });
 
-    restty.sendKeyInput("k");
-    expect(activeWrites(restty)).toEqual([{ kind: "key", text: "kX", source: "key" }]);
+    terminal.sendKeyInput("k");
+    expect(activeWrites(terminal)).toEqual([{ kind: "key", text: "kX", source: "key" }]);
     expect(errors.length).toBeGreaterThan(0);
   } finally {
     console.error = prevConsoleError;
@@ -739,11 +739,11 @@ test("plugin interceptor errors are isolated and do not block following intercep
 });
 
 test("destroy unuses plugins and removes interceptors/listeners", async () => {
-  const restty = createRestty();
-  restty.createInitialPane();
+  const terminal = createTerminal();
+  terminal.createInitialPane();
   let cleaned = 0;
 
-  await restty.use({
+  await terminal.use({
     id: "plugin/destroy",
     activate(ctx) {
       const d1 = ctx.on("pane:resized", () => {});
@@ -756,34 +756,34 @@ test("destroy unuses plugins and removes interceptors/listeners", async () => {
     },
   });
 
-  restty.sendInput("a");
-  expect(activeWrites(restty)).toEqual([{ kind: "input", text: "a!", source: "program" }]);
+  terminal.sendInput("a");
+  expect(activeWrites(terminal)).toEqual([{ kind: "input", text: "a!", source: "program" }]);
 
-  restty.destroy();
+  terminal.destroy();
   expect(cleaned).toBe(1);
-  expect(restty.plugins()).toEqual([]);
+  expect(terminal.plugins()).toEqual([]);
 });
 
 test("invalid plugin contracts are rejected", async () => {
-  const restty = createRestty();
-  await expect(restty.use({} as ResttyPlugin)).rejects.toThrow("plugin id is required");
-  await expect(restty.use({ id: "x" } as ResttyPlugin)).rejects.toThrow("must define activate");
+  const terminal = createTerminal();
+  await expect(terminal.use({} as TerminalPlugin)).rejects.toThrow("plugin id is required");
+  await expect(terminal.use({ id: "x" } as TerminalPlugin)).rejects.toThrow("must define activate");
   await expect(
-    restty.use({
+    terminal.use({
       id: "invalid/api-version",
-      apiVersion: RESTTY_PLUGIN_API_VERSION + 1,
+      apiVersion: TERMINAL_PLUGIN_API_VERSION + 1,
       activate() {},
     }),
   ).rejects.toThrow("requires apiVersion");
   await expect(
-    restty.use({
+    terminal.use({
       id: "invalid/range",
-      requires: { pluginApi: { min: RESTTY_PLUGIN_API_VERSION + 1 } },
+      requires: { pluginApi: { min: TERMINAL_PLUGIN_API_VERSION + 1 } },
       activate() {},
     }),
   ).rejects.toThrow("requires pluginApi range");
 
-  const info = restty.pluginInfo("invalid/range");
+  const info = terminal.pluginInfo("invalid/range");
   expect(info).not.toBeNull();
   expect(info?.active).toBe(false);
   expect(info?.lastError).toContain("requires pluginApi range");

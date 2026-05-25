@@ -1,5 +1,5 @@
 import {
-  Restty,
+  Terminal,
   createWebSocketPtyTransport,
   listBuiltinThemeNames,
   getBuiltinTheme,
@@ -7,9 +7,9 @@ import {
   type GhosttyTheme,
   type PtyResizeMeta,
   type PtyTransport,
-  type ResttyFontSource,
-  type ResttyManagedAppPane,
-  type ResttyShaderStage,
+  type TerminalFontSource,
+  type TerminalManagedAppPane,
+  type TerminalShaderStage,
 } from "../src/internal.ts";
 import { createDemoController, type PlaygroundDemoKind } from "./lib/demos.ts";
 import { createWebContainerPtyTransport } from "./lib/webcontainer-pty.ts";
@@ -123,7 +123,7 @@ type PaneState = {
 const paneStates = new Map<number, PaneState>();
 let activePaneId: number | null = null;
 let resizeRaf = 0;
-let restty: Restty;
+let terminal: Terminal;
 let notificationPermissionRequest: Promise<NotificationPermission> | null = null;
 let selectedShaderPreset = (shaderPresetEl?.value as ShaderPreset | undefined) ?? "none";
 
@@ -230,7 +230,7 @@ function setFontFamilyHint(text: string) {
   if (fontFamilyHintEl) fontFamilyHintEl.textContent = text;
 }
 
-function createLocalFontSource(baseLabel: string, variant: LocalFontVariant): ResttyFontSource {
+function createLocalFontSource(baseLabel: string, variant: LocalFontVariant): TerminalFontSource {
   return {
     type: "local",
     label: variant.suffix ? `local:${baseLabel} ${variant.suffix}` : `local:${baseLabel}`,
@@ -238,8 +238,8 @@ function createLocalFontSource(baseLabel: string, variant: LocalFontVariant): Re
   };
 }
 
-function buildFontSourcesForSelection(value: string, localMatcher: string): ResttyFontSource[] {
-  const sources: ResttyFontSource[] = [];
+function buildFontSourcesForSelection(value: string, localMatcher: string): TerminalFontSource[] {
+  const sources: TerminalFontSource[] = [];
 
   if (localMatcher) {
     sources.push({
@@ -346,7 +346,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Rest
   return sources;
 }
 
-function getCurrentFontSources(): ResttyFontSource[] {
+function getCurrentFontSources(): TerminalFontSource[] {
   return buildFontSourcesForSelection(selectedFontFamily, selectedLocalFontMatcher);
 }
 
@@ -380,7 +380,7 @@ function syncHintingControls() {
   }
 }
 
-function shaderStagesForPreset(preset: ShaderPreset): ResttyShaderStage[] {
+function shaderStagesForPreset(preset: ShaderPreset): TerminalShaderStage[] {
   if (preset === "scanline") {
     return [
       {
@@ -389,7 +389,7 @@ function shaderStagesForPreset(preset: ShaderPreset): ResttyShaderStage[] {
         uniforms: [0.38, 1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let strength = clamp(params0.x, 0.0, 0.85);
   let speed = max(params0.y, 0.1);
   let stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -400,7 +400,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float strength = clamp(params0.x, 0.0, 0.85);
   float speed = max(params0.y, 0.1);
   float stripes = 0.5 + 0.5 * sin(uv.y * 1800.0 + time * 1.8 * speed);
@@ -423,7 +423,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.28, 1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let mixAmount = clamp(params0.x, 0.0, 0.65);
   let speed = max(params0.y, 0.1);
   let phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -442,7 +442,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float mixAmount = clamp(params0.x, 0.0, 0.65);
   float speed = max(params0.y, 0.1);
   float phase = time * speed + uv.y * 14.0 + uv.x * 3.5;
@@ -473,7 +473,7 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [0.24, 0.12],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let vignetteStrength = clamp(params0.x, 0.0, 0.7);
   let maskStrength = clamp(params0.y, 0.0, 0.35);
   let centered = (uv - vec2f(0.5, 0.5)) * 2.0;
@@ -491,7 +491,7 @@ fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float vignetteStrength = clamp(params0.x, 0.0, 0.7);
   float maskStrength = clamp(params0.y, 0.0, 0.35);
   vec2 centered = (uv - vec2(0.5)) * 2.0;
@@ -521,14 +521,14 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
         uniforms: [1.0],
         shader: {
           wgsl: `
-fn resttyStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
   let gain = clamp(params0.x, 0.25, 2.0);
   let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
   return vec4f(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
 }
 `,
           glsl: `
-vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
   float gain = clamp(params0.x, 0.25, 2.0);
   float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   return vec4(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
@@ -543,19 +543,19 @@ vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
 }
 
 function applyShaderPreset() {
-  restty.setShaderStages(shaderStagesForPreset(selectedShaderPreset));
+  terminal.setShaderStages(shaderStagesForPreset(selectedShaderPreset));
 }
 
 async function applyFontSourcesToAllPanes() {
   try {
-    await restty.setFontSources(getCurrentFontSources());
+    await terminal.setFontSources(getCurrentFontSources());
   } catch (err: any) {
     console.error("font source apply failed", err);
   }
 }
 
 function applyFontRenderingOptionsToAllPanes() {
-  const panes = restty.getPanes();
+  const panes = terminal.getPanes();
   for (let i = 0; i < panes.length; i += 1) {
     const pane = panes[i];
     pane.app.setLigatures(selectedLigatures);
@@ -727,13 +727,13 @@ function isSettingsDialogOpen() {
 }
 
 function restoreTerminalFocus() {
-  const pane = restty.getFocusedPane() ?? restty.getActivePane() ?? restty.getPanes()[0] ?? null;
+  const pane = terminal.getFocusedPane() ?? terminal.getActivePane() ?? terminal.getPanes()[0] ?? null;
   if (!pane) return;
   pane.canvas.focus({ preventScroll: true });
 }
 
 function openSettingsDialog() {
-  restty.hideContextMenu();
+  terminal.hideContextMenu();
   if (!settingsDialog || settingsDialog.open) return;
   if (typeof settingsDialog.showModal === "function") {
     settingsDialog.showModal();
@@ -767,7 +767,7 @@ function waitForAnimationFrame(): Promise<void> {
   });
 }
 
-function createPaneState(id: number, sourcePane: ResttyManagedAppPane | null): PaneState {
+function createPaneState(id: number, sourcePane: TerminalManagedAppPane | null): PaneState {
   const sourceState = sourcePane ? paneStates.get(sourcePane.id) : null;
   return {
     id,
@@ -795,8 +795,8 @@ function createPaneState(id: number, sourcePane: ResttyManagedAppPane | null): P
   };
 }
 
-function getActivePane(): ResttyManagedAppPane | null {
-  return restty.getActivePane();
+function getActivePane(): TerminalManagedAppPane | null {
+  return terminal.getActivePane();
 }
 
 function getActivePaneState(): PaneState | null {
@@ -808,7 +808,7 @@ function syncPauseButton(state: PaneState) {
   if (btnPause) btnPause.textContent = state.paused ? "Resume" : "Pause";
 }
 
-function syncPtyButton(pane: ResttyManagedAppPane, state: PaneState) {
+function syncPtyButton(pane: TerminalManagedAppPane, state: PaneState) {
   if (!ptyBtn) return;
   if (pane.app.isPtyConnected()) {
     ptyBtn.textContent = "Disconnect";
@@ -819,7 +819,7 @@ function syncPtyButton(pane: ResttyManagedAppPane, state: PaneState) {
   setText(ptyStatusEl, state.ui.ptyStatus);
 }
 
-function renderActivePaneStatus(pane: ResttyManagedAppPane, state: PaneState) {
+function renderActivePaneStatus(pane: TerminalManagedAppPane, state: PaneState) {
   setText(backendEl, state.ui.backend);
   setText(fpsEl, state.ui.fps);
   setText(termSizeEl, state.ui.termSize);
@@ -827,7 +827,7 @@ function renderActivePaneStatus(pane: ResttyManagedAppPane, state: PaneState) {
   syncPtyButton(pane, state);
 }
 
-function renderActivePaneControls(pane: ResttyManagedAppPane, state: PaneState) {
+function renderActivePaneControls(pane: TerminalManagedAppPane, state: PaneState) {
   syncPauseButton(state);
   if (rendererSelect) rendererSelect.value = state.renderer;
   if (fontSizeInput) fontSizeInput.value = `${state.fontSize}`;
@@ -847,14 +847,14 @@ function updatePaneUi(id: number, update: (state: PaneState) => void) {
   if (!state) return;
   update(state);
   if (id !== activePaneId) return;
-  const pane = restty.getPaneById(id);
+  const pane = terminal.getPaneById(id);
   if (!pane) return;
   renderActivePaneStatus(pane, state);
   renderActivePaneControls(pane, state);
 }
 
 function setPanePaused(id: number, value: boolean) {
-  const pane = restty.getPaneById(id);
+  const pane = terminal.getPaneById(id);
   const state = paneStates.get(id);
   if (!pane || !state) return;
   state.paused = Boolean(value);
@@ -865,7 +865,7 @@ function setPanePaused(id: number, value: boolean) {
   }
 }
 
-function connectPaneIfNeeded(pane: ResttyManagedAppPane) {
+function connectPaneIfNeeded(pane: TerminalManagedAppPane) {
   if (getConnectionBackend() !== "webcontainer") return;
   if (pane.app.isPtyConnected()) return;
   pane.app.updateSize(true);
@@ -875,7 +875,7 @@ function connectPaneIfNeeded(pane: ResttyManagedAppPane) {
   });
 }
 
-function applySavedThemeForPane(pane: ResttyManagedAppPane, state: PaneState) {
+function applySavedThemeForPane(pane: TerminalManagedAppPane, state: PaneState) {
   if (state.theme.selectValue) {
     applyBuiltinThemeToPane(pane, state, state.theme.selectValue, state.theme.sourceLabel);
     return;
@@ -890,7 +890,7 @@ function applySavedThemeForPane(pane: ResttyManagedAppPane, state: PaneState) {
   );
 }
 
-async function initPaneApp(pane: ResttyManagedAppPane, state: PaneState) {
+async function initPaneApp(pane: TerminalManagedAppPane, state: PaneState) {
   await pane.app.init();
   applySavedThemeForPane(pane, state);
   await waitForAnimationFrame();
@@ -900,7 +900,7 @@ async function initPaneApp(pane: ResttyManagedAppPane, state: PaneState) {
 }
 
 function applyThemeToPane(
-  pane: ResttyManagedAppPane,
+  pane: TerminalManagedAppPane,
   state: PaneState,
   theme: GhosttyTheme,
   sourceLabel: string,
@@ -924,7 +924,7 @@ function applyThemeToPane(
 }
 
 function applyBuiltinThemeToPane(
-  pane: ResttyManagedAppPane,
+  pane: TerminalManagedAppPane,
   state: PaneState,
   name: string,
   sourceLabel = name,
@@ -934,7 +934,7 @@ function applyBuiltinThemeToPane(
   return applyThemeToPane(pane, state, theme, sourceLabel, name);
 }
 
-function resetThemeForPane(pane: ResttyManagedAppPane, state: PaneState) {
+function resetThemeForPane(pane: TerminalManagedAppPane, state: PaneState) {
   pane.app.resetTheme();
   state.theme = {
     selectValue: "",
@@ -950,7 +950,7 @@ function queueResizeAllPanes() {
   if (resizeRaf) return;
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
-    for (const pane of restty.getPanes()) {
+    for (const pane of terminal.getPanes()) {
       pane.app.updateSize(true);
     }
   });
@@ -975,7 +975,7 @@ const builtinThemeNames = listBuiltinThemeNames();
 populateThemeSelect(builtinThemeNames);
 const defaultThemeName = builtinThemeNames.includes(DEFAULT_THEME_NAME) ? DEFAULT_THEME_NAME : "";
 
-restty = new Restty({
+terminal = new Terminal({
   root: paneRoot,
   createInitialPane: false,
   autoInit: false,
@@ -1108,13 +1108,13 @@ window.addEventListener("resize", () => {
 
 connectionBackendEl?.addEventListener("change", () => {
   syncConnectionUi();
-  for (const pane of restty.getPanes()) {
+  for (const pane of terminal.getPanes()) {
     if (pane.app.isPtyConnected()) {
       pane.app.disconnectPty();
     }
   }
   if (getConnectionBackend() === "webcontainer") {
-    for (const pane of restty.getPanes()) {
+    for (const pane of terminal.getPanes()) {
       connectPaneIfNeeded(pane);
     }
   }
@@ -1327,7 +1327,7 @@ if (supportsLocalFontPicker()) {
   setFontFamilyHint("Local font picker is not supported in this browser.");
 }
 
-const firstPane = restty.createInitialPane({ focus: true });
+const firstPane = terminal.createInitialPane({ focus: true });
 activePaneId = firstPane.id;
 const firstState = paneStates.get(firstPane.id);
 if (firstState) {

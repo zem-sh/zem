@@ -1,10 +1,10 @@
-import type { KittyPlacement, ResttyWasmExports } from "./types";
+import type { KittyPlacement, TerminalWasmExports } from "./types";
 
 const KITTY_PLACEMENT_STRIDE_V1 = 68;
 const KITTY_PLACEMENT_STRIDE_V2 = 76;
 
 export function readKittyPlacements(
-  exports: ResttyWasmExports,
+  exports: TerminalWasmExports,
   memory: WebAssembly.Memory,
   handle: number,
 ): KittyPlacement[] {

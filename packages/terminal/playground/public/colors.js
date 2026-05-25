@@ -11,7 +11,7 @@ function line(text = "") {
   write(`${text}\n`);
 }
 
-line(`${CSI}1mrestty colors showcase${CSI}0m`);
+line(`${CSI}1mterminal colors showcase${CSI}0m`);
 line();
 
 line(`${CSI}1mBase 16${CSI}0m`);

@@ -1,10 +1,10 @@
 # Initial goals
 
-restty is an experimental browser terminal stack focused on control and iteration speed.
+terminal is an experimental browser terminal stack focused on control and iteration speed.
 
 ## Project goals
 
-- Keep terminal state and VT parsing inside a Zig/WASM core (`wasm/src/restty.zig`).
+- Keep terminal state and VT parsing inside a Zig/WASM core (`wasm/src/terminal.zig`).
 - Keep browser integration in TypeScript (`src/`): renderer, input handling, PTY wiring, and app glue.
 - Prefer GPU rendering with WebGPU first and WebGL2 fallback (`src/renderer/`).
 - Use text shaping + raster atlas generation from text-shaper in the browser pipeline.

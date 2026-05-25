@@ -34,6 +34,7 @@ export function TerminalSettings() {
   }, [supportsLocalFonts, s])
 
   return (
+    <>
     <div className="space-y-2">
       <h1 className="text-muted-foreground p-3 text-[11px]">TERMINAL</h1>
       <div className="bg-card border border-border p-2 rounded-xl space-y-3">
@@ -43,7 +44,7 @@ export function TerminalSettings() {
             <span className="text-xs text-muted-foreground">WebGPU / WebGL2 / Auto</span>
           </div>
           <Select value={s.renderer} onValueChange={v => s.setRenderer(v as RendererChoice)}>
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -59,8 +60,8 @@ export function TerminalSettings() {
             <h2 className="text-xs font-semibold">Font Size</h2>
             <span className="text-xs text-muted-foreground">Terminal text size (10-64)</span>
           </div>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon-sm" onClick={() => s.setFontSize(Math.max(10, s.fontSize - 1))}><Minus /></Button>
+          <div className="flex items-center w-45 h-8 border border-input rounded-lg overflow-hidden bg-transparent">
+            <button className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0" onClick={() => s.setFontSize(Math.max(10, s.fontSize - 1))}><Minus size={14} /></button>
             <Input
               type="number"
               min={10}
@@ -68,9 +69,9 @@ export function TerminalSettings() {
               step={1}
               value={s.fontSize}
               onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) s.setFontSize(Math.max(10, Math.min(64, Math.round(v)))) }}
-              className="w-16 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="flex-1 h-full text-center border-0 rounded-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [&:focus-visible]:ring-0"
             />
-            <Button variant="outline" size="icon-sm" onClick={() => s.setFontSize(Math.min(64, s.fontSize + 1))}><Plus /></Button>
+            <button className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0" onClick={() => s.setFontSize(Math.min(64, s.fontSize + 1))}><Plus size={14} /></button>
           </div>
         </div>
         <Separator className="my-1" />
@@ -80,7 +81,7 @@ export function TerminalSettings() {
             <span className="text-xs text-muted-foreground">Base monospace font</span>
           </div>
           <Select value={s.fontFamily} onValueChange={v => s.setFontFamily(v as FontPresetKey)}>
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -96,7 +97,7 @@ export function TerminalSettings() {
             <span className="text-xs text-muted-foreground">Enable font ligatures</span>
           </div>
           <Select value={s.ligatures ? 'on' : 'off'} onValueChange={v => s.setLigatures(v === 'on')}>
-            <SelectTrigger className="w-20">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -115,7 +116,7 @@ export function TerminalSettings() {
             value={s.fontHinting ? 'on' : 'off'}
             onValueChange={v => { s.setFontHinting(v === 'on'); if (v !== 'on') s.setFontHintTarget('auto') }}
           >
-            <SelectTrigger className="w-20">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -135,7 +136,7 @@ export function TerminalSettings() {
             onValueChange={v => s.setFontHintTarget(v as FontHintTarget)}
             disabled={!s.fontHinting}
           >
-            <SelectTrigger className="w-20">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -164,7 +165,7 @@ export function TerminalSettings() {
               }}
               disabled={!supportsLocalFonts}
             >
-              <SelectTrigger className="w-36">
+              <SelectTrigger className="w-45">
                 <SelectValue placeholder="None" />
               </SelectTrigger>
               <SelectContent>
@@ -191,7 +192,7 @@ export function TerminalSettings() {
             <span className="text-xs text-muted-foreground">Terminal mouse tracking</span>
           </div>
           <Select value={s.mouseMode} onValueChange={v => s.setMouseMode(v as 'auto' | 'on' | 'off')}>
-            <SelectTrigger className="w-20">
+            <SelectTrigger className="w-45">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -201,11 +202,11 @@ export function TerminalSettings() {
             </SelectContent>
           </Select>
         </div>
-        <Separator className="my-1" />
-        <div className="px-2 pt-2 pb-1">
-          <h2 className="text-xs font-semibold">Shaders</h2>
-          <span className="text-xs text-muted-foreground">Post-processing effects</span>
-        </div>
+      </div>
+    </div>
+    <div className="space-y-2">
+      <h1 className="text-muted-foreground p-3 text-[11px]">SHADERS</h1>
+      <div className="bg-card border border-border p-2 rounded-xl space-y-3">
         {([
           ['scanline', 'Scanline', 'CRT scanline effect'],
           ['aurora', 'Aurora', 'Aurora borealis effect'],
@@ -219,7 +220,7 @@ export function TerminalSettings() {
             </div>
             <Button
               variant={s.activeShaders.includes(key) ? 'default' : 'outline'}
-              size="sm"
+              className="w-45 h-8"
               onClick={() => s.toggleShader(key)}
             >
               {s.activeShaders.includes(key) ? 'On' : 'Off'}
@@ -228,5 +229,6 @@ export function TerminalSettings() {
         ))}
       </div>
     </div>
+    </>
   )
 }

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { createPaneInteractions } from "../src/surface/panes/pane-interactions";
 import type {
-  ResttyPaneContextMenuOptions,
-  ResttyPaneDefinition,
-  ResttyPaneManager,
+  TerminalPaneContextMenuOptions,
+  TerminalPaneDefinition,
+  TerminalPaneManager,
 } from "../src/surface/panes-types";
 
 type Listener = EventListenerOrEventListenerObject;
@@ -66,15 +66,15 @@ function createContextMenuEvent(defaultPrevented = false): {
 
 test("createPaneInteractions ignores context menu events already handled by children", () => {
   const container = new FakeDiv();
-  const pane: ResttyPaneDefinition = {
+  const pane: TerminalPaneDefinition = {
     id: 11,
     container: container as unknown as HTMLDivElement,
     focusTarget: null,
   };
-  const managerStub = {} as ResttyPaneManager<ResttyPaneDefinition>;
+  const managerStub = {} as TerminalPaneManager<TerminalPaneDefinition>;
 
   let canOpenCalls = 0;
-  const contextMenu: ResttyPaneContextMenuOptions<ResttyPaneDefinition> = {
+  const contextMenu: TerminalPaneContextMenuOptions<TerminalPaneDefinition> = {
     canOpen: () => {
       canOpenCalls += 1;
       return true;
@@ -112,12 +112,12 @@ test("createPaneInteractions ignores context menu events already handled by chil
 
 test("createPaneInteractions opens context menu for non-prevented events", () => {
   const container = new FakeDiv();
-  const pane: ResttyPaneDefinition = {
+  const pane: TerminalPaneDefinition = {
     id: 7,
     container: container as unknown as HTMLDivElement,
     focusTarget: null,
   };
-  const managerStub = {} as ResttyPaneManager<ResttyPaneDefinition>;
+  const managerStub = {} as TerminalPaneManager<TerminalPaneDefinition>;
 
   let focusedPaneId: number | null = null;
   let showCalls = 0;

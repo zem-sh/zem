@@ -6,16 +6,16 @@ import {
   copyToClipboard as writeClipboardText,
   pasteFromClipboard as readClipboardText,
 } from "../../selection";
-import type { ResttyWasm, ResttyWasmExports } from "../../wasm";
+import type { TerminalWasm, TerminalWasmExports } from "../../wasm";
 import { normalizeNewlines } from "../create-app-io-utils";
 import { resolveMaxScrollbackBytes } from "../max-scrollback";
-import type { ResttyApp, ResttyAppCallbacks, ResttyAppSession } from "../types";
+import type { TerminalApp, TerminalAppCallbacks, TerminalAppSession } from "../types";
 import type { PtyInputRuntime } from "./pty-input-runtime";
 import type { RuntimeInteraction } from "./interaction-runtime";
 
 export type RuntimeAppApiSharedState = {
-  wasm: ResttyWasm | null;
-  wasmExports: ResttyWasmExports | null;
+  wasm: TerminalWasm | null;
+  wasmExports: TerminalWasmExports | null;
   wasmHandle: number;
   wasmReady: boolean;
   activeState: WebGPUState | WebGLState | null;
@@ -43,29 +43,29 @@ type RuntimeInternalState = {
 type RuntimeSendInput = (text: string, source?: string, options?: { skipHooks?: boolean }) => void;
 
 type RuntimePublicApiOptions = {
-  setFontSize: ResttyApp["setFontSize"];
-  setLigatures: ResttyApp["setLigatures"];
-  setFontHinting: ResttyApp["setFontHinting"];
-  setFontHintTarget: ResttyApp["setFontHintTarget"];
-  setFontSources: ResttyApp["setFontSources"];
-  resetTheme: ResttyApp["resetTheme"];
-  setSearchQuery: ResttyApp["setSearchQuery"];
-  clearSearch: ResttyApp["clearSearch"];
-  searchNext: ResttyApp["searchNext"];
-  searchPrevious: ResttyApp["searchPrevious"];
-  getSearchState: ResttyApp["getSearchState"];
-  dumpAtlasForCodepoint: ResttyApp["dumpAtlasForCodepoint"];
-  resize: ResttyApp["resize"];
-  focus: ResttyApp["focus"];
-  blur: ResttyApp["blur"];
-  updateSize: ResttyApp["updateSize"];
-  setShaderStages: ResttyApp["setShaderStages"];
-  getShaderStages: ResttyApp["getShaderStages"];
+  setFontSize: TerminalApp["setFontSize"];
+  setLigatures: TerminalApp["setLigatures"];
+  setFontHinting: TerminalApp["setFontHinting"];
+  setFontHintTarget: TerminalApp["setFontHintTarget"];
+  setFontSources: TerminalApp["setFontSources"];
+  resetTheme: TerminalApp["resetTheme"];
+  setSearchQuery: TerminalApp["setSearchQuery"];
+  clearSearch: TerminalApp["clearSearch"];
+  searchNext: TerminalApp["searchNext"];
+  searchPrevious: TerminalApp["searchPrevious"];
+  getSearchState: TerminalApp["getSearchState"];
+  dumpAtlasForCodepoint: TerminalApp["dumpAtlasForCodepoint"];
+  resize: TerminalApp["resize"];
+  focus: TerminalApp["focus"];
+  blur: TerminalApp["blur"];
+  updateSize: TerminalApp["updateSize"];
+  setShaderStages: TerminalApp["setShaderStages"];
+  getShaderStages: TerminalApp["getShaderStages"];
 };
 
 export type RuntimeAppApiRuntime = {
   sendInput: RuntimeSendInput;
-  createPublicApi: (options: RuntimePublicApiOptions) => ResttyApp;
+  createPublicApi: (options: RuntimePublicApiOptions) => TerminalApp;
 };
 
 type LifecycleThemeRuntime = {
@@ -74,7 +74,7 @@ type LifecycleThemeRuntime = {
 };
 
 type CreateRuntimeAppApiOptions = {
-  session: ResttyAppSession;
+  session: TerminalAppSession;
   ptyTransport: PtyTransport;
   inputHandler: InputHandler;
   ptyInputRuntime: PtyInputRuntime;
@@ -82,7 +82,7 @@ type CreateRuntimeAppApiOptions = {
   lifecycleThemeSizeRuntime: LifecycleThemeRuntime;
   cleanupFns: Array<() => void>;
   cleanupCanvasFns: Array<() => void>;
-  callbacks?: ResttyAppCallbacks;
+  callbacks?: TerminalAppCallbacks;
   fpsEl: HTMLElement | null;
   backendEl: HTMLElement | null;
   inputDebugEl: HTMLElement | null;
@@ -111,9 +111,9 @@ type CreateRuntimeAppApiOptions = {
   updateGrid: () => void;
   gridState: { cols: number; rows: number };
   getCanvas: () => HTMLCanvasElement;
-  applyTheme: ResttyApp["applyTheme"];
+  applyTheme: TerminalApp["applyTheme"];
   ensureFont: () => Promise<void>;
-  updateSize: ResttyApp["updateSize"];
+  updateSize: TerminalApp["updateSize"];
   log: (line: string) => void;
   replaceCanvas: () => void;
   rebuildWebGPUShaderStages: (state: WebGPUState) => void;
@@ -304,11 +304,11 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     if (source === "key") {
       let before = "";
       if (
-        shared.wasmExports?.restty_active_cursor_x &&
-        shared.wasmExports?.restty_active_cursor_y
+        shared.wasmExports?.terminal_active_cursor_x &&
+        shared.wasmExports?.terminal_active_cursor_y
       ) {
-        const bx = shared.wasmExports.restty_active_cursor_x(shared.wasmHandle);
-        const by = shared.wasmExports.restty_active_cursor_y(shared.wasmHandle);
+        const bx = shared.wasmExports.terminal_active_cursor_x(shared.wasmHandle);
+        const by = shared.wasmExports.terminal_active_cursor_y(shared.wasmHandle);
         before = ` cursor=${bx},${by}`;
       }
       appendLog(`[key] ${JSON.stringify(normalized)}${before}`);
@@ -333,11 +333,11 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     shared.wasm.renderUpdate(shared.wasmHandle);
     if (
       source === "key" &&
-      shared.wasmExports?.restty_active_cursor_x &&
-      shared.wasmExports?.restty_active_cursor_y
+      shared.wasmExports?.terminal_active_cursor_x &&
+      shared.wasmExports?.terminal_active_cursor_y
     ) {
-      const ax = shared.wasmExports.restty_active_cursor_x(shared.wasmHandle);
-      const ay = shared.wasmExports.restty_active_cursor_y(shared.wasmHandle);
+      const ax = shared.wasmExports.terminal_active_cursor_x(shared.wasmHandle);
+      const ay = shared.wasmExports.terminal_active_cursor_y(shared.wasmHandle);
       appendLog(`[key] after cursor=${ax},${ay}`);
     }
     writeState({ needsRender: true });
@@ -519,7 +519,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       const rows = gridState.rows || 24;
       const wasmHandle = instance.create(cols, rows, maxScrollbackBytes);
       if (!wasmHandle) {
-        throw new Error("restty create failed (restty_create returned 0)");
+        throw new Error("terminal create failed (terminal_create returned 0)");
       }
       const canvas = getCanvas();
       instance.setPixelSize(wasmHandle, canvas.width, canvas.height);
@@ -532,7 +532,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       handleSearchWasmReset();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`restty error: ${message}`);
+      console.error(`terminal error: ${message}`);
     }
   }
 
@@ -669,7 +669,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     return inputHandler.getMouseStatus();
   }
 
-  function createPublicApi(publicApiOptions: RuntimePublicApiOptions): ResttyApp {
+  function createPublicApi(publicApiOptions: RuntimePublicApiOptions): TerminalApp {
     ptyInputRuntime.setPtyStatus("disconnected");
     ptyInputRuntime.updateMouseStatus();
 

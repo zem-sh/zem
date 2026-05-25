@@ -2,22 +2,22 @@ import { resetFontEntry, type FontEntry, type FontManagerState } from "../../fon
 import { fontHeightUnits } from "../../grid";
 import type { WebGLState, WebGPUState } from "../../renderer";
 import type { PtyTransport } from "../../pty";
-import type { ResttyWasm } from "../../wasm";
-import type { ResttyAppCallbacks } from "../types";
+import type { TerminalWasm } from "../../wasm";
+import type { TerminalAppCallbacks } from "../types";
 import type { CellMetrics, FontConfigRef, GridStateRef } from "./font-runtime-helpers.types";
 
 type CreateFontRuntimeGridHelpersOptions = {
   fontState: FontManagerState;
   fontConfig: FontConfigRef;
   gridState: GridStateRef;
-  callbacks?: ResttyAppCallbacks;
+  callbacks?: TerminalAppCallbacks;
   gridEl: HTMLElement | null;
   cellEl: HTMLElement | null;
   getCanvas: () => HTMLCanvasElement;
   getCurrentDpr: () => number;
   getActiveState: () => WebGPUState | WebGLState | null;
   getWasmReady: () => boolean;
-  getWasm: () => ResttyWasm | null;
+  getWasm: () => TerminalWasm | null;
   getWasmHandle: () => number;
   ptyTransport: PtyTransport;
   setNeedsRender: () => void;

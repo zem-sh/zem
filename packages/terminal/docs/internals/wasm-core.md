@@ -6,7 +6,7 @@ We build a custom Zig -> WASM wrapper that exposes the Ghostty terminal engine
 only exposes key/OSC/SGR/paste utilities; the full Terminal + RenderState is in
 Zig.
 
-The current wrapper (`wasm/src/restty.zig`) exports more than the original
+The current wrapper (`wasm/src/terminal.zig`) exports more than the original
 prototype baseline: lifecycle, render buffers, scrollback helpers, palette
 updates, output draining, link metadata, and kitty image placement buffers.
 
@@ -29,30 +29,30 @@ updates, output draining, link metadata, and kitty image placement buffers.
 All exports use plain integers, pointers, and lengths (C ABI style).
 
 - Lifecycle:
-  - `restty_create`, `restty_destroy`
+  - `terminal_create`, `terminal_destroy`
 - VT IO and viewport:
-  - `restty_write`, `restty_resize`, `restty_set_pixel_size`, `restty_scroll_viewport`
+  - `terminal_write`, `terminal_resize`, `terminal_set_pixel_size`, `terminal_scroll_viewport`
 - Rendering refresh and buffer pointers:
-  - `restty_render_update`
-  - `restty_rows`, `restty_cols`
-  - `restty_cell_*_ptr` pointer family for codepoints, colors, style flags, grapheme offsets, etc.
+  - `terminal_render_update`
+  - `terminal_rows`, `terminal_cols`
+  - `terminal_cell_*_ptr` pointer family for codepoints, colors, style flags, grapheme offsets, etc.
 - Selection/cursor:
-  - `restty_row_selection_*_ptr`, `restty_cursor_info_ptr`
+  - `terminal_row_selection_*_ptr`, `terminal_cursor_info_ptr`
 - Palette/default colors:
-  - `restty_set_default_colors`, `restty_set_palette`, `restty_reset_palette`
+  - `terminal_set_default_colors`, `terminal_set_palette`, `terminal_reset_palette`
 - Terminal replies:
-  - `restty_output_ptr`, `restty_output_len`, `restty_output_consume`
+  - `terminal_output_ptr`, `terminal_output_len`, `terminal_output_consume`
 - Links and kitty graphics metadata:
-  - `restty_link_*`
-  - `restty_kitty_placement_*`
+  - `terminal_link_*`
+  - `terminal_kitty_placement_*`
 - Allocation helpers:
-  - `restty_alloc`, `restty_free`
+  - `terminal_alloc`, `terminal_free`
 
 ## RenderState Marshaling (current)
 The main runtime path (`src/wasm/runtime.ts`) reads typed-array pointer exports
 for rows/cols and cell-related buffers. For compatibility, the loader also has
 fallback logic for older ABI shapes (`info` and `render` kinds), but current
-`wasm/src/restty.zig` exports use the `cells`-style pointer set.
+`wasm/src/terminal.zig` exports use the `cells`-style pointer set.
 
 ## Stream Handler
 We need a handler similar to Ghostty's `termio.StreamHandler` but trimmed for

@@ -98,4 +98,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`restty playground: ${server.url}`);
+console.log(`terminal playground: ${server.url}`);

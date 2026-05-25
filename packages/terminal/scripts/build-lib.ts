@@ -21,12 +21,12 @@ await esbuild.build({
 
 const distRoot = resolve("dist");
 const rootIndexPath = resolve("dist/index.js");
-const resttyOutputPath = resolve("dist/restty.js");
-await rm(resttyOutputPath, { force: true });
-await rename(rootIndexPath, resttyOutputPath);
+const terminalOutputPath = resolve("dist/terminal.js");
+await rm(terminalOutputPath, { force: true });
+await rename(rootIndexPath, terminalOutputPath);
 
 const emittedPaths = [
-  resttyOutputPath,
+  terminalOutputPath,
   resolve("dist/internal.js"),
   resolve("dist/xterm.js"),
 ];
