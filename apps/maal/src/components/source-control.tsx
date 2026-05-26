@@ -101,7 +101,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
   if (isNotRepo) {
     onBranch?.("")
     return (
-      <div className="flex flex-col items-start gap-3 px-3 py-4 text-xs text-muted-foreground">
+      <div className="flex flex-col items-start gap-3 px-3 py-4 text-muted-foreground">
         <span>Not a git repository</span>
         <button
           onClick={handleInit}
@@ -121,7 +121,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
 
   if (error) {
     return (
-      <div className="px-3 py-2 text-xs text-muted-foreground">
+      <div className="px-3 py-2  text-muted-foreground">
         {error}
       </div>
     )
@@ -135,7 +135,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
 
   return (
     <div className="flex flex-col min-h-0 flex-1">
-      <div className="border-t border-sidebar-border p-2 shrink-0">
+      <div className="py-2 shrink-0">
         <div className="flex gap-1.5">
           <input
             value={message}
@@ -147,12 +147,12 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
               }
             }}
             placeholder="Commit message..."
-            className="flex-1 min-w-0 bg-sidebar-accent rounded px-2 py-1 text-xs outline-none placeholder:text-muted-foreground/50"
+            className="flex-1 min-w-0 bg-sidebar-accent rounded outline-none placeholder:text-muted-foreground/50"
           />
           <button
             onClick={handleCommit}
             disabled={!message.trim() || committing}
-            className="flex items-center gap-1 px-2 py-1 bg-sidebar-accent rounded hover:bg-sidebar-accent/80 transition-colors disabled:opacity-50 shrink-0"
+            className="flex items-center gap-1 py-2 bg-sidebar-accent rounded hover:bg-sidebar-accent/80 transition-colors disabled:opacity-50 shrink-0"
           >
             {committing ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -165,11 +165,11 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
 
       <ScrollFade>
         {sorted.length > 0 ? (
-          <div className="select-none text-xs pb-1">
+          <div>
             {sorted.map((f) => <GitFileRow key={f.path} file={f} />)}
           </div>
         ) : (
-          <div className="px-2 py-3 text-xs text-muted-foreground text-center">
+          <div className="px-2 py-3  text-muted-foreground text-center">
             No changes
           </div>
         )}
@@ -183,7 +183,7 @@ function GitFileRow({ file }: { file: GitFileStatus }) {
   const StatusIcon = statusIcon[file.status] ?? Circle
 
   return (
-    <button className="flex w-full py-0.5 px-2 gap-2 items-center text-xs hover:bg-sidebar-accent rounded-sm transition-colors text-left group">
+    <button className="flex w-full py-1 gap-2 items-center hover:bg-sidebar-accent rounded-sm transition-colors text-left group">
       <span className="shrink-0 flex items-center">
         <FileIcon fileName={file.path} width={16} height={16} autoAssign />
       </span>

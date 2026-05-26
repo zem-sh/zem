@@ -151,24 +151,24 @@ function GeneralSettings() {
             </Select>
           </div>
           <Separator className="my-1" />
-          <div className="flex p-2 justify-between items-center">
-            <div>
-              <h2 className="text-xs font-semibold">Border Radius</h2>
-              <span className="text-xs text-muted-foreground">Pane corner rounding (px)</span>
-            </div>
-            <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
-              <SelectTrigger className="w-45">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="8">8</SelectItem>
-                  <SelectItem value="12">12</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
+           <div className="flex p-2 justify-between items-center">
+             <div>
+               <h2 className="text-xs font-semibold">Border Radius</h2>
+               <span className="text-xs text-muted-foreground">Pane corner rounding</span>
+             </div>
+             <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
+               <SelectTrigger className="w-45">
+                 <SelectValue />
+               </SelectTrigger>
+               <SelectContent>
+                 <SelectGroup>
+                   <SelectItem value="0">None</SelectItem>
+                   <SelectItem value="8">Normal</SelectItem>
+                   <SelectItem value="12">Large</SelectItem>
+                 </SelectGroup>
+               </SelectContent>
+             </Select>
+           </div>
         </div>
       </div>
       <TerminalSettings />

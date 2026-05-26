@@ -23,6 +23,7 @@ const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3.5rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_MAX_WIDTH = 40
+const SIDEBAR_MIN_WIDTH = 14
 
 type SidebarMode = "normal" | "icon" | "floating"
 
@@ -94,9 +95,16 @@ function SidebarProvider({
   }, [])
 
   // Sidebar mode (normal / icon / floating)
-  const [sidebarMode, setSidebarMode] = React.useState<SidebarMode>('normal')
+  const [sidebarMode, setSidebarModeState] = React.useState<SidebarMode>('normal')
+
+  const setSidebarMode = React.useCallback((mode: SidebarMode | ((prev: SidebarMode) => SidebarMode)) => {
+    const next = typeof mode === 'function' ? mode(sidebarMode) : mode
+    if (next === 'icon') return
+    setSidebarModeState(next)
+  }, [sidebarMode])
+
   const toggleFloatMode = React.useCallback(() => {
-    setSidebarMode(prev => prev === 'floating' ? 'normal' : 'floating')
+    setSidebarModeState(prev => prev === 'floating' ? 'normal' : 'floating')
   }, [])
 
   // Keyboard shortcut toggles float mode
@@ -294,15 +302,15 @@ function FloatingSidebar({
 }
 
 function SidebarResizeHandle() {
-  const { setSidebarWidth, setSidebarMode, sidebarWidth, sidebarMode } = useSidebar()
+  const { setSidebarWidth, sidebarWidth } = useSidebar()
   const dragging = React.useRef(false)
   const wasDrag = React.useRef(false)
   const ref = React.useRef<HTMLDivElement>(null)
   const widthRef = React.useRef(sidebarWidth)
-  const modeRef = React.useRef(sidebarMode)
+  const startX = React.useRef(0)
+  const startWidthRef = React.useRef(0)
 
   React.useEffect(() => { widthRef.current = sidebarWidth }, [sidebarWidth])
-  React.useEffect(() => { modeRef.current = sidebarMode }, [sidebarMode])
 
   React.useEffect(() => {
     const el = ref.current
@@ -312,13 +320,10 @@ function SidebarResizeHandle() {
       e.preventDefault()
       dragging.current = true
       wasDrag.current = false
+      startX.current = e.clientX
+      startWidthRef.current = parseFloat(widthRef.current)
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
-      if (modeRef.current === 'icon') {
-        setSidebarMode('normal')
-        const w = parseFloat(widthRef.current)
-        setSidebarWidth(w <= 5 ? '16rem' : widthRef.current)
-      }
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
@@ -329,8 +334,9 @@ function SidebarResizeHandle() {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
       wasDrag.current = true
-      const rem = Math.round(Math.max(3.5, Math.min(SIDEBAR_MAX_WIDTH, e.clientX / 16)) * 10) / 10
-      widthRef.current = `${rem}rem`
+      const deltaRem = (e.clientX - startX.current) / 16
+      const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + deltaRem))
+      widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       wrapper?.style.setProperty('--sidebar-width', widthRef.current)
     }
@@ -340,11 +346,9 @@ function SidebarResizeHandle() {
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
-      if (!wasDrag.current) {
-        setSidebarMode(modeRef.current === 'icon' ? 'normal' : 'icon')
-        return
+      if (wasDrag.current) {
+        setSidebarWidth(widthRef.current)
       }
-      setSidebarWidth(widthRef.current)
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
@@ -361,7 +365,7 @@ function SidebarResizeHandle() {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth, setSidebarMode])
+  }, [setSidebarWidth])
 
   return (
     <div
@@ -399,16 +403,15 @@ function SidebarTrigger({
 }
 
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { setSidebarWidth, setSidebarMode, sidebarWidth, sidebarMode } = useSidebar()
+  const { setSidebarWidth, sidebarWidth } = useSidebar()
   const dragging = React.useRef(false)
   const startX = React.useRef(0)
   const wasDrag = React.useRef(false)
   const railRef = React.useRef<HTMLButtonElement>(null)
   const widthRef = React.useRef(sidebarWidth)
-  const modeRef = React.useRef(sidebarMode)
+  const startWidthRef = React.useRef(0)
 
   React.useEffect(() => { widthRef.current = sidebarWidth }, [sidebarWidth])
-  React.useEffect(() => { modeRef.current = sidebarMode }, [sidebarMode])
 
   React.useEffect(() => {
     const el = railRef.current
@@ -416,6 +419,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
 
     const onDown = (e: MouseEvent) => {
       startX.current = e.clientX
+      startWidthRef.current = parseFloat(widthRef.current)
       dragging.current = true
       wasDrag.current = false
       document.body.style.cursor = 'col-resize'
@@ -429,17 +433,10 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
 
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
-      if (Math.abs(e.clientX - startX.current) < 3) return
       wasDrag.current = true
-      if (modeRef.current === 'icon') {
-        setSidebarMode('normal')
-        const w = parseFloat(widthRef.current)
-        widthRef.current = w <= 5 ? '16rem' : widthRef.current
-        const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-        wrapper?.style.setProperty('--sidebar-width', widthRef.current)
-      }
-      const rem = Math.round(Math.max(3.5, Math.min(SIDEBAR_MAX_WIDTH, e.clientX / 16)) * 10) / 10
-      widthRef.current = `${rem}rem`
+      const deltaRem = (e.clientX - startX.current) / 16
+      const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + deltaRem))
+      widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       wrapper?.style.setProperty('--sidebar-width', widthRef.current)
     }
@@ -449,8 +446,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
-      if (!wasDrag.current) return
-      setSidebarWidth(widthRef.current)
+      if (wasDrag.current) {
+        setSidebarWidth(widthRef.current)
+      }
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
@@ -466,22 +464,18 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth, setSidebarMode])
+  }, [setSidebarWidth])
 
   return (
     <button
       ref={railRef}
       data-sidebar="rail"
       data-slot="sidebar-rail"
-      aria-label="Toggle Sidebar"
+      aria-label="Resize Sidebar"
       tabIndex={-1}
-      onClick={() => {
-        if (wasDrag.current) { wasDrag.current = false; return }
-        setSidebarMode(sidebarMode === 'normal' ? 'icon' : 'normal')
-      }}
-      title="Toggle Sidebar"
+      title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-2 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -551,7 +545,7 @@ function SidebarSeparator({
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("mx-2 w-auto bg-sidebar-border", className)}
+      className={cn("w-auto bg-sidebar-border", className)}
       {...props}
     />
   )
@@ -576,7 +570,7 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-group"
       data-sidebar="group"
-      className={cn("relative flex w-full  min-w-0 flex-col text-xs", className)}
+      className={cn("relative px-1 flex w-full  min-w-0 flex-col text-xs", className)}
       {...props}
     />
   )
@@ -765,7 +759,7 @@ function SidebarMenuBadge({
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:text-sidebar-accent-foreground",
+        "pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md text-xs font-medium text-sidebar-foreground tabular-nums select-none group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-active/menu-button:text-sidebar-accent-foreground",
         className
       )}
       {...props}
@@ -859,7 +853,7 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+        "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
         className
       )}
       {...props}

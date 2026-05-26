@@ -51,7 +51,7 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0;
   --resize-dur: 300ms;
   --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -76,10 +76,11 @@
     @apply border-border;
   }
 
-  html,
-  body {
-    @apply bg-transparent h-screen w-full rounded-xl overflow-hidden text-foreground;
-  }
+   html,
+   body {
+     @apply bg-transparent h-screen w-full rounded-xl overflow-hidden text-foreground;
+     font-size: 13px;
+   }
 
   #root {
     @apply bg-background overflow-hidden h-screen;

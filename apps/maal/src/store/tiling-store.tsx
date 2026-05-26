@@ -153,7 +153,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   focusedWs: 0,
   focusedPaneId: null,
   padding: 2,
-  borderRadius: 12,
+   borderRadius: 0,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -422,21 +422,17 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       return
     }
 
-    const next: Workspace[] = workspaces.map(w => ({
-      ...w,
-      tiles: w.tiles.map(t => ({
-        ...t,
-        panes: [...t.panes],
-        paneHeights: [...t.paneHeights],
-      })),
-      tileWidths: [...w.tileWidths],
-}))
+     const next: Workspace[] = workspaces.map(w => ({
+       ...w,
+       tiles: w.tiles.map(t => ({
+         ...t,
+         panes: [...t.panes],
+         paneHeights: [...t.paneHeights],
+       })),
+       tileWidths: [...w.tileWidths],
+ }))
 
-if (typeof document !== 'undefined') {
-  document.documentElement.style.setProperty('--radius', `14px`)
-}
-
-    // Extract pane from source
+     // Extract pane from source
     const srcTile = next[sWs].tiles[sTile]
     const [movedPane] = srcTile.panes.splice(sPane, 1)
     srcTile.paneHeights.splice(sPane, 1)

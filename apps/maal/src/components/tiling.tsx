@@ -191,7 +191,7 @@ export default function TilingLayout() {
                   <div key={pane.id} className="flex flex-col shrink-0 t-resize relative" style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}>
                     <div className="relative flex-1 min-h-0">
                       <div className={cn(
-                        'w-full h-full  bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
+                        'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
                         isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-60',
                       )}>
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
