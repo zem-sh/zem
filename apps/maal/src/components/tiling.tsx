@@ -154,6 +154,42 @@ export default function TilingLayout() {
     tileEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
   }, [focusedWs, ws.focusedTile, ws.tiles.length])
 
+  // ── Snap scroll on Cmd key ─────────────────────────────────────────────────────
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.metaKey) return
+      e.preventDefault()
+
+      const tiles = Array.from(container.children) as HTMLElement[]
+      if (!tiles.length) return
+
+      const direction = e.deltaY > 0 ? 1 : -1
+      const maxScroll = container.scrollWidth - container.clientWidth
+      const snapAt = (i: number) => {
+        const c = tiles[i].offsetLeft + tiles[i].offsetWidth / 2
+        return Math.max(0, Math.min(maxScroll, c - container.clientWidth / 2))
+      }
+
+      let currentIdx = 0
+      let minDist = Infinity
+      for (let i = 0; i < tiles.length; i++) {
+        const d = Math.abs(snapAt(i) - container.scrollLeft)
+        if (d < minDist) { minDist = d; currentIdx = i }
+      }
+
+      const next = Math.max(0, Math.min(tiles.length - 1, currentIdx + direction))
+      container.scrollLeft = snapAt(next)
+
+      const state = useTilingStore.getState()
+      state.focusPane(state.focusedWs, next, state.workspaces[state.focusedWs]?.tiles[next]?.focusedPane ?? 0)
+    }
+
+    container.addEventListener('wheel', onWheel, { passive: false })
+    return () => container.removeEventListener('wheel', onWheel)
+  }, [])
 
   if (!ws) return null
 
@@ -176,7 +212,7 @@ export default function TilingLayout() {
         return (
           <div
             key={tile.id}
-            className={cn("flex flex-col relative h-full t-resize", isSingle ? "flex-1" : "grow shrink-0")}
+            className={cn("flex flex-col relative h-full t-resize snap-start", isSingle ? "flex-1" : "shrink-0")}
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
             onMouseDown={() => focusPane(focusedWs, tileIdx, tile.focusedPane)}
           >

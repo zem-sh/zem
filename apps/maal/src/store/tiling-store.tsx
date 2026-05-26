@@ -241,10 +241,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             const insertAt = t.focusedPane + 1
             const panes = [...t.panes]
             panes.splice(insertAt, 0, pane)
-            const paneHeights = [...t.paneHeights]
-            const half = paneHeights[t.focusedPane] / 2
-            paneHeights[t.focusedPane] = half
-            paneHeights.splice(insertAt, 0, half)
+            const paneHeights = Array(panes.length).fill(1)
             focusedPaneId = pane.id
             return { ...t, panes, paneHeights, focusedPane: insertAt }
           }),
