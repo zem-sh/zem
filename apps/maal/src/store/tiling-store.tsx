@@ -550,6 +550,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (srcTile.panes.length > 1) {
         srcTile.panes.splice(paneIdx, 1)
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
+        if (srcTile.focusedPane >= srcTile.panes.length)
+          srcTile.focusedPane = Math.max(0, srcTile.panes.length - 1)
         const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
         const insertAt = Math.max(0, tileIdx)
         tiles.splice(insertAt, 0, newTile)
@@ -591,6 +593,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (srcTile.panes.length > 1) {
         srcTile.panes.splice(paneIdx, 1)
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
+        if (srcTile.focusedPane >= srcTile.panes.length)
+          srcTile.focusedPane = Math.max(0, srcTile.panes.length - 1)
         const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
         const insertAt = Math.min(tileIdx + 1, tiles.length)
         tiles.splice(insertAt, 0, newTile)
