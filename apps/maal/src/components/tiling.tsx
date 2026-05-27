@@ -15,6 +15,7 @@ export default function TilingLayout() {
     newTile, closeTile, splitDown, closePane, focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
     adjustPaneHeight,
+    movePaneUp, movePaneDown, movePaneLeft, movePaneRight,
     dragState, dragTarget,
   } = useTilingStore()
 
@@ -85,10 +86,18 @@ export default function TilingLayout() {
       if (e.key === 'e') { e.preventDefault(); newTile('explorer') }
       if (e.key === 'w' && !e.shiftKey) { e.preventDefault(); closePane(focusedWs, tileIdx, paneIdx) }
       if (e.key === 'c' && e.shiftKey) { e.preventDefault(); closeTile(focusedWs, tileIdx) }
-      if (e.key === 'h') { e.preventDefault(); focusPane(focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
-      if (e.key === 'l') { e.preventDefault(); focusPane(focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }
-      if (e.key === 'k') { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.max(0, paneIdx - 1)) }
-      if (e.key === 'j') { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
+      const key = e.key.toLowerCase()
+
+      if (key === 'h' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
+      if (key === 'l' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }
+      if (key === 'k' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.max(0, paneIdx - 1)) }
+      if (key === 'j' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
+
+      // Pane reorder (with Shift)
+      if (key === 'h' && e.shiftKey) { e.preventDefault(); movePaneLeft(focusedWs, tileIdx, paneIdx) }
+      if (key === 'l' && e.shiftKey) { e.preventDefault(); movePaneRight(focusedWs, tileIdx, paneIdx) }
+      if (key === 'k' && e.shiftKey) { e.preventDefault(); movePaneUp(focusedWs, tileIdx, paneIdx) }
+      if (key === 'j' && e.shiftKey) { e.preventDefault(); movePaneDown(focusedWs, tileIdx, paneIdx) }
 
       // Tile width resize
       if (e.key === '[' && !e.shiftKey) {
@@ -144,7 +153,7 @@ export default function TilingLayout() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focusedWs, workspaces, newTile, splitDown, closePane, closeTile, focusPane, applyTileResize, adjustPaneHeight])
+  }, [focusedWs, workspaces, newTile, splitDown, closePane, closeTile, focusPane, applyTileResize, adjustPaneHeight, movePaneUp, movePaneDown, movePaneLeft, movePaneRight])
 
   // ── Scroll focused tile into view ──────────────────────────────────────────────
   useEffect(() => {
@@ -191,12 +200,13 @@ export default function TilingLayout() {
     return () => container.removeEventListener('wheel', onWheel)
   }, [])
 
-  // ── Custom pane drag (Cmd+click, capture-phase mousedown) ────────────────
+  // ── Custom pane drag (Cmd+click, capture-phase pointerdown) ──────────────
   useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (!e.metaKey) return
       const paneEl = (e.target as HTMLElement).closest<HTMLElement>('[data-pane-idx]')
       if (!paneEl) return
+      e.stopPropagation()
       e.preventDefault()
       const s = useTilingStore.getState()
       s.setDragState({
@@ -205,13 +215,13 @@ export default function TilingLayout() {
         paneIdx: parseInt(paneEl.dataset.paneIdx!),
       })
     }
-    window.addEventListener('mousedown', onDown, true)
-    return () => window.removeEventListener('mousedown', onDown, true)
+    window.addEventListener('pointerdown', onDown, true)
+    return () => window.removeEventListener('pointerdown', onDown, true)
   }, [])
 
-  // ── Custom pane drag tracking (mousemove / mouseup) ──────────────────────
+  // ── Custom pane drag tracking (pointermove / pointerup) ───────────────────
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const s = useTilingStore.getState()
       if (!s.dragState) return
 
@@ -253,11 +263,11 @@ export default function TilingLayout() {
       s.dropPane()
     }
 
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
     }
   }, [])
 

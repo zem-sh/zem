@@ -136,6 +136,12 @@ interface TilingState {
   applyTileResize: (wsIdx: number, tileIdx: number, width: number) => void
   adjustPaneHeight: (wsIdx: number, tileIdx: number, paneIdx: number, delta: number) => void
 
+  // ── Pane reorder actions
+  movePaneUp: (wsIdx: number, tileIdx: number, paneIdx: number) => void
+  movePaneDown: (wsIdx: number, tileIdx: number, paneIdx: number) => void
+  movePaneLeft: (wsIdx: number, tileIdx: number, paneIdx: number) => void
+  movePaneRight: (wsIdx: number, tileIdx: number, paneIdx: number) => void
+
   // ── Layout actions
   setPadding: (v: number) => void
   setBorderRadius: (v: number) => void
@@ -474,4 +480,132 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
     set({ workspaces: next, focusedPaneId: movedPane.id, dragState: null, dragTarget: null })
   },
+
+  // ── Pane reorder ─────────────────────────────────────────────────────────
+
+  movePaneUp: (wsIdx, tileIdx, paneIdx) =>
+    set(s => {
+      const tile = s.workspaces[wsIdx]?.tiles[tileIdx]
+      if (!tile || paneIdx <= 0) return s
+      const panes = [...tile.panes]
+      const heights = [...tile.paneHeights]
+      const tmpP = panes[paneIdx - 1]
+      panes[paneIdx - 1] = panes[paneIdx]
+      panes[paneIdx] = tmpP
+      const tmpH = heights[paneIdx - 1]
+      heights[paneIdx - 1] = heights[paneIdx]
+      heights[paneIdx] = tmpH
+      return {
+        workspaces: s.workspaces.map((w, wi) =>
+          wi !== wsIdx ? w : {
+            ...w,
+            tiles: w.tiles.map((t, ti) =>
+              ti !== tileIdx ? t : { ...t, panes, paneHeights: heights, focusedPane: paneIdx - 1 }
+            ),
+          }
+        ),
+      }
+    }),
+
+  movePaneDown: (wsIdx, tileIdx, paneIdx) =>
+    set(s => {
+      const tile = s.workspaces[wsIdx]?.tiles[tileIdx]
+      if (!tile || paneIdx >= tile.panes.length - 1) return s
+      const panes = [...tile.panes]
+      const heights = [...tile.paneHeights]
+      const tmpP = panes[paneIdx + 1]
+      panes[paneIdx + 1] = panes[paneIdx]
+      panes[paneIdx] = tmpP
+      const tmpH = heights[paneIdx + 1]
+      heights[paneIdx + 1] = heights[paneIdx]
+      heights[paneIdx] = tmpH
+      return {
+        workspaces: s.workspaces.map((w, wi) =>
+          wi !== wsIdx ? w : {
+            ...w,
+            tiles: w.tiles.map((t, ti) =>
+              ti !== tileIdx ? t : { ...t, panes, paneHeights: heights, focusedPane: paneIdx + 1 }
+            ),
+          }
+        ),
+      }
+    }),
+
+  movePaneLeft: (wsIdx, tileIdx, paneIdx) =>
+    set(s => {
+      const w = s.workspaces[wsIdx]
+      if (!w || tileIdx <= 0) return s
+      const tile = w.tiles[tileIdx]
+      if (!tile) return s
+      const pane = tile.panes[paneIdx]
+      if (!pane) return s
+
+      const tiles = w.tiles.map(t => ({ ...t, panes: [...t.panes], paneHeights: [...t.paneHeights] }))
+      const tileWidths = [...w.tileWidths]
+      const srcTile = tiles[tileIdx]
+      let focusedTile: number
+
+      if (srcTile.panes.length > 1) {
+        srcTile.panes.splice(paneIdx, 1)
+        srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
+        const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
+        tiles.splice(tileIdx, 0, newTile)
+        tileWidths.splice(tileIdx, 0, w.tileWidths[tileIdx] ?? 0.5)
+        focusedTile = tileIdx
+      } else {
+        const dstTile = tiles[tileIdx - 1]
+        dstTile.panes.push(pane)
+        dstTile.paneHeights = Array(dstTile.panes.length).fill(1)
+        dstTile.focusedPane = dstTile.panes.length - 1
+        tiles.splice(tileIdx, 1)
+        tileWidths.splice(tileIdx, 1)
+        focusedTile = tileIdx - 1
+      }
+
+      return {
+        workspaces: s.workspaces.map((w2, wi) =>
+          wi !== wsIdx ? w2 : { ...w2, tiles, tileWidths, focusedTile }
+        ),
+        focusedPaneId: pane.id,
+      }
+    }),
+
+  movePaneRight: (wsIdx, tileIdx, paneIdx) =>
+    set(s => {
+      const w = s.workspaces[wsIdx]
+      if (!w || tileIdx >= w.tiles.length - 1) return s
+      const tile = w.tiles[tileIdx]
+      if (!tile) return s
+      const pane = tile.panes[paneIdx]
+      if (!pane) return s
+
+      const tiles = w.tiles.map(t => ({ ...t, panes: [...t.panes], paneHeights: [...t.paneHeights] }))
+      const tileWidths = [...w.tileWidths]
+      const srcTile = tiles[tileIdx]
+      let focusedTile: number
+
+      if (srcTile.panes.length > 1) {
+        srcTile.panes.splice(paneIdx, 1)
+        srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
+        const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
+        tiles.splice(tileIdx + 1, 0, newTile)
+        tileWidths.splice(tileIdx + 1, 0, w.tileWidths[tileIdx] ?? 0.5)
+        focusedTile = tileIdx + 1
+      } else {
+        const dstTile = tiles[tileIdx + 1]
+        dstTile.panes.push(pane)
+        dstTile.paneHeights = Array(dstTile.panes.length).fill(1)
+        dstTile.focusedPane = dstTile.panes.length - 1
+        tiles.splice(tileIdx, 1)
+        tileWidths.splice(tileIdx, 1)
+        focusedTile = tileIdx
+      }
+
+      return {
+        workspaces: s.workspaces.map((w2, wi) =>
+          wi !== wsIdx ? w2 : { ...w2, tiles, tileWidths, focusedTile }
+        ),
+        focusedPaneId: pane.id,
+      }
+    }),
 }))
