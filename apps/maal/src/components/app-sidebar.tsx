@@ -15,7 +15,6 @@ import {
   SidebarTrigger,
   SidebarGroupAction,
   useSidebar,
-  SidebarSeparator,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
@@ -188,7 +187,7 @@ export function AppSidebar() {
                           />
                           <div className='flex items-center text-foreground gap-2'>
 
-                            <Folder className="shrink-0 size-3.5" />
+                            <Folder className="shrink-0 size-4 text-muted-foreground" />
                             <span
                               className="truncate"
                               onDoubleClick={e => {

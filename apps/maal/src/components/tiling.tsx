@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react'
 import { cn } from '@/lib/utils'
-import { useTilingStore } from '@/store/tiling-store'
+import { useTilingStore, type DropZone } from '@/store/tiling-store'
 import { PaneViewRenderer } from './pane-views'
 
 const WIDTH_PRESETS = [0.33, 0.5, 0.66]
@@ -15,7 +15,7 @@ export default function TilingLayout() {
     newTile, closeTile, splitDown, closePane, focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
     adjustPaneHeight,
-    setDragState, setDragTarget, dropPane,
+    dragState, dragTarget,
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -191,6 +191,76 @@ export default function TilingLayout() {
     return () => container.removeEventListener('wheel', onWheel)
   }, [])
 
+  // ── Custom pane drag (Cmd+click, capture-phase mousedown) ────────────────
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (!e.metaKey) return
+      const paneEl = (e.target as HTMLElement).closest<HTMLElement>('[data-pane-idx]')
+      if (!paneEl) return
+      e.preventDefault()
+      const s = useTilingStore.getState()
+      s.setDragState({
+        wsIdx: s.focusedWs,
+        tileIdx: parseInt(paneEl.dataset.tileIdx!),
+        paneIdx: parseInt(paneEl.dataset.paneIdx!),
+      })
+    }
+    window.addEventListener('mousedown', onDown, true)
+    return () => window.removeEventListener('mousedown', onDown, true)
+  }, [])
+
+  // ── Custom pane drag tracking (mousemove / mouseup) ──────────────────────
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const s = useTilingStore.getState()
+      if (!s.dragState) return
+
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
+      const paneEl = el?.closest<HTMLElement>('[data-pane-idx]') ?? null
+
+      if (paneEl) {
+        const rect = paneEl.getBoundingClientRect()
+        const x = e.clientX - rect.left
+        const y = e.clientY - rect.top
+        const w = rect.width
+        const h = rect.height
+
+        let zone: DropZone
+        if (x < w * 0.25 && y > h * 0.15 && y < h * 0.85) {
+          zone = 'left'
+        } else if (x > w * 0.75 && y > h * 0.15 && y < h * 0.85) {
+          zone = 'right'
+        } else if (y < h * 0.5) {
+          zone = 'top'
+        } else {
+          zone = 'bottom'
+        }
+
+        s.setDragTarget({
+          wsIdx: s.focusedWs,
+          tileIdx: parseInt(paneEl.dataset.tileIdx!),
+          paneIdx: parseInt(paneEl.dataset.paneIdx!),
+          zone,
+        })
+      } else {
+        s.setDragTarget(null)
+      }
+    }
+
+    const onUp = () => {
+      const s = useTilingStore.getState()
+      if (!s.dragState) return
+      s.dropPane()
+    }
+
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  }, [])
+
   if (!ws) return null
 
   const pad = padding * 4
@@ -199,9 +269,6 @@ export default function TilingLayout() {
       ref={containerRef}
       className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
       style={{ padding: `${pad}px 0 ${pad}px 0`, marginLeft: pad }}
-      onDragOver={e => e.preventDefault()}
-      onDrop={e => { e.preventDefault(); dropPane() }}
-      onDragEnd={() => { setDragState(null); setDragTarget(null) }}
     >
       {ws.tiles.map((tile, tileIdx) => {
         const isFocusedTile = tileIdx === ws.focusedTile
@@ -214,7 +281,9 @@ export default function TilingLayout() {
             key={tile.id}
             className={cn("flex flex-col relative h-full t-resize snap-start", isSingle ? "flex-1" : "shrink-0")}
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
-            onMouseDown={() => focusPane(focusedWs, tileIdx, tile.focusedPane)}
+            onMouseDown={(e) => {
+              if (!e.metaKey) focusPane(focusedWs, tileIdx, tile.focusedPane)
+            }}
           >
             <div className="flex flex-col flex-1 min-h-0">
               {tile.panes.map((pane, paneIdx) => {
@@ -224,8 +293,28 @@ export default function TilingLayout() {
                 const isLast = paneIdx === tile.panes.length - 1
 
                 return (
-                  <div key={pane.id} className="flex flex-col shrink-0 t-resize relative" style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}>
+                  <div
+                    key={pane.id}
+                    data-tile-idx={tileIdx}
+                    data-pane-idx={paneIdx}
+                    className="flex flex-col shrink-0 t-resize relative"
+                    style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}
+                  >
                     <div className="relative flex-1 min-h-0">
+                      {dragState && (
+                        <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
+                          <div className={cn(
+                            'absolute top-0 inset-x-0 h-1/4 transition-all duration-100',
+                            dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'top'
+                              ? 'bg-blue-500/20 border-b-2 border-blue-500' : '',
+                          )} />
+                          <div className={cn(
+                            'absolute bottom-0 inset-x-0 h-1/4 transition-all duration-100',
+                            dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'bottom'
+                              ? 'bg-blue-500/20 border-t-2 border-blue-500' : '',
+                          )} />
+                        </div>
+                      )}
                       <div className={cn(
                         'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
                         isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-60',
@@ -247,6 +336,18 @@ export default function TilingLayout() {
                 )
               })}
             </div>
+
+            {/* Tile-level drop indicator for left/right zones */}
+            {dragState && dragTarget?.tileIdx === tileIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (
+              <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
+                <div className={cn(
+                  'absolute inset-y-0 w-1/4 transition-all duration-100',
+                  dragTarget.zone === 'left'
+                    ? 'bg-blue-500/20 left-0 border-r-2 border-blue-500'
+                    : 'bg-blue-500/20 right-0 border-l-2 border-blue-500',
+                )} />
+              </div>
+            )}
 
             {/* Tile column resize handle */}
             {tileIdx < ws.tiles.length - 1 && (

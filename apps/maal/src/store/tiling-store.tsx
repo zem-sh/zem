@@ -459,9 +459,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const dstTile = next[tWs].tiles[adjTTile]
       if (!dstTile) { set({ dragState: null, dragTarget: null }); return }
       const insertAt = zone === 'top' ? tPane : Math.min(tPane + 1, dstTile.panes.length)
-      const newH = (dstTile.paneHeights.reduce((a, b) => a + b, 0) || 1) * 0.15
       dstTile.panes.splice(insertAt, 0, movedPane)
-      dstTile.paneHeights.splice(insertAt, 0, newH)
+      dstTile.paneHeights = Array(dstTile.panes.length).fill(1)
       dstTile.focusedPane = insertAt
       next[tWs].focusedTile = adjTTile
     } else {
