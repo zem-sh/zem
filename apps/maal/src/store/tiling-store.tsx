@@ -148,10 +148,12 @@ interface TilingState {
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
+const initialWorkspace = makeWorkspace(0)
+
 export const useTilingStore = create<TilingState>((set, get) => ({
-  workspaces: [makeWorkspace(0)],
+  workspaces: [initialWorkspace],
   focusedWs: 0,
-  focusedPaneId: null,
+  focusedPaneId: initialWorkspace.tiles[0].panes[0].id,
   padding: 2,
    borderRadius: 0,
   dragState: null,

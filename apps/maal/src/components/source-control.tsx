@@ -190,7 +190,7 @@ function GitFileRow({ file }: { file: GitFileStatus }) {
       <span className="truncate min-w-0 flex items-baseline gap-1.5">
         <span className="shrink-0">{name}</span>
         {dir && (
-          <span className="text-muted-foreground truncate min-w-0">
+          <span className="text-muted-foreground truncate  text-xs min-w-0">
             {dir}
           </span>
         )}

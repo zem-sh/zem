@@ -15,6 +15,7 @@ import {
   SidebarTrigger,
   SidebarGroupAction,
   useSidebar,
+  SidebarSeparator,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
@@ -161,7 +162,7 @@ export function AppSidebar() {
           </SidebarGroup>
         ) : (
           <>
-            <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-xs p-2 text-muted-foreground">
+            <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
               <div className='flex  items-center gap-1'>
                 <SearchIcon size={14} />
                 <span>Search</span>
@@ -185,7 +186,7 @@ export function AppSidebar() {
                           <ChevronRight
                             className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
                           />
-                          <div className='flex items-center text-foreground text-xs gap-2'>
+                          <div className='flex items-center text-foreground gap-2'>
 
                             <Folder className="shrink-0 size-3.5" />
                             <span
@@ -214,7 +215,7 @@ export function AppSidebar() {
                             </span>
                           </div>
                         </CollapsibleTrigger>
-                        <CollapsibleContent>
+                        <CollapsibleContent className={"mb-2"}>
                           {ws.tiles.map((tile, ti) => (
                             tile.panes.map((pane, pi) => (
                               <div
@@ -259,13 +260,13 @@ export function AppSidebar() {
                             <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
                               <div className='flex gap-3 items-center'>
                                 <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                <div className='flex items-center text-foreground text-xs gap-2'>
+                                <div className='flex items-center text-foreground gap-2'>
                                   <BotIcon className='size-3.5' />
                                   <span>opencode</span>
                                   <span className='text-muted-foreground text-[11px]'>(ws 1)</span>
                                 </div>
                               </div>
-                              <div className='text-muted-foreground text-xs'>1h ago</div>
+                              <div className='text-muted-foreground'>1h ago</div>
                             </div>
                           ))}
                         </div>
@@ -296,6 +297,7 @@ export function AppSidebar() {
                   </CollapsibleContent>
                 </Collapsible>
               </SidebarGroup>
+
               <div
                 className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
                 style={{ display: !collapsed.has(2) && !collapsed.has(3) ? undefined : "none" }}
@@ -331,9 +333,9 @@ export function AppSidebar() {
         )}
       </SidebarContent>
 
-      <SidebarFooter className="flex-row justify-center items-center">
+      <SidebarFooter className="flex-col   justify-center items-center">
         <SidebarMenuButton
-          className={cn(" text-muted-foreground text-xs", isSettings && 'text-sidebar-accent-foreground')}
+          className={cn(" text-muted-foreground", isSettings && 'text-sidebar-accent-foreground')}
           onClick={() => navigate({ to: isSettings ? '/' : '/settings', search: { tab: 'general' } })}
         >
           {isSettings ? <>

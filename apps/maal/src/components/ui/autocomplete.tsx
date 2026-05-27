@@ -46,7 +46,7 @@ function AutocompleteInput({
           className,
         )}
         data-slot="autocomplete-input"
-        render={<Input />}
+        render={<Input className="focus-visible:ring-0" />}
         {...props}
       />
       {showTrigger && (

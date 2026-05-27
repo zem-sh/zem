@@ -45,6 +45,9 @@ export function createFontRuntimeGridHelpers(options: CreateFontRuntimeGridHelpe
     shapeClusterWithFont,
   } = options;
 
+  let lastWasmCols = 0;
+  let lastWasmRows = 0;
+
   function computeCellMetrics(): CellMetrics | null {
     const primary = fontState.fonts[0];
     if (!primary) return null;
@@ -72,6 +75,8 @@ export function createFontRuntimeGridHelpers(options: CreateFontRuntimeGridHelpe
       wasm.resize(wasmHandle, cols, rows);
       wasm.renderUpdate(wasmHandle);
       markSearchDirty?.();
+      lastWasmCols = cols;
+      lastWasmRows = rows;
     }
     if (ptyTransport.isConnected()) {
       ptyTransport.resize(cols, rows, {
@@ -118,11 +123,13 @@ export function createFontRuntimeGridHelpers(options: CreateFontRuntimeGridHelpe
     const wasmReady = getWasmReady();
     const wasm = getWasm();
     const wasmHandle = getWasmHandle();
-    if (wasmReady && wasm && wasmHandle) {
+    const wasmAvailable = wasmReady && wasm && wasmHandle;
+    if (wasmAvailable) {
       wasm.setPixelSize(wasmHandle, canvas.width, canvas.height);
     }
 
-    if (changed) {
+    const wasmNeedsResize = wasmAvailable && (cols !== lastWasmCols || rows !== lastWasmRows);
+    if (changed || wasmNeedsResize) {
       commitTerminalResize(cols, rows);
     }
   }
