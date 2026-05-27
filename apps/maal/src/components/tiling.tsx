@@ -12,10 +12,8 @@ export default function TilingLayout() {
     workspaces, focusedWs, focusedPaneId,
     padding,
     paneResizeDrag, tileResizeDrag,
-    newTile, closeTile, splitDown, closePane, focusPane,
+    focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
-    adjustPaneHeight,
-    movePaneUp, movePaneDown, movePaneLeft, movePaneRight,
     dragState, dragTarget,
   } = useTilingStore()
 
@@ -76,41 +74,42 @@ export default function TilingLayout() {
     const onKey = (e: KeyboardEvent) => {
       const meta = e.metaKey
       if (!meta) return
-      const w = workspaces[focusedWs]
+      const s = useTilingStore.getState()
+      const w = s.workspaces[s.focusedWs]
       if (!w) return
       const tileIdx = w.focusedTile
       const paneIdx = w.tiles[tileIdx]?.focusedPane ?? 0
-
-      if (e.key === 'n' && !e.shiftKey) { e.preventDefault(); newTile() }
-      if (e.key === 's') { e.preventDefault(); splitDown(focusedWs, tileIdx) }
-      if (e.key === 'e') { e.preventDefault(); newTile('explorer') }
-      if (e.key === 'w' && !e.shiftKey) { e.preventDefault(); closePane(focusedWs, tileIdx, paneIdx) }
-      if (e.key === 'c' && e.shiftKey) { e.preventDefault(); closeTile(focusedWs, tileIdx) }
       const key = e.key.toLowerCase()
 
-      if (key === 'h' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
-      if (key === 'l' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }
-      if (key === 'k' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.max(0, paneIdx - 1)) }
-      if (key === 'j' && !e.shiftKey) { e.preventDefault(); focusPane(focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
+      if (key === 'n' && !e.shiftKey) { e.preventDefault(); s.newTile() }
+      if (key === 's') { e.preventDefault(); s.splitDown(s.focusedWs, tileIdx) }
+      if (key === 'e') { e.preventDefault(); s.newTile('explorer') }
+      if (key === 'w' && !e.shiftKey) { e.preventDefault(); s.closePane(s.focusedWs, tileIdx, paneIdx) }
+      if (key === 'c' && e.shiftKey) { e.preventDefault(); s.closeTile(s.focusedWs, tileIdx) }
+
+      if (key === 'h' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
+      if (key === 'l' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }
+      if (key === 'k' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, tileIdx, Math.max(0, paneIdx - 1)) }
+      if (key === 'j' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
 
       // Pane reorder (with Shift)
-      if (key === 'h' && e.shiftKey) { e.preventDefault(); movePaneLeft(focusedWs, tileIdx, paneIdx) }
-      if (key === 'l' && e.shiftKey) { e.preventDefault(); movePaneRight(focusedWs, tileIdx, paneIdx) }
-      if (key === 'k' && e.shiftKey) { e.preventDefault(); movePaneUp(focusedWs, tileIdx, paneIdx) }
-      if (key === 'j' && e.shiftKey) { e.preventDefault(); movePaneDown(focusedWs, tileIdx, paneIdx) }
+      if (key === 'h' && e.shiftKey) { e.preventDefault(); s.movePaneLeft(s.focusedWs, tileIdx, paneIdx) }
+      if (key === 'l' && e.shiftKey) { e.preventDefault(); s.movePaneRight(s.focusedWs, tileIdx, paneIdx) }
+      if (key === 'k' && e.shiftKey) { e.preventDefault(); s.movePaneUp(s.focusedWs, tileIdx, paneIdx) }
+      if (key === 'j' && e.shiftKey) { e.preventDefault(); s.movePaneDown(s.focusedWs, tileIdx, paneIdx) }
 
       // Tile width resize
-      if (e.key === '[' && !e.shiftKey) {
+      if (key === '[' && !e.shiftKey) {
         e.preventDefault()
-        applyTileResize(focusedWs, tileIdx, Math.max(0.1, (w.tileWidths[tileIdx] ?? 0.5) - 0.1))
+        s.applyTileResize(s.focusedWs, tileIdx, Math.max(0.1, (w.tileWidths[tileIdx] ?? 0.5) - 0.1))
         requestAnimationFrame(() => {
           const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
           el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
         })
       }
-      if (e.key === ']' && !e.shiftKey) {
+      if (key === ']' && !e.shiftKey) {
         e.preventDefault()
-        applyTileResize(focusedWs, tileIdx, Math.min(1, (w.tileWidths[tileIdx] ?? 0.5) + 0.1))
+        s.applyTileResize(s.focusedWs, tileIdx, Math.min(1, (w.tileWidths[tileIdx] ?? 0.5) + 0.1))
         requestAnimationFrame(() => {
           const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
           el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
@@ -118,20 +117,20 @@ export default function TilingLayout() {
       }
 
       // Pane height resize
-      if (e.key === '[' && e.shiftKey) { e.preventDefault(); adjustPaneHeight(focusedWs, tileIdx, paneIdx, -0.05) }
-      if (e.key === ']' && e.shiftKey) { e.preventDefault(); adjustPaneHeight(focusedWs, tileIdx, paneIdx, 0.05) }
+      if (key === '[' && e.shiftKey) { e.preventDefault(); s.adjustPaneHeight(s.focusedWs, tileIdx, paneIdx, -0.05) }
+      if (key === ']' && e.shiftKey) { e.preventDefault(); s.adjustPaneHeight(s.focusedWs, tileIdx, paneIdx, 0.05) }
 
       // Toggle full width
-      if (e.key === 'f' && !e.shiftKey) {
+      if (key === 'f' && !e.shiftKey) {
         e.preventDefault()
         const current = w.tileWidths[tileIdx]
         const saved = savedWidths.current[tileIdx]
         if (saved !== undefined) {
-          applyTileResize(focusedWs, tileIdx, saved)
+          s.applyTileResize(s.focusedWs, tileIdx, saved)
           delete savedWidths.current[tileIdx]
         } else {
           savedWidths.current[tileIdx] = current
-          applyTileResize(focusedWs, tileIdx, 1)
+          s.applyTileResize(s.focusedWs, tileIdx, 1)
         }
         requestAnimationFrame(() => {
           const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
@@ -140,11 +139,11 @@ export default function TilingLayout() {
       }
 
       // Cycle width presets
-      if (e.key === 'r' && !e.shiftKey) {
+      if (key === 'r' && !e.shiftKey) {
         e.preventDefault()
         const current = w.tileWidths[tileIdx]
         const next = WIDTH_PRESETS.find(p => p > current + 0.01) ?? WIDTH_PRESETS[0]
-        applyTileResize(focusedWs, tileIdx, next)
+        s.applyTileResize(s.focusedWs, tileIdx, next)
         requestAnimationFrame(() => {
           const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
           el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
@@ -153,7 +152,7 @@ export default function TilingLayout() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [focusedWs, workspaces, newTile, splitDown, closePane, closeTile, focusPane, applyTileResize, adjustPaneHeight, movePaneUp, movePaneDown, movePaneLeft, movePaneRight])
+  }, [])
 
   // ── Scroll focused tile into view ──────────────────────────────────────────────
   useEffect(() => {

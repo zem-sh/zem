@@ -504,6 +504,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             ),
           }
         ),
+        focusedPaneId: panes[paneIdx - 1].id,
       }
     }),
 
@@ -528,13 +529,14 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             ),
           }
         ),
+        focusedPaneId: panes[paneIdx + 1].id,
       }
     }),
 
   movePaneLeft: (wsIdx, tileIdx, paneIdx) =>
     set(s => {
       const w = s.workspaces[wsIdx]
-      if (!w || tileIdx <= 0) return s
+      if (!w) return s
       const tile = w.tiles[tileIdx]
       if (!tile) return s
       const pane = tile.panes[paneIdx]
@@ -549,10 +551,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         srcTile.panes.splice(paneIdx, 1)
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
         const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
-        tiles.splice(tileIdx, 0, newTile)
-        tileWidths.splice(tileIdx, 0, w.tileWidths[tileIdx] ?? 0.5)
-        focusedTile = tileIdx
+        const insertAt = Math.max(0, tileIdx)
+        tiles.splice(insertAt, 0, newTile)
+        tileWidths.splice(insertAt, 0, w.tileWidths[tileIdx] ?? 0.5)
+        focusedTile = insertAt
       } else {
+        if (tileIdx <= 0) return s
         const dstTile = tiles[tileIdx - 1]
         dstTile.panes.push(pane)
         dstTile.paneHeights = Array(dstTile.panes.length).fill(1)
@@ -573,7 +577,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   movePaneRight: (wsIdx, tileIdx, paneIdx) =>
     set(s => {
       const w = s.workspaces[wsIdx]
-      if (!w || tileIdx >= w.tiles.length - 1) return s
+      if (!w) return s
       const tile = w.tiles[tileIdx]
       if (!tile) return s
       const pane = tile.panes[paneIdx]
@@ -588,10 +592,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         srcTile.panes.splice(paneIdx, 1)
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
         const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
-        tiles.splice(tileIdx + 1, 0, newTile)
-        tileWidths.splice(tileIdx + 1, 0, w.tileWidths[tileIdx] ?? 0.5)
-        focusedTile = tileIdx + 1
+        const insertAt = Math.min(tileIdx + 1, tiles.length)
+        tiles.splice(insertAt, 0, newTile)
+        tileWidths.splice(insertAt, 0, w.tileWidths[tileIdx] ?? 0.5)
+        focusedTile = insertAt
       } else {
+        if (tileIdx >= w.tiles.length - 1) return s
         const dstTile = tiles[tileIdx + 1]
         dstTile.panes.push(pane)
         dstTile.paneHeights = Array(dstTile.panes.length).fill(1)
