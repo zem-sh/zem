@@ -294,6 +294,18 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     rootRef.current?.focus?.({ preventScroll: true })
   }, [isFocused])
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail.paneId !== id) return
+      if (detail.action === 'refresh') {
+        refresh()
+      }
+    }
+    window.addEventListener('pane-action', handler)
+    return () => window.removeEventListener('pane-action', handler)
+  }, [id, refresh])
+
   return (
     <div ref={rootRef} className="w-full h-full flex flex-col bg-card text-xs overflow-hidden outline-none" tabIndex={-1}>
       <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">

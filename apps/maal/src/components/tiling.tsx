@@ -1,7 +1,8 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone } from '@/store/tiling-store'
 import { PaneViewRenderer } from './pane-views'
+import { PaneContextMenu } from './pane-context-menu'
 
 const WIDTH_PRESETS = [0.33, 0.5, 0.66]
 
@@ -20,6 +21,11 @@ export default function TilingLayout() {
   const containerRef = useRef<HTMLDivElement>(null)
   const savedWidths = useRef<Record<number, number>>({})
   const ws = workspaces[focusedWs]
+
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number; y: number;
+    wsIdx: number; tileIdx: number; paneIdx: number; paneId: number; paneKind: string;
+  } | null>(null)
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -162,39 +168,25 @@ export default function TilingLayout() {
     tileEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
   }, [focusedWs, ws.focusedTile, ws.tiles.length])
 
-  // ── Snap scroll on Cmd key ─────────────────────────────────────────────────────
+  // ── Cmd+scroll: cycle through all panes across all tiles ─────────────────
   useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
     const onWheel = (e: WheelEvent) => {
       if (!e.metaKey) return
       e.preventDefault()
-
-      const tiles = Array.from(container.children) as HTMLElement[]
-      if (!tiles.length) return
-
       const direction = e.deltaY > 0 ? 1 : -1
-      const maxScroll = container.scrollWidth - container.clientWidth
-      const snapAt = (i: number) => {
-        const c = tiles[i].offsetLeft + tiles[i].offsetWidth / 2
-        return Math.max(0, Math.min(maxScroll, c - container.clientWidth / 2))
-      }
-
-      let currentIdx = 0
-      let minDist = Infinity
-      for (let i = 0; i < tiles.length; i++) {
-        const d = Math.abs(snapAt(i) - container.scrollLeft)
-        if (d < minDist) { minDist = d; currentIdx = i }
-      }
-
-      const next = Math.max(0, Math.min(tiles.length - 1, currentIdx + direction))
-      container.scrollLeft = snapAt(next)
-
-      const state = useTilingStore.getState()
-      state.focusPane(state.focusedWs, next, state.workspaces[state.focusedWs]?.tiles[next]?.focusedPane ?? 0)
+      const s = useTilingStore.getState()
+      const w = s.workspaces[s.focusedWs]
+      if (!w) return
+      const ids = w.tiles.flatMap(t => t.panes.map(p => p.id))
+      if (!ids.length) return
+      const cur = ids.indexOf(s.focusedPaneId ?? -1)
+      if (cur === -1) return
+      const next = cur + direction
+      if (next < 0 || next >= ids.length) return
+      s.focusPaneById(ids[next])
     }
-
+    const container = containerRef.current
+    if (!container) return
     container.addEventListener('wheel', onWheel, { passive: false })
     return () => container.removeEventListener('wheel', onWheel)
   }, [])
@@ -308,6 +300,11 @@ export default function TilingLayout() {
                     data-pane-idx={paneIdx}
                     className="flex flex-col shrink-0 t-resize relative"
                     style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}
+                    onContextMenu={e => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx: focusedWs, tileIdx, paneIdx, paneId: pane.id, paneKind: pane.kind })
+                    }}
                   >
                     <div className="relative flex-1 min-h-0">
                       {dragState && (
@@ -372,6 +369,17 @@ export default function TilingLayout() {
         )
       })}
 
+      <PaneContextMenu
+        open={ctxMenu !== null}
+        x={ctxMenu?.x ?? 0}
+        y={ctxMenu?.y ?? 0}
+        wsIdx={ctxMenu?.wsIdx ?? 0}
+        tileIdx={ctxMenu?.tileIdx ?? 0}
+        paneIdx={ctxMenu?.paneIdx ?? 0}
+        paneId={ctxMenu?.paneId ?? 0}
+        paneKind={(ctxMenu?.paneKind ?? 'terminal') as any}
+        onClose={() => setCtxMenu(null)}
+      />
     </div>
   )
 }

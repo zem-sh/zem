@@ -285,6 +285,18 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   }, [isFocused])
 
   useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail.paneId !== id) return
+      if (detail.action === 'clear') {
+        paneRef.current?.app.clearScreen()
+      }
+    }
+    window.addEventListener('pane-action', handler)
+    return () => window.removeEventListener('pane-action', handler)
+  }, [id])
+
+  useEffect(() => {
     window.addEventListener('resize', queueResize)
     return () => window.removeEventListener('resize', queueResize)
   }, [queueResize])

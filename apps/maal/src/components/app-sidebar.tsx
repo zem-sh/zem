@@ -187,7 +187,7 @@ export function AppSidebar() {
                           />
                           <div className='flex items-center text-foreground gap-2'>
 
-                            <Folder className="shrink-0 size-4 text-muted-foreground" />
+                            <Folder className="shrink-0 size-4" />
                             <span
                               className="truncate"
                               onDoubleClick={e => {
@@ -221,7 +221,7 @@ export function AppSidebar() {
                                 key={pane.id}
                                 onClick={() => focusPane(i, ti, pi)}
                                 className={cn(
-                                  'p-2 border-l-[0.1px] border-muted-foreground mx-1.5 flex items-center gap-2 cursor-pointer',
+                                  'p-2 border-l-[0.1px] border-muted-foreground/40 mx-1.5 flex items-center gap-2 cursor-pointer',
                                   focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                                 )}
                               >
