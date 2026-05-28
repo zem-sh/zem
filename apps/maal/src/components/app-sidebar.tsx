@@ -86,12 +86,18 @@ export function AppSidebar() {
       return next
     })
 
-  const groupFlex = (i: number, base: number): string =>
-    collapsed.has(i) ? "0 0 auto" : String(base)
+  const groupFlex = (i: number, base: number): string => {
+    if (collapsed.has(i)) return "0 0 auto"
+    const expanded = [0, 1, 2, 3].filter(j => !collapsed.has(j))
+    if (expanded.length <= 1) return "1"
+    const sum = expanded.reduce((s, j) => s + ratios[j], 0)
+    return String(base / sum)
+  }
 
   const startSplitDrag = (index: number) => (e: React.MouseEvent) => {
     e.preventDefault()
     isDragging.current = index
+    splitContainerRef.current?.querySelectorAll('[data-slot="sidebar-group"]').forEach(el => (el as HTMLElement).style.setProperty('transition', 'none'))
     const startY = e.clientY
     const startRatios = [...ratios]
 
@@ -100,7 +106,7 @@ export function AppSidebar() {
       const rect = splitContainerRef.current.getBoundingClientRect()
       const d = (e.clientY - startY) / rect.height
       const pair = startRatios[index] + startRatios[index + 1]
-      const r = Math.max(0.05, Math.min(0.95, startRatios[index] / pair + d / pair))
+      const r = Math.max(0.05, Math.min(0.95, startRatios[index] / pair + d))
 
       setRatios((prev) => {
         const next = [...prev]
@@ -112,6 +118,7 @@ export function AppSidebar() {
 
     const onMouseUp = () => {
       isDragging.current = null
+      splitContainerRef.current?.querySelectorAll('[data-slot="sidebar-group"]').forEach(el => (el as HTMLElement).style.removeProperty('transition'))
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
     }
@@ -168,7 +175,7 @@ export function AppSidebar() {
               </div>
             </div>
             <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: 1 }}>
+              <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(0, ratios[0]) }}>
                 <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>
                 <SidebarGroupAction onClick={newWorkspace}>
                   <Plus /> <span className="sr-only">Add Workspace</span>
@@ -243,7 +250,7 @@ export function AppSidebar() {
                 onMouseDown={startSplitDrag(0)}
               />
 
-              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(1, ratios[1]) }}>
+              <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(1, ratios[1]) }}>
                 <Collapsible open={!collapsed.has(1)} onOpenChange={() => toggleCollapse(1)} className="flex flex-col min-h-0 flex-1 group/collapsible">
                   <CollapsibleTrigger>
                     <SidebarGroupLabel>AGENTS</SidebarGroupLabel>
@@ -281,7 +288,7 @@ export function AppSidebar() {
                 onMouseDown={startSplitDrag(1)}
               />
 
-              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(2, ratios[2]) }}>
+              <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(2, ratios[2]) }}>
                 <Collapsible open={!collapsed.has(2)} onOpenChange={() => toggleCollapse(2)} className="flex flex-col min-h-0 flex-1 group/collapsible">
                   <CollapsibleTrigger >
                     <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>
@@ -303,7 +310,7 @@ export function AppSidebar() {
                 onMouseDown={startSplitDrag(2)}
               />
 
-              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(3, ratios[3]) }}>
+              <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(3, ratios[3]) }}>
                 <Collapsible open={!collapsed.has(3)} onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
                   <CollapsibleTrigger className="flex items-center gap-2">
                     <SidebarGroupLabel>

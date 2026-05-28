@@ -60,8 +60,9 @@
   transition:
     width var(--resize-dur) var(--resize-ease),
     height var(--resize-dur) var(--resize-ease),
+    flex-grow var(--resize-dur) var(--resize-ease),
     flex-basis var(--resize-dur) var(--resize-ease);
-  will-change: width, height, flex-basis;
+  will-change: width, height, flex-grow, flex-basis;
 }
 
 @media (prefers-reduced-motion: reduce) {
