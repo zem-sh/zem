@@ -251,7 +251,7 @@ export function AppSidebar() {
                   <SidebarGroupAction>
                     <Plus />
                   </SidebarGroupAction>
-                  <CollapsibleContent className="flex-1 min-h-0 overflow-hidden">
+                  <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                     <ScrollFade>
                       {workspaces.map((ws) => (
                         <div key={ws.id}>
@@ -289,7 +289,7 @@ export function AppSidebar() {
                   <SidebarGroupAction>
                     <Plus />
                   </SidebarGroupAction>
-                  <CollapsibleContent className="">
+                  <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                     <ScrollFade>
                       <FileExplorer />
                     </ScrollFade>
@@ -303,7 +303,7 @@ export function AppSidebar() {
                 onMouseDown={startSplitDrag(2)}
               />
 
-              <SidebarGroup style={{ flex: groupFlex(3, ratios[3]) }}>
+              <SidebarGroup className="min-h-0 overflow-hidden" style={{ flex: groupFlex(3, ratios[3]) }}>
                 <Collapsible open={!collapsed.has(3)} onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
                   <CollapsibleTrigger className="flex items-center gap-2">
                     <SidebarGroupLabel>
@@ -318,7 +318,7 @@ export function AppSidebar() {
                   <SidebarGroupAction>
                     <MoreHorizontal />
                   </SidebarGroupAction>
-                  <CollapsibleContent className="">
+                  <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                     <SourceControl onBranch={setGitBranch} />
                   </CollapsibleContent>
                 </Collapsible>
