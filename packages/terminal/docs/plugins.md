@@ -96,7 +96,7 @@ Ordering:
 
 ## Lifecycle and render hooks
 
-- `addLifecycleHook`: observe high-level API lifecycle around pane operations (`create-initial-pane`, `split-*`, `close-pane`, `set-active-pane`, `mark-pane-focused`, `connect-pty`, `disconnect-pty`, `resize`, `focus`, `blur`).
+- `addLifecycleHook`: observe high-level terminal lifecycle operations (`connect-pty`, `disconnect-pty`, `resize`, `focus`, `blur`).
 - `addRenderHook`: observe render pipeline phases around PTY output (`before`/`after`) with `dropped` state.
 - Hooks are observation points; use interceptors when you need to mutate/drop text.
 

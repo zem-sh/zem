@@ -8,7 +8,7 @@ import {
   type PtyResizeMeta,
   type PtyTransport,
   type TerminalFontSource,
-  type TerminalManagedAppPane,
+  type TerminalSurface,
   type TerminalShaderStage,
 } from "../src/internal.ts";
 import { createDemoController, type PlaygroundDemoKind } from "./lib/demos.ts";
@@ -118,6 +118,11 @@ type PaneState = {
   theme: PaneThemeState;
   demos: ReturnType<typeof createDemoController> | null;
   ui: PaneUiState;
+};
+
+type PlaygroundPane = TerminalSurface & {
+  paused?: boolean;
+  setPaused?: (value: boolean) => void;
 };
 
 const paneStates = new Map<number, PaneState>();
@@ -733,7 +738,6 @@ function restoreTerminalFocus() {
 }
 
 function openSettingsDialog() {
-  terminal.hideContextMenu();
   if (!settingsDialog || settingsDialog.open) return;
   if (typeof settingsDialog.showModal === "function") {
     settingsDialog.showModal();
@@ -767,7 +771,7 @@ function waitForAnimationFrame(): Promise<void> {
   });
 }
 
-function createPaneState(id: number, sourcePane: TerminalManagedAppPane | null): PaneState {
+function createPaneState(id: number, sourcePane: PlaygroundPane | null): PaneState {
   const sourceState = sourcePane ? paneStates.get(sourcePane.id) : null;
   return {
     id,
@@ -795,7 +799,7 @@ function createPaneState(id: number, sourcePane: TerminalManagedAppPane | null):
   };
 }
 
-function getActivePane(): TerminalManagedAppPane | null {
+function getActivePane(): PlaygroundPane | null {
   return terminal.getActivePane();
 }
 
@@ -808,7 +812,7 @@ function syncPauseButton(state: PaneState) {
   if (btnPause) btnPause.textContent = state.paused ? "Resume" : "Pause";
 }
 
-function syncPtyButton(pane: TerminalManagedAppPane, state: PaneState) {
+function syncPtyButton(pane: PlaygroundPane, state: PaneState) {
   if (!ptyBtn) return;
   if (pane.app.isPtyConnected()) {
     ptyBtn.textContent = "Disconnect";
@@ -819,7 +823,7 @@ function syncPtyButton(pane: TerminalManagedAppPane, state: PaneState) {
   setText(ptyStatusEl, state.ui.ptyStatus);
 }
 
-function renderActivePaneStatus(pane: TerminalManagedAppPane, state: PaneState) {
+function renderActivePaneStatus(pane: PlaygroundPane, state: PaneState) {
   setText(backendEl, state.ui.backend);
   setText(fpsEl, state.ui.fps);
   setText(termSizeEl, state.ui.termSize);
@@ -827,7 +831,7 @@ function renderActivePaneStatus(pane: TerminalManagedAppPane, state: PaneState) 
   syncPtyButton(pane, state);
 }
 
-function renderActivePaneControls(pane: TerminalManagedAppPane, state: PaneState) {
+function renderActivePaneControls(pane: PlaygroundPane, state: PaneState) {
   syncPauseButton(state);
   if (rendererSelect) rendererSelect.value = state.renderer;
   if (fontSizeInput) fontSizeInput.value = `${state.fontSize}`;
@@ -865,7 +869,7 @@ function setPanePaused(id: number, value: boolean) {
   }
 }
 
-function connectPaneIfNeeded(pane: TerminalManagedAppPane) {
+function connectPaneIfNeeded(pane: PlaygroundPane) {
   if (getConnectionBackend() !== "webcontainer") return;
   if (pane.app.isPtyConnected()) return;
   pane.app.updateSize(true);
@@ -875,7 +879,7 @@ function connectPaneIfNeeded(pane: TerminalManagedAppPane) {
   });
 }
 
-function applySavedThemeForPane(pane: TerminalManagedAppPane, state: PaneState) {
+function applySavedThemeForPane(pane: PlaygroundPane, state: PaneState) {
   if (state.theme.selectValue) {
     applyBuiltinThemeToPane(pane, state, state.theme.selectValue, state.theme.sourceLabel);
     return;
@@ -890,7 +894,7 @@ function applySavedThemeForPane(pane: TerminalManagedAppPane, state: PaneState) 
   );
 }
 
-async function initPaneApp(pane: TerminalManagedAppPane, state: PaneState) {
+async function initPaneApp(pane: PlaygroundPane, state: PaneState) {
   await pane.app.init();
   applySavedThemeForPane(pane, state);
   await waitForAnimationFrame();
@@ -900,7 +904,7 @@ async function initPaneApp(pane: TerminalManagedAppPane, state: PaneState) {
 }
 
 function applyThemeToPane(
-  pane: TerminalManagedAppPane,
+  pane: PlaygroundPane,
   state: PaneState,
   theme: GhosttyTheme,
   sourceLabel: string,
@@ -924,7 +928,7 @@ function applyThemeToPane(
 }
 
 function applyBuiltinThemeToPane(
-  pane: TerminalManagedAppPane,
+  pane: PlaygroundPane,
   state: PaneState,
   name: string,
   sourceLabel = name,
@@ -934,7 +938,7 @@ function applyBuiltinThemeToPane(
   return applyThemeToPane(pane, state, theme, sourceLabel, name);
 }
 
-function resetThemeForPane(pane: TerminalManagedAppPane, state: PaneState) {
+function resetThemeForPane(pane: PlaygroundPane, state: PaneState) {
   pane.app.resetTheme();
   state.theme = {
     selectValue: "",
@@ -977,12 +981,8 @@ const defaultThemeName = builtinThemeNames.includes(DEFAULT_THEME_NAME) ? DEFAUL
 
 terminal = new Terminal({
   root: paneRoot,
-  createInitialPane: false,
   autoInit: false,
   onDesktopNotification: handleDesktopNotification,
-  paneStyles: {
-    inactivePaneOpacity: 0.9,
-  },
   searchUi: {
     styles: {
       offsetTopPx: 14,
@@ -1033,45 +1033,23 @@ terminal = new Terminal({
       },
     };
   },
-  onPaneCreated: (pane) => {
-    const state = paneStates.get(pane.id);
-    if (!state) return;
-
-    pane.paused = state.paused;
-    pane.setPaused = (value: boolean) => {
-      setPanePaused(pane.id, value);
-    };
-
-    state.demos = createDemoController(pane.app);
-    pane.app.setMouseMode(state.mouseMode);
-    void initPaneApp(pane, state);
-  },
-  onPaneClosed: (pane) => {
-    const state = paneStates.get(pane.id);
-    state?.demos?.stop();
-    paneStates.delete(pane.id);
-  },
-  onActivePaneChange: (pane) => {
-    activePaneId = pane?.id ?? null;
-    if (!pane) return;
-    const state = paneStates.get(pane.id);
-    if (!state) return;
-    renderActivePaneStatus(pane, state);
-    renderActivePaneControls(pane, state);
-  },
-  onLayoutChanged: () => {
-    queueResizeAllPanes();
-  },
-  defaultContextMenu: {
-    canOpen: () => !isSettingsDialogOpen(),
-    getPtyUrl: () => getConnectUrl(),
-  },
-  shortcuts: {
-    enabled: true,
-    canHandleEvent: () => !isSettingsDialogOpen(),
-  },
 });
 applyShaderPreset();
+
+const firstPane = terminal.getActivePane();
+activePaneId = firstPane.id;
+const firstState = paneStates.get(firstPane.id);
+if (firstState) {
+  firstPane.paused = firstState.paused;
+  firstPane.setPaused = (value: boolean) => {
+    setPanePaused(firstPane.id, value);
+  };
+  firstState.demos = createDemoController(firstPane.app);
+  firstPane.app.setMouseMode(firstState.mouseMode);
+  void initPaneApp(firstPane, firstState);
+  renderActivePaneStatus(firstPane, firstState);
+  renderActivePaneControls(firstPane, firstState);
+}
 
 settingsFab?.addEventListener("click", () => {
   openSettingsDialog();
@@ -1327,11 +1305,4 @@ if (supportsLocalFontPicker()) {
   setFontFamilyHint("Local font picker is not supported in this browser.");
 }
 
-const firstPane = terminal.createInitialPane({ focus: true });
-activePaneId = firstPane.id;
-const firstState = paneStates.get(firstPane.id);
-if (firstState) {
-  renderActivePaneStatus(firstPane, firstState);
-  renderActivePaneControls(firstPane, firstState);
-}
 queueResizeAllPanes();

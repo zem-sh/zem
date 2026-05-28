@@ -156,8 +156,9 @@ export function TerminalSettings() {
             <Select
               value={s.selectedLocalFont ? `local:${s.selectedLocalFont}` : 'none'}
               onValueChange={v => {
-                if (v === 'none') { s.setSelectedLocalFont(''); return }
-                const name = v.slice(6)
+                const value = String(v)
+                if (value === 'none') { s.setSelectedLocalFont(''); return }
+                const name = value.slice(6)
                 s.setSelectedLocalFont(name)
                 if (!s.localFontOptions.includes(name)) {
                   s.setLocalFontOptions([...s.localFontOptions, name])

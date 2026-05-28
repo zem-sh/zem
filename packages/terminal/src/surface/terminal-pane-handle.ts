@@ -1,36 +1,39 @@
 import type { InputHandler, MouseMode } from "../input";
 import type { GhosttyTheme } from "@maal/theme";
 import type {
-  TerminalManagedAppPane,
-  TerminalManagedPaneSearchUiStyleOptions,
-} from "./pane-app-manager";
-import type { TerminalSearchState, TerminalShaderStage } from "../runtime/types";
+  TerminalApp,
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalSearchState,
+  TerminalShaderStage,
+} from "../runtime/types";
 import type {
   TerminalPaneSearchUiCloseOptions,
   TerminalPaneSearchUiOpenOptions,
+  TerminalPaneSearchUiStyleOptions,
 } from "./pane-search-ui";
 
-type PaneSearchUiHandleOps = {
-  open: (paneId: number, options?: TerminalPaneSearchUiOpenOptions) => void;
-  close: (paneId: number, options?: TerminalPaneSearchUiCloseOptions) => void;
-  toggle: (
-    paneId: number,
-    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
-  ) => void;
-  isOpen: (paneId: number) => boolean;
-  getStyleOptions: () => Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>>;
-  setStyleOptions: (options: TerminalManagedPaneSearchUiStyleOptions) => void;
+export type TerminalSurface = {
+  id: number;
+  container: HTMLElement;
+  focusTarget?: HTMLElement | null;
+  app: TerminalApp;
+  canvas: HTMLCanvasElement;
+  imeInput: HTMLTextAreaElement;
+  termDebugEl: HTMLPreElement;
 };
 
-/**
- * Public API surface exposed by each pane handle.
- */
 export type TerminalPaneApi = {
   id: number;
+  init: () => Promise<void>;
   setRenderer: (value: "auto" | "webgpu" | "webgl2") => void;
   setPaused: (value: boolean) => void;
   togglePause: () => void;
   setFontSize: (value: number) => void;
+  setLigatures: (value: boolean) => void;
+  setFontHinting: (value: boolean) => void;
+  setFontHintTarget: (value: TerminalFontHintTarget) => void;
+  setFontSources: (sources: TerminalFontSource[]) => Promise<void>;
   applyTheme: (theme: GhosttyTheme, sourceLabel?: string) => void;
   resetTheme: () => void;
   sendInput: (text: string, source?: string) => void;
@@ -59,117 +62,148 @@ export type TerminalPaneApi = {
   blur: () => void;
   updateSize: (force?: boolean) => void;
   getBackend: () => string;
-  getSearchUiStyleOptions: () => Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>>;
-  setSearchUiStyleOptions: (options: TerminalManagedPaneSearchUiStyleOptions) => void;
+  getSearchUiStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
+  setSearchUiStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
   setShaderStages: (stages: TerminalShaderStage[]) => void;
   getShaderStages: () => TerminalShaderStage[];
-  getRawPane: () => TerminalManagedAppPane;
+  getRawPane: () => TerminalSurface;
+};
+
+type SearchUiHandleOps = {
+  open: (id: number, options?: TerminalPaneSearchUiOpenOptions) => void;
+  close: (id: number, options?: TerminalPaneSearchUiCloseOptions) => void;
+  toggle: (
+    id: number,
+    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
+  ) => void;
+  isOpen: (id: number) => boolean;
+  getStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
+  setStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
 };
 
 /**
- * Thin wrapper around a managed pane that delegates calls to the
- * underlying app. Resolves the pane lazily so it stays valid across
- * layout changes.
+ * Compatibility handle for APIs/plugins that still address the single
+ * mounted terminal as pane id 1.
  */
 export class TerminalPaneHandle implements TerminalPaneApi {
-  private readonly resolvePane: () => TerminalManagedAppPane;
-  private readonly searchUiOps: PaneSearchUiHandleOps;
+  private readonly resolveSurface: () => TerminalSurface;
+  private readonly searchUiOps: SearchUiHandleOps;
 
-  constructor(resolvePane: () => TerminalManagedAppPane, searchUiOps: PaneSearchUiHandleOps) {
-    this.resolvePane = resolvePane;
+  constructor(resolveSurface: () => TerminalSurface, searchUiOps: SearchUiHandleOps) {
+    this.resolveSurface = resolveSurface;
     this.searchUiOps = searchUiOps;
   }
 
   get id(): number {
-    return this.resolvePane().id;
+    return this.resolveSurface().id;
+  }
+
+  init(): Promise<void> {
+    return this.resolveSurface().app.init();
   }
 
   setRenderer(value: "auto" | "webgpu" | "webgl2"): void {
-    this.resolvePane().app.setRenderer(value);
+    this.resolveSurface().app.setRenderer(value);
   }
 
   setPaused(value: boolean): void {
-    this.resolvePane().app.setPaused(value);
+    this.resolveSurface().app.setPaused(value);
   }
 
   togglePause(): void {
-    this.resolvePane().app.togglePause();
+    this.resolveSurface().app.togglePause();
   }
 
   setFontSize(value: number): void {
-    this.resolvePane().app.setFontSize(value);
+    this.resolveSurface().app.setFontSize(value);
+  }
+
+  setLigatures(value: boolean): void {
+    this.resolveSurface().app.setLigatures(value);
+  }
+
+  setFontHinting(value: boolean): void {
+    this.resolveSurface().app.setFontHinting(value);
+  }
+
+  setFontHintTarget(value: TerminalFontHintTarget): void {
+    this.resolveSurface().app.setFontHintTarget(value);
+  }
+
+  setFontSources(sources: TerminalFontSource[]): Promise<void> {
+    return this.resolveSurface().app.setFontSources(sources);
   }
 
   applyTheme(theme: GhosttyTheme, sourceLabel?: string): void {
-    this.resolvePane().app.applyTheme(theme, sourceLabel);
+    this.resolveSurface().app.applyTheme(theme, sourceLabel);
   }
 
   resetTheme(): void {
-    this.resolvePane().app.resetTheme();
+    this.resolveSurface().app.resetTheme();
   }
 
   sendInput(text: string, source?: string): void {
-    this.resolvePane().app.sendInput(text, source);
+    this.resolveSurface().app.sendInput(text, source);
   }
 
   sendKeyInput(text: string, source?: string): void {
-    this.resolvePane().app.sendKeyInput(text, source);
+    this.resolveSurface().app.sendKeyInput(text, source);
   }
 
   clearScreen(): void {
-    this.resolvePane().app.clearScreen();
+    this.resolveSurface().app.clearScreen();
   }
 
   connectPty(url = ""): void {
-    this.resolvePane().app.connectPty(url);
+    this.resolveSurface().app.connectPty(url);
   }
 
   disconnectPty(): void {
-    this.resolvePane().app.disconnectPty();
+    this.resolveSurface().app.disconnectPty();
   }
 
   isPtyConnected(): boolean {
-    return this.resolvePane().app.isPtyConnected();
+    return this.resolveSurface().app.isPtyConnected();
   }
 
   setMouseMode(value: MouseMode): void {
-    this.resolvePane().app.setMouseMode(value);
+    this.resolveSurface().app.setMouseMode(value);
   }
 
   getMouseStatus(): ReturnType<InputHandler["getMouseStatus"]> {
-    return this.resolvePane().app.getMouseStatus();
+    return this.resolveSurface().app.getMouseStatus();
   }
 
   copySelectionToClipboard(): Promise<boolean> {
-    return this.resolvePane().app.copySelectionToClipboard();
+    return this.resolveSurface().app.copySelectionToClipboard();
   }
 
   pasteFromClipboard(): Promise<boolean> {
-    return this.resolvePane().app.pasteFromClipboard();
+    return this.resolveSurface().app.pasteFromClipboard();
   }
 
   selectWordAtClientPoint(clientX: number, clientY: number): boolean {
-    return this.resolvePane().app.selectWordAtClientPoint(clientX, clientY);
+    return this.resolveSurface().app.selectWordAtClientPoint(clientX, clientY);
   }
 
   setSearchQuery(query: string): void {
-    this.resolvePane().app.setSearchQuery(query);
+    this.resolveSurface().app.setSearchQuery(query);
   }
 
   clearSearch(): void {
-    this.resolvePane().app.clearSearch();
+    this.resolveSurface().app.clearSearch();
   }
 
   searchNext(): void {
-    this.resolvePane().app.searchNext();
+    this.resolveSurface().app.searchNext();
   }
 
   searchPrevious(): void {
-    this.resolvePane().app.searchPrevious();
+    this.resolveSurface().app.searchPrevious();
   }
 
   getSearchState(): TerminalSearchState {
-    return this.resolvePane().app.getSearchState();
+    return this.resolveSurface().app.getSearchState();
   }
 
   openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
@@ -189,46 +223,46 @@ export class TerminalPaneHandle implements TerminalPaneApi {
   }
 
   dumpAtlasForCodepoint(cp: number): void {
-    this.resolvePane().app.dumpAtlasForCodepoint(cp);
+    this.resolveSurface().app.dumpAtlasForCodepoint(cp);
   }
 
   resize(cols: number, rows: number): void {
-    this.resolvePane().app.resize(cols, rows);
+    this.resolveSurface().app.resize(cols, rows);
   }
 
   focus(): void {
-    this.resolvePane().app.focus();
+    this.resolveSurface().app.focus();
   }
 
   blur(): void {
-    this.resolvePane().app.blur();
+    this.resolveSurface().app.blur();
   }
 
   updateSize(force?: boolean): void {
-    this.resolvePane().app.updateSize(force);
+    this.resolveSurface().app.updateSize(force);
   }
 
   getBackend(): string {
-    return this.resolvePane().app.getBackend();
+    return this.resolveSurface().app.getBackend();
   }
 
-  getSearchUiStyleOptions(): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
+  getSearchUiStyleOptions(): Readonly<Required<TerminalPaneSearchUiStyleOptions>> {
     return this.searchUiOps.getStyleOptions();
   }
 
-  setSearchUiStyleOptions(options: TerminalManagedPaneSearchUiStyleOptions): void {
+  setSearchUiStyleOptions(options: TerminalPaneSearchUiStyleOptions): void {
     this.searchUiOps.setStyleOptions(options);
   }
 
   setShaderStages(stages: TerminalShaderStage[]): void {
-    this.resolvePane().app.setShaderStages(stages);
+    this.resolveSurface().app.setShaderStages(stages);
   }
 
   getShaderStages(): TerminalShaderStage[] {
-    return this.resolvePane().app.getShaderStages();
+    return this.resolveSurface().app.getShaderStages();
   }
 
-  getRawPane(): TerminalManagedAppPane {
-    return this.resolvePane();
+  getRawPane(): TerminalSurface {
+    return this.resolveSurface();
   }
 }

@@ -7,6 +7,7 @@
 - Ligatures on by default.
 - Runtime fonts are local-first with CDN fallback; the playground bundles Fira Code for ligature validation.
 - Native Terminal API first, with optional xterm compatibility shim (`terminal/xterm`).
+- Host applications own tabs, panes, and tile layouts; this package mounts a single terminal per root.
 
 ## Non-goals (for v1)
 - Full app UI (tabs, split panes, profile UI).

@@ -1,4 +1,3 @@
-import type { TerminalPaneSplitDirection } from "./panes-types";
 import type { TerminalShaderStage } from "../runtime/types";
 import type { TerminalPaneHandle } from "./terminal-pane-handle";
 import type { Terminal } from "./terminal";
@@ -65,13 +64,7 @@ export type TerminalPluginEvents = {
   "plugin:deactivated": { pluginId: string };
   "pane:created": { paneId: number };
   "pane:closed": { paneId: number };
-  "pane:split": {
-    sourcePaneId: number;
-    createdPaneId: number;
-    direction: TerminalPaneSplitDirection;
-  };
   "pane:active-changed": { paneId: number | null };
-  "layout:changed": {};
   "pane:resized": { paneId: number; cols: number; rows: number };
   "pane:focused": { paneId: number };
   "pane:blurred": { paneId: number };
@@ -113,21 +106,12 @@ export type TerminalOutputInterceptor = (
 export type TerminalLifecycleHookPayload = {
   phase: "before" | "after";
   action:
-    | "create-initial-pane"
-    | "split-active-pane"
-    | "split-pane"
-    | "close-pane"
-    | "set-active-pane"
-    | "mark-pane-focused"
     | "connect-pty"
     | "disconnect-pty"
     | "resize"
     | "focus"
     | "blur";
   paneId?: number | null;
-  sourcePaneId?: number;
-  createdPaneId?: number | null;
-  direction?: TerminalPaneSplitDirection;
   cols?: number;
   rows?: number;
   ok?: boolean;

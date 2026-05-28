@@ -185,17 +185,18 @@ export type {
 
 // App / high-level integration
 export { Terminal } from "./surface/terminal";
-export type { TerminalOptions } from "./surface/terminal";
 export type {
-  TerminalManagedAppPane,
-  TerminalPaneDomDefaults,
-  TerminalManagedPaneStyleOptions,
-  TerminalManagedPaneStylesOptions,
-  TerminalManagedPaneSearchUiOptions,
-  TerminalManagedPaneSearchUiStyleOptions,
+  TerminalOptions,
+  TerminalAppOptionsInput,
+  TerminalAppOptionsContext,
+  TerminalDomOptions,
+  TerminalPaneApi,
+  TerminalSurface,
   TerminalPaneAppOptionsInput,
-} from "./surface/pane-app-manager";
+} from "./surface/terminal";
 export type {
+  TerminalPaneSearchUiOptions,
+  TerminalPaneSearchUiStyleOptions,
   TerminalPaneSearchUiOpenOptions,
   TerminalPaneSearchUiCloseOptions,
 } from "./surface/pane-search-ui";

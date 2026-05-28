@@ -10,7 +10,7 @@ type SearchUiPaneApp = {
 
 export type TerminalPaneSearchUiPane = {
   id: number;
-  container: HTMLDivElement;
+  container: HTMLElement;
   focusTarget?: HTMLElement | null;
   app: SearchUiPaneApp;
 };

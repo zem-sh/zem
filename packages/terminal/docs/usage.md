@@ -22,18 +22,7 @@ import { Terminal } from "terminal";
 const terminal = new Terminal({
   root: document.getElementById("paneRoot") as HTMLElement,
 
-  // Pane manager behavior
-  createInitialPane: true,
-  shortcuts: true,
-  defaultContextMenu: true,
-
-  // Pane visuals
-  paneStyles: {
-    inactivePaneOpacity: 0.82,
-    dividerThicknessPx: 1,
-  },
-
-  // App defaults for each pane
+  // App defaults
   appOptions: {
     renderer: "auto", // "auto" | "webgpu" | "webgl2"
     fontSize: 16,
@@ -58,9 +47,9 @@ Touch mode summary:
 - `"drag"`: immediate drag selection (legacy behavior).
 - `"off"`: disable touch selection and keep touch scrolling.
 
-## 3) Single-pane convenience API
+## 3) Terminal convenience API
 
-These methods target the current active pane.
+These methods target the mounted terminal runtime.
 
 ```ts
 terminal.connectPty("ws://localhost:8787/pty");
@@ -83,30 +72,9 @@ terminal.updateSize();
 terminal.disconnectPty();
 ```
 
-## 4) Multi-pane workflow
+## 4) Host-owned panes or tiles
 
-Use pane splitting APIs, then operate per pane through `TerminalPaneHandle`.
-
-```ts
-terminal.splitActivePane("vertical");
-terminal.splitActivePane("horizontal");
-
-for (const pane of terminal.panes()) {
-  pane.connectPty("ws://localhost:8787/pty");
-  pane.setFontSize(14);
-}
-
-const focused = terminal.focusedPane();
-if (focused) {
-  focused.sendInput("pwd\n");
-}
-```
-
-If needed, legacy/raw pane objects are still available:
-
-- `terminal.getPanes()`
-- `terminal.getActivePane()`
-- `terminal.getFocusedPane()`
+`Terminal` intentionally mounts one terminal. If your app has tabs, tiles, or split panes, create one `Terminal` per host pane and let your app's layout system own sizing, focus, and lifecycle.
 
 ## 5) Themes
 

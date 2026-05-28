@@ -61,7 +61,7 @@ terminal.connectPty("ws://localhost:8787/pty");
 ```
 
 That is the primary API: `new Terminal(...)`.
-`terminal` creates pane DOM, canvas, and hidden IME input for you.
+`terminal` creates the canvas and hidden IME input for you. Host apps own any surrounding pane or tile layout.
 
 ## Common Tasks
 
@@ -88,18 +88,7 @@ cursor-color = #c0caf5
 terminal.applyTheme(theme, "inline");
 ```
 
-### Split panes and operate per pane
-
-```ts
-terminal.splitActivePane("vertical");
-terminal.splitActivePane("horizontal");
-
-for (const pane of terminal.panes()) {
-  pane.connectPty("ws://localhost:8787/pty");
-}
-```
-
-### Use active-pane convenience methods
+### Use terminal convenience methods
 
 ```ts
 terminal.setFontSize(15);
@@ -319,12 +308,7 @@ Xterm compatibility:
 - `import { Terminal } from "terminal/xterm"`
 - Supports `open`, `write`, `writeln`, `resize`, `focus`, `blur`, `clear`, `reset`, `onData`, `onResize`, `options`, `loadAddon`, `dispose`
 
-Pane access:
-
-- `panes()` / `pane(id)` / `activePane()` / `focusedPane()` / `forEachPane(visitor)`
-- `splitActivePane("vertical" | "horizontal")` / `splitPane(id, direction)` / `closePane(id)`
-
-Active-pane convenience:
+Terminal controls:
 
 - `connectPty(url)` / `disconnectPty()` / `isPtyConnected()`
 - `setRenderer("auto" | "webgpu" | "webgl2")`
@@ -370,7 +354,7 @@ Open `http://localhost:5173`.
 
 ## Code Layout
 
-- `src/surface/`: public API (`Terminal`), pane manager orchestration, plugin host, xterm shim.
+- `src/surface/`: public API (`Terminal`), search UI, plugin host, xterm shim.
 - `src/runtime/`: terminal runtime/render loop implementation.
 - `src/renderer/`, `src/input/`, `src/pty/`, `src/fonts/`, `src/theme/`, `src/wasm/`, `src/selection/`: subsystem modules.
 - `src/app/`: compatibility re-export layer while internals are refactored.

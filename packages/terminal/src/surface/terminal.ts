@@ -1,21 +1,29 @@
-import type { DesktopNotification } from "../input";
+import type { DesktopNotification, InputHandler, MouseMode } from "../input";
+import { createTerminalApp } from "./app-factory";
+import { getDefaultTerminalAppSession } from "../runtime/session";
+import type {
+  TerminalApp,
+  TerminalAppCallbacks,
+  TerminalAppOptions,
+  TerminalAppSession,
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalSearchState,
+  TerminalShaderStage,
+} from "../runtime/types";
 import {
-  createTerminalAppPaneManager,
-  type TerminalAppPaneManager,
-  type CreateTerminalAppPaneManagerOptions,
-  type TerminalManagedAppPane,
-  type TerminalManagedPaneStyleOptions,
-  type TerminalManagedPaneSearchUiStyleOptions,
-  type TerminalPaneAppOptionsInput,
-} from "./pane-app-manager";
-import type { TerminalPaneSplitDirection } from "./panes-types";
-import type { TerminalFontSource, TerminalShaderStage } from "../runtime/types";
-import { TerminalPaneHandle } from "./terminal-pane-handle";
-import { TerminalActivePaneApi } from "./terminal/active-pane-api";
+  createPaneSearchUiController,
+  type PaneSearchUiController,
+  type TerminalPaneSearchUiCloseOptions,
+  type TerminalPaneSearchUiOpenOptions,
+  type TerminalPaneSearchUiOptions,
+  type TerminalPaneSearchUiStyleOptions,
+} from "./pane-search-ui";
 import {
-  createMergedPaneAppOptions,
-  createPaneManagerEventHandlers,
-} from "./terminal/manager-options";
+  TerminalPaneHandle,
+  type TerminalPaneApi,
+  type TerminalSurface,
+} from "./terminal-pane-handle";
 import {
   TERMINAL_PLUGIN_API_VERSION,
   type TerminalPluginApiRange,
@@ -43,11 +51,10 @@ import {
   type TerminalPlugin,
 } from "./terminal-plugin-types";
 import { TerminalPluginOps } from "./terminal/plugin-ops";
-import * as paneOps from "./terminal/pane-ops";
 import { TerminalShaderOps } from "./terminal/shader-ops";
 
 export { TerminalPaneHandle } from "./terminal-pane-handle";
-export type { TerminalPaneApi } from "./terminal-pane-handle";
+export type { TerminalPaneApi, TerminalSurface } from "./terminal-pane-handle";
 export { TERMINAL_PLUGIN_API_VERSION } from "./terminal-plugin-types";
 export type {
   TerminalPluginApiRange,
@@ -75,56 +82,141 @@ export type {
   TerminalPlugin,
 } from "./terminal-plugin-types";
 
-/**
- * Top-level configuration for creating a Terminal instance.
- */
-export type TerminalOptions = Omit<CreateTerminalAppPaneManagerOptions, "appOptions"> & {
-  /** Per-pane app options, static or factory. */
-  appOptions?: CreateTerminalAppPaneManagerOptions["appOptions"];
-  /** Font sources applied to every pane. */
-  fontSources?: TerminalPaneAppOptionsInput["fontSources"];
-  /** Global shader stages synchronized to all panes. */
-  shaderStages?: TerminalShaderStage[];
-  /** Global handler for desktop notifications emitted by any pane. */
-  onDesktopNotification?: (notification: DesktopNotification & { paneId: number }) => void;
-  /** Whether to create the first pane automatically (default true). */
-  createInitialPane?: boolean | { focus?: boolean };
+const TERMINAL_ID = 1;
+
+export type TerminalDomOptions = {
+  canvasClassName?: string;
+  imeInputClassName?: string;
+  termDebugClassName?: string;
 };
 
+export type TerminalAppOptionsInput = Omit<TerminalAppOptions, "canvas" | "imeInput" | "session">;
+export type TerminalPaneAppOptionsInput = TerminalAppOptionsInput;
+
+export type TerminalAppOptionsContext = {
+  id: number;
+  root: HTMLElement;
+  canvas: HTMLCanvasElement;
+  imeInput: HTMLTextAreaElement;
+  termDebugEl: HTMLPreElement;
+  sourcePane: null;
+};
+
+export type TerminalOptions = {
+  /** Root element that will contain one terminal runtime. */
+  root: HTMLElement;
+  /** Shared session for WASM/WebGPU resources. */
+  session?: TerminalAppSession;
+  /** App runtime options, static or derived from the generated DOM elements. */
+  appOptions?: TerminalAppOptionsInput | ((context: TerminalAppOptionsContext) => TerminalAppOptionsInput);
+  /** Font sources applied to this terminal. */
+  fontSources?: TerminalFontSource[];
+  /** Shader stages applied to this terminal. */
+  shaderStages?: TerminalShaderStage[];
+  /** Global handler for desktop notifications emitted by the terminal. */
+  onDesktopNotification?: (notification: DesktopNotification & { paneId: number }) => void;
+  /** Automatically call app.init() after construction (default true). */
+  autoInit?: boolean;
+  /** Override generated DOM class names. */
+  dom?: TerminalDomOptions;
+  /** Enable or configure the built-in search UI. */
+  searchUi?: boolean | TerminalPaneSearchUiOptions;
+};
+
+function assertRoot(root: HTMLElement): void {
+  const isElementLike =
+    typeof HTMLElement !== "undefined"
+      ? root instanceof HTMLElement
+      : !!root && typeof (root as { ownerDocument?: unknown }).ownerDocument !== "undefined";
+  if (!isElementLike) {
+    throw new Error("Terminal requires a root HTMLElement");
+  }
+}
+
+function createCanvas(doc: Document, className: string): HTMLCanvasElement {
+  const canvas = doc.createElement("canvas");
+  canvas.className = className;
+  canvas.tabIndex = 0;
+  canvas.style.display = "block";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  canvas.style.outline = "none";
+  return canvas;
+}
+
+function createImeInput(doc: Document, className: string): HTMLTextAreaElement {
+  const imeInput = doc.createElement("textarea");
+  imeInput.className = className;
+  imeInput.tabIndex = -1;
+  imeInput.autocapitalize = "off";
+  imeInput.autocomplete = "off";
+  imeInput.autocorrect = "off";
+  imeInput.spellcheck = false;
+  imeInput.style.position = "fixed";
+  imeInput.style.left = "0";
+  imeInput.style.top = "0";
+  imeInput.style.width = "1em";
+  imeInput.style.height = "1em";
+  imeInput.style.padding = "0";
+  imeInput.style.margin = "0";
+  imeInput.style.border = "0";
+  imeInput.style.outline = "none";
+  imeInput.style.background = "transparent";
+  imeInput.style.color = "transparent";
+  imeInput.style.caretColor = "transparent";
+  imeInput.style.overflow = "hidden";
+  imeInput.style.resize = "none";
+  imeInput.style.opacity = "0";
+  imeInput.style.pointerEvents = "none";
+  return imeInput;
+}
+
+function createTermDebugElement(doc: Document, className: string): HTMLPreElement {
+  const termDebugEl = doc.createElement("pre");
+  termDebugEl.className = className;
+  termDebugEl.setAttribute("aria-live", "polite");
+  termDebugEl.style.position = "absolute";
+  termDebugEl.style.left = "-10000px";
+  termDebugEl.style.top = "0";
+  termDebugEl.style.width = "1px";
+  termDebugEl.style.height = "1px";
+  termDebugEl.style.overflow = "hidden";
+  return termDebugEl;
+}
+
+function prepareRoot(root: HTMLElement): void {
+  root.classList.add("terminal-root");
+  if (!root.style.position) root.style.position = "relative";
+  if (!root.style.overflow) root.style.overflow = "hidden";
+}
+
 /**
- * Main entry point for the terminal terminal widget. Manages a set of
- * split panes, each running its own terminal app, and exposes
- * convenience methods that operate on the active pane.
+ * Main terminal widget. It mounts one terminal runtime directly into the
+ * provided root; pane/tile layout is intentionally owned by the host app.
  */
-export class Terminal extends TerminalActivePaneApi {
-  readonly paneManager: TerminalAppPaneManager;
-  private fontSources: TerminalFontSource[] | undefined;
+export class Terminal implements TerminalPaneApi {
+  private readonly root: HTMLElement;
+  private readonly searchUiController: PaneSearchUiController;
   private readonly shaderOps: TerminalShaderOps;
   private readonly pluginOps: TerminalPluginOps;
+  private readonly paneHandle: TerminalPaneHandle;
+  private readonly session: TerminalAppSession;
+  private fontSources: TerminalFontSource[] | undefined;
+  private surface: TerminalSurface | null = null;
+  private destroyed = false;
 
   constructor(options: TerminalOptions) {
-    super();
-    const {
-      createInitialPane = true,
-      appOptions,
-      fontSources,
-      shaderStages,
-      onDesktopNotification,
-      onPaneCreated,
-      onPaneClosed,
-      onPaneSplit,
-      onActivePaneChange,
-      onLayoutChanged,
-      ...paneManagerOptions
-    } = options;
+    assertRoot(options.root);
+    this.root = options.root;
+    this.session = options.session ?? getDefaultTerminalAppSession();
+    this.fontSources = options.fontSources ? [...options.fontSources] : undefined;
 
-    this.fontSources = fontSources ? [...fontSources] : undefined;
     this.shaderOps = new TerminalShaderOps(
       {
-        getPanes: () => this.paneManager.getPanes(),
-        getPaneById: (id) => this.paneManager.getPaneById(id),
+        getPanes: () => (this.surface ? [this.surface] : []),
+        getPaneById: (id) => (id === TERMINAL_ID ? this.surface : null),
       },
-      shaderStages,
+      options.shaderStages,
     );
     this.pluginOps = new TerminalPluginOps({
       terminal: this,
@@ -136,82 +228,308 @@ export class Terminal extends TerminalActivePaneApi {
         this.shaderOps.addManagedShaderStage(stage, ownerPluginId),
     });
 
-    const mergedAppOptions = createMergedPaneAppOptions({
-      appOptions,
-      getFontSources: () => this.fontSources,
-      onDesktopNotification,
-      shaderOps: this.shaderOps,
-      pluginOps: this.pluginOps,
-      runRenderHooks: (payload) => this.runRenderHooks(payload),
+    const searchUiConfig =
+      typeof options.searchUi === "object" && options.searchUi ? options.searchUi : undefined;
+    this.searchUiController = createPaneSearchUiController({
+      root: this.root,
+      enabled: options.searchUi === false ? false : (searchUiConfig?.enabled ?? true),
+      placeholder: searchUiConfig?.placeholder,
+      previousButtonText: searchUiConfig?.previousButtonText,
+      nextButtonText: searchUiConfig?.nextButtonText,
+      clearButtonText: searchUiConfig?.clearButtonText,
+      closeButtonText: searchUiConfig?.closeButtonText,
+      statusFormatter: searchUiConfig?.statusFormatter,
+      shortcut: searchUiConfig?.shortcut,
+      styles: searchUiConfig?.styles,
+      getPaneById: (id) => (id === TERMINAL_ID ? this.surface : null),
+      getActivePane: () => this.surface,
+      getFocusedPane: () => this.surface,
+    });
+    this.paneHandle = new TerminalPaneHandle(() => this.requireSurface(), {
+      open: (id, config) => {
+        this.searchUiController.open(id, config);
+      },
+      close: (id, config) => {
+        this.searchUiController.close(id, config);
+      },
+      toggle: (id, config) => {
+        this.searchUiController.toggle(id, config);
+      },
+      isOpen: (id) => this.searchUiController.isOpen(id),
+      getStyleOptions: () => this.searchUiController.getStyleOptions(),
+      setStyleOptions: (next) => {
+        this.searchUiController.setStyleOptions(next);
+      },
     });
 
-    const paneManagerEventHandlers = createPaneManagerEventHandlers({
-      shaderOps: this.shaderOps,
-      emitPluginEvent: (event, payload) => this.emitPluginEvent(event, payload),
-      onPaneCreated,
-      onPaneClosed,
-      onPaneSplit,
-      onActivePaneChange,
-      onLayoutChanged,
-    });
+    this.mount(options);
 
-    this.paneManager = createTerminalAppPaneManager({
-      ...paneManagerOptions,
-      appOptions: mergedAppOptions,
-      ...paneManagerEventHandlers,
-    });
-
-    if (createInitialPane) {
-      const focus =
-        typeof createInitialPane === "object" ? (createInitialPane.focus ?? true) : true;
-      this.createInitialPane({ focus });
+    if (options.autoInit !== false) {
+      void this.init();
     }
   }
 
-  getPanes(): TerminalManagedAppPane[] {
-    return this.paneManager.getPanes();
+  get id(): number {
+    return TERMINAL_ID;
   }
 
-  getPaneById(id: number): TerminalManagedAppPane | null {
-    return this.paneManager.getPaneById(id);
+  get app(): TerminalApp {
+    return this.requireSurface().app;
   }
 
-  getActivePane(): TerminalManagedAppPane | null {
-    return this.paneManager.getActivePane();
+  get canvas(): HTMLCanvasElement {
+    return this.requireSurface().canvas;
   }
 
-  getFocusedPane(): TerminalManagedAppPane | null {
-    return this.paneManager.getFocusedPane();
+  get imeInput(): HTMLTextAreaElement {
+    return this.requireSurface().imeInput;
+  }
+
+  get termDebugEl(): HTMLPreElement {
+    return this.requireSurface().termDebugEl;
+  }
+
+  getSurface(): TerminalSurface {
+    return this.requireSurface();
+  }
+
+  getPanes(): TerminalSurface[] {
+    return [this.requireSurface()];
+  }
+
+  getPaneById(id: number): TerminalSurface | null {
+    return id === TERMINAL_ID ? this.requireSurface() : null;
+  }
+
+  getActivePane(): TerminalSurface {
+    return this.requireSurface();
+  }
+
+  getFocusedPane(): TerminalSurface {
+    return this.requireSurface();
   }
 
   panes(): TerminalPaneHandle[] {
-    return paneOps.panes(this.paneLookup());
+    return [this.paneHandle];
   }
 
   pane(id: number): TerminalPaneHandle | null {
-    return paneOps.pane(this.paneLookup(), id);
+    return id === TERMINAL_ID ? this.paneHandle : null;
   }
 
-  activePane(): TerminalPaneHandle | null {
-    return paneOps.activePane(this.paneLookup());
+  activePane(): TerminalPaneHandle {
+    return this.paneHandle;
   }
 
-  focusedPane(): TerminalPaneHandle | null {
-    return paneOps.focusedPane(this.paneLookup());
+  focusedPane(): TerminalPaneHandle {
+    return this.paneHandle;
   }
 
   forEachPane(visitor: (pane: TerminalPaneHandle) => void): void {
-    paneOps.forEachPane(this.paneLookup(), visitor);
+    visitor(this.paneHandle);
+  }
+
+  init(): Promise<void> {
+    return this.app.init();
+  }
+
+  setRenderer(value: "auto" | "webgpu" | "webgl2"): void {
+    this.app.setRenderer(value);
+  }
+
+  setPaused(value: boolean): void {
+    this.app.setPaused(value);
+  }
+
+  togglePause(): void {
+    this.app.togglePause();
+  }
+
+  setFontSize(value: number): void {
+    this.app.setFontSize(value);
+  }
+
+  setLigatures(value: boolean): void {
+    this.app.setLigatures(value);
+  }
+
+  setFontHinting(value: boolean): void {
+    this.app.setFontHinting(value);
+  }
+
+  setFontHintTarget(value: TerminalFontHintTarget): void {
+    this.app.setFontHintTarget(value);
   }
 
   async setFontSources(sources: TerminalFontSource[]): Promise<void> {
     this.fontSources = sources.length ? [...sources] : undefined;
-    const panes = this.getPanes();
-    const updates: Array<Promise<void>> = new Array(panes.length);
-    for (let i = 0; i < panes.length; i += 1) {
-      updates[i] = panes[i].app.setFontSources(this.fontSources ?? []);
-    }
-    await Promise.all(updates);
+    await this.app.setFontSources(this.fontSources ?? []);
+  }
+
+  applyTheme(theme: Parameters<TerminalApp["applyTheme"]>[0], sourceLabel?: string): void {
+    this.app.applyTheme(theme, sourceLabel);
+  }
+
+  resetTheme(): void {
+    this.app.resetTheme();
+  }
+
+  sendInput(text: string, source?: string): void {
+    this.app.sendInput(text, source);
+  }
+
+  sendKeyInput(text: string, source?: string): void {
+    this.app.sendKeyInput(text, source);
+  }
+
+  clearScreen(): void {
+    this.app.clearScreen();
+  }
+
+  connectPty(url = ""): void {
+    this.runLifecycleHooks({ phase: "before", action: "connect-pty", paneId: TERMINAL_ID });
+    this.app.connectPty(url);
+    this.runLifecycleHooks({
+      phase: "after",
+      action: "connect-pty",
+      paneId: TERMINAL_ID,
+      ok: true,
+    });
+  }
+
+  disconnectPty(): void {
+    this.runLifecycleHooks({ phase: "before", action: "disconnect-pty", paneId: TERMINAL_ID });
+    this.app.disconnectPty();
+    this.runLifecycleHooks({
+      phase: "after",
+      action: "disconnect-pty",
+      paneId: TERMINAL_ID,
+      ok: true,
+    });
+  }
+
+  isPtyConnected(): boolean {
+    return this.app.isPtyConnected();
+  }
+
+  setMouseMode(value: MouseMode): void {
+    this.app.setMouseMode(value);
+  }
+
+  getMouseStatus(): ReturnType<InputHandler["getMouseStatus"]> {
+    return this.app.getMouseStatus();
+  }
+
+  copySelectionToClipboard(): Promise<boolean> {
+    return this.app.copySelectionToClipboard();
+  }
+
+  pasteFromClipboard(): Promise<boolean> {
+    return this.app.pasteFromClipboard();
+  }
+
+  selectWordAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.app.selectWordAtClientPoint(clientX, clientY);
+  }
+
+  setSearchQuery(query: string): void {
+    this.app.setSearchQuery(query);
+  }
+
+  clearSearch(): void {
+    this.app.clearSearch();
+  }
+
+  searchNext(): void {
+    this.app.searchNext();
+  }
+
+  searchPrevious(): void {
+    this.app.searchPrevious();
+  }
+
+  getSearchState(): TerminalSearchState {
+    return this.app.getSearchState();
+  }
+
+  openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
+    this.searchUiController.open(TERMINAL_ID, options);
+  }
+
+  closeSearch(options?: TerminalPaneSearchUiCloseOptions): void {
+    this.searchUiController.close(TERMINAL_ID, options);
+  }
+
+  toggleSearch(options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions): void {
+    this.searchUiController.toggle(TERMINAL_ID, options);
+  }
+
+  isSearchOpen(): boolean {
+    return this.searchUiController.isOpen(TERMINAL_ID);
+  }
+
+  getSearchUiStyleOptions(): Readonly<Required<TerminalPaneSearchUiStyleOptions>> {
+    return this.searchUiController.getStyleOptions();
+  }
+
+  setSearchUiStyleOptions(options: TerminalPaneSearchUiStyleOptions): void {
+    this.searchUiController.setStyleOptions(options);
+  }
+
+  dumpAtlasForCodepoint(cp: number): void {
+    this.app.dumpAtlasForCodepoint(cp);
+  }
+
+  resize(cols: number, rows: number): void {
+    this.runLifecycleHooks({
+      phase: "before",
+      action: "resize",
+      paneId: TERMINAL_ID,
+      cols,
+      rows,
+    });
+    this.app.resize(cols, rows);
+    this.runLifecycleHooks({
+      phase: "after",
+      action: "resize",
+      paneId: TERMINAL_ID,
+      cols,
+      rows,
+      ok: true,
+    });
+    this.emitPluginEvent("pane:resized", { paneId: TERMINAL_ID, cols, rows });
+  }
+
+  focus(): void {
+    this.runLifecycleHooks({ phase: "before", action: "focus", paneId: TERMINAL_ID });
+    this.app.focus();
+    this.runLifecycleHooks({
+      phase: "after",
+      action: "focus",
+      paneId: TERMINAL_ID,
+      ok: true,
+    });
+    this.emitPluginEvent("pane:focused", { paneId: TERMINAL_ID });
+  }
+
+  blur(): void {
+    this.runLifecycleHooks({ phase: "before", action: "blur", paneId: TERMINAL_ID });
+    this.app.blur();
+    this.runLifecycleHooks({
+      phase: "after",
+      action: "blur",
+      paneId: TERMINAL_ID,
+      ok: true,
+    });
+    this.emitPluginEvent("pane:blurred", { paneId: TERMINAL_ID });
+  }
+
+  updateSize(force?: boolean): void {
+    this.app.updateSize(force);
+  }
+
+  getBackend(): string {
+    return this.app.getBackend();
   }
 
   setShaderStages(stages: TerminalShaderStage[]): void {
@@ -228,61 +546,6 @@ export class Terminal extends TerminalActivePaneApi {
 
   removeShaderStage(id: string): boolean {
     return this.shaderOps.removeShaderStage(id);
-  }
-
-  createInitialPane(options?: { focus?: boolean }): TerminalManagedAppPane {
-    return paneOps.createInitialPane(this.paneManager, this.lifecycleHooks(), options);
-  }
-
-  splitActivePane(direction: TerminalPaneSplitDirection): TerminalManagedAppPane | null {
-    return paneOps.splitActivePane(
-      this.paneManager,
-      this.paneLookup(),
-      this.lifecycleHooks(),
-      direction,
-    );
-  }
-
-  splitPane(id: number, direction: TerminalPaneSplitDirection): TerminalManagedAppPane | null {
-    return paneOps.splitPane(this.paneManager, this.lifecycleHooks(), id, direction);
-  }
-
-  closePane(id: number): boolean {
-    return paneOps.closePane(this.paneManager, this.lifecycleHooks(), id);
-  }
-
-  getPaneStyleOptions(): Readonly<Required<TerminalManagedPaneStyleOptions>> {
-    return paneOps.getPaneStyleOptions(this.paneManager);
-  }
-
-  setPaneStyleOptions(options: TerminalManagedPaneStyleOptions): void {
-    paneOps.setPaneStyleOptions(this.paneManager, options);
-  }
-
-  getSearchUiStyleOptions(): Readonly<Required<TerminalManagedPaneSearchUiStyleOptions>> {
-    return paneOps.getSearchUiStyleOptions(this.paneManager);
-  }
-
-  setSearchUiStyleOptions(options: TerminalManagedPaneSearchUiStyleOptions): void {
-    paneOps.setSearchUiStyleOptions(this.paneManager, options);
-  }
-
-  setActivePane(id: number, options?: { focus?: boolean }): void {
-    paneOps.setActivePane(this.paneManager, this.paneLookup(), this.lifecycleHooks(), id, options);
-  }
-
-  markPaneFocused(id: number, options?: { focus?: boolean }): void {
-    paneOps.markPaneFocused(
-      this.paneManager,
-      this.paneLookup(),
-      this.lifecycleHooks(),
-      id,
-      options,
-    );
-  }
-
-  requestLayoutSync(): void {
-    this.paneManager.requestLayoutSync();
   }
 
   async use(plugin: TerminalPlugin, options?: unknown): Promise<void> {
@@ -311,90 +574,150 @@ export class Terminal extends TerminalActivePaneApi {
     return this.pluginOps.pluginInfo();
   }
 
+  getRawPane(): TerminalSurface {
+    return this.requireSurface();
+  }
+
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.emitPluginEvent("pane:closed", { paneId: TERMINAL_ID });
     this.pluginOps.destroy();
     this.shaderOps.clear();
-    this.paneManager.destroy();
+    this.searchUiController.destroy();
+    this.surface?.app.destroy();
+    this.surface = null;
+    this.root.replaceChildren();
   }
 
-  connectPty(url = ""): void {
-    paneOps.connectPty(this.paneLookup(), this.lifecycleHooks(), url);
+  private mount(options: TerminalOptions): void {
+    prepareRoot(this.root);
+    const doc = this.root.ownerDocument ?? document;
+    const canvas = createCanvas(doc, options.dom?.canvasClassName ?? "terminal-canvas");
+    const imeInput = createImeInput(
+      doc,
+      options.dom?.imeInputClassName ?? "terminal-ime-input terminal-pane-ime-input",
+    );
+    const termDebugEl = createTermDebugElement(
+      doc,
+      options.dom?.termDebugClassName ?? "terminal-term-debug",
+    );
+
+    this.root.replaceChildren(canvas, imeInput, termDebugEl);
+
+    const context: TerminalAppOptionsContext = {
+      id: TERMINAL_ID,
+      root: this.root,
+      canvas,
+      imeInput,
+      termDebugEl,
+      sourcePane: null,
+    };
+    const resolved =
+      typeof options.appOptions === "function"
+        ? options.appOptions(context)
+        : (options.appOptions ?? {});
+    const baseStages = this.shaderOps.normalizePaneShaderStages(resolved.shaderStages, TERMINAL_ID);
+    this.shaderOps.setPaneBaseShaderStages(TERMINAL_ID, baseStages);
+
+    const app = createTerminalApp({
+      ...resolved,
+      ...(this.fontSources ? { fontSources: this.fontSources } : {}),
+      canvas,
+      imeInput,
+      session: this.session,
+      elements: {
+        ...resolved.elements,
+        termDebugEl: resolved.elements?.termDebugEl ?? termDebugEl,
+      },
+      callbacks: this.createCallbacks(resolved.callbacks, options.onDesktopNotification),
+      beforeInput: this.createBeforeInput(resolved.beforeInput),
+      beforeRenderOutput: this.createBeforeRenderOutput(resolved.beforeRenderOutput),
+      shaderStages: this.shaderOps.buildMergedShaderStages(baseStages),
+    });
+
+    this.surface = {
+      id: TERMINAL_ID,
+      container: this.root,
+      focusTarget: canvas,
+      app,
+      canvas,
+      imeInput,
+      termDebugEl,
+    };
+    this.searchUiController.registerPane(this.surface);
+    this.emitPluginEvent("pane:created", { paneId: TERMINAL_ID });
+    this.emitPluginEvent("pane:active-changed", { paneId: TERMINAL_ID });
   }
 
-  disconnectPty(): void {
-    paneOps.disconnectPty(this.paneLookup(), this.lifecycleHooks());
-  }
-
-  resize(cols: number, rows: number): void {
-    paneOps.resize(this.paneLookup(), this.lifecycleAndPluginHooks(), cols, rows);
-  }
-
-  focus(): void {
-    paneOps.focus(this.paneLookup(), this.lifecycleAndPluginHooks());
-  }
-
-  blur(): void {
-    paneOps.blur(this.paneLookup(), this.lifecycleAndPluginHooks());
-  }
-
-  private paneLookup(): {
-    getPanes: () => TerminalManagedAppPane[];
-    getPaneById: (id: number) => TerminalManagedAppPane | null;
-    getActivePane: () => TerminalManagedAppPane | null;
-    getFocusedPane: () => TerminalManagedAppPane | null;
-    openPaneSearch: TerminalAppPaneManager["openPaneSearch"];
-    closePaneSearch: TerminalAppPaneManager["closePaneSearch"];
-    togglePaneSearch: TerminalAppPaneManager["togglePaneSearch"];
-    isPaneSearchOpen: TerminalAppPaneManager["isPaneSearchOpen"];
-    getSearchUiStyleOptions: TerminalAppPaneManager["getSearchUiStyleOptions"];
-    setSearchUiStyleOptions: TerminalAppPaneManager["setSearchUiStyleOptions"];
-  } {
-    const paneManager = this.paneManager;
+  private createCallbacks(
+    callbacks: TerminalAppCallbacks | undefined,
+    onDesktopNotification: TerminalOptions["onDesktopNotification"],
+  ): TerminalAppCallbacks {
     return {
-      getPanes: () => this.getPanes(),
-      getPaneById: (id) => this.getPaneById(id),
-      getActivePane: () => this.getActivePane(),
-      getFocusedPane: () => this.getFocusedPane(),
-      openPaneSearch: (id, options) => {
-        paneManager.openPaneSearch(id, options);
+      ...callbacks,
+      onDesktopNotification: (notification) => {
+        callbacks?.onDesktopNotification?.(notification);
+        onDesktopNotification?.({ ...notification, paneId: TERMINAL_ID });
       },
-      closePaneSearch: (id, options) => {
-        paneManager.closePaneSearch(id, options);
-      },
-      togglePaneSearch: (id, options) => {
-        paneManager.togglePaneSearch(id, options);
-      },
-      isPaneSearchOpen: (id) => paneManager.isPaneSearchOpen(id),
-      getSearchUiStyleOptions: () => paneManager.getSearchUiStyleOptions(),
-      setSearchUiStyleOptions: (options) => {
-        paneManager.setSearchUiStyleOptions(options);
+      onSearchState: (state) => {
+        callbacks?.onSearchState?.(state);
+        this.searchUiController.handleSearchState(TERMINAL_ID, state);
       },
     };
   }
 
-  private lifecycleHooks(): {
-    runLifecycleHooks: (payload: TerminalLifecycleHookPayload) => void;
-  } {
-    return {
-      runLifecycleHooks: (payload) => this.runLifecycleHooks(payload),
+  private createBeforeInput(
+    beforeInput: TerminalAppOptionsInput["beforeInput"],
+  ): TerminalAppOptionsInput["beforeInput"] {
+    return ({ text, source }) => {
+      const maybeUserText = beforeInput?.({ text, source });
+      if (maybeUserText === null) return null;
+      const current = maybeUserText === undefined ? text : maybeUserText;
+      return this.pluginOps.applyInputInterceptors(TERMINAL_ID, current, source);
     };
   }
 
-  private lifecycleAndPluginHooks(): {
-    runLifecycleHooks: (payload: TerminalLifecycleHookPayload) => void;
-    emitPluginEvent: <E extends keyof TerminalPluginEvents>(
-      event: E,
-      payload: TerminalPluginEvents[E],
-    ) => void;
-  } {
-    return {
-      runLifecycleHooks: (payload) => this.runLifecycleHooks(payload),
-      emitPluginEvent: (event, payload) => this.emitPluginEvent(event, payload),
+  private createBeforeRenderOutput(
+    beforeRenderOutput: TerminalAppOptionsInput["beforeRenderOutput"],
+  ): TerminalAppOptionsInput["beforeRenderOutput"] {
+    return ({ text, source }) => {
+      this.runRenderHooks({
+        phase: "before",
+        paneId: TERMINAL_ID,
+        text,
+        source,
+        dropped: false,
+      });
+      const maybeUserText = beforeRenderOutput?.({ text, source });
+      if (maybeUserText === null) {
+        this.runRenderHooks({
+          phase: "after",
+          paneId: TERMINAL_ID,
+          text,
+          source,
+          dropped: true,
+        });
+        return null;
+      }
+      const current = maybeUserText === undefined ? text : maybeUserText;
+      const next = this.pluginOps.applyOutputInterceptors(TERMINAL_ID, current, source);
+      this.runRenderHooks({
+        phase: "after",
+        paneId: TERMINAL_ID,
+        text: next === null ? current : next,
+        source,
+        dropped: next === null,
+      });
+      return next;
     };
   }
 
-  protected requireActivePaneHandle(): TerminalPaneHandle {
-    return paneOps.requireActivePaneHandle(this.paneLookup());
+  private requireSurface(): TerminalSurface {
+    if (!this.surface) {
+      throw new Error("Terminal has been destroyed");
+    }
+    return this.surface;
   }
 
   private runLifecycleHooks(payload: TerminalLifecycleHookPayload): void {

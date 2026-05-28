@@ -1,4 +1,4 @@
-import type { TerminalManagedAppPane } from "../pane-app-manager";
+import type { TerminalSurface } from "../terminal-pane-handle";
 import type { TerminalRenderStageHandle } from "../terminal-plugin-types";
 import type { TerminalShaderStage } from "../../runtime/types";
 import type { TerminalManagedShaderStage } from "../terminal-plugin-runtime";
@@ -10,8 +10,8 @@ import {
 } from "../../runtime/shader-stages";
 
 type TerminalShaderOpsDeps = {
-  getPanes: () => TerminalManagedAppPane[];
-  getPaneById: (id: number) => TerminalManagedAppPane | null;
+  getPanes: () => TerminalSurface[];
+  getPaneById: (id: number) => TerminalSurface | null;
 };
 
 export class TerminalShaderOps {
@@ -153,7 +153,7 @@ export class TerminalShaderOps {
   }
 
   syncPaneShaderStages(paneId?: number): void {
-    const panes: TerminalManagedAppPane[] = [];
+    const panes: TerminalSurface[] = [];
     if (paneId === undefined) {
       panes.push(...this.deps.getPanes());
     } else {

@@ -3,7 +3,6 @@ import {
   createWebSocketPtyTransport,
   type PtyTransport,
   type TerminalFontSource,
-  type TerminalManagedAppPane,
 } from '@maal/terminal/internal'
 
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
@@ -109,7 +108,6 @@ interface TerminalPaneProps {
 export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
-  const paneRef = useRef<TerminalManagedAppPane | null>(null)
   const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
   const resizeRafRef = useRef(0)
   const ptyTransportRef = useRef<PtyTransport | null>(null)
@@ -140,8 +138,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     if (resizeRafRef.current) return
     resizeRafRef.current = requestAnimationFrame(() => {
       resizeRafRef.current = 0
-      const p = paneRef.current
-      if (p) p.app.updateSize(true)
+      terminalRef.current?.updateSize(true)
     })
   }, [])
 
@@ -155,19 +152,12 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
-    const setPaused = (value: boolean) => {
-      const p = paneRef.current
-      if (!p) return
-      p.paused = value
-      p.app.setPaused(value)
-    }
+    let disposed = false
 
     const r = new Terminal({
       root: el,
-      createInitialPane: false,
       autoInit: false,
-      paneStyles: { inactivePaneOpacity: 1.0 },
-      appOptions: () => ({
+      appOptions: {
         renderer,
         fontSize,
         ligatures,
@@ -177,63 +167,50 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
         alphaBlending: 'native' as const,
         fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
         ptyTransport: getAdaptivePtyTransport(),
-      }),
-      onPaneCreated: (pane) => {
-        paneRef.current = pane
-        pane.paused = false
-        pane.setPaused = setPaused
-        demoRef.current = createDemoController(pane.app)
-        pane.app.setMouseMode(mouseMode)
-        void (async () => {
-          await pane.app.init()
-          if (activeTheme) {
-            const theme = getBuiltinTheme(activeTheme)
-            if (theme) {
-              patchCardBg(theme, activeTheme)
-              pane.app.applyTheme(theme, activeTheme)
-            }
-          }
-          await new Promise(r => requestAnimationFrame(() => r(undefined)))
-          pane.app.updateSize(true)
-          pane.canvas.focus({ preventScroll: true })
-        })()
       },
-      onPaneClosed: () => {
-        demoRef.current?.stop()
-        paneRef.current = null
-      },
-      onLayoutChanged: () => queueResize(),
     })
     terminalRef.current = r
-    const firstPane = r.createInitialPane({ focus: true })
-    paneRef.current = firstPane
+    demoRef.current = createDemoController(r)
+    r.setMouseMode(mouseMode)
     r.setShaderStages(shaderStagesForPresets(activeShaders))
+    void (async () => {
+      await r.init()
+      if (disposed) return
+      if (activeTheme) {
+        const theme = getBuiltinTheme(activeTheme)
+        if (theme) {
+          patchCardBg(theme, activeTheme)
+          r.applyTheme(theme, activeTheme)
+        }
+      }
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
+      r.updateSize(true)
+      r.focus()
+    })()
 
     invoke<number>('get_pty_port').then(port => {
+      if (disposed) return
       if (port > 0) {
-        r.getActivePane()?.app.connectPty(`ws://127.0.0.1:${port}/pty`)
+        r.connectPty(`ws://127.0.0.1:${port}/pty`)
       }
     }).catch(() => { /* PTY server not available */ })
 
     return () => {
+      disposed = true
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
+      ptyTransportRef.current = null
       terminalRef.current = null
-      paneRef.current = null
     }
   }, [id])
 
   useEffect(() => {
-    const p = paneRef.current
-    if (!p) return
-    p.app.setRenderer(renderer)
+    terminalRef.current?.setRenderer(renderer)
   }, [renderer])
 
   useEffect(() => {
-    const p = paneRef.current
-    if (!p) return
-    p.app.setFontSize(fontSize)
+    terminalRef.current?.setFontSize(fontSize)
   }, [fontSize])
 
   useEffect(() => {
@@ -247,29 +224,27 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   }, [fontFamily, selectedLocalFont])
 
   useEffect(() => {
-    const p = paneRef.current
-    if (!p) return
-    p.app.setLigatures(ligatures)
-    p.app.setFontHintTarget(fontHintTarget)
-    p.app.setFontHinting(fontHinting)
+    const r = terminalRef.current
+    if (!r) return
+    r.setLigatures(ligatures)
+    r.setFontHintTarget(fontHintTarget)
+    r.setFontHinting(fontHinting)
   }, [ligatures, fontHintTarget, fontHinting])
 
   useEffect(() => {
-    const p = paneRef.current
-    if (!p) return
-    if (!activeTheme) { p.app.resetTheme(); return }
+    const r = terminalRef.current
+    if (!r) return
+    if (!activeTheme) { r.resetTheme(); return }
     const theme = getBuiltinTheme(activeTheme)
     if (!theme) return
     try {
       patchCardBg(theme, activeTheme)
-      p.app.applyTheme(theme, activeTheme)
+      r.applyTheme(theme, activeTheme)
     } catch { /* ignore */ }
   }, [activeTheme])
 
   useEffect(() => {
-    const p = paneRef.current
-    if (!p) return
-    p.app.setMouseMode(mouseMode)
+    terminalRef.current?.setMouseMode(mouseMode)
   }, [mouseMode])
 
   useEffect(() => {
@@ -280,15 +255,14 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
 
   useEffect(() => {
     if (!isFocused) return
-    const p = paneRef.current
-    if (p) p.canvas.focus({ preventScroll: true })
+    terminalRef.current?.focus()
   }, [isFocused])
 
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
       if (detail.paneId !== id) return
-      const app = paneRef.current?.app
+      const app = terminalRef.current
       if (!app) return
       if (detail.action === 'clear') {
         app.clearScreen()

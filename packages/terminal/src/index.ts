@@ -8,7 +8,11 @@ export {
 } from "./surface/terminal";
 export type {
   TerminalOptions,
+  TerminalAppOptionsInput,
+  TerminalAppOptionsContext,
+  TerminalDomOptions,
   TerminalPaneApi,
+  TerminalSurface,
   TerminalPluginApiRange,
   TerminalPlugin,
   TerminalPluginCleanup,
@@ -34,10 +38,8 @@ export type {
   TerminalRenderStageHandle,
 } from "./surface/terminal";
 export type {
-  TerminalManagedPaneSearchUiOptions,
-  TerminalManagedPaneSearchUiStyleOptions,
-} from "./surface/pane-app-manager";
-export type {
+  TerminalPaneSearchUiOptions,
+  TerminalPaneSearchUiStyleOptions,
   TerminalPaneSearchUiOpenOptions,
   TerminalPaneSearchUiCloseOptions,
 } from "./surface/pane-search-ui";

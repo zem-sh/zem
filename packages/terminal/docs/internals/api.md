@@ -13,7 +13,6 @@ import { Terminal, createTerminal } from "terminal";
 Primary exports:
 - `Terminal`
 - `createTerminal(options)`
-- `TerminalPaneHandle`
 - Theme helpers: `getBuiltinTheme`, `parseGhosttyTheme`, `listBuiltinThemeNames`, ...
 - Font source types: `TerminalFontSource`, `TerminalFontPreset`, ...
 
@@ -40,5 +39,6 @@ Published package exports are currently:
 ## Design intent
 
 - Keep common app integration ergonomic through `new Terminal({ root })`.
+- Keep pane, tab, and tile layout outside the terminal package.
 - Keep low-level control possible through subpath modules.
 - Avoid forcing users to wire canvas/IME/PTY primitives for common cases.

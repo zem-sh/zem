@@ -120,7 +120,6 @@ import {
   type RuntimeAppApiSharedState,
 } from "./create-runtime/runtime-app-api";
 export { createTerminalAppSession, getDefaultTerminalAppSession } from "./session";
-export { createTerminalPaneManager } from "../surface/panes/manager";
 export type {
   TerminalAppElements,
   TerminalAppCallbacks,
@@ -141,16 +140,6 @@ export type {
   TerminalAppOptions,
   TerminalApp,
 } from "./types";
-export type {
-  TerminalPaneSplitDirection,
-  TerminalPaneDefinition,
-  TerminalPaneStyleOptions,
-  TerminalPaneStylesOptions,
-  TerminalPaneShortcutsOptions,
-  CreateTerminalPaneManagerOptions,
-  TerminalPaneManager,
-  TerminalPaneWithApp,
-} from "../surface/panes-types";
 
 const FALLBACK_LOCAL_FONT_SOURCES: TerminalFontSource[] = [
   {
