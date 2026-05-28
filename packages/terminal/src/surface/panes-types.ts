@@ -8,22 +8,6 @@ import type { TerminalApp } from "../runtime/types";
 export type TerminalPaneSplitDirection = "vertical" | "horizontal";
 
 /**
- * A single item in a pane context menu.
- */
-export type TerminalPaneContextMenuItem = {
-  /** Display text for the menu item. */
-  label: string;
-  /** Keyboard shortcut hint shown alongside the label. */
-  shortcut?: string;
-  /** Whether the item is interactive (default true). */
-  enabled?: boolean;
-  /** Render the item with destructive/warning styling. */
-  danger?: boolean;
-  /** Callback invoked when the item is selected. */
-  action: () => void | Promise<void>;
-};
-
-/**
  * Minimum definition of a pane managed by the pane manager.
  */
 export type TerminalPaneDefinition = {
@@ -45,19 +29,6 @@ export type TerminalPaneShortcutsOptions = {
   canHandleEvent?: (event: KeyboardEvent) => boolean;
   /** Guard that determines whether the event target is an allowed input element. */
   isAllowedInputTarget?: (target: HTMLElement) => boolean;
-};
-
-/**
- * Configuration for the pane right-click context menu.
- */
-export type TerminalPaneContextMenuOptions<TPane extends TerminalPaneDefinition> = {
-  /** Guard that determines whether the context menu may open for a given event and pane. */
-  canOpen?: (event: MouseEvent, pane: TPane) => boolean;
-  /** Build the list of menu items and separators for a pane. */
-  getItems: (
-    pane: TPane,
-    manager: TerminalPaneManager<TPane>,
-  ) => Array<TerminalPaneContextMenuItem | "separator">;
 };
 
 /**
@@ -116,8 +87,6 @@ export type CreateTerminalPaneManagerOptions<TPane extends TerminalPaneDefinitio
   onLayoutChanged?: () => void;
   /** Minimum pane size in CSS pixels before further splits are rejected. */
   minPaneSize?: number;
-  /** Context menu configuration, or null to disable. */
-  contextMenu?: TerminalPaneContextMenuOptions<TPane> | null;
   /** Keyboard shortcut configuration, or a boolean to enable/disable with defaults. */
   shortcuts?: boolean | TerminalPaneShortcutsOptions;
   /** Pane styling configuration, or a boolean to enable/disable with defaults. */
@@ -154,8 +123,6 @@ export type TerminalPaneManager<TPane extends TerminalPaneDefinition> = {
   setStyleOptions: (options: TerminalPaneStyleOptions) => void;
   /** Schedule an asynchronous layout recalculation. */
   requestLayoutSync: () => void;
-  /** Dismiss any open context menu. */
-  hideContextMenu: () => void;
   /** Tear down all panes, event listeners, and DOM structures. */
   destroy: () => void;
 };
@@ -172,16 +139,4 @@ export type TerminalPaneWithApp = TerminalPaneDefinition & {
   setPaused?: (value: boolean) => void;
 };
 
-/**
- * Options for building the default set of context menu items for a pane with an app.
- */
-export type CreateDefaultTerminalPaneContextMenuItemsOptions<TPane extends TerminalPaneWithApp> = {
-  /** The pane the context menu was opened on. */
-  pane: TPane;
-  /** Subset of the pane manager API needed for split/close actions. */
-  manager: Pick<TerminalPaneManager<TPane>, "splitPane" | "closePane" | "getPanes">;
-  /** Platform modifier key label (e.g. "Cmd" or "Ctrl") shown in shortcut hints. */
-  modKeyLabel?: string;
-  /** Provider for the current PTY URL, used for reconnect/copy-URL items. */
-  getPtyUrl?: () => string | null | undefined;
-};
+

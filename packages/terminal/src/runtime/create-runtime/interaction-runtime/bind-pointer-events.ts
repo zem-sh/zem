@@ -236,7 +236,7 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
     updateLinkHover,
   });
 
-  const { onPointerCancel, onWheel, onContextMenu, onPointerLeave } = createPointerAuxHandlers({
+  const { onPointerCancel, onWheel, onPointerLeave } = createPointerAuxHandlers({
     inputHandler,
     shouldRoutePointerToAppMouse,
     scrollViewportByWheel,
@@ -260,7 +260,6 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
   canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("pointerleave", onPointerLeave);
   canvas.addEventListener("wheel", onWheel, { passive: false });
-  canvas.addEventListener("contextmenu", onContextMenu);
 
   cleanupCanvasFns.push(() => {
     canvas.removeEventListener("pointerdown", onPointerDown);
@@ -269,7 +268,6 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
     canvas.removeEventListener("pointercancel", onPointerCancel);
     canvas.removeEventListener("pointerleave", onPointerLeave);
     canvas.removeEventListener("wheel", onWheel);
-    canvas.removeEventListener("contextmenu", onContextMenu);
     clearPendingTouchSelection();
   });
 }

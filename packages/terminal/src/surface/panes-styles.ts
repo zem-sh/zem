@@ -122,59 +122,6 @@ body.is-resizing-split {
   display: none;
 }
 
-.pane-context-menu {
-  position: fixed;
-  z-index: 9999;
-  min-width: 200px;
-  padding: 6px;
-  border: 1px solid #2a2a2a;
-  border-radius: 8px;
-  background: #161616;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-}
-
-.pane-context-menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #d6d6d6;
-  text-align: left;
-  cursor: pointer;
-}
-
-.pane-context-menu-item:hover {
-  background: #252525;
-}
-
-.pane-context-menu-item:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.pane-context-menu-item.is-danger {
-  color: #f1a1a1;
-}
-
-.pane-context-menu-label {
-  font-size: 12px;
-}
-
-.pane-context-menu-shortcut {
-  font-size: 10px;
-  color: #868686;
-}
-
-.pane-context-menu-separator {
-  height: 1px;
-  margin: 6px 4px;
-  background: #2a2a2a;
-}
 `;
 
 /** Default style options for pane layout and appearance. */

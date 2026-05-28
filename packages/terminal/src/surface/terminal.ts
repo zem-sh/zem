@@ -285,10 +285,6 @@ export class Terminal extends TerminalActivePaneApi {
     this.paneManager.requestLayoutSync();
   }
 
-  hideContextMenu(): void {
-    this.paneManager.hideContextMenu();
-  }
-
   async use(plugin: TerminalPlugin, options?: unknown): Promise<void> {
     await this.pluginOps.use(plugin, options);
   }

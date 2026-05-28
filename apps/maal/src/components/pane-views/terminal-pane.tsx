@@ -288,8 +288,14 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
       if (detail.paneId !== id) return
+      const app = paneRef.current?.app
+      if (!app) return
       if (detail.action === 'clear') {
-        paneRef.current?.app.clearScreen()
+        app.clearScreen()
+      } else if (detail.action === 'copy') {
+        app.copySelectionToClipboard()
+      } else if (detail.action === 'paste') {
+        app.pasteFromClipboard()
       }
     }
     window.addEventListener('pane-action', handler)

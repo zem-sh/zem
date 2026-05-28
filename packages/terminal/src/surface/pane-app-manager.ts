@@ -1,12 +1,10 @@
 import {
   type TerminalPaneStyleOptions,
   type TerminalPaneStylesOptions,
-  type TerminalPaneContextMenuOptions,
   type TerminalPaneManager,
   type TerminalPaneShortcutsOptions,
   type TerminalPaneWithApp,
 } from "./panes-types";
-import { createDefaultTerminalPaneContextMenuItems } from "./panes/default-context-menu-items";
 import { createTerminalPaneManager } from "./panes/manager";
 import { getDefaultTerminalAppSession } from "../runtime/session";
 import { createTerminalApp } from "./app-factory";
@@ -68,20 +66,6 @@ export type TerminalAppPaneManager = TerminalPaneManager<TerminalManagedAppPane>
 };
 
 /**
- * Configuration for the built-in default context menu.
- */
-export type TerminalDefaultPaneContextMenuOptions = {
-  /** Whether the default context menu is enabled (default true). */
-  enabled?: boolean;
-  /** Guard predicate; return false to suppress the menu for a given event. */
-  canOpen?: (event: MouseEvent, pane: TerminalManagedAppPane) => boolean;
-  /** Override the modifier key label shown in shortcut hints. */
-  modKeyLabel?: string;
-  /** Provide the PTY WebSocket URL for the connect/disconnect menu item. */
-  getPtyUrl?: () => string | null | undefined;
-};
-
-/**
  * Options for creating an app-level pane manager that wires up DOM
  * elements, the terminal app, and the shared session automatically.
  */
@@ -112,10 +96,6 @@ export type CreateTerminalAppPaneManagerOptions = {
   searchUi?: boolean | TerminalManagedPaneSearchUiOptions;
   /** Enable or configure keyboard shortcuts for splitting. */
   shortcuts?: boolean | TerminalPaneShortcutsOptions;
-  /** Custom context menu implementation (overrides defaultContextMenu). */
-  contextMenu?: TerminalPaneContextMenuOptions<TerminalManagedAppPane> | null;
-  /** Enable or configure the built-in default context menu. */
-  defaultContextMenu?: boolean | TerminalDefaultPaneContextMenuOptions;
   /** Called after a new pane is created. */
   onPaneCreated?: (pane: TerminalManagedAppPane) => void;
   /** Called after a pane is closed. */
@@ -182,32 +162,6 @@ export function createTerminalAppPaneManager(
     options.paneDom?.imeInputClassName ?? "pane-ime-input terminal-pane-ime-input";
   const termDebugClassName = options.paneDom?.termDebugClassName ?? "pane-term-debug";
 
-  let contextMenu = options.contextMenu ?? null;
-  if (!contextMenu) {
-    const defaultMenuConfig = options.defaultContextMenu;
-    const enabled =
-      defaultMenuConfig === undefined
-        ? true
-        : typeof defaultMenuConfig === "boolean"
-          ? defaultMenuConfig
-          : (defaultMenuConfig.enabled ?? true);
-
-    if (enabled) {
-      const config =
-        typeof defaultMenuConfig === "object" && defaultMenuConfig ? defaultMenuConfig : undefined;
-      contextMenu = {
-        canOpen: config?.canOpen,
-        getItems: (pane, manager) =>
-          createDefaultTerminalPaneContextMenuItems({
-            pane,
-            manager,
-            modKeyLabel: config?.modKeyLabel,
-            getPtyUrl: config?.getPtyUrl,
-          }),
-      };
-    }
-  }
-
   let shortcuts = options.shortcuts;
   if (shortcuts === undefined || shortcuts === true) {
     shortcuts = {
@@ -245,7 +199,6 @@ export function createTerminalAppPaneManager(
     minPaneSize: options.minPaneSize,
     styles: options.paneStyles,
     shortcuts,
-    contextMenu,
     createPane: ({ id, sourcePane }) => {
       const container = document.createElement("div");
       container.className = paneClassName;

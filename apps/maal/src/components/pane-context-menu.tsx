@@ -1,9 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTilingStore, type PaneKind } from '@/store/tiling-store'
 import { cn } from '@/lib/utils'
 
 function dispatchPaneAction(paneId: number, action: string) {
   window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action } }))
+}
+
+type MenuItem = {
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  danger?: boolean
+  action?: () => void
+  submenu?: { label: string; shortcut?: string; action: () => void }[]
 }
 
 interface PaneContextMenuProps {
@@ -18,6 +27,59 @@ interface PaneContextMenuProps {
   onClose: () => void
 }
 
+function Submenu({
+  items,
+  parentRef,
+  onClose,
+}: {
+  items: ({ label: string; shortcut?: string; action: () => void } | 'separator')[]
+  parentRef: React.RefObject<HTMLDivElement | null>
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    const parent = parentRef.current
+    if (!el || !parent) return
+    const pr = parent.getBoundingClientRect()
+    const sr = el.getBoundingClientRect()
+    let left = pr.right + 4
+    let top = pr.top
+    if (left + sr.width > window.innerWidth) left = pr.left - sr.width - 4
+    if (top + sr.height > window.innerHeight) top = window.innerHeight - sr.height
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+  }, [parentRef])
+
+  return (
+    <div
+      ref={ref}
+      className="fixed z-50 min-w-40 py-1 rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
+    >
+      {items.map((item, i) =>
+        item === 'separator' ? (
+          <div key={`sep-${i}`} className="my-1 mx-1 h-px bg-border" />
+        ) : (
+          <button
+            key={item.label}
+            className={cn(
+              'flex w-full items-center gap-2 px-2 py-1 text-sm text-left outline-none',
+              'hover:bg-accent hover:text-accent-foreground',
+            )}
+            onClick={() => { item.action?.(); onClose() }}
+          >
+            <span className="flex-1">{item.label}</span>
+            {item.shortcut && (
+              <span className="text-xs text-muted-foreground">{item.shortcut}</span>
+            )}
+          </button>
+        ),
+      )}
+    </div>
+  )
+}
+
 export function PaneContextMenu({
   open,
   x,
@@ -30,9 +92,11 @@ export function PaneContextMenu({
   onClose,
 }: PaneContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const [submenuIndex, setSubmenuIndex] = useState<number | null>(null)
 
   useEffect(() => {
     if (!open) return
+    setSubmenuIndex(null)
     const el = ref.current
     if (!el) return
 
@@ -40,7 +104,7 @@ export function PaneContextMenu({
       if (!el.contains(e.target as Node)) onClose()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') { setSubmenuIndex(null); onClose() }
     }
 
     const id = setTimeout(() => {
@@ -72,28 +136,23 @@ export function PaneContextMenu({
     onClose()
   }
 
-  const items: Array<
-    | { label: string; shortcut?: string; disabled?: boolean; danger?: boolean; action: () => void }
-    | 'separator'
-  > = [
-    {
-      label: 'New Terminal',
-      shortcut: '⌘S',
-      action: () => s.splitDown(wsIdx, tileIdx, 'terminal'),
-    },
-    {
-      label: 'New Explorer',
-      shortcut: '⌘E',
-      action: () => s.splitDown(wsIdx, tileIdx, 'explorer'),
-    },
-    {
-      label: 'New REST Client',
-      action: () => s.splitDown(wsIdx, tileIdx, 'rest-client'),
-    },
-    {
-      label: 'New Database',
-      action: () => s.splitDown(wsIdx, tileIdx, 'db'),
-    },
+  const newItems = [
+    { label: 'Terminal', shortcut: '⌘S', action: () => s.newTile('terminal') },
+    { label: 'Explorer', shortcut: '⌘E', action: () => s.newTile('explorer') },
+    { label: 'REST Client', action: () => s.newTile('rest-client') },
+    { label: 'Database', action: () => s.newTile('db') },
+  ]
+
+  const splitDownItems = [
+    { label: 'Terminal', shortcut: '⌘S', action: () => s.splitDown(wsIdx, tileIdx, 'terminal') },
+    { label: 'Explorer', shortcut: '⌘E', action: () => s.splitDown(wsIdx, tileIdx, 'explorer') },
+    { label: 'REST Client', action: () => s.splitDown(wsIdx, tileIdx, 'rest-client') },
+    { label: 'Database', action: () => s.splitDown(wsIdx, tileIdx, 'db') },
+  ]
+
+  const items: (MenuItem | 'separator')[] = [
+    { label: 'New', submenu: newItems },
+    { label: 'Split Down', submenu: splitDownItems },
     'separator',
     {
       label: 'Close Pane',
@@ -101,31 +160,33 @@ export function PaneContextMenu({
       danger: true,
       action: () => s.closePane(wsIdx, tileIdx, paneIdx),
     },
-    {
-      label: 'Close Tile',
-      shortcut: '⌘⇧C',
-      danger: true,
-      action: () => s.closeTile(wsIdx, tileIdx),
-    },
     ...(paneKind === 'terminal'
       ? ([
-          'separator' as const,
+          'separator',
+          {
+            label: 'Copy',
+            shortcut: '⌘C',
+            action: () => dispatchPaneAction(paneId, 'copy'),
+          },
+          {
+            label: 'Paste',
+            shortcut: '⌘V',
+            action: () => dispatchPaneAction(paneId, 'paste'),
+          },
           {
             label: 'Clear Screen',
             action: () => dispatchPaneAction(paneId, 'clear'),
           },
-        ]
-        )
+        ] as MenuItem[])
       : []),
     ...(paneKind === 'explorer'
       ? ([
-          'separator' as const,
+          'separator',
           {
             label: 'Refresh',
             action: () => dispatchPaneAction(paneId, 'refresh'),
           },
-        ]
-        )
+        ] as MenuItem[])
       : []),
     'separator',
     {
@@ -143,13 +204,13 @@ export function PaneContextMenu({
     {
       label: 'Move Left',
       shortcut: '⇧H',
-      disabled: tileIdx === 0,
+      disabled: tileIdx === 0 && totalPanes === 1,
       action: () => s.movePaneLeft(wsIdx, tileIdx, paneIdx),
     },
     {
       label: 'Move Right',
       shortcut: '⇧L',
-      disabled: tileIdx === totalTiles - 1,
+      disabled: tileIdx === totalTiles - 1 && totalPanes === 1,
       action: () => s.movePaneRight(wsIdx, tileIdx, paneIdx),
     },
   ]
@@ -160,27 +221,42 @@ export function PaneContextMenu({
       tabIndex={-1}
       className="fixed z-50 min-w-44 py-1 rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
       style={{ left: x, top: y }}
+      onMouseLeave={() => setSubmenuIndex(null)}
     >
       {items.map((item, i) =>
         item === 'separator' ? (
           <div key={`sep-${i}`} className="my-1 mx-1 h-px bg-border" />
         ) : (
-          <button
+          <div
             key={item.label}
-            className={cn(
-              'flex w-full items-center gap-2 px-2 py-1 text-sm text-left outline-none',
-              'focus:bg-accent focus:text-accent-foreground',
-              item.danger && 'text-destructive focus:bg-destructive/10 focus:text-destructive',
-              item.disabled && 'pointer-events-none opacity-50',
-            )}
-            disabled={item.disabled}
-            onClick={() => run(item.action)}
+            className="relative"
+            onMouseEnter={() => item.submenu && setSubmenuIndex(i)}
           >
-            <span className="flex-1">{item.label}</span>
-            {item.shortcut && (
-              <span className="text-xs text-muted-foreground">{item.shortcut}</span>
+            <button
+              className={cn(
+                'flex w-full items-center gap-2 px-2 py-1 text-sm text-left outline-none',
+                'hover:bg-accent hover:text-accent-foreground',
+                submenuIndex === i && 'bg-accent text-accent-foreground',
+                item.danger && 'text-destructive hover:bg-destructive/10 hover:text-destructive',
+                item.disabled && 'pointer-events-none opacity-50',
+              )}
+              disabled={item.disabled}
+              onClick={() => item.action && run(item.action)}
+            >
+              <span className="flex-1">{item.label}</span>
+              {item.shortcut && (
+                <span className="text-xs text-muted-foreground">{item.shortcut}</span>
+              )}
+              {item.submenu && (
+                <svg className="size-3.5 ml-1 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              )}
+            </button>
+            {item.submenu && submenuIndex === i && (
+              <Submenu items={item.submenu} parentRef={ref} onClose={onClose} />
             )}
-          </button>
+          </div>
         ),
       )}
     </div>

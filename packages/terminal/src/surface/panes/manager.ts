@@ -1,4 +1,3 @@
-import { createPaneContextMenuController } from "../panes-context-menu";
 import {
   DEFAULT_TERMINAL_PANE_STYLE_OPTIONS,
   applyPaneStyleOptionsToRoot,
@@ -15,8 +14,6 @@ import type {
   TerminalPaneSplitDirection,
 } from "../panes-types";
 import { collapseSplitAncestors, createSplitDividerFactory, findClosestPaneToRect } from "./layout";
-import { createPaneInteractions } from "./pane-interactions";
-import { attachPaneManagerWindowEvents } from "./window-events";
 
 export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
   options: CreateTerminalPaneManagerOptions<TPane>,
@@ -56,16 +53,6 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
   let activePaneId: number | null = null;
   let focusedPaneId: number | null = null;
   let resizeRaf = 0;
-
-  const ownerDoc = root.ownerDocument ?? document;
-  const ownerWin = ownerDoc.defaultView ?? window;
-  const contextMenuController = options.contextMenu
-    ? createPaneContextMenuController({
-        contextMenu: options.contextMenu,
-        doc: ownerDoc,
-        win: ownerWin,
-      })
-    : null;
 
   const requestLayoutSync = () => {
     if (resizeRaf) return;
@@ -136,15 +123,7 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     setActivePane(id, config);
   };
 
-  const hideContextMenu = () => contextMenuController?.hide();
-
   let api: TerminalPaneManager<TPane>;
-  const paneInteractions = createPaneInteractions({
-    contextMenu: options.contextMenu,
-    contextMenuController,
-    getManager: () => api,
-    markPaneFocused,
-  });
 
   const createPaneInternal = (sourcePane: TPane | null): TPane => {
     const id = nextPaneId;
@@ -164,7 +143,6 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     pane.container.dataset.paneId = `${id}`;
 
     panes.set(id, pane);
-    paneInteractions.bindPaneInteractions(pane);
     options.onPaneCreated?.(pane);
     return pane;
   };
@@ -209,8 +187,6 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     if (!pane) return false;
     const closingRect = pane.container.getBoundingClientRect();
 
-    paneInteractions.cleanupPaneInteractions(id);
-
     options.destroyPane?.(pane);
     panes.delete(id);
     if (activePaneId === id) activePaneId = null;
@@ -246,15 +222,7 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     return first;
   };
 
-  const removeWindowEvents = attachPaneManagerWindowEvents({
-    contextMenuController,
-    hideContextMenu,
-    shortcutOptions,
-    splitActivePane,
-  });
-
   const destroy = () => {
-    removeWindowEvents();
 
     if (resizeRaf) {
       cancelAnimationFrame(resizeRaf);
@@ -262,16 +230,12 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     }
 
     for (const pane of getPanes()) {
-      paneInteractions.cleanupPaneInteractions(pane.id);
       options.destroyPane?.(pane);
     }
     panes.clear();
     activePaneId = null;
     focusedPaneId = null;
     root.replaceChildren();
-
-    hideContextMenu();
-    contextMenuController?.destroy();
 
     if (stylesEnabled) {
       clearPaneStyleOptionsFromRoot(root);
@@ -292,7 +256,6 @@ export function createTerminalPaneManager<TPane extends TerminalPaneDefinition>(
     getStyleOptions,
     setStyleOptions,
     requestLayoutSync,
-    hideContextMenu,
     destroy,
   };
 

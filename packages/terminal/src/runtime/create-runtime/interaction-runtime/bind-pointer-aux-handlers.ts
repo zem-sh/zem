@@ -28,7 +28,6 @@ type CreatePointerAuxHandlersOptions = {
 export type PointerAuxHandlers = {
   onPointerCancel: (event: PointerEvent) => void;
   onWheel: (event: WheelEvent) => void;
-  onContextMenu: (event: MouseEvent) => void;
   onPointerLeave: () => void;
 };
 
@@ -87,10 +86,6 @@ export function createPointerAuxHandlers(
     event.preventDefault();
   };
 
-  const onContextMenu = (event: MouseEvent) => {
-    if (shouldRoutePointerToAppMouse(event.shiftKey)) event.preventDefault();
-  };
-
   const onPointerLeave = () => {
     updateLinkHover(null);
   };
@@ -98,7 +93,6 @@ export function createPointerAuxHandlers(
   return {
     onPointerCancel,
     onWheel,
-    onContextMenu,
     onPointerLeave,
   };
 }

@@ -121,10 +121,6 @@ import {
 } from "./create-runtime/runtime-app-api";
 export { createTerminalAppSession, getDefaultTerminalAppSession } from "./session";
 export { createTerminalPaneManager } from "../surface/panes/manager";
-export {
-  createDefaultTerminalPaneContextMenuItems,
-  getTerminalShortcutModifierLabel,
-} from "../surface/panes/default-context-menu-items";
 export type {
   TerminalAppElements,
   TerminalAppCallbacks,
@@ -147,16 +143,13 @@ export type {
 } from "./types";
 export type {
   TerminalPaneSplitDirection,
-  TerminalPaneContextMenuItem,
   TerminalPaneDefinition,
   TerminalPaneStyleOptions,
   TerminalPaneStylesOptions,
   TerminalPaneShortcutsOptions,
-  TerminalPaneContextMenuOptions,
   CreateTerminalPaneManagerOptions,
   TerminalPaneManager,
   TerminalPaneWithApp,
-  CreateDefaultTerminalPaneContextMenuItemsOptions,
 } from "../surface/panes-types";
 
 const FALLBACK_LOCAL_FONT_SOURCES: TerminalFontSource[] = [
