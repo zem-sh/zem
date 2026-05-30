@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp } from "lucide-react"
 import {
@@ -63,6 +63,7 @@ interface TreeNodeProps {
   entry: FileEntry
   depth: number
   selectedPath: string | null
+  isMultiSelected: boolean
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
 }
@@ -71,6 +72,7 @@ function TreeNode({
   entry,
   depth,
   selectedPath,
+  isMultiSelected,
   onSelect,
   onNavigate,
 }: TreeNodeProps) {
@@ -126,12 +128,15 @@ function TreeNode({
   return (
     <div>
       <div
+        data-path={entry.path}
+        data-is-dir={entry.is_dir ? 'true' : undefined}
         onClick={handleRowClick}
         onDoubleClick={handleRowDoubleClick}
-        className={`flex items-center px-2 py-0.5 cursor-pointer hover:bg-sidebar-accent rounded-sm mx-1 my-0 transition-colors ${isSelected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : ''}`}
+        className={`flex items-center px-2 py-0.5 cursor-pointer hover:bg-sidebar-accent/60 rounded-sm mx-1 my-0 transition-colors ${isMultiSelected ? 'bg-yellow-500/20' : isSelected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : ''}`}
         style={{ paddingLeft: `${4 + indent}px` }}
       >
         <span
+          data-chevron
           onClick={handleChevronClick}
           className="w-5 flex items-center justify-center shrink-0"
         >
@@ -180,6 +185,7 @@ function TreeNode({
                     entry={child}
                     depth={depth + 1}
                     selectedPath={selectedPath}
+                    isMultiSelected={isMultiSelected}
                     onSelect={onSelect}
                     onNavigate={onNavigate}
                   />
@@ -200,11 +206,17 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
+  const [selectMode, setSelectMode] = useState(false)
+  const selectAnchorRef = useRef(-1)
+  const selectModeRef = useRef(false)
+  selectModeRef.current = selectMode
+  const [inlineInput, setInlineInput] = useState<{ mode: 'create' } | { mode: 'rename'; path: string; name: string } | null>(null)
 
   const { rootRef } = usePane(
     id,
     isFocused,
-    undefined,
+    () => rootRef.current?.focus(),
     (action) => {
       if (action === 'refresh' && currentPath) {
         loadDirectory(currentPath, false)
@@ -212,14 +224,29 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     },
   )
 
-  const loadDirectory = useCallback(async (path: string, addToHistory = true) => {
+  const loadDirectory = async (path: string, addToHistory = true) => {
     setLoading(true)
     setError(null)
     try {
       const result = await invoke<FileEntry[]>("list_directory", { path })
-      setEntries(sortEntries(result))
+      const sorted = sortEntries(result)
+      setEntries(sorted)
       setCurrentPath(path)
       setSelectedPath(null)
+      const pendingPath = pendingPathRef.current
+      pendingPathRef.current = null
+      if (pendingPath) {
+        const found = sorted.find(e => e.path === pendingPath)
+        if (found) {
+          setSelectedPath(found.path)
+        } else if (sorted.length) {
+          const first = sorted.find(e => !e.name.startsWith(".")) ?? sorted[0]
+          setSelectedPath(first.path)
+        }
+      } else if (sorted.length && restoreSelRef.current === undefined) {
+        const first = sorted.find(e => !e.name.startsWith(".")) ?? sorted[0]
+        setSelectedPath(first.path)
+      }
 
       if (addToHistory) {
         const newHistory = history.slice(0, historyIndex + 1)
@@ -234,7 +261,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     } finally {
       setLoading(false)
     }
-  }, [history, historyIndex])
+  }
 
   useEffect(() => {
     invoke<string>("home_dir")
@@ -245,13 +272,14 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       })
   }, [])
 
-  const handleSelect = useCallback((path: string, _isDir: boolean) => {
+  const handleSelect = (path: string, _isDir: boolean) => {
     setSelectedPath(path)
-  }, [])
+    setSelectedPaths(new Set())
+  }
 
-  const handleNavigate = useCallback((path: string) => {
+  const handleNavigate = (path: string) => {
     loadDirectory(path, true)
-  }, [loadDirectory])
+  }
 
   const goUp = () => {
     if (!currentPath) return
@@ -259,6 +287,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     if (parts.length <= 1) return
     parts.pop()
     const newPath = parts.join('/') || '/'
+    pendingPathRef.current = currentPath
     loadDirectory(newPath)
   }
 
@@ -266,6 +295,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     if (historyIndex > 0) {
       const newIndex = historyIndex - 1
       setHistoryIndex(newIndex)
+      pendingPathRef.current = currentPath
       loadDirectory(history[newIndex], false)
     }
   }
@@ -288,8 +318,342 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     invoke<string>("home_dir").then((home) => loadDirectory(home))
   }
 
+  const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
+
+  const loadDirectoryRef = useRef(loadDirectory)
+  loadDirectoryRef.current = loadDirectory
+
+  const deleteSelectedRef = useRef<() => Promise<void>>(async () => {})
+
+  const toggleSelect = useCallback(() => {
+    const path = selectedPathRef.current
+    if (!path) return
+    setSelectedPaths(prev => {
+      const next = new Set(prev)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+  }, [])
+
+
+  const startCreate = useCallback(() => {
+    setInlineInput({ mode: 'create' })
+  }, [])
+
+  const startRename = useCallback(() => {
+    const path = selectedPathRef.current
+    if (!path) return
+    const name = path.split('/').pop() || ''
+    setInlineInput({ mode: 'rename', path, name })
+  }, [])
+
+  const submitInlineInput = async (value: string) => {
+    const input = inlineInputRef.current
+    if (!input || !currentPathRef.current) return
+    if (input.mode === 'create') {
+      const isDir = value.endsWith('/')
+      const clean = isDir ? value.slice(0, -1) : value
+      if (!clean) { setInlineInput(null); return }
+      const full = currentPathRef.current + '/' + clean
+      try { await invoke("create_entry", { path: full, isDir }) }
+      catch (e) { console.error('Create failed:', e) }
+      setRestoreSel(full)
+      loadDirectoryRef.current(currentPathRef.current, false)
+    } else {
+      const parent = input.path.substring(0, input.path.lastIndexOf('/'))
+      const newPath = parent + '/' + value
+      try { await invoke("rename_entry", { oldPath: input.path, newPath }) }
+      catch (e) { console.error('Rename failed:', e) }
+      setRestoreSel(newPath)
+      loadDirectoryRef.current(currentPathRef.current, false)
+    }
+    setInlineInput(null)
+  }
+
+  const cancelInlineInput = () => {
+    setInlineInput(null)
+  }
+
+  const inlineInputRef = useRef(inlineInput)
+  inlineInputRef.current = inlineInput
+
+  const selectedPathRef = useRef(selectedPath)
+  selectedPathRef.current = selectedPath
+  const selectedPathsRef = useRef<Set<string>>(selectedPaths)
+  selectedPathsRef.current = selectedPaths
+  const currentPathRef = useRef(currentPath)
+  currentPathRef.current = currentPath
+  const entriesContainerRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLDivElement>(null)
+  const ggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(null!)
+
+  onKeyRef.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    if (e.metaKey) return
+
+    const container = rootRef.current?.querySelector<HTMLElement>('[data-entries-container]')
+    if (!container) return
+
+    const selPath = selectedPathRef.current
+    const rows = container.querySelectorAll<HTMLElement>('[data-path]')
+
+    const curIndex = selPath && rows.length
+      ? Array.from(rows).findIndex((el) => el.dataset.path === selPath)
+      : -1
+
+    const pick = (index: number) => {
+      if (!rows.length) return
+      const i = Math.max(0, Math.min(index, rows.length - 1))
+      const path = rows[i]?.dataset.path
+      if (path) {
+        setSelectedPath(path)
+        rows[i].scrollIntoView({ block: 'nearest' })
+      }
+    }
+
+    if (e.ctrlKey) {
+      if (e.key === 'd') { e.preventDefault(); e.stopPropagation(); if (rows.length) pick(curIndex + Math.ceil(rows.length / 2)); return }
+      if (e.key === 'u') { e.preventDefault(); e.stopPropagation(); if (rows.length) pick(curIndex - Math.ceil(rows.length / 2)); return }
+      return
+    }
+    if (e.altKey) return
+
+    let handled = false
+
+    switch (e.key) {
+      case 'j':
+        if (rows.length) {
+          const next = curIndex + 1
+          if (selectModeRef.current && curIndex >= 0) {
+            pick(next)
+            const from = Math.min(selectAnchorRef.current, next)
+            const to = Math.max(selectAnchorRef.current, next)
+            setSelectedPaths(prev => {
+              const nextSet = new Set(prev)
+              for (let i = from; i <= to; i++) {
+                const p = rows[i]?.dataset.path
+                if (p) nextSet.add(p)
+              }
+              return nextSet
+            })
+          } else {
+            pick(next)
+          }
+        }
+        handled = true
+        break
+      case 'k':
+        if (rows.length) {
+          const prev = curIndex - 1
+          if (selectModeRef.current && curIndex >= 0) {
+            pick(prev)
+            const from = Math.min(selectAnchorRef.current, prev)
+            const to = Math.max(selectAnchorRef.current, prev)
+            setSelectedPaths(prevSet => {
+              const nextSet = new Set(prevSet)
+              for (let i = from; i <= to; i++) {
+                const p = rows[i]?.dataset.path
+                if (p) nextSet.add(p)
+              }
+              return nextSet
+            })
+          } else {
+            pick(prev)
+          }
+        }
+        handled = true
+        break
+      case 'l':
+      case 'Enter':
+        if (rows.length && curIndex >= 0) {
+          rows[curIndex].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+        }
+        handled = true
+        break
+      case 'h':
+        goUp()
+        handled = true
+        break
+      case 'o':
+        if (rows.length && curIndex >= 0) {
+          rows[curIndex].querySelector<HTMLElement>('[data-chevron]')?.click()
+        }
+        handled = true
+        break
+      case 'g':
+        if (rows.length) {
+          if (ggTimerRef.current) {
+            clearTimeout(ggTimerRef.current)
+            ggTimerRef.current = null
+            pick(0)
+          } else {
+            ggTimerRef.current = setTimeout(() => { ggTimerRef.current = null }, 400)
+          }
+        }
+        handled = true
+        break
+      case 'G':
+        if (rows.length) pick(rows.length - 1)
+        handled = true
+        break
+      case 'H':
+        goBack()
+        handled = true
+        break
+      case 'L':
+        goForward()
+        handled = true
+        break
+      case 'r':
+        if (currentPathRef.current) loadDirectory(currentPathRef.current, false)
+        handled = true
+        break
+      case '~':
+        goHome()
+        handled = true
+        break
+      case '-':
+      case '_':
+        goUp()
+        handled = true
+        break
+      case ' ':
+      case 'v':
+        if (rows.length) toggleSelect()
+        handled = true
+        break
+      case 'V':
+        if (rows.length && curIndex >= 0) {
+          selectAnchorRef.current = curIndex
+          setSelectMode(true)
+          selectModeRef.current = true
+          const curPath = rows[curIndex]?.dataset.path
+          if (curPath) setSelectedPaths(prev => new Set(prev).add(curPath))
+        }
+        handled = true
+        break
+      case 'Escape':
+        if (selectModeRef.current) {
+          setSelectMode(false)
+          selectModeRef.current = false
+        } else {
+          setSelectedPaths(new Set())
+        }
+        handled = true
+        break
+      case 'd':
+        deleteSelectedRef.current()
+        handled = true
+        break
+      case 'n':
+        startCreate()
+        handled = true
+        break
+      case 'R':
+        startRename()
+        handled = true
+        break
+    }
+
+    if (handled) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
+  useEffect(() => {
+    if (!isFocused) return
+    const handler = (e: KeyboardEvent) => onKeyRef.current(e)
+    window.addEventListener('keydown', handler, { capture: true })
+    return () => window.removeEventListener('keydown', handler, { capture: true })
+  }, [isFocused])
+
+  useEffect(() => {
+    return () => {
+      if (ggTimerRef.current) clearTimeout(ggTimerRef.current)
+    }
+  }, [])
+
+  const [indicatorPos, setIndicatorPos] = useState<{ top: number; height: number } | null>(null)
+
+  useEffect(() => {
+    const container = entriesContainerRef.current
+    if (!container || !selectedPath) { setIndicatorPos(null); return }
+    const escaped = selectedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const row = container.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
+    if (!row) { setIndicatorPos(null); return }
+    setIndicatorPos({ top: row.offsetTop, height: row.offsetHeight })
+  }, [selectedPath])
+
+  const restoreSelRef = useRef(restoreSel)
+  restoreSelRef.current = restoreSel
+  const restoreScrollTopRef = useRef(0)
+  const pendingPathRef = useRef<string | null>(null)
+
+  const deleteSelected = async () => {
+    const paths = selectedPathsRef.current.size > 0
+      ? Array.from(selectedPathsRef.current)
+      : selectedPathRef.current ? [selectedPathRef.current] : []
+    if (paths.length === 0) return
+
+    const container = entriesContainerRef.current
+    let neighborPath: string | null = null
+    if (container && selectedPathRef.current) {
+      const rows = container.querySelectorAll<HTMLElement>('[data-path]')
+      const curIdx = Array.from(rows).findIndex(r => r.dataset.path === selectedPathRef.current)
+      if (curIdx >= 0) {
+        const neighbor = rows[curIdx + 1] || rows[curIdx - 1]
+        if (neighbor) neighborPath = neighbor.dataset.path ?? null
+      }
+    }
+    for (const p of paths) {
+      try { await invoke("delete_entry", { path: p }) }
+      catch (e) { console.error('Delete failed:', e) }
+    }
+    setSelectedPaths(new Set())
+    if (currentPathRef.current) {
+      const scrollEl = rootRef.current?.querySelector('.overflow-auto')
+      if (scrollEl) restoreScrollTopRef.current = scrollEl.scrollTop
+      pendingPathRef.current = neighborPath
+      loadDirectoryRef.current(currentPathRef.current, false)
+    }
+  }
+  deleteSelectedRef.current = deleteSelected
+
+  useEffect(() => {
+    if (!entries || restoreSel === undefined) return
+    const path = restoreSel
+    const scrollTop = restoreScrollTopRef.current
+    restoreScrollTopRef.current = 0
+
+    if (path && !entries.some(e => e.path === path)) {
+      // Path not in current entries yet — keep restoreSel set, wait for next load
+      return
+    }
+
+    setRestoreSel(undefined)
+    if (path) {
+      setSelectedPath(path)
+      requestAnimationFrame(() => {
+        if (!entriesContainerRef.current) return
+        const escaped = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+        const row = entriesContainerRef.current.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
+        row?.scrollIntoView({ block: 'nearest' })
+      })
+    }
+    if (scrollTop > 0) {
+      requestAnimationFrame(() => {
+        const el = rootRef.current?.querySelector('.overflow-auto')
+        if (el) el.scrollTop = scrollTop
+      })
+    }
+  }, [entries, restoreSel])
+
   return (
-    <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
+    <div ref={rootRef} tabIndex={-1} className="w-full h-full flex flex-col text-xs focus:outline-none">
       <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
         <button
           onClick={goBack}
@@ -342,10 +706,45 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
           </div>
         ) : error ? (
           <div className="p-4 text-red-400">{error}</div>
-        ) : entries && entries.length === 0 ? (
-          <div className="p-4 text-muted-foreground text-center">Empty folder</div>
         ) : entries ? (
-          <div className="select-none min-w-full py-0.5">
+          <div
+            ref={entriesContainerRef}
+            data-entries-container
+            className="relative select-none min-w-full py-0.5"
+          >
+            {indicatorPos && (
+              <div
+                ref={indicatorRef}
+                className="absolute left-0 w-[3px] bg-primary rounded-r-sm transition-all duration-100 pointer-events-none"
+                style={{ top: indicatorPos.top, height: indicatorPos.height }}
+              />
+            )}
+            {inlineInput && (
+              <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md">
+                <span className="text-muted-foreground shrink-0 w-4 text-center">
+                  {inlineInput.mode === 'create' ? '+' : '→'}
+                </span>
+                <input
+                  autoFocus
+                  className="flex-1 bg-transparent outline-none text-xs min-w-0"
+                  placeholder={
+                    inlineInput.mode === 'create'
+                      ? 'name (end with / for folder)...'
+                      : 'rename...'
+                  }
+                  defaultValue={inlineInput.mode === 'rename' ? inlineInput.name : ''}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      submitInlineInput((e.target as HTMLInputElement).value)
+                    } else if (e.key === 'Escape') {
+                      cancelInlineInput()
+                    }
+                    e.stopPropagation()
+                  }}
+                  onBlur={() => cancelInlineInput()}
+                />
+              </div>
+            )}
             <div className="flex items-center px-2 py-1.5 text-muted-foreground border-b border-border sticky top-0 bg-card font-medium">
               <span className="w-5 shrink-0"></span>
               <span className="w-5 shrink-0"></span>
@@ -353,25 +752,37 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
               <span className="w-20 text-right px-1 shrink-0 hidden md:block">Size</span>
               <span className="w-36 text-right px-1 shrink-0 hidden lg:block">Modified</span>
             </div>
-            {entries
-              .filter((e) => !e.name.startsWith("."))
-              .map((entry) => (
-                <TreeNode
-                  key={entry.path}
-                  entry={entry}
-                  depth={0}
-                  selectedPath={selectedPath}
-                  onSelect={handleSelect}
-                  onNavigate={handleNavigate}
-                />
-              ))}
+            {entries.length === 0 ? (
+              <div className="p-4 text-muted-foreground text-center">Empty folder</div>
+            ) : (
+              entries
+                .filter((e) => !e.name.startsWith("."))
+                .map((entry) => (
+                  <TreeNode
+                    key={entry.path}
+                    entry={entry}
+                    depth={0}
+                    selectedPath={selectedPath}
+                    isMultiSelected={selectedPaths.has(entry.path)}
+                    onSelect={handleSelect}
+                    onNavigate={handleNavigate}
+                  />
+                ))
+            )}
           </div>
         ) : null}
       </div>
 
-      <div className="shrink-0 border-t border-border px-3 py-1.5 text-muted-foreground flex gap-4">
-        <span className="shrink-0">{entries ? entries.filter(e => !e.is_dir).length : 0} files</span>
-        <span className="shrink-0">{entries ? entries.filter(e => e.is_dir).length : 0} folders</span>
+      <div className="shrink-0 border-t border-border px-3 py-1.5 text-muted-foreground flex items-center gap-4">
+        <span className="shrink-0 font-medium text-foreground/70">{selectMode ? 'SELECT' : 'NORMAL'}</span>
+        {selectedPaths.size > 0 ? (
+          <span className="shrink-0">{selectedPaths.size} selected</span>
+        ) : (
+          <>
+            <span className="shrink-0">{entries ? entries.filter(e => !e.is_dir).length : 0} files</span>
+            <span className="shrink-0">{entries ? entries.filter(e => e.is_dir).length : 0} folders</span>
+          </>
+        )}
       </div>
     </div>
   )

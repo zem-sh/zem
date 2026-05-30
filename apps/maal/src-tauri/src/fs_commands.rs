@@ -62,3 +62,37 @@ pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
 pub fn home_dir() -> Result<String, String> {
     std::env::var("HOME").map_err(|_| "Could not determine home directory".to_string())
 }
+
+#[tauri::command]
+pub fn create_entry(path: String, is_dir: bool) -> Result<(), String> {
+    let p = Path::new(&path);
+    if is_dir {
+        fs::create_dir_all(p).map_err(|e| format!("Failed to create directory: {}", e))
+    } else {
+        if let Some(parent) = p.parent() {
+            if !parent.exists() {
+                fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent: {}", e))?;
+            }
+        }
+        fs::File::create(p).map_err(|e| format!("Failed to create file: {}", e))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn delete_entry(path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Err("Path does not exist".to_string());
+    }
+    if p.is_dir() {
+        fs::remove_dir_all(p).map_err(|e| format!("Failed to delete directory: {}", e))
+    } else {
+        fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
+    }
+}
+
+#[tauri::command]
+pub fn rename_entry(old_path: String, new_path: String) -> Result<(), String> {
+    fs::rename(&old_path, &new_path).map_err(|e| format!("Failed to rename: {}", e))
+}
