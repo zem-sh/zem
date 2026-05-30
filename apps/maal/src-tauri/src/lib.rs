@@ -24,6 +24,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(PtyPort(0)))
+        .manage(fs_commands::ClipboardState::default())
+        .manage(fs_commands::UndoState::default())
+        .manage(fs_commands::UndoDir::default())
         .invoke_handler(tauri::generate_handler![
             greet,
             get_pty_port,
@@ -32,6 +35,10 @@ pub fn run() {
             fs_commands::create_entry,
             fs_commands::delete_entry,
             fs_commands::rename_entry,
+            fs_commands::copy_to_clipboard,
+            fs_commands::cut_to_clipboard,
+            fs_commands::paste_clipboard,
+            fs_commands::undo,
             git_commands::git_status,
             git_commands::git_branch,
             git_commands::git_root,

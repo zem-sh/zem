@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp } from "lucide-react"
 import {
@@ -7,6 +7,7 @@ import {
   DefaultFolderOpenedIcon,
 } from "@react-symbols/icons/utils"
 import { usePane } from './use-pane'
+import { ScrollFade } from '../scroll-fade'
 
 interface FileEntry {
   name: string
@@ -62,8 +63,9 @@ function sortEntries(entries: FileEntry[]): FileEntry[] {
 interface TreeNodeProps {
   entry: FileEntry
   depth: number
-  selectedPath: string | null
   isMultiSelected: boolean
+  showHidden: boolean
+  version: number
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
 }
@@ -71,8 +73,9 @@ interface TreeNodeProps {
 function TreeNode({
   entry,
   depth,
-  selectedPath,
   isMultiSelected,
+  showHidden,
+  version,
   onSelect,
   onNavigate,
 }: TreeNodeProps) {
@@ -80,7 +83,29 @@ function TreeNode({
   const [children, setChildren] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const isSelected = selectedPath === entry.path
+  const loadedVersion = useRef(0)
+
+  const loadChildren = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await invoke<FileEntry[]>("list_directory", {
+        path: entry.path,
+      })
+      setChildren(sortEntries(result))
+      loadedVersion.current = version
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (expanded && version !== loadedVersion.current) {
+      loadChildren()
+    }
+  }, [expanded, version])
 
   const handleChevronClick = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -93,19 +118,8 @@ function TreeNode({
 
     setExpanded(true)
 
-    if (children !== null) return
-
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await invoke<FileEntry[]>("list_directory", {
-        path: entry.path,
-      })
-      setChildren(sortEntries(result))
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setLoading(false)
+    if (children === null) {
+      loadChildren()
     }
   }
 
@@ -132,7 +146,7 @@ function TreeNode({
         data-is-dir={entry.is_dir ? 'true' : undefined}
         onClick={handleRowClick}
         onDoubleClick={handleRowDoubleClick}
-        className={`flex items-center px-2 py-0.5 cursor-pointer hover:bg-sidebar-accent/60 rounded-sm mx-1 my-0 transition-colors ${isMultiSelected ? 'bg-yellow-500/20' : isSelected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : ''}`}
+        className={`flex items-center px-2 py-0.5 cursor-pointer hover:bg-sidebar-accent/60 rounded-sm mx-1 my-0 transition-colors ${entry.name.startsWith('.') ? 'opacity-50' : ''} ${isMultiSelected ? 'bg-yellow-500/20' : ''}`}
         style={{ paddingLeft: `${4 + indent}px` }}
       >
         <span
@@ -178,17 +192,18 @@ function TreeNode({
           {children && (
             <div>
               {children
-                .filter((e) => !e.name.startsWith("."))
+                .filter((e) => showHidden || !e.name.startsWith("."))
                 .map((child) => (
-                  <TreeNode
-                    key={child.path}
-                    entry={child}
-                    depth={depth + 1}
-                    selectedPath={selectedPath}
-                    isMultiSelected={isMultiSelected}
-                    onSelect={onSelect}
-                    onNavigate={onNavigate}
-                  />
+                    <TreeNode
+                      key={child.path}
+                      entry={child}
+                      depth={depth + 1}
+                      isMultiSelected={false}
+                      showHidden={showHidden}
+                      version={version}
+                      onSelect={onSelect}
+                      onNavigate={onNavigate}
+                    />
                 ))}
             </div>
           )}
@@ -211,6 +226,24 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   const selectAnchorRef = useRef(-1)
   const selectModeRef = useRef(false)
   selectModeRef.current = selectMode
+  const selectBaseRef = useRef(new Set<string>())
+  const [showHidden, setShowHidden] = useState(false)
+  const [version, setVersion] = useState(0)
+  const bumpVersion = () => setVersion(v => v + 1)
+  const [notif, setNotif] = useState<string | null>(null)
+  const notifTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  const showNotif = (msg: string) => {
+    setNotif(msg)
+    if (notifTimer.current) clearTimeout(notifTimer.current)
+    notifTimer.current = setTimeout(() => setNotif(null), 2500)
+  }
+
+  const exitSelectMode = () => {
+    setSelectMode(false)
+    selectModeRef.current = false
+  }
+
   const [inlineInput, setInlineInput] = useState<{ mode: 'create' } | { mode: 'rename'; path: string; name: string } | null>(null)
 
   const { rootRef } = usePane(
@@ -240,11 +273,11 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         if (found) {
           setSelectedPath(found.path)
         } else if (sorted.length) {
-          const first = sorted.find(e => !e.name.startsWith(".")) ?? sorted[0]
+          const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith(".")) ?? sorted[0])
           setSelectedPath(first.path)
         }
       } else if (sorted.length && restoreSelRef.current === undefined) {
-        const first = sorted.find(e => !e.name.startsWith(".")) ?? sorted[0]
+        const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith(".")) ?? sorted[0])
         setSelectedPath(first.path)
       }
 
@@ -336,6 +369,9 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     })
   }, [])
 
+  useEffect(() => {
+    if (currentPath) loadDirectory(currentPath, false)
+  }, [showHidden])
 
   const startCreate = useCallback(() => {
     setInlineInput({ mode: 'create' })
@@ -358,6 +394,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const full = currentPathRef.current + '/' + clean
       try { await invoke("create_entry", { path: full, isDir }) }
       catch (e) { console.error('Create failed:', e) }
+      bumpVersion()
       setRestoreSel(full)
       loadDirectoryRef.current(currentPathRef.current, false)
     } else {
@@ -365,6 +402,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const newPath = parent + '/' + value
       try { await invoke("rename_entry", { oldPath: input.path, newPath }) }
       catch (e) { console.error('Rename failed:', e) }
+      bumpVersion()
       setRestoreSel(newPath)
       loadDirectoryRef.current(currentPathRef.current, false)
     }
@@ -400,9 +438,12 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     const selPath = selectedPathRef.current
     const rows = container.querySelectorAll<HTMLElement>('[data-path]')
 
-    const curIndex = selPath && rows.length
-      ? Array.from(rows).findIndex((el) => el.dataset.path === selPath)
-      : -1
+    let curIndex = -1
+    if (selPath) {
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].dataset.path === selPath) { curIndex = i; break }
+      }
+    }
 
     const pick = (index: number) => {
       if (!rows.length) return
@@ -410,7 +451,6 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const path = rows[i]?.dataset.path
       if (path) {
         setSelectedPath(path)
-        rows[i].scrollIntoView({ block: 'nearest' })
       }
     }
 
@@ -431,8 +471,8 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             pick(next)
             const from = Math.min(selectAnchorRef.current, next)
             const to = Math.max(selectAnchorRef.current, next)
-            setSelectedPaths(prev => {
-              const nextSet = new Set(prev)
+            setSelectedPaths(() => {
+              const nextSet = new Set(selectBaseRef.current)
               for (let i = from; i <= to; i++) {
                 const p = rows[i]?.dataset.path
                 if (p) nextSet.add(p)
@@ -447,13 +487,13 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         break
       case 'k':
         if (rows.length) {
-          const prev = curIndex - 1
+          const prevIdx = curIndex - 1
           if (selectModeRef.current && curIndex >= 0) {
-            pick(prev)
-            const from = Math.min(selectAnchorRef.current, prev)
-            const to = Math.max(selectAnchorRef.current, prev)
-            setSelectedPaths(prevSet => {
-              const nextSet = new Set(prevSet)
+            pick(prevIdx)
+            const from = Math.min(selectAnchorRef.current, prevIdx)
+            const to = Math.max(selectAnchorRef.current, prevIdx)
+            setSelectedPaths(() => {
+              const nextSet = new Set(selectBaseRef.current)
               for (let i = from; i <= to; i++) {
                 const p = rows[i]?.dataset.path
                 if (p) nextSet.add(p)
@@ -461,7 +501,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
               return nextSet
             })
           } else {
-            pick(prev)
+            pick(prevIdx)
           }
         }
         handled = true
@@ -528,20 +568,25 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       case 'V':
         if (rows.length && curIndex >= 0) {
           selectAnchorRef.current = curIndex
+          selectBaseRef.current = new Set(selectedPaths)
+          const curPath = rows[curIndex]?.dataset.path
+          if (curPath) selectBaseRef.current.add(curPath)
           setSelectMode(true)
           selectModeRef.current = true
-          const curPath = rows[curIndex]?.dataset.path
-          if (curPath) setSelectedPaths(prev => new Set(prev).add(curPath))
+          setSelectedPaths(new Set(selectBaseRef.current))
         }
         handled = true
         break
       case 'Escape':
         if (selectModeRef.current) {
-          setSelectMode(false)
-          selectModeRef.current = false
+          exitSelectMode()
         } else {
           setSelectedPaths(new Set())
         }
+        handled = true
+        break
+      case '.':
+        setShowHidden(prev => !prev)
         handled = true
         break
       case 'd':
@@ -554,6 +599,59 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         break
       case 'R':
         startRename()
+        handled = true
+        break
+      case 'c':
+        {
+          const paths = selectedPathsRef.current.size > 0
+            ? Array.from(selectedPathsRef.current)
+            : selectedPathRef.current ? [selectedPathRef.current] : []
+          if (paths.length) {
+            invoke("copy_to_clipboard", { paths })
+            const itemLabel = paths.length === 1 ? 'item' : 'items'
+            showNotif(`Copied ${paths.length} ${itemLabel}`)
+          }
+        }
+        exitSelectMode()
+        handled = true
+        break
+      case 'x':
+        {
+          const paths = selectedPathsRef.current.size > 0
+            ? Array.from(selectedPathsRef.current)
+            : selectedPathRef.current ? [selectedPathRef.current] : []
+          if (paths.length) {
+            invoke("cut_to_clipboard", { paths })
+            const itemLabel = paths.length === 1 ? 'item' : 'items'
+            showNotif(`Cut ${paths.length} ${itemLabel}`)
+          }
+        }
+        exitSelectMode()
+        handled = true
+        break
+      case 'p':
+        if (currentPathRef.current) {
+          const dest = currentPathRef.current
+          invoke("paste_clipboard", { destDir: dest })
+            .then((msg: unknown) => {
+              showNotif(msg as string)
+              bumpVersion()
+              exitSelectMode()
+              setSelectedPaths(new Set())
+              if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
+            })
+        }
+        handled = true
+        break
+      case 'u':
+        invoke("undo")
+          .then((msg: unknown) => {
+            showNotif(msg as string)
+            bumpVersion()
+            exitSelectMode()
+            setSelectedPaths(new Set())
+            if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
+          })
         handled = true
         break
     }
@@ -577,15 +675,19 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     }
   }, [])
 
-  const [indicatorPos, setIndicatorPos] = useState<{ top: number; height: number } | null>(null)
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const el = indicatorRef.current
+    if (!el) return
+    if (!selectedPath) { el.style.display = 'none'; return }
+    el.style.display = ''
     const container = entriesContainerRef.current
-    if (!container || !selectedPath) { setIndicatorPos(null); return }
+    if (!container) return
     const escaped = selectedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     const row = container.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
-    if (!row) { setIndicatorPos(null); return }
-    setIndicatorPos({ top: row.offsetTop, height: row.offsetHeight })
+    if (!row) { el.style.display = 'none'; return }
+    el.style.top = `${row.offsetTop}px`
+    el.style.height = `${row.offsetHeight}px`
+    row.scrollIntoView({ block: 'nearest' })
   }, [selectedPath])
 
   const restoreSelRef = useRef(restoreSel)
@@ -614,11 +716,29 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
+    exitSelectMode()
+    bumpVersion()
+    const itemLabel = paths.length === 1 ? 'item' : 'items'
+    showNotif(`Deleted ${paths.length} ${itemLabel}`)
     if (currentPathRef.current) {
       const scrollEl = rootRef.current?.querySelector('.overflow-auto')
       if (scrollEl) restoreScrollTopRef.current = scrollEl.scrollTop
-      pendingPathRef.current = neighborPath
-      loadDirectoryRef.current(currentPathRef.current, false)
+      pendingPathRef.current = null
+      await loadDirectoryRef.current(currentPathRef.current, false)
+      setSelectedPath(null)
+      if (neighborPath) {
+        const tryRestore = () => {
+          const c = entriesContainerRef.current
+          if (!c) return
+          const escaped = neighborPath!.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+          if (c.querySelector(`[data-path="${escaped}"]`)) {
+            setSelectedPath(neighborPath!)
+          } else {
+            requestAnimationFrame(tryRestore)
+          }
+        }
+        requestAnimationFrame(tryRestore)
+      }
     }
   }
   deleteSelectedRef.current = deleteSelected
@@ -698,7 +818,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto min-h-0 min-w-0">
+      <ScrollFade className="min-w-0">
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
@@ -712,13 +832,11 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             data-entries-container
             className="relative select-none min-w-full py-0.5"
           >
-            {indicatorPos && (
-              <div
-                ref={indicatorRef}
-                className="absolute left-0 w-[3px] bg-primary rounded-r-sm transition-all duration-100 pointer-events-none"
-                style={{ top: indicatorPos.top, height: indicatorPos.height }}
-              />
-            )}
+            <div
+              ref={indicatorRef}
+              className="absolute left-0 w-[3px] bg-primary rounded-r-sm pointer-events-none"
+              style={{ display: 'none' }}
+            />
             {inlineInput && (
               <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md">
                 <span className="text-muted-foreground shrink-0 w-4 text-center">
@@ -726,6 +844,10 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
                 </span>
                 <input
                   autoFocus
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck="false"
                   className="flex-1 bg-transparent outline-none text-xs min-w-0"
                   placeholder={
                     inlineInput.mode === 'create'
@@ -756,14 +878,15 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
               <div className="p-4 text-muted-foreground text-center">Empty folder</div>
             ) : (
               entries
-                .filter((e) => !e.name.startsWith("."))
+                .filter((e) => showHidden || !e.name.startsWith("."))
                 .map((entry) => (
                   <TreeNode
                     key={entry.path}
                     entry={entry}
                     depth={0}
-                    selectedPath={selectedPath}
                     isMultiSelected={selectedPaths.has(entry.path)}
+                    showHidden={showHidden}
+                    version={version}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
                   />
@@ -771,16 +894,19 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             )}
           </div>
         ) : null}
-      </div>
+      </ScrollFade>
 
       <div className="shrink-0 border-t border-border px-3 py-1.5 text-muted-foreground flex items-center gap-4">
         <span className="shrink-0 font-medium text-foreground/70">{selectMode ? 'SELECT' : 'NORMAL'}</span>
-        {selectedPaths.size > 0 ? (
+        {showHidden && <span className="shrink-0 text-foreground/50">.</span>}
+        {notif ? (
+          <span className="shrink-0 animate-in fade-in slide-in-from-left-1 duration-200 text-foreground">{notif}</span>
+        ) : selectedPaths.size > 0 ? (
           <span className="shrink-0">{selectedPaths.size} selected</span>
         ) : (
           <>
-            <span className="shrink-0">{entries ? entries.filter(e => !e.is_dir).length : 0} files</span>
-            <span className="shrink-0">{entries ? entries.filter(e => e.is_dir).length : 0} folders</span>
+            <span className="shrink-0">{entries ? entries.filter(e => !e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0} files</span>
+            <span className="shrink-0">{entries ? entries.filter(e => e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0} folders</span>
           </>
         )}
       </div>

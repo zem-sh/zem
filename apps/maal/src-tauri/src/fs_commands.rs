@@ -1,6 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 #[derive(Serialize)]
@@ -12,6 +13,98 @@ pub struct FileEntry {
     pub size: u64,
     pub modified: u64,
 }
+
+// ── Clipboard ──────────────────────────────────────────
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Clipboard {
+    pub paths: Vec<String>,
+    pub cut: bool,
+}
+
+pub struct ClipboardState(pub Mutex<Option<Clipboard>>);
+
+impl Default for ClipboardState {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+// ── Undo ───────────────────────────────────────────────
+
+#[derive(Clone, Serialize, Deserialize)]
+pub enum UndoEntry {
+    /// Created file/dir that can be deleted
+    Created { path: String },
+    /// File/dir that was renamed (from → to)
+    Renamed { from: String, to: String },
+    /// Files that were copied here (dest paths to delete)
+    PastedCopy { dests: Vec<String> },
+    /// Files that were moved here (source → dest, move back to undo)
+    PastedCut { pairs: Vec<(String, String)> },
+    /// Files that were deleted and backed up (path → backup)
+    Deleted { pairs: Vec<(String, String)> },
+}
+
+pub struct UndoState(pub Mutex<Vec<UndoEntry>>);
+
+impl Default for UndoState {
+    fn default() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+}
+
+// ── Temp dir for delete backups ────────────────────────
+
+pub struct UndoDir(pub Mutex<String>);
+
+impl Default for UndoDir {
+    fn default() -> Self {
+        let dir = std::env::temp_dir().join(format!("maal_undo_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        Self(Mutex::new(dir.to_string_lossy().to_string()))
+    }
+}
+
+// ── Helpers ────────────────────────────────────────────
+
+fn copy_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    if src.is_dir() {
+        fs::create_dir_all(dst).map_err(|e| format!("Failed to create dir: {}", e))?;
+        for entry in fs::read_dir(src).map_err(|e| format!("Failed to read dir: {}", e))? {
+            let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+            let file_type = entry.file_type().map_err(|e| format!("Failed to get type: {}", e))?;
+            if file_type.is_dir() {
+                copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
+            } else {
+                fs::copy(entry.path(), dst.join(entry.file_name()))
+                    .map_err(|e| format!("Failed to copy file: {}", e))?;
+            }
+        }
+        Ok(())
+    } else {
+        fs::copy(src, dst).map_err(|e| format!("Failed to copy file: {}", e))?;
+        Ok(())
+    }
+}
+
+fn unique_copy_name(dst_dir: &Path, name: &str) -> PathBuf {
+    let mut dst = dst_dir.join(name);
+    if !dst.exists() {
+        return dst;
+    }
+    let stem = Path::new(name).file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    for i in 1.. {
+        dst = dst_dir.join(format!("{}_{}{}", stem, i, ext));
+        if !dst.exists() {
+            return dst;
+        }
+    }
+    dst
+}
+
+// ── Directory listing ──────────────────────────────────
 
 #[tauri::command]
 pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
@@ -63,11 +156,86 @@ pub fn home_dir() -> Result<String, String> {
     std::env::var("HOME").map_err(|_| "Could not determine home directory".to_string())
 }
 
+// ── Clipboard operations ───────────────────────────────
+
 #[tauri::command]
-pub fn create_entry(path: String, is_dir: bool) -> Result<(), String> {
+pub fn copy_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
+    let mut clip = state.0.lock().map_err(|e| e.to_string())?;
+    *clip = Some(Clipboard { paths, cut: false });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cut_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
+    let mut clip = state.0.lock().map_err(|e| e.to_string())?;
+    *clip = Some(Clipboard { paths, cut: true });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn paste_clipboard(
+    clip_state: tauri::State<'_, ClipboardState>,
+    undo_state: tauri::State<'_, UndoState>,
+    dest_dir: String,
+) -> Result<String, String> {
+    let (paths, cut) = {
+        let guard = clip_state.0.lock().map_err(|e| e.to_string())?;
+        let clip = guard.as_ref().ok_or_else(|| "Clipboard is empty".to_string())?;
+        (clip.paths.clone(), clip.cut)
+    };
+
+    let dest = Path::new(&dest_dir);
+    let mut undo_entry = if cut {
+        UndoEntry::PastedCut { pairs: Vec::new() }
+    } else {
+        UndoEntry::PastedCopy { dests: Vec::new() }
+    };
+
+    let mut count = 0u32;
+    for src_path in &paths {
+        let src = Path::new(src_path);
+        let name = src.file_name().ok_or_else(|| "Invalid path".to_string())?.to_string_lossy().to_string();
+        let dst = unique_copy_name(dest, &name);
+
+        if cut {
+            let dst_str = dst.to_string_lossy().to_string();
+            fs::rename(src, &dst).map_err(|e| format!("Failed to move: {}", e))?;
+            if let UndoEntry::PastedCut { ref mut pairs } = &mut undo_entry {
+                pairs.push((src_path.clone(), dst_str));
+            }
+        } else {
+            copy_recursive(src, &dst)?;
+            if let UndoEntry::PastedCopy { ref mut dests } = &mut undo_entry {
+                dests.push(dst.to_string_lossy().to_string());
+            }
+        }
+        count += 1;
+    }
+
+    let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
+    stack.push(undo_entry);
+
+    if cut {
+        let mut clip = clip_state.0.lock().map_err(|e| e.to_string())?;
+        *clip = None;
+    }
+
+    let action = if cut { "Moved" } else { "Pasted" };
+    let item_label = if count == 1 { "item" } else { "items" };
+    Ok(format!("{} {} {}", action, count, item_label))
+}
+
+// ── File operations with undo ──────────────────────────
+
+#[tauri::command]
+pub fn create_entry(
+    undo_state: tauri::State<'_, UndoState>,
+    path: String,
+    is_dir: bool,
+) -> Result<(), String> {
     let p = Path::new(&path);
     if is_dir {
-        fs::create_dir_all(p).map_err(|e| format!("Failed to create directory: {}", e))
+        fs::create_dir_all(p).map_err(|e| format!("Failed to create directory: {}", e))?;
     } else {
         if let Some(parent) = p.parent() {
             if !parent.exists() {
@@ -75,24 +243,125 @@ pub fn create_entry(path: String, is_dir: bool) -> Result<(), String> {
             }
         }
         fs::File::create(p).map_err(|e| format!("Failed to create file: {}", e))?;
-        Ok(())
     }
+    let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
+    stack.push(UndoEntry::Created { path });
+    Ok(())
 }
 
 #[tauri::command]
-pub fn delete_entry(path: String) -> Result<(), String> {
+pub fn delete_entry(
+    undo_state: tauri::State<'_, UndoState>,
+    undo_dir: tauri::State<'_, UndoDir>,
+    path: String,
+) -> Result<(), String> {
     let p = Path::new(&path);
     if !p.exists() {
         return Err("Path does not exist".to_string());
     }
-    if p.is_dir() {
-        fs::remove_dir_all(p).map_err(|e| format!("Failed to delete directory: {}", e))
-    } else {
-        fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))
+
+    let undo_base = Path::new(&*undo_dir.0.lock().map_err(|e| e.to_string())?).to_path_buf();
+
+    let backup_dir = undo_base.join("files");
+    fs::create_dir_all(&backup_dir).map_err(|e| format!("Failed to create backup dir: {}", e))?;
+
+    fn backup_path(src: &Path, backup_dir: &Path, counter: &mut u64) -> PathBuf {
+        let name = src.file_name().unwrap_or_default();
+        let backup = backup_dir.join(format!("{}_{}", *counter, name.to_string_lossy()));
+        *counter += 1;
+        backup
     }
+
+    let mut counter = 0u64;
+    let mut pairs = Vec::new();
+
+    if p.is_dir() {
+        // For directories, recursively copy to backup then delete
+        let backup = backup_path(p, &backup_dir, &mut counter);
+        copy_recursive(p, &backup)?;
+        fs::remove_dir_all(p).map_err(|e| format!("Failed to delete directory: {}", e))?;
+        pairs.push((path, backup.to_string_lossy().to_string()));
+    } else {
+        let backup = backup_path(p, &backup_dir, &mut counter);
+        fs::copy(p, &backup).map_err(|e| format!("Failed to backup file: {}", e))?;
+        fs::remove_file(p).map_err(|e| format!("Failed to delete file: {}", e))?;
+        pairs.push((path, backup.to_string_lossy().to_string()));
+    }
+
+    let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
+    stack.push(UndoEntry::Deleted { pairs });
+    Ok(())
 }
 
 #[tauri::command]
-pub fn rename_entry(old_path: String, new_path: String) -> Result<(), String> {
-    fs::rename(&old_path, &new_path).map_err(|e| format!("Failed to rename: {}", e))
+pub fn rename_entry(
+    undo_state: tauri::State<'_, UndoState>,
+    old_path: String,
+    new_path: String,
+) -> Result<(), String> {
+    fs::rename(&old_path, &new_path).map_err(|e| format!("Failed to rename: {}", e))?;
+    let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
+    stack.push(UndoEntry::Renamed { from: old_path, to: new_path });
+    Ok(())
+}
+
+// ── Undo ───────────────────────────────────────────────
+
+#[tauri::command]
+pub fn undo(
+    undo_state: tauri::State<'_, UndoState>,
+) -> Result<String, String> {
+    let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
+    let entry = stack.pop().ok_or_else(|| "Nothing to undo".to_string())?;
+    drop(stack);
+
+    match entry {
+        UndoEntry::Created { path } => {
+            let p = Path::new(&path);
+            if p.is_dir() {
+                fs::remove_dir_all(p).map_err(|e| format!("Failed to remove: {}", e))?;
+            } else {
+                fs::remove_file(p).map_err(|e| format!("Failed to remove: {}", e))?;
+            }
+            Ok("Undid create".to_string())
+        }
+        UndoEntry::Renamed { from, to } => {
+            fs::rename(&to, &from).map_err(|e| format!("Failed to rename back: {}", e))?;
+            Ok("Undid rename".to_string())
+        }
+        UndoEntry::PastedCopy { dests } => {
+            let n = dests.len();
+            for d in &dests {
+                let p = Path::new(d);
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(p);
+                } else {
+                    let _ = fs::remove_file(p);
+                }
+            }
+            let item_label = if n == 1 { "item" } else { "items" };
+            Ok(format!("Undid paste (removed {} {})", n, item_label))
+        }
+        UndoEntry::PastedCut { pairs } => {
+            let n = pairs.len();
+            for (src, dst) in &pairs {
+                let _ = fs::rename(dst, src);
+            }
+            let item_label = if n == 1 { "item" } else { "items" };
+            Ok(format!("Undid move (restored {} {})", n, item_label))
+        }
+        UndoEntry::Deleted { pairs } => {
+            let n = pairs.len();
+            for (original, backup) in &pairs {
+                let backup_path = Path::new(backup);
+                let orig_path = Path::new(original);
+                if let Some(parent) = orig_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::rename(backup_path, orig_path);
+            }
+            let item_label = if n == 1 { "item" } else { "items" };
+            Ok(format!("Undid delete (restored {} {})", n, item_label))
+        }
+    }
 }
