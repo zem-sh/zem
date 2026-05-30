@@ -21,6 +21,7 @@ import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
+import { FileExplorer } from "./file-explorer"
 import { SourceControl } from "./source-control"
 import { ScrollFade } from "./scroll-fade"
 
@@ -266,26 +267,7 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.flatMap((ws, wi) =>
-                      ws.tiles.flatMap(tile =>
-                        tile.panes
-                          .filter(p => p.kind === 'explorer')
-                          .map(pane => (
-                            <div
-                              key={pane.id}
-                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
-                              className={cn(
-                                'p-2 mx-1.5 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                              )}
-                            >
-                              <Folder className="shrink-0 size-4" />
-                              <span className="truncate">{pane.title}</span>
-                              <span className="text-muted-foreground/50 text-xs shrink-0">[{ws.name}]</span>
-                            </div>
-                          ))
-                      )
-                    )}
+                    <FileExplorer />
                   </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>

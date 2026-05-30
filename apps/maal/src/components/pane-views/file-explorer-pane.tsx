@@ -65,7 +65,7 @@ interface TreeNodeProps {
   depth: number
   isMultiSelected: boolean
   showHidden: boolean
-  version: number
+  treeKey: number
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
 }
@@ -75,7 +75,7 @@ function TreeNode({
   depth,
   isMultiSelected,
   showHidden,
-  version,
+  treeKey,
   onSelect,
   onNavigate,
 }: TreeNodeProps) {
@@ -83,29 +83,19 @@ function TreeNode({
   const [children, setChildren] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const loadedVersion = useRef(0)
-
-  const loadChildren = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const result = await invoke<FileEntry[]>("list_directory", {
-        path: entry.path,
-      })
-      setChildren(sortEntries(result))
-      loadedVersion.current = version
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const treeKeyRef = useRef(treeKey)
 
   useEffect(() => {
-    if (expanded && version !== loadedVersion.current) {
-      loadChildren()
-    }
-  }, [expanded, version])
+    if (!expanded) return
+    treeKeyRef.current = treeKey
+    setChildren(null)
+    setLoading(true)
+    setError(null)
+    invoke<FileEntry[]>("list_directory", { path: entry.path })
+      .then((result) => setChildren(sortEntries(result)))
+      .catch((e) => setError(String(e)))
+      .finally(() => setLoading(false))
+  }, [treeKey])
 
   const handleChevronClick = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -118,8 +108,20 @@ function TreeNode({
 
     setExpanded(true)
 
-    if (children === null) {
-      loadChildren()
+    if (treeKeyRef.current === treeKey && children !== null) return
+
+    treeKeyRef.current = treeKey
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await invoke<FileEntry[]>("list_directory", {
+        path: entry.path,
+      })
+      setChildren(sortEntries(result))
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -194,16 +196,16 @@ function TreeNode({
               {children
                 .filter((e) => showHidden || !e.name.startsWith("."))
                 .map((child) => (
-                    <TreeNode
-                      key={child.path}
-                      entry={child}
-                      depth={depth + 1}
-                      isMultiSelected={false}
-                      showHidden={showHidden}
-                      version={version}
-                      onSelect={onSelect}
-                      onNavigate={onNavigate}
-                    />
+                  <TreeNode
+                    key={child.path}
+                    entry={child}
+                    depth={depth + 1}
+                    isMultiSelected={false}
+                    showHidden={showHidden}
+                    treeKey={treeKey}
+                    onSelect={onSelect}
+                    onNavigate={onNavigate}
+                  />
                 ))}
             </div>
           )}
@@ -228,8 +230,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   selectModeRef.current = selectMode
   const selectBaseRef = useRef(new Set<string>())
   const [showHidden, setShowHidden] = useState(false)
-  const [version, setVersion] = useState(0)
-  const bumpVersion = () => setVersion(v => v + 1)
+  const [treeKey, setTreeKey] = useState(0)
   const [notif, setNotif] = useState<string | null>(null)
   const notifTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -249,7 +250,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   const { rootRef } = usePane(
     id,
     isFocused,
-    () => rootRef.current?.focus(),
+    undefined,
     (action) => {
       if (action === 'refresh' && currentPath) {
         loadDirectory(currentPath, false)
@@ -394,7 +395,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const full = currentPathRef.current + '/' + clean
       try { await invoke("create_entry", { path: full, isDir }) }
       catch (e) { console.error('Create failed:', e) }
-      bumpVersion()
+      setTreeKey(k => k + 1)
       setRestoreSel(full)
       loadDirectoryRef.current(currentPathRef.current, false)
     } else {
@@ -402,7 +403,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const newPath = parent + '/' + value
       try { await invoke("rename_entry", { oldPath: input.path, newPath }) }
       catch (e) { console.error('Rename failed:', e) }
-      bumpVersion()
+      setTreeKey(k => k + 1)
       setRestoreSel(newPath)
       loadDirectoryRef.current(currentPathRef.current, false)
     }
@@ -635,23 +636,23 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
           invoke("paste_clipboard", { destDir: dest })
             .then((msg: unknown) => {
               showNotif(msg as string)
-              bumpVersion()
               exitSelectMode()
               setSelectedPaths(new Set())
+              setTreeKey(k => k + 1)
               if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
             })
         }
         handled = true
         break
       case 'u':
-        invoke("undo")
-          .then((msg: unknown) => {
-            showNotif(msg as string)
-            bumpVersion()
-            exitSelectMode()
-            setSelectedPaths(new Set())
-            if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
-          })
+          invoke("undo")
+            .then((msg: unknown) => {
+              showNotif(msg as string)
+              exitSelectMode()
+              setSelectedPaths(new Set())
+              setTreeKey(k => k + 1)
+              if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
+            })
         handled = true
         break
     }
@@ -717,28 +718,14 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     }
     setSelectedPaths(new Set())
     exitSelectMode()
-    bumpVersion()
     const itemLabel = paths.length === 1 ? 'item' : 'items'
     showNotif(`Deleted ${paths.length} ${itemLabel}`)
+    setTreeKey(k => k + 1)
     if (currentPathRef.current) {
       const scrollEl = rootRef.current?.querySelector('.overflow-auto')
       if (scrollEl) restoreScrollTopRef.current = scrollEl.scrollTop
-      pendingPathRef.current = null
-      await loadDirectoryRef.current(currentPathRef.current, false)
-      setSelectedPath(null)
-      if (neighborPath) {
-        const tryRestore = () => {
-          const c = entriesContainerRef.current
-          if (!c) return
-          const escaped = neighborPath!.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-          if (c.querySelector(`[data-path="${escaped}"]`)) {
-            setSelectedPath(neighborPath!)
-          } else {
-            requestAnimationFrame(tryRestore)
-          }
-        }
-        requestAnimationFrame(tryRestore)
-      }
+      pendingPathRef.current = neighborPath
+      loadDirectoryRef.current(currentPathRef.current, false)
     }
   }
   deleteSelectedRef.current = deleteSelected
@@ -773,7 +760,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   }, [entries, restoreSel])
 
   return (
-    <div ref={rootRef} tabIndex={-1} className="w-full h-full flex flex-col text-xs focus:outline-none">
+    <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
       <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
         <button
           onClick={goBack}
@@ -886,7 +873,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
                     depth={0}
                     isMultiSelected={selectedPaths.has(entry.path)}
                     showHidden={showHidden}
-                    version={version}
+                    treeKey={treeKey}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
                   />

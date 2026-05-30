@@ -298,7 +298,7 @@ export default function TilingLayout() {
                     key={pane.id}
                     data-tile-idx={tileIdx}
                     data-pane-idx={paneIdx}
-                    className="flex flex-col shrink-0 t-resize relative"
+                    className="flex flex-col shrink-0 t-resize relative animate-in fade-in zoom-in-95 duration-200"
                     style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}
                     onContextMenu={e => {
                       e.preventDefault()
@@ -323,7 +323,7 @@ export default function TilingLayout() {
                       )}
                       <div className={cn(
                         'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
-                        isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-60',
+                        isFocused ? 'opacity-100 shadow-2xl' : 'shadow-none opacity-80',
                       )}>
                         <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
                       </div>
