@@ -1,16 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate, useLocation } from '@tanstack/react-router'
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarGroupContent,
   SidebarHeader,
-  SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
   SidebarRail,
   SidebarTrigger,
   SidebarGroupAction,
@@ -18,30 +14,21 @@ import {
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
-  ArrowLeft, BellIcon, BotIcon, ChevronRight, Folder, Info, Keyboard, Plus,
+  BellIcon, BotIcon, ChevronRight, Folder, Plus,
   SearchIcon, Settings, Terminal, MoreHorizontal,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
+import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
 import { FileExplorer } from "./file-explorer"
 import { SourceControl } from "./source-control"
 import { ScrollFade } from "./scroll-fade"
 
-const settingsNav = [
-  { tab: 'general', label: 'General', icon: Settings },
-  { tab: 'keybindings', label: 'Keybindings', icon: Keyboard },
-  { tab: 'about', label: 'About', icon: Info },
-] as const
-
 export function AppSidebar() {
-  const navigate = useNavigate()
   const { sidebarMode } = useSidebar()
-  const location = useLocation()
-  const isSettings = location.pathname === '/settings'
-  const currentTab = isSettings
-    ? new URLSearchParams(window.location.search).get('tab') || 'general'
-    : null
+  const setSettingsOpen = useSettingsStore(s => s.setOpen)
+  const setSettingsTab = useSettingsStore(s => s.setTab)
 
   const { workspaces, focusedWs, focusedPaneId, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
 
@@ -72,12 +59,13 @@ export function AppSidebar() {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault()
-        navigate({ to: '/settings', search: { tab: 'general' } })
+        setSettingsOpen(true)
+        setSettingsTab('general')
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [navigate])
+  }, [setSettingsOpen, setSettingsTab])
 
   const toggleCollapse = (i: number) =>
     setCollapsed((prev) => {
@@ -131,16 +119,16 @@ export function AppSidebar() {
     <Sidebar collapsible={sidebarMode === 'floating' ? 'floating' : 'none'}>
       <SidebarHeader>
         <div data-tauri-drag-region className='flex justify-between'>
-          <div className='flex  items-center  gap-2'>
-            <div className='flex items-center gap-2 p-2'>
-              <span className="size-3.5  bg-muted-foreground/50 rounded-full"></span>
-              <span className="size-3.5  bg-muted-foreground/50 rounded-full"></span>
-              <span className="size-3.5  bg-muted-foreground/50 rounded-full"></span>
+          <div className='flex  items-center gap-2'>
+            <div className='flex items-center gap-2'>
+              <span className="size-4 bg-muted-foreground/50 rounded-full"></span>
+              <span className="size-4 bg-muted-foreground/50 rounded-full"></span>
+              <span className="size-4  bg-muted-foreground/50 rounded-full"></span>
             </div>
             <SidebarTrigger />
           </div>
           <div>
-            <Button variant={"ghost"}>
+            <Button className='-mr-2' size={"icon-lg"} variant={"ghost"}>
               <BellIcon />
             </Button>
           </div>
@@ -148,33 +136,14 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {isSettings ? (
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {settingsNav.map(item => (
-                  <SidebarMenuItem key={item.tab}>
-                    <SidebarMenuButton
-                      onClick={() => navigate({ to: '/settings', search: { tab: item.tab } })}
-                      className={cn(currentTab === item.tab && 'bg-sidebar-accent text-sidebar-accent-foreground')}
-                    >
-                      <item.icon size={16} />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : (
-          <>
-            <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
-              <div className='flex  items-center gap-1'>
-                <SearchIcon size={14} />
-                <span>Search</span>
-              </div>
+        <>
+          <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
+            <div className='flex  items-center gap-1'>
+              <SearchIcon size={14} />
+              <span>Search</span>
             </div>
-            <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
+          </div>
+          <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
               <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(0, ratios[0]) }}>
                 <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>
                 <SidebarGroupAction onClick={newWorkspace}>
@@ -336,21 +305,15 @@ export function AppSidebar() {
 
             </div>
           </>
-        )}
       </SidebarContent>
 
       <SidebarFooter className="flex-col   justify-center items-center">
         <SidebarMenuButton
-          className={cn(" text-muted-foreground", isSettings && 'text-sidebar-accent-foreground')}
-          onClick={() => navigate({ to: isSettings ? '/' : '/settings', search: { tab: 'general' } })}
+          className="text-muted-foreground"
+          onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
-          {isSettings ? <>
-            <ArrowLeft />
-            <>Back</>
-          </> : <>
-            <Settings />
-            <>Settings</>
-          </>}
+          <Settings />
+          <>Settings</>
         </SidebarMenuButton>
       </SidebarFooter>
       {sidebarMode !== 'floating' && <SidebarRail />}

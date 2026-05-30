@@ -184,7 +184,6 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none" | "floating"
 }) {
   const { state } = useSidebar()
-  const { padding } = useTilingStore()
 
   if (collapsible === "floating") {
     return (
@@ -195,9 +194,8 @@ function Sidebar({
   }
   return (
     <div
-      className={cn("group ring ring-sidebar-border shadow-xl bg-sidebar rounded-xl text-sidebar-foreground md:block"
+      className={cn("group p-2 rounded-xl text-sidebar-foreground md:block"
       )}
-      style={{ margin: `${padding * 4}px 0 ${padding * 4}px ${padding * 4}px`, padding: `4px` }}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-side={side}
@@ -520,7 +518,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex mb-2 flex-col gap-2", className)}
+      className={cn("flex mb-2 px-1 flex-col gap-2", className)}
       {...props}
     />
   )

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, useCallback, useDeferredValue, type KeyboardEvent, type ReactNode } from "react"
-import { useNavigate } from "@tanstack/react-router"
 import {
   Command,
   CommandCollection,
@@ -16,6 +15,7 @@ import {
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { useTilingStore, type PaneKind } from "@/store/tiling-store"
 import { useSidebar } from "@/components/ui/sidebar"
+import { useSettingsStore } from "@/store/settings-store"
 import {
   ArrowUpFromLine,
   FolderKanban,
@@ -126,10 +126,11 @@ function CommandPaletteDialog() {
 
 function CommandPaletteContent() {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
-  const navigate = useNavigate()
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
   const { toggleSidebar } = useSidebar()
+  const setSettingsOpen = useSettingsStore((s) => s.setOpen)
+  const setSettingsTab = useSettingsStore((s) => s.setTab)
 
   const {
     workspaces,
@@ -259,7 +260,8 @@ function CommandPaletteContent() {
         shortcut: "⌘,",
         run: () => {
           setOpen(false)
-          navigate({ to: "/settings", search: { tab: "general" } })
+          setSettingsOpen(true)
+          setSettingsTab("general")
         },
       },
       {
@@ -270,7 +272,8 @@ function CommandPaletteContent() {
         icon: <Keyboard className="size-4 text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
-          navigate({ to: "/settings", search: { tab: "keybindings" } })
+          setSettingsOpen(true)
+          setSettingsTab("keybindings")
         },
       },
       {
@@ -281,7 +284,8 @@ function CommandPaletteContent() {
         icon: <Info className="size-4 text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
-          navigate({ to: "/settings", search: { tab: "about" } })
+          setSettingsOpen(true)
+          setSettingsTab("about")
         },
       },
     ]
@@ -358,8 +362,9 @@ function CommandPaletteContent() {
     focusPaneById,
     selectWorkspace,
     toggleSidebar,
-    navigate,
     setOpen,
+    setSettingsOpen,
+    setSettingsTab,
   ])
 
   // ── Filter ────────────────────────────────────────────────────────────────

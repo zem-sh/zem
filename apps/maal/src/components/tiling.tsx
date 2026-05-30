@@ -269,7 +269,7 @@ export default function TilingLayout() {
     <div
       ref={containerRef}
       className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
-      style={{ padding: `${pad}px 0 ${pad}px 0`, marginLeft: pad }}
+      style={{ padding: `${pad}px 0 ${pad}px 0`, }}
     >
       {ws.tiles.map((tile, tileIdx) => {
         const isFocusedTile = tileIdx === ws.focusedTile

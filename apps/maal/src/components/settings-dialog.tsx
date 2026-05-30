@@ -1,56 +1,55 @@
-import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { useTheme } from '@/components/theme-provider'
 import { themes } from '@maal/theme'
-import { ArrowLeft, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTilingStore } from '@/store/tiling-store'
 import { TerminalSettings } from '@/components/terminal-settings'
+import { useSettingsStore } from '@/store/settings-store'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 
-export const Route = createFileRoute('/settings')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    tab: (search.tab as string) || 'general',
-  }),
-  component: SettingsPage,
-})
-
-function SettingsPage() {
-  const { tab } = useSearch({ from: Route.id })
-
-  const content = {
-    general: <GeneralSettings />,
-    keybindings: <KeybindingsSettings />,
-    about: <AboutSettings />,
-  }[tab as string] || <GeneralSettings />
+export function SettingsDialog() {
+  const open = useSettingsStore(s => s.open)
+  const setOpen = useSettingsStore(s => s.setOpen)
+  const tab = useSettingsStore(s => s.tab)
+  const setTab = useSettingsStore(s => s.setTab)
 
   return (
-    <div className="flex-1 p-2 overflow-auto">
-      {content}
-    </div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="sm:max-w-200 h-[50vh] overflow-hidden flex flex-col p-0 gap-0 bg-background">
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden p-2">
+          <div className="flex items-center justify-between shrink-0">
+            <TabsList>
+              <TabsTrigger value="general">General</TabsTrigger>
+              <TabsTrigger value="keybindings">Keybindings</TabsTrigger>
+              <TabsTrigger value="about">About</TabsTrigger>
+            </TabsList>
+          </div>
+          <div className="flex-1 overflow-auto scrollbar-none">
+            <TabsContent value="general">
+              <GeneralSettings />
+            </TabsContent>
+            <TabsContent value="keybindings">
+              <KeybindingsSettings />
+            </TabsContent>
+            <TabsContent value="about">
+              <AboutSettings />
+            </TabsContent>
+          </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 function GeneralSettings() {
   const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
-  const navigate = useNavigate()
   const paddingValue = useTilingStore(s => s.padding)
   const borderRadius = useTilingStore(s => s.borderRadius)
 
   return (
-    <div className="p-2 space-y-2">
-      <div className='flex h-9 gap-2'>
-        <div className='flex-1 flex gap-2'>
-          <Button onClick={() => navigate({ to: '/' })} className='h-full aspect-square border-border border bg-card rounded-xl' variant={"ghost"}>
-            <ArrowLeft />
-          </Button>
-          <h1 className="h-full text-xs flex-1 px-4 bg-card border border-border rounded-xl flex items-center">Settings</h1>
-        </div>
-        <Button className='h-full aspect-square rounded-xl border border-border bg-card' variant="ghost">
-          <RefreshCw />
-          <span className='sr-only'>defualt settings</span>
-        </Button>
-      </div>
+    <div className="space-y-2">
       <div>
         <h1 className='text-muted-foreground p-3 text-[11px]'>GENERAL</h1>
         <div className='bg-card border border-border p-2 rounded-xl'>
@@ -151,24 +150,24 @@ function GeneralSettings() {
             </Select>
           </div>
           <Separator className="my-1" />
-           <div className="flex p-2 justify-between items-center">
-             <div>
-               <h2 className="text-xs font-semibold">Border Radius</h2>
-               <span className="text-xs text-muted-foreground">Pane corner rounding</span>
-             </div>
-             <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
-               <SelectTrigger className="w-45">
-                 <SelectValue />
-               </SelectTrigger>
-               <SelectContent>
-                 <SelectGroup>
-                   <SelectItem value="0">None</SelectItem>
-                   <SelectItem value="8">Normal</SelectItem>
-                   <SelectItem value="12">Large</SelectItem>
-                 </SelectGroup>
-               </SelectContent>
-             </Select>
-           </div>
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Border Radius</h2>
+              <span className="text-xs text-muted-foreground">Pane corner rounding</span>
+            </div>
+            <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
+              <SelectTrigger className="w-45">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">None</SelectItem>
+                  <SelectItem value="8">Normal</SelectItem>
+                  <SelectItem value="12">Large</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
       <TerminalSettings />
