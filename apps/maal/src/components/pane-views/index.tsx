@@ -1,10 +1,12 @@
 import type { PaneKind } from '@/store/tiling-store'
 import { TerminalPane } from './terminal-pane'
 import { ExplorerPane } from './file-explorer-pane'
+import { usePane } from './use-pane'
 
 export type { PaneKind }
 export { TerminalPane } from './terminal-pane'
 export { ExplorerPane } from './file-explorer-pane'
+export { usePane }
 
 export const DEFAULT_PANE_KIND: PaneKind = 'terminal'
 

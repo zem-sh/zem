@@ -280,7 +280,7 @@ export default function TilingLayout() {
         return (
           <div
             key={tile.id}
-            className={cn("flex flex-col relative h-full t-resize snap-start", isSingle ? "flex-1" : "shrink-0")}
+            className={cn("flex flex-col relative h-full t-resize snap-start min-w-0", isSingle ? "flex-1" : "shrink-0")}
             style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
             onMouseDown={(e) => {
               if (!e.metaKey) focusPane(focusedWs, tileIdx, tile.focusedPane)

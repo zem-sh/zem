@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp } from "lucide-react"
 import {
@@ -6,7 +6,7 @@ import {
   FileIcon,
   DefaultFolderOpenedIcon,
 } from "@react-symbols/icons/utils"
-import { useTilingStore } from '@/store/tiling-store'
+import { usePane } from './use-pane'
 
 interface FileEntry {
   name: string
@@ -193,7 +193,6 @@ function TreeNode({
 }
 
 export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -202,16 +201,16 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
 
-  const focusPaneById = useTilingStore(s => s.focusPaneById)
-  const handlePointerDown = useCallback(() => focusPaneById(id), [id, focusPaneById])
-
-  useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-    const onPointerDown = () => handlePointerDown()
-    el.addEventListener('pointerdown', onPointerDown, { capture: true })
-    return () => el.removeEventListener('pointerdown', onPointerDown, { capture: true })
-  }, [handlePointerDown])
+  const { rootRef } = usePane(
+    id,
+    isFocused,
+    undefined,
+    (action) => {
+      if (action === 'refresh' && currentPath) {
+        loadDirectory(currentPath, false)
+      }
+    },
+  )
 
   const loadDirectory = useCallback(async (path: string, addToHistory = true) => {
     setLoading(true)
@@ -289,25 +288,8 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     invoke<string>("home_dir").then((home) => loadDirectory(home))
   }
 
-  useEffect(() => {
-    if (!isFocused) return
-    rootRef.current?.focus?.({ preventScroll: true })
-  }, [isFocused])
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail
-      if (detail.paneId !== id) return
-      if (detail.action === 'refresh') {
-        refresh()
-      }
-    }
-    window.addEventListener('pane-action', handler)
-    return () => window.removeEventListener('pane-action', handler)
-  }, [id, refresh])
-
   return (
-    <div ref={rootRef} className="w-full h-full flex flex-col bg-card text-xs overflow-hidden outline-none" tabIndex={-1}>
+    <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
       <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
         <button
           onClick={goBack}

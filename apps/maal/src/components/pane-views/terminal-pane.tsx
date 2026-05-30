@@ -31,7 +31,7 @@ function patchCardBg(theme: GhosttyTheme, name: string) {
   if (rgb) theme.colors.background = rgb
 }
 import { useTerminalSettings } from '@/store/terminal-settings-store'
-import { useTilingStore } from '@/store/tiling-store'
+import { usePane } from './use-pane'
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
 
@@ -106,12 +106,10 @@ interface TerminalPaneProps {
 }
 
 export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
-  const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
   const resizeRafRef = useRef(0)
   const ptyTransportRef = useRef<PtyTransport | null>(null)
-  const focusPaneById = useTilingStore(s => s.focusPaneById)
 
   const renderer = useTerminalSettings(s => s.renderer)
   const fontSize = useTerminalSettings(s => s.fontSize)
@@ -124,15 +122,18 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const mouseMode = useTerminalSettings(s => s.mouseMode)
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
-  const handlePointerDown = useCallback(() => focusPaneById(id), [id, focusPaneById])
-
-  useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-    const onPointerDown = () => handlePointerDown()
-    el.addEventListener('pointerdown', onPointerDown, { capture: true })
-    return () => el.removeEventListener('pointerdown', onPointerDown, { capture: true })
-  }, [handlePointerDown])
+  const { rootRef } = usePane(
+    id,
+    isFocused,
+    () => terminalRef.current?.focus(),
+    (action) => {
+      const app = terminalRef.current
+      if (!app) return
+      if (action === 'clear') app.clearScreen()
+      else if (action === 'copy') app.copySelectionToClipboard()
+      else if (action === 'paste') app.pasteFromClipboard()
+    },
+  )
 
   const queueResize = useCallback(() => {
     if (resizeRafRef.current) return
@@ -252,29 +253,6 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     if (!r) return
     r.setShaderStages(shaderStagesForPresets(activeShaders))
   }, [activeShaders])
-
-  useEffect(() => {
-    if (!isFocused) return
-    terminalRef.current?.focus()
-  }, [isFocused])
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail
-      if (detail.paneId !== id) return
-      const app = terminalRef.current
-      if (!app) return
-      if (detail.action === 'clear') {
-        app.clearScreen()
-      } else if (detail.action === 'copy') {
-        app.copySelectionToClipboard()
-      } else if (detail.action === 'paste') {
-        app.pasteFromClipboard()
-      }
-    }
-    window.addEventListener('pane-action', handler)
-    return () => window.removeEventListener('pane-action', handler)
-  }, [id])
 
   useEffect(() => {
     window.addEventListener('resize', queueResize)
