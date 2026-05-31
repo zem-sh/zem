@@ -134,7 +134,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
+          <div className="bg-secondary/40 justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
             <div className='flex  items-center gap-1'>
               <SearchIcon size={14} />
               <span>Search</span>

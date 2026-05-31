@@ -7,7 +7,6 @@ import {
   DefaultFolderOpenedIcon,
 } from "@react-symbols/icons/utils"
 import { usePane } from './use-pane'
-import { ScrollFade } from '../scroll-fade'
 
 interface FileEntry {
   name: string
@@ -805,7 +804,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         </div>
       </div>
 
-      <ScrollFade className="min-w-0">
+      <div className="overflow-y-auto scrollbar-none min-h-0 flex-1 min-w-0">
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
@@ -882,7 +881,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             )}
           </div>
         ) : null}
-      </ScrollFade>
+      </div>
 
       <div className="shrink-0 border-t border-border px-3 py-1.5 text-muted-foreground flex items-center gap-4">
         <span className="shrink-0 font-medium text-foreground/70">{selectMode ? 'SELECT' : 'NORMAL'}</span>
