@@ -7,7 +7,8 @@ import {
 
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
+import { TerminalSearchBar, type TerminalSearchState } from '@/components/terminal-search-ui'
 import { invoke } from '@tauri-apps/api/core'
 import { createDemoController } from './terminal-demos'
 import { shaderStagesForPresets } from './terminal-shaders'
@@ -35,7 +36,7 @@ import { usePane } from './use-pane'
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
 
-const FONT_URL_FIRA_CODE = '/playground/public/fonts/FiraCode-Regular.ttf'
+const FONT_URL_FIRA_CODE = 'https://cdn.jsdelivr.net/gh/tonsky/FiraCode@6.2/distr/ttf/FiraCode-Regular.ttf'
 const FONT_URL_JETBRAINS_MONO = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Regular/JetBrainsMonoNLNerdFontMono-Regular.ttf'
 const FONT_URL_JETBRAINS_MONO_BOLD = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Bold/JetBrainsMonoNLNerdFontMono-Bold.ttf'
 const FONT_URL_JETBRAINS_MONO_ITALIC = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Italic/JetBrainsMonoNLNerdFontMono-Italic.ttf'
@@ -107,6 +108,19 @@ interface TerminalPaneProps {
 
 export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   const terminalRef = useRef<Terminal | null>(null)
+
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchState, setSearchState] = useState<TerminalSearchState>({
+    query: '',
+    active: false,
+    pending: false,
+    complete: false,
+    total: 0,
+    selectedIndex: null,
+  })
+  const onSearchStateRef = useRef(setSearchState)
+  onSearchStateRef.current = setSearchState
   const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
   const resizeRafRef = useRef(0)
   const ptyTransportRef = useRef<PtyTransport | null>(null)
@@ -158,6 +172,7 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     const r = new Terminal({
       root: el,
       autoInit: false,
+      searchUi: false,
       appOptions: {
         renderer,
         fontSize,
@@ -168,6 +183,11 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
         alphaBlending: 'native' as const,
         fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
         ptyTransport: getAdaptivePtyTransport(),
+        callbacks: {
+          onSearchState: (state: TerminalSearchState) => {
+            onSearchStateRef.current(state)
+          },
+        },
       },
     })
     terminalRef.current = r
@@ -259,5 +279,65 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     return () => window.removeEventListener('resize', queueResize)
   }, [queueResize])
 
-  return <div ref={rootRef} className="w-full h-full" />
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.repeat) return
+      const isMac = navigator.platform.toLowerCase().includes('mac')
+      const mod = isMac ? e.metaKey : e.ctrlKey
+      if (mod && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        e.stopPropagation()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', handler, { capture: true })
+    return () => window.removeEventListener('keydown', handler, { capture: true })
+  }, [])
+
+  const handleSearchQueryChange = useCallback((query: string) => {
+    setSearchQuery(query)
+    terminalRef.current?.setSearchQuery(query)
+  }, [])
+
+  const handleSearchNext = useCallback(() => {
+    terminalRef.current?.searchNext()
+  }, [])
+
+  const handleSearchPrevious = useCallback(() => {
+    terminalRef.current?.searchPrevious()
+  }, [])
+
+  const handleSearchClear = useCallback(() => {
+    terminalRef.current?.clearSearch()
+    setSearchQuery('')
+    setSearchState({
+      query: '',
+      active: false,
+      pending: false,
+      complete: false,
+      total: 0,
+      selectedIndex: null,
+    })
+  }, [])
+
+  const handleSearchClose = useCallback(() => {
+    setSearchOpen(false)
+    terminalRef.current?.focus()
+  }, [])
+
+  return (
+    <div className="relative w-full h-full">
+      <div ref={rootRef} className="w-full h-full" />
+      <TerminalSearchBar
+        open={searchOpen}
+        query={searchQuery}
+        onQueryChange={handleSearchQueryChange}
+        searchState={searchState}
+        onNext={handleSearchNext}
+        onPrevious={handleSearchPrevious}
+        onClear={handleSearchClear}
+        onClose={handleSearchClose}
+      />
+    </div>
+  )
 }

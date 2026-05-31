@@ -31,6 +31,5 @@ If you are integrating terminal into an app, read in this order:
 
 ## Development Docs
 
-- [`development/playground.md`](./development/playground.md)
 - [`development/roadmap.md`](./development/roadmap.md)
 - [`development/search.md`](./development/search.md)

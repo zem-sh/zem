@@ -5,7 +5,7 @@
 - GPU rendering (WebGPU primary, WebGL2 fallback).
 - High-quality text shaping and rasterization using text-shaper (TypeScript).
 - Ligatures on by default.
-- Runtime fonts are local-first with CDN fallback; the playground bundles Fira Code for ligature validation.
+- Runtime fonts are local-first with CDN fallback.
 - Native Terminal API first, with optional xterm compatibility shim (`terminal/xterm`).
 - Host applications own tabs, panes, and tile layouts; this package mounts a single terminal per root.
 

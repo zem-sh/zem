@@ -2,7 +2,7 @@
 
 ## Default Font
 - Runtime defaults remain local-first with CDN fallback.
-- The playground bundles Fira Code specifically for ligature debugging.
+- Fira Code is bundled for ligature debugging.
 - Provide a fallback mono stack (CSS for DOM controls / non-gpu text).
 
 ## Local Fonts (Chromium)

@@ -55,8 +55,4 @@ terminal drains that output (`wasm.drainOutput(...)`) and forwards it to the PTY
 2. Global shader stages are merged with pane-local base shader stages.
 3. Runtime render loop in `src/runtime/create-runtime.ts` executes the active shader stages for WebGPU/WebGL2 post-processing.
 
-## Local dev runtime
 
-- `bun run build:assets`: builds static playground app bundle into `playground/public/playground.js`.
-- `bun run playground`: starts local dev stack (PTY websocket server + dev server).
-- `bun run pty`: PTY websocket server only (`ws://localhost:8787/pty`).

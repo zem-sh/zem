@@ -267,15 +267,3 @@ term.loadAddon({
 });
 ```
 
-## Local playground workflow
-
-```bash
-git submodule update --init --recursive
-bun install
-bun run build:themes
-bun run playground
-```
-
-Open `http://localhost:5173`, then connect to `ws://localhost:8787/pty` from the UI.
-
-`bun run playground` starts both the PTY websocket server and playground dev server.

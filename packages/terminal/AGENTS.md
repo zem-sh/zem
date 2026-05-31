@@ -11,8 +11,7 @@
 - `wasm/`: embedded wasm bridge and runtime ABI helpers.
 - `selection/`, `ime/`, `grid/`, `unicode/`, `utils/`, and `xterm/`: supporting subsystems and compatibility layers.
 - `tests/` contains Bun tests (`*.test.ts`).
-- `scripts/` contains build/dev helpers (`build-lib`, `build-wasm`, `generate-builtin-themes`, `playground-dev`, `setup-wgpu-polyfill`).
-- `playground/` hosts the local demo app and static assets (`playground/public/`).
+- `scripts/` contains dev helpers (`build-wasm`).
 - `assets/themes/` (with `assets/themes/manifest.json`) is the source for generated builtin themes.
 - `wasm/` contains Zig sources/build config for the terminal core.
 - `docs/` holds usage and internals documentation.
@@ -22,24 +21,14 @@
 Use Bun `>=1.2.0`.
 
 - `bun install`: install dependencies.
-- `bun run setup:wgpu-polyfill`: bootstrap local `wgpu-polyfill` artifacts when missing.
-- `bun run clean:dist`: reset `dist/`.
 - `bun run build:themes`: regenerate `src/theme/builtin-themes.ts` from `assets/themes/manifest.json`.
 - `bun run build:wasm`: build Zig wasm module and regenerate `src/wasm/embedded.ts`.
-- `bun run build:lib`: bundle ESM library entrypoints into `dist/`.
-- `bun run build:types`: emit declaration files with `tsc`.
-- `bun run build`: generate themes, build JS bundle, and emit type declarations into `dist/`.
-- `bun run build:playground-app`: bundle playground application assets.
-- `bun run build:assets`: alias for playground app build.
 - `bun run check:themes`: verify generated themes are up to date.
-- `bun run lint`: run `oxlint` across `src`, `playground`, `scripts`, and `tests`.
+- `bun run lint`: run `oxlint` across `src`, `scripts`, and `tests`.
 - `bun run format:check`: check formatting with `oxfmt`.
 - `bun run format`: apply formatting fixes.
 - `bun run test`: run full test suite.
 - `bun run test:ci`: CI-safe suite (excludes `webgpu-glyph.test.ts`).
-- `bun run playground`: start local playground workflow (PTY + dev server).
-- `bun run pty`: start PTY websocket server only.
-- `bun run playground:static`: serve static playground files.
 
 ## Coding Style & Naming Conventions
 - TypeScript ESM with 2-space indentation, semicolons, trailing commas, and double quotes (see `.oxfmtrc.json`).
@@ -63,4 +52,4 @@ Use Bun `>=1.2.0`.
   - a short impact summary,
   - linked issue(s),
   - validation commands run (`bun run lint`, `bun run format:check`, relevant tests),
-  - screenshots/GIFs for playground or rendering-visible changes.
+  - screenshots/GIFs for rendering-visible changes.

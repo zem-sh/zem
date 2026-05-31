@@ -9,7 +9,7 @@ terminal is an experimental browser terminal stack focused on control and iterat
 - Prefer GPU rendering with WebGPU first and WebGL2 fallback (`src/renderer/`).
 - Use text shaping + raster atlas generation from text-shaper in the browser pipeline.
 - Support modern terminal behavior (selection, clipboard paths, kitty keyboard/graphics handling).
-- Iterate quickly with a local playground and PTY websocket server (`playground/`).
+- Iterate quickly with a PTY websocket server for local development.
 
 ## Explicit non-goals (current project scope)
 
@@ -19,7 +19,6 @@ terminal is an experimental browser terminal stack focused on control and iterat
 
 ## What “working” means in this repo today
 
-- Playground boots with `bun run playground`.
-- Local shell can be attached through `bun run pty`.
+- Local shell can be attached through the PTY websocket server.
 - WASM render state is consumed and drawn through WebGPU or WebGL2.
 - Core behavior is validated by Bun tests in `tests/` (input mapping, PTY decoding, output filters, renderer checks).

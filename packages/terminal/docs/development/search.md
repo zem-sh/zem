@@ -288,7 +288,6 @@ Only after core search works.
 Possible locations:
 
 - surface-level pane chrome in `src/surface/`
-- playground-only UI in `playground/`
 
 Recommendation:
 
@@ -359,7 +358,7 @@ Suggested test files:
 3. Add renderer highlight batches for visible matches.
 4. Add tests for search lifecycle and render ordering.
 5. Add theme color support.
-6. Add optional UI in the playground or pane layer.
+6. Add optional UI in the pane layer.
 
 ## Explicit Non-Goals For The First Cut
 

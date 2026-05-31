@@ -8,7 +8,6 @@
   "useTabs": false,
   "ignorePatterns": [
     "dist/**",
-    "playground/public/**",
     "reference/**",
     "src/theme/builtin-themes.ts"
   ]

@@ -277,19 +277,6 @@ Use these only when you need lower-level control:
 - `terminal/internal`: full internal barrel (unstable; includes low-level modules like WASM/input/pty helpers)
 - `terminal/esm`, `terminal/esm/internal`, `terminal/esm/xterm`: standalone bundled browser ESM entrypoints
 
-## Local Development
-
-```bash
-git clone https://github.com/wiedymi/terminal.git
-cd terminal
-git submodule update --init --recursive
-bun install
-bun run build:themes
-bun run playground
-```
-
-Open `http://localhost:5173`.
-
 ## Code Layout
 
 - `src/surface/`: public API (`Terminal`), search UI, xterm shim.
@@ -305,9 +292,6 @@ bun run test          # full tests
 bun run test:ci       # CI-safe test target
 bun run lint          # lint
 bun run format:check  # formatting check
-bun run build:assets  # static playground bundle (playground/public/playground.js)
-bun run playground    # one-command local dev (PTY + playground dev server)
-bun run pty           # PTY websocket server only
 ```
 
 ## Documentation
