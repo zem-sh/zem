@@ -172,7 +172,6 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     const r = new Terminal({
       root: el,
       autoInit: false,
-      searchUi: false,
       appOptions: {
         renderer,
         fontSize,
