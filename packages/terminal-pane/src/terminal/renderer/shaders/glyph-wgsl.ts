@@ -1,4 +1,3 @@
-/** WebGPU WGSL shader for rendering textured glyph quads with linear atlas sampling. */
 export const GLYPH_SHADER = `
 struct Uniforms {
   res: vec2f,
@@ -33,8 +32,8 @@ struct VSOut {
 
 @vertex
 fn vsMain(input: VSIn) -> VSOut {
-  let pixel = input.pos +
-    vec2f(input.quad.x * input.size.x + input.slant * (1.0 - input.quad.y), input.quad.y * input.size.y);
+  let slantOffset = input.slant * (1.0 - input.quad.y);
+  let pixel = input.pos + vec2f(input.quad.x * input.size.x + slantOffset, input.quad.y * input.size.y);
   let clip = vec2f(
     (pixel.x / uniforms.res.x) * 2.0 - 1.0,
     1.0 - (pixel.y / uniforms.res.y) * 2.0
@@ -50,19 +49,13 @@ fn vsMain(input: VSIn) -> VSOut {
   return out;
 }
 
-// sRGB to linear conversion for proper blending
 fn srgbToLinear(c: f32) -> f32 {
-  if (c <= 0.04045) {
-    return c / 12.92;
-  }
+  if (c <= 0.04045) { return c / 12.92; }
   return pow((c + 0.055) / 1.055, 2.4);
 }
 
-// Linear to sRGB conversion
 fn linearToSrgb(c: f32) -> f32 {
-  if (c <= 0.0031308) {
-    return c * 12.92;
-  }
+  if (c <= 0.0031308) { return c * 12.92; }
   return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
@@ -86,14 +79,11 @@ fn fsMain(input: VSOut) -> @location(0) vec4f {
 
   if (input.mode > 0.5) {
     var color = atlasSample;
-    if (useLinear) {
-      color = vec4f(srgbToLinear3(color.rgb), color.a);
-    }
+    if (useLinear) { color = vec4f(srgbToLinear3(color.rgb), color.a); }
     return vec4f(color.rgb * color.a, color.a);
   }
 
   var alpha = atlasSample.a;
-
   var fg = input.color;
   var bg = input.bg;
   if (useLinear) {
@@ -112,12 +102,10 @@ fn fsMain(input: VSOut) -> @location(0) vec4f {
     }
   }
 
-  var color = fg * alpha;
-  return color;
+  return fg * alpha;
 }
 `;
 
-/** WebGPU WGSL shader for rendering textured glyph quads with nearest-neighbor atlas sampling. */
 export const GLYPH_SHADER_NEAREST = `
 struct Uniforms {
   res: vec2f,
@@ -152,8 +140,8 @@ struct VSOut {
 
 @vertex
 fn vsMain(input: VSIn) -> VSOut {
-  let pixel = input.pos +
-    vec2f(input.quad.x * input.size.x + input.slant * (1.0 - input.quad.y), input.quad.y * input.size.y);
+  let slantOffset = input.slant * (1.0 - input.quad.y);
+  let pixel = input.pos + vec2f(input.quad.x * input.size.x + slantOffset, input.quad.y * input.size.y);
   let clip = vec2f(
     (pixel.x / uniforms.res.x) * 2.0 - 1.0,
     1.0 - (pixel.y / uniforms.res.y) * 2.0
@@ -169,19 +157,13 @@ fn vsMain(input: VSIn) -> VSOut {
   return out;
 }
 
-// sRGB to linear conversion for proper blending
 fn srgbToLinear(c: f32) -> f32 {
-  if (c <= 0.04045) {
-    return c / 12.92;
-  }
+  if (c <= 0.04045) { return c / 12.92; }
   return pow((c + 0.055) / 1.055, 2.4);
 }
 
-// Linear to sRGB conversion
 fn linearToSrgb(c: f32) -> f32 {
-  if (c <= 0.0031308) {
-    return c * 12.92;
-  }
+  if (c <= 0.0031308) { return c * 12.92; }
   return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
@@ -205,14 +187,11 @@ fn fsMain(input: VSOut) -> @location(0) vec4f {
 
   if (input.mode > 0.5) {
     var color = atlasSample;
-    if (useLinear) {
-      color = vec4f(srgbToLinear3(color.rgb), color.a);
-    }
+    if (useLinear) { color = vec4f(srgbToLinear3(color.rgb), color.a); }
     return vec4f(color.rgb * color.a, color.a);
   }
 
   var alpha = atlasSample.a;
-
   var fg = input.color;
   var bg = input.bg;
   if (useLinear) {
@@ -231,7 +210,6 @@ fn fsMain(input: VSOut) -> @location(0) vec4f {
     }
   }
 
-  var color = fg * alpha;
-  return color;
+  return fg * alpha;
 }
 `;

@@ -136,7 +136,6 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
       const bounds = font.getGlyphBounds(glyphId);
       if (bounds) {
         const width = bounds.xMax - bounds.xMin;
-        // If outline width exceeds advance, ic-width is likely unreliable for scaling.
         if (Number.isFinite(width) && width > advance) return 0;
       }
       return advance;
@@ -157,12 +156,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     entry: FontEntry | undefined,
   ): number => {
     if (!primary?.font || !entry?.font) return 1;
-    const metricOrder: FallbackScaleMetric[] = [
-      "ic_width",
-      "ex_height",
-      "cap_height",
-      "line_height",
-    ];
+    const metricOrder: FallbackScaleMetric[] = ["ic_width", "ex_height", "cap_height", "line_height"];
     for (let i = 0; i < metricOrder.length; i += 1) {
       const metric = metricOrder[i];
       const primaryMetric = resolveFallbackMetric(primary.font, metric);
@@ -178,12 +172,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     entry: FontEntry | undefined,
   ): { primary: number; fallback: number } | null => {
     if (!primary?.font || !entry?.font) return null;
-    const metricOrder: FallbackScaleMetric[] = [
-      "ic_width",
-      "ex_height",
-      "cap_height",
-      "line_height",
-    ];
+    const metricOrder: FallbackScaleMetric[] = ["ic_width", "ex_height", "cap_height", "line_height"];
     for (let i = 0; i < metricOrder.length; i += 1) {
       const metric = metricOrder[i];
       const primaryMetric = resolveFallbackMetric(primary.font, metric);
@@ -198,10 +187,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
   const baseScaleByFont = fontState.fonts.map((entry, idx) => {
     if (!entry?.font) return primaryScale;
     if (idx === 0) return primaryScale;
-    return (
-      entry.font.scaleForSize(fontSizePx, fontState.sizeMode) *
-      fontScaleOverride(entry, FONT_SCALE_OVERRIDES)
-    );
+    return entry.font.scaleForSize(fontSizePx, fontState.sizeMode) * fontScaleOverride(entry, FONT_SCALE_OVERRIDES);
   });
 
   const scaleByFont = fontState.fonts.map((entry, idx) => {
@@ -249,14 +235,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     return primaryEntry.font.ascender * primaryScale - entry.font.ascender * scale;
   });
 
-  const nerdMetrics = buildNerdMetrics(
-    cellW,
-    cellH,
-    lineHeight,
-    primaryEntry?.font,
-    primaryScale,
-    nerdIconScale,
-  );
+  const nerdMetrics = buildNerdMetrics(cellW, cellH, lineHeight, primaryEntry?.font, primaryScale, nerdIconScale);
 
   const getGlyphQueue = (fontIndex: number) => {
     if (!glyphQueueByFont.has(fontIndex)) glyphQueueByFont.set(fontIndex, []);
@@ -274,23 +253,13 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     if (!neededGlyphMetaByFont.has(fontIndex)) neededGlyphMetaByFont.set(fontIndex, new Map());
     return neededGlyphMetaByFont.get(fontIndex)!;
   };
-  const noteGlyphMeta = (
-    fontIndex: number,
-    glyphId: number,
-    cp: number,
-    constraintWidth: number,
-  ) => {
+  const noteGlyphMeta = (fontIndex: number, glyphId: number, cp: number, constraintWidth: number) => {
     if (!glyphId || !cp) return;
     const meta = getGlyphMeta(fontIndex);
     const prev = meta.get(glyphId);
     if (!prev) {
       const width = Math.max(1, constraintWidth || 1);
-      meta.set(glyphId, {
-        cp,
-        constraintWidth: width,
-        widths: new Set([width]),
-        variable: false,
-      });
+      meta.set(glyphId, { cp, constraintWidth: width, widths: new Set([width]), variable: false });
       return;
     }
     if (prev.constraintWidth !== constraintWidth) {
@@ -307,16 +276,13 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
   const searchMatches = getSearchViewportMatches();
   let searchMatchIndex = 0;
   const isRegionalIndicator = (value: number) => value >= 0x1f1e6 && value <= 0x1f1ff;
-  const readCellCluster = (
-    cellIndex: number,
-  ): { cp: number; text: string; span: number } | null => {
+  const readCellCluster = (cellIndex: number): { cp: number; text: string; span: number } | null => {
     const flag = wide ? (wide[cellIndex] ?? 0) : 0;
     if (flag === 2 || flag === 3) return null;
     const cp = codepoints[cellIndex] ?? 0;
     if (!cp) return null;
     let text = String.fromCodePoint(cp);
-    const extra =
-      graphemeLen && graphemeOffset && graphemeBuffer ? (graphemeLen[cellIndex] ?? 0) : 0;
+    const extra = graphemeLen && graphemeOffset && graphemeBuffer ? (graphemeLen[cellIndex] ?? 0) : 0;
     if (extra > 0 && graphemeOffset && graphemeBuffer) {
       const start = graphemeOffset[cellIndex] ?? 0;
       const cps = [cp];
@@ -338,10 +304,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     const rowSearchStartIndex = searchMatchIndex;
     while (searchMatchIndex < searchMatches.length) {
       const match = searchMatches[searchMatchIndex]!;
-      if (match.row < row) {
-        searchMatchIndex += 1;
-        continue;
-      }
+      if (match.row < row) { searchMatchIndex += 1; continue; }
       if (match.row > row) break;
       searchMatchIndex += 1;
     }
@@ -368,86 +331,46 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
       let fg = decodeRGBAWithCache(fgBytes, idx, fgColorCache);
       let bg = bgBytes ? decodeRGBAWithCache(bgBytes, idx, bgColorCache) : defaultBg;
       let ul = ulBytes ? decodeRGBAWithCache(ulBytes, idx, ulColorCache) : fg;
-      const underlineUsesFg =
-        ul[0] === fg[0] && ul[1] === fg[1] && ul[2] === fg[2] && ul[3] === fg[3];
+      const underlineUsesFg = ul[0] === fg[0] && ul[1] === fg[1] && ul[2] === fg[2] && ul[3] === fg[3];
 
       if (inverse) {
-        const tmp = fg;
-        fg = bg;
-        bg = tmp;
+        const tmp = fg; fg = bg; bg = tmp;
         if (underlineUsesFg) ul = fg;
       }
-
-      if (bold) {
-        fg = brighten(fg, BOLD_BRIGHTEN);
-        ul = brighten(ul, BOLD_BRIGHTEN);
-      }
-      if (faint) {
-        fg = fade(fg, FAINT_ALPHA);
-        ul = fade(ul, FAINT_ALPHA);
-      }
+      if (bold) { fg = brighten(fg, BOLD_BRIGHTEN); ul = brighten(ul, BOLD_BRIGHTEN); }
+      if (faint) { fg = fade(fg, FAINT_ALPHA); ul = fade(ul, FAINT_ALPHA); }
 
       const selectionActiveForCell = selStart >= 0 && col >= selStart && col < selEnd;
       let searchHighlightKind = 0;
       if (!selectionActiveForCell && rowSearchCursor < rowSearchEndIndex) {
-        const searchHighlight = searchHighlightForColumn(
-          searchMatches,
-          rowSearchCursor,
-          rowSearchEndIndex,
-          col,
-          cols,
-        );
+        const searchHighlight = searchHighlightForColumn(searchMatches, rowSearchCursor, rowSearchEndIndex, col, cols);
         rowSearchCursor = searchHighlight.nextIndex;
         searchHighlightKind = searchHighlight.kind;
       }
 
       if (selectionActiveForCell) {
-        const selectionBg = resolveHighlightBackgroundColor(
-          selectionBackgroundColor,
-          fg,
-          bg,
-          inverse,
-        );
+        const selectionBg = resolveHighlightBackgroundColor(selectionBackgroundColor, fg, bg, inverse);
         pushRect(selectionData, x, rowY, cellW, cellH, selectionBg);
         if (selectionForegroundColor) {
-          const selectionFg = resolveHighlightForegroundColor(
-            selectionForegroundColor,
-            fg,
-            bg,
-            inverse,
-          );
-          fg = selectionFg;
-          ul = selectionFg;
+          const selectionFg = resolveHighlightForegroundColor(selectionForegroundColor, fg, bg, inverse);
+          fg = selectionFg; ul = selectionFg;
         }
       } else if (searchHighlightKind === 1 || searchHighlightKind === 2) {
         const searchBg = resolveHighlightBackgroundColor(
-          searchHighlightKind === 2
-            ? searchCurrentMatchBackgroundColor
-            : searchMatchBackgroundColor,
-          fg,
-          bg,
-          inverse,
+          searchHighlightKind === 2 ? searchCurrentMatchBackgroundColor : searchMatchBackgroundColor,
+          fg, bg, inverse,
         );
         const searchFg = resolveHighlightForegroundColor(
           searchHighlightKind === 2 ? searchCurrentMatchTextColor : searchMatchTextColor,
-          fg,
-          bg,
-          inverse,
+          fg, bg, inverse,
         );
         pushRect(selectionData, x, rowY, cellW, cellH, searchBg);
-        fg = searchFg;
-        ul = searchFg;
+        fg = searchFg; ul = searchFg;
       }
 
-      const bgForText =
-        bg[3] < 1
-          ? [
-              bg[0] + defaultBg[0] * (1 - bg[3]),
-              bg[1] + defaultBg[1] * (1 - bg[3]),
-              bg[2] + defaultBg[2] * (1 - bg[3]),
-              1,
-            ]
-          : bg;
+      const bgForText: Color = bg[3] < 1
+        ? [bg[0] + defaultBg[0] * (1 - bg[3]), bg[1] + defaultBg[1] * (1 - bg[3]), bg[2] + defaultBg[2] * (1 - bg[3]), 1]
+        : bg;
       if ((bgBytes || inverse) && bg[3] > 0) pushRect(bgData, x, rowY, cellW, cellH, bg);
 
       const linkId = linkIds ? (linkIds[idx] ?? 0) : 0;
@@ -456,32 +379,10 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
       const textHidden = invisible || blinkOff;
       if (!textHidden && !bgOnly) {
         if (underlineStyle > 0 && ul[3] > 0) {
-          drawUnderlineStyle(
-            underlineData,
-            underlineStyle,
-            x,
-            rowY,
-            cellW,
-            cellH,
-            baseY,
-            underlineOffsetPx,
-            underlineThicknessPx,
-            ul,
-          );
+          drawUnderlineStyle(underlineData, underlineStyle, x, rowY, cellW, cellH, baseY, underlineOffsetPx, underlineThicknessPx, ul);
         }
         if (linkHovered && !selectionState.active && !selectionState.dragging) {
-          drawUnderlineStyle(
-            underlineData,
-            1,
-            x,
-            rowY,
-            cellW,
-            cellH,
-            baseY,
-            underlineOffsetPx,
-            underlineThicknessPx,
-            ul,
-          );
+          drawUnderlineStyle(underlineData, 1, x, rowY, cellW, cellH, baseY, underlineOffsetPx, underlineThicknessPx, ul);
         }
         if (strike) drawStrikethrough(underlineData, x, rowY, cellW, cellH, fg);
         if (overline) drawOverline(underlineData, x, rowY, cellW, fg);
@@ -527,63 +428,22 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
       const extra = text.length > String.fromCodePoint(cp).length ? 1 : 0;
       if (extra === 0 && isSpaceCp(cp)) continue;
 
-      if (
-        cursorBlock &&
-        cursorCell &&
-        row === cursorCell.row &&
-        col >= cursorCell.col &&
-        col < cursorCell.col + (cursorCell.wide ? 2 : 1)
-      ) {
+      if (cursorBlock && cursorCell && row === cursorCell.row && col >= cursorCell.col && col < cursorCell.col + (cursorCell.wide ? 2 : 1)) {
         fg = [bgForText[0], bgForText[1], bgForText[2], 1];
       }
 
-      if (isBlockElement(cp)) {
-        if (drawBlockElement(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue;
-      }
-
-      if (isBoxDrawing(cp)) {
-        if (drawBoxDrawing(cp, x, rowY, cellW, cellH, fg, fgRectData, underlineThicknessPx)) {
-          continue;
-        }
-      }
-
-      if (isBraille(cp)) {
-        if (drawBraille(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue;
-      }
-
-      if (isPowerline(cp)) {
-        if (drawPowerline(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue;
-      }
+      if (isBlockElement(cp)) { if (drawBlockElement(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue; }
+      if (isBoxDrawing(cp)) { if (drawBoxDrawing(cp, x, rowY, cellW, cellH, fg, fgRectData, underlineThicknessPx)) continue; }
+      if (isBraille(cp)) { if (drawBraille(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue; }
+      if (isPowerline(cp)) { if (drawPowerline(cp, x, rowY, cellW, cellH, fg, fgRectData)) continue; }
 
       if (extra > 0 && text.trim() === "") continue;
 
       const ligatureRun = deps.getLigatures()
-        ? resolveLigatureRun({
-            idx,
-            row,
-            col,
-            cols,
-            contentTags,
-            styleFlags,
-            linkIds,
-            fgBytes,
-            bgBytes,
-            ulBytes,
-            ulStyle,
-            cursorBlock,
-            cursorCell,
-            readCellCluster,
-          })
+        ? resolveLigatureRun({ idx, row, col, cols, contentTags, styleFlags, linkIds, fgBytes, bgBytes, ulBytes, ulStyle, cursorBlock, cursorCell, readCellCluster })
         : null;
       const renderableLigatureRun = ligatureRun
-        ? resolveRenderableLigatureRun({
-            ligatureRun,
-            stylePreference: stylePreferenceFromFlags(bold, italic),
-            fonts: fontState.fonts,
-            pickFontIndexForText,
-            shapeClusterWithFont,
-            readCellCluster,
-          })
+        ? resolveRenderableLigatureRun({ ligatureRun, stylePreference: stylePreferenceFromFlags(bold, italic), fonts: fontState.fonts, pickFontIndexForText, shapeClusterWithFont, readCellCluster })
         : null;
       if (renderableLigatureRun) {
         text = renderableLigatureRun.text;
@@ -593,11 +453,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
         }
       }
 
-      const fontIndex = pickFontIndexForText(
-        text,
-        baseSpan,
-        stylePreferenceFromFlags(bold, italic),
-      );
+      const fontIndex = pickFontIndexForText(text, baseSpan, stylePreferenceFromFlags(bold, italic));
       const fontEntry = fontState.fonts[fontIndex] ?? fontState.fonts[0];
       const shaped = shapeClusterWithFont(fontEntry, text);
       if (!shaped.glyphs.length) continue;
@@ -615,18 +471,11 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
       let glyphWidthPx = 0;
       if (symbolLike) {
         if (baseSpan === 1) {
-          // Match Ghostty's symbol constraint width rule:
-          // allow 2-cell span only when followed by whitespace and not in a symbol run.
           constraintWidth = 1;
           if (col < cols - 1) {
             if (col > 0) {
               const prevCp = codepoints[idx - 1];
-              if (
-                !(
-                  (isRenderSymbolLike(prevCp) || !!resolveSymbolConstraint(prevCp)) &&
-                  !isGraphicsElement(prevCp)
-                )
-              ) {
+              if (!((isRenderSymbolLike(prevCp) || !!resolveSymbolConstraint(prevCp)) && !isGraphicsElement(prevCp))) {
                 const nextCp = codepoints[idx + 1];
                 if (!nextCp || isSpaceCp(nextCp)) constraintWidth = 2;
               }
@@ -640,66 +489,30 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
         if (shaped.glyphs.length === 1) {
           const glyphId = shaped.glyphs[0].glyphId;
           const widthUnits = glyphWidthUnits(fontEntry, glyphId);
-          if (widthUnits > 0) {
-            glyphWidthPx = widthUnits * fontScale;
-          }
-        }
-        if (!glyphWidthPx) {
+          glyphWidthPx = widthUnits > 0 ? widthUnits * fontScale : shaped.advance * fontScale;
+        } else {
           glyphWidthPx = shaped.advance * fontScale;
         }
-        if (glyphWidthPx > cellW * cellSpan * 1.05) {
-          forceFit = true;
-        }
+        if (glyphWidthPx > cellW * cellSpan * 1.05) forceFit = true;
       }
       if (symbolConstraint) {
-        for (const glyph of shaped.glyphs) {
-          noteGlyphMeta(fontIndex, glyph.glyphId, cp, constraintWidth);
-        }
+        for (const glyph of shaped.glyphs) noteGlyphMeta(fontIndex, glyph.glyphId, cp, constraintWidth);
       }
       const cellWidthPx = cellW * cellSpan;
-      const xPad = 0;
       getGlyphQueue(fontIndex).push({
-        x,
-        baseY,
-        xPad,
-        fg,
-        bg: bgForText,
-        shaped,
-        fontIndex,
-        scale: fontScale,
-        cellWidth: cellWidthPx,
-        symbolLike,
-        symbolConstraint,
-        constraintWidth,
-        forceFit,
-        glyphWidthPx,
-        cp,
-        italic,
-        bold,
+        x, baseY, xPad: 0, fg, bg: bgForText, shaped, fontIndex,
+        scale: fontScale, cellWidth: cellWidthPx, symbolLike, symbolConstraint,
+        constraintWidth, forceFit, glyphWidthPx, cp, italic, bold,
       });
     }
   }
+
   return {
-    bgData,
-    selectionData,
-    underlineData,
-    cursorData,
-    fgRectData,
-    overlayData,
-    glyphDataNearestByFont,
-    glyphDataLinearByFont,
-    glyphQueueByFont,
-    overlayGlyphDataNearestByFont,
-    overlayGlyphDataLinearByFont,
-    overlayGlyphQueueByFont,
-    neededGlyphIdsByFont,
-    neededGlyphMetaByFont,
-    scaleByFont,
-    bitmapScaleByFont,
-    baselineAdjustByFont,
-    nerdMetrics,
-    getGlyphQueue,
-    getOverlayGlyphQueue,
-    getGlyphSet,
+    bgData, selectionData, underlineData, cursorData, fgRectData, overlayData,
+    glyphDataNearestByFont, glyphDataLinearByFont, glyphQueueByFont,
+    overlayGlyphDataNearestByFont, overlayGlyphDataLinearByFont, overlayGlyphQueueByFont,
+    neededGlyphIdsByFont, neededGlyphMetaByFont,
+    scaleByFont, bitmapScaleByFont, baselineAdjustByFont, nerdMetrics,
+    getGlyphQueue, getOverlayGlyphQueue, getGlyphSet,
   };
 }

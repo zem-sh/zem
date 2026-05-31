@@ -792,8 +792,6 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
       if (!activeState) return;
       if (currentContextType === "webgpu" && "device" in activeState) {
         tickWebGPU(activeState as WebGPUState);
-      } else if (currentContextType === "webgl2" && "gl" in activeState) {
-        tickWebGL(activeState as WebGLState);
       }
     },
   });

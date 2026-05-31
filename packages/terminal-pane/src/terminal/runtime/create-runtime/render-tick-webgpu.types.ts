@@ -106,51 +106,24 @@ export type WebGPURenderInput = {
 export type SharedTickDeps = {
   fontState: FontManagerState;
   fontHeightUnits: (font: FontEntry["font"]) => number;
-  fontScaleOverride: (
-    entry: FontEntry,
-    overrides: Array<{ match: RegExp; scale: number }>,
-  ) => number;
+  fontScaleOverride: (entry: FontEntry, overrides: Array<{ match: RegExp; scale: number }>) => number;
   FONT_SCALE_OVERRIDES: Array<{ match: RegExp; scale: number }>;
   getLigatures: () => boolean;
   getFontHinting: () => boolean;
   getFontHintTarget: () => TerminalFontHintTarget;
   isSymbolFont: (entry: FontEntry) => boolean;
   isColorEmojiFont: (entry: FontEntry) => boolean;
-  fontAdvanceUnits: (
-    entry: FontEntry,
-    shapeClusterWithFont: (entry: FontEntry, text: string) => ShapedCluster,
-  ) => number;
+  fontAdvanceUnits: (entry: FontEntry, shapeClusterWithFont: (entry: FontEntry, text: string) => ShapedCluster) => number;
   shapeClusterWithFont: (entry: FontEntry, text: string) => ShapedCluster;
   fontMaxCellSpan: (entry: FontEntry) => number;
   clamp: (value: number, min: number, max: number) => number;
-  buildNerdMetrics: (
-    cellW: number,
-    cellH: number,
-    lineHeight: number,
-    primaryFont: FontEntry["font"] | undefined,
-    primaryScale: number,
-    iconScale: number,
-  ) => NerdMetrics;
+  buildNerdMetrics: (cellW: number, cellH: number, lineHeight: number, primaryFont: FontEntry["font"] | undefined, primaryScale: number, iconScale: number) => NerdMetrics;
   nerdIconScale: number;
   selectionState: { active: boolean; dragging: boolean };
   selectionForRow: (row: number, cols: number) => { start: number; end: number } | null;
   getSearchViewportMatches: () => readonly SearchViewportMatch[];
-  pushRect: (
-    target: number[],
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: Color,
-  ) => void;
-  pushRectBox: (
-    target: number[],
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: Color,
-  ) => void;
+  pushRect: (target: number[], x: number, y: number, width: number, height: number, color: Color) => void;
+  pushRectBox: (target: number[], x: number, y: number, width: number, height: number, color: Color) => void;
   selectionBackgroundColor: RuntimeTerminalColor;
   selectionForegroundColor: RuntimeTerminalColor | null;
   searchMatchBackgroundColor: RuntimeTerminalColor;
@@ -166,97 +139,34 @@ export type SharedTickDeps = {
   STYLE_STRIKE: number;
   STYLE_OVERLINE: number;
   STYLE_UNDERLINE_MASK: number;
-  decodeRGBAWithCache: (
-    bytes: Uint8Array | null,
-    index: number,
-    cache: Map<number, Color>,
-  ) => Color;
+  decodeRGBAWithCache: (bytes: Uint8Array | null, index: number, cache: Map<number, Color>) => Color;
   brighten: (color: Color, amount: number) => Color;
   BOLD_BRIGHTEN: number;
   fade: (color: Color, alpha: number) => Color;
   FAINT_ALPHA: number;
   linkState: { hoverId: number };
-  drawUnderlineStyle: (
-    target: number[],
-    style: number,
-    x: number,
-    rowY: number,
-    cellW: number,
-    cellH: number,
-    baseY: number,
-    underlineOffsetPx: number,
-    underlineThicknessPx: number,
-    color: Color,
-  ) => void;
-  drawStrikethrough: (
-    target: number[],
-    x: number,
-    rowY: number,
-    cellW: number,
-    cellH: number,
-    color: Color,
-  ) => void;
+  drawUnderlineStyle: (target: number[], style: number, x: number, rowY: number, cellW: number, cellH: number, baseY: number, underlineOffsetPx: number, underlineThicknessPx: number, color: Color) => void;
+  drawStrikethrough: (target: number[], x: number, rowY: number, cellW: number, cellH: number, color: Color) => void;
   drawOverline: (target: number[], x: number, rowY: number, cellW: number, color: Color) => void;
   KITTY_PLACEHOLDER_CP: number;
   isSpaceCp: (cp: number) => boolean;
   shouldMergeTrailingClusterCodepoint: (cp: number) => boolean;
   isBlockElement: (cp: number) => boolean;
-  drawBlockElement: (
-    cp: number,
-    x: number,
-    y: number,
-    cellW: number,
-    cellH: number,
-    fg: Color,
-    target: number[],
-  ) => boolean;
+  drawBlockElement: (cp: number, x: number, y: number, cellW: number, cellH: number, fg: Color, target: number[]) => boolean;
   isBoxDrawing: (cp: number) => boolean;
-  drawBoxDrawing: (
-    cp: number,
-    x: number,
-    y: number,
-    cellW: number,
-    cellH: number,
-    fg: Color,
-    target: number[],
-    underlineThicknessPx: number,
-  ) => boolean;
+  drawBoxDrawing: (cp: number, x: number, y: number, cellW: number, cellH: number, fg: Color, target: number[], underlineThicknessPx: number) => boolean;
   isBraille: (cp: number) => boolean;
-  drawBraille: (
-    cp: number,
-    x: number,
-    y: number,
-    cellW: number,
-    cellH: number,
-    fg: Color,
-    target: number[],
-  ) => boolean;
+  drawBraille: (cp: number, x: number, y: number, cellW: number, cellH: number, fg: Color, target: number[]) => boolean;
   isPowerline: (cp: number) => boolean;
-  drawPowerline: (
-    cp: number,
-    x: number,
-    y: number,
-    cellW: number,
-    cellH: number,
-    fg: Color,
-    target: number[],
-  ) => boolean;
+  drawPowerline: (cp: number, x: number, y: number, cellW: number, cellH: number, fg: Color, target: number[]) => boolean;
   pickFontIndexForText: (text: string, expectedSpan?: number, stylePreference?: string) => number;
   stylePreferenceFromFlags: (bold: boolean, italic: boolean) => string;
-  noteColorGlyphText: (
-    entry: FontEntry,
-    text: string,
-    shaped: { glyphs: Array<{ glyphId: number }> },
-  ) => void;
+  noteColorGlyphText: (entry: FontEntry, text: string, shaped: { glyphs: Array<{ glyphId: number }> }) => void;
   isRenderSymbolLike: (cp: number) => boolean;
   resolveSymbolConstraint: (cp: number) => NerdConstraint | null;
   isGraphicsElement: (cp: number) => boolean;
   glyphWidthUnits: (entry: FontEntry, glyphId: number) => number;
-  fitTextTailToWidth: (
-    text: string,
-    maxWidth: number,
-    measure: (value: string) => number,
-  ) => { text: string; widthPx: number; offset: number };
+  fitTextTailToWidth: (text: string, maxWidth: number, measure: (value: string) => number) => { text: string; widthPx: number; offset: number };
   PREEDIT_BG: Color;
   PREEDIT_UL: Color;
   PREEDIT_ACTIVE_BG: Color;
@@ -265,26 +175,7 @@ export type SharedTickDeps = {
   resizeState: { lastAt: number; cols: number; rows: number };
   RESIZE_OVERLAY_HOLD_MS: number;
   RESIZE_OVERLAY_FADE_MS: number;
-  ensureAtlasForFont: (
-    device: GPUDevice,
-    state: WebGPUState,
-    entry: FontEntry,
-    neededGlyphIds: Set<number>,
-    fontSizePx: number,
-    fontIndex: number,
-    atlasScale: number,
-    glyphMeta?: Map<number, GlyphConstraintMeta>,
-    constraintContext?: {
-      cellW: number;
-      cellH: number;
-      yPad: number;
-      baselineOffset: number;
-      baselineAdjust: number;
-      fontScale: number;
-      nerdMetrics: NerdMetrics;
-      fontEntry: FontEntry;
-    } | null,
-  ) => boolean;
+  ensureAtlasForFont: (device: GPUDevice, state: WebGPUState, entry: FontEntry, neededGlyphIds: Set<number>, fontSizePx: number, fontIndex: number, atlasScale: number, glyphMeta?: Map<number, GlyphConstraintMeta>, constraintContext?: { cellW: number; cellH: number; yPad: number; baselineOffset: number; baselineAdjust: number; fontScale: number; nerdMetrics: NerdMetrics; fontEntry: FontEntry } | null) => boolean;
   defaultBg: Color;
   decodePackedRGBA: (packed: number) => Color;
   cursorFallback: Color;
@@ -294,34 +185,14 @@ export type SharedTickDeps = {
   ensureInstanceBuffer: (state: WebGPUState, kind: "rect" | "glyph", minBytes: number) => void;
   GLYPH_INSTANCE_FLOATS: number;
   wasm: TerminalWasm | null;
-  collectKittyDrawPlan: (
-    placements: KittyPlacement[],
-    cellW: number,
-    cellH: number,
-  ) => KittyDrawPlan;
-  resolveKittyWebGLTexture: (
-    gl: WebGL2RenderingContext,
-    slice: KittyDrawSlice,
-  ) => WebGLTexture | null;
-  resolveKittyWebGPUBindGroup: (
-    state: WebGPUState,
-    slice: KittyDrawSlice,
-    nearest?: boolean,
-  ) => GPUBindGroup | null;
+  collectKittyDrawPlan: (placements: KittyPlacement[], cellW: number, cellH: number) => KittyDrawPlan;
+  resolveKittyWebGPUBindGroup: (state: WebGPUState, slice: KittyDrawSlice, nearest?: boolean) => GPUBindGroup | null;
   isAppleSymbolsFont: (entry: FontEntry) => boolean;
   DEFAULT_APPLE_SYMBOLS_CONSTRAINT: NerdConstraint;
   DEFAULT_SYMBOL_CONSTRAINT: NerdConstraint;
   DEFAULT_EMOJI_CONSTRAINT: NerdConstraint;
-  constrainGlyphBox: (
-    box: { x: number; y: number; width: number; height: number },
-    constraint: NerdConstraint,
-    metrics: NerdMetrics,
-    constraintWidth: number,
-  ) => { x: number; y: number; width: number; height: number };
-  tightenNerdConstraintBox: (
-    box: { x: number; y: number; width: number; height: number },
-    constraint: NerdConstraint | null,
-  ) => { x: number; y: number; width: number; height: number };
+  constrainGlyphBox: (box: { x: number; y: number; width: number; height: number }, constraint: NerdConstraint, metrics: NerdMetrics, constraintWidth: number) => { x: number; y: number; width: number; height: number };
+  tightenNerdConstraintBox: (box: { x: number; y: number; width: number; height: number }, constraint: NerdConstraint | null) => { x: number; y: number; width: number; height: number };
   fontEntryHasItalicStyle: (entry: FontEntry) => boolean;
   fontEntryHasBoldStyle: (entry: FontEntry) => boolean;
   ITALIC_SLANT: number;
@@ -341,11 +212,7 @@ export type RuntimeTickDeps = SharedTickDeps & {
   reportDebugText: (text: string) => void;
   updateGrid: () => void;
   getRenderState: () => RenderState | null;
-  resolveBlendFlags: (
-    alphaMode: string,
-    backend: "webgpu",
-    state: WebGPUState,
-  ) => { useLinearBlending: boolean; useLinearCorrection: boolean };
+  resolveBlendFlags: (alphaMode: string, backend: "webgpu", state: WebGPUState) => { useLinearBlending: boolean; useLinearCorrection: boolean };
   alphaBlending: string;
   srgbToLinearColor: (color: Color) => Color;
   reportTermSize: (cols: number, rows: number) => void;
@@ -354,29 +221,14 @@ export type RuntimeTickDeps = SharedTickDeps & {
   FORCE_CURSOR_BLINK: boolean;
   CURSOR_BLINK_MS: number;
   imeInput: HTMLTextAreaElement | null;
-  resolveCursorStyle: (
-    cursor: NonNullable<RenderState["cursor"]>,
-    opts: { focused: boolean; preedit: boolean; blinkVisible: boolean },
-  ) => number | null;
+  resolveCursorStyle: (cursor: NonNullable<RenderState["cursor"]>, opts: { focused: boolean; preedit: boolean; blinkVisible: boolean }) => number | null;
   isFocused: boolean;
   imeState: { preedit: string; selectionStart: number; selectionEnd: number };
-  resolveImeAnchor: (
-    cursor: CursorPosition | null,
-    cols: number,
-    rows: number,
-  ) => { row: number; col: number } | null;
+  resolveImeAnchor: (cursor: CursorPosition | null, cols: number, rows: number) => { row: number; col: number } | null;
   dbgEl: HTMLElement | null;
   wasmExports: TerminalWasmExports | null;
   wasmHandle: number;
-  gridState: {
-    cellW: number;
-    cellH: number;
-    fontSizePx: number;
-    scale: number;
-    lineHeight: number;
-    baselineOffset: number;
-    yPad: number;
-  };
+  gridState: { cellW: number; cellH: number; fontSizePx: number; scale: number; lineHeight: number; baselineOffset: number; yPad: number };
   canvas: HTMLCanvasElement;
   updateImePosition: (cursor: { row: number; col: number }, cellW: number, cellH: number) => void;
   lastRenderState: RenderState | null;
@@ -387,10 +239,7 @@ export type EmitWebGPUQueuedGlyphsParams = {
   state: WebGPUState;
   frame: WebGPUFrame;
   queueByFont: Map<number, GlyphQueueItem[]>;
-  targetMaps: {
-    nearest: Map<number, number[]>;
-    linear: Map<number, number[]>;
-  };
+  targetMaps: { nearest: Map<number, number[]>; linear: Map<number, number[]> };
   cellW: number;
   cellH: number;
   yPad: number;
@@ -436,11 +285,7 @@ export type AugmentWebGPUFrameParams = {
 };
 
 export type DrawWebGPUFrameParams = {
-  deps: SharedTickDeps & {
-    wasmHandle: number;
-    wasmExports: TerminalWasmExports | null;
-    canvas: HTMLCanvasElement;
-  };
+  deps: SharedTickDeps & { wasmHandle: number; wasmExports: TerminalWasmExports | null; canvas: HTMLCanvasElement };
   state: WebGPUState;
   frame: WebGPUFrame;
   cursor: RenderState["cursor"];
