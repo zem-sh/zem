@@ -1,7 +1,6 @@
 // terminal public API - high-level integration first.
 
 export {
-  TERMINAL_PLUGIN_API_VERSION,
   Terminal,
   TerminalPaneHandle,
   createTerminal,
@@ -13,28 +12,6 @@ export type {
   TerminalDomOptions,
   TerminalPaneApi,
   TerminalSurface,
-  TerminalPluginApiRange,
-  TerminalPlugin,
-  TerminalPluginCleanup,
-  TerminalPluginContext,
-  TerminalPluginDisposable,
-  TerminalPluginEvents,
-  TerminalPluginInfo,
-  TerminalPluginRequires,
-  TerminalInputInterceptor,
-  TerminalInputInterceptorPayload,
-  TerminalInterceptorOptions,
-  TerminalLifecycleHook,
-  TerminalLifecycleHookPayload,
-  TerminalPluginLoadResult,
-  TerminalPluginLoadStatus,
-  TerminalPluginManifestEntry,
-  TerminalPluginRegistry,
-  TerminalPluginRegistryEntry,
-  TerminalRenderHook,
-  TerminalRenderHookPayload,
-  TerminalOutputInterceptor,
-  TerminalOutputInterceptorPayload,
   TerminalRenderStageHandle,
 } from "./surface/terminal";
 export type {

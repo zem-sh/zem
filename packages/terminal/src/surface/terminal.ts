@@ -24,63 +24,11 @@ import {
   type TerminalPaneApi,
   type TerminalSurface,
 } from "./terminal-pane-handle";
-import {
-  TERMINAL_PLUGIN_API_VERSION,
-  type TerminalPluginApiRange,
-  type TerminalPluginRequires,
-  type TerminalPluginInfo,
-  type TerminalPluginManifestEntry,
-  type TerminalPluginRegistryEntry,
-  type TerminalPluginRegistry,
-  type TerminalPluginLoadStatus,
-  type TerminalPluginLoadResult,
-  type TerminalPluginEvents,
-  type TerminalPluginDisposable,
-  type TerminalPluginCleanup,
-  type TerminalInputInterceptorPayload,
-  type TerminalOutputInterceptorPayload,
-  type TerminalInputInterceptor,
-  type TerminalOutputInterceptor,
-  type TerminalLifecycleHookPayload,
-  type TerminalLifecycleHook,
-  type TerminalRenderHookPayload,
-  type TerminalRenderHook,
-  type TerminalInterceptorOptions,
-  type TerminalRenderStageHandle,
-  type TerminalPluginContext,
-  type TerminalPlugin,
-} from "./terminal-plugin-types";
-import { TerminalPluginOps } from "./terminal/plugin-ops";
-import { TerminalShaderOps } from "./terminal/shader-ops";
+import { TerminalShaderOps, type TerminalRenderStageHandle } from "./terminal/shader-ops";
 
 export { TerminalPaneHandle } from "./terminal-pane-handle";
 export type { TerminalPaneApi, TerminalSurface } from "./terminal-pane-handle";
-export { TERMINAL_PLUGIN_API_VERSION } from "./terminal-plugin-types";
-export type {
-  TerminalPluginApiRange,
-  TerminalPluginRequires,
-  TerminalPluginInfo,
-  TerminalPluginManifestEntry,
-  TerminalPluginRegistryEntry,
-  TerminalPluginRegistry,
-  TerminalPluginLoadStatus,
-  TerminalPluginLoadResult,
-  TerminalPluginEvents,
-  TerminalPluginDisposable,
-  TerminalPluginCleanup,
-  TerminalInputInterceptorPayload,
-  TerminalOutputInterceptorPayload,
-  TerminalInputInterceptor,
-  TerminalOutputInterceptor,
-  TerminalLifecycleHookPayload,
-  TerminalLifecycleHook,
-  TerminalRenderHookPayload,
-  TerminalRenderHook,
-  TerminalInterceptorOptions,
-  TerminalRenderStageHandle,
-  TerminalPluginContext,
-  TerminalPlugin,
-} from "./terminal-plugin-types";
+export type { TerminalRenderStageHandle } from "./terminal/shader-ops";
 
 const TERMINAL_ID = 1;
 
@@ -198,7 +146,6 @@ export class Terminal implements TerminalPaneApi {
   private readonly root: HTMLElement;
   private readonly searchUiController: PaneSearchUiController;
   private readonly shaderOps: TerminalShaderOps;
-  private readonly pluginOps: TerminalPluginOps;
   private readonly paneHandle: TerminalPaneHandle;
   private readonly session: TerminalAppSession;
   private fontSources: TerminalFontSource[] | undefined;
@@ -218,15 +165,6 @@ export class Terminal implements TerminalPaneApi {
       },
       options.shaderStages,
     );
-    this.pluginOps = new TerminalPluginOps({
-      terminal: this,
-      panes: () => this.panes(),
-      pane: (id) => this.pane(id),
-      activePane: () => this.activePane(),
-      focusedPane: () => this.focusedPane(),
-      addRenderStage: (stage, ownerPluginId) =>
-        this.shaderOps.addManagedShaderStage(stage, ownerPluginId),
-    });
 
     const searchUiConfig =
       typeof options.searchUi === "object" && options.searchUi ? options.searchUi : undefined;
@@ -387,25 +325,11 @@ export class Terminal implements TerminalPaneApi {
   }
 
   connectPty(url = ""): void {
-    this.runLifecycleHooks({ phase: "before", action: "connect-pty", paneId: TERMINAL_ID });
     this.app.connectPty(url);
-    this.runLifecycleHooks({
-      phase: "after",
-      action: "connect-pty",
-      paneId: TERMINAL_ID,
-      ok: true,
-    });
   }
 
   disconnectPty(): void {
-    this.runLifecycleHooks({ phase: "before", action: "disconnect-pty", paneId: TERMINAL_ID });
     this.app.disconnectPty();
-    this.runLifecycleHooks({
-      phase: "after",
-      action: "disconnect-pty",
-      paneId: TERMINAL_ID,
-      ok: true,
-    });
   }
 
   isPtyConnected(): boolean {
@@ -481,47 +405,15 @@ export class Terminal implements TerminalPaneApi {
   }
 
   resize(cols: number, rows: number): void {
-    this.runLifecycleHooks({
-      phase: "before",
-      action: "resize",
-      paneId: TERMINAL_ID,
-      cols,
-      rows,
-    });
     this.app.resize(cols, rows);
-    this.runLifecycleHooks({
-      phase: "after",
-      action: "resize",
-      paneId: TERMINAL_ID,
-      cols,
-      rows,
-      ok: true,
-    });
-    this.emitPluginEvent("pane:resized", { paneId: TERMINAL_ID, cols, rows });
   }
 
   focus(): void {
-    this.runLifecycleHooks({ phase: "before", action: "focus", paneId: TERMINAL_ID });
     this.app.focus();
-    this.runLifecycleHooks({
-      phase: "after",
-      action: "focus",
-      paneId: TERMINAL_ID,
-      ok: true,
-    });
-    this.emitPluginEvent("pane:focused", { paneId: TERMINAL_ID });
   }
 
   blur(): void {
-    this.runLifecycleHooks({ phase: "before", action: "blur", paneId: TERMINAL_ID });
     this.app.blur();
-    this.runLifecycleHooks({
-      phase: "after",
-      action: "blur",
-      paneId: TERMINAL_ID,
-      ok: true,
-    });
-    this.emitPluginEvent("pane:blurred", { paneId: TERMINAL_ID });
   }
 
   updateSize(force?: boolean): void {
@@ -548,32 +440,6 @@ export class Terminal implements TerminalPaneApi {
     return this.shaderOps.removeShaderStage(id);
   }
 
-  async use(plugin: TerminalPlugin, options?: unknown): Promise<void> {
-    await this.pluginOps.use(plugin, options);
-  }
-
-  async loadPlugins(
-    manifest: ReadonlyArray<TerminalPluginManifestEntry>,
-    registry: TerminalPluginRegistry,
-  ): Promise<TerminalPluginLoadResult[]> {
-    return this.pluginOps.loadPlugins(manifest, registry);
-  }
-
-  unuse(pluginId: string): boolean {
-    return this.pluginOps.unuse(pluginId);
-  }
-
-  plugins(): string[] {
-    return this.pluginOps.plugins();
-  }
-
-  pluginInfo(pluginId: string): TerminalPluginInfo | null;
-  pluginInfo(): TerminalPluginInfo[];
-  pluginInfo(pluginId?: string): TerminalPluginInfo | TerminalPluginInfo[] | null {
-    if (typeof pluginId === "string") return this.pluginOps.pluginInfo(pluginId);
-    return this.pluginOps.pluginInfo();
-  }
-
   getRawPane(): TerminalSurface {
     return this.requireSurface();
   }
@@ -581,8 +447,6 @@ export class Terminal implements TerminalPaneApi {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.emitPluginEvent("pane:closed", { paneId: TERMINAL_ID });
-    this.pluginOps.destroy();
     this.shaderOps.clear();
     this.searchUiController.destroy();
     this.surface?.app.destroy();
@@ -631,8 +495,8 @@ export class Terminal implements TerminalPaneApi {
         termDebugEl: resolved.elements?.termDebugEl ?? termDebugEl,
       },
       callbacks: this.createCallbacks(resolved.callbacks, options.onDesktopNotification),
-      beforeInput: this.createBeforeInput(resolved.beforeInput),
-      beforeRenderOutput: this.createBeforeRenderOutput(resolved.beforeRenderOutput),
+      beforeInput: resolved.beforeInput,
+      beforeRenderOutput: resolved.beforeRenderOutput,
       shaderStages: this.shaderOps.buildMergedShaderStages(baseStages),
     });
 
@@ -646,8 +510,6 @@ export class Terminal implements TerminalPaneApi {
       termDebugEl,
     };
     this.searchUiController.registerPane(this.surface);
-    this.emitPluginEvent("pane:created", { paneId: TERMINAL_ID });
-    this.emitPluginEvent("pane:active-changed", { paneId: TERMINAL_ID });
   }
 
   private createCallbacks(
@@ -667,72 +529,11 @@ export class Terminal implements TerminalPaneApi {
     };
   }
 
-  private createBeforeInput(
-    beforeInput: TerminalAppOptionsInput["beforeInput"],
-  ): TerminalAppOptionsInput["beforeInput"] {
-    return ({ text, source }) => {
-      const maybeUserText = beforeInput?.({ text, source });
-      if (maybeUserText === null) return null;
-      const current = maybeUserText === undefined ? text : maybeUserText;
-      return this.pluginOps.applyInputInterceptors(TERMINAL_ID, current, source);
-    };
-  }
-
-  private createBeforeRenderOutput(
-    beforeRenderOutput: TerminalAppOptionsInput["beforeRenderOutput"],
-  ): TerminalAppOptionsInput["beforeRenderOutput"] {
-    return ({ text, source }) => {
-      this.runRenderHooks({
-        phase: "before",
-        paneId: TERMINAL_ID,
-        text,
-        source,
-        dropped: false,
-      });
-      const maybeUserText = beforeRenderOutput?.({ text, source });
-      if (maybeUserText === null) {
-        this.runRenderHooks({
-          phase: "after",
-          paneId: TERMINAL_ID,
-          text,
-          source,
-          dropped: true,
-        });
-        return null;
-      }
-      const current = maybeUserText === undefined ? text : maybeUserText;
-      const next = this.pluginOps.applyOutputInterceptors(TERMINAL_ID, current, source);
-      this.runRenderHooks({
-        phase: "after",
-        paneId: TERMINAL_ID,
-        text: next === null ? current : next,
-        source,
-        dropped: next === null,
-      });
-      return next;
-    };
-  }
-
   private requireSurface(): TerminalSurface {
     if (!this.surface) {
       throw new Error("Terminal has been destroyed");
     }
     return this.surface;
-  }
-
-  private runLifecycleHooks(payload: TerminalLifecycleHookPayload): void {
-    this.pluginOps.runLifecycleHooks(payload);
-  }
-
-  private runRenderHooks(payload: TerminalRenderHookPayload): void {
-    this.pluginOps.runRenderHooks(payload);
-  }
-
-  private emitPluginEvent<E extends keyof TerminalPluginEvents>(
-    event: E,
-    payload: TerminalPluginEvents[E],
-  ): void {
-    this.pluginOps.emitPluginEvent(event, payload);
   }
 }
 

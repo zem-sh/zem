@@ -1,13 +1,24 @@
 import type { TerminalSurface } from "../terminal-pane-handle";
-import type { TerminalRenderStageHandle } from "../terminal-plugin-types";
 import type { TerminalShaderStage } from "../../runtime/types";
-import type { TerminalManagedShaderStage } from "../terminal-plugin-runtime";
 import {
   cloneShaderStages,
   normalizeShaderStage,
   normalizeShaderStages,
   sortShaderStages,
 } from "../../runtime/shader-stages";
+
+export type TerminalRenderStageHandle = {
+  id: string;
+  setUniforms: (uniforms: number[]) => void;
+  setEnabled: (value: boolean) => void;
+  dispose: () => void;
+};
+
+export type TerminalManagedShaderStage = {
+  id: string;
+  stage: TerminalShaderStage;
+  order: number;
+};
 
 type TerminalShaderOpsDeps = {
   getPanes: () => TerminalSurface[];
@@ -30,7 +41,6 @@ export class TerminalShaderOps {
           id: stage.id,
           stage,
           order: this.nextShaderStageOrder++,
-          ownerPluginId: null,
         });
       }
     }
@@ -45,7 +55,6 @@ export class TerminalShaderOps {
         id: stage.id,
         stage,
         order: this.nextShaderStageOrder++,
-        ownerPluginId: null,
       });
     }
     this.syncPaneShaderStages();
@@ -57,19 +66,10 @@ export class TerminalShaderOps {
 
   addShaderStage(stage: TerminalShaderStage): TerminalRenderStageHandle {
     const normalized = normalizeShaderStage(stage);
-    return this.addManagedShaderStage(normalized, null);
-  }
-
-  addManagedShaderStage(
-    stage: TerminalShaderStage,
-    ownerPluginId: string | null,
-  ): TerminalRenderStageHandle {
-    const normalized = normalizeShaderStage(stage);
     this.globalShaderStages.set(normalized.id, {
       id: normalized.id,
       stage: normalized,
       order: this.nextShaderStageOrder++,
-      ownerPluginId,
     });
     this.syncPaneShaderStages();
     return {

@@ -49,12 +49,11 @@ terminal drains that output (`wasm.drainOutput(...)`) and forwards it to the PTY
 - Font loading is managed by `src/fonts/` and configured via `fontPreset` + `fontSources`.
 - App layer applies colors and font changes, then triggers redraw.
 
-## Plugin/shader flow
+## Shader flow
 
-1. Plugins are activated by `Terminal` in `src/surface/` (`use`, `loadPlugins`).
-2. Plugin hooks/interceptors run around pane lifecycle and PTY text processing.
-3. Plugin render stages (`addRenderStage`) are merged into the shader-stage pipeline.
-4. Runtime render loop in `src/runtime/create-runtime.ts` executes stages for WebGPU/WebGL2.
+1. Shader stages are applied via constructor options (`shaderStages`) or registered at runtime (`setShaderStages`, `addShaderStage`).
+2. Global shader stages are merged with pane-local base shader stages.
+3. Runtime render loop in `src/runtime/create-runtime.ts` executes the active shader stages for WebGPU/WebGL2 post-processing.
 
 ## Local dev runtime
 

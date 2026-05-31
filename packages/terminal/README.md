@@ -167,63 +167,6 @@ const terminal = new Terminal({
 });
 ```
 
-### Plugin system (native)
-
-Use plugins when you want to extend terminal behavior without patching core.
-
-```ts
-import type { TerminalPlugin } from "terminal";
-
-const metricsPlugin: TerminalPlugin = {
-  id: "example/metrics",
-  apiVersion: 1,
-  activate(ctx) {
-    const paneCreated = ctx.on("pane:created", ({ paneId }) => {
-      console.log("pane created", paneId);
-    });
-    const outgoing = ctx.addInputInterceptor(({ text }) => text.replace(/\t/g, "  "));
-    const lifecycle = ctx.addLifecycleHook(({ phase, action }) => {
-      console.log("lifecycle", phase, action);
-    });
-    const stage = ctx.addRenderStage({
-      id: "metrics/tint",
-      mode: "after-main",
-      uniforms: [0.12],
-      shader: {
-        wgsl: `
-fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
-  return vec4f(min(vec3f(1.0), color.rgb + vec3f(params0.x, 0.0, 0.0)), color.a);
-}
-`,
-      },
-    });
-    return () => {
-      paneCreated.dispose();
-      outgoing.dispose();
-      lifecycle.dispose();
-      stage.dispose();
-    };
-  },
-};
-
-await terminal.use(metricsPlugin, { sampleRate: 1 });
-console.log(terminal.pluginInfo("example/metrics"));
-terminal.unuse("example/metrics");
-```
-
-Declarative loading (manifest + registry):
-
-```ts
-await terminal.loadPlugins(
-  [{ id: "example/metrics", options: { sampleRate: 1 } }],
-  {
-    "example/metrics": () => metricsPlugin,
-  },
-);
-```
-
-See `docs/plugins.md` for full plugin authoring details.
-
 ### Shader stages
 
 Shader stages let you extend the final frame pipeline with WGSL/GLSL passes.
@@ -322,11 +265,6 @@ Terminal controls:
 - `updateSize(force?)`
 - `destroy()`
 
-Plugin host:
-
-- `use(plugin, options?)` / `loadPlugins(manifest, registry)` / `unuse(pluginId)` / `plugins()` / `pluginInfo(pluginId?)`
-- plugin context supports `on(...)`, `addInputInterceptor(...)`, `addOutputInterceptor(...)`, `addLifecycleHook(...)`, `addRenderHook(...)`, `addRenderStage(...)`
-
 Shader stages:
 
 - `setShaderStages(stages)` / `getShaderStages()`
@@ -354,7 +292,7 @@ Open `http://localhost:5173`.
 
 ## Code Layout
 
-- `src/surface/`: public API (`Terminal`), search UI, plugin host, xterm shim.
+- `src/surface/`: public API (`Terminal`), search UI, xterm shim.
 - `src/runtime/`: terminal runtime/render loop implementation.
 - `src/renderer/`, `src/input/`, `src/pty/`, `src/fonts/`, `src/theme/`, `src/wasm/`, `src/selection/`: subsystem modules.
 - `src/app/`: compatibility re-export layer while internals are refactored.
