@@ -282,17 +282,18 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.repeat) return
+      if (!isFocused) return
       const isMac = navigator.platform.toLowerCase().includes('mac')
       const mod = isMac ? e.metaKey : e.ctrlKey
-      if (mod && !e.altKey && e.key.toLowerCase() === 'f') {
+      if (mod && !e.altKey && e.key === '/') {
         e.preventDefault()
         e.stopPropagation()
-        setSearchOpen(true)
+        setSearchOpen(prev => !prev)
       }
     }
     window.addEventListener('keydown', handler, { capture: true })
     return () => window.removeEventListener('keydown', handler, { capture: true })
-  }, [])
+  }, [isFocused])
 
   const handleSearchQueryChange = useCallback((query: string) => {
     setSearchQuery(query)
