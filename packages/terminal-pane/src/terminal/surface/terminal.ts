@@ -275,8 +275,8 @@ export class Terminal implements TerminalPaneApi {
     this.app.clearScreen();
   }
 
-  connectPty(url = ""): void {
-    this.app.connectPty(url);
+  connectPty(url = "", cwd?: string): void {
+    this.app.connectPty(url, cwd);
   }
 
   disconnectPty(): void {
@@ -349,6 +349,10 @@ export class Terminal implements TerminalPaneApi {
 
   getBackend(): string {
     return this.app.getBackend();
+  }
+
+  getScrollbackText(): string {
+    return this.app.getScrollbackText();
   }
 
   setShaderStages(stages: TerminalShaderStage[]): void {

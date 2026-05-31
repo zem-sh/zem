@@ -29,6 +29,7 @@ export type CreatePtyInputRuntimeOptions = {
   clearSelection: () => void;
   syncOutputResetMs: number;
   syncOutputResetSeq: string;
+  cwd?: string;
 };
 
 export type PtyInputRuntime = {
@@ -36,7 +37,7 @@ export type PtyInputRuntime = {
   updateMouseStatus: () => void;
   scheduleSyncOutputReset: () => void;
   cancelSyncOutputReset: () => void;
-  connectPty: (url?: string) => void;
+  connectPty: (url?: string, cwd?: string) => void;
   disconnectPty: () => void;
   sendKeyInput: (text: string, source?: string) => void;
   sendPasteText: (text: string) => void;
@@ -134,7 +135,7 @@ export function createPtyInputRuntime(options: CreatePtyInputRuntimeOptions): Pt
     setPtyStatus("disconnected");
   }
 
-  function connectPty(url = ""): void {
+  function connectPty(url = "", cwd?: string): void {
     if (ptyTransport.isConnected()) return;
     const initialGrid = getGridSize();
     setPtyStatus("connecting...");
@@ -143,6 +144,7 @@ export function createPtyInputRuntime(options: CreatePtyInputRuntimeOptions): Pt
         url,
         cols: initialGrid.cols || 80,
         rows: initialGrid.rows || 24,
+        cwd: cwd ?? options.cwd,
         callbacks: {
           onConnect: () => {
             setPtyStatus("connected");

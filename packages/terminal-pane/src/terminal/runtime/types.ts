@@ -364,7 +364,7 @@ export type TerminalApp = {
   /** Clear the visible screen and scrollback. */
   clearScreen: () => void;
   /** Open a PTY connection, optionally to a specific URL. */
-  connectPty: (url?: string) => void;
+  connectPty: (url?: string, cwd?: string) => void;
   /** Close the active PTY connection. */
   disconnectPty: () => void;
   /** Check whether the PTY transport is currently connected. */
@@ -405,4 +405,6 @@ export type TerminalApp = {
   setShaderStages: (stages: TerminalShaderStage[]) => void;
   /** Get the current shader stage list. */
   getShaderStages: () => TerminalShaderStage[];
+  /** Extract all scrollback text from the terminal. */
+  getScrollbackText: () => string;
 };

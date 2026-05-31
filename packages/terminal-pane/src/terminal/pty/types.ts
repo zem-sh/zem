@@ -77,6 +77,8 @@ export type PtyConnectOptions = {
   cols?: number;
   /** Initial terminal height in rows. */
   rows?: number;
+  /** Initial working directory for the shell. */
+  cwd?: string;
   /** Event callbacks for connection lifecycle and data. */
   callbacks: PtyCallbacks;
 };

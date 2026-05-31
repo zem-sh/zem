@@ -40,7 +40,7 @@ function setConnectionStatus(state: PtyConnectionState, status: PtyLifecycleStat
  */
 export function connectPty(
   state: PtyConnectionState,
-  options: Pick<PtyConnectOptions, "url" | "cols" | "rows">,
+  options: Pick<PtyConnectOptions, "url" | "cols" | "rows" | "cwd">,
   callbacks: PtyCallbacks,
 ): boolean {
   if (state.status === "connecting" || state.status === "connected" || state.status === "closing") {
@@ -99,6 +99,12 @@ export function connectPty(
     }
     if (state.socket !== ws) return;
     setConnectionStatus(state, "connected");
+
+    // Send init message with optional cwd before any other communication
+    const initMsg: Record<string, unknown> = { type: "init" };
+    if (options.cwd) initMsg.cwd = options.cwd;
+    ws.send(JSON.stringify(initMsg));
+
     callbacks.onConnect?.();
     if (Number.isFinite(options.cols) && Number.isFinite(options.rows)) {
       const cols = Math.max(0, Number(options.cols));
@@ -246,6 +252,7 @@ export function createWebSocketPtyTransport(
       if (!url) {
         throw new Error("PTY URL is required for WebSocket transport");
       }
+      // cwd is passed through via options to connectPty
       const connected = connectPty(state, options, options.callbacks);
       if (!connected && state.status !== "connected") {
         throw new Error(`PTY connection is busy (${state.status})`);

@@ -4,11 +4,24 @@ import { CommandPalette } from '@/components/command-palette';
 import { SettingsDialog } from '@/components/settings-dialog';
 import { useTilingStore } from '@/store/tiling-store';
 import { useSidebar } from '@/components/ui/sidebar';
+import { paneMeta } from '@maal/terminal-pane';
 import { useEffect } from 'react';
 
 const RootLayout = () => {
   const { padding, backgroundTransparency, backdropFilter, noiseAmount } = useTilingStore()
   const { sidebarMode } = useSidebar()
+
+  // Track pane CWD changes from terminal OSC 7 PWD sequences
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { paneId, cwd } = (e as CustomEvent).detail as { paneId: number; cwd: string }
+      if (paneId != null && cwd) {
+        paneMeta.set(paneId, { cwd })
+      }
+    }
+    window.addEventListener('pane-cwd', handler)
+    return () => window.removeEventListener('pane-cwd', handler)
+  }, [])
 
   useEffect(() => {
     const root = document.documentElement

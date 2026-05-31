@@ -34,7 +34,28 @@ async fn handle_connection(stream: tokio::net::TcpStream) {
 
     let (mut ws_tx, mut ws_rx) = ws.split();
 
-    let (master_fd, child_pid) = match spawn_shell() {
+    // Wait for init message with cwd before spawning shell
+    let cwd: Option<String> = loop {
+        match ws_rx.next().await {
+            Some(Ok(Message::Text(text))) => {
+                #[derive(Deserialize)]
+                struct InitMsg {
+                    #[serde(rename = "type")]
+                    t: String,
+                    cwd: Option<String>,
+                }
+                if let Ok(msg) = serde_json::from_str::<InitMsg>(&text) {
+                    if msg.t == "init" {
+                        break msg.cwd;
+                    }
+                }
+            }
+            Some(Ok(Message::Close(_))) | None => return,
+            _ => {}
+        }
+    };
+
+    let (master_fd, child_pid) = match spawn_shell(cwd.as_deref()) {
         Ok(pair) => pair,
         Err(e) => {
             let msg = format!("{{\"type\":\"error\",\"message\":\"{}\"}}", e);
@@ -152,7 +173,7 @@ fn handle_control(text: &str, master_fd: RawFd) -> bool {
     }
 }
 
-fn spawn_shell() -> Result<(RawFd, libc::pid_t), Box<dyn std::error::Error + Send + Sync>> {
+fn spawn_shell(cwd: Option<&str>) -> Result<(RawFd, libc::pid_t), Box<dyn std::error::Error + Send + Sync>> {
     let master_fd = unsafe { libc::posix_openpt(libc::O_RDWR) };
     if master_fd < 0 {
         return Err("posix_openpt failed".into());
@@ -201,6 +222,12 @@ fn spawn_shell() -> Result<(RawFd, libc::pid_t), Box<dyn std::error::Error + Sen
                 }
             }
             libc::close(master_fd);
+
+            // Change to specified working directory if provided
+            if let Some(dir) = cwd {
+                let dir_cstr = CString::new(dir).unwrap_or_default();
+                libc::chdir(dir_cstr.as_ptr());
+            }
 
             let shell = std::env::var("SHELL").unwrap_or_else(|_| SHELL.to_string());
             let shell_cstr = CString::new(shell).unwrap_or_default();

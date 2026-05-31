@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
-    "@maal/explorer-pane": "workspace:*",
     "@maal/keyboard": "workspace:*",
     "@maal/pane": "workspace:*",
     "@maal/terminal-pane": "workspace:*",

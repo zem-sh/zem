@@ -34,7 +34,7 @@ export type TerminalPaneApi = {
   sendInput: (text: string, source?: string) => void;
   sendKeyInput: (text: string, source?: string) => void;
   clearScreen: () => void;
-  connectPty: (url?: string) => void;
+  connectPty: (url?: string, cwd?: string) => void;
   disconnectPty: () => void;
   isPtyConnected: () => boolean;
   setMouseMode: (value: MouseMode) => void;
@@ -56,6 +56,7 @@ export type TerminalPaneApi = {
   setShaderStages: (stages: TerminalShaderStage[]) => void;
   getShaderStages: () => TerminalShaderStage[];
   getRawPane: () => TerminalSurface;
+  getScrollbackText: () => string;
 };
 
 /**
@@ -129,8 +130,8 @@ export class TerminalPaneHandle implements TerminalPaneApi {
     this.resolveSurface().app.clearScreen();
   }
 
-  connectPty(url = ""): void {
-    this.resolveSurface().app.connectPty(url);
+  connectPty(url = "", cwd?: string): void {
+    this.resolveSurface().app.connectPty(url, cwd);
   }
 
   disconnectPty(): void {
@@ -215,5 +216,9 @@ export class TerminalPaneHandle implements TerminalPaneApi {
 
   getRawPane(): TerminalSurface {
     return this.resolveSurface();
+  }
+
+  getScrollbackText(): string {
+    return this.resolveSurface().app.getScrollbackText();
   }
 }

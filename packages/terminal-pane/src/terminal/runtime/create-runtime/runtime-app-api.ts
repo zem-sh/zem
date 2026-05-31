@@ -669,6 +669,61 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     return inputHandler.getMouseStatus();
   }
 
+  function getScrollbackText(): string {
+    const shared = readState();
+    if (!shared.wasm || !shared.wasmHandle) return "";
+
+    const wasm = shared.wasm;
+    const handle = shared.wasmHandle;
+    const ex = wasm.exports;
+
+    const totalLines = ex.restty_scrollbar_total?.(handle) ?? 0;
+    const visibleLines = ex.restty_scrollbar_len?.(handle) ?? 0;
+    const savedOffset = ex.restty_scrollbar_offset?.(handle) ?? 0;
+    const cols = ex.restty_render_cols?.(handle) ?? ex.restty_cols?.(handle) ?? 80;
+
+    if (!totalLines && !visibleLines) return "";
+
+    // Scroll to top
+    wasm.scrollViewport(handle, totalLines + visibleLines);
+    wasm.renderUpdate(handle);
+
+    const lines: string[] = [];
+    let remaining = totalLines + visibleLines;
+    let safety = 0;
+
+    while (remaining > 0 && safety < 10000) {
+      safety++;
+      const rs = wasm.getRenderState(handle);
+      if (!rs || !rs.codepoints || !rs.rows) break;
+
+      const viewRows = Math.min(rs.rows, remaining);
+      for (let r = 0; r < viewRows; r++) {
+        let line = "";
+        for (let c = 0; c < cols; c++) {
+          const cp = rs.codepoints[r * cols + c];
+          if (cp === 0) break;
+          if (cp >= 0x20 && cp !== 0x7f) {
+            line += String.fromCodePoint(cp);
+          }
+        }
+        lines.push(line.replace(/\s+$/, ""));
+      }
+
+      remaining -= viewRows;
+      if (remaining <= 0) break;
+
+      wasm.scrollViewport(handle, -viewRows);
+      wasm.renderUpdate(handle);
+    }
+
+    // Restore scroll position
+    wasm.scrollViewport(handle, -(totalLines + visibleLines - savedOffset));
+    wasm.renderUpdate(handle);
+
+    return lines.join("\n");
+  }
+
   function createPublicApi(publicApiOptions: RuntimePublicApiOptions): TerminalApp {
     ptyInputRuntime.setPtyStatus("disconnected");
     ptyInputRuntime.updateMouseStatus();
@@ -710,6 +765,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       getBackend: () => internalState.backend,
       setShaderStages: publicApiOptions.setShaderStages,
       getShaderStages: publicApiOptions.getShaderStages,
+      getScrollbackText,
     };
   }
 

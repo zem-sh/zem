@@ -15,6 +15,11 @@ import { shaderStagesForPresets } from './shaders'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { paneMeta } from './session-meta'
+
+// OSC 7 PWD regex: ESC ] 7 ; file://hostname/path ST
+// where ST can be ESC \ (string terminator) or BEL (\x07)
+const OSC7_RE = /\x1b\]7;file:\/\/[^/]+([^\x1b\x07]+)(?:\x1b\\|\x07)/g
 
 function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } | null {
   const el = document.createElement('div')
@@ -165,6 +170,23 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
     if (!el) return
     let disposed = false
 
+    const meta = paneMeta.get(id)
+
+    // Hook into PTY output to detect OSC 7 PWD changes
+    const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
+      const text = payload.text
+      if (text.includes('\x1b]7;')) {
+        OSC7_RE.lastIndex = 0
+        const match = OSC7_RE.exec(text)
+        if (match?.[1]) {
+          const cwd = decodeURIComponent(match[1])
+          paneMeta.set(id, { cwd })
+          window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId: id, cwd } }))
+        }
+      }
+      return undefined // don't modify the output
+    }
+
     const r = new Terminal({
       root: el,
       autoInit: false,
@@ -178,6 +200,7 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
         alphaBlending: 'native' as const,
         fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
         ptyTransport: getAdaptivePtyTransport(),
+        beforeRenderOutput,
         callbacks: {
           onSearchState: (state: TerminalSearchState) => {
             onSearchStateRef.current(state)
@@ -186,6 +209,7 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
       },
     })
     terminalRef.current = r
+    paneMeta.set(id, { terminal: r })
     demoRef.current = createDemoController(r)
     r.setMouseMode(mouseMode)
     r.setShaderStages(shaderStagesForPresets(activeShaders))
@@ -201,18 +225,37 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
       }
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
       r.updateSize(true)
+
+      // Feed saved scrollback if available
+      const savedScrollback = meta?.scrollback
+      if (savedScrollback) {
+        r.sendInput(savedScrollback)
+      }
+
+      // Connect PTY with cwd
+      const cwd = meta?.cwd
+      invoke<number>('plugin:terminal-pane|get_pty_port').then(port => {
+        if (disposed) return
+        if (port > 0) {
+          r.connectPty(`ws://127.0.0.1:${port}/pty`, cwd)
+        }
+      }).catch(() => { /* PTY server not available */ })
+
       r.focus()
     })()
 
-    invoke<number>('plugin:terminal-pane|get_pty_port').then(port => {
-      if (disposed) return
-      if (port > 0) {
-        r.connectPty(`ws://127.0.0.1:${port}/pty`)
-      }
-    }).catch(() => { /* PTY server not available */ })
-
     return () => {
       disposed = true
+      // Save scrollback before destroying
+      try {
+        const scrollback = r.getScrollbackText()
+        if (scrollback) {
+          paneMeta.set(id, { scrollback })
+        }
+      } catch {
+        // ignore scrollback extraction errors
+      }
+      paneMeta.delete(id)
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
@@ -367,3 +410,4 @@ export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-s
 export type { ShaderPreset } from './shaders'
 export type { DemoKind } from './demos'
 export { GHOSTTY_VERSION } from './wasm/embedded'
+export { paneMeta } from './session-meta'

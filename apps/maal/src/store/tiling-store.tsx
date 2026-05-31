@@ -249,7 +249,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return {
           ...w,
           tiles: w.tiles.map((t, ti) => {
-            if (ti !== tileIdx || t.panes.length >= 4) return t
+            if (ti !== tileIdx) return t
             const effectiveKind = kind ?? t.panes[t.focusedPane]?.kind ?? 'terminal'
             const pane = makePane(effectiveKind)
             const insertAt = t.focusedPane + 1

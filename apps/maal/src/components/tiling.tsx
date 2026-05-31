@@ -262,112 +262,126 @@ export default function TilingLayout() {
     }
   }, [])
 
-  if (!ws) return null
-
   const pad = padding * 4
+
+  const renderWorkspace = (w: typeof workspaces[number], wsIdx: number) => {
+    const isActive = wsIdx === focusedWs
+
+    return (
+      <div
+        key={w.id}
+        className={cn("flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0", isActive ? "" : "hidden")}
+        style={{ padding: `${pad}px 0 ${pad}px 0`, }}
+      >
+        {w.tiles.map((tile, tileIdx) => {
+          const isFocusedTile = tileIdx === w.focusedTile && isActive
+          const totalPaneRatio = tile.paneHeights.reduce((a, b) => a + b, 0) || 1
+          const isSingle = w.tiles.length === 1
+          const containerW = containerRef.current?.clientWidth ?? 800
+
+          return (
+            <div
+              key={tile.id}
+              className={cn("flex flex-col relative h-full t-resize snap-start min-w-0", isSingle ? "flex-1" : "shrink-0")}
+              style={isSingle ? undefined : { flexBasis: w.tileWidths[tileIdx] * containerW }}
+              onMouseDown={(e) => {
+                if (!e.metaKey) focusPane(wsIdx, tileIdx, tile.focusedPane)
+              }}
+            >
+              <div className="flex flex-col flex-1 min-h-0">
+                {tile.panes.map((pane, paneIdx) => {
+                  const isFocused = isActive && isFocusedTile && pane.id === focusedPaneId
+                  const ratio = tile.paneHeights[paneIdx] / totalPaneRatio
+                  const heightPct = `${(ratio * 100).toFixed(2)}%`
+                  const isLast = paneIdx === tile.panes.length - 1
+
+                  return (
+                    <div
+                      key={pane.id}
+                      data-tile-idx={tileIdx}
+                      data-pane-idx={paneIdx}
+                      className="flex flex-col shrink-0 t-resize relative animate-in fade-in zoom-in-95 duration-200"
+                      style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}
+                      onContextMenu={e => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (isActive) {
+                          setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx, tileIdx, paneIdx, paneId: pane.id, paneKind: pane.kind })
+                        }
+                      }}
+                    >
+                      <div className="relative flex-1 min-h-0">
+                        {dragState && (
+                          <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
+                            <div className={cn(
+                              'absolute top-0 inset-x-0 h-1/4 transition-all duration-100',
+                              dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'top'
+                                ? 'bg-blue-500/20 border-b-2 border-blue-500' : '',
+                            )} />
+                            <div className={cn(
+                              'absolute bottom-0 inset-x-0 h-1/4 transition-all duration-100',
+                              dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'bottom'
+                                ? 'bg-blue-500/20 border-t-2 border-blue-500' : '',
+                            )} />
+                          </div>
+                        )}
+                        <div className={cn(
+                          'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
+                          isFocused ? 'opacity-100 shadow-xl' : 'shadow-none opacity-60',
+                        )}>
+                          <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
+                        </div>
+                      </div>
+
+                      {!isLast && (
+                        <div
+                          className="absolute bottom-0 left-0 right-0 h-2 z-20 cursor-row-resize hover:bg-white/10 transition-colors rounded"
+                          onMouseDown={e => {
+                            e.preventDefault()
+                            setPaneResizeDrag({ wsIdx, tileIdx, paneIdx, startY: e.clientY, startHeights: [...tile.paneHeights] })
+                          }}
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Tile-level drop indicator for left/right zones */}
+              {dragState && dragTarget?.tileIdx === tileIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (
+                <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
+                  <div className={cn(
+                    'absolute inset-y-0 w-1/4 transition-all duration-100',
+                    dragTarget.zone === 'left'
+                      ? 'bg-blue-500/20 left-0 border-r-2 border-blue-500'
+                      : 'bg-blue-500/20 right-0 border-l-2 border-blue-500',
+                  )} />
+                </div>
+              )}
+
+              {/* Tile column resize handle */}
+              {tileIdx < w.tiles.length - 1 && (
+                <div
+                  className="absolute top-0 right-0 w-2 h-full cursor-col-resize z-20 hover:bg-white/10 transition-colors rounded"
+                  onMouseDown={e => {
+                    e.preventDefault()
+                    setTileResizeDrag({ wsIdx, tileIdx, startX: e.clientX, startWidth: w.tileWidths[tileIdx] })
+                  }}
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div
       ref={containerRef}
-      className="flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0"
-      style={{ padding: `${pad}px 0 ${pad}px 0`, }}
+      className="relative h-full w-full overflow-hidden"
     >
-      {ws.tiles.map((tile, tileIdx) => {
-        const isFocusedTile = tileIdx === ws.focusedTile
-        const totalPaneRatio = tile.paneHeights.reduce((a, b) => a + b, 0) || 1
-        const isSingle = ws.tiles.length === 1
-        const containerW = containerRef.current?.clientWidth ?? 800
-
-        return (
-          <div
-            key={tile.id}
-            className={cn("flex flex-col relative h-full t-resize snap-start min-w-0", isSingle ? "flex-1" : "shrink-0")}
-            style={isSingle ? undefined : { flexBasis: ws.tileWidths[tileIdx] * containerW }}
-            onMouseDown={(e) => {
-              if (!e.metaKey) focusPane(focusedWs, tileIdx, tile.focusedPane)
-            }}
-          >
-            <div className="flex flex-col flex-1 min-h-0">
-              {tile.panes.map((pane, paneIdx) => {
-                const isFocused = isFocusedTile && pane.id === focusedPaneId
-                const ratio = tile.paneHeights[paneIdx] / totalPaneRatio
-                const heightPct = `${(ratio * 100).toFixed(2)}%`
-                const isLast = paneIdx === tile.panes.length - 1
-
-                return (
-                  <div
-                    key={pane.id}
-                    data-tile-idx={tileIdx}
-                    data-pane-idx={paneIdx}
-                    className="flex flex-col shrink-0 t-resize relative animate-in fade-in zoom-in-95 duration-200"
-                    style={{ height: heightPct, paddingRight: `${pad}px`, paddingBottom: isLast ? 0 : pad }}
-                    onContextMenu={e => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx: focusedWs, tileIdx, paneIdx, paneId: pane.id, paneKind: pane.kind })
-                    }}
-                  >
-                    <div className="relative flex-1 min-h-0">
-                      {dragState && (
-                        <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
-                          <div className={cn(
-                            'absolute top-0 inset-x-0 h-1/4 transition-all duration-100',
-                            dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'top'
-                              ? 'bg-blue-500/20 border-b-2 border-blue-500' : '',
-                          )} />
-                          <div className={cn(
-                            'absolute bottom-0 inset-x-0 h-1/4 transition-all duration-100',
-                            dragTarget?.tileIdx === tileIdx && dragTarget?.paneIdx === paneIdx && dragTarget?.zone === 'bottom'
-                              ? 'bg-blue-500/20 border-t-2 border-blue-500' : '',
-                          )} />
-                        </div>
-                      )}
-                      <div className={cn(
-                        'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
-                        isFocused ? 'opacity-100 shadow-xl' : 'shadow-none opacity-60',
-                      )}>
-                        <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
-                      </div>
-                    </div>
-
-                    {!isLast && (
-                      <div
-                        className="absolute bottom-0 left-0 right-0 h-2 z-20 cursor-row-resize hover:bg-white/10 transition-colors rounded"
-                        onMouseDown={e => {
-                          e.preventDefault()
-                          setPaneResizeDrag({ wsIdx: focusedWs, tileIdx, paneIdx, startY: e.clientY, startHeights: [...tile.paneHeights] })
-                        }}
-                      />
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* Tile-level drop indicator for left/right zones */}
-            {dragState && dragTarget?.tileIdx === tileIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (
-              <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
-                <div className={cn(
-                  'absolute inset-y-0 w-1/4 transition-all duration-100',
-                  dragTarget.zone === 'left'
-                    ? 'bg-blue-500/20 left-0 border-r-2 border-blue-500'
-                    : 'bg-blue-500/20 right-0 border-l-2 border-blue-500',
-                )} />
-              </div>
-            )}
-
-            {/* Tile column resize handle */}
-            {tileIdx < ws.tiles.length - 1 && (
-              <div
-                className="absolute top-0 right-0 w-2 h-full cursor-col-resize z-20 hover:bg-white/10 transition-colors rounded"
-                onMouseDown={e => {
-                  e.preventDefault()
-                  setTileResizeDrag({ wsIdx: focusedWs, tileIdx, startX: e.clientX, startWidth: ws.tileWidths[tileIdx] })
-                }}
-              />
-            )}
-          </div>
-        )
-      })}
+      {workspaces.map((w, i) => renderWorkspace(w, i))}
 
       <PaneContextMenu
         open={ctxMenu !== null}

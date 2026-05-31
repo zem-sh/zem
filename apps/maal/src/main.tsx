@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import './index.css'
@@ -11,14 +11,35 @@ import { SidebarProvider } from './components/ui/sidebar'
 import { PaneProvider } from '@maal/pane'
 import { useTilingStore } from './store/tiling-store'
 import { registerTerminalPane } from '@maal/terminal-pane'
-import { registerExplorerPane } from '@maal/explorer-pane'
+import { loadSession, loadScrollbacks, loadSessionIntoStore, setupAutoSave } from './store/session-store'
 
 registerTerminalPane()
-registerExplorerPane()
 
 function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
   const focusPaneById = useTilingStore(s => s.focusPaneById)
   return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
+}
+
+function SessionLoader({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    let cleanup: (() => void) | undefined
+    void (async () => {
+      const saved = await loadSession()
+      if (saved) {
+        loadSessionIntoStore(saved)
+        await loadScrollbacks(saved)
+      }
+      cleanup = setupAutoSave()
+      setReady(true)
+    })()
+    return () => cleanup?.()
+  }, [])
+
+  if (!ready) return null
+
+  return <>{children}</>
 }
 
 // Create a new router instance
@@ -43,7 +64,9 @@ if (!rootElement.innerHTML) {
 
           <SidebarProvider>
             <PaneProviderWrapper>
-              <RouterProvider router={router} />
+              <SessionLoader>
+                <RouterProvider router={router} />
+              </SessionLoader>
             </PaneProviderWrapper>
           </SidebarProvider>
         </TooltipProvider>
