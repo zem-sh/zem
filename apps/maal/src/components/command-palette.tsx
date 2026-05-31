@@ -79,6 +79,7 @@ const paneKindIcon: Record<PaneKind, LucideIcon> = {
   explorer: FolderTree,
   "rest-client": Beaker,
   db: Database,
+  ssh: Terminal,
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────

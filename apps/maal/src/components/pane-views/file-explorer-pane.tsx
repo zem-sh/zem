@@ -250,7 +250,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   const { rootRef } = usePane(
     id,
     isFocused,
-    undefined,
+    () => entriesContainerRef.current?.focus(),
     (action) => {
       if (action === 'refresh' && currentPath) {
         loadDirectory(currentPath, false)
@@ -817,7 +817,8 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
           <div
             ref={entriesContainerRef}
             data-entries-container
-            className="relative select-none min-w-full py-0.5"
+            tabIndex={-1}
+            className="relative select-none min-w-full py-0.5 outline-none"
           >
             <div
               ref={indicatorRef}

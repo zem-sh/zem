@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type PaneKind = 'terminal' | 'explorer' | 'rest-client' | 'db'
+export type PaneKind = 'terminal' | 'explorer' | 'rest-client' | 'db' | 'ssh'
 
 export interface Pane {
   id: number
@@ -69,6 +69,7 @@ const paneTitleForKind = (kind: PaneKind): string => {
     case 'explorer': return 'Explorer'
     case 'rest-client': return 'REST'
     case 'db': return 'Database'
+    case 'ssh': return 'SSH'
     default: return 'Pane'
   }
 }
@@ -106,6 +107,11 @@ interface TilingState {
   // Layout options
   padding: number
   borderRadius: number
+
+  // Appearance options
+  backgroundTransparency: number
+  backdropFilter: boolean
+  noiseAmount: number
 
   // Drag state
   dragState: DragState | null
@@ -146,6 +152,11 @@ interface TilingState {
   setPadding: (v: number) => void
   setBorderRadius: (v: number) => void
 
+  // ── Appearance actions
+  setBackgroundTransparency: (v: number) => void
+  setBackdropFilter: (v: boolean) => void
+  setNoiseAmount: (v: number) => void
+
   // ── Drag & drop
   setDragState: (drag: DragState | null) => void
   setDragTarget: (target: PaneDragTarget | null) => void
@@ -161,7 +172,10 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   focusedWs: 0,
   focusedPaneId: initialWorkspace.tiles[0].panes[0].id,
   padding: 2,
-   borderRadius: 0,
+  borderRadius: 8,
+  backgroundTransparency: 100,
+  backdropFilter: false,
+  noiseAmount: 0,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -407,6 +421,10 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set({ borderRadius: v })
   },
 
+  setBackgroundTransparency: (v) => set({ backgroundTransparency: v }),
+  setBackdropFilter: (v) => set({ backdropFilter: v }),
+  setNoiseAmount: (v) => set({ noiseAmount: v }),
+
   // ── Drag & drop ───────────────────────────────────────────────────────────
 
   setDragState: (drag) => set({ dragState: drag }),
@@ -427,17 +445,17 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       return
     }
 
-     const next: Workspace[] = workspaces.map(w => ({
-       ...w,
-       tiles: w.tiles.map(t => ({
-         ...t,
-         panes: [...t.panes],
-         paneHeights: [...t.paneHeights],
-       })),
-       tileWidths: [...w.tileWidths],
- }))
+    const next: Workspace[] = workspaces.map(w => ({
+      ...w,
+      tiles: w.tiles.map(t => ({
+        ...t,
+        panes: [...t.panes],
+        paneHeights: [...t.paneHeights],
+      })),
+      tileWidths: [...w.tileWidths],
+    }))
 
-     // Extract pane from source
+    // Extract pane from source
     const srcTile = next[sWs].tiles[sTile]
     const [movedPane] = srcTile.panes.splice(sPane, 1)
     srcTile.paneHeights.splice(sPane, 1)

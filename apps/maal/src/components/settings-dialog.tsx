@@ -43,10 +43,20 @@ export function SettingsDialog() {
   )
 }
 
+const pctLabels: Record<string, string> = {
+  '0': '0%', '25': '25%', '50': '50%', '75': '75%', '100': '100%',
+}
+const filterLabels: Record<string, string> = { off: 'Off', on: 'On' }
+const paddingLabels: Record<string, string> = { '0': 'Compact', '2': 'Normal', '3': 'Space' }
+const radiusLabels: Record<string, string> = { '0': 'None', '8': 'Normal', '12': 'Large' }
+
 function GeneralSettings() {
   const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
   const paddingValue = useTilingStore(s => s.padding)
   const borderRadius = useTilingStore(s => s.borderRadius)
+  const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
+  const backdropFilter = useTilingStore(s => s.backdropFilter)
+  const noiseAmount = useTilingStore(s => s.noiseAmount)
 
   return (
     <div className="space-y-2">
@@ -138,7 +148,7 @@ function GeneralSettings() {
             </div>
             <Select value={String(paddingValue)} onValueChange={v => useTilingStore.getState().setPadding(Number(v))}>
               <SelectTrigger className="w-45">
-                <SelectValue />
+                <SelectValue>{paddingLabels[String(paddingValue)]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -157,13 +167,77 @@ function GeneralSettings() {
             </div>
             <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
               <SelectTrigger className="w-45">
-                <SelectValue />
+                <SelectValue>{radiusLabels[String(borderRadius)]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value="0">None</SelectItem>
                   <SelectItem value="8">Normal</SelectItem>
                   <SelectItem value="12">Large</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h1 className="text-muted-foreground p-3 text-[11px]">APPEARANCE</h1>
+        <div className="bg-card border border-border p-2 rounded-xl space-y-3">
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Background Transparency</h2>
+              <span className="text-xs text-muted-foreground">Pane background opacity</span>
+            </div>
+            <Select value={String(backgroundTransparency)} onValueChange={v => useTilingStore.getState().setBackgroundTransparency(Number(v))}>
+              <SelectTrigger className="w-45">
+                <SelectValue>{pctLabels[String(backgroundTransparency)]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">0%</SelectItem>
+                  <SelectItem value="25">25%</SelectItem>
+                  <SelectItem value="50">50%</SelectItem>
+                  <SelectItem value="75">75%</SelectItem>
+                  <SelectItem value="100">100%</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Backdrop Filter</h2>
+              <span className="text-xs text-muted-foreground">Glass blur effect behind panes</span>
+            </div>
+            <Select value={backdropFilter ? 'on' : 'off'} onValueChange={v => useTilingStore.getState().setBackdropFilter(v === 'on')}>
+              <SelectTrigger className="w-45">
+                <SelectValue>{filterLabels[backdropFilter ? 'on' : 'off']}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="off">Off</SelectItem>
+                  <SelectItem value="on">On</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Noise Amount</h2>
+              <span className="text-xs text-muted-foreground">Grain texture overlay intensity</span>
+            </div>
+            <Select value={String(noiseAmount)} onValueChange={v => useTilingStore.getState().setNoiseAmount(Number(v))}>
+              <SelectTrigger className="w-45">
+                <SelectValue>{pctLabels[String(noiseAmount)]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">0%</SelectItem>
+                  <SelectItem value="25">25%</SelectItem>
+                  <SelectItem value="50">50%</SelectItem>
+                  <SelectItem value="75">75%</SelectItem>
+                  <SelectItem value="100">100%</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>

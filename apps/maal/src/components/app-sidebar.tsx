@@ -15,13 +15,12 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import {
   BellIcon, BotIcon, ChevronRight, Folder, Plus,
-  SearchIcon, Settings, Terminal, MoreHorizontal,
+  SearchIcon, Settings, Terminal, Database, Globe,
 } from "lucide-react"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
-import { SourceControl } from "./source-control"
 import { ScrollFade } from "./scroll-fade"
 
 export function AppSidebar() {
@@ -35,8 +34,7 @@ export function AppSidebar() {
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const [ratios, setRatios] = useState([0.25, 0.25, 0.25, 0.25])
-  const [gitBranch, setGitBranch] = useState<string | null>(null)
+  const [ratios, setRatios] = useState([0.166, 0.166, 0.166, 0.166, 0.166, 0.166])
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set())
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const isDragging = useRef<number | null>(null)
@@ -75,7 +73,7 @@ export function AppSidebar() {
 
   const groupFlex = (i: number, base: number): string => {
     if (collapsed.has(i)) return "0 0 auto"
-    const expanded = [0, 1, 2, 3].filter(j => !collapsed.has(j))
+    const expanded = [0, 1, 2, 3, 4, 5].filter(j => !collapsed.has(j))
     if (expanded.length <= 1) return "1"
     const sum = expanded.reduce((s, j) => s + ratios[j], 0)
     return String(base / sum)
@@ -200,7 +198,7 @@ export function AppSidebar() {
                                 focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
-                              <Terminal size={14} />
+                              {pane.kind === 'explorer' ? <Folder size={14} /> : pane.kind === 'rest-client' ? <Globe size={14} /> : pane.kind === 'db' ? <Database size={14} /> : <Terminal size={14} />}
                               <span>{pane.title} #{pane.id}</span>
                             </div>
                           ))
@@ -232,12 +230,12 @@ export function AppSidebar() {
                       <div key={ws.id}>
                         {ws.tiles.map((_, ti) => (
                           <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
-                            <div className='flex gap-3 items-center'>
-                              <div className='size-2 bg-green-400/80 rounded-full'></div>
+                            <div className='flex items-center'>
                               <div className='flex items-center text-foreground gap-2'>
+                                <div className='size-2 bg-green-400/80 rounded-full'></div>
                                 <BotIcon className='size-3.5' />
                                 <span>opencode</span>
-                                <span className='text-muted-foreground text-[11px]'>(ws 1)</span>
+                                <span className='text-muted-foreground text-xs'>(ws 1)</span>
                               </div>
                             </div>
                             <div className='text-muted-foreground'>1h ago</div>
@@ -275,13 +273,14 @@ export function AppSidebar() {
                               key={pane.id}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
-                                'p-2 mx-1.5 flex items-center gap-2 cursor-pointer text-sm',
+                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
                                 focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
-                              <Folder className="shrink-0 size-4" />
+                              <div className='size-2 bg-green-400/80 rounded-full'></div>
+                              <Folder className="shrink-0 size-3.5" />
                               <span className="truncate">{pane.title}</span>
-                              <span className="text-muted-foreground/50 text-xs shrink-0">[{ws.name}]</span>
+                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
                             </div>
                           ))
                       )
@@ -299,27 +298,123 @@ export function AppSidebar() {
 
             <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(3, ratios[3]) }}>
               <Collapsible open={!collapsed.has(3)} onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                <CollapsibleTrigger className="flex items-center gap-2">
-                  <SidebarGroupLabel>
-                    GIT
-                    [{gitBranch != null && (
-                      <span className="text-foreground font-semibold">
-                        {gitBranch}
-                      </span>
-                    )}]
-                  </SidebarGroupLabel>
+                <CollapsibleTrigger>
+                  <SidebarGroupLabel>API CLIENT</SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <SidebarGroupAction>
-                  <MoreHorizontal />
+                  <Plus />
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <SourceControl onBranch={setGitBranch} />
+                  <ScrollFade>
+                    {workspaces.flatMap((ws, wi) =>
+                      ws.tiles.flatMap(tile =>
+                        tile.panes
+                          .filter(p => p.kind === 'rest-client')
+                          .map(pane => (
+                            <div
+                              key={pane.id}
+                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
+                              className={cn(
+                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                              )}
+                            >
+                              <div className='size-2 bg-green-400/80 rounded-full'></div>
+                              <Globe className="shrink-0 size-3.5" />
+                              <span className="truncate">{pane.title}</span>
+                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
+                            </div>
+                          ))
+                      )
+                    )}
+                  </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>
             </SidebarGroup>
 
+            <div
+              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
+              style={{ display: !collapsed.has(3) && !collapsed.has(4) ? undefined : "none" }}
+              onMouseDown={startSplitDrag(3)}
+            />
 
+            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(4, ratios[4]) }}>
+              <Collapsible open={!collapsed.has(4)} onOpenChange={() => toggleCollapse(4)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                <CollapsibleTrigger>
+                  <SidebarGroupLabel>DATABASE</SidebarGroupLabel>
+                </CollapsibleTrigger>
+                <SidebarGroupAction>
+                  <Plus />
+                </SidebarGroupAction>
+                <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                  <ScrollFade>
+                    {workspaces.flatMap((ws, wi) =>
+                      ws.tiles.flatMap(tile =>
+                        tile.panes
+                          .filter(p => p.kind === 'db')
+                          .map(pane => (
+                            <div
+                              key={pane.id}
+                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
+                              className={cn(
+                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                              )}
+                            >
+                              <div className='size-2 bg-green-400/80 rounded-full'></div>
+                              <Database className="shrink-0 size-3.5" />
+                              <span className="truncate">{pane.title}</span>
+                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
+                            </div>
+                          ))
+                      )
+                    )}
+                  </ScrollFade>
+                </CollapsibleContent>
+              </Collapsible>
+            </SidebarGroup>
 
+            <div
+              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
+              style={{ display: !collapsed.has(4) && !collapsed.has(5) ? undefined : "none" }}
+              onMouseDown={startSplitDrag(4)}
+            />
+
+            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(5, ratios[5]) }}>
+              <Collapsible open={!collapsed.has(5)} onOpenChange={() => toggleCollapse(5)} className="flex flex-col min-h-0 flex-1 group/collapsible">
+                <CollapsibleTrigger>
+                  <SidebarGroupLabel>SSH</SidebarGroupLabel>
+                </CollapsibleTrigger>
+                <SidebarGroupAction>
+                  <Plus />
+                </SidebarGroupAction>
+                <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                  <ScrollFade>
+                    {workspaces.flatMap((ws, wi) =>
+                      ws.tiles.flatMap(tile =>
+                        tile.panes
+                          .filter(p => p.kind === 'ssh')
+                          .map(pane => (
+                            <div
+                              key={pane.id}
+                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
+                              className={cn(
+                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                              )}
+                            >
+                              <div className='size-2 bg-green-400/80 rounded-full'></div>
+                              <Terminal className="shrink-0 size-3.5" />
+                              <span className="truncate">{pane.title}</span>
+                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
+                            </div>
+                          ))
+                      )
+                    )}
+                  </ScrollFade>
+                </CollapsibleContent>
+              </Collapsible>
+            </SidebarGroup>
 
           </div>
         </>

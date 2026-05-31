@@ -51,7 +51,7 @@
 }
 
 :root {
-  --radius: 0;
+  --radius: 8;
   --resize-dur: 300ms;
   --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -86,6 +86,8 @@
   }
 
   #root {
-    @apply bg-background overflow-hidden h-screen;
+    background-color: color-mix(in srgb, var(--background) var(--app-bg-pct, 100%), transparent);
+    overflow: hidden;
+    height: 100vh;
   }
 }
