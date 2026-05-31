@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import { useTerminalSettings, type RendererChoice, type FontPresetKey, type FontHintTarget } from '@/store/terminal-settings-store'
+import { useTerminalSettings, type RendererChoice, type FontPresetKey, type FontHintTarget } from '@maal/terminal-pane'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Input } from '@/components/ui/input'

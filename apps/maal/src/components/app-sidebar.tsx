@@ -17,6 +17,7 @@ import {
   BellIcon, BotIcon, ChevronRight, Folder, Plus,
   SearchIcon, Settings, Terminal, Database, Globe,
 } from "lucide-react"
+import { paneRegistry } from "@maal/pane"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
 import { useSettingsStore } from "@/store/settings-store"
@@ -198,7 +199,10 @@ export function AppSidebar() {
                                 focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
-                              {pane.kind === 'explorer' ? <Folder size={14} /> : pane.kind === 'rest-client' ? <Globe size={14} /> : pane.kind === 'db' ? <Database size={14} /> : <Terminal size={14} />}
+                              {(() => {
+                                const Icon = paneRegistry.getIcon(pane.kind) ?? Folder
+                                return <Icon className="size-3.5" />
+                              })()}
                               <span>{pane.title} #{pane.id}</span>
                             </div>
                           ))

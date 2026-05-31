@@ -1,5 +1,5 @@
 import { useRef, useEffect, useCallback } from 'react'
-import { useTilingStore } from '@/store/tiling-store'
+import { usePaneContext } from './pane-provider'
 
 export function usePane(
   id: number,
@@ -8,7 +8,7 @@ export function usePane(
   onPaneAction?: (action: string) => void,
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const focusPaneById = useTilingStore(s => s.focusPaneById)
+  const { focusPaneById } = usePaneContext()
   const onFocusRef = useRef(onFocus)
   const onPaneActionRef = useRef(onPaneAction)
 

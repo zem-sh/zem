@@ -30,9 +30,9 @@ function demoBasic() {
       '\x1b[48;2;40;120;40m  \x1b[0m ' +
       '\x1b[48;2;40;40;120m  \x1b[0m',
     '',
-    'Box: ┌────────────────────┐',
-    '     │  mono renderer     │',
-    '     └────────────────────┘',
+    'Box: \u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510',
+    '     \u2502  mono renderer     \u2502',
+    '     \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518',
     '',
   ]
   return `\x1b[2J\x1b[H${joinLines(lines)}`
@@ -68,11 +68,11 @@ function demoUnicode() {
   const lines = [
     'terminal demo: unicode',
     '',
-    'Arrows: ← ↑ → ↓  ↖ ↗ ↘ ↙',
-    'Math:   ∑ √ ∞ ≈ ≠ ≤ ≥',
-    'Blocks: ░ ▒ ▓ █ ▌ ▐ ▀ ▄',
-    'Lines:  ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼',
-    'Braille: ⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏',
+    'Arrows: \u2190 \u2191 \u2192 \u2193  \u2196 \u2197 \u2198 \u2199',
+    'Math:   \u2211 \u221a \u221e \u2248 \u2260 \u2264 \u2265',
+    'Blocks: \u2591 \u2592 \u2593 \u2588 \u258c \u2590 \u2580 \u2584',
+    'Lines:  \u2500 \u2502 \u250c \u2510 \u2514 \u2518 \u251c \u2524 \u252c \u2534 \u253c',
+    'Braille: \u280b\u2819\u2839\u283c\u2834\u2826\u2827\u2807\u280f',
     '',
   ]
   return `\x1b[2J\x1b[H${joinLines(lines)}`
@@ -100,7 +100,7 @@ export function createDemoController(app: DemoApp) {
       const barWidth = Math.max(10, Math.min(60, 80 - 20))
       const phase = (Math.sin(elapsed * 1.6) + 1) * 0.5
       const fill = Math.floor(barWidth * phase)
-      const bar = '█'.repeat(fill) + ' '.repeat(Math.max(0, barWidth - fill))
+      const bar = '\u2588'.repeat(fill) + ' '.repeat(Math.max(0, barWidth - fill))
       const lines = [
         `terminal demo: animation ${spinner}`,
         '',

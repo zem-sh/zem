@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useTilingStore, type PaneKind } from '@/store/tiling-store'
+import { useTilingStore } from '@/store/tiling-store'
+import { paneRegistry } from '@maal/pane'
 import { cn } from '@/lib/utils'
-
-function dispatchPaneAction(paneId: number, action: string) {
-  window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action } }))
-}
 
 type MenuItem = {
   label: string
@@ -23,7 +20,7 @@ interface PaneContextMenuProps {
   tileIdx: number
   paneIdx: number
   paneId: number
-  paneKind: PaneKind
+  paneKind: string
   onClose: () => void
 }
 
@@ -136,80 +133,63 @@ export function PaneContextMenu({
     onClose()
   }
 
-  const newItems = [
-    { label: 'Terminal', shortcut: '⌘S', action: () => s.newTile('terminal') },
-    { label: 'Explorer', shortcut: '⌘E', action: () => s.newTile('explorer') },
-    { label: 'REST Client', action: () => s.newTile('rest-client') },
-    { label: 'Database', action: () => s.newTile('db') },
-  ]
+  const allPanes = paneRegistry.getAll()
 
-  const splitDownItems = [
-    { label: 'Terminal', shortcut: '⌘S', action: () => s.splitDown(wsIdx, tileIdx, 'terminal') },
-    { label: 'Explorer', shortcut: '⌘E', action: () => s.splitDown(wsIdx, tileIdx, 'explorer') },
-    { label: 'REST Client', action: () => s.splitDown(wsIdx, tileIdx, 'rest-client') },
-    { label: 'Database', action: () => s.splitDown(wsIdx, tileIdx, 'db') },
-  ]
+  const newItems = allPanes.map(p => ({
+    label: p.title,
+    action: () => s.newTile(p.kind),
+  }))
+
+  const splitDownItems = allPanes.map(p => ({
+    label: p.title,
+    action: () => s.splitDown(wsIdx, tileIdx, p.kind),
+  }))
+
+  const paneDescriptor = paneRegistry.get(paneKind)
+  const paneActions = paneDescriptor?.contextMenuActions?.(paneId) ?? []
 
   const items: (MenuItem | 'separator')[] = [
     { label: 'New', submenu: newItems },
     { label: 'Split Down', submenu: splitDownItems },
+    ...(paneActions.length > 0
+      ? [
+          'separator' as const,
+          ...paneActions.map(a => ({
+            label: a.label,
+            shortcut: a.shortcut,
+            action: a.action,
+          })),
+        ]
+      : []),
     'separator',
     {
       label: 'Close Pane',
-      shortcut: '⌘W',
+      shortcut: '\u2318W',
       danger: true,
       action: () => s.closePane(wsIdx, tileIdx, paneIdx),
     },
-    ...(paneKind === 'terminal'
-      ? ([
-          'separator',
-          {
-            label: 'Copy',
-            shortcut: '⌘C',
-            action: () => dispatchPaneAction(paneId, 'copy'),
-          },
-          {
-            label: 'Paste',
-            shortcut: '⌘V',
-            action: () => dispatchPaneAction(paneId, 'paste'),
-          },
-          {
-            label: 'Clear Screen',
-            action: () => dispatchPaneAction(paneId, 'clear'),
-          },
-        ] as MenuItem[])
-      : []),
-    ...(paneKind === 'explorer'
-      ? ([
-          'separator',
-          {
-            label: 'Refresh',
-            action: () => dispatchPaneAction(paneId, 'refresh'),
-          },
-        ] as MenuItem[])
-      : []),
     'separator',
     {
       label: 'Move Up',
-      shortcut: '⇧K',
+      shortcut: '\u21E7K',
       disabled: paneIdx === 0,
       action: () => s.movePaneUp(wsIdx, tileIdx, paneIdx),
     },
     {
       label: 'Move Down',
-      shortcut: '⇧J',
+      shortcut: '\u21E7J',
       disabled: paneIdx === totalPanes - 1,
       action: () => s.movePaneDown(wsIdx, tileIdx, paneIdx),
     },
     {
       label: 'Move Left',
-      shortcut: '⇧H',
+      shortcut: '\u21E7H',
       disabled: tileIdx === 0 && totalPanes === 1,
       action: () => s.movePaneLeft(wsIdx, tileIdx, paneIdx),
     },
     {
       label: 'Move Right',
-      shortcut: '⇧L',
+      shortcut: '\u21E7L',
       disabled: tileIdx === totalTiles - 1 && totalPanes === 1,
       action: () => s.movePaneRight(wsIdx, tileIdx, paneIdx),
     },

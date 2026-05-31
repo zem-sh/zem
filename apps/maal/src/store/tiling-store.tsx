@@ -1,8 +1,9 @@
 import { create } from 'zustand'
+import { paneRegistry } from '@maal/pane'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type PaneKind = 'terminal' | 'explorer' | 'rest-client' | 'db' | 'ssh'
+export type PaneKind = string
 
 export interface Pane {
   id: number
@@ -63,16 +64,7 @@ const newId = () => _nextId++
 
 // ─── Factory helpers ──────────────────────────────────────────────────────────
 
-const paneTitleForKind = (kind: PaneKind): string => {
-  switch (kind) {
-    case 'terminal': return 'Terminal'
-    case 'explorer': return 'Explorer'
-    case 'rest-client': return 'REST'
-    case 'db': return 'Database'
-    case 'ssh': return 'SSH'
-    default: return 'Pane'
-  }
-}
+const paneTitleForKind = (kind: PaneKind): string => paneRegistry.getTitle(kind)
 
 export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => ({
   id: newId(),

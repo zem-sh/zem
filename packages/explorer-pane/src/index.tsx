@@ -1,12 +1,12 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react"
-import { invoke } from "@tauri-apps/api/core"
-import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp } from "lucide-react"
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp, Folder } from 'lucide-react'
 import {
   FolderIcon,
   FileIcon,
   DefaultFolderOpenedIcon,
-} from "@react-symbols/icons/utils"
-import { usePane } from './use-pane'
+} from '@react-symbols/icons/utils'
+import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
 
 interface FileEntry {
   name: string
@@ -15,11 +15,6 @@ interface FileEntry {
   is_symlink: boolean
   size: number
   modified: number
-}
-
-interface ExplorerPaneProps {
-  id: number
-  isFocused: boolean
 }
 
 function formatFileSize(bytes: number): string {
@@ -36,7 +31,7 @@ function formatDate(timestamp: number): string {
     day: 'numeric',
     year: 'numeric',
     hour: '2-digit',
-    minute: '2-digit'
+    minute: '2-digit',
   })
 }
 
@@ -90,9 +85,9 @@ function TreeNode({
     setChildren(null)
     setLoading(true)
     setError(null)
-    invoke<FileEntry[]>("list_directory", { path: entry.path })
-      .then((result) => setChildren(sortEntries(result)))
-      .catch((e) => setError(String(e)))
+    invoke<FileEntry[]>('list_directory', { path: entry.path })
+      .then((result: FileEntry[]) => setChildren(sortEntries(result)))
+      .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false))
   }, [treeKey])
 
@@ -113,7 +108,7 @@ function TreeNode({
     setLoading(true)
     setError(null)
     try {
-      const result = await invoke<FileEntry[]>("list_directory", {
+      const result = await invoke<FileEntry[]>('list_directory', {
         path: entry.path,
       })
       setChildren(sortEntries(result))
@@ -134,7 +129,7 @@ function TreeNode({
     if (entry.is_dir) {
       onNavigate(entry.path)
     } else {
-      invoke("open_path", { path: entry.path }).catch(() => {})
+      invoke('open_path', { path: entry.path }).catch(() => {})
     }
   }
 
@@ -164,10 +159,10 @@ function TreeNode({
         <EntryIcon entry={entry} expanded={expanded} />
         <span className="flex-1 px-1 min-w-0 truncate">{entry.name}</span>
         <span className="w-20 text-right px-1 text-muted-foreground shrink-0 hidden md:block">
-          {entry.is_dir ? '—' : formatFileSize(entry.size)}
+          {entry.is_dir ? '\u2014' : formatFileSize(entry.size)}
         </span>
         <span className="w-36 text-right px-1 text-muted-foreground shrink-0 hidden lg:block">
-          {entry.modified > 0 ? formatDate(entry.modified) : '—'}
+          {entry.modified > 0 ? formatDate(entry.modified) : '\u2014'}
         </span>
       </div>
 
@@ -193,7 +188,7 @@ function TreeNode({
           {children && (
             <div>
               {children
-                .filter((e) => showHidden || !e.name.startsWith("."))
+                .filter((e) => showHidden || !e.name.startsWith('.'))
                 .map((child) => (
                   <TreeNode
                     key={child.path}
@@ -214,7 +209,7 @@ function TreeNode({
   )
 }
 
-export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
+export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -261,7 +256,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     setLoading(true)
     setError(null)
     try {
-      const result = await invoke<FileEntry[]>("list_directory", { path })
+      const result = await invoke<FileEntry[]>('list_directory', { path })
       const sorted = sortEntries(result)
       setEntries(sorted)
       setCurrentPath(path)
@@ -273,11 +268,11 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         if (found) {
           setSelectedPath(found.path)
         } else if (sorted.length) {
-          const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith(".")) ?? sorted[0])
+          const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith('.')) ?? sorted[0])
           setSelectedPath(first.path)
         }
       } else if (sorted.length && restoreSelRef.current === undefined) {
-        const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith(".")) ?? sorted[0])
+        const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith('.')) ?? sorted[0])
         setSelectedPath(first.path)
       }
 
@@ -297,9 +292,9 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   }
 
   useEffect(() => {
-    invoke<string>("home_dir")
-      .then((home) => loadDirectory(home, true))
-      .catch((e) => {
+    invoke<string>('home_dir')
+      .then((home: string) => loadDirectory(home, true))
+      .catch((e: unknown) => {
         setError(String(e))
         setLoading(false)
       })
@@ -348,7 +343,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
   }
 
   const goHome = () => {
-    invoke<string>("home_dir").then((home) => loadDirectory(home))
+    invoke<string>('home_dir').then((home: string) => loadDirectory(home))
   }
 
   const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
@@ -392,7 +387,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       const clean = isDir ? value.slice(0, -1) : value
       if (!clean) { setInlineInput(null); return }
       const full = currentPathRef.current + '/' + clean
-      try { await invoke("create_entry", { path: full, isDir }) }
+      try { await invoke('create_entry', { path: full, isDir }) }
       catch (e) { console.error('Create failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(full)
@@ -400,7 +395,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     } else {
       const parent = input.path.substring(0, input.path.lastIndexOf('/'))
       const newPath = parent + '/' + value
-      try { await invoke("rename_entry", { oldPath: input.path, newPath }) }
+      try { await invoke('rename_entry', { oldPath: input.path, newPath }) }
       catch (e) { console.error('Rename failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(newPath)
@@ -607,7 +602,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             ? Array.from(selectedPathsRef.current)
             : selectedPathRef.current ? [selectedPathRef.current] : []
           if (paths.length) {
-            invoke("copy_to_clipboard", { paths })
+            invoke('copy_to_clipboard', { paths })
             const itemLabel = paths.length === 1 ? 'item' : 'items'
             showNotif(`Copied ${paths.length} ${itemLabel}`)
           }
@@ -621,7 +616,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             ? Array.from(selectedPathsRef.current)
             : selectedPathRef.current ? [selectedPathRef.current] : []
           if (paths.length) {
-            invoke("cut_to_clipboard", { paths })
+            invoke('cut_to_clipboard', { paths })
             const itemLabel = paths.length === 1 ? 'item' : 'items'
             showNotif(`Cut ${paths.length} ${itemLabel}`)
           }
@@ -632,7 +627,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       case 'p':
         if (currentPathRef.current) {
           const dest = currentPathRef.current
-          invoke("paste_clipboard", { destDir: dest })
+          invoke('paste_clipboard', { destDir: dest })
             .then((msg: unknown) => {
               showNotif(msg as string)
               exitSelectMode()
@@ -644,14 +639,14 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         handled = true
         break
       case 'u':
-          invoke("undo")
-            .then((msg: unknown) => {
-              showNotif(msg as string)
-              exitSelectMode()
-              setSelectedPaths(new Set())
-              setTreeKey(k => k + 1)
-              if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
-            })
+        invoke('undo')
+          .then((msg: unknown) => {
+            showNotif(msg as string)
+            exitSelectMode()
+            setSelectedPaths(new Set())
+            setTreeKey(k => k + 1)
+            if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
+          })
         handled = true
         break
     }
@@ -712,7 +707,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       }
     }
     for (const p of paths) {
-      try { await invoke("delete_entry", { path: p }) }
+      try { await invoke('delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
@@ -736,7 +731,6 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
     restoreScrollTopRef.current = 0
 
     if (path && !entries.some(e => e.path === path)) {
-      // Path not in current entries yet — keep restoreSel set, wait for next load
       return
     }
 
@@ -779,7 +773,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
         </button>
         <button
           onClick={goUp}
-          disabled={!currentPath || currentPath === "/" || (currentPath.split('/').filter(Boolean).length === 0)}
+          disabled={!currentPath || currentPath === '/' || (currentPath.split('/').filter(Boolean).length === 0)}
           className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
           title="Go up"
         >
@@ -827,7 +821,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
             {inlineInput && (
               <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md">
                 <span className="text-muted-foreground shrink-0 w-4 text-center">
-                  {inlineInput.mode === 'create' ? '+' : '→'}
+                  {inlineInput.mode === 'create' ? '+' : '\u2192'}
                 </span>
                 <input
                   autoFocus
@@ -865,7 +859,7 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
               <div className="p-4 text-muted-foreground text-center">Empty folder</div>
             ) : (
               entries
-                .filter((e) => showHidden || !e.name.startsWith("."))
+                .filter((e) => showHidden || !e.name.startsWith('.'))
                 .map((entry) => (
                   <TreeNode
                     key={entry.path}
@@ -899,4 +893,18 @@ export function ExplorerPane({ id, isFocused }: ExplorerPaneProps) {
       </div>
     </div>
   )
+}
+
+export function registerExplorerPane(): void {
+  paneRegistry.register({
+    kind: 'explorer',
+    title: 'Explorer',
+    icon: Folder,
+    component: ExplorerPane,
+    contextMenuActions: (paneId) => [
+      { label: 'Refresh', action: () => {
+        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'refresh' } }))
+      }},
+    ],
+  })
 }

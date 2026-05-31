@@ -13,7 +13,8 @@ import {
   CommandShortcut,
 } from "@/components/ui/command"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
-import { useTilingStore, type PaneKind } from "@/store/tiling-store"
+import { useTilingStore } from "@/store/tiling-store"
+import { paneRegistry } from "@maal/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import {
@@ -27,11 +28,7 @@ import {
   PanelRightClose,
   Plus,
   X,
-  Terminal,
   FolderTree,
-  Database,
-  Beaker,
-  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -70,16 +67,6 @@ function filterGroups(groups: CommandGroupData[], query: string): CommandGroupDa
       ),
     }))
     .filter((g) => g.items.length > 0)
-}
-
-// ─── Icons map ────────────────────────────────────────────────────────────────
-
-const paneKindIcon: Record<PaneKind, LucideIcon> = {
-  terminal: Terminal,
-  explorer: FolderTree,
-  "rest-client": Beaker,
-  db: Database,
-  ssh: Terminal,
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -315,7 +302,7 @@ function CommandPaletteContent() {
     if (currentWs) {
       const paneItems: CommandItemData[] = currentWs.tiles.flatMap((tile, ti) =>
         tile.panes.map((pane) => {
-          const Icon = paneKindIcon[pane.kind] ?? Terminal
+          const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
           const isFocused = pane.id === focusedPaneId
           return {
             kind: "action",

@@ -8,10 +8,13 @@ import {
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
-import { TerminalSearchBar, type TerminalSearchState } from '@/components/terminal-search-ui'
 import { invoke } from '@tauri-apps/api/core'
-import { createDemoController } from './terminal-demos'
-import { shaderStagesForPresets } from './terminal-shaders'
+import { Terminal as TerminalIcon } from 'lucide-react'
+import { createDemoController } from './demos'
+import { shaderStagesForPresets } from './shaders'
+import { useTerminalSettings } from './settings-store'
+import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
+import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
 
 function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } | null {
   const el = document.createElement('div')
@@ -31,8 +34,6 @@ function patchCardBg(theme: GhosttyTheme, name: string) {
   const rgb = resolveCssColorToRgb(cardVal)
   if (rgb) theme.colors.background = rgb
 }
-import { useTerminalSettings } from '@/store/terminal-settings-store'
-import { usePane } from './use-pane'
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
 
@@ -101,12 +102,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   return sources
 }
 
-interface TerminalPaneProps {
-  id: number
-  isFocused: boolean
-}
-
-export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
+function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
 
   const [searchOpen, setSearchOpen] = useState(false)
@@ -341,3 +337,32 @@ export function TerminalPane({ id, isFocused }: TerminalPaneProps) {
     </div>
   )
 }
+
+export function TerminalPane(props: PaneComponentProps) {
+  return <TerminalPaneInner {...props} />
+}
+
+export function registerTerminalPane(): void {
+  paneRegistry.register({
+    kind: 'terminal',
+    title: 'Terminal',
+    icon: TerminalIcon,
+    component: TerminalPane,
+    contextMenuActions: (paneId) => [
+      { label: 'Copy', shortcut: '\u2318C', action: () => {
+        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
+      }},
+      { label: 'Paste', shortcut: '\u2318V', action: () => {
+        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
+      }},
+      { label: 'Clear Screen', action: () => {
+        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'clear' } }))
+      }},
+    ],
+  })
+}
+
+export { useTerminalSettings } from './settings-store'
+export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
+export type { ShaderPreset } from './shaders'
+export type { DemoKind } from './demos'

@@ -1,0 +1,32 @@
+{
+  "name": "@maal/terminal-pane",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Terminal pane plugin for maal",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.tsx",
+      "import": "./src/index.tsx",
+      "default": "./src/index.tsx"
+    }
+  },
+  "main": "./src/index.tsx",
+  "module": "./src/index.tsx",
+  "types": "./src/index.tsx",
+  "scripts": {},
+  "dependencies": {
+    "@maal/keyboard": "workspace:*",
+    "@maal/pane": "workspace:*",
+    "@maal/terminal": "workspace:*",
+    "@maal/theme": "workspace:*",
+    "@tauri-apps/api": "^2",
+    "lucide-react": "^1.16.0",
+    "react": "^19.1.0",
+    "zustand": "^5.0.13"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "typescript": "^5.9.3"
+  }
+}

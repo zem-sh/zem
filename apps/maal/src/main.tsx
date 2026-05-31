@@ -8,6 +8,18 @@ import { routeTree } from './routeTree.gen'
 import { ThemeProvider } from './components/theme-provider'
 import { TooltipProvider } from './components/ui/tooltip'
 import { SidebarProvider } from './components/ui/sidebar'
+import { PaneProvider } from '@maal/pane'
+import { useTilingStore } from './store/tiling-store'
+import { registerTerminalPane } from '@maal/terminal-pane'
+import { registerExplorerPane } from '@maal/explorer-pane'
+
+registerTerminalPane()
+registerExplorerPane()
+
+function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
+  const focusPaneById = useTilingStore(s => s.focusPaneById)
+  return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
+}
 
 // Create a new router instance
 const router = createRouter({ routeTree })
@@ -30,7 +42,9 @@ if (!rootElement.innerHTML) {
         <TooltipProvider>
 
           <SidebarProvider>
-            <RouterProvider router={router} />
+            <PaneProviderWrapper>
+              <RouterProvider router={router} />
+            </PaneProviderWrapper>
           </SidebarProvider>
         </TooltipProvider>
       </ThemeProvider>

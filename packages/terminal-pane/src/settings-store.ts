@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { listBuiltinThemeNames } from '@maal/theme'
-import type { ShaderPreset } from '@/components/pane-views/terminal-shaders'
-import type { DemoKind } from '@/components/pane-views/terminal-demos'
+import type { ShaderPreset } from './shaders'
+import type { DemoKind } from './demos'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'
 export type FontPresetKey = 'fira-code' | 'jetbrains'
