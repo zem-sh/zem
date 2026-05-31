@@ -12,14 +12,6 @@ import type {
   TerminalShaderStage,
 } from "../runtime/types";
 import {
-  createPaneSearchUiController,
-  type PaneSearchUiController,
-  type TerminalPaneSearchUiCloseOptions,
-  type TerminalPaneSearchUiOpenOptions,
-  type TerminalPaneSearchUiOptions,
-  type TerminalPaneSearchUiStyleOptions,
-} from "./pane-search-ui";
-import {
   TerminalPaneHandle,
   type TerminalPaneApi,
   type TerminalSurface,
@@ -67,8 +59,6 @@ export type TerminalOptions = {
   autoInit?: boolean;
   /** Override generated DOM class names. */
   dom?: TerminalDomOptions;
-  /** Enable or configure the built-in search UI. */
-  searchUi?: boolean | TerminalPaneSearchUiOptions;
 };
 
 function assertRoot(root: HTMLElement): void {
@@ -138,13 +128,8 @@ function prepareRoot(root: HTMLElement): void {
   if (!root.style.overflow) root.style.overflow = "hidden";
 }
 
-/**
- * Main terminal widget. It mounts one terminal runtime directly into the
- * provided root; pane/tile layout is intentionally owned by the host app.
- */
 export class Terminal implements TerminalPaneApi {
   private readonly root: HTMLElement;
-  private readonly searchUiController: PaneSearchUiController;
   private readonly shaderOps: TerminalShaderOps;
   private readonly paneHandle: TerminalPaneHandle;
   private readonly session: TerminalAppSession;
@@ -166,39 +151,7 @@ export class Terminal implements TerminalPaneApi {
       options.shaderStages,
     );
 
-    const searchUiConfig =
-      typeof options.searchUi === "object" && options.searchUi ? options.searchUi : undefined;
-    this.searchUiController = createPaneSearchUiController({
-      root: this.root,
-      enabled: options.searchUi === false ? false : (searchUiConfig?.enabled ?? true),
-      placeholder: searchUiConfig?.placeholder,
-      previousButtonText: searchUiConfig?.previousButtonText,
-      nextButtonText: searchUiConfig?.nextButtonText,
-      clearButtonText: searchUiConfig?.clearButtonText,
-      closeButtonText: searchUiConfig?.closeButtonText,
-      statusFormatter: searchUiConfig?.statusFormatter,
-      shortcut: searchUiConfig?.shortcut,
-      styles: searchUiConfig?.styles,
-      getPaneById: (id) => (id === TERMINAL_ID ? this.surface : null),
-      getActivePane: () => this.surface,
-      getFocusedPane: () => this.surface,
-    });
-    this.paneHandle = new TerminalPaneHandle(() => this.requireSurface(), {
-      open: (id, config) => {
-        this.searchUiController.open(id, config);
-      },
-      close: (id, config) => {
-        this.searchUiController.close(id, config);
-      },
-      toggle: (id, config) => {
-        this.searchUiController.toggle(id, config);
-      },
-      isOpen: (id) => this.searchUiController.isOpen(id),
-      getStyleOptions: () => this.searchUiController.getStyleOptions(),
-      setStyleOptions: (next) => {
-        this.searchUiController.setStyleOptions(next);
-      },
-    });
+    this.paneHandle = new TerminalPaneHandle(() => this.requireSurface());
 
     this.mount(options);
 
@@ -376,30 +329,6 @@ export class Terminal implements TerminalPaneApi {
     return this.app.getSearchState();
   }
 
-  openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
-    this.searchUiController.open(TERMINAL_ID, options);
-  }
-
-  closeSearch(options?: TerminalPaneSearchUiCloseOptions): void {
-    this.searchUiController.close(TERMINAL_ID, options);
-  }
-
-  toggleSearch(options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions): void {
-    this.searchUiController.toggle(TERMINAL_ID, options);
-  }
-
-  isSearchOpen(): boolean {
-    return this.searchUiController.isOpen(TERMINAL_ID);
-  }
-
-  getSearchUiStyleOptions(): Readonly<Required<TerminalPaneSearchUiStyleOptions>> {
-    return this.searchUiController.getStyleOptions();
-  }
-
-  setSearchUiStyleOptions(options: TerminalPaneSearchUiStyleOptions): void {
-    this.searchUiController.setStyleOptions(options);
-  }
-
   dumpAtlasForCodepoint(cp: number): void {
     this.app.dumpAtlasForCodepoint(cp);
   }
@@ -448,7 +377,6 @@ export class Terminal implements TerminalPaneApi {
     if (this.destroyed) return;
     this.destroyed = true;
     this.shaderOps.clear();
-    this.searchUiController.destroy();
     this.surface?.app.destroy();
     this.surface = null;
     this.root.replaceChildren();
@@ -509,7 +437,6 @@ export class Terminal implements TerminalPaneApi {
       imeInput,
       termDebugEl,
     };
-    this.searchUiController.registerPane(this.surface);
   }
 
   private createCallbacks(
@@ -521,10 +448,6 @@ export class Terminal implements TerminalPaneApi {
       onDesktopNotification: (notification) => {
         callbacks?.onDesktopNotification?.(notification);
         onDesktopNotification?.({ ...notification, paneId: TERMINAL_ID });
-      },
-      onSearchState: (state) => {
-        callbacks?.onSearchState?.(state);
-        this.searchUiController.handleSearchState(TERMINAL_ID, state);
       },
     };
   }

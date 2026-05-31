@@ -7,11 +7,6 @@ import type {
   TerminalSearchState,
   TerminalShaderStage,
 } from "../runtime/types";
-import type {
-  TerminalPaneSearchUiCloseOptions,
-  TerminalPaneSearchUiOpenOptions,
-  TerminalPaneSearchUiStyleOptions,
-} from "./pane-search-ui";
 
 export type TerminalSurface = {
   id: number;
@@ -52,33 +47,15 @@ export type TerminalPaneApi = {
   searchNext: () => void;
   searchPrevious: () => void;
   getSearchState: () => TerminalSearchState;
-  openSearch: (options?: TerminalPaneSearchUiOpenOptions) => void;
-  closeSearch: (options?: TerminalPaneSearchUiCloseOptions) => void;
-  toggleSearch: (options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions) => void;
-  isSearchOpen: () => boolean;
   dumpAtlasForCodepoint: (cp: number) => void;
   resize: (cols: number, rows: number) => void;
   focus: () => void;
   blur: () => void;
   updateSize: (force?: boolean) => void;
   getBackend: () => string;
-  getSearchUiStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
-  setSearchUiStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
   setShaderStages: (stages: TerminalShaderStage[]) => void;
   getShaderStages: () => TerminalShaderStage[];
   getRawPane: () => TerminalSurface;
-};
-
-type SearchUiHandleOps = {
-  open: (id: number, options?: TerminalPaneSearchUiOpenOptions) => void;
-  close: (id: number, options?: TerminalPaneSearchUiCloseOptions) => void;
-  toggle: (
-    id: number,
-    options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions,
-  ) => void;
-  isOpen: (id: number) => boolean;
-  getStyleOptions: () => Readonly<Required<TerminalPaneSearchUiStyleOptions>>;
-  setStyleOptions: (options: TerminalPaneSearchUiStyleOptions) => void;
 };
 
 /**
@@ -87,11 +64,9 @@ type SearchUiHandleOps = {
  */
 export class TerminalPaneHandle implements TerminalPaneApi {
   private readonly resolveSurface: () => TerminalSurface;
-  private readonly searchUiOps: SearchUiHandleOps;
 
-  constructor(resolveSurface: () => TerminalSurface, searchUiOps: SearchUiHandleOps) {
+  constructor(resolveSurface: () => TerminalSurface) {
     this.resolveSurface = resolveSurface;
-    this.searchUiOps = searchUiOps;
   }
 
   get id(): number {
@@ -206,22 +181,6 @@ export class TerminalPaneHandle implements TerminalPaneApi {
     return this.resolveSurface().app.getSearchState();
   }
 
-  openSearch(options?: TerminalPaneSearchUiOpenOptions): void {
-    this.searchUiOps.open(this.id, options);
-  }
-
-  closeSearch(options?: TerminalPaneSearchUiCloseOptions): void {
-    this.searchUiOps.close(this.id, options);
-  }
-
-  toggleSearch(options?: TerminalPaneSearchUiOpenOptions & TerminalPaneSearchUiCloseOptions): void {
-    this.searchUiOps.toggle(this.id, options);
-  }
-
-  isSearchOpen(): boolean {
-    return this.searchUiOps.isOpen(this.id);
-  }
-
   dumpAtlasForCodepoint(cp: number): void {
     this.resolveSurface().app.dumpAtlasForCodepoint(cp);
   }
@@ -244,14 +203,6 @@ export class TerminalPaneHandle implements TerminalPaneApi {
 
   getBackend(): string {
     return this.resolveSurface().app.getBackend();
-  }
-
-  getSearchUiStyleOptions(): Readonly<Required<TerminalPaneSearchUiStyleOptions>> {
-    return this.searchUiOps.getStyleOptions();
-  }
-
-  setSearchUiStyleOptions(options: TerminalPaneSearchUiStyleOptions): void {
-    this.searchUiOps.setStyleOptions(options);
   }
 
   setShaderStages(stages: TerminalShaderStage[]): void {

@@ -195,12 +195,6 @@ export type {
   TerminalPaneAppOptionsInput,
 } from "./surface/terminal";
 export type {
-  TerminalPaneSearchUiOptions,
-  TerminalPaneSearchUiStyleOptions,
-  TerminalPaneSearchUiOpenOptions,
-  TerminalPaneSearchUiCloseOptions,
-} from "./surface/pane-search-ui";
-export type {
   TerminalFontHintTarget,
   TerminalFontSource,
   TerminalUrlFontSource,
