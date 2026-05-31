@@ -1,0 +1,11 @@
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-home-dir"
+description = "Enables the home_dir command"
+commands.allow = ["home_dir"]
+
+[[permission]]
+identifier = "deny-home-dir"
+description = "Denies the home_dir command"
+commands.deny = ["home_dir"]

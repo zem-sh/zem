@@ -9,24 +9,33 @@
       "types": "./src/index.tsx",
       "import": "./src/index.tsx",
       "default": "./src/index.tsx"
+    },
+    "./internal": {
+      "types": "./src/terminal/internal.ts",
+      "import": "./src/terminal/internal.ts",
+      "default": "./src/terminal/internal.ts"
     }
   },
   "main": "./src/index.tsx",
   "module": "./src/index.tsx",
   "types": "./src/index.tsx",
-  "scripts": {},
+  "scripts": {
+    "build:wasm": "tsx scripts/build-wasm.ts"
+  },
   "dependencies": {
     "@maal/keyboard": "workspace:*",
     "@maal/pane": "workspace:*",
-    "@maal/terminal": "workspace:*",
     "@maal/theme": "workspace:*",
     "@tauri-apps/api": "^2",
     "lucide-react": "^1.16.0",
     "react": "^19.1.0",
+    "text-shaper": "0.1.22",
     "zustand": "^5.0.13"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",
+    "@webgpu/types": "^0.1.69",
+    "tsx": "^4.19.0",
     "typescript": "^5.9.3"
   }
 }

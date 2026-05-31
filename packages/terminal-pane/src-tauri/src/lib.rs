@@ -2,6 +2,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use std::ffi::CString;
 use std::os::unix::io::RawFd;
+use std::sync::Mutex;
+use tauri::Manager;
 use tokio::io::unix::AsyncFd;
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_async;
@@ -9,7 +11,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 const SHELL: &str = "/bin/zsh";
 
-pub async fn start_pty_server() -> Result<u16, Box<dyn std::error::Error + Send + Sync>> {
+struct PtyPort(u16);
+
+async fn start_pty_server() -> Result<u16, Box<dyn std::error::Error + Send + Sync>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
 
@@ -214,4 +218,34 @@ fn cleanup(master_fd: RawFd, child_pid: libc::pid_t) {
         libc::close(master_fd);
         libc::kill(child_pid, libc::SIGTERM);
     }
+}
+
+#[tauri::command]
+fn get_pty_port(state: tauri::State<'_, Mutex<PtyPort>>) -> u16 {
+    state.lock().unwrap().0
+}
+
+pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("terminal-pane")
+        .invoke_handler(tauri::generate_handler![get_pty_port])
+        .setup(|app, _config| {
+            app.manage(Mutex::new(PtyPort(0)));
+
+            let handle = app.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                match start_pty_server().await {
+                    Ok(port) => {
+                        let state = handle.state::<Mutex<PtyPort>>();
+                        *state.lock().unwrap() = PtyPort(port);
+                        println!("PTY server started on port {}", port);
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to start PTY server: {}", e);
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .build()
 }

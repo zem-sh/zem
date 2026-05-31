@@ -5,6 +5,6 @@
     "dev": "pnpm --filter maal dev",
     "build": "pnpm --filter theme build:themes && pnpm --filter maal build",
     "tauri": "pnpm --filter maal tauri",
-    "build:wasm": "pnpm --filter @maal/terminal build:wasm"
+    "build:wasm": "pnpm --filter @maal/terminal-pane build:wasm"
   }
 }

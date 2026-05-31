@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
+use tauri::Manager;
 
 #[derive(Serialize)]
 pub struct FileEntry {
@@ -34,15 +35,10 @@ impl Default for ClipboardState {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum UndoEntry {
-    /// Created file/dir that can be deleted
     Created { path: String },
-    /// File/dir that was renamed (from → to)
     Renamed { from: String, to: String },
-    /// Files that were copied here (dest paths to delete)
     PastedCopy { dests: Vec<String> },
-    /// Files that were moved here (source → dest, move back to undo)
     PastedCut { pairs: Vec<(String, String)> },
-    /// Files that were deleted and backed up (path → backup)
     Deleted { pairs: Vec<(String, String)> },
 }
 
@@ -53,8 +49,6 @@ impl Default for UndoState {
         Self(Mutex::new(Vec::new()))
     }
 }
-
-// ── Temp dir for delete backups ────────────────────────
 
 pub struct UndoDir(pub Mutex<String>);
 
@@ -107,7 +101,7 @@ fn unique_copy_name(dst_dir: &Path, name: &str) -> PathBuf {
 // ── Directory listing ──────────────────────────────────
 
 #[tauri::command]
-pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
+fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
     let p = Path::new(&path);
     if !p.is_dir() {
         return Err("Not a directory".to_string());
@@ -118,9 +112,7 @@ pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
 
     for entry in read_dir {
         let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
-
         let metadata = entry.metadata().map_err(|e| format!("Failed to read metadata: {}", e))?;
-
         let modified = metadata
             .modified()
             .ok()
@@ -152,28 +144,33 @@ pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
 }
 
 #[tauri::command]
-pub fn home_dir() -> Result<String, String> {
+fn home_dir() -> Result<String, String> {
     std::env::var("HOME").map_err(|_| "Could not determine home directory".to_string())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    opener::open(path).map_err(|e| format!("Failed to open path: {}", e))
 }
 
 // ── Clipboard operations ───────────────────────────────
 
 #[tauri::command]
-pub fn copy_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
+fn copy_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
     let mut clip = state.0.lock().map_err(|e| e.to_string())?;
     *clip = Some(Clipboard { paths, cut: false });
     Ok(())
 }
 
 #[tauri::command]
-pub fn cut_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
+fn cut_to_clipboard(state: tauri::State<'_, ClipboardState>, paths: Vec<String>) -> Result<(), String> {
     let mut clip = state.0.lock().map_err(|e| e.to_string())?;
     *clip = Some(Clipboard { paths, cut: true });
     Ok(())
 }
 
 #[tauri::command]
-pub fn paste_clipboard(
+fn paste_clipboard(
     clip_state: tauri::State<'_, ClipboardState>,
     undo_state: tauri::State<'_, UndoState>,
     dest_dir: String,
@@ -228,7 +225,7 @@ pub fn paste_clipboard(
 // ── File operations with undo ──────────────────────────
 
 #[tauri::command]
-pub fn create_entry(
+fn create_entry(
     undo_state: tauri::State<'_, UndoState>,
     path: String,
     is_dir: bool,
@@ -250,7 +247,7 @@ pub fn create_entry(
 }
 
 #[tauri::command]
-pub fn delete_entry(
+fn delete_entry(
     undo_state: tauri::State<'_, UndoState>,
     undo_dir: tauri::State<'_, UndoDir>,
     path: String,
@@ -261,7 +258,6 @@ pub fn delete_entry(
     }
 
     let undo_base = Path::new(&*undo_dir.0.lock().map_err(|e| e.to_string())?).to_path_buf();
-
     let backup_dir = undo_base.join("files");
     fs::create_dir_all(&backup_dir).map_err(|e| format!("Failed to create backup dir: {}", e))?;
 
@@ -276,7 +272,6 @@ pub fn delete_entry(
     let mut pairs = Vec::new();
 
     if p.is_dir() {
-        // For directories, recursively copy to backup then delete
         let backup = backup_path(p, &backup_dir, &mut counter);
         copy_recursive(p, &backup)?;
         fs::remove_dir_all(p).map_err(|e| format!("Failed to delete directory: {}", e))?;
@@ -294,7 +289,7 @@ pub fn delete_entry(
 }
 
 #[tauri::command]
-pub fn rename_entry(
+fn rename_entry(
     undo_state: tauri::State<'_, UndoState>,
     old_path: String,
     new_path: String,
@@ -308,7 +303,7 @@ pub fn rename_entry(
 // ── Undo ───────────────────────────────────────────────
 
 #[tauri::command]
-pub fn undo(
+fn undo(
     undo_state: tauri::State<'_, UndoState>,
 ) -> Result<String, String> {
     let mut stack = undo_state.0.lock().map_err(|e| e.to_string())?;
@@ -364,4 +359,29 @@ pub fn undo(
             Ok(format!("Undid delete (restored {} {})", n, item_label))
         }
     }
+}
+
+// ── Plugin registration ────────────────────────────────
+
+pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("explorer-pane")
+        .invoke_handler(tauri::generate_handler![
+            list_directory,
+            home_dir,
+            open_path,
+            copy_to_clipboard,
+            cut_to_clipboard,
+            paste_clipboard,
+            create_entry,
+            delete_entry,
+            rename_entry,
+            undo,
+        ])
+        .setup(|app, _config| {
+            app.manage(ClipboardState::default());
+            app.manage(UndoState::default());
+            app.manage(UndoDir::default());
+            Ok(())
+        })
+        .build()
 }

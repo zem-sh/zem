@@ -6,6 +6,8 @@
   "permissions": [
     "core:default",
     "opener:default",
+    "explorer-pane:default",
+    "terminal-pane:default",
 "core:window:default", "core:window:allow-start-dragging"
   ]
 }

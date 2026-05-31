@@ -1,4 +1,4 @@
-import type { TerminalShaderStage } from '@maal/terminal/internal'
+import type { TerminalShaderStage } from './terminal/internal'
 
 export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green'
 

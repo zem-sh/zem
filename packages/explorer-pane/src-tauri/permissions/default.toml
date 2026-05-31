@@ -1,0 +1,14 @@
+[default]
+description = "Default permissions for the explorer-pane plugin"
+permissions = [
+  "allow-list-directory",
+  "allow-home-dir",
+  "allow-open-path",
+  "allow-copy-to-clipboard",
+  "allow-cut-to-clipboard",
+  "allow-paste-clipboard",
+  "allow-create-entry",
+  "allow-delete-entry",
+  "allow-rename-entry",
+  "allow-undo",
+]

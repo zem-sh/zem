@@ -3,7 +3,7 @@ import {
   createWebSocketPtyTransport,
   type PtyTransport,
   type TerminalFontSource,
-} from '@maal/terminal/internal'
+} from './terminal/internal'
 
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
@@ -204,7 +204,7 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
       r.focus()
     })()
 
-    invoke<number>('get_pty_port').then(port => {
+    invoke<number>('plugin:terminal-pane|get_pty_port').then(port => {
       if (disposed) return
       if (port > 0) {
         r.connectPty(`ws://127.0.0.1:${port}/pty`)

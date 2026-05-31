@@ -1,0 +1,11 @@
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-delete-entry"
+description = "Enables the delete_entry command"
+commands.allow = ["delete_entry"]
+
+[[permission]]
+identifier = "deny-delete-entry"
+description = "Denies the delete_entry command"
+commands.deny = ["delete_entry"]

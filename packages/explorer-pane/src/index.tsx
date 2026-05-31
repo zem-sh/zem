@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp, Folder } from 'lucide-react'
 import {
@@ -79,7 +79,7 @@ function TreeNode({
     setChildren(null)
     setLoading(true)
     setError(null)
-    invoke<FileEntry[]>('list_directory', { path: entry.path })
+    invoke<FileEntry[]>('plugin:explorer-pane|list_directory', { path: entry.path })
       .then((r) => setChildren(sortEntries(r)))
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false))
@@ -95,7 +95,7 @@ function TreeNode({
     setLoading(true)
     setError(null)
     try {
-      const r = await invoke<FileEntry[]>('list_directory', { path: entry.path })
+      const r = await invoke<FileEntry[]>('plugin:explorer-pane|list_directory', { path: entry.path })
       setChildren(sortEntries(r))
     } catch (e) { setError(String(e)) }
     finally { setLoading(false) }
@@ -105,7 +105,6 @@ function TreeNode({
   const rowStyle = { paddingLeft: `${4 + indent}px` }
   const rowCls = [
     'flex items-center px-2 py-0.5 cursor-pointer rounded-sm mx-1 my-0 transition-colors',
-    isSelected ? 'border-l-[3px] border-primary -ml-0 rounded-l-none pl-[5px]' : 'border-l-[3px] border-transparent -ml-0 rounded-l-none pl-[5px]',
     entry.name.startsWith('.') ? 'opacity-50' : '',
     isMultiSelected ? 'bg-yellow-500/20' : isSelected ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/60',
   ].join(' ')
@@ -120,7 +119,7 @@ function TreeNode({
         onDoubleClick={(e) => {
           e.stopPropagation()
           if (entry.is_dir) onNavigate(entry.path)
-          else invoke('open_path', { path: entry.path }).catch(() => {})
+          else invoke('plugin:explorer-pane|open_path', { path: entry.path }).catch(() => {})
         }}
         className={rowCls}
         style={rowStyle}
@@ -183,6 +182,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLDivElement>(null)
   const notifTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ggTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingPath = useRef<string | null>(null)
@@ -204,7 +204,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   const loadDirStable = useCallback((path: string, addToHistory = true) => {
     setLoading(true)
     setError(null)
-    invoke<FileEntry[]>('list_directory', { path }).then(result => {
+    invoke<FileEntry[]>('plugin:explorer-pane|list_directory', { path }).then(result => {
       const sorted = sortEntries(result)
       setEntries(sorted)
       setCurrentPath(path)
@@ -234,7 +234,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   }, [showHidden])
 
   useEffect(() => {
-    invoke<string>('home_dir')
+    invoke<string>('plugin:explorer-pane|home_dir')
       .then((home: string) => loadDirStable(home, true))
       .catch((e: unknown) => { setError(String(e)); setLoading(false) })
   }, [])
@@ -274,7 +274,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   }, [currentPath, loadDirStable])
 
   const goHome = useCallback(() => {
-    invoke<string>('home_dir').then((home: string) => loadDirStable(home, true))
+    invoke<string>('plugin:explorer-pane|home_dir').then((home: string) => loadDirStable(home, true))
   }, [loadDirStable])
 
   const handleSelect = useCallback((path: string) => {
@@ -298,22 +298,24 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
     })
   }, [selectedPath])
 
-  const scrollSelected = useCallback(() => {
-    const sc = scrollRef.current
-    if (!sc) return
-    const row = sc.querySelector<HTMLElement>('[data-selected]')
+  useLayoutEffect(() => {
+    if (!selectedPath || !rowsRef.current || !indicatorRef.current) return
+    const escaped = selectedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const row = rowsRef.current.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
     if (!row) return
-    const rowTop = row.offsetTop
-    const rowBot = rowTop + row.offsetHeight
-    const scTop = sc.scrollTop
-    const scBot = scTop + sc.clientHeight
-    if (rowTop < scTop) sc.scrollTop = rowTop - 4
-    else if (rowBot > scBot) sc.scrollTop = rowBot - sc.clientHeight + 4
-  }, [])
+    indicatorRef.current.style.top = `${row.offsetTop}px`
+    indicatorRef.current.style.height = `${row.offsetHeight}px`
 
-  useEffect(() => {
-    scrollSelected()
-  }, [selectedPath, scrollSelected])
+    const sc = scrollRef.current
+    if (sc) {
+      const rowTop = row.offsetTop
+      const rowBot = rowTop + row.offsetHeight
+      const scTop = sc.scrollTop
+      const scBot = scTop + sc.clientHeight
+      if (rowTop < scTop) sc.scrollTop = rowTop - 4
+      else if (rowBot > scBot) sc.scrollTop = rowBot - sc.clientHeight + 4
+    }
+  }, [selectedPath, entries])
 
   const deleteSelected = useCallback(async () => {
     const paths = selectedPaths.size > 0 ? Array.from(selectedPaths) : selectedPath ? [selectedPath] : []
@@ -325,7 +327,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
       if (idx >= 0) neighbor = (rows[idx + 1] || rows[idx - 1])?.dataset.path ?? null
     }
     for (const p of paths) {
-      try { await invoke('delete_entry', { path: p }) }
+      try { await invoke('plugin:explorer-pane|delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
@@ -353,7 +355,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
       const clean = isDir ? value.slice(0, -1) : value
       if (!clean) { setInlineInput(null); return }
       const full = currentPath + '/' + clean
-      try { await invoke('create_entry', { path: full, isDir }) }
+      try { await invoke('plugin:explorer-pane|create_entry', { path: full, isDir }) }
       catch (e) { console.error('Create failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(full)
@@ -361,7 +363,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
     } else {
       const parent = inlineInput.path.substring(0, inlineInput.path.lastIndexOf('/'))
       const newPath = parent + '/' + value
-      try { await invoke('rename_entry', { oldPath: inlineInput.path, newPath }) }
+      try { await invoke('plugin:explorer-pane|rename_entry', { oldPath: inlineInput.path, newPath }) }
       catch (e) { console.error('Rename failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(newPath)
@@ -396,7 +398,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   const pasteOp = useCallback(async () => {
     if (!currentPath) return
     try {
-      const msg = await invoke<string>('paste_clipboard', { destDir: currentPath })
+      const msg = await invoke<string>('plugin:explorer-pane|paste_clipboard', { destDir: currentPath })
       showNotif(msg)
       setSelectMode(false)
       setSelectedPaths(new Set())
@@ -407,7 +409,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
 
   const undoOp = useCallback(async () => {
     try {
-      const msg = await invoke<string>('undo')
+      const msg = await invoke<string>('plugin:explorer-pane|undo')
       showNotif(msg)
       setSelectMode(false)
       setSelectedPaths(new Set())
@@ -422,104 +424,110 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
     (action) => { if (action === 'refresh' && currentPath) loadDirStable(currentPath, false) },
   )
 
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(null!)
+
+  onKeyRef.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    if (e.metaKey || e.altKey) return
+
+    const container = rowsRef.current
+    if (!container) return
+    const rows = container.querySelectorAll<HTMLElement>('[data-path]')
+    const curIdx = selectedPath ? Array.from(rows).findIndex(r => r.dataset.path === selectedPath) : -1
+
+    const pick = (i: number) => {
+      const idx = Math.max(0, Math.min(i, rows.length - 1))
+      const path = rows[idx]?.dataset.path
+      if (path) setSelectedPath(path)
+    }
+    const stop = () => { e.preventDefault(); e.stopPropagation() }
+
+    if (e.ctrlKey) {
+      if (e.key === 'd') { stop(); pick(curIdx + Math.ceil(rows.length / 2)); return }
+      if (e.key === 'u') { stop(); pick(curIdx - Math.ceil(rows.length / 2)); return }
+      return
+    }
+
+    switch (e.key) {
+      case 'j':
+        if (rows.length && selectMode && curIdx >= 0) {
+          const next = curIdx + 1
+          pick(next)
+          const from = Math.min(selectAnchor.current, next)
+          const to = Math.max(selectAnchor.current, next)
+          setSelectedPaths(() => {
+            const s = new Set(selectBase.current)
+            for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
+            return s
+          })
+        } else if (rows.length) pick(curIdx + 1)
+        break
+      case 'k':
+        if (rows.length && selectMode && curIdx >= 0) {
+          const prev = curIdx - 1
+          pick(prev)
+          const from = Math.min(selectAnchor.current, prev)
+          const to = Math.max(selectAnchor.current, prev)
+          setSelectedPaths(() => {
+            const s = new Set(selectBase.current)
+            for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
+            return s
+          })
+        } else if (rows.length) pick(curIdx - 1)
+        break
+      case 'l':
+      case 'Enter':
+        if (curIdx >= 0) rows[curIdx].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+        break
+      case 'h': goUp(); break
+      case 'o': rows[curIdx]?.querySelector<HTMLElement>('[data-chevron]')?.click(); break
+      case 'g':
+        if (ggTimer.current) { clearTimeout(ggTimer.current); ggTimer.current = null; pick(0) }
+        else ggTimer.current = setTimeout(() => { ggTimer.current = null }, 400)
+        break
+      case 'G': pick(rows.length - 1); break
+      case 'H': goBack(); break
+      case 'L': goForward(); break
+      case 'r': if (currentPath) loadDirStable(currentPath, false); break
+      case '~': goHome(); break
+      case '-':
+      case '_': goUp(); break
+      case ' ':
+      case 'v': if (rows.length) toggleSelect(); break
+      case 'V':
+        if (curIdx >= 0) {
+          selectAnchor.current = curIdx
+          selectBase.current = new Set(selectedPaths)
+          const cp = rows[curIdx]?.dataset.path
+          if (cp) selectBase.current.add(cp)
+          setSelectMode(true)
+          setSelectedPaths(new Set(selectBase.current))
+        }
+        break
+      case 'Escape':
+        if (selectMode) setSelectMode(false)
+        else setSelectedPaths(new Set())
+        break
+      case '.': setShowHidden(p => !p); break
+      case 'd': deleteSelected(); break
+      case 'n': startCreate(); break
+      case 'R': startRename(); break
+      case 'c': clipboardOp('plugin:explorer-pane|copy_to_clipboard', 'Copied'); break
+      case 'x': clipboardOp('plugin:explorer-pane|cut_to_clipboard', 'Cut'); break
+      case 'p': pasteOp(); break
+      case 'u': undoOp(); break
+      default: return
+    }
+    stop()
+  }
+
   useEffect(() => {
     if (!isFocused) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.metaKey || e.altKey) return
-
-      const rows = rowsRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []
-      const curIdx = selectedPath ? Array.from(rows).findIndex(r => r.dataset.path === selectedPath) : -1
-
-      const pick = (i: number) => {
-        const idx = Math.max(0, Math.min(i, rows.length - 1))
-        const path = rows[idx]?.dataset.path
-        if (path) setSelectedPath(path)
-      }
-      const stop = () => { e.preventDefault(); e.stopPropagation() }
-
-      if (e.ctrlKey) {
-        if (e.key === 'd') { stop(); pick(curIdx + Math.ceil(rows.length / 2)); return }
-        if (e.key === 'u') { stop(); pick(curIdx - Math.ceil(rows.length / 2)); return }
-        return
-      }
-
-      switch (e.key) {
-        case 'j':
-          if (rows.length && selectMode && curIdx >= 0) {
-            const next = curIdx + 1
-            pick(next)
-            const from = Math.min(selectAnchor.current, next)
-            const to = Math.max(selectAnchor.current, next)
-            setSelectedPaths(() => {
-              const s = new Set(selectBase.current)
-              for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
-              return s
-            })
-          } else if (rows.length) pick(curIdx + 1)
-          break
-        case 'k':
-          if (rows.length && selectMode && curIdx >= 0) {
-            const prev = curIdx - 1
-            pick(prev)
-            const from = Math.min(selectAnchor.current, prev)
-            const to = Math.max(selectAnchor.current, prev)
-            setSelectedPaths(() => {
-              const s = new Set(selectBase.current)
-              for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
-              return s
-            })
-          } else if (rows.length) pick(curIdx - 1)
-          break
-        case 'l':
-        case 'Enter':
-          if (curIdx >= 0) rows[curIdx].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-          break
-        case 'h': goUp(); break
-        case 'o': rows[curIdx]?.querySelector<HTMLElement>('[data-chevron]')?.click(); break
-        case 'g':
-          if (ggTimer.current) { clearTimeout(ggTimer.current); ggTimer.current = null; pick(0) }
-          else ggTimer.current = setTimeout(() => { ggTimer.current = null }, 400)
-          break
-        case 'G': pick(rows.length - 1); break
-        case 'H': goBack(); break
-        case 'L': goForward(); break
-        case 'r': if (currentPath) loadDirStable(currentPath, false); break
-        case '~': goHome(); break
-        case '-':
-        case '_': goUp(); break
-        case ' ':
-        case 'v': if (rows.length) toggleSelect(); break
-        case 'V':
-          if (curIdx >= 0) {
-            selectAnchor.current = curIdx
-            selectBase.current = new Set(selectedPaths)
-            const cp = rows[curIdx]?.dataset.path
-            if (cp) selectBase.current.add(cp)
-            setSelectMode(true)
-            setSelectedPaths(new Set(selectBase.current))
-          }
-          break
-        case 'Escape':
-          if (selectMode) setSelectMode(false)
-          else setSelectedPaths(new Set())
-          break
-        case '.': setShowHidden(p => !p); break
-        case 'd': deleteSelected(); break
-        case 'n': startCreate(); break
-        case 'R': startRename(); break
-        case 'c': clipboardOp('copy_to_clipboard', 'Copied'); break
-        case 'x': clipboardOp('cut_to_clipboard', 'Cut'); break
-        case 'p': pasteOp(); break
-        case 'u': undoOp(); break
-        default: return
-      }
-      stop()
-    }
+    const handler = (e: KeyboardEvent) => onKeyRef.current(e)
     window.addEventListener('keydown', handler, { capture: true })
     return () => window.removeEventListener('keydown', handler, { capture: true })
-  }, [isFocused, selectMode, selectedPath, selectedPaths, toggleSelect, goUp, goBack, goForward, goHome, deleteSelected, startCreate, startRename, clipboardOp, pasteOp, undoOp, currentPath, loadDirStable])
+  }, [isFocused])
 
   const displayEntries = entries ? entries.filter(e => showHidden || !e.name.startsWith('.')) : []
   const fileCount = entries ? entries.filter(e => !e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0
@@ -566,6 +574,7 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
           <div className="p-4 text-red-400">{error}</div>
         ) : entries ? (
           <div ref={rowsRef} data-entries-container tabIndex={-1} className="select-none min-w-full py-0.5 outline-none relative">
+            <div ref={indicatorRef} className={`absolute left-0 w-[3px] bg-primary rounded-r-sm pointer-events-none z-10 transition-[top,height] duration-75 ${selectedPath ? '' : 'hidden'}`} />
             {inlineInput && (
               <div className="sticky top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md mb-1">
                 <span className="text-muted-foreground shrink-0 w-4 text-center">
