@@ -7,6 +7,7 @@ import { TerminalSettings } from '@/components/terminal-settings'
 import { useSettingsStore } from '@/store/settings-store'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { GHOSTTY_VERSION } from '@maal/terminal-pane'
 
 export function SettingsDialog() {
   const open = useSettingsStore(s => s.open)
@@ -260,9 +261,12 @@ function KeybindingsSettings() {
 
 function AboutSettings() {
   return (
-    <div>
+    <div className="space-y-3">
       <h2 className="text-lg font-semibold mb-4">About</h2>
-      <p className="text-muted-foreground">Version 0.1.0</p>
+      <div className="text-sm text-muted-foreground space-y-1">
+        <p>maal v0.1.0</p>
+        <p>Ghostty {GHOSTTY_VERSION}</p>
+      </div>
     </div>
   )
 }
