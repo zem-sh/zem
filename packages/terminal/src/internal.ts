@@ -192,7 +192,6 @@ export type {
   TerminalDomOptions,
   TerminalPaneApi,
   TerminalSurface,
-  TerminalPaneAppOptionsInput,
 } from "./surface/terminal";
 export type {
   TerminalFontHintTarget,

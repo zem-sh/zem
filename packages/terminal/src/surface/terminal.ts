@@ -31,8 +31,6 @@ export type TerminalDomOptions = {
 };
 
 export type TerminalAppOptionsInput = Omit<TerminalAppOptions, "canvas" | "imeInput" | "session">;
-export type TerminalPaneAppOptionsInput = TerminalAppOptionsInput;
-
 export type TerminalAppOptionsContext = {
   id: number;
   root: HTMLElement;

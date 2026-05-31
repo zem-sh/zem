@@ -66,6 +66,4 @@ export function isRendererSymbolFallbackRange(cp: number): boolean {
   return false;
 }
 
-export function rendererSymbolFallbackRanges(): ReadonlyArray<readonly [number, number]> {
-  return RENDERER_SYMBOL_FALLBACK_RANGES;
-}
+

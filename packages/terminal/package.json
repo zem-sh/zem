@@ -18,11 +18,6 @@
       "types": "./src/internal.ts",
       "import": "./src/internal.ts",
       "default": "./src/internal.ts"
-    },
-    "./xterm": {
-      "types": "./src/xterm.ts",
-      "import": "./src/xterm.ts",
-      "default": "./src/xterm.ts"
     }
   },
   "scripts": {
