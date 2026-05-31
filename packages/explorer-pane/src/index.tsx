@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Loader2, ChevronRight, Home, RefreshCw, ArrowUp, Folder } from 'lucide-react'
 import {
@@ -25,38 +25,31 @@ function formatFileSize(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
 }
 
-function formatDate(timestamp: number): string {
-  return new Date(timestamp * 1000).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+function formatDate(ts: number): string {
+  return new Date(ts * 1000).toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
   })
+}
+
+function sortEntries(entries: FileEntry[]): FileEntry[] {
+  const dirs = entries.filter(e => e.is_dir).sort((a, b) => a.name.localeCompare(b.name))
+  const files = entries.filter(e => !e.is_dir).sort((a, b) => a.name.localeCompare(b.name))
+  return [...dirs, ...files]
 }
 
 function EntryIcon({ entry, expanded }: { entry: FileEntry; expanded?: boolean }) {
   const size = 18
   if (entry.is_dir) {
-    if (expanded) {
-      return <DefaultFolderOpenedIcon width={size} height={size} />
-    }
+    if (expanded) return <DefaultFolderOpenedIcon width={size} height={size} />
     return <FolderIcon folderName={entry.name} width={size} height={size} />
   }
   return <FileIcon fileName={entry.name} width={size} height={size} autoAssign />
 }
 
-function sortEntries(entries: FileEntry[]): FileEntry[] {
-  const dirs = entries.filter(e => e.is_dir)
-  const files = entries.filter(e => !e.is_dir)
-  dirs.sort((a, b) => a.name.localeCompare(b.name))
-  files.sort((a, b) => a.name.localeCompare(b.name))
-  return [...dirs, ...files]
-}
-
 interface TreeNodeProps {
   entry: FileEntry
   depth: number
+  isSelected: boolean
   isMultiSelected: boolean
   showHidden: boolean
   treeKey: number
@@ -67,6 +60,7 @@ interface TreeNodeProps {
 function TreeNode({
   entry,
   depth,
+  isSelected,
   isMultiSelected,
   showHidden,
   treeKey,
@@ -77,83 +71,67 @@ function TreeNode({
   const [children, setChildren] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const treeKeyRef = useRef(treeKey)
+  const loadedTreeKey = useRef(treeKey)
 
   useEffect(() => {
     if (!expanded) return
-    treeKeyRef.current = treeKey
+    loadedTreeKey.current = treeKey
     setChildren(null)
     setLoading(true)
     setError(null)
     invoke<FileEntry[]>('list_directory', { path: entry.path })
-      .then((result: FileEntry[]) => setChildren(sortEntries(result)))
+      .then((r) => setChildren(sortEntries(r)))
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setLoading(false))
   }, [treeKey])
 
-  const handleChevronClick = async (e: React.MouseEvent) => {
+  const toggle = async (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!entry.is_dir) return
-
-    if (expanded) {
-      setExpanded(false)
-      return
-    }
-
+    if (expanded) { setExpanded(false); return }
     setExpanded(true)
-
-    if (treeKeyRef.current === treeKey && children !== null) return
-
-    treeKeyRef.current = treeKey
+    if (loadedTreeKey.current === treeKey && children !== null) return
+    loadedTreeKey.current = treeKey
     setLoading(true)
     setError(null)
     try {
-      const result = await invoke<FileEntry[]>('list_directory', {
-        path: entry.path,
-      })
-      setChildren(sortEntries(result))
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleRowClick = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    onSelect(entry.path, entry.is_dir)
-  }
-
-  const handleRowDoubleClick = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (entry.is_dir) {
-      onNavigate(entry.path)
-    } else {
-      invoke('open_path', { path: entry.path }).catch(() => {})
-    }
+      const r = await invoke<FileEntry[]>('list_directory', { path: entry.path })
+      setChildren(sortEntries(r))
+    } catch (e) { setError(String(e)) }
+    finally { setLoading(false) }
   }
 
   const indent = depth * 16
+  const rowStyle = { paddingLeft: `${4 + indent}px` }
+  const rowCls = [
+    'flex items-center px-2 py-0.5 cursor-pointer rounded-sm mx-1 my-0 transition-colors',
+    isSelected ? 'border-l-[3px] border-primary -ml-0 rounded-l-none pl-[5px]' : 'border-l-[3px] border-transparent -ml-0 rounded-l-none pl-[5px]',
+    entry.name.startsWith('.') ? 'opacity-50' : '',
+    isMultiSelected ? 'bg-yellow-500/20' : isSelected ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/60',
+  ].join(' ')
 
   return (
     <div>
       <div
         data-path={entry.path}
         data-is-dir={entry.is_dir ? 'true' : undefined}
-        onClick={handleRowClick}
-        onDoubleClick={handleRowDoubleClick}
-        className={`flex items-center px-2 py-0.5 cursor-pointer hover:bg-sidebar-accent/60 rounded-sm mx-1 my-0 transition-colors ${entry.name.startsWith('.') ? 'opacity-50' : ''} ${isMultiSelected ? 'bg-yellow-500/20' : ''}`}
-        style={{ paddingLeft: `${4 + indent}px` }}
+        data-selected={isSelected || undefined}
+        onClick={(e) => { e.stopPropagation(); onSelect(entry.path, entry.is_dir) }}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          if (entry.is_dir) onNavigate(entry.path)
+          else invoke('open_path', { path: entry.path }).catch(() => {})
+        }}
+        className={rowCls}
+        style={rowStyle}
       >
         <span
           data-chevron
-          onClick={handleChevronClick}
+          onClick={toggle}
           className="w-5 flex items-center justify-center shrink-0"
         >
           {entry.is_dir && (
-            <ChevronRight
-              className={`size-3 text-muted-foreground/50 transition-transform ${expanded ? 'rotate-90' : ''}`}
-            />
+            <ChevronRight className={`size-3 text-muted-foreground/50 transition-transform ${expanded ? 'rotate-90' : ''}`} />
           )}
         </span>
         <EntryIcon entry={entry} expanded={expanded} />
@@ -165,42 +143,21 @@ function TreeNode({
           {entry.modified > 0 ? formatDate(entry.modified) : '\u2014'}
         </span>
       </div>
-
       {entry.is_dir && expanded && (
         <div>
           {loading && (
-            <div
-              className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground"
-              style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}
-            >
-              <Loader2 className="size-3 animate-spin" />
-              loading...
+            <div className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground" style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}>
+              <Loader2 className="size-3 animate-spin" /> loading...
             </div>
           )}
           {error && (
-            <div
-              className="py-0.5 text-xs text-red-400"
-              style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}
-            >
-              {error}
-            </div>
+            <div className="py-0.5 text-xs text-red-400" style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}>{error}</div>
           )}
           {children && (
             <div>
-              {children
-                .filter((e) => showHidden || !e.name.startsWith('.'))
-                .map((child) => (
-                  <TreeNode
-                    key={child.path}
-                    entry={child}
-                    depth={depth + 1}
-                    isMultiSelected={false}
-                    showHidden={showHidden}
-                    treeKey={treeKey}
-                    onSelect={onSelect}
-                    onNavigate={onNavigate}
-                  />
-                ))}
+              {children.filter(e => showHidden || !e.name.startsWith('.')).map(child => (
+                <TreeNode key={child.path} entry={child} depth={depth + 1} isSelected={false} isMultiSelected={false} showHidden={showHidden} treeKey={treeKey} onSelect={onSelect} onNavigate={onNavigate} />
+              ))}
             </div>
           )}
         </div>
@@ -219,578 +176,371 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
   const [selectMode, setSelectMode] = useState(false)
-  const selectAnchorRef = useRef(-1)
-  const selectModeRef = useRef(false)
-  selectModeRef.current = selectMode
-  const selectBaseRef = useRef(new Set<string>())
   const [showHidden, setShowHidden] = useState(false)
   const [treeKey, setTreeKey] = useState(0)
   const [notif, setNotif] = useState<string | null>(null)
-  const notifTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [inlineInput, setInlineInput] = useState<{ mode: 'create' } | { mode: 'rename'; path: string; name: string } | null>(null)
 
-  const showNotif = (msg: string) => {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const notifTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ggTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingPath = useRef<string | null>(null)
+  const savedScroll = useRef(0)
+  const selectAnchor = useRef(-1)
+  const selectBase = useRef(new Set<string>())
+
+  const showNotif = useCallback((msg: string) => {
     setNotif(msg)
     if (notifTimer.current) clearTimeout(notifTimer.current)
     notifTimer.current = setTimeout(() => setNotif(null), 2500)
-  }
+  }, [])
 
-  const exitSelectMode = () => {
-    setSelectMode(false)
-    selectModeRef.current = false
-  }
+  const historyRef = useRef(history)
+  historyRef.current = history
+  const historyIdxRef = useRef(historyIndex)
+  historyIdxRef.current = historyIndex
 
-  const [inlineInput, setInlineInput] = useState<{ mode: 'create' } | { mode: 'rename'; path: string; name: string } | null>(null)
-
-  const { rootRef } = usePane(
-    id,
-    isFocused,
-    () => entriesContainerRef.current?.focus(),
-    (action) => {
-      if (action === 'refresh' && currentPath) {
-        loadDirectory(currentPath, false)
-      }
-    },
-  )
-
-  const loadDirectory = async (path: string, addToHistory = true) => {
+  const loadDirStable = useCallback((path: string, addToHistory = true) => {
     setLoading(true)
     setError(null)
-    try {
-      const result = await invoke<FileEntry[]>('list_directory', { path })
+    invoke<FileEntry[]>('list_directory', { path }).then(result => {
       const sorted = sortEntries(result)
       setEntries(sorted)
       setCurrentPath(path)
-      setSelectedPath(null)
-      const pendingPath = pendingPathRef.current
-      pendingPathRef.current = null
-      if (pendingPath) {
-        const found = sorted.find(e => e.path === pendingPath)
-        if (found) {
-          setSelectedPath(found.path)
-        } else if (sorted.length) {
-          const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith('.')) ?? sorted[0])
-          setSelectedPath(first.path)
-        }
-      } else if (sorted.length && restoreSelRef.current === undefined) {
+      const pending = pendingPath.current
+      pendingPath.current = null
+      if (pending && sorted.some(e => e.path === pending)) {
+        setSelectedPath(pending)
+      } else if (sorted.length) {
         const first = showHidden ? sorted[0] : (sorted.find(e => !e.name.startsWith('.')) ?? sorted[0])
         setSelectedPath(first.path)
+      } else {
+        setSelectedPath(null)
       }
-
       if (addToHistory) {
-        const newHistory = history.slice(0, historyIndex + 1)
-        if (newHistory[newHistory.length - 1] !== path) {
-          newHistory.push(path)
-        }
-        setHistory(newHistory)
-        setHistoryIndex(newHistory.length - 1)
+        const curH = historyRef.current
+        const curIdx = historyIdxRef.current
+        const newH = curH.slice(0, curIdx + 1)
+        if (newH[newH.length - 1] !== path) newH.push(path)
+        setHistory(newH)
+        setHistoryIndex(newH.length - 1)
       }
-    } catch (e) {
+    }).catch((e: unknown) => {
       setError(String(e))
-    } finally {
+    }).finally(() => {
       setLoading(false)
-    }
-  }
+    })
+  }, [showHidden])
 
   useEffect(() => {
     invoke<string>('home_dir')
-      .then((home: string) => loadDirectory(home, true))
-      .catch((e: unknown) => {
-        setError(String(e))
-        setLoading(false)
-      })
+      .then((home: string) => loadDirStable(home, true))
+      .catch((e: unknown) => { setError(String(e)); setLoading(false) })
   }, [])
 
-  const handleSelect = (path: string, _isDir: boolean) => {
-    setSelectedPath(path)
-    setSelectedPaths(new Set())
-  }
+  useEffect(() => {
+    if (currentPath) loadDirStable(currentPath, false)
+  }, [showHidden])
 
-  const handleNavigate = (path: string) => {
-    loadDirectory(path, true)
-  }
-
-  const goUp = () => {
+  const goUp = useCallback(() => {
     if (!currentPath) return
     const parts = currentPath.split('/')
     if (parts.length <= 1) return
     parts.pop()
-    const newPath = parts.join('/') || '/'
-    pendingPathRef.current = currentPath
-    loadDirectory(newPath)
-  }
+    pendingPath.current = currentPath
+    loadDirStable(parts.join('/') || '/', true)
+  }, [currentPath, loadDirStable])
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (historyIndex > 0) {
-      const newIndex = historyIndex - 1
-      setHistoryIndex(newIndex)
-      pendingPathRef.current = currentPath
-      loadDirectory(history[newIndex], false)
+      const idx = historyIndex - 1
+      setHistoryIndex(idx)
+      pendingPath.current = currentPath
+      loadDirStable(history[idx], false)
     }
-  }
+  }, [historyIndex, history, currentPath, loadDirStable])
 
-  const goForward = () => {
+  const goForward = useCallback(() => {
     if (historyIndex < history.length - 1) {
-      const newIndex = historyIndex + 1
-      setHistoryIndex(newIndex)
-      loadDirectory(history[newIndex], false)
+      const idx = historyIndex + 1
+      setHistoryIndex(idx)
+      loadDirStable(history[idx], false)
     }
-  }
+  }, [historyIndex, history, loadDirStable])
 
-  const refresh = () => {
-    if (currentPath) {
-      loadDirectory(currentPath, false)
-    }
-  }
+  const refresh = useCallback(() => {
+    if (currentPath) loadDirStable(currentPath, false)
+  }, [currentPath, loadDirStable])
 
-  const goHome = () => {
-    invoke<string>('home_dir').then((home: string) => loadDirectory(home))
-  }
+  const goHome = useCallback(() => {
+    invoke<string>('home_dir').then((home: string) => loadDirStable(home, true))
+  }, [loadDirStable])
 
-  const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
+  const handleSelect = useCallback((path: string) => {
+    setSelectedPath(path)
+    setSelectedPaths(new Set())
+  }, [])
 
-  const loadDirectoryRef = useRef(loadDirectory)
-  loadDirectoryRef.current = loadDirectory
-
-  const deleteSelectedRef = useRef<() => Promise<void>>(async () => {})
+  const handleNavigate = useCallback((path: string) => {
+    pendingPath.current = selectedPath
+    loadDirStable(path, true)
+  }, [selectedPath, loadDirStable])
 
   const toggleSelect = useCallback(() => {
-    const path = selectedPathRef.current
-    if (!path) return
     setSelectedPaths(prev => {
+      const p = selectedPath
+      if (!p) return prev
       const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (next.has(p)) next.delete(p)
+      else next.add(p)
       return next
     })
-  }, [])
-
-  useEffect(() => {
-    if (currentPath) loadDirectory(currentPath, false)
-  }, [showHidden])
-
-  const startCreate = useCallback(() => {
-    setInlineInput({ mode: 'create' })
-  }, [])
-
-  const startRename = useCallback(() => {
-    const path = selectedPathRef.current
-    if (!path) return
-    const name = path.split('/').pop() || ''
-    setInlineInput({ mode: 'rename', path, name })
-  }, [])
-
-  const submitInlineInput = async (value: string) => {
-    const input = inlineInputRef.current
-    if (!input || !currentPathRef.current) return
-    if (input.mode === 'create') {
-      const isDir = value.endsWith('/')
-      const clean = isDir ? value.slice(0, -1) : value
-      if (!clean) { setInlineInput(null); return }
-      const full = currentPathRef.current + '/' + clean
-      try { await invoke('create_entry', { path: full, isDir }) }
-      catch (e) { console.error('Create failed:', e) }
-      setTreeKey(k => k + 1)
-      setRestoreSel(full)
-      loadDirectoryRef.current(currentPathRef.current, false)
-    } else {
-      const parent = input.path.substring(0, input.path.lastIndexOf('/'))
-      const newPath = parent + '/' + value
-      try { await invoke('rename_entry', { oldPath: input.path, newPath }) }
-      catch (e) { console.error('Rename failed:', e) }
-      setTreeKey(k => k + 1)
-      setRestoreSel(newPath)
-      loadDirectoryRef.current(currentPathRef.current, false)
-    }
-    setInlineInput(null)
-  }
-
-  const cancelInlineInput = () => {
-    setInlineInput(null)
-  }
-
-  const inlineInputRef = useRef(inlineInput)
-  inlineInputRef.current = inlineInput
-
-  const selectedPathRef = useRef(selectedPath)
-  selectedPathRef.current = selectedPath
-  const selectedPathsRef = useRef<Set<string>>(selectedPaths)
-  selectedPathsRef.current = selectedPaths
-  const currentPathRef = useRef(currentPath)
-  currentPathRef.current = currentPath
-  const entriesContainerRef = useRef<HTMLDivElement>(null)
-  const indicatorRef = useRef<HTMLDivElement>(null)
-  const ggTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const onKeyRef = useRef<(e: KeyboardEvent) => void>(null!)
-
-  onKeyRef.current = (e: KeyboardEvent) => {
-    if (e.defaultPrevented) return
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-    if (e.metaKey) return
-
-    const container = rootRef.current?.querySelector<HTMLElement>('[data-entries-container]')
-    if (!container) return
-
-    const selPath = selectedPathRef.current
-    const rows = container.querySelectorAll<HTMLElement>('[data-path]')
-
-    let curIndex = -1
-    if (selPath) {
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i].dataset.path === selPath) { curIndex = i; break }
-      }
-    }
-
-    const pick = (index: number) => {
-      if (!rows.length) return
-      const i = Math.max(0, Math.min(index, rows.length - 1))
-      const path = rows[i]?.dataset.path
-      if (path) {
-        setSelectedPath(path)
-      }
-    }
-
-    if (e.ctrlKey) {
-      if (e.key === 'd') { e.preventDefault(); e.stopPropagation(); if (rows.length) pick(curIndex + Math.ceil(rows.length / 2)); return }
-      if (e.key === 'u') { e.preventDefault(); e.stopPropagation(); if (rows.length) pick(curIndex - Math.ceil(rows.length / 2)); return }
-      return
-    }
-    if (e.altKey) return
-
-    let handled = false
-
-    switch (e.key) {
-      case 'j':
-        if (rows.length) {
-          const next = curIndex + 1
-          if (selectModeRef.current && curIndex >= 0) {
-            pick(next)
-            const from = Math.min(selectAnchorRef.current, next)
-            const to = Math.max(selectAnchorRef.current, next)
-            setSelectedPaths(() => {
-              const nextSet = new Set(selectBaseRef.current)
-              for (let i = from; i <= to; i++) {
-                const p = rows[i]?.dataset.path
-                if (p) nextSet.add(p)
-              }
-              return nextSet
-            })
-          } else {
-            pick(next)
-          }
-        }
-        handled = true
-        break
-      case 'k':
-        if (rows.length) {
-          const prevIdx = curIndex - 1
-          if (selectModeRef.current && curIndex >= 0) {
-            pick(prevIdx)
-            const from = Math.min(selectAnchorRef.current, prevIdx)
-            const to = Math.max(selectAnchorRef.current, prevIdx)
-            setSelectedPaths(() => {
-              const nextSet = new Set(selectBaseRef.current)
-              for (let i = from; i <= to; i++) {
-                const p = rows[i]?.dataset.path
-                if (p) nextSet.add(p)
-              }
-              return nextSet
-            })
-          } else {
-            pick(prevIdx)
-          }
-        }
-        handled = true
-        break
-      case 'l':
-      case 'Enter':
-        if (rows.length && curIndex >= 0) {
-          rows[curIndex].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-        }
-        handled = true
-        break
-      case 'h':
-        goUp()
-        handled = true
-        break
-      case 'o':
-        if (rows.length && curIndex >= 0) {
-          rows[curIndex].querySelector<HTMLElement>('[data-chevron]')?.click()
-        }
-        handled = true
-        break
-      case 'g':
-        if (rows.length) {
-          if (ggTimerRef.current) {
-            clearTimeout(ggTimerRef.current)
-            ggTimerRef.current = null
-            pick(0)
-          } else {
-            ggTimerRef.current = setTimeout(() => { ggTimerRef.current = null }, 400)
-          }
-        }
-        handled = true
-        break
-      case 'G':
-        if (rows.length) pick(rows.length - 1)
-        handled = true
-        break
-      case 'H':
-        goBack()
-        handled = true
-        break
-      case 'L':
-        goForward()
-        handled = true
-        break
-      case 'r':
-        if (currentPathRef.current) loadDirectory(currentPathRef.current, false)
-        handled = true
-        break
-      case '~':
-        goHome()
-        handled = true
-        break
-      case '-':
-      case '_':
-        goUp()
-        handled = true
-        break
-      case ' ':
-      case 'v':
-        if (rows.length) toggleSelect()
-        handled = true
-        break
-      case 'V':
-        if (rows.length && curIndex >= 0) {
-          selectAnchorRef.current = curIndex
-          selectBaseRef.current = new Set(selectedPaths)
-          const curPath = rows[curIndex]?.dataset.path
-          if (curPath) selectBaseRef.current.add(curPath)
-          setSelectMode(true)
-          selectModeRef.current = true
-          setSelectedPaths(new Set(selectBaseRef.current))
-        }
-        handled = true
-        break
-      case 'Escape':
-        if (selectModeRef.current) {
-          exitSelectMode()
-        } else {
-          setSelectedPaths(new Set())
-        }
-        handled = true
-        break
-      case '.':
-        setShowHidden(prev => !prev)
-        handled = true
-        break
-      case 'd':
-        deleteSelectedRef.current()
-        handled = true
-        break
-      case 'n':
-        startCreate()
-        handled = true
-        break
-      case 'R':
-        startRename()
-        handled = true
-        break
-      case 'c':
-        {
-          const paths = selectedPathsRef.current.size > 0
-            ? Array.from(selectedPathsRef.current)
-            : selectedPathRef.current ? [selectedPathRef.current] : []
-          if (paths.length) {
-            invoke('copy_to_clipboard', { paths })
-            const itemLabel = paths.length === 1 ? 'item' : 'items'
-            showNotif(`Copied ${paths.length} ${itemLabel}`)
-          }
-        }
-        exitSelectMode()
-        handled = true
-        break
-      case 'x':
-        {
-          const paths = selectedPathsRef.current.size > 0
-            ? Array.from(selectedPathsRef.current)
-            : selectedPathRef.current ? [selectedPathRef.current] : []
-          if (paths.length) {
-            invoke('cut_to_clipboard', { paths })
-            const itemLabel = paths.length === 1 ? 'item' : 'items'
-            showNotif(`Cut ${paths.length} ${itemLabel}`)
-          }
-        }
-        exitSelectMode()
-        handled = true
-        break
-      case 'p':
-        if (currentPathRef.current) {
-          const dest = currentPathRef.current
-          invoke('paste_clipboard', { destDir: dest })
-            .then((msg: unknown) => {
-              showNotif(msg as string)
-              exitSelectMode()
-              setSelectedPaths(new Set())
-              setTreeKey(k => k + 1)
-              if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
-            })
-        }
-        handled = true
-        break
-      case 'u':
-        invoke('undo')
-          .then((msg: unknown) => {
-            showNotif(msg as string)
-            exitSelectMode()
-            setSelectedPaths(new Set())
-            setTreeKey(k => k + 1)
-            if (currentPathRef.current) loadDirectoryRef.current(currentPathRef.current, false)
-          })
-        handled = true
-        break
-    }
-
-    if (handled) {
-      e.preventDefault()
-      e.stopPropagation()
-    }
-  }
-
-  useEffect(() => {
-    if (!isFocused) return
-    const handler = (e: KeyboardEvent) => onKeyRef.current(e)
-    window.addEventListener('keydown', handler, { capture: true })
-    return () => window.removeEventListener('keydown', handler, { capture: true })
-  }, [isFocused])
-
-  useEffect(() => {
-    return () => {
-      if (ggTimerRef.current) clearTimeout(ggTimerRef.current)
-    }
-  }, [])
-
-  useLayoutEffect(() => {
-    const el = indicatorRef.current
-    if (!el) return
-    if (!selectedPath) { el.style.display = 'none'; return }
-    el.style.display = ''
-    const container = entriesContainerRef.current
-    if (!container) return
-    const escaped = selectedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-    const row = container.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
-    if (!row) { el.style.display = 'none'; return }
-    el.style.top = `${row.offsetTop}px`
-    el.style.height = `${row.offsetHeight}px`
-    row.scrollIntoView({ block: 'nearest' })
   }, [selectedPath])
 
-  const restoreSelRef = useRef(restoreSel)
-  restoreSelRef.current = restoreSel
-  const restoreScrollTopRef = useRef(0)
-  const pendingPathRef = useRef<string | null>(null)
+  const scrollSelected = useCallback(() => {
+    const sc = scrollRef.current
+    if (!sc) return
+    const row = sc.querySelector<HTMLElement>('[data-selected]')
+    if (!row) return
+    const rowTop = row.offsetTop
+    const rowBot = rowTop + row.offsetHeight
+    const scTop = sc.scrollTop
+    const scBot = scTop + sc.clientHeight
+    if (rowTop < scTop) sc.scrollTop = rowTop - 4
+    else if (rowBot > scBot) sc.scrollTop = rowBot - sc.clientHeight + 4
+  }, [])
 
-  const deleteSelected = async () => {
-    const paths = selectedPathsRef.current.size > 0
-      ? Array.from(selectedPathsRef.current)
-      : selectedPathRef.current ? [selectedPathRef.current] : []
+  useEffect(() => {
+    scrollSelected()
+  }, [selectedPath, scrollSelected])
+
+  const deleteSelected = useCallback(async () => {
+    const paths = selectedPaths.size > 0 ? Array.from(selectedPaths) : selectedPath ? [selectedPath] : []
     if (paths.length === 0) return
-
-    const container = entriesContainerRef.current
-    let neighborPath: string | null = null
-    if (container && selectedPathRef.current) {
-      const rows = container.querySelectorAll<HTMLElement>('[data-path]')
-      const curIdx = Array.from(rows).findIndex(r => r.dataset.path === selectedPathRef.current)
-      if (curIdx >= 0) {
-        const neighbor = rows[curIdx + 1] || rows[curIdx - 1]
-        if (neighbor) neighborPath = neighbor.dataset.path ?? null
-      }
+    let neighbor: string | null = null
+    if (rowsRef.current && selectedPath) {
+      const rows = rowsRef.current.querySelectorAll<HTMLElement>('[data-path]')
+      const idx = Array.from(rows).findIndex(r => r.dataset.path === selectedPath)
+      if (idx >= 0) neighbor = (rows[idx + 1] || rows[idx - 1])?.dataset.path ?? null
     }
     for (const p of paths) {
       try { await invoke('delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
-    exitSelectMode()
-    const itemLabel = paths.length === 1 ? 'item' : 'items'
-    showNotif(`Deleted ${paths.length} ${itemLabel}`)
+    setSelectMode(false)
+    showNotif(`Deleted ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`)
     setTreeKey(k => k + 1)
-    if (currentPathRef.current) {
-      const scrollEl = rootRef.current?.querySelector('.overflow-auto')
-      if (scrollEl) restoreScrollTopRef.current = scrollEl.scrollTop
-      pendingPathRef.current = neighborPath
-      loadDirectoryRef.current(currentPathRef.current, false)
+    if (currentPath) {
+      const sc = scrollRef.current
+      if (sc) savedScroll.current = sc.scrollTop
+      pendingPath.current = neighbor
+      loadDirStable(currentPath, false)
     }
-  }
-  deleteSelectedRef.current = deleteSelected
+  }, [selectedPaths, selectedPath, showNotif, currentPath, loadDirStable])
+
+  const startCreate = useCallback(() => { setInlineInput({ mode: 'create' }) }, [])
+  const startRename = useCallback(() => {
+    if (!selectedPath) return
+    setInlineInput({ mode: 'rename', path: selectedPath, name: selectedPath.split('/').pop() || '' })
+  }, [selectedPath])
+
+  const submitInlineInput = useCallback(async (value: string) => {
+    if (!inlineInput || !currentPath) return
+    if (inlineInput.mode === 'create') {
+      const isDir = value.endsWith('/')
+      const clean = isDir ? value.slice(0, -1) : value
+      if (!clean) { setInlineInput(null); return }
+      const full = currentPath + '/' + clean
+      try { await invoke('create_entry', { path: full, isDir }) }
+      catch (e) { console.error('Create failed:', e) }
+      setTreeKey(k => k + 1)
+      setRestoreSel(full)
+      loadDirStable(currentPath, false)
+    } else {
+      const parent = inlineInput.path.substring(0, inlineInput.path.lastIndexOf('/'))
+      const newPath = parent + '/' + value
+      try { await invoke('rename_entry', { oldPath: inlineInput.path, newPath }) }
+      catch (e) { console.error('Rename failed:', e) }
+      setTreeKey(k => k + 1)
+      setRestoreSel(newPath)
+      loadDirStable(currentPath, false)
+    }
+    setInlineInput(null)
+  }, [inlineInput, currentPath, loadDirStable])
+
+  const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
 
   useEffect(() => {
     if (!entries || restoreSel === undefined) return
     const path = restoreSel
-    const scrollTop = restoreScrollTopRef.current
-    restoreScrollTopRef.current = 0
-
-    if (path && !entries.some(e => e.path === path)) {
-      return
-    }
-
+    const saved = savedScroll.current
+    savedScroll.current = 0
+    if (path && !entries.some(e => e.path === path)) return
     setRestoreSel(undefined)
-    if (path) {
-      setSelectedPath(path)
-      requestAnimationFrame(() => {
-        if (!entriesContainerRef.current) return
-        const escaped = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-        const row = entriesContainerRef.current.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
-        row?.scrollIntoView({ block: 'nearest' })
-      })
-    }
-    if (scrollTop > 0) {
-      requestAnimationFrame(() => {
-        const el = rootRef.current?.querySelector('.overflow-auto')
-        if (el) el.scrollTop = scrollTop
-      })
+    if (path) setSelectedPath(path)
+    if (saved > 0) {
+      requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = saved })
     }
   }, [entries, restoreSel])
 
+  const clipboardOp = useCallback(async (op: string, label: string) => {
+    const paths = selectedPaths.size > 0 ? Array.from(selectedPaths) : selectedPath ? [selectedPath] : []
+    if (!paths.length) return
+    await invoke(op, { paths })
+    showNotif(`${label} ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`)
+    setSelectMode(false)
+  }, [selectedPaths, selectedPath, showNotif])
+
+  const pasteOp = useCallback(async () => {
+    if (!currentPath) return
+    try {
+      const msg = await invoke<string>('paste_clipboard', { destDir: currentPath })
+      showNotif(msg)
+      setSelectMode(false)
+      setSelectedPaths(new Set())
+      setTreeKey(k => k + 1)
+      loadDirStable(currentPath, false)
+    } catch {}
+  }, [currentPath, showNotif, loadDirStable])
+
+  const undoOp = useCallback(async () => {
+    try {
+      const msg = await invoke<string>('undo')
+      showNotif(msg)
+      setSelectMode(false)
+      setSelectedPaths(new Set())
+      setTreeKey(k => k + 1)
+      if (currentPath) loadDirStable(currentPath, false)
+    } catch {}
+  }, [currentPath, showNotif, loadDirStable])
+
+  const { rootRef } = usePane(
+    id, isFocused,
+    () => rowsRef.current?.focus(),
+    (action) => { if (action === 'refresh' && currentPath) loadDirStable(currentPath, false) },
+  )
+
+  useEffect(() => {
+    if (!isFocused) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.metaKey || e.altKey) return
+
+      const rows = rowsRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []
+      const curIdx = selectedPath ? Array.from(rows).findIndex(r => r.dataset.path === selectedPath) : -1
+
+      const pick = (i: number) => {
+        const idx = Math.max(0, Math.min(i, rows.length - 1))
+        const path = rows[idx]?.dataset.path
+        if (path) setSelectedPath(path)
+      }
+      const stop = () => { e.preventDefault(); e.stopPropagation() }
+
+      if (e.ctrlKey) {
+        if (e.key === 'd') { stop(); pick(curIdx + Math.ceil(rows.length / 2)); return }
+        if (e.key === 'u') { stop(); pick(curIdx - Math.ceil(rows.length / 2)); return }
+        return
+      }
+
+      switch (e.key) {
+        case 'j':
+          if (rows.length && selectMode && curIdx >= 0) {
+            const next = curIdx + 1
+            pick(next)
+            const from = Math.min(selectAnchor.current, next)
+            const to = Math.max(selectAnchor.current, next)
+            setSelectedPaths(() => {
+              const s = new Set(selectBase.current)
+              for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
+              return s
+            })
+          } else if (rows.length) pick(curIdx + 1)
+          break
+        case 'k':
+          if (rows.length && selectMode && curIdx >= 0) {
+            const prev = curIdx - 1
+            pick(prev)
+            const from = Math.min(selectAnchor.current, prev)
+            const to = Math.max(selectAnchor.current, prev)
+            setSelectedPaths(() => {
+              const s = new Set(selectBase.current)
+              for (let i = from; i <= to; i++) { const p = rows[i]?.dataset.path; if (p) s.add(p) }
+              return s
+            })
+          } else if (rows.length) pick(curIdx - 1)
+          break
+        case 'l':
+        case 'Enter':
+          if (curIdx >= 0) rows[curIdx].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+          break
+        case 'h': goUp(); break
+        case 'o': rows[curIdx]?.querySelector<HTMLElement>('[data-chevron]')?.click(); break
+        case 'g':
+          if (ggTimer.current) { clearTimeout(ggTimer.current); ggTimer.current = null; pick(0) }
+          else ggTimer.current = setTimeout(() => { ggTimer.current = null }, 400)
+          break
+        case 'G': pick(rows.length - 1); break
+        case 'H': goBack(); break
+        case 'L': goForward(); break
+        case 'r': if (currentPath) loadDirStable(currentPath, false); break
+        case '~': goHome(); break
+        case '-':
+        case '_': goUp(); break
+        case ' ':
+        case 'v': if (rows.length) toggleSelect(); break
+        case 'V':
+          if (curIdx >= 0) {
+            selectAnchor.current = curIdx
+            selectBase.current = new Set(selectedPaths)
+            const cp = rows[curIdx]?.dataset.path
+            if (cp) selectBase.current.add(cp)
+            setSelectMode(true)
+            setSelectedPaths(new Set(selectBase.current))
+          }
+          break
+        case 'Escape':
+          if (selectMode) setSelectMode(false)
+          else setSelectedPaths(new Set())
+          break
+        case '.': setShowHidden(p => !p); break
+        case 'd': deleteSelected(); break
+        case 'n': startCreate(); break
+        case 'R': startRename(); break
+        case 'c': clipboardOp('copy_to_clipboard', 'Copied'); break
+        case 'x': clipboardOp('cut_to_clipboard', 'Cut'); break
+        case 'p': pasteOp(); break
+        case 'u': undoOp(); break
+        default: return
+      }
+      stop()
+    }
+    window.addEventListener('keydown', handler, { capture: true })
+    return () => window.removeEventListener('keydown', handler, { capture: true })
+  }, [isFocused, selectMode, selectedPath, selectedPaths, toggleSelect, goUp, goBack, goForward, goHome, deleteSelected, startCreate, startRename, clipboardOp, pasteOp, undoOp, currentPath, loadDirStable])
+
+  const displayEntries = entries ? entries.filter(e => showHidden || !e.name.startsWith('.')) : []
+  const fileCount = entries ? entries.filter(e => !e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0
+  const folderCount = entries ? entries.filter(e => e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0
+
   return (
-    <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
+    <div ref={rootRef} className="relative w-full h-full flex flex-col text-xs">
       <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
-        <button
-          onClick={goBack}
-          disabled={historyIndex <= 0}
-          className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-          title="Back"
-        >
+        <button onClick={goBack} disabled={historyIndex <= 0} className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0" title="Back">
           <ChevronRight className="size-4 rotate-180" />
         </button>
-        <button
-          onClick={goForward}
-          disabled={historyIndex >= history.length - 1}
-          className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-          title="Forward"
-        >
+        <button onClick={goForward} disabled={historyIndex >= history.length - 1} className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0" title="Forward">
           <ChevronRight className="size-4" />
         </button>
-        <button
-          onClick={goUp}
-          disabled={!currentPath || currentPath === '/' || (currentPath.split('/').filter(Boolean).length === 0)}
-          className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-          title="Go up"
-        >
+        <button onClick={goUp} disabled={!currentPath || currentPath === '/' || (currentPath.split('/').filter(Boolean).length === 0)} className="p-1.5 hover:bg-sidebar-accent rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0" title="Go up">
           <ArrowUp className="size-4" />
         </button>
-        <button
-          onClick={goHome}
-          className="p-1.5 hover:bg-sidebar-accent rounded transition-colors shrink-0"
-          title="Home"
-        >
+        <button onClick={goHome} className="p-1.5 hover:bg-sidebar-accent rounded transition-colors shrink-0" title="Home">
           <Home className="size-4" />
         </button>
-        <button
-          onClick={refresh}
-          className="p-1.5 hover:bg-sidebar-accent rounded transition-colors shrink-0"
-          title="Refresh"
-        >
+        <button onClick={refresh} className="p-1.5 hover:bg-sidebar-accent rounded transition-colors shrink-0" title="Refresh">
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
         <div className="flex-1 min-w-0 truncate text-xs px-2 py-1 bg-sidebar-accent/50 rounded border border-border ml-1">
@@ -798,7 +548,15 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
         </div>
       </div>
 
-      <div className="overflow-y-auto scrollbar-none min-h-0 flex-1 min-w-0">
+      <div className="flex items-center px-2 py-1.5 text-muted-foreground border-b border-border shrink-0 font-medium">
+        <span className="w-5 shrink-0" />
+        <span className="w-5 shrink-0" />
+        <span className="flex-1 px-1 min-w-0 truncate">Name</span>
+        <span className="w-20 text-right px-1 shrink-0 hidden md:block">Size</span>
+        <span className="w-36 text-right px-1 shrink-0 hidden lg:block">Modified</span>
+      </div>
+
+      <div ref={scrollRef} className="overflow-y-auto scrollbar-none min-h-0 flex-1 min-w-0">
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
@@ -807,74 +565,48 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
         ) : error ? (
           <div className="p-4 text-red-400">{error}</div>
         ) : entries ? (
-          <div
-            ref={entriesContainerRef}
-            data-entries-container
-            tabIndex={-1}
-            className="relative select-none min-w-full py-0.5 outline-none"
-          >
-            <div
-              ref={indicatorRef}
-              className="absolute left-0 w-[3px] bg-primary rounded-r-sm pointer-events-none"
-              style={{ display: 'none' }}
-            />
+          <div ref={rowsRef} data-entries-container tabIndex={-1} className="select-none min-w-full py-0.5 outline-none relative">
             {inlineInput && (
-              <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md">
+              <div className="sticky top-0 z-10 flex items-center gap-1 px-3 py-1.5 mx-1 border border-border rounded-sm bg-card shadow-md mb-1">
                 <span className="text-muted-foreground shrink-0 w-4 text-center">
                   {inlineInput.mode === 'create' ? '+' : '\u2192'}
                 </span>
                 <input
                   autoFocus
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck="false"
+                  autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck="false"
                   className="flex-1 bg-transparent outline-none text-xs min-w-0"
-                  placeholder={
-                    inlineInput.mode === 'create'
-                      ? 'name (end with / for folder)...'
-                      : 'rename...'
-                  }
+                  placeholder={inlineInput.mode === 'create' ? 'name (end with / for folder)...' : 'rename...'}
                   defaultValue={inlineInput.mode === 'rename' ? inlineInput.name : ''}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      submitInlineInput((e.target as HTMLInputElement).value)
-                    } else if (e.key === 'Escape') {
-                      cancelInlineInput()
-                    }
+                    if (e.key === 'Enter') submitInlineInput((e.target as HTMLInputElement).value)
+                    else if (e.key === 'Escape') setInlineInput(null)
                     e.stopPropagation()
                   }}
-                  onBlur={() => cancelInlineInput()}
+                  onBlur={() => setInlineInput(null)}
                 />
               </div>
             )}
-            <div className="flex items-center px-2 py-1.5 text-muted-foreground border-b border-border sticky top-0 bg-card font-medium">
-              <span className="w-5 shrink-0"></span>
-              <span className="w-5 shrink-0"></span>
-              <span className="flex-1 px-1 min-w-0 truncate">Name</span>
-              <span className="w-20 text-right px-1 shrink-0 hidden md:block">Size</span>
-              <span className="w-36 text-right px-1 shrink-0 hidden lg:block">Modified</span>
-            </div>
-            {entries.length === 0 ? (
+            {displayEntries.length === 0 ? (
               <div className="p-4 text-muted-foreground text-center">Empty folder</div>
             ) : (
-              entries
-                .filter((e) => showHidden || !e.name.startsWith('.'))
-                .map((entry) => (
-                  <TreeNode
-                    key={entry.path}
-                    entry={entry}
-                    depth={0}
-                    isMultiSelected={selectedPaths.has(entry.path)}
-                    showHidden={showHidden}
-                    treeKey={treeKey}
-                    onSelect={handleSelect}
-                    onNavigate={handleNavigate}
-                  />
-                ))
+              displayEntries.map(entry => (
+                <TreeNode
+                  key={entry.path}
+                  entry={entry}
+                  depth={0}
+                  isSelected={selectedPath === entry.path}
+                  isMultiSelected={selectedPaths.has(entry.path)}
+                  showHidden={showHidden}
+                  treeKey={treeKey}
+                  onSelect={handleSelect}
+                  onNavigate={handleNavigate}
+                />
+              ))
             )}
           </div>
-        ) : null}
+        ) : (
+          <div className="flex items-center justify-center h-full text-muted-foreground">No files</div>
+        )}
       </div>
 
       <div className="shrink-0 border-t border-border px-3 py-1.5 text-muted-foreground flex items-center gap-4">
@@ -886,8 +618,8 @@ export function ExplorerPane({ id, isFocused }: PaneComponentProps) {
           <span className="shrink-0">{selectedPaths.size} selected</span>
         ) : (
           <>
-            <span className="shrink-0">{entries ? entries.filter(e => !e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0} files</span>
-            <span className="shrink-0">{entries ? entries.filter(e => e.is_dir && (showHidden || !e.name.startsWith('.'))).length : 0} folders</span>
+            <span className="shrink-0">{fileCount} files</span>
+            <span className="shrink-0">{folderCount} folders</span>
           </>
         )}
       </div>
