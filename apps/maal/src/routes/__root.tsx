@@ -2,14 +2,22 @@ import { createRootRoute, Outlet } from '@tanstack/react-router'
 import { AppSidebar } from '@/components/app-sidebar';
 import { CommandPalette } from '@/components/command-palette';
 import { SettingsDialog } from '@/components/settings-dialog';
+import { WelcomeScreen } from '@/components/welcome-screen';
+import { Overview } from '@/components/overview';
 import { useTilingStore } from '@/store/tiling-store';
+import { useSettingsStore } from '@/store/settings-store';
 import { useSidebar } from '@/components/ui/sidebar';
 import { paneMeta } from '@maal/terminal-pane';
 import { useEffect } from 'react';
 
 const RootLayout = () => {
-  const { padding, backgroundTransparency, backdropFilter, noiseAmount } = useTilingStore()
+  const {
+    padding, backgroundTransparency, backdropFilter, noiseAmount,
+    workspaces, newWorkspace,
+    toggleOverview, selectWorkspaceByIndex,
+  } = useTilingStore()
   const { sidebarMode } = useSidebar()
+  const isEmpty = workspaces.length === 0
 
   // Track pane CWD changes from terminal OSC 7 PWD sequences
   useEffect(() => {
@@ -22,6 +30,39 @@ const RootLayout = () => {
     window.addEventListener('pane-cwd', handler)
     return () => window.removeEventListener('pane-cwd', handler)
   }, [])
+
+  // Global shortcuts: ⌘⇧N new workspace · ⌘, settings · ⌘O overview · ⌘1..9 jump
+  useEffect(() => {
+    const { setOpen: setSettingsOpen, setTab: setSettingsTab } = useSettingsStore.getState()
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const meta = e.metaKey || e.ctrlKey
+      if (!meta) return
+      const key = e.key.toLowerCase()
+      const isOverviewOpen = useTilingStore.getState().overviewOpen
+      // ⌘O always toggles overview, even when it's already open
+      if (key === 'o' && !e.shiftKey) {
+        e.preventDefault()
+        toggleOverview()
+        return
+      }
+      // Skip other shortcuts while overview owns the keyboard
+      if (isOverviewOpen) return
+      if (e.shiftKey && key === 'n') {
+        e.preventDefault()
+        newWorkspace()
+      } else if (key === ',' && !e.shiftKey) {
+        e.preventDefault()
+        setSettingsOpen(true)
+        setSettingsTab('general')
+      } else if (!e.shiftKey && /^[1-9]$/.test(key)) {
+        e.preventDefault()
+        selectWorkspaceByIndex(parseInt(key, 10) - 1)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [newWorkspace, toggleOverview, selectWorkspaceByIndex])
 
   useEffect(() => {
     const root = document.documentElement
@@ -38,11 +79,11 @@ const RootLayout = () => {
   }, [backgroundTransparency, backdropFilter])
 
   return <div className='relative w-full flex h-screen overflow-hidden'>
-    <AppSidebar />
-    {sidebarMode === "floating" &&
+    {!isEmpty && <AppSidebar />}
+    {!isEmpty && sidebarMode === "floating" &&
       <div className='h-full' style={{ width: padding * 4 }}></div>
     }
-    <Outlet />
+    {isEmpty ? <WelcomeScreen /> : <Outlet />}
     {noiseAmount > 0 && (
       <div
         className="absolute inset-0 pointer-events-none"
@@ -56,6 +97,7 @@ const RootLayout = () => {
     )}
     <CommandPalette />
     <SettingsDialog />
+    <Overview />
   </div>
 }
 

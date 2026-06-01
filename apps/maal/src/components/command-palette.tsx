@@ -29,6 +29,7 @@ import {
   Plus,
   X,
   FolderTree,
+  LayoutGrid,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -131,6 +132,7 @@ function CommandPaletteContent() {
     closeTile,
     focusPaneById,
     selectWorkspace,
+    toggleOverview,
   } = useTilingStore()
 
   // ── Build groups ──────────────────────────────────────────────────────────
@@ -232,6 +234,19 @@ function CommandPaletteContent() {
           setOpen(false)
         },
       },
+      {
+        kind: "action",
+        value: "open-overview",
+        searchTerms: ["overview", "mission control", "zoom out", "all workspaces", "niri"],
+        title: "Open overview",
+        description: "Zoomed-out view of all workspaces",
+        icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
+        shortcut: "⌘O",
+        run: () => {
+          toggleOverview()
+          setOpen(false)
+        },
+      },
     ]
 
     result.push({ value: "actions", label: "Actions", items: actions })
@@ -318,6 +333,7 @@ function CommandPaletteContent() {
               <span className="flex items-center gap-2">
                 <span>{pane.title}</span>
                 <span className="text-muted-foreground/50 text-[10px] tabular-nums">#{pane.id}</span>
+                <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">{pane.uuid}</span>
                 {isFocused && (
                   <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>
                 )}
@@ -349,6 +365,7 @@ function CommandPaletteContent() {
     closeTile,
     focusPaneById,
     selectWorkspace,
+    toggleOverview,
     toggleSidebar,
     setOpen,
     setSettingsOpen,

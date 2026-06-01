@@ -1,12 +1,13 @@
 import { invoke } from '@tauri-apps/api/core'
 import { paneMeta } from '@maal/terminal-pane'
-import { useTilingStore, type Workspace } from './tiling-store'
+import { useTilingStore, newUuid, type Workspace } from './tiling-store'
 
 const SESSION_ID = 'default'
 const SAVE_DEBOUNCE_MS = 500
 
 export interface PersistedPane {
   id: number
+  uuid: string
   kind: string
   title: string
   cwd?: string
@@ -54,6 +55,7 @@ export function serializeSession(): SessionData {
         id: t.id,
         panes: t.panes.map(p => ({
           id: p.id,
+          uuid: p.uuid,
           kind: p.kind,
           title: p.title,
           cwd: paneMeta.get(p.id)?.cwd,
@@ -85,6 +87,7 @@ export function loadSessionIntoStore(data: SessionData): void {
       id: t.id,
       panes: t.panes.map(p => ({
         id: p.id,
+        uuid: p.uuid || newUuid(),
         kind: p.kind,
         title: p.title,
       })),

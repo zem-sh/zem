@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -52,18 +52,6 @@ export function AppSidebar() {
     }
     setRenaming(null)
   }
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-        e.preventDefault()
-        setSettingsOpen(true)
-        setSettingsTab('general')
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [setSettingsOpen, setSettingsTab])
 
   const toggleCollapse = (i: number) =>
     setCollapsed((prev) => {

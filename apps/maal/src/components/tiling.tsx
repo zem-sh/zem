@@ -20,7 +20,6 @@ export default function TilingLayout() {
 
   const containerRef = useRef<HTMLDivElement>(null)
   const savedWidths = useRef<Record<number, number>>({})
-  const ws = workspaces[focusedWs]
 
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
@@ -55,13 +54,6 @@ export default function TilingLayout() {
       }
     }
     const onUp = () => {
-      const idx = tileResizeDrag?.tileIdx ?? paneResizeDrag?.tileIdx
-      if (idx !== undefined) {
-        requestAnimationFrame(() => {
-          const el = containerRef.current?.children[idx] as HTMLElement | undefined
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-        })
-      }
       container?.querySelectorAll('.t-resize').forEach(el => (el as HTMLElement).style.removeProperty('transition'))
       setPaneResizeDrag(null)
       setTileResizeDrag(null)
@@ -93,10 +85,41 @@ export default function TilingLayout() {
       if (key === 'w' && !e.shiftKey) { e.preventDefault(); s.closePane(s.focusedWs, tileIdx, paneIdx) }
       if (key === 'c' && e.shiftKey) { e.preventDefault(); s.closeTile(s.focusedWs, tileIdx) }
 
-      if (key === 'h' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, Math.max(0, tileIdx - 1), w.tiles[Math.max(0, tileIdx - 1)]?.focusedPane ?? 0) }
-      if (key === 'l' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, Math.min(w.tiles.length - 1, tileIdx + 1), w.tiles[Math.min(w.tiles.length - 1, tileIdx + 1)]?.focusedPane ?? 0) }
-      if (key === 'k' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, tileIdx, Math.max(0, paneIdx - 1)) }
-      if (key === 'j' && !e.shiftKey) { e.preventDefault(); s.focusPane(s.focusedWs, tileIdx, Math.min((w.tiles[tileIdx]?.panes.length ?? 1) - 1, paneIdx + 1)) }
+      if (key === 'h' && !e.shiftKey) {
+        e.preventDefault()
+        if (tileIdx > 0) {
+          s.focusPane(s.focusedWs, tileIdx - 1, w.tiles[tileIdx - 1]?.focusedPane ?? 0)
+        }
+      }
+      if (key === 'l' && !e.shiftKey) {
+        e.preventDefault()
+        if (tileIdx < w.tiles.length - 1) {
+          s.focusPane(s.focusedWs, tileIdx + 1, w.tiles[tileIdx + 1]?.focusedPane ?? 0)
+        }
+      }
+      if (key === 'k' && !e.shiftKey) {
+        e.preventDefault()
+        if (paneIdx > 0) {
+          s.focusPane(s.focusedWs, tileIdx, paneIdx - 1)
+        } else {
+          const prevWsIdx = s.focusedWs - 1
+          if (prevWsIdx >= 0) {
+            s.selectWorkspace(prevWsIdx)
+          }
+        }
+      }
+      if (key === 'j' && !e.shiftKey) {
+        e.preventDefault()
+        const totalPanes = w.tiles[tileIdx]?.panes.length ?? 1
+        if (paneIdx < totalPanes - 1) {
+          s.focusPane(s.focusedWs, tileIdx, paneIdx + 1)
+        } else {
+          const nextWsIdx = s.focusedWs + 1
+          if (nextWsIdx < s.workspaces.length) {
+            s.selectWorkspace(nextWsIdx)
+          }
+        }
+      }
 
       // Pane reorder (with Shift)
       if (key === 'h' && e.shiftKey) { e.preventDefault(); s.movePaneLeft(s.focusedWs, tileIdx, paneIdx) }
@@ -108,18 +131,10 @@ export default function TilingLayout() {
       if (key === '[' && !e.shiftKey) {
         e.preventDefault()
         s.applyTileResize(s.focusedWs, tileIdx, Math.max(0.1, (w.tileWidths[tileIdx] ?? 0.5) - 0.1))
-        requestAnimationFrame(() => {
-          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-        })
       }
       if (key === ']' && !e.shiftKey) {
         e.preventDefault()
         s.applyTileResize(s.focusedWs, tileIdx, Math.min(1, (w.tileWidths[tileIdx] ?? 0.5) + 0.1))
-        requestAnimationFrame(() => {
-          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-        })
       }
 
       // Pane height resize
@@ -138,10 +153,6 @@ export default function TilingLayout() {
           savedWidths.current[tileIdx] = current
           s.applyTileResize(s.focusedWs, tileIdx, 1)
         }
-        requestAnimationFrame(() => {
-          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-        })
       }
 
       // Cycle width presets
@@ -150,23 +161,33 @@ export default function TilingLayout() {
         const current = w.tileWidths[tileIdx]
         const next = WIDTH_PRESETS.find(p => p > current + 0.01) ?? WIDTH_PRESETS[0]
         s.applyTileResize(s.focusedWs, tileIdx, next)
-        requestAnimationFrame(() => {
-          const el = containerRef.current?.children[tileIdx] as HTMLElement | undefined
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-        })
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // ── Scroll focused tile into view ──────────────────────────────────────────────
+  // ── Scroll carousel to focused workspace (only when focusedWs changes) ──
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const tileEl = container.children[ws.focusedTile] as HTMLElement | undefined
+    const wsEl = container.children[focusedWs] as HTMLElement | undefined
+    if (!wsEl) return
+    const target = wsEl.offsetLeft
+    if (Math.abs(container.scrollLeft - target) > 1) {
+      container.scrollTo({ left: target, behavior: 'smooth' })
+    }
+  }, [focusedWs])
+
+  // ── Scroll focused tile into view within its workspace (only when tile/ws changes) ──
+  const focusedTileIdx = workspaces[focusedWs]?.focusedTile ?? 0
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const wsEl = container.children[focusedWs] as HTMLElement | undefined
+    const tileEl = wsEl?.children[focusedTileIdx] as HTMLElement | undefined
     tileEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
-  }, [focusedWs, ws.focusedTile, ws.tiles.length])
+  }, [focusedWs, focusedTileIdx])
 
   // ── Cmd+scroll: cycle through all panes across all tiles ─────────────────
   useEffect(() => {
@@ -270,8 +291,12 @@ export default function TilingLayout() {
     return (
       <div
         key={w.id}
-        className={cn("flex flex-row h-full w-full overflow-x-auto overflow-y-hidden scrollbar-none min-h-0", isActive ? "" : "hidden")}
-        style={{ padding: `${pad}px 0 ${pad}px 0`, }}
+        data-ws-idx={wsIdx}
+        className={cn(
+          "flex flex-row h-full w-full shrink-0 snap-center overflow-x-auto overflow-y-hidden scrollbar-none min-h-0",
+          !isActive && "pointer-events-none",
+        )}
+        style={{ padding: `${pad}px 0 ${pad}px 0` }}
       >
         {w.tiles.map((tile, tileIdx) => {
           const isFocusedTile = tileIdx === w.focusedTile && isActive
@@ -379,7 +404,7 @@ export default function TilingLayout() {
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden"
+      className="relative h-full w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory scrollbar-none"
     >
       {workspaces.map((w, i) => renderWorkspace(w, i))}
 
