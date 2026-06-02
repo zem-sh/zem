@@ -3,6 +3,8 @@ import type { ComponentType } from 'react'
 export interface PaneComponentProps {
   id: number
   isFocused: boolean
+  sessionId?: string
+  paneUuid?: string
 }
 
 export interface PaneContextMenuAction {

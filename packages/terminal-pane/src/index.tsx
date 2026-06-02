@@ -42,18 +42,20 @@ function patchCardBg(theme: GhosttyTheme, name: string) {
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
 
-const FONT_URL_FIRA_CODE = 'https://cdn.jsdelivr.net/gh/tonsky/FiraCode@6.2/distr/ttf/FiraCode-Regular.ttf'
-const FONT_URL_JETBRAINS_MONO = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Regular/JetBrainsMonoNLNerdFontMono-Regular.ttf'
-const FONT_URL_JETBRAINS_MONO_BOLD = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Bold/JetBrainsMonoNLNerdFontMono-Bold.ttf'
-const FONT_URL_JETBRAINS_MONO_ITALIC = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Italic/JetBrainsMonoNLNerdFontMono-Italic.ttf'
-const FONT_URL_JETBRAINS_MONO_BOLD_ITALIC = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/BoldItalic/JetBrainsMonoNLNerdFontMono-BoldItalic.ttf'
-const FONT_URL_NERD_SYMBOLS = 'https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf'
-const FONT_URL_NOTO_SYMBOLS = 'https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansSymbols2/NotoSansSymbols2-Regular.ttf'
-const FONT_URL_SYMBOLA = 'https://cdn.jsdelivr.net/gh/ChiefMikeK/ttf-symbola@master/Symbola.ttf'
-const FONT_URL_NOTO_CANADIAN_ABORIGINAL = 'https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansCanadianAboriginal/NotoSansCanadianAboriginal-Regular.ttf'
-const FONT_URL_NOTO_COLOR_EMOJI = 'https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/fonts/NotoColorEmoji.ttf'
-const FONT_URL_OPENMOJI = 'https://cdn.jsdelivr.net/gh/hfg-gmuend/openmoji@master/font/OpenMoji-black-glyf/OpenMoji-black-glyf.ttf'
-const FONT_URL_NOTO_CJK_SC = 'https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf'
+import {
+  FONT_URL_FIRA_CODE,
+  FONT_URL_JETBRAINS_MONO,
+  FONT_URL_JETBRAINS_MONO_BOLD,
+  FONT_URL_JETBRAINS_MONO_ITALIC,
+  FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
+  FONT_URL_NERD_SYMBOLS,
+  FONT_URL_NOTO_SYMBOLS,
+  FONT_URL_SYMBOLA,
+  FONT_URL_NOTO_CANADIAN_ABORIGINAL,
+  FONT_URL_NOTO_COLOR_EMOJI,
+  FONT_URL_OPENMOJI,
+  FONT_URL_NOTO_CJK_SC,
+} from './fonts/font-urls'
 
 const FONT_PRESETS: Record<FontPresetKey, { localVariants: Array<{ suffix: string; matchers: string[] }>; bundledFaces?: Array<{ label: string; url: string }> }> = {
   'fira-code': {
@@ -107,7 +109,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   return sources
 }
 
-function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
+function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
 
   const [searchOpen, setSearchOpen] = useState(false)
@@ -160,10 +162,13 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
 
   const getAdaptivePtyTransport = useCallback((): PtyTransport => {
     if (!ptyTransportRef.current) {
-      ptyTransportRef.current = createWebSocketPtyTransport()
+      ptyTransportRef.current = createWebSocketPtyTransport(undefined, {
+        sessionId,
+        paneId: paneUuid ?? String(id),
+      })
     }
     return ptyTransportRef.current
-  }, [])
+  }, [id, paneUuid, sessionId])
 
   useEffect(() => {
     const el = rootRef.current
@@ -262,7 +267,7 @@ function TerminalPaneInner({ id, isFocused }: PaneComponentProps) {
       ptyTransportRef.current = null
       terminalRef.current = null
     }
-  }, [id])
+  }, [id, paneUuid, sessionId, getAdaptivePtyTransport])
 
   useEffect(() => {
     terminalRef.current?.setRenderer(renderer)
@@ -392,15 +397,21 @@ export function registerTerminalPane(): void {
     icon: TerminalIcon,
     component: TerminalPane,
     contextMenuActions: (paneId) => [
-      { label: 'Copy', shortcut: '\u2318C', action: () => {
-        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
-      }},
-      { label: 'Paste', shortcut: '\u2318V', action: () => {
-        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
-      }},
-      { label: 'Clear Screen', action: () => {
-        window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'clear' } }))
-      }},
+      {
+        label: 'Copy', shortcut: '\u2318C', action: () => {
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
+        }
+      },
+      {
+        label: 'Paste', shortcut: '\u2318V', action: () => {
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
+        }
+      },
+      {
+        label: 'Clear Screen', action: () => {
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'clear' } }))
+        }
+      },
     ],
   })
 }

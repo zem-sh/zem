@@ -1,6 +1,19 @@
 import type { TerminalFontPreset, TerminalFontSource } from "./types";
+import {
+  FONT_URL_JETBRAINS_MONO,
+  FONT_URL_JETBRAINS_MONO_BOLD,
+  FONT_URL_JETBRAINS_MONO_ITALIC,
+  FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
+  FONT_URL_NERD_SYMBOLS,
+  FONT_URL_NOTO_SYMBOLS,
+  FONT_URL_SYMBOLA,
+  FONT_URL_NOTO_CANADIAN_ABORIGINAL,
+  FONT_URL_NOTO_COLOR_EMOJI,
+  FONT_URL_OPENMOJI,
+  FONT_URL_NOTO_CJK_SC,
+} from "../../fonts/font-urls";
 
-/** Local-first default font fallback chain with CDN fallback for JetBrains Mono, Nerd symbols, emoji, and CJK support. */
+/** Local-first default font fallback chain with bundled fallback for JetBrains Mono, Nerd symbols, emoji, and CJK support. */
 export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   {
     type: "local",
@@ -48,22 +61,22 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Regular/JetBrainsMonoNLNerdFontMono-Regular.ttf",
+    url: FONT_URL_JETBRAINS_MONO,
     label: "JetBrains Mono Nerd Font Regular",
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Bold/JetBrainsMonoNLNerdFontMono-Bold.ttf",
+    url: FONT_URL_JETBRAINS_MONO_BOLD,
     label: "JetBrains Mono Nerd Font Bold",
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/Italic/JetBrainsMonoNLNerdFontMono-Italic.ttf",
+    url: FONT_URL_JETBRAINS_MONO_ITALIC,
     label: "JetBrains Mono Nerd Font Italic",
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/JetBrainsMono/NoLigatures/BoldItalic/JetBrainsMonoNLNerdFontMono-BoldItalic.ttf",
+    url: FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
     label: "JetBrains Mono Nerd Font Bold Italic",
   },
   {
@@ -78,7 +91,7 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ryanoasis/nerd-fonts@v3.4.0/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf",
+    url: FONT_URL_NERD_SYMBOLS,
   },
   // Ghostty parity on macOS: prefer system symbols/emoji when available.
   {
@@ -88,11 +101,11 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansSymbols2/NotoSansSymbols2-Regular.ttf",
+    url: FONT_URL_NOTO_SYMBOLS,
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/ChiefMikeK/ttf-symbola@master/Symbola.ttf",
+    url: FONT_URL_SYMBOLA,
   },
   {
     type: "local",
@@ -106,7 +119,7 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/unhinted/ttf/NotoSansCanadianAboriginal/NotoSansCanadianAboriginal-Regular.ttf",
+    url: FONT_URL_NOTO_CANADIAN_ABORIGINAL,
     label: "Noto Sans Canadian Aboriginal",
   },
   {
@@ -116,15 +129,15 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/fonts/NotoColorEmoji.ttf",
+    url: FONT_URL_NOTO_COLOR_EMOJI,
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/hfg-gmuend/openmoji@master/font/OpenMoji-black-glyf/OpenMoji-black-glyf.ttf",
+    url: FONT_URL_OPENMOJI,
   },
   {
     type: "url",
-    url: "https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",
+    url: FONT_URL_NOTO_CJK_SC,
   },
 ];
 

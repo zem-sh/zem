@@ -21,6 +21,7 @@ export interface Tile {
 
 export interface Workspace {
   id: number
+  uuid: string
   name: string
   customName: boolean
   tiles: Tile[]
@@ -113,6 +114,7 @@ export const makeWorkspace = (idx: number): Workspace => {
   const tile = makeTile()
   return {
     id: newId(),
+    uuid: newUuid(),
     name: `WS ${idx + 1}`,
     customName: false,
     tiles: [tile],

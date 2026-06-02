@@ -40,7 +40,7 @@ function setConnectionStatus(state: PtyConnectionState, status: PtyLifecycleStat
  */
 export function connectPty(
   state: PtyConnectionState,
-  options: Pick<PtyConnectOptions, "url" | "cols" | "rows" | "cwd">,
+  options: Pick<PtyConnectOptions, "url" | "sessionId" | "paneId" | "cols" | "rows" | "cwd">,
   callbacks: PtyCallbacks,
 ): boolean {
   if (state.status === "connecting" || state.status === "connected" || state.status === "closing") {
@@ -103,6 +103,10 @@ export function connectPty(
     // Send init message with optional cwd before any other communication
     const initMsg: Record<string, unknown> = { type: "init" };
     if (options.cwd) initMsg.cwd = options.cwd;
+    if (options.sessionId) initMsg.sessionId = options.sessionId;
+    if (options.paneId) initMsg.paneId = options.paneId;
+    if (Number.isFinite(options.cols)) initMsg.cols = Math.max(1, Number(options.cols));
+    if (Number.isFinite(options.rows)) initMsg.rows = Math.max(1, Number(options.rows));
     ws.send(JSON.stringify(initMsg));
 
     callbacks.onConnect?.();
@@ -245,6 +249,7 @@ export function isPtyConnected(state: PtyConnectionState): boolean {
 /** Create a PtyTransport backed by a WebSocket connection. */
 export function createWebSocketPtyTransport(
   state: PtyConnectionState = createPtyConnection(),
+  identity: Pick<PtyConnectOptions, "sessionId" | "paneId"> = {},
 ): PtyTransport {
   return {
     connect: (options: PtyConnectOptions) => {
@@ -253,7 +258,7 @@ export function createWebSocketPtyTransport(
         throw new Error("PTY URL is required for WebSocket transport");
       }
       // cwd is passed through via options to connectPty
-      const connected = connectPty(state, options, options.callbacks);
+      const connected = connectPty(state, { ...identity, ...options }, options.callbacks);
       if (!connected && state.status !== "connected") {
         throw new Error(`PTY connection is busy (${state.status})`);
       }

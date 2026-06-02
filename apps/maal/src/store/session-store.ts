@@ -22,6 +22,7 @@ export interface PersistedTile {
 
 export interface PersistedWorkspace {
   id: number
+  uuid?: string
   name: string
   customName: boolean
   tiles: PersistedTile[]
@@ -49,6 +50,7 @@ export function serializeSession(): SessionData {
     version: 1,
     workspaces: s.workspaces.map(w => ({
       id: w.id,
+      uuid: w.uuid,
       name: w.name,
       customName: w.customName,
       tiles: w.tiles.map(t => ({
@@ -81,6 +83,7 @@ export function serializeSession(): SessionData {
 export function loadSessionIntoStore(data: SessionData): void {
   const workspaces: Workspace[] = data.workspaces.map(w => ({
     id: w.id,
+    uuid: w.uuid || newUuid(),
     name: w.name,
     customName: w.customName,
     tiles: w.tiles.map(t => ({

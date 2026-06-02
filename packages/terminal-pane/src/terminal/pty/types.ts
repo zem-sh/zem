@@ -73,6 +73,10 @@ export type PtyCallbacks = {
 export type PtyConnectOptions = {
   /** WebSocket endpoint URL to connect to. */
   url: string;
+  /** Multiplexer session ID; workspaces map to sessions in Maal. */
+  sessionId?: string;
+  /** Multiplexer pane ID within the session. */
+  paneId?: string;
   /** Initial terminal width in columns. */
   cols?: number;
   /** Initial terminal height in rows. */

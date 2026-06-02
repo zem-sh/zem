@@ -354,7 +354,13 @@ export default function TilingLayout() {
                           'w-full h-full border bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
                           isFocused ? 'opacity-100 shadow-xl' : 'shadow-none opacity-60',
                         )}>
-                          <PaneViewRenderer kind={pane.kind} paneId={pane.id} isFocused={isFocused} />
+                          <PaneViewRenderer
+                            kind={pane.kind}
+                            paneId={pane.id}
+                            isFocused={isFocused}
+                            sessionId={w.uuid}
+                            paneUuid={pane.uuid}
+                          />
                         </div>
                       </div>
 
