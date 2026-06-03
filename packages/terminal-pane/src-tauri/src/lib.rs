@@ -39,6 +39,22 @@ struct PaneNode {
     rows: u16,
 }
 
+impl Drop for PaneNode {
+    fn drop(&mut self) {
+        if self.master_fd < 0 {
+            return;
+        }
+        unsafe {
+            libc::close(self.master_fd);
+            libc::kill(self.child_pid, libc::SIGKILL);
+        }
+        let mut status = 0;
+        unsafe {
+            libc::waitpid(self.child_pid, &mut status, libc::WNOHANG);
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct PaneAddress {
     session_id: String,
@@ -120,14 +136,18 @@ impl TerminalMux {
             });
         session.active_pane_id = address.pane_id.clone();
 
-        if let Some(existing) = session.panes.remove(&address.pane_id) {
-            cleanup_pty(existing.master_fd, existing.child_pid);
+        if let Some(mut existing) = session.panes.remove(&address.pane_id) {
+            cleanup_pty(&mut existing);
         }
 
         let (master_fd, child_pid) = spawn_pty_shell(&shell, cwd.as_deref(), rows, cols)
             .map_err(|err| format!("spawn pty failed: {err}"))?;
 
-        set_nonblocking(master_fd).map_err(|err| format!("set nonblocking failed: {err}"))?;
+        if let Err(err) = set_nonblocking(master_fd) {
+            let mut orphan = PaneNode { master_fd, child_pid, cols, rows };
+            cleanup_pty(&mut orphan);
+            return Err(format!("set nonblocking failed: {err}"));
+        }
 
         session.panes.insert(
             address.pane_id.clone(),
@@ -208,8 +228,8 @@ impl TerminalMux {
 impl Drop for TerminalMux {
     fn drop(&mut self) {
         for session in self.sessions.values_mut() {
-            for (_, pane) in session.panes.drain() {
-                cleanup_pty(pane.master_fd, pane.child_pid);
+            for (_, mut pane) in session.panes.drain() {
+                cleanup_pty(&mut pane);
             }
         }
     }
@@ -441,8 +461,8 @@ fn write_to_active_pane(mux: &SharedMux, address: &PaneAddress, bytes: &[u8]) {
 }
 
 fn cleanup_registered_pane(mux: &SharedMux, address: &PaneAddress) {
-    if let Some(pane) = mux.lock().unwrap().detach_pane(address) {
-        cleanup_pty(pane.master_fd, pane.child_pid);
+    if let Some(mut pane) = mux.lock().unwrap().detach_pane(address) {
+        cleanup_pty(&mut pane);
     }
 }
 
@@ -636,16 +656,37 @@ fn reap_child_nonblocking(child_pid: libc::pid_t) -> Option<i32> {
     }
 }
 
-fn cleanup_pty(master_fd: RawFd, child_pid: libc::pid_t) {
+fn cleanup_pty(pane: &mut PaneNode) {
+    if pane.master_fd < 0 {
+        return;
+    }
+
+    let master_fd = pane.master_fd;
+    let child_pid = pane.child_pid;
+    pane.master_fd = -1;
+
     unsafe {
         libc::close(master_fd);
         libc::kill(child_pid, libc::SIGHUP);
-        libc::kill(child_pid, libc::SIGTERM);
     }
 
+    // Wait briefly for the child to exit from SIGHUP, then escalate to SIGKILL.
+    for _ in 0..50 {
+        let mut status = 0;
+        let result = unsafe { libc::waitpid(child_pid, &mut status, libc::WNOHANG) };
+        if result != 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+
+    // Child did not exit — force kill and do a blocking reap.
+    unsafe {
+        libc::kill(child_pid, libc::SIGKILL);
+    }
     let mut status = 0;
     unsafe {
-        libc::waitpid(child_pid, &mut status, libc::WNOHANG);
+        libc::waitpid(child_pid, &mut status, 0);
     }
 }
 
