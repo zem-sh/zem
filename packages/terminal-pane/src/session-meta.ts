@@ -1,17 +1,17 @@
 class PaneMetaRegistry {
-  private meta = new Map<number, { cwd?: string; scrollback?: string; terminal?: any }>()
+  private meta = new Map<string, { cwd?: string; scrollback?: string; terminal?: any }>()
 
-  set(paneId: number, data: { cwd?: string; scrollback?: string; terminal?: any }) {
-    const existing = this.meta.get(paneId) ?? {}
-    this.meta.set(paneId, { ...existing, ...data })
+  set(paneUuid: string, data: { cwd?: string; scrollback?: string; terminal?: any }) {
+    const existing = this.meta.get(paneUuid) ?? {}
+    this.meta.set(paneUuid, { ...existing, ...data })
   }
 
-  get(paneId: number): { cwd?: string; scrollback?: string; terminal?: any } | undefined {
-    return this.meta.get(paneId)
+  get(paneUuid: string): { cwd?: string; scrollback?: string; terminal?: any } | undefined {
+    return this.meta.get(paneUuid)
   }
 
-  delete(paneId: number): void {
-    this.meta.delete(paneId)
+  delete(paneUuid: string): void {
+    this.meta.delete(paneUuid)
   }
 }
 

@@ -10,7 +10,7 @@ const WIDTH_PRESETS = [0.33, 0.5, 0.66]
 
 export default function TilingLayout() {
   const {
-    workspaces, focusedWs, focusedPaneId,
+    workspaces, focusedWs, focusedPaneUuid,
     padding,
     paneResizeDrag, tileResizeDrag,
     focusPane,
@@ -23,7 +23,7 @@ export default function TilingLayout() {
 
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
-    wsIdx: number; tileIdx: number; paneIdx: number; paneId: number; paneKind: string;
+    wsIdx: number; tileIdx: number; paneIdx: number; paneUuid: string; paneKind: string;
   } | null>(null)
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
@@ -198,13 +198,13 @@ export default function TilingLayout() {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w) return
-      const ids = w.tiles.flatMap(t => t.panes.map(p => p.id))
+      const ids = w.tiles.flatMap(t => t.panes.map(p => p.uuid))
       if (!ids.length) return
-      const cur = ids.indexOf(s.focusedPaneId ?? -1)
+      const cur = ids.indexOf(s.focusedPaneUuid ?? '')
       if (cur === -1) return
       const next = cur + direction
       if (next < 0 || next >= ids.length) return
-      s.focusPaneById(ids[next])
+      s.focusPaneByUuid(ids[next])
     }
     const container = containerRef.current
     if (!container) return
@@ -290,7 +290,7 @@ export default function TilingLayout() {
 
     return (
       <div
-        key={w.id}
+        key={w.uuid}
         data-ws-idx={wsIdx}
         className={cn(
           "flex flex-row h-full w-full shrink-0 snap-center overflow-x-auto overflow-y-hidden scrollbar-none min-h-0",
@@ -306,7 +306,7 @@ export default function TilingLayout() {
 
           return (
             <div
-              key={tile.id}
+              key={tile.uuid}
               className={cn("flex flex-col relative h-full t-resize snap-start min-w-0", isSingle ? "flex-1" : "shrink-0")}
               style={isSingle ? undefined : { flexBasis: w.tileWidths[tileIdx] * containerW }}
               onMouseDown={(e) => {
@@ -315,14 +315,14 @@ export default function TilingLayout() {
             >
               <div className="flex flex-col flex-1 min-h-0">
                 {tile.panes.map((pane, paneIdx) => {
-                  const isFocused = isActive && isFocusedTile && pane.id === focusedPaneId
+                  const isFocused = isActive && isFocusedTile && pane.uuid === focusedPaneUuid
                   const ratio = tile.paneHeights[paneIdx] / totalPaneRatio
                   const heightPct = `${(ratio * 100).toFixed(2)}%`
                   const isLast = paneIdx === tile.panes.length - 1
 
                   return (
                     <div
-                      key={pane.id}
+                      key={pane.uuid}
                       data-tile-idx={tileIdx}
                       data-pane-idx={paneIdx}
                       className="flex flex-col shrink-0 t-resize relative animate-in fade-in zoom-in-95 duration-200"
@@ -331,7 +331,7 @@ export default function TilingLayout() {
                         e.preventDefault()
                         e.stopPropagation()
                         if (isActive) {
-                          setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx, tileIdx, paneIdx, paneId: pane.id, paneKind: pane.kind })
+                          setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx, tileIdx, paneIdx, paneUuid: pane.uuid, paneKind: pane.kind })
                         }
                       }}
                     >
@@ -356,10 +356,9 @@ export default function TilingLayout() {
                         )}>
                           <PaneViewRenderer
                             kind={pane.kind}
-                            paneId={pane.id}
+                            paneUuid={pane.uuid}
                             isFocused={isFocused}
                             sessionId={w.uuid}
-                            paneUuid={pane.uuid}
                           />
                         </div>
                       </div>
@@ -421,7 +420,7 @@ export default function TilingLayout() {
         wsIdx={ctxMenu?.wsIdx ?? 0}
         tileIdx={ctxMenu?.tileIdx ?? 0}
         paneIdx={ctxMenu?.paneIdx ?? 0}
-        paneId={ctxMenu?.paneId ?? 0}
+        paneUuid={ctxMenu?.paneUuid ?? ''}
         paneKind={(ctxMenu?.paneKind ?? 'terminal') as any}
         onClose={() => setCtxMenu(null)}
       />

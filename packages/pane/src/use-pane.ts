@@ -2,13 +2,13 @@ import { useRef, useEffect, useCallback } from 'react'
 import { usePaneContext } from './pane-provider'
 
 export function usePane(
-  id: number,
+  paneUuid: string,
   isFocused: boolean,
   onFocus?: () => void,
   onPaneAction?: (action: string) => void,
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const { focusPaneById } = usePaneContext()
+  const { focusPaneByUuid } = usePaneContext()
   const onFocusRef = useRef(onFocus)
   const onPaneActionRef = useRef(onPaneAction)
 
@@ -16,8 +16,8 @@ export function usePane(
   onPaneActionRef.current = onPaneAction
 
   const handlePointerDown = useCallback(() => {
-    focusPaneById(id)
-  }, [id, focusPaneById])
+    focusPaneByUuid(paneUuid)
+  }, [paneUuid, focusPaneByUuid])
 
   useEffect(() => {
     const el = rootRef.current
@@ -35,12 +35,12 @@ export function usePane(
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
-      if (detail.paneId !== id) return
+      if (detail.paneId !== paneUuid) return
       onPaneActionRef.current?.(detail.action)
     }
     window.addEventListener('pane-action', handler)
     return () => window.removeEventListener('pane-action', handler)
-  }, [id])
+  }, [paneUuid])
 
   return { rootRef }
 }

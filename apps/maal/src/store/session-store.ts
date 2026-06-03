@@ -6,7 +6,6 @@ const SESSION_ID = 'default'
 const SAVE_DEBOUNCE_MS = 500
 
 export interface PersistedPane {
-  id: number
   uuid: string
   kind: string
   title: string
@@ -14,15 +13,14 @@ export interface PersistedPane {
 }
 
 export interface PersistedTile {
-  id: number
+  uuid: string
   panes: PersistedPane[]
   focusedPane: number
   paneHeights: number[]
 }
 
 export interface PersistedWorkspace {
-  id: number
-  uuid?: string
+  uuid: string
   name: string
   customName: boolean
   tiles: PersistedTile[]
@@ -34,7 +32,7 @@ export interface SessionData {
   version: 1
   workspaces: PersistedWorkspace[]
   focusedWs: number
-  focusedPaneId: number | null
+  focusedPaneUuid: string | null
   appearance: {
     padding: number
     borderRadius: number
@@ -49,18 +47,16 @@ export function serializeSession(): SessionData {
   return {
     version: 1,
     workspaces: s.workspaces.map(w => ({
-      id: w.id,
       uuid: w.uuid,
       name: w.name,
       customName: w.customName,
       tiles: w.tiles.map(t => ({
-        id: t.id,
+        uuid: t.uuid,
         panes: t.panes.map(p => ({
-          id: p.id,
           uuid: p.uuid,
           kind: p.kind,
           title: p.title,
-          cwd: paneMeta.get(p.id)?.cwd,
+          cwd: paneMeta.get(p.uuid)?.cwd,
         })),
         focusedPane: t.focusedPane,
         paneHeights: [...t.paneHeights],
@@ -69,7 +65,7 @@ export function serializeSession(): SessionData {
       focusedTile: w.focusedTile,
     })),
     focusedWs: s.focusedWs,
-    focusedPaneId: s.focusedPaneId,
+    focusedPaneUuid: s.focusedPaneUuid,
     appearance: {
       padding: s.padding,
       borderRadius: s.borderRadius,
@@ -82,14 +78,12 @@ export function serializeSession(): SessionData {
 
 export function loadSessionIntoStore(data: SessionData): void {
   const workspaces: Workspace[] = data.workspaces.map(w => ({
-    id: w.id,
     uuid: w.uuid || newUuid(),
     name: w.name,
     customName: w.customName,
     tiles: w.tiles.map(t => ({
-      id: t.id,
+      uuid: t.uuid || newUuid(),
       panes: t.panes.map(p => ({
-        id: p.id,
         uuid: p.uuid || newUuid(),
         kind: p.kind,
         title: p.title,
@@ -107,19 +101,19 @@ export function loadSessionIntoStore(data: SessionData): void {
       for (const pane of tile.panes) {
         const meta: { cwd?: string } = {}
         if (pane.cwd) meta.cwd = pane.cwd
-        paneMeta.set(pane.id, meta)
+        paneMeta.set(pane.uuid, meta)
       }
     }
   }
 
-  const focusedPaneId = data.focusedPaneId
-    ?? workspaces[data.focusedWs]?.tiles[workspaces[data.focusedWs]?.focusedTile ?? 0]?.panes[0]?.id
+  const focusedPaneUuid = data.focusedPaneUuid
+    ?? workspaces[data.focusedWs]?.tiles[workspaces[data.focusedWs]?.focusedTile ?? 0]?.panes[0]?.uuid
     ?? null
 
   useTilingStore.setState({
     workspaces,
     focusedWs: data.focusedWs,
-    focusedPaneId,
+    focusedPaneUuid,
     padding: data.appearance.padding,
     borderRadius: data.appearance.borderRadius,
     backgroundTransparency: data.appearance.backgroundTransparency,
@@ -128,17 +122,17 @@ export function loadSessionIntoStore(data: SessionData): void {
   })
 }
 
-async function saveScrollback(paneId: number, text: string): Promise<void> {
+async function saveScrollback(paneUuid: string, text: string): Promise<void> {
   try {
-    await invoke('write_session_file', { name: `scrollback-${paneId}`, data: text })
+    await invoke('write_session_file', { name: `scrollback-${paneUuid}`, data: text })
   } catch {
     // ignore
   }
 }
 
-async function loadScrollback(paneId: number): Promise<string | null> {
+async function loadScrollback(paneUuid: string): Promise<string | null> {
   try {
-    const text: string = await invoke('read_session_file', { name: `scrollback-${paneId}` })
+    const text: string = await invoke('read_session_file', { name: `scrollback-${paneUuid}` })
     return text || null
   } catch {
     return null
@@ -156,9 +150,9 @@ export async function saveSession(): Promise<void> {
     for (const ws of data.workspaces) {
       for (const tile of ws.tiles) {
         for (const pane of tile.panes) {
-          const meta = paneMeta.get(pane.id)
+          const meta = paneMeta.get(pane.uuid)
           if (meta?.scrollback) {
-            await saveScrollback(pane.id, meta.scrollback)
+            await saveScrollback(pane.uuid, meta.scrollback)
           }
         }
       }
@@ -183,10 +177,10 @@ export async function loadScrollbacks(data: SessionData): Promise<void> {
   for (const ws of data.workspaces) {
     for (const tile of ws.tiles) {
       for (const pane of tile.panes) {
-        const scrollback = await loadScrollback(pane.id)
+        const scrollback = await loadScrollback(pane.uuid)
         if (scrollback) {
-          const existing = paneMeta.get(pane.id) ?? {}
-          paneMeta.set(pane.id, { ...existing, scrollback })
+          const existing = paneMeta.get(pane.uuid) ?? {}
+          paneMeta.set(pane.uuid, { ...existing, scrollback })
         }
       }
     }

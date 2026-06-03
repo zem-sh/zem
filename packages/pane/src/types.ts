@@ -1,10 +1,9 @@
 import type { ComponentType } from 'react'
 
 export interface PaneComponentProps {
-  id: number
+  paneUuid: string
   isFocused: boolean
   sessionId?: string
-  paneUuid?: string
 }
 
 export interface PaneContextMenuAction {
@@ -18,5 +17,5 @@ export interface PaneDescriptor {
   title: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
-  contextMenuActions?: (paneId: number) => PaneContextMenuAction[]
+  contextMenuActions?: (paneUuid: string) => PaneContextMenuAction[]
 }

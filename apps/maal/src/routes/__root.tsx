@@ -22,7 +22,7 @@ const RootLayout = () => {
   // Track pane CWD changes from terminal OSC 7 PWD sequences
   useEffect(() => {
     const handler = (e: Event) => {
-      const { paneId, cwd } = (e as CustomEvent).detail as { paneId: number; cwd: string }
+      const { paneId, cwd } = (e as CustomEvent).detail as { paneId: string; cwd: string }
       if (paneId != null && cwd) {
         paneMeta.set(paneId, { cwd })
       }

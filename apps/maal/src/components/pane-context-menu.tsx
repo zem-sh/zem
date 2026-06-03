@@ -19,7 +19,7 @@ interface PaneContextMenuProps {
   wsIdx: number
   tileIdx: number
   paneIdx: number
-  paneId: number
+  paneUuid: string
   paneKind: string
   onClose: () => void
 }
@@ -84,7 +84,7 @@ export function PaneContextMenu({
   wsIdx,
   tileIdx,
   paneIdx,
-  paneId,
+  paneUuid,
   paneKind,
   onClose,
 }: PaneContextMenuProps) {
@@ -146,7 +146,7 @@ export function PaneContextMenu({
   }))
 
   const paneDescriptor = paneRegistry.get(paneKind)
-  const paneActions = paneDescriptor?.contextMenuActions?.(paneId) ?? []
+  const paneActions = paneDescriptor?.contextMenuActions?.(paneUuid) ?? []
 
   const items: (MenuItem | 'separator')[] = [
     { label: 'New', submenu: newItems },

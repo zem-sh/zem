@@ -124,13 +124,13 @@ function CommandPaletteContent() {
   const {
     workspaces,
     focusedWs,
-    focusedPaneId,
+    focusedPaneUuid,
     newWorkspace,
     newTile,
     splitDown,
     closePane,
     closeTile,
-    focusPaneById,
+    focusPaneByUuid,
     selectWorkspace,
     toggleOverview,
   } = useTilingStore()
@@ -299,7 +299,7 @@ function CommandPaletteContent() {
     if (workspaces.length > 0) {
       const wsItems: CommandItemData[] = workspaces.map((ws, i) => ({
         kind: "action",
-        value: `workspace:${ws.id}`,
+        value: `workspace:${ws.uuid}`,
         searchTerms: [ws.name, `workspace ${i + 1}`, `ws ${i + 1}`],
         title: ws.name,
         description: `${ws.tiles.length} tile${ws.tiles.length !== 1 ? "s" : ""}`,
@@ -318,21 +318,21 @@ function CommandPaletteContent() {
       const paneItems: CommandItemData[] = currentWs.tiles.flatMap((tile, ti) =>
         tile.panes.map((pane) => {
           const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
-          const isFocused = pane.id === focusedPaneId
+          const isFocused = pane.uuid === focusedPaneUuid
           return {
             kind: "action",
-            value: `pane:${pane.id}`,
+            value: `pane:${pane.uuid}`,
             searchTerms: [
               pane.title,
               pane.kind,
-              `pane ${pane.id}`,
+              `pane ${pane.uuid}`,
               currentWs.name,
               ...(isFocused ? ["focused", "active"] : []),
             ],
             title: (
               <span className="flex items-center gap-2">
                 <span>{pane.title}</span>
-                <span className="text-muted-foreground/50 text-[10px] tabular-nums">#{pane.id}</span>
+                <span className="text-muted-foreground/50 text-[10px] tabular-nums">#{pane.uuid}</span>
                 <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">{pane.uuid}</span>
                 {isFocused && (
                   <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>
@@ -342,7 +342,7 @@ function CommandPaletteContent() {
             description: `${currentWs.name} / Tile ${ti + 1}`,
             icon: <Icon className="size-4 text-muted-foreground/80" />,
             run: () => {
-              focusPaneById(pane.id)
+              focusPaneByUuid(pane.uuid)
               setOpen(false)
             },
           }
@@ -357,13 +357,13 @@ function CommandPaletteContent() {
   }, [
     workspaces,
     focusedWs,
-    focusedPaneId,
+    focusedPaneUuid,
     newWorkspace,
     newTile,
     splitDown,
     closePane,
     closeTile,
-    focusPaneById,
+    focusPaneByUuid,
     selectWorkspace,
     toggleOverview,
     toggleSidebar,

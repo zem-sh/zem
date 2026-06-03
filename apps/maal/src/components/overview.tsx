@@ -264,7 +264,7 @@ function WorkspaceColumn({
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-auto">
         {ws.tiles.map((tile, ti) => (
-          <div key={tile.id} className="space-y-1">
+          <div key={tile.uuid} className="space-y-1">
             <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">
               tile {ti + 1}
             </div>
@@ -273,7 +273,7 @@ function WorkspaceColumn({
                 const isSel = selection?.wsIdx === wsIdx && selection.tileIdx === ti && selection.paneIdx === pi
                 return (
                   <PaneCard
-                    key={pane.id}
+                    key={pane.uuid}
                     pane={pane}
                     selected={isSel}
                     onClick={() => {

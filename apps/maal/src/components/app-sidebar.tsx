@@ -29,7 +29,7 @@ export function AppSidebar() {
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
-  const { workspaces, focusedWs, focusedPaneId, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
+  const { workspaces, focusedWs, focusedPaneUuid, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -139,7 +139,7 @@ export function AppSidebar() {
                 {workspaces.map((ws, i) => {
                   const isFocused = i === focusedWs
                   return (
-                    <Collapsible key={ws.id} defaultOpen={isFocused} className="group/collapsible">
+                    <Collapsible key={ws.uuid} defaultOpen={isFocused} className="group/collapsible">
                       <CollapsibleTrigger
                         onClick={() => selectWorkspace(i)}
                         className={cn("flex w-full py-1  gap-3 items-center", isFocused && 'text-sidebar-accent-foreground')}
@@ -180,18 +180,18 @@ export function AppSidebar() {
                         {ws.tiles.map((tile, ti) => (
                           tile.panes.map((pane, pi) => (
                             <div
-                              key={pane.id}
+                              key={pane.uuid}
                               onClick={() => focusPane(i, ti, pi)}
                               className={cn(
                                 'p-2 border-l-[0.1px] border-muted-foreground/40 mx-1.5 flex items-center gap-2 cursor-pointer',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               {(() => {
                                 const Icon = paneRegistry.getIcon(pane.kind) ?? Folder
                                 return <Icon className="size-3.5" />
                               })()}
-                              <span>{pane.title} #{pane.id}</span>
+                              <span>{pane.title} #{pane.uuid}</span>
                             </div>
                           ))
                         ))}
@@ -219,7 +219,7 @@ export function AppSidebar() {
                 <CollapsibleContent className="flex flex-col text-sm flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
                     {workspaces.map((ws) => (
-                      <div key={ws.id}>
+                      <div key={ws.uuid}>
                         {ws.tiles.map((_, ti) => (
                           <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
                             <div className='flex items-center'>
@@ -262,11 +262,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'explorer')
                           .map(pane => (
                             <div
-                              key={pane.id}
+                              key={pane.uuid}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -304,11 +304,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'rest-client')
                           .map(pane => (
                             <div
-                              key={pane.id}
+                              key={pane.uuid}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -346,11 +346,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'db')
                           .map(pane => (
                             <div
-                              key={pane.id}
+                              key={pane.uuid}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -388,11 +388,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'ssh')
                           .map(pane => (
                             <div
-                              key={pane.id}
+                              key={pane.uuid}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>

@@ -109,7 +109,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   return sources
 }
 
-function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: PaneComponentProps) {
+function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
 
   const [searchOpen, setSearchOpen] = useState(false)
@@ -140,7 +140,7 @@ function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: P
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const { rootRef } = usePane(
-    id,
+    paneUuid,
     isFocused,
     () => terminalRef.current?.focus(),
     (action) => {
@@ -164,18 +164,18 @@ function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: P
     if (!ptyTransportRef.current) {
       ptyTransportRef.current = createWebSocketPtyTransport(undefined, {
         sessionId,
-        paneId: paneUuid ?? String(id),
+        paneId: paneUuid,
       })
     }
     return ptyTransportRef.current
-  }, [id, paneUuid, sessionId])
+  }, [paneUuid, sessionId])
 
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
     let disposed = false
 
-    const meta = paneMeta.get(id)
+    const meta = paneMeta.get(paneUuid)
 
     // Hook into PTY output to detect OSC 7 PWD changes
     const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
@@ -185,8 +185,8 @@ function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: P
         const match = OSC7_RE.exec(text)
         if (match?.[1]) {
           const cwd = decodeURIComponent(match[1])
-          paneMeta.set(id, { cwd })
-          window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId: id, cwd } }))
+          paneMeta.set(paneUuid, { cwd })
+          window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId: paneUuid, cwd } }))
         }
       }
       return undefined // don't modify the output
@@ -214,7 +214,7 @@ function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: P
       },
     })
     terminalRef.current = r
-    paneMeta.set(id, { terminal: r })
+    paneMeta.set(paneUuid, { terminal: r })
     demoRef.current = createDemoController(r)
     r.setMouseMode(mouseMode)
     r.setShaderStages(shaderStagesForPresets(activeShaders))
@@ -255,19 +255,19 @@ function TerminalPaneInner({ id, isFocused, sessionId = 'default', paneUuid }: P
       try {
         const scrollback = r.getScrollbackText()
         if (scrollback) {
-          paneMeta.set(id, { scrollback })
+          paneMeta.set(paneUuid, { scrollback })
         }
       } catch {
         // ignore scrollback extraction errors
       }
-      paneMeta.delete(id)
+      paneMeta.delete(paneUuid)
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
       ptyTransportRef.current = null
       terminalRef.current = null
     }
-  }, [id, paneUuid, sessionId, getAdaptivePtyTransport])
+  }, [paneUuid, sessionId, getAdaptivePtyTransport])
 
   useEffect(() => {
     terminalRef.current?.setRenderer(renderer)
@@ -396,20 +396,20 @@ export function registerTerminalPane(): void {
     title: 'Terminal',
     icon: TerminalIcon,
     component: TerminalPane,
-    contextMenuActions: (paneId) => [
+    contextMenuActions: (paneUuid) => [
       {
         label: 'Copy', shortcut: '\u2318C', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'copy' } }))
         }
       },
       {
         label: 'Paste', shortcut: '\u2318V', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'paste' } }))
         }
       },
       {
         label: 'Clear Screen', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'clear' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'clear' } }))
         }
       },
     ],

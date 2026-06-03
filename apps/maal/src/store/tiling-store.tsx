@@ -6,21 +6,19 @@ import { paneRegistry } from '@maal/pane'
 export type PaneKind = string
 
 export interface Pane {
-  id: number
   uuid: string
   title: string
   kind: PaneKind
 }
 
 export interface Tile {
-  id: number
+  uuid: string
   panes: Pane[]
   focusedPane: number
   paneHeights: number[]
 }
 
 export interface Workspace {
-  id: number
   uuid: string
   name: string
   customName: boolean
@@ -59,11 +57,6 @@ export interface TileResizeDrag {
   startWidth: number
 }
 
-// ─── ID counter ───────────────────────────────────────────────────────────────
-
-let _nextId = 1
-const newId = () => _nextId++
-
 // ─── Short UUID ───────────────────────────────────────────────────────────────
 
 const UUID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
@@ -99,7 +92,6 @@ export const paneHasUuid = (uuid: string, exceptWsIdx?: number): boolean => {
 const paneTitleForKind = (kind: PaneKind): string => paneRegistry.getTitle(kind)
 
 export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => ({
-  id: newId(),
   uuid: newUuid(),
   title: title ?? paneTitleForKind(kind),
   kind,
@@ -107,13 +99,12 @@ export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => (
 
 export const makeTile = (kind: PaneKind = 'terminal'): Tile => {
   const pane = makePane(kind)
-  return { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
+  return { uuid: newUuid(), panes: [pane], focusedPane: 0, paneHeights: [1] }
 }
 
 export const makeWorkspace = (idx: number): Workspace => {
   const tile = makeTile()
   return {
-    id: newId(),
     uuid: newUuid(),
     name: `WS ${idx + 1}`,
     customName: false,
@@ -128,7 +119,7 @@ export const makeWorkspace = (idx: number): Workspace => {
 interface TilingState {
   workspaces: Workspace[]
   focusedWs: number
-  focusedPaneId: number | null
+  focusedPaneUuid: string | null
 
   // Layout options
   padding: number
@@ -159,7 +150,7 @@ interface TilingState {
   splitDown: (wsIdx: number, tileIdx: number, kind?: PaneKind) => void
   closePane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
-  focusPaneById: (paneId: number) => void
+  focusPaneByUuid: (paneUuid: string) => void
 
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
@@ -208,7 +199,7 @@ const initialWorkspace = makeWorkspace(0)
 export const useTilingStore = create<TilingState>((set, get) => ({
   workspaces: [initialWorkspace],
   focusedWs: 0,
-  focusedPaneId: initialWorkspace.tiles[0].panes[0].id,
+  focusedPaneUuid: initialWorkspace.tiles[0].panes[0].uuid,
   padding: 2,
   borderRadius: 8,
   backgroundTransparency: 100,
@@ -229,7 +220,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       return {
         workspaces: [...s.workspaces, ws],
         focusedWs: s.workspaces.length,
-        focusedPaneId: ws.tiles[0].panes[0].id,
+        focusedPaneUuid: ws.tiles[0].panes[0].uuid,
       }
     }),
 
@@ -238,12 +229,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (s.workspaces.length === 0) return s
       const workspaces = s.workspaces.filter((_, i) => i !== wsIdx)
       if (workspaces.length === 0) {
-        return { workspaces, focusedWs: 0, focusedPaneId: null }
+        return { workspaces, focusedWs: 0, focusedPaneUuid: null }
       }
       const focusedWs = Math.min(s.focusedWs >= workspaces.length ? workspaces.length - 1 : s.focusedWs, workspaces.length - 1)
       const ws = workspaces[focusedWs]!
       const tile = ws.tiles[ws.focusedTile]!
-      return { workspaces, focusedWs, focusedPaneId: tile.panes[tile.focusedPane]!.id }
+      return { workspaces, focusedWs, focusedPaneUuid: tile.panes[tile.focusedPane]!.uuid }
     }),
 
   renameWorkspace: (wsIdx, name) =>
@@ -258,7 +249,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
       const tile = ws.tiles[ws.focusedTile]!
-      return { focusedWs: wsIdx, focusedPaneId: tile.panes[tile.focusedPane]!.id }
+      return { focusedWs: wsIdx, focusedPaneUuid: tile.panes[tile.focusedPane]!.uuid }
     }),
 
   // ── Tile ──────────────────────────────────────────────────────────────────
@@ -270,7 +261,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return {
           workspaces: [ws],
           focusedWs: 0,
-          focusedPaneId: ws.tiles[0]!.panes[0]!.id,
+          focusedPaneUuid: ws.tiles[0]!.panes[0]!.uuid,
         }
       }
       const tile = makeTile(kind)
@@ -280,24 +271,24 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const tileWidths = count === 1 ? [0.5, 0.5] : [...w.tileWidths, 0.5]
         return { ...w, tiles: [...w.tiles, tile], tileWidths, focusedTile: count }
       })
-      return { workspaces, focusedPaneId: tile.panes[0]!.id }
+      return { workspaces, focusedPaneUuid: tile.panes[0]!.uuid }
     }),
 
   closeTile: (wsIdx, tileIdx) =>
     set(s => {
       const w = s.workspaces[wsIdx]
       if (!w) return s
-      let focusedPaneId: number | null = null
+      let focusedPaneUuid: string | null = null
       const next = s.workspaces.filter((_, wi) => wi !== wsIdx)
       if (w.tiles.length <= 1) {
         if (next.length === 0) {
-          return { workspaces: [], focusedWs: 0, focusedPaneId: null }
+          return { workspaces: [], focusedWs: 0, focusedPaneUuid: null }
         }
         const focusedWs = Math.min(s.focusedWs >= next.length ? next.length - 1 : s.focusedWs, next.length - 1)
         const newWs = next[focusedWs]!
         const tile = newWs.tiles[newWs.focusedTile]!
-        focusedPaneId = tile.panes[tile.focusedPane]!.id
-        return { workspaces: next, focusedWs, focusedPaneId }
+        focusedPaneUuid = tile.panes[tile.focusedPane]!.uuid
+        return { workspaces: next, focusedWs, focusedPaneUuid }
       }
       const workspaces = s.workspaces.map((w2, wi) => {
         if (wi !== wsIdx) return w2
@@ -305,17 +296,17 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const tileWidths = w2.tileWidths.filter((_, ti) => ti !== tileIdx)
         const focusedTile = Math.min(w2.focusedTile, tiles.length - 1)
         const pi = tiles[focusedTile]?.focusedPane ?? 0
-        focusedPaneId = tiles[focusedTile]?.panes[pi]?.id ?? null
+        focusedPaneUuid = tiles[focusedTile]?.panes[pi]?.uuid ?? null
         return { ...w2, tiles, tileWidths, focusedTile }
       })
-      return { workspaces, focusedPaneId }
+      return { workspaces, focusedPaneUuid }
     }),
 
   // ── Pane ──────────────────────────────────────────────────────────────────
 
   splitDown: (wsIdx, tileIdx, kind?: PaneKind) =>
     set(s => {
-      let focusedPaneId: number | null = s.focusedPaneId
+      let focusedPaneUuid: string | null = s.focusedPaneUuid
       const workspaces = s.workspaces.map((w, wi) => {
         if (wi !== wsIdx) return w
         return {
@@ -328,12 +319,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             const panes = [...t.panes]
             panes.splice(insertAt, 0, pane)
             const paneHeights = Array(panes.length).fill(1)
-            focusedPaneId = pane.id
+            focusedPaneUuid = pane.uuid
             return { ...t, panes, paneHeights, focusedPane: insertAt }
           }),
         }
       })
-      return { workspaces, focusedPaneId }
+      return { workspaces, focusedPaneUuid }
     }),
 
   closePane: (wsIdx, tileIdx, paneIdx) =>
@@ -346,7 +337,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (tile.panes.length <= 1 && w.tiles.length <= 1) {
         const next = s.workspaces.filter((_, wi) => wi !== wsIdx)
         if (next.length === 0) {
-          return { workspaces: [], focusedWs: 0, focusedPaneId: null }
+          return { workspaces: [], focusedWs: 0, focusedPaneUuid: null }
         }
         const focusedWs = Math.min(s.focusedWs >= next.length ? next.length - 1 : s.focusedWs, next.length - 1)
         const newWs = next[focusedWs]!
@@ -354,11 +345,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return {
           workspaces: next,
           focusedWs,
-          focusedPaneId: newTile.panes[newTile.focusedPane]!.id,
+          focusedPaneUuid: newTile.panes[newTile.focusedPane]!.uuid,
         }
       }
 
-      let focusedPaneId: number | null = null
+      let focusedPaneUuid: string | null = null
       const workspaces = s.workspaces.map((w2, wi) => {
         if (wi !== wsIdx) return w2
         if (tile.panes.length <= 1) {
@@ -366,7 +357,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           const tileWidths = w2.tileWidths.filter((_, ti) => ti !== tileIdx)
           const focusedTile = Math.min(w2.focusedTile, tiles.length - 1)
           const pi = tiles[focusedTile]?.focusedPane ?? 0
-          focusedPaneId = tiles[focusedTile]?.panes[pi]?.id ?? null
+          focusedPaneUuid = tiles[focusedTile]?.panes[pi]?.uuid ?? null
           return { ...w2, tiles, tileWidths, focusedTile }
         }
         const panes = tile.panes.filter((_, pi) => pi !== paneIdx)
@@ -375,7 +366,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const neighbor = paneIdx > 0 ? paneIdx - 1 : 0
         if (paneHeights[neighbor] !== undefined) paneHeights[neighbor] += removed
         const focusedPane = Math.min(tile.focusedPane, panes.length - 1)
-        focusedPaneId = panes[focusedPane]?.id ?? null
+        focusedPaneUuid = panes[focusedPane]?.uuid ?? null
         return {
           ...w2,
           tiles: w2.tiles.map((t, ti) =>
@@ -383,7 +374,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           ),
         }
       })
-      return { workspaces, focusedPaneId }
+      return { workspaces, focusedPaneUuid }
     }),
 
   focusPane: (wsIdx, tileIdx, paneIdx) =>
@@ -392,7 +383,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (!pane) return s
       return {
         focusedWs: wsIdx,
-        focusedPaneId: pane.id,
+        focusedPaneUuid: pane.uuid,
         workspaces: s.workspaces.map((w, wi) =>
           wi !== wsIdx
             ? w
@@ -407,9 +398,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       }
     }),
 
-  focusPaneById: (paneId) =>
+  focusPaneByUuid: (paneUuid) =>
     set(s => {
-      if (s.focusedPaneId === paneId) return s
+      if (s.focusedPaneUuid === paneUuid) return s
       for (let wi = 0; wi < s.workspaces.length; wi++) {
         const w = s.workspaces[wi]
         if (!w) continue
@@ -417,10 +408,10 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           const t = w.tiles[ti]
           if (!t) continue
           for (let pi = 0; pi < t.panes.length; pi++) {
-            if (t.panes[pi].id === paneId) {
+            if (t.panes[pi].uuid === paneUuid) {
               return {
                 focusedWs: wi,
-                focusedPaneId: paneId,
+                focusedPaneUuid: paneUuid,
                 workspaces: s.workspaces.map((w2, wi2) =>
                   wi2 !== wi
                     ? w2
@@ -570,7 +561,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       dstTile.focusedPane = insertAt
       next[tWs].focusedTile = adjTTile
     } else {
-      const newTileObj: Tile = { id: newId(), panes: [movedPane], focusedPane: 0, paneHeights: [1] }
+      const newTileObj: Tile = { uuid: newUuid(), panes: [movedPane], focusedPane: 0, paneHeights: [1] }
       const srcWidth = next[tWs].tileWidths[adjTTile] ?? 0.5
       const insertAt = zone === 'left' ? adjTTile : adjTTile + 1
       next[tWs].tiles.splice(insertAt, 0, newTileObj)
@@ -578,7 +569,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       next[tWs].focusedTile = insertAt
     }
 
-    set({ workspaces: next, focusedPaneId: movedPane.id, dragState: null, dragTarget: null })
+    set({ workspaces: next, focusedPaneUuid: movedPane.uuid, dragState: null, dragTarget: null })
   },
 
   // ── Pane reorder ─────────────────────────────────────────────────────────
@@ -604,7 +595,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             ),
           }
         ),
-        focusedPaneId: panes[paneIdx - 1].id,
+        focusedPaneUuid: panes[paneIdx - 1].uuid,
       }
     }),
 
@@ -629,7 +620,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
             ),
           }
         ),
-        focusedPaneId: panes[paneIdx + 1].id,
+        focusedPaneUuid: panes[paneIdx + 1].uuid,
       }
     }),
 
@@ -652,7 +643,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
         if (srcTile.focusedPane >= srcTile.panes.length)
           srcTile.focusedPane = Math.max(0, srcTile.panes.length - 1)
-        const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
+        const newTile: Tile = { uuid: newUuid(), panes: [pane], focusedPane: 0, paneHeights: [1] }
         const insertAt = Math.max(0, tileIdx)
         tiles.splice(insertAt, 0, newTile)
         tileWidths.splice(insertAt, 0, w.tileWidths[tileIdx] ?? 0.5)
@@ -672,7 +663,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         workspaces: s.workspaces.map((w2, wi) =>
           wi !== wsIdx ? w2 : { ...w2, tiles, tileWidths, focusedTile }
         ),
-        focusedPaneId: pane.id,
+        focusedPaneUuid: pane.uuid,
       }
     }),
 
@@ -695,7 +686,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         srcTile.paneHeights = Array(srcTile.panes.length).fill(1)
         if (srcTile.focusedPane >= srcTile.panes.length)
           srcTile.focusedPane = Math.max(0, srcTile.panes.length - 1)
-        const newTile: Tile = { id: newId(), panes: [pane], focusedPane: 0, paneHeights: [1] }
+        const newTile: Tile = { uuid: newUuid(), panes: [pane], focusedPane: 0, paneHeights: [1] }
         const insertAt = Math.min(tileIdx + 1, tiles.length)
         tiles.splice(insertAt, 0, newTile)
         tileWidths.splice(insertAt, 0, w.tileWidths[tileIdx] ?? 0.5)
@@ -715,7 +706,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         workspaces: s.workspaces.map((w2, wi) =>
           wi !== wsIdx ? w2 : { ...w2, tiles, tileWidths, focusedTile }
         ),
-        focusedPaneId: pane.id,
+        focusedPaneUuid: pane.uuid,
       }
     }),
 
@@ -759,7 +750,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         }
         return {
           focusedWs: wsIdx,
-          focusedPaneId: s.workspaces[wsIdx]!.tiles[tileIdx]!.panes[paneIdx]!.id,
+          focusedPaneUuid: s.workspaces[wsIdx]!.tiles[tileIdx]!.panes[paneIdx]!.uuid,
           workspaces: s.workspaces.map((w, wi) =>
             wi !== wsIdx ? w : {
               ...w,
@@ -818,7 +809,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const tile = ws.tiles[ws.focusedTile]!
       return {
         focusedWs: focusedWs - 1,
-        focusedPaneId: tile.panes[tile.focusedPane]!.id,
+        focusedPaneUuid: tile.panes[tile.focusedPane]!.uuid,
         workspaces: s.workspaces.map((w, wi) =>
           wi !== focusedWs - 1 ? w : {
             ...w,
@@ -840,7 +831,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const tile = ws.tiles[ws.focusedTile]!
       return {
         focusedWs: focusedWs + 1,
-        focusedPaneId: tile.panes[tile.focusedPane]!.id,
+        focusedPaneUuid: tile.panes[tile.focusedPane]!.uuid,
         workspaces: s.workspaces.map((w, wi) =>
           wi !== focusedWs + 1 ? w : {
             ...w,
@@ -862,7 +853,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const tile = ws.tiles[ws.focusedTile]!
       return {
         focusedWs: idx,
-        focusedPaneId: tile.panes[tile.focusedPane]!.id,
+        focusedPaneUuid: tile.panes[tile.focusedPane]!.uuid,
         workspaces: s.workspaces.map((w, wi) =>
           wi !== idx ? w : {
             ...w,

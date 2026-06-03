@@ -16,8 +16,8 @@ import { loadSession, loadScrollbacks, loadSessionIntoStore, setupAutoSave } fro
 registerTerminalPane()
 
 function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
-  const focusPaneById = useTilingStore(s => s.focusPaneById)
-  return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
+  const focusPaneByUuid = useTilingStore(s => s.focusPaneByUuid)
+  return <PaneProvider focusPaneByUuid={focusPaneByUuid}>{children}</PaneProvider>
 }
 
 function SessionLoader({ children }: { children: React.ReactNode }) {
