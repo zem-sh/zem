@@ -192,7 +192,7 @@ function Sidebar({
   }
   return (
     <div
-      className={cn("group p-2 rounded-xl text-sidebar-foreground md:block"
+      className={cn("group px-2 rounded-xl text-sidebar-foreground md:block"
       )}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
@@ -516,7 +516,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex mb-2 px-1 flex-col gap-2", className)}
+      className={cn("flex mb-2 p-1 flex-col gap-2", className)}
       {...props}
     />
   )

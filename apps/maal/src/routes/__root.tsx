@@ -78,7 +78,7 @@ const RootLayout = () => {
     }
   }, [backgroundTransparency, backdropFilter])
 
-  return <div className='relative w-full flex h-screen overflow-hidden'>
+  return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}
     {!isEmpty && sidebarMode === "floating" &&
       <div className='h-full' style={{ width: padding * 4 }}></div>

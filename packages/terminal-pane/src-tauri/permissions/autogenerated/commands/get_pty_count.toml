@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-get-pty-count"
+description = "Enables the get_pty_count command"
+commands.allow = ["get_pty_count"]
+
+[[permission]]
+identifier = "deny-get-pty-count"
+description = "Denies the get_pty_count command"
+commands.deny = ["get_pty_count"]

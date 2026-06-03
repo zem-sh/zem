@@ -23,6 +23,7 @@ import { useTilingStore } from "@/store/tiling-store"
 import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
+import { TrafficLights } from "./traffic-lights"
 
 export function AppSidebar() {
   const { sidebarMode } = useSidebar()
@@ -106,11 +107,7 @@ export function AppSidebar() {
       <SidebarHeader>
         <div data-tauri-drag-region className='flex justify-between'>
           <div className='flex  items-center gap-2'>
-            <div className='flex items-center gap-2'>
-              <span className="size-4 bg-muted-foreground/50 rounded-full"></span>
-              <span className="size-4 bg-muted-foreground/50 rounded-full"></span>
-              <span className="size-4  bg-muted-foreground/50 rounded-full"></span>
-            </div>
+            <TrafficLights />
             <SidebarTrigger />
           </div>
           <div>
@@ -123,7 +120,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/40 justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
+          <div className="bg-secondary/30 shadow-lg justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
             <div className='flex  items-center gap-1'>
               <SearchIcon size={14} />
               <span>Search</span>

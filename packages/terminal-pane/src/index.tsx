@@ -111,6 +111,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
 
 function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
+  const [ptyError, setPtyError] = useState<string | null>(null)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -124,6 +125,8 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
   })
   const onSearchStateRef = useRef(setSearchState)
   onSearchStateRef.current = setSearchState
+  const onPtyErrorRef = useRef(setPtyError)
+  onPtyErrorRef.current = setPtyError
   const demoRef = useRef<ReturnType<typeof createDemoController> | null>(null)
   const resizeRafRef = useRef(0)
   const ptyTransportRef = useRef<PtyTransport | null>(null)
@@ -210,6 +213,9 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
           onSearchState: (state: TerminalSearchState) => {
             onSearchStateRef.current(state)
           },
+          onPtyError: (message: string) => {
+            onPtyErrorRef.current(message)
+          },
         },
       },
     })
@@ -266,6 +272,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       ptyTransportRef.current?.destroy?.()
       ptyTransportRef.current = null
       terminalRef.current = null
+      onPtyErrorRef.current(null)
     }
   }, [paneUuid, sessionId, getAdaptivePtyTransport])
 
@@ -368,6 +375,19 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
     setSearchOpen(false)
     terminalRef.current?.focus()
   }, [])
+
+  const handleErrorClick = useCallback(() => {
+    terminalRef.current?.focus()
+  }, [])
+
+  if (ptyError) {
+    return (
+      <div className="w-full h-full flex items-center flex-col gap-1 justify-center" onClick={handleErrorClick}>
+        <div className="text-lg font-medium" style={{ color: '#f87171' }}>Terminal Error</div>
+        <div className="text-sm leading-relaxed" style={{ color: '#d1d5db' }}>{ptyError}</div>
+      </div>
+    )
+  }
 
   return (
     <div className="relative w-full h-full">

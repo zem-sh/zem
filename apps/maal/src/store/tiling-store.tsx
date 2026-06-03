@@ -129,6 +129,8 @@ interface TilingState {
   backgroundTransparency: number
   backdropFilter: boolean
   noiseAmount: number
+  activePaneOpacity: number
+  inactivePaneOpacity: number
 
   // Drag state
   dragState: DragState | null
@@ -173,6 +175,8 @@ interface TilingState {
   setBackgroundTransparency: (v: number) => void
   setBackdropFilter: (v: boolean) => void
   setNoiseAmount: (v: number) => void
+  setActivePaneOpacity: (v: number) => void
+  setInactivePaneOpacity: (v: number) => void
 
   // ── Drag & drop
   setDragState: (drag: DragState | null) => void
@@ -205,6 +209,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   backgroundTransparency: 100,
   backdropFilter: false,
   noiseAmount: 0,
+  activePaneOpacity: 100,
+  inactivePaneOpacity: 60,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -497,6 +503,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   setBackgroundTransparency: (v) => set({ backgroundTransparency: v }),
   setBackdropFilter: (v) => set({ backdropFilter: v }),
   setNoiseAmount: (v) => set({ noiseAmount: v }),
+  setActivePaneOpacity: (v) => set({ activePaneOpacity: v }),
+  setInactivePaneOpacity: (v) => set({ inactivePaneOpacity: v }),
 
   // ── Drag & drop ───────────────────────────────────────────────────────────
 

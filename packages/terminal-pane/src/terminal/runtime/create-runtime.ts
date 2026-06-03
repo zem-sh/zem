@@ -552,6 +552,7 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     ptyStatusEl,
     mouseStatusEl,
     onPtyStatus: callbacks?.onPtyStatus,
+    onPtyError: callbacks?.onPtyError,
     onMouseStatus: callbacks?.onMouseStatus,
     appendLog,
     getGridSize: () => ({ cols: gridState.cols || 0, rows: gridState.rows || 0 }),

@@ -18,6 +18,7 @@ export type CreatePtyInputRuntimeOptions = {
   ptyStatusEl?: HTMLElement | null;
   mouseStatusEl?: HTMLElement | null;
   onPtyStatus?: ((status: string) => void) | null;
+  onPtyError?: ((message: string) => void) | null;
   onMouseStatus?: ((status: string) => void) | null;
   appendLog: (line: string) => void;
   getGridSize: () => { cols: number; rows: number };
@@ -60,6 +61,7 @@ export function createPtyInputRuntime(options: CreatePtyInputRuntimeOptions): Pt
     ptyStatusEl,
     mouseStatusEl,
     onPtyStatus,
+    onPtyError,
     onMouseStatus,
     appendLog,
     getGridSize,
@@ -172,6 +174,7 @@ export function createPtyInputRuntime(options: CreatePtyInputRuntimeOptions): Pt
             if (errors) {
               for (const err of errors) appendLog(`[pty] spawn ${err}`);
             }
+            onPtyError?.(message ?? "Unknown PTY error");
             disconnectPty();
           },
           onExit: (code) => {

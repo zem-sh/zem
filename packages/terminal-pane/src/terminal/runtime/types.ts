@@ -124,6 +124,8 @@ export type TerminalAppCallbacks = {
   onInputDebug?: (text: string) => void;
   /** PTY connection status changed. */
   onPtyStatus?: (status: string) => void;
+  /** PTY error occurred. */
+  onPtyError?: (message: string) => void;
   /** Mouse mode/status changed. */
   onMouseStatus?: (status: string) => void;
   /** Terminal requested a desktop notification via OSC 9 / OSC 777. */

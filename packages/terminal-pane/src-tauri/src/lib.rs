@@ -5,6 +5,7 @@ use std::ffi::CString;
 use std::io;
 use std::os::fd::RawFd;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tokio::io::unix::AsyncFd;
@@ -15,6 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const DEFAULT_SESSION_ID: &str = "default";
 const DEFAULT_PANE_ID: &str = "pane";
+const MAX_PTY_LIMIT: usize = 256;
 
 type SharedMux = Arc<Mutex<TerminalMux>>;
 
@@ -23,6 +25,7 @@ struct PtyPort(u16);
 #[derive(Debug, Default)]
 struct TerminalMux {
     sessions: HashMap<String, SessionNode>,
+    pty_count: usize,
 }
 
 #[derive(Debug)]
@@ -37,6 +40,9 @@ struct PaneNode {
     child_pid: libc::pid_t,
     cols: u16,
     rows: u16,
+    /// Cancellation token shared with the handle_connection task.
+    /// When set to false, the task knows it has been superseded and should exit.
+    alive: Arc<AtomicBool>,
 }
 
 impl Drop for PaneNode {
@@ -136,19 +142,37 @@ impl TerminalMux {
             });
         session.active_pane_id = address.pane_id.clone();
 
+        // Remove existing pane if present and signal its task to stop.
         if let Some(mut existing) = session.panes.remove(&address.pane_id) {
+            self.pty_count = self.pty_count.saturating_sub(1);
+            // Signal the old task to exit — it will skip cleanup since we own the pane now.
+            existing.alive.store(false, Ordering::Release);
             cleanup_pty(&mut existing);
+        }
+
+        if self.pty_count >= MAX_PTY_LIMIT {
+            return Err(format!(
+                "PTY limit reached ({}/{}). Close existing terminals or free up system PTY devices.",
+                self.pty_count, MAX_PTY_LIMIT
+            ));
         }
 
         let (master_fd, child_pid) = spawn_pty_shell(&shell, cwd.as_deref(), rows, cols)
             .map_err(|err| format!("spawn pty failed: {err}"))?;
 
         if let Err(err) = set_nonblocking(master_fd) {
-            let mut orphan = PaneNode { master_fd, child_pid, cols, rows };
+            let mut orphan = PaneNode {
+                master_fd,
+                child_pid,
+                cols,
+                rows,
+                alive: Arc::new(AtomicBool::new(true)),
+            };
             cleanup_pty(&mut orphan);
             return Err(format!("set nonblocking failed: {err}"));
         }
 
+        let alive = Arc::new(AtomicBool::new(true));
         session.panes.insert(
             address.pane_id.clone(),
             PaneNode {
@@ -156,20 +180,24 @@ impl TerminalMux {
                 child_pid,
                 cols,
                 rows,
+                alive: alive.clone(),
             },
         );
+        self.pty_count += 1;
 
         Ok(PaneAttachment {
             address,
             master_fd,
             child_pid,
             shell: shell_name(&shell),
+            alive,
         })
     }
 
     fn detach_pane(&mut self, address: &PaneAddress) -> Option<PaneNode> {
         let session = self.sessions.get_mut(&address.session_id)?;
         let pane = session.panes.remove(&address.pane_id)?;
+        self.pty_count = self.pty_count.saturating_sub(1);
 
         if session.active_pane_id == address.pane_id {
             session.active_pane_id = session
@@ -232,6 +260,7 @@ impl Drop for TerminalMux {
                 cleanup_pty(&mut pane);
             }
         }
+        self.pty_count = 0;
     }
 }
 
@@ -240,6 +269,7 @@ struct PaneAttachment {
     master_fd: RawFd,
     child_pid: libc::pid_t,
     shell: String,
+    alive: Arc<AtomicBool>,
 }
 
 async fn start_pty_server(mux: SharedMux) -> Result<u16, Box<dyn std::error::Error + Send + Sync>> {
@@ -348,6 +378,12 @@ async fn handle_connection(stream: TcpStream, mux: SharedMux) {
             }
         }
 
+        // Check if this connection has been superseded by a new one.
+        // If so, exit immediately — the new connection owns the pane.
+        if !attachment.alive.load(Ordering::Acquire) {
+            break;
+        }
+
         if let Some(code) = reap_child_nonblocking(attachment.child_pid) {
             child_reaped = true;
             let _ = send_json(&mut ws_tx, &ExitMessage {
@@ -368,7 +404,10 @@ async fn handle_connection(stream: TcpStream, mux: SharedMux) {
             .await;
         }
     }
-    cleanup_registered_pane(&mux, &attachment.address);
+    // Only clean up if we still own this pane (not superseded by a new connection).
+    if attachment.alive.load(Ordering::Acquire) {
+        cleanup_registered_pane(&mux, &attachment.address);
+    }
 }
 
 async fn read_init_message(
@@ -461,7 +500,11 @@ fn write_to_active_pane(mux: &SharedMux, address: &PaneAddress, bytes: &[u8]) {
 }
 
 fn cleanup_registered_pane(mux: &SharedMux, address: &PaneAddress) {
-    if let Some(mut pane) = mux.lock().unwrap().detach_pane(address) {
+    let pane = {
+        let mut guard = mux.lock().unwrap();
+        guard.detach_pane(address)
+    };
+    if let Some(mut pane) = pane {
         cleanup_pty(&mut pane);
     }
 }
@@ -670,14 +713,14 @@ fn cleanup_pty(pane: &mut PaneNode) {
         libc::kill(child_pid, libc::SIGHUP);
     }
 
-    // Wait briefly for the child to exit from SIGHUP, then escalate to SIGKILL.
-    for _ in 0..50 {
+    // Wait up to 100ms for the child to exit from SIGHUP.
+    for _ in 0..10 {
         let mut status = 0;
         let result = unsafe { libc::waitpid(child_pid, &mut status, libc::WNOHANG) };
         if result != 0 {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 
     // Child did not exit — force kill and do a blocking reap.
@@ -695,9 +738,14 @@ fn get_pty_port(state: tauri::State<'_, Mutex<PtyPort>>) -> u16 {
     state.lock().unwrap().0
 }
 
+#[tauri::command]
+fn get_pty_count(state: tauri::State<'_, SharedMux>) -> usize {
+    state.lock().unwrap().pty_count
+}
+
 pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("terminal-pane")
-        .invoke_handler(tauri::generate_handler![get_pty_port])
+        .invoke_handler(tauri::generate_handler![get_pty_port, get_pty_count])
         .setup(|app, _config| {
             app.manage(Mutex::new(PtyPort(0)));
 

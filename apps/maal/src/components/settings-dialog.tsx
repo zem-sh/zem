@@ -2,6 +2,7 @@ import { useTheme } from '@/components/theme-provider'
 import { themes } from '@maal/theme'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
 import { useTilingStore } from '@/store/tiling-store'
 import { TerminalSettings } from '@/components/terminal-settings'
 import { useSettingsStore } from '@/store/settings-store'
@@ -58,6 +59,8 @@ function GeneralSettings() {
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
   const backdropFilter = useTilingStore(s => s.backdropFilter)
   const noiseAmount = useTilingStore(s => s.noiseAmount)
+  const activePaneOpacity = useTilingStore(s => s.activePaneOpacity)
+  const inactivePaneOpacity = useTilingStore(s => s.inactivePaneOpacity)
 
   return (
     <div className="space-y-2">
@@ -228,20 +231,47 @@ function GeneralSettings() {
               <h2 className="text-xs font-semibold">Noise Amount</h2>
               <span className="text-xs text-muted-foreground">Grain texture overlay intensity</span>
             </div>
-            <Select value={String(noiseAmount)} onValueChange={v => useTilingStore.getState().setNoiseAmount(Number(v))}>
-              <SelectTrigger className="w-45">
-                <SelectValue>{pctLabels[String(noiseAmount)]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="0">0%</SelectItem>
-                  <SelectItem value="25">25%</SelectItem>
-                  <SelectItem value="50">50%</SelectItem>
-                  <SelectItem value="75">75%</SelectItem>
-                  <SelectItem value="100">100%</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-3 w-45">
+              <Slider
+                value={[noiseAmount]}
+                onValueChange={(v: number | readonly number[]) => useTilingStore.getState().setNoiseAmount(Array.isArray(v) ? v[0] : v)}
+                min={0}
+                max={30}
+              />
+              <span className="text-xs text-muted-foreground w-8 text-right">{noiseAmount}%</span>
+            </div>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Active Pane Opacity</h2>
+              <span className="text-xs text-muted-foreground">Opacity of the focused pane</span>
+            </div>
+            <div className="flex items-center gap-3 w-45">
+              <Slider
+                value={[activePaneOpacity]}
+                onValueChange={(v: number | readonly number[]) => useTilingStore.getState().setActivePaneOpacity(Array.isArray(v) ? v[0] : v)}
+                min={0}
+                max={100}
+              />
+              <span className="text-xs text-muted-foreground w-8 text-right">{activePaneOpacity}%</span>
+            </div>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Inactive Pane Opacity</h2>
+              <span className="text-xs text-muted-foreground">Opacity of unfocused panes</span>
+            </div>
+            <div className="flex items-center gap-3 w-45">
+              <Slider
+                value={[inactivePaneOpacity]}
+                onValueChange={(v: number | readonly number[]) => useTilingStore.getState().setInactivePaneOpacity(Array.isArray(v) ? v[0] : v)}
+                min={0}
+                max={100}
+              />
+              <span className="text-xs text-muted-foreground w-8 text-right">{inactivePaneOpacity}%</span>
+            </div>
           </div>
         </div>
       </div>
