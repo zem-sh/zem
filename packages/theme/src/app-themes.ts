@@ -126,7 +126,7 @@ export const themes: ThemeDefinition[] = [
         '--foreground': 'oklch(99.96% 0 89.88)',
         '--card': 'oklch(0 0 0)',
         '--card-foreground': 'oklch(0.985 0 0)',
-        '--popover': 'oklch(0.205 0 0)',
+        '--popover': 'oklch(0.18 0 0)',
         '--popover-foreground': 'oklch(0.985 0 0)',
         '--primary': 'oklch(0.424 0.199 265.638)',
         '--primary-foreground': 'oklch(0.97 0.014 254.604)',

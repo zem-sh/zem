@@ -9,6 +9,8 @@ import { useSettingsStore } from '@/store/settings-store'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { GHOSTTY_VERSION } from '@maal/terminal-pane'
+import { HexColorPicker } from 'react-colorful'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 export function SettingsDialog() {
   const open = useSettingsStore(s => s.open)
@@ -51,16 +53,36 @@ const pctLabels: Record<string, string> = {
 const filterLabels: Record<string, string> = { off: 'Off', on: 'On' }
 const paddingLabels: Record<string, string> = { '0': 'Compact', '2': 'Normal', '3': 'Space' }
 const radiusLabels: Record<string, string> = { '0': 'None', '8': 'Normal', '12': 'Large' }
+const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
+
+function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+  return (
+    <Popover>
+      <PopoverTrigger >
+        <button
+          className="size-7 rounded-lg border border-white/20 cursor-pointer transition-transform hover:scale-105"
+          style={{ background: value }}
+        />
+      </PopoverTrigger>
+      <PopoverContent className="w-fit p-0" side="bottom" align="end" sideOffset={8}>
+        <HexColorPicker color={value} onChange={onChange} />
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 function GeneralSettings() {
   const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
   const paddingValue = useTilingStore(s => s.padding)
   const borderRadius = useTilingStore(s => s.borderRadius)
+  const borderSize = useTilingStore(s => s.borderSize)
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
   const backdropFilter = useTilingStore(s => s.backdropFilter)
   const noiseAmount = useTilingStore(s => s.noiseAmount)
   const activePaneOpacity = useTilingStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useTilingStore(s => s.inactivePaneOpacity)
+  const activeBorderColor = useTilingStore(s => s.activeBorderColor)
+  const inactiveBorderColor = useTilingStore(s => s.inactiveBorderColor)
 
   return (
     <div className="space-y-2">
@@ -181,6 +203,42 @@ function GeneralSettings() {
                 </SelectGroup>
               </SelectContent>
             </Select>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Border Size</h2>
+              <span className="text-xs text-muted-foreground">Pane border width</span>
+            </div>
+            <Select value={String(borderSize)} onValueChange={v => useTilingStore.getState().setBorderSize(Number(v))}>
+              <SelectTrigger className="w-45">
+                <SelectValue>{borderSizeLabels[String(borderSize)]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">None</SelectItem>
+                  <SelectItem value="1">Thin</SelectItem>
+                  <SelectItem value="2">Normal</SelectItem>
+                  <SelectItem value="3">Thick</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Active Border Color</h2>
+              <span className="text-xs text-muted-foreground">Border color of focused pane</span>
+            </div>
+            <ColorPicker value={activeBorderColor} onChange={v => useTilingStore.getState().setActiveBorderColor(v)} />
+          </div>
+          <Separator className="my-1" />
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Inactive Border Color</h2>
+              <span className="text-xs text-muted-foreground">Border color of unfocused panes</span>
+            </div>
+            <ColorPicker value={inactiveBorderColor} onChange={v => useTilingStore.getState().setInactiveBorderColor(v)} />
           </div>
         </div>
       </div>

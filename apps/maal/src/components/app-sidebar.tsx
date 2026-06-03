@@ -24,6 +24,7 @@ import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { TrafficLights } from "./traffic-lights"
+import { Kbd } from './ui/kbd'
 
 export function AppSidebar() {
   const { sidebarMode } = useSidebar()
@@ -37,7 +38,7 @@ export function AppSidebar() {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [ratios, setRatios] = useState([0.166, 0.166, 0.166, 0.166, 0.166, 0.166])
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set())
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set([2, 3, 4, 5]))
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const isDragging = useRef<number | null>(null)
 
@@ -125,6 +126,7 @@ export function AppSidebar() {
               <SearchIcon size={14} />
               <span>Search</span>
             </div>
+            <Kbd>⌘ P</Kbd>
           </div>
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
             <SidebarGroup className="min-h-0 overflow-hidden text-sm t-resize" style={{ flex: groupFlex(0, ratios[0]) }}>
@@ -409,9 +411,8 @@ export function AppSidebar() {
         </>
       </SidebarContent>
 
-      <SidebarFooter className="flex-col justify-center items-center">
+      <SidebarFooter>
         <SidebarMenuButton
-          className="text-muted-foreground"
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
           <Settings />

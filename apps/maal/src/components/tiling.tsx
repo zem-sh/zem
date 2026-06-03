@@ -12,6 +12,7 @@ export default function TilingLayout() {
   const {
     workspaces, focusedWs, focusedPaneUuid,
     padding,
+    borderSize, activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity,
     paneResizeDrag, tileResizeDrag,
     focusPane,
@@ -352,10 +353,15 @@ export default function TilingLayout() {
                           </div>
                         )}
                         <div className={cn(
-                          'w-full h-full border  bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
-                          isFocused ? 'shadow-xl' : 'shadow-none',
+                          'w-full h-full  bg-card overflow-hidden transition-all duration-150 relative rounded-[var(--radius-lg)]',
+                          isFocused ? 'shadow-2xl' : 'shadow-none',
                         )}
-                          style={{ opacity: isFocused ? activePaneOpacity / 100 : inactivePaneOpacity / 100 }}
+                          style={{
+                            opacity: isFocused ? activePaneOpacity / 100 : inactivePaneOpacity / 100,
+                            borderWidth: borderSize > 0 ? `${borderSize}px` : '0px',
+                            borderStyle: 'solid',
+                            borderColor: isFocused ? activeBorderColor : inactiveBorderColor,
+                          }}
                         >
                           <PaneViewRenderer
                             kind={pane.kind}
