@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { listBuiltinThemeNames } from '@maal/theme'
-import type { ShaderPreset } from './shaders'
-import type { DemoKind } from './demos'
+import type { ShaderPreset, DemoKind } from '@maal/terminal'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'
 export type FontPresetKey = 'fira-code' | 'jetbrains'
@@ -45,6 +44,21 @@ const DEFAULT_THEME_NAME = 'Aizen Dark'
 const defaultThemeNames = listBuiltinThemeNames()
 const initialTheme = defaultThemeNames.includes(DEFAULT_THEME_NAME) ? DEFAULT_THEME_NAME : ''
 
+let _updateConfig: ((section: string, key: string, value: unknown) => void) | null = null
+
+export function setConfigHelpers(
+  updateFn: (section: string, key: string, value: unknown) => void,
+  _getFn: () => { terminal: Record<string, unknown> }
+) {
+  _updateConfig = updateFn
+}
+
+function saveToConfig(key: string, value: unknown) {
+  if (_updateConfig) {
+    _updateConfig('terminal', key, value)
+  }
+}
+
 export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   renderer: 'auto',
   fontSize: 18,
@@ -62,23 +76,25 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   demoKind: 'basic',
   fontHint: '',
 
-  setRenderer: (v) => set({ renderer: v }),
-  setFontSize: (v) => set({ fontSize: v }),
+  setRenderer: (v) => { saveToConfig('renderer', v); set({ renderer: v }) },
+  setFontSize: (v) => { saveToConfig('font_size', v); set({ fontSize: v }) },
   setPtyUrl: (v) => set({ ptyUrl: v }),
-  setFontFamily: (v) => set({ fontFamily: v }),
-  setLigatures: (v) => set({ ligatures: v }),
-  setFontHinting: (v) => set({ fontHinting: v }),
-  setFontHintTarget: (v) => set({ fontHintTarget: v }),
-  setSelectedLocalFont: (v) => set({ selectedLocalFont: v }),
+  setFontFamily: (v) => { saveToConfig('font_family', v); set({ fontFamily: v }) },
+  setLigatures: (v) => { saveToConfig('ligatures', v); set({ ligatures: v }) },
+  setFontHinting: (v) => { saveToConfig('font_hinting', v); set({ fontHinting: v }) },
+  setFontHintTarget: (v) => { saveToConfig('font_hint_target', v); set({ fontHintTarget: v }) },
+  setSelectedLocalFont: (v) => { saveToConfig('selected_local_font', v); set({ selectedLocalFont: v }) },
   setLocalFontOptions: (v) => set({ localFontOptions: v }),
-  setActiveTheme: (v) => set({ activeTheme: v }),
+  setActiveTheme: (v) => { saveToConfig('active_theme', v); set({ activeTheme: v }) },
   setThemeNames: (v) => set({ themeNames: v }),
-  setMouseMode: (v) => set({ mouseMode: v }),
-  toggleShader: (v) => set(s => ({
-    activeShaders: s.activeShaders.includes(v)
+  setMouseMode: (v) => { saveToConfig('mouse_mode', v); set({ mouseMode: v }) },
+  toggleShader: (v) => set(s => {
+    const newShaders = s.activeShaders.includes(v)
       ? s.activeShaders.filter(p => p !== v)
-      : [...s.activeShaders, v],
-  })),
+      : [...s.activeShaders, v]
+    saveToConfig('active_shaders', newShaders)
+    return { activeShaders: newShaders }
+  }),
   setDemoKind: (v) => set({ demoKind: v }),
   setFontHint: (v) => set({ fontHint: v }),
 }))

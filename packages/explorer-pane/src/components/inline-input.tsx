@@ -1,0 +1,36 @@
+import type { InlineInput as InlineInputType } from '../types'
+
+interface InlineInputProps {
+  input: InlineInputType
+  onSubmit: (value: string) => void
+  onCancel: () => void
+}
+
+export function InlineInput({ input, onSubmit, onCancel }: InlineInputProps) {
+  return (
+    <div className="sticky top-0 z-10 flex items-center gap-1 py-1.5 px-3 mx-1 border border-border rounded bg-card shadow-sm">
+      <span className="text-muted-foreground shrink-0 w-4 text-center">
+        {input.mode === 'create' ? '+' : '\u2192'}
+      </span>
+      <input
+        autoFocus
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck="false"
+        className="flex-1 bg-transparent outline-none text-xs min-w-0 border-none"
+        placeholder={input.mode === 'create' ? 'name (end with / for folder)...' : 'rename...'}
+        defaultValue={input.mode === 'rename' ? input.name : ''}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            onSubmit((e.target as HTMLInputElement).value)
+          } else if (e.key === 'Escape') {
+            onCancel()
+          }
+          e.stopPropagation()
+        }}
+        onBlur={() => onCancel()}
+      />
+    </div>
+  )
+}

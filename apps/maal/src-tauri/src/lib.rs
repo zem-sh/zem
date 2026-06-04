@@ -1,13 +1,20 @@
 mod git_commands;
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use tauri::Manager;
+use tauri::Emitter;
+use notify::{Watcher, RecommendedWatcher, RecursiveMode};
 
 // Clipboard state for copy/cut/paste
 #[derive(Default)]
 struct ClipboardState {
     paths: Vec<PathBuf>,
     cut: bool,
+}
+
+struct ConfigWatcherState {
+    _watcher: RecommendedWatcher,
 }
 
 #[tauri::command]
@@ -197,6 +204,43 @@ fn undo() -> Result<String, String> {
     Ok("Undo not yet implemented".to_string())
 }
 
+// ── Config (TOML) ────────────────────────────────────────────────────────────
+
+fn config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".config")
+        .join("maal")
+        .join("config.toml")
+}
+
+#[tauri::command]
+fn config_dir() -> Result<String, String> {
+    let path = dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".config")
+        .join("maal");
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn read_config() -> Result<String, String> {
+    let path = config_path();
+    if !path.exists() {
+        return Ok(String::new());
+    }
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_config(data: String) -> Result<(), String> {
+    let path = config_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, &data).map_err(|e| e.to_string())
+}
+
 fn sessions_dir(app: &tauri::AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
@@ -263,6 +307,9 @@ pub fn run() {
             read_session_file,
             list_session_files,
             delete_session_file,
+            config_dir,
+            read_config,
+            write_config,
             home_dir,
             list_directory,
             open_path,
@@ -274,7 +321,29 @@ pub fn run() {
             paste_clipboard,
             undo,
         ])
-        .setup(|_app| Ok(()))
+        .setup(|app| {
+            let config_path = config_path();
+            let app_handle = app.handle().clone();
+
+            let watch_dir = config_path.parent().unwrap_or(&config_path);
+            std::fs::create_dir_all(watch_dir).ok();
+
+            let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
+            let mut watcher = RecommendedWatcher::new(tx, notify::Config::default())
+                .expect("Failed to create file watcher");
+
+            let _ = watcher.watch(watch_dir, RecursiveMode::NonRecursive);
+
+            std::thread::spawn(move || {
+                while rx.recv().is_ok() {
+                    let _ = app_handle.emit("config-changed", ());
+                }
+            });
+
+            app.manage(ConfigWatcherState { _watcher: watcher });
+
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

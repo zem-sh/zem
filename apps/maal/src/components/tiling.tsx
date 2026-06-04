@@ -85,6 +85,7 @@ export default function TilingLayout() {
       if (key === 'n' && !e.shiftKey) { e.preventDefault(); s.newTile() }
       if (key === 's') { e.preventDefault(); s.splitDown(s.focusedWs, tileIdx) }
       if (key === 'e') { e.preventDefault(); s.newTile('explorer') }
+      if (key === 'm') { e.preventDefault(); s.newTile('empty') }
       if (key === 'w' && !e.shiftKey) { e.preventDefault(); s.closePane(s.focusedWs, tileIdx, paneIdx) }
       if (key === 'c' && e.shiftKey) { e.preventDefault(); s.closeTile(s.focusedWs, tileIdx) }
 

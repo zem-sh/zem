@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 
 const RootLayout = () => {
   const {
-    padding, backgroundTransparency, backdropFilter, noiseAmount,
+    padding, backgroundTransparency, noiseAmount,
     workspaces, newWorkspace,
     toggleOverview, selectWorkspaceByIndex,
   } = useTilingStore()
@@ -67,16 +67,12 @@ const RootLayout = () => {
   useEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--app-bg-pct', `${backgroundTransparency}%`)
-    if (backdropFilter) {
-      root.classList.add('backdrop-blur-xl')
-    } else {
-      root.classList.remove('backdrop-blur-xl')
-    }
+    root.classList.add('backdrop-blur-xl')
     return () => {
       root.style.removeProperty('--app-bg-pct')
       root.classList.remove('backdrop-blur-xl')
     }
-  }, [backgroundTransparency, backdropFilter])
+  }, [backgroundTransparency])
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}

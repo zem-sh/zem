@@ -3,15 +3,27 @@ import {
   createWebSocketPtyTransport,
   type PtyTransport,
   type TerminalFontSource,
-} from './terminal/internal'
+  createDemoController,
+  shaderStagesForPresets,
+  FONT_URL_FIRA_CODE,
+  FONT_URL_JETBRAINS_MONO,
+  FONT_URL_JETBRAINS_MONO_BOLD,
+  FONT_URL_JETBRAINS_MONO_ITALIC,
+  FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
+  FONT_URL_NERD_SYMBOLS,
+  FONT_URL_NOTO_SYMBOLS,
+  FONT_URL_SYMBOLA,
+  FONT_URL_NOTO_CANADIAN_ABORIGINAL,
+  FONT_URL_NOTO_COLOR_EMOJI,
+  FONT_URL_OPENMOJI,
+  FONT_URL_NOTO_CJK_SC,
+} from '@maal/terminal'
 
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Terminal as TerminalIcon } from 'lucide-react'
-import { createDemoController } from './demos'
-import { shaderStagesForPresets } from './shaders'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
@@ -41,21 +53,6 @@ function patchCardBg(theme: GhosttyTheme, name: string) {
 }
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
-
-import {
-  FONT_URL_FIRA_CODE,
-  FONT_URL_JETBRAINS_MONO,
-  FONT_URL_JETBRAINS_MONO_BOLD,
-  FONT_URL_JETBRAINS_MONO_ITALIC,
-  FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
-  FONT_URL_NERD_SYMBOLS,
-  FONT_URL_NOTO_SYMBOLS,
-  FONT_URL_SYMBOLA,
-  FONT_URL_NOTO_CANADIAN_ABORIGINAL,
-  FONT_URL_NOTO_COLOR_EMOJI,
-  FONT_URL_OPENMOJI,
-  FONT_URL_NOTO_CJK_SC,
-} from './fonts/font-urls'
 
 const FONT_PRESETS: Record<FontPresetKey, { localVariants: Array<{ suffix: string; matchers: string[] }>; bundledFaces?: Array<{ label: string; url: string }> }> = {
   'fira-code': {
@@ -436,9 +433,8 @@ export function registerTerminalPane(): void {
   })
 }
 
-export { useTerminalSettings } from './settings-store'
+export { useTerminalSettings, setConfigHelpers } from './settings-store'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
-export type { ShaderPreset } from './shaders'
-export type { DemoKind } from './demos'
-export { GHOSTTY_VERSION } from './wasm/embedded'
 export { paneMeta } from './session-meta'
+export type { ShaderPreset, DemoKind } from '@maal/terminal'
+export { GHOSTTY_VERSION } from '@maal/terminal'

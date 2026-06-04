@@ -1,0 +1,62 @@
+// @maal/terminal - Terminal emulator core
+
+export { Terminal } from "./terminal/surface/terminal"
+export type {
+  TerminalOptions,
+  TerminalAppOptionsInput,
+  TerminalAppOptionsContext,
+  TerminalDomOptions,
+  TerminalPaneApi,
+  TerminalSurface,
+  TerminalRenderStageHandle,
+} from "./terminal/surface/terminal"
+
+export { TerminalPaneHandle } from "./terminal/surface/terminal-pane-handle"
+export type { TerminalPaneApi as TerminalPaneApiHandle, TerminalSurface as TerminalSurfaceHandle } from "./terminal/surface/terminal-pane-handle"
+
+export {
+  createWebSocketPtyTransport,
+} from "./terminal/pty"
+export type {
+  PtyTransport,
+} from "./terminal/pty"
+
+export type {
+  TerminalFontHintTarget,
+  TerminalFontSource,
+  TerminalUrlFontSource,
+  TerminalBufferFontSource,
+  TerminalLocalFontSource,
+  TerminalShaderStage,
+  TerminalShaderStageMode,
+  TerminalShaderStageBackend,
+  TerminalShaderStageSource,
+} from "./terminal/runtime/types"
+
+export {
+  shaderStagesForPreset,
+  shaderStagesForPresets,
+} from "./shaders"
+export type { ShaderPreset } from "./shaders"
+
+export {
+  createDemoController,
+} from "./demos"
+export type { DemoKind } from "./demos"
+
+export {
+  FONT_URL_FIRA_CODE,
+  FONT_URL_JETBRAINS_MONO,
+  FONT_URL_JETBRAINS_MONO_BOLD,
+  FONT_URL_JETBRAINS_MONO_ITALIC,
+  FONT_URL_JETBRAINS_MONO_BOLD_ITALIC,
+  FONT_URL_NERD_SYMBOLS,
+  FONT_URL_NOTO_SYMBOLS,
+  FONT_URL_SYMBOLA,
+  FONT_URL_NOTO_CANADIAN_ABORIGINAL,
+  FONT_URL_NOTO_COLOR_EMOJI,
+  FONT_URL_OPENMOJI,
+  FONT_URL_NOTO_CJK_SC,
+} from "./fonts/font-urls"
+
+export { GHOSTTY_VERSION } from "./terminal/wasm/embedded"

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react"
 import { applyTheme, themeVariantToTerminalTheme } from "@maal/theme"
 import { useTerminalSettings } from "@maal/terminal-pane"
+import { updateConfig, getConfig } from "@/lib/config"
 
 type Theme = "dark" | "light" | "system"
 
@@ -8,8 +9,6 @@ type ThemeProviderProps = {
   children: React.ReactNode
   defaultTheme?: Theme
   defaultThemeVariant?: string
-  storageKey?: string
-  themeVariantStorageKey?: string
 }
 
 type ThemeProviderState = {
@@ -32,21 +31,21 @@ export function ThemeProvider({
   children,
   defaultTheme = "system",
   defaultThemeVariant = "default",
-  storageKey = "vite-ui-theme",
-  themeVariantStorageKey = "vite-ui-theme-variant",
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
-  )
-  const [themeVariant, setThemeVariantState] = useState<string>(
-    () => localStorage.getItem(themeVariantStorageKey) || defaultThemeVariant
-  )
+  const [theme, setTheme] = useState<Theme>(() => {
+    const config = getConfig()
+    return (config.general.theme as Theme) || defaultTheme
+  })
+  const [themeVariant, setThemeVariantState] = useState<string>(() => {
+    const config = getConfig()
+    return config.general.theme_variant || defaultThemeVariant
+  })
 
   const setThemeVariant = useCallback((variant: string) => {
-    localStorage.setItem(themeVariantStorageKey, variant)
+    updateConfig('general', 'theme_variant', variant)
     setThemeVariantState(variant)
-  }, [themeVariantStorageKey])
+  }, [])
 
   useEffect(() => {
     const root = window.document.documentElement
@@ -89,7 +88,7 @@ export function ThemeProvider({
   const value = {
     theme,
     setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme)
+      updateConfig('general', 'theme', theme)
       setTheme(theme)
     },
     themeVariant,

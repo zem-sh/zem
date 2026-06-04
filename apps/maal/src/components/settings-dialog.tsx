@@ -50,7 +50,6 @@ export function SettingsDialog() {
 const pctLabels: Record<string, string> = {
   '0': '0%', '25': '25%', '50': '50%', '75': '75%', '100': '100%',
 }
-const filterLabels: Record<string, string> = { off: 'Off', on: 'On' }
 const paddingLabels: Record<string, string> = { '0': 'Compact', '2': 'Normal', '3': 'Space' }
 const radiusLabels: Record<string, string> = { '0': 'None', '8': 'Normal', '12': 'Large' }
 const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
@@ -77,7 +76,6 @@ function GeneralSettings() {
   const borderRadius = useTilingStore(s => s.borderRadius)
   const borderSize = useTilingStore(s => s.borderSize)
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
-  const backdropFilter = useTilingStore(s => s.backdropFilter)
   const noiseAmount = useTilingStore(s => s.noiseAmount)
   const activePaneOpacity = useTilingStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useTilingStore(s => s.inactivePaneOpacity)
@@ -261,24 +259,6 @@ function GeneralSettings() {
                   <SelectItem value="50">50%</SelectItem>
                   <SelectItem value="75">75%</SelectItem>
                   <SelectItem value="100">100%</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <Separator className="my-1" />
-          <div className="flex p-2 justify-between items-center">
-            <div>
-              <h2 className="text-xs font-semibold">Backdrop Filter</h2>
-              <span className="text-xs text-muted-foreground">Glass blur effect behind panes</span>
-            </div>
-            <Select value={backdropFilter ? 'on' : 'off'} onValueChange={v => useTilingStore.getState().setBackdropFilter(v === 'on')}>
-              <SelectTrigger className="w-45">
-                <SelectValue>{filterLabels[backdropFilter ? 'on' : 'off']}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="off">Off</SelectItem>
-                  <SelectItem value="on">On</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>

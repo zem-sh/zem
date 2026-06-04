@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { paneRegistry } from '@maal/pane'
+import { updateConfig } from '@/lib/config'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -204,22 +205,12 @@ interface TilingState {
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
-const LAYOUT_KEY = 'maal-layout-settings'
+const initialWorkspace = makeWorkspace(0)
 
-interface LayoutSettings {
-  padding: number
-  borderRadius: number
-  borderSize: number
-  backgroundTransparency: number
-  backdropFilter: boolean
-  noiseAmount: number
-  activePaneOpacity: number
-  inactivePaneOpacity: number
-  activeBorderColor: string
-  inactiveBorderColor: string
-}
-
-const defaultLayout: LayoutSettings = {
+export const useTilingStore = create<TilingState>((set, get) => ({
+  workspaces: [initialWorkspace],
+  focusedWs: 0,
+  focusedPaneUuid: initialWorkspace.tiles[0].panes[0].uuid,
   padding: 2,
   borderRadius: 8,
   borderSize: 1,
@@ -230,41 +221,6 @@ const defaultLayout: LayoutSettings = {
   inactivePaneOpacity: 60,
   activeBorderColor: 'hsl(var(--border))',
   inactiveBorderColor: 'hsl(var(--border))',
-}
-
-function loadLayout(): LayoutSettings {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY)
-    if (raw) return { ...defaultLayout, ...JSON.parse(raw) }
-  } catch {}
-  return defaultLayout
-}
-
-function saveLayout(settings: Partial<LayoutSettings>) {
-  try {
-    const current = loadLayout()
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...current, ...settings }))
-  } catch {}
-}
-
-const savedLayout = loadLayout()
-
-const initialWorkspace = makeWorkspace(0)
-
-export const useTilingStore = create<TilingState>((set, get) => ({
-  workspaces: [initialWorkspace],
-  focusedWs: 0,
-  focusedPaneUuid: initialWorkspace.tiles[0].panes[0].uuid,
-  padding: savedLayout.padding,
-  borderRadius: savedLayout.borderRadius,
-  borderSize: savedLayout.borderSize,
-  backgroundTransparency: savedLayout.backgroundTransparency,
-  backdropFilter: savedLayout.backdropFilter,
-  noiseAmount: savedLayout.noiseAmount,
-  activePaneOpacity: savedLayout.activePaneOpacity,
-  inactivePaneOpacity: savedLayout.inactivePaneOpacity,
-  activeBorderColor: savedLayout.activeBorderColor,
-  inactiveBorderColor: savedLayout.inactiveBorderColor,
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -548,21 +504,21 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Layout ────────────────────────────────────────────────────────────────
 
-  setPadding: (v) => { saveLayout({ padding: v }); set({ padding: v }) },
+  setPadding: (v) => { updateConfig('layout', 'padding', v); set({ padding: v }) },
   setBorderRadius: (v) => {
     document.documentElement.style.setProperty('--radius', `${v}px`)
-    saveLayout({ borderRadius: v })
+    updateConfig('layout', 'border_radius', v)
     set({ borderRadius: v })
   },
-  setBorderSize: (v) => { saveLayout({ borderSize: v }); set({ borderSize: v }) },
+  setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
 
-  setBackgroundTransparency: (v) => { saveLayout({ backgroundTransparency: v }); set({ backgroundTransparency: v }) },
-  setBackdropFilter: (v) => { saveLayout({ backdropFilter: v }); set({ backdropFilter: v }) },
-  setNoiseAmount: (v) => { saveLayout({ noiseAmount: v }); set({ noiseAmount: v }) },
-  setActivePaneOpacity: (v) => { saveLayout({ activePaneOpacity: v }); set({ activePaneOpacity: v }) },
-  setInactivePaneOpacity: (v) => { saveLayout({ inactivePaneOpacity: v }); set({ inactivePaneOpacity: v }) },
-  setActiveBorderColor: (v) => { saveLayout({ activeBorderColor: v }); set({ activeBorderColor: v }) },
-  setInactiveBorderColor: (v) => { saveLayout({ inactiveBorderColor: v }); set({ inactiveBorderColor: v }) },
+  setBackgroundTransparency: (v) => { updateConfig('appearance', 'background_transparency', v); set({ backgroundTransparency: v }) },
+  setBackdropFilter: (v) => { updateConfig('appearance', 'backdrop_filter', v); set({ backdropFilter: v }) },
+  setNoiseAmount: (v) => { updateConfig('appearance', 'noise_amount', v); set({ noiseAmount: v }) },
+  setActivePaneOpacity: (v) => { updateConfig('appearance', 'active_pane_opacity', v); set({ activePaneOpacity: v }) },
+  setInactivePaneOpacity: (v) => { updateConfig('appearance', 'inactive_pane_opacity', v); set({ inactivePaneOpacity: v }) },
+  setActiveBorderColor: (v) => { updateConfig('appearance', 'active_border_color', v); set({ activeBorderColor: v }) },
+  setInactiveBorderColor: (v) => { updateConfig('appearance', 'inactive_border_color', v); set({ inactiveBorderColor: v }) },
 
   // ── Drag & drop ───────────────────────────────────────────────────────────
 

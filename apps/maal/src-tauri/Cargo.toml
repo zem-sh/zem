@@ -29,5 +29,7 @@ futures-util = { version = "0.3", features = ["sink"] }
 libc = "0.2"
 dirs = "6"
 opener = "0.7"
+toml = "0.8"
+notify = "6"
 tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
 

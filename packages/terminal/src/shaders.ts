@@ -1,4 +1,4 @@
-import type { TerminalShaderStage } from './terminal/internal'
+import type { TerminalShaderStage } from './terminal/runtime/types'
 
 export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green'
 

@@ -16,11 +16,11 @@ import {
   type TerminalPaneApi,
   type TerminalSurface,
 } from "./terminal-pane-handle";
-import { TerminalShaderOps, type TerminalRenderStageHandle } from "./terminal/shader-ops";
+import { TerminalShaderOps, type TerminalRenderStageHandle } from "./terminal-ops/shader-ops";
 
 export { TerminalPaneHandle } from "./terminal-pane-handle";
 export type { TerminalPaneApi, TerminalSurface } from "./terminal-pane-handle";
-export type { TerminalRenderStageHandle } from "./terminal/shader-ops";
+export type { TerminalRenderStageHandle } from "./terminal-ops/shader-ops";
 
 const TERMINAL_ID = 1;
 

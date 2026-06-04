@@ -13,6 +13,9 @@ importers:
       '@base-ui/react':
         specifier: ^1.4.1
         version: 1.4.1(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@maal/empty-pane':
+        specifier: workspace:*
+        version: link:../../packages/empty-pane
       '@maal/explorer-pane':
         specifier: workspace:*
         version: link:../../packages/explorer-pane
@@ -22,6 +25,9 @@ importers:
       '@maal/pane':
         specifier: workspace:*
         version: link:../../packages/pane
+      '@maal/terminal':
+        specifier: workspace:*
+        version: link:../../packages/terminal
       '@maal/terminal-pane':
         specifier: workspace:*
         version: link:../../packages/terminal-pane
@@ -111,6 +117,25 @@ importers:
         specifier: ^7.0.4
         version: 7.3.3(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.3)
 
+  packages/empty-pane:
+    dependencies:
+      '@maal/pane':
+        specifier: workspace:*
+        version: link:../pane
+      lucide-react:
+        specifier: ^1.16.0
+        version: 1.16.0(react@19.2.6)
+      react:
+        specifier: ^19.1.0
+        version: 19.2.6
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.8
+        version: 19.2.14
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/explorer-pane:
     dependencies:
       '@maal/pane':
@@ -167,14 +192,36 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  packages/terminal-pane:
+  packages/terminal:
     dependencies:
       '@maal/keyboard':
         specifier: workspace:*
         version: link:../keyboard
+      '@maal/theme':
+        specifier: workspace:*
+        version: link:../theme
+      text-shaper:
+        specifier: 0.1.22
+        version: 0.1.22(typescript@5.9.3)
+    devDependencies:
+      '@webgpu/types':
+        specifier: ^0.1.69
+        version: 0.1.70
+      tsx:
+        specifier: ^4.19.0
+        version: 4.22.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/terminal-pane:
+    dependencies:
       '@maal/pane':
         specifier: workspace:*
         version: link:../pane
+      '@maal/terminal':
+        specifier: workspace:*
+        version: link:../terminal
       '@maal/theme':
         specifier: workspace:*
         version: link:../theme
@@ -187,9 +234,6 @@ importers:
       react:
         specifier: ^19.1.0
         version: 19.2.6
-      text-shaper:
-        specifier: 0.1.22
-        version: 0.1.22(typescript@5.9.3)
       zustand:
         specifier: ^5.0.13
         version: 5.0.13(@types/react@19.2.14)(react@19.2.6)(use-sync-external-store@1.6.0(react@19.2.6))
@@ -197,12 +241,6 @@ importers:
       '@types/react':
         specifier: ^19.1.8
         version: 19.2.14
-      '@webgpu/types':
-        specifier: ^0.1.69
-        version: 0.1.70
-      tsx:
-        specifier: ^4.19.0
-        version: 4.22.3
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

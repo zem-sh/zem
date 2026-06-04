@@ -1,0 +1,30 @@
+{
+  "name": "@maal/terminal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Terminal emulator core for maal",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "build:wasm": "tsx ../terminal-pane/scripts/build-wasm.ts"
+  },
+  "dependencies": {
+    "@maal/keyboard": "workspace:*",
+    "@maal/theme": "workspace:*",
+    "text-shaper": "0.1.22"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.69",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
+  }
+}

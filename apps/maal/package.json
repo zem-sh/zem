@@ -11,9 +11,11 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
+    "@maal/empty-pane": "workspace:*",
     "@maal/explorer-pane": "workspace:*",
     "@maal/keyboard": "workspace:*",
     "@maal/pane": "workspace:*",
+    "@maal/terminal": "workspace:*",
     "@maal/terminal-pane": "workspace:*",
     "@maal/theme": "workspace:*",
     "@react-symbols/icons": "^1.3.1",
