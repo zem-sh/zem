@@ -7,6 +7,13 @@ import {
   DefaultFolderOpenedIcon,
 } from '@react-symbols/icons/utils'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { clsx, type ClassValue } from 'clsx'
+import { twMerge } from 'tailwind-merge'
+import './index.css'
+
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
 
 // Global store for selected paths (used by context menu)
 const selectedPathStore = new Map<string, string | null>()
@@ -58,7 +65,7 @@ function formatRelativeTime(timestamp: number): string {
 }
 
 function EntryIcon({ entry, expanded }: { entry: FileEntry; expanded?: boolean }) {
-  const size = 18
+  const size = 14
   if (entry.is_dir) {
     if (expanded) {
       return <DefaultFolderOpenedIcon width={size} height={size} />
@@ -153,23 +160,6 @@ function TreeNode({
   const indent = depth * 16
   const isHidden = entry.name.startsWith('.')
 
-  const rowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    padding: '8px',
-    paddingLeft: `${4 + indent}px`,
-    cursor: 'pointer',
-    borderRadius: 4,
-    margin: '0 4px',
-    opacity: isHidden ? 0.5 : 1,
-    backgroundColor: isMultiSelected
-      ? 'rgba(234, 179, 8, 0.1)'
-      : isSelected
-        ? 'transparent'
-        : 'transparent',
-    transition: 'background-color 150ms',
-  }
-
   return (
     <div>
       <div
@@ -177,7 +167,11 @@ function TreeNode({
         data-is-dir={entry.is_dir ? 'true' : undefined}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
-        style={rowStyle}
+        className={cn(
+          'flex items-center py-2 pr-2 pl-1 cursor-pointer rounded mx-1 transition-colors duration-150',
+          isHidden && 'opacity-50'
+        )}
+        style={{ paddingLeft: `${4 + indent}px`, backgroundColor: isMultiSelected ? 'rgba(0,180,255,0.07)' : "" }}
         onMouseEnter={(e) => {
           if (!isMultiSelected && !isSelected) {
             e.currentTarget.style.backgroundColor = 'color-mix(in srgb, var(--sidebar-accent) 60%, transparent)'
@@ -192,30 +186,26 @@ function TreeNode({
         <span
           data-chevron
           onClick={handleChevronClick}
-          style={{ width: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          className="pr-2 flex items-center justify-center shrink-0"
         >
           {entry.is_dir && (
             <ChevronRight
-              style={{
-                width: 12,
-                height: 12,
-                color: 'var(--muted-foreground)',
-                opacity: 0.5,
-                transition: 'transform 150ms',
-                transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
-              }}
+              className={cn(
+                'size-4 text-muted-foreground opacity-50 transition-transform duration-150',
+                expanded && 'rotate-90'
+              )}
             />
           )}
         </span>
         <EntryIcon entry={entry} expanded={expanded} />
-        <span style={{ flex: 1, paddingLeft: 4, paddingRight: 4, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</span>
-        <span style={{ width: colWidths.size, textAlign: 'right', paddingLeft: 4, paddingRight: 4, color: 'var(--muted-foreground)', flexShrink: 0 }}>
+        <span className="flex-1 px-2 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{entry.name}</span>
+        <span className="text-right pl-1 pr-1 text-muted-foreground shrink-0" style={{ width: colWidths.size }}>
           {entry.is_dir ? '\u2014' : formatFileSize(entry.size)}
         </span>
-        <span style={{ width: colWidths.perms, textAlign: 'right', paddingLeft: 4, paddingRight: 4, color: 'var(--muted-foreground)', flexShrink: 0, whiteSpace: 'nowrap' }}>
+        <span className="text-right pl-1 pr-1 text-muted-foreground shrink-0 whitespace-nowrap" style={{ width: colWidths.perms }}>
           {entry.permissions || '\u2014'}
         </span>
-        <span style={{ width: colWidths.modified, textAlign: 'right', paddingLeft: 4, paddingRight: 4, color: 'var(--muted-foreground)', flexShrink: 0 }}>
+        <span className="text-right pl-1 pr-1 text-muted-foreground shrink-0" style={{ width: colWidths.modified }}>
           {entry.modified > 0 ? formatRelativeTime(entry.modified) : '\u2014'}
         </span>
       </div>
@@ -224,15 +214,17 @@ function TreeNode({
         <div>
           {loading && (
             <div
-              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0', fontSize: 12, color: 'var(--muted-foreground)', paddingLeft: `${24 + (depth + 1) * 16}px` }}
+              className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground"
+              style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}
             >
-              <Loader2 style={{ width: 12, height: 12, animation: 'spin 1s linear infinite' }} />
+              <Loader2 className="w-3 h-3 animate-spin" />
               loading...
             </div>
           )}
           {error && (
             <div
-              style={{ padding: '2px 0', fontSize: 12, color: '#f87171', paddingLeft: `${24 + (depth + 1) * 16}px` }}
+              className="py-0.5 text-xs text-red-400"
+              style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}
             >
               {error}
             </div>
@@ -792,10 +784,9 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     const escaped = selectedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     const row = container.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
     if (!row) { el.style.display = 'none'; return }
-    el.style.display = ''
+    el.style.display = 'block'
     el.style.top = `${row.offsetTop}px`
     el.style.height = `${row.offsetHeight}px`
-    el.style.backgroundColor = 'var(--primary)'
     row.scrollIntoView({ block: 'nearest' })
   }, [selectedPath, selectedPaths, entries])
 
@@ -871,75 +862,76 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const folderCount = displayEntries.filter(e => e.is_dir).length
 
   return (
-    <div ref={rootRef} style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', fontSize: 12 }}>
+    <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
       {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: 8, borderBottom: '1px solid var(--border)', flexShrink: 0, minWidth: 0 }}>
+      <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
         <button
           onClick={goBack}
           disabled={historyIndex <= 0}
-          style={{ padding: 6, borderRadius: 4, cursor: 'pointer', flexShrink: 0, opacity: historyIndex <= 0 ? 0.3 : 1, background: 'none', border: 'none' }}
+          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
           title="Back"
         >
-          <ChevronRight style={{ width: 16, height: 16, transform: 'rotate(180deg)' }} />
+          <ChevronRight className="w-4 h-4 rotate-180" />
         </button>
         <button
           onClick={goForward}
           disabled={historyIndex >= history.length - 1}
-          style={{ padding: 6, borderRadius: 4, cursor: 'pointer', flexShrink: 0, opacity: historyIndex >= history.length - 1 ? 0.3 : 1, background: 'none', border: 'none' }}
+          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
           title="Forward"
         >
-          <ChevronRight style={{ width: 16, height: 16 }} />
+          <ChevronRight className="w-4 h-4" />
         </button>
         <button
           onClick={goUp}
           disabled={!currentPath || currentPath === "/" || (currentPath.split('/').filter(Boolean).length === 0)}
-          style={{ padding: 6, borderRadius: 4, cursor: 'pointer', flexShrink: 0, opacity: (!currentPath || currentPath === "/") ? 0.3 : 1, background: 'none', border: 'none' }}
+          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
           title="Go up"
         >
-          <ArrowUp style={{ width: 16, height: 16 }} />
+          <ArrowUp className="w-4 h-4" />
         </button>
         <button
           onClick={goHome}
-          style={{ padding: 6, borderRadius: 4, cursor: 'pointer', flexShrink: 0, background: 'none', border: 'none' }}
+          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none"
           title="Home"
         >
-          <Home style={{ width: 16, height: 16 }} />
+          <Home className="w-4 h-4" />
         </button>
-        <div style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, padding: '4px 8px', backgroundColor: 'color-mix(in srgb, var(--sidebar-accent) 50%, transparent)', borderRadius: 4, border: '1px solid var(--border)', marginLeft: 4 }}>
+        <div className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs py-1 px-2 bg-sidebar-accent/50 rounded border border-border ml-1">
           {currentPath || 'Loading...'}
         </div>
         <button
           onClick={refresh}
-          style={{ padding: 6, borderRadius: 4, cursor: 'pointer', flexShrink: 0, background: 'none', border: 'none' }}
+          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none"
           title="Refresh"
         >
-          <RefreshCw style={{ width: 16, height: 16, animation: loading ? 'spin 1s linear infinite' : 'none' }} />
+          <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
         </button>
       </div>
 
       {/* File list */}
-      <div style={{ overflowY: 'auto', flexShrink: 0, minHeight: 0, flex: 1, minWidth: 0 }} className="explorer-scroll">
+      <div className="overflow-auto shrink-0 min-h-0 flex-1 min-w-0 explorer-scroll">
         {loading && !entries ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-            <Loader2 style={{ width: 16, height: 16, color: 'var(--muted-foreground)', animation: 'spin 1s linear infinite' }} />
-            <span style={{ marginLeft: 8, color: 'var(--muted-foreground)' }}>Loading...</span>
+          <div className="flex items-center justify-center h-full">
+            <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
+            <span className="ml-2 text-muted-foreground">Loading...</span>
           </div>
         ) : error ? (
-          <div style={{ padding: 16, color: '#f87171' }}>{error}</div>
+          <div className="p-4 text-red-400">{error}</div>
         ) : entries ? (
           <div
             ref={entriesContainerRef}
             data-entries-container
             tabIndex={-1}
-            style={{ position: 'relative', userSelect: 'none', minWidth: '100%', padding: '2px 0', outline: 'none' }}
+            className="relative select-none min-w-full py-0.5 outline-none"
           >
             <div
               ref={indicatorRef}
-              style={{ display: 'none', position: 'absolute', left: 0, width: 3, backgroundColor: 'var(--primary)', borderRadius: '0 2px 2px 0', pointerEvents: 'none', zIndex: 10 }}
+              className="absolute left-0 rounded-r-sm pointer-events-none z-10"
+              style={{ display: 'none', backgroundColor: 'var(--primary)', width: 3 }}
             />
             {inlineInput && (
-              <div style={{ position: 'sticky', top: 0, zIndex: 10, display: 'flex', alignItems: 'center', gap: 4, padding: '6px 12px', margin: '0 4px', border: '1px solid var(--border)', borderRadius: 4, backgroundColor: 'var(--card)', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
-                <span style={{ color: 'var(--muted-foreground)', flexShrink: 0, width: 16, textAlign: 'center' }}>
+              <div className="sticky top-0 z-10 flex items-center gap-1 py-1.5 px-3 mx-1 border border-border rounded bg-card shadow-sm">
+                <span className="text-muted-foreground shrink-0 w-4 text-center">
                   {inlineInput.mode === 'create' ? '+' : '\u2192'}
                 </span>
                 <input
@@ -948,7 +940,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                   autoCorrect="off"
                   autoComplete="off"
                   spellCheck="false"
-                  style={{ flex: 1, backgroundColor: 'transparent', outline: 'none', fontSize: 12, minWidth: 0, border: 'none' }}
+                  className="flex-1 bg-transparent outline-none text-xs min-w-0 border-none"
                   placeholder={
                     inlineInput.mode === 'create'
                       ? 'name (end with / for folder)...'
@@ -967,34 +959,34 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                 />
               </div>
             )}
-            <div style={{ display: 'flex', alignItems: 'center', padding: '6px 8px', color: 'var(--muted-foreground)', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, backgroundColor: 'var(--sidebar-accent)', fontWeight: 500 }}>
-              <span style={{ width: 20, flexShrink: 0 }}></span>
-              <span style={{ width: 20, flexShrink: 0 }}></span>
-              <span style={{ flex: 1, minWidth: 80, paddingLeft: 4, paddingRight: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Name</span>
-              <div style={{ position: 'relative', flexShrink: 0 }}>
-                <span style={{ width: colWidths.size, textAlign: 'right', paddingRight: 8, display: 'block' }}>Size</span>
+            <div className="flex items-center py-1.5 px-2 text-muted-foreground border-b border-border sticky top-0 bg-sidebar-accent font-medium">
+              <span className="w-5 shrink-0"></span>
+              <span className="w-5 shrink-0"></span>
+              <span className="flex-1 min-w-[80px] pl-1 pr-2 overflow-hidden text-ellipsis whitespace-nowrap">Name</span>
+              <div className="relative shrink-0">
+                <span className="text-right pr-2 block" style={{ width: colWidths.size }}>Size</span>
                 <span
                   onMouseDown={(e) => startResize('size', e)}
-                  style={{ position: 'absolute', left: -4, top: -8, bottom: -8, width: 8, cursor: 'col-resize', zIndex: 1 }}
+                  className="absolute left-[-4px] top-[-8px] bottom-[-8px] w-2 cursor-col-resize z-10"
                 />
               </div>
-              <div style={{ position: 'relative', flexShrink: 0 }}>
-                <span style={{ width: colWidths.perms, textAlign: 'right', paddingRight: 8, whiteSpace: 'nowrap', display: 'block' }}>Perms</span>
+              <div className="relative shrink-0">
+                <span className="text-right pr-2 whitespace-nowrap block" style={{ width: colWidths.perms }}>Perms</span>
                 <span
                   onMouseDown={(e) => startResize('perms', e)}
-                  style={{ position: 'absolute', left: -4, top: -8, bottom: -8, width: 3, cursor: 'col-resize', zIndex: 1 }}
+                  className="absolute left-[-4px] top-[-8px] bottom-[-8px] w-[3px] cursor-col-resize z-10"
                 />
               </div>
-              <div style={{ position: 'relative', flexShrink: 0 }}>
-                <span style={{ width: colWidths.modified, textAlign: 'right', paddingRight: 4, display: 'block' }}>Modified</span>
+              <div className="relative shrink-0">
+                <span className="text-right pr-1 block" style={{ width: colWidths.modified }}>Modified</span>
                 <span
                   onMouseDown={(e) => startResize('modified', e)}
-                  style={{ position: 'absolute', left: -4, top: -8, bottom: -8, width: 8, cursor: 'col-resize', zIndex: 1 }}
+                  className="absolute left-[-4px] top-[-8px] bottom-[-8px] w-2 cursor-col-resize z-10"
                 />
               </div>
             </div>
             {displayEntries.length === 0 ? (
-              <div style={{ padding: 16, color: 'var(--muted-foreground)', textAlign: 'center' }}>Empty folder</div>
+              <div className="p-4 text-muted-foreground text-center">Empty folder</div>
             ) : (
               displayEntries.map((entry) => (
                 <TreeNode
@@ -1016,38 +1008,20 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
       </div>
 
       {/* Status bar */}
-      <div style={{ flexShrink: 0, borderTop: '1px solid var(--border)', padding: '6px 12px', color: 'var(--muted-foreground)', display: 'flex', alignItems: 'center', gap: 16 }}>
-        <span style={{ flexShrink: 0, fontWeight: 500, color: 'color-mix(in srgb, var(--foreground) 70%, transparent)' }}>{selectMode ? 'SELECT' : 'NORMAL'}</span>
-        {showHidden && <span style={{ flexShrink: 0, color: 'color-mix(in srgb, var(--foreground) 50%, transparent)' }}>.</span>}
+      <div className="shrink-0 border-t border-border py-1.5 px-3 text-muted-foreground flex items-center gap-4">
+        <span className="shrink-0 font-medium text-foreground/70">{selectMode ? 'SELECT' : 'NORMAL'}</span>
+        {showHidden && <span className="shrink-0 text-foreground/50">.</span>}
         {notif ? (
-          <span style={{ flexShrink: 0, color: 'var(--foreground)' }}>{notif}</span>
+          <span className="shrink-0 text-foreground">{notif}</span>
         ) : selectedPaths.size > 0 ? (
-          <span style={{ flexShrink: 0 }}>{selectedPaths.size} selected</span>
+          <span className="shrink-0">{selectedPaths.size} selected</span>
         ) : (
           <>
-            <span style={{ flexShrink: 0 }}>{fileCount} files</span>
-            <span style={{ flexShrink: 0 }}>{folderCount} folders</span>
+            <span className="shrink-0">{fileCount} files</span>
+            <span className="shrink-0">{folderCount} folders</span>
           </>
         )}
       </div>
-
-      {/* Keyframe for spinner */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        .md\\:block { display: none; }
-        @media (min-width: 768px) {
-          .md\\:block { display: block; }
-        }
-        .lg\\:block { display: none; }
-        @media (min-width: 1024px) {
-          .lg\\:block { display: block; }
-        }
-        .explorer-scroll::-webkit-scrollbar { display: none; }
-        .explorer-scroll { scrollbar-width: none; -ms-overflow-style: none; }
-      `}</style>
     </div>
   )
 }
