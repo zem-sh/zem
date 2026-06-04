@@ -140,9 +140,9 @@ export function AppSidebar() {
                   return (
                     <Collapsible key={ws.uuid} defaultOpen={isFocused} className="group/collapsible">
                       <CollapsibleTrigger
-                        onClick={() => selectWorkspace(i)}
                         className={cn("flex w-full py-1  gap-3 items-center", isFocused && 'text-sidebar-accent-foreground')}
                       >
+
                         <ChevronRight
                           className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
                         />

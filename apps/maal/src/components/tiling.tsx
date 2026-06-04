@@ -26,6 +26,7 @@ export default function TilingLayout() {
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
     wsIdx: number; tileIdx: number; paneIdx: number; paneUuid: string; paneKind: string;
+    targetPath?: string;
   } | null>(null)
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
@@ -333,7 +334,10 @@ export default function TilingLayout() {
                         e.preventDefault()
                         e.stopPropagation()
                         if (isActive) {
-                          setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx, tileIdx, paneIdx, paneUuid: pane.uuid, paneKind: pane.kind })
+                          const target = e.target as HTMLElement
+                          const row = target.closest<HTMLElement>('[data-path]')
+                          const targetPath = row?.dataset.path
+                          setCtxMenu({ x: e.clientX, y: e.clientY, wsIdx, tileIdx, paneIdx, paneUuid: pane.uuid, paneKind: pane.kind, targetPath })
                         }
                       }}
                     >
@@ -431,6 +435,7 @@ export default function TilingLayout() {
         paneIdx={ctxMenu?.paneIdx ?? 0}
         paneUuid={ctxMenu?.paneUuid ?? ''}
         paneKind={(ctxMenu?.paneKind ?? 'terminal') as any}
+        targetPath={ctxMenu?.targetPath}
         onClose={() => setCtxMenu(null)}
       />
     </div>

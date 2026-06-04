@@ -5,7 +5,7 @@ export function usePane(
   paneUuid: string,
   isFocused: boolean,
   onFocus?: () => void,
-  onPaneAction?: (action: string) => void,
+  onPaneAction?: (action: string, path?: string) => void,
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
   const { focusPaneByUuid } = usePaneContext()
@@ -24,7 +24,7 @@ export function usePane(
     if (!el) return
     const onPointerDown = () => handlePointerDown()
     el.addEventListener('pointerdown', onPointerDown, { capture: true })
-    return () => el.removeEventListener('pointerdown', onPointerDown, { capture: true })
+    return () => el.removeEventListener('pointerdown', onPointerDown)
   }, [handlePointerDown])
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function usePane(
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
       if (detail.paneId !== paneUuid) return
-      onPaneActionRef.current?.(detail.action)
+      onPaneActionRef.current?.(detail.action, detail.path)
     }
     window.addEventListener('pane-action', handler)
     return () => window.removeEventListener('pane-action', handler)

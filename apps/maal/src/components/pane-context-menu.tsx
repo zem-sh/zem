@@ -21,6 +21,7 @@ interface PaneContextMenuProps {
   paneIdx: number
   paneUuid: string
   paneKind: string
+  targetPath?: string
   onClose: () => void
 }
 
@@ -86,6 +87,7 @@ export function PaneContextMenu({
   paneIdx,
   paneUuid,
   paneKind,
+  targetPath,
   onClose,
 }: PaneContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -146,22 +148,21 @@ export function PaneContextMenu({
   }))
 
   const paneDescriptor = paneRegistry.get(paneKind)
-  const paneActions = paneDescriptor?.contextMenuActions?.(paneUuid) ?? []
+  const paneActions = paneDescriptor?.contextMenuActions?.(paneUuid, targetPath) ?? []
 
   const items: (MenuItem | 'separator')[] = [
-    { label: 'New', submenu: newItems },
-    { label: 'Split Down', submenu: splitDownItems },
     ...(paneActions.length > 0
       ? [
-          'separator' as const,
-          ...paneActions.map(a => ({
-            label: a.label,
-            shortcut: a.shortcut,
-            action: a.action,
-          })),
-        ]
+        ...paneActions.map(a => ({
+          label: a.label,
+          shortcut: a.shortcut,
+          action: a.action,
+        })),
+        'separator' as const,
+      ]
       : []),
-    'separator',
+    { label: 'New Pane', submenu: newItems },
+    { label: 'Split Down', submenu: splitDownItems },
     {
       label: 'Close Pane',
       shortcut: '\u2318W',

@@ -17,5 +17,5 @@ export interface PaneDescriptor {
   title: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
-  contextMenuActions?: (paneUuid: string) => PaneContextMenuAction[]
+  contextMenuActions?: (paneUuid: string, targetPath?: string) => PaneContextMenuAction[]
 }

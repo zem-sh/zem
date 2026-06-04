@@ -11,9 +11,11 @@ import { SidebarProvider } from './components/ui/sidebar'
 import { PaneProvider } from '@maal/pane'
 import { useTilingStore } from './store/tiling-store'
 import { registerTerminalPane } from '@maal/terminal-pane'
+import { registerExplorerPane } from '@maal/explorer-pane'
 import { loadSession, loadScrollbacks, loadSessionIntoStore, setupAutoSave } from './store/session-store'
 
 registerTerminalPane()
+registerExplorerPane()
 
 function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
   const focusPaneByUuid = useTilingStore(s => s.focusPaneByUuid)

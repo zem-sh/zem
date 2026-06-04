@@ -27,5 +27,7 @@ tokio = { version = "1", features = ["net", "rt", "sync", "io-util", "macros"] }
 tokio-tungstenite = "0.24"
 futures-util = { version = "0.3", features = ["sink"] }
 libc = "0.2"
+dirs = "6"
+opener = "0.7"
 tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
 
