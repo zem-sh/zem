@@ -7,7 +7,7 @@ import { Overview } from '@/components/overview';
 import { useTilingStore } from '@/store/tiling-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useSidebar } from '@/components/ui/sidebar';
-import { paneMeta } from '@maal/terminal-pane';
+import { paneMetaRegistry } from '@maal/pane'
 import { useEffect } from 'react';
 
 const RootLayout = () => {
@@ -24,7 +24,7 @@ const RootLayout = () => {
     const handler = (e: Event) => {
       const { paneId, cwd } = (e as CustomEvent).detail as { paneId: string; cwd: string }
       if (paneId != null && cwd) {
-        paneMeta.set(paneId, { cwd })
+        paneMetaRegistry.set(paneId, { cwd })
       }
     }
     window.addEventListener('pane-cwd', handler)

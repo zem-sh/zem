@@ -26,8 +26,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
-import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
-import { paneMeta } from './session-meta'
+import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@maal/pane'
 
 // OSC 7 PWD regex: ESC ] 7 ; file://hostname/path ST
 // where ST can be ESC \ (string terminator) or BEL (\x07)
@@ -175,7 +174,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
     if (!el) return
     let disposed = false
 
-    const meta = paneMeta.get(paneUuid)
+    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string; scrollback?: string } | undefined
 
     // Hook into PTY output to detect OSC 7 PWD changes
     const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
@@ -185,7 +184,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
         const match = OSC7_RE.exec(text)
         if (match?.[1]) {
           const cwd = decodeURIComponent(match[1])
-          paneMeta.set(paneUuid, { cwd })
+          paneMetaRegistry.set(paneUuid, { cwd })
           window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId: paneUuid, cwd } }))
         }
       }
@@ -217,7 +216,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       },
     })
     terminalRef.current = r
-    paneMeta.set(paneUuid, { terminal: r })
+    paneMetaRegistry.set(paneUuid, { terminal: r })
     demoRef.current = createDemoController(r)
     r.setMouseMode(mouseMode)
     r.setShaderStages(shaderStagesForPresets(activeShaders))
@@ -235,7 +234,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       r.updateSize(true)
 
       // Feed saved scrollback if available
-      const savedScrollback = meta?.scrollback
+      const savedScrollback = (meta as { scrollback?: string } | undefined)?.scrollback
       if (savedScrollback) {
         r.sendInput(savedScrollback)
       }
@@ -256,14 +255,14 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       disposed = true
       // Save scrollback before destroying
       try {
-        const scrollback = r.getScrollbackText()
-        if (scrollback) {
-          paneMeta.set(paneUuid, { scrollback })
-        }
+          const scrollback = r.getScrollbackText()
+          if (scrollback) {
+            paneMetaRegistry.set(paneUuid, { scrollback })
+          }
       } catch {
         // ignore scrollback extraction errors
       }
-      paneMeta.delete(paneUuid)
+      paneMetaRegistry.delete(paneUuid)
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
@@ -430,11 +429,60 @@ export function registerTerminalPane(): void {
         }
       },
     ],
+    registerKeyboardShortcuts() {
+      return [
+        {
+          key: 'n',
+          meta: true,
+          description: 'New Terminal pane',
+          action: () => {
+            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'terminal' } }))
+          },
+        },
+      ]
+    },
+    serialize(paneUuid) {
+    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string; scrollback?: string } | undefined
+      if (!meta) return undefined
+      const data: Record<string, unknown> = {}
+      if (meta.cwd) data.cwd = meta.cwd
+      if (meta.scrollback) data.scrollback = meta.scrollback
+      return Object.keys(data).length > 0 ? data : undefined
+    },
+    deserialize(paneUuid, data) {
+      const meta: { cwd?: string; scrollback?: string } = {}
+      if (typeof data.cwd === 'string') meta.cwd = data.cwd
+      if (typeof data.scrollback === 'string') meta.scrollback = data.scrollback
+      if (Object.keys(meta).length > 0) {
+        paneMetaRegistry.set(paneUuid, meta)
+      }
+    },
+    onConfigChange(config) {
+      const terminal = config.terminal as Record<string, unknown> | undefined
+      if (!terminal) return
+      const s = useTerminalSettings.getState()
+      if (terminal.renderer !== undefined) s.setRenderer(terminal.renderer as 'auto' | 'webgpu' | 'webgl2')
+      if (terminal.font_size !== undefined) s.setFontSize(terminal.font_size as number)
+      if (terminal.font_family !== undefined) s.setFontFamily(terminal.font_family as 'fira-code' | 'jetbrains')
+      if (terminal.ligatures !== undefined) s.setLigatures(terminal.ligatures as boolean)
+      if (terminal.font_hinting !== undefined) s.setFontHinting(terminal.font_hinting as boolean)
+      if (terminal.font_hint_target !== undefined) s.setFontHintTarget(terminal.font_hint_target as 'auto' | 'light' | 'normal')
+      if (terminal.selected_local_font !== undefined) s.setSelectedLocalFont(terminal.selected_local_font as string)
+      if (terminal.active_theme !== undefined) s.setActiveTheme(terminal.active_theme as string)
+      if (terminal.mouse_mode !== undefined) s.setMouseMode(terminal.mouse_mode as 'auto' | 'on' | 'off')
+      if (Array.isArray(terminal.active_shaders)) {
+        for (const shader of terminal.active_shaders) {
+          if (!s.activeShaders.includes(shader as any)) {
+            s.toggleShader(shader as any)
+          }
+        }
+      }
+    },
   })
 }
 
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
-export { paneMeta } from './session-meta'
+export { paneMetaRegistry as paneMeta } from '@maal/pane'
 export type { ShaderPreset, DemoKind } from '@maal/terminal'
 export { GHOSTTY_VERSION } from '@maal/terminal'

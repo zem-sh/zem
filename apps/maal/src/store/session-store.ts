@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { paneMeta } from '@maal/terminal-pane'
+import { paneMetaRegistry } from '@maal/pane'
 import { useTilingStore, newUuid, type Workspace } from './tiling-store'
 
 const SESSION_ID = 'default'
@@ -58,7 +58,7 @@ export function serializeSession(): SessionData {
           uuid: p.uuid,
           kind: p.kind,
           title: p.title,
-          cwd: paneMeta.get(p.uuid)?.cwd,
+          cwd: (paneMetaRegistry.get(p.uuid) as { cwd?: string } | undefined)?.cwd,
         })),
         focusedPane: t.focusedPane,
         paneHeights: [...t.paneHeights],
@@ -103,9 +103,9 @@ export function loadSessionIntoStore(data: SessionData): void {
   for (const ws of data.workspaces) {
     for (const tile of ws.tiles) {
       for (const pane of tile.panes) {
-        const meta: { cwd?: string } = {}
+        const meta: Record<string, unknown> = {}
         if (pane.cwd) meta.cwd = pane.cwd
-        paneMeta.set(pane.uuid, meta)
+        paneMetaRegistry.set(pane.uuid, meta)
       }
     }
   }
@@ -158,7 +158,7 @@ export async function saveSession(): Promise<void> {
     for (const ws of data.workspaces) {
       for (const tile of ws.tiles) {
         for (const pane of tile.panes) {
-          const meta = paneMeta.get(pane.uuid)
+          const meta = paneMetaRegistry.get(pane.uuid) as { scrollback?: string } | undefined
           if (meta?.scrollback) {
             await saveScrollback(pane.uuid, meta.scrollback)
           }
@@ -187,8 +187,8 @@ export async function loadScrollbacks(data: SessionData): Promise<void> {
       for (const pane of tile.panes) {
         const scrollback = await loadScrollback(pane.uuid)
         if (scrollback) {
-          const existing = paneMeta.get(pane.uuid) ?? {}
-          paneMeta.set(pane.uuid, { ...existing, scrollback })
+          const existing = (paneMetaRegistry.get(pane.uuid) as Record<string, unknown>) ?? {}
+          paneMetaRegistry.set(pane.uuid, { ...existing, scrollback })
         }
       }
     }

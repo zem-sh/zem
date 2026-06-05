@@ -8,9 +8,9 @@ import { routeTree } from './routeTree.gen'
 import { ThemeProvider } from './components/theme-provider'
 import { TooltipProvider } from './components/ui/tooltip'
 import { SidebarProvider } from './components/ui/sidebar'
-import { PaneProvider } from '@maal/pane'
+import { PaneProvider, paneRegistry } from '@maal/pane'
 import { useTilingStore } from './store/tiling-store'
-import { registerTerminalPane, setConfigHelpers, useTerminalSettings } from '@maal/terminal-pane'
+import { registerTerminalPane, setConfigHelpers } from '@maal/terminal-pane'
 import { registerExplorerPane } from '@maal/explorer-pane'
 import { registerEmptyPane } from '@maal/empty-pane'
 import { loadSession, loadScrollbacks, loadSessionIntoStore, setupAutoSave } from './store/session-store'
@@ -35,20 +35,8 @@ registerStoreSync((config: MaalConfig) => {
   tiling.setActiveBorderColor(config.appearance.active_border_color)
   tiling.setInactiveBorderColor(config.appearance.inactive_border_color)
 
-  const terminal = useTerminalSettings.getState()
-  terminal.setRenderer(config.terminal.renderer as 'auto' | 'webgpu' | 'webgl2')
-  terminal.setFontSize(config.terminal.font_size)
-  terminal.setFontFamily(config.terminal.font_family as 'fira-code' | 'jetbrains')
-  terminal.setLigatures(config.terminal.ligatures)
-  terminal.setFontHinting(config.terminal.font_hinting)
-  terminal.setFontHintTarget(config.terminal.font_hint_target as 'auto' | 'light' | 'normal')
-  terminal.setSelectedLocalFont(config.terminal.selected_local_font)
-  terminal.setActiveTheme(config.terminal.active_theme)
-  terminal.setMouseMode(config.terminal.mouse_mode as 'auto' | 'on' | 'off')
-  for (const shader of config.terminal.active_shaders) {
-    if (!terminal.activeShaders.includes(shader as any)) {
-      terminal.toggleShader(shader as any)
-    }
+  for (const pane of paneRegistry.getAll()) {
+    pane.onConfigChange?.(config as unknown as Record<string, unknown>)
   }
 })
 

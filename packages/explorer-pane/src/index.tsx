@@ -469,5 +469,17 @@ export function registerExplorerPane(): void {
         ] : []),
       ]
     },
+    registerKeyboardShortcuts() {
+      return [
+        {
+          key: 'e',
+          meta: true,
+          description: 'New Explorer pane',
+          action: () => {
+            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'explorer' } }))
+          },
+        },
+      ]
+    },
   })
 }

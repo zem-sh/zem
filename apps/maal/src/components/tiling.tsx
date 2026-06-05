@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone } from '@/store/tiling-store'
+import { paneRegistry } from '@maal/pane'
 import { PaneViewRenderer } from './pane-views'
 import { PaneContextMenu } from './pane-context-menu'
 
@@ -82,10 +83,19 @@ export default function TilingLayout() {
       const paneIdx = w.tiles[tileIdx]?.focusedPane ?? 0
       const key = e.key.toLowerCase()
 
-      if (key === 'n' && !e.shiftKey) { e.preventDefault(); s.newTile() }
+      // Check pane-registered shortcuts first
+      for (const pane of paneRegistry.getAll()) {
+        const shortcuts = pane.registerKeyboardShortcuts?.() ?? []
+        for (const sc of shortcuts) {
+          if (sc.key === key && sc.meta === meta && sc.shift === (e.shiftKey || undefined)) {
+            e.preventDefault()
+            sc.action()
+            return
+          }
+        }
+      }
+
       if (key === 's') { e.preventDefault(); s.splitDown(s.focusedWs, tileIdx) }
-      if (key === 'e') { e.preventDefault(); s.newTile('explorer') }
-      if (key === 'm') { e.preventDefault(); s.newTile('empty') }
       if (key === 'w' && !e.shiftKey) { e.preventDefault(); s.closePane(s.focusedWs, tileIdx, paneIdx) }
       if (key === 'c' && e.shiftKey) { e.preventDefault(); s.closeTile(s.focusedWs, tileIdx) }
 
@@ -167,8 +177,18 @@ export default function TilingLayout() {
         s.applyTileResize(s.focusedWs, tileIdx, next)
       }
     }
+
+    const onNewTile = (e: Event) => {
+      const kind = (e as CustomEvent).detail?.kind
+      useTilingStore.getState().newTile(kind)
+    }
+
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('pane:new-tile', onNewTile)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pane:new-tile', onNewTile)
+    }
   }, [])
 
   // ── Scroll carousel to focused workspace (only when focusedWs changes) ──

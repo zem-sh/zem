@@ -20,7 +20,6 @@ import { useSettingsStore } from "@/store/settings-store"
 import {
   ArrowUpFromLine,
   FolderKanban,
-  LayoutPanelTop,
   Settings,
   Keyboard,
   Info,
@@ -141,6 +140,19 @@ function CommandPaletteContent() {
     const result: CommandGroupData[] = []
 
     // ── Actions group ────────────────────────────────────────────────────
+    const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+      kind: "action",
+      value: `new-${p.kind}-tile`,
+      searchTerms: [`new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
+      title: `New ${p.title} tile`,
+      description: `Add a ${p.title.toLowerCase()} tile`,
+      icon: <p.icon className="size-4 text-muted-foreground/80" />,
+      run: () => {
+        newTile(p.kind)
+        setOpen(false)
+      },
+    }))
+
     const actions: CommandItemData[] = [
       {
         kind: "action",
@@ -154,30 +166,7 @@ function CommandPaletteContent() {
           setOpen(false)
         },
       },
-      {
-        kind: "action",
-        value: "new-tile",
-        searchTerms: ["new tile", "create tile", "add tile", "split"],
-        title: "New tile",
-        description: "Add a new tile to current workspace",
-        icon: <LayoutPanelTop className="size-4 text-muted-foreground/80" />,
-        run: () => {
-          newTile("terminal")
-          setOpen(false)
-        },
-      },
-      {
-        kind: "action",
-        value: "new-explorer-tile",
-        searchTerms: ["new explorer tile", "file explorer", "browse files"],
-        title: "New explorer tile",
-        description: "Add a file explorer tile",
-        icon: <FolderTree className="size-4 text-muted-foreground/80" />,
-        run: () => {
-          newTile("explorer")
-          setOpen(false)
-        },
-      },
+      ...paneActions,
       {
         kind: "action",
         value: "split-down",
