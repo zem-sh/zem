@@ -1,10 +1,10 @@
 mod git_commands;
 
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use tauri::Manager;
 use tauri::Emitter;
-use notify::{Watcher, RecommendedWatcher, RecursiveMode};
+use tauri::Manager;
 
 // Clipboard state for copy/cut/paste
 #[derive(Default)]
@@ -41,7 +41,13 @@ fn list_directory(path: String) -> Result<Vec<serde_json::Value>, String> {
         let permissions = {
             use std::os::unix::fs::PermissionsExt;
             let mode = metadata.permissions().mode();
-            let file_type = if metadata.is_dir() { 'd' } else if metadata.file_type().is_symlink() { 'l' } else { '-' };
+            let file_type = if metadata.is_dir() {
+                'd'
+            } else if metadata.file_type().is_symlink() {
+                'l'
+            } else {
+                '-'
+            };
             let perms = [
                 if mode & 0o400 != 0 { 'r' } else { '-' },
                 if mode & 0o200 != 0 { 'w' } else { '-' },
@@ -122,7 +128,10 @@ fn rename_entry(old_path: String, new_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn copy_to_clipboard(paths: Vec<String>, state: tauri::State<'_, std::sync::Mutex<ClipboardState>>) -> Result<(), String> {
+fn copy_to_clipboard(
+    paths: Vec<String>,
+    state: tauri::State<'_, std::sync::Mutex<ClipboardState>>,
+) -> Result<(), String> {
     let mut clip = state.lock().map_err(|e| e.to_string())?;
     clip.paths = paths.into_iter().map(PathBuf::from).collect();
     clip.cut = false;
@@ -130,7 +139,10 @@ fn copy_to_clipboard(paths: Vec<String>, state: tauri::State<'_, std::sync::Mute
 }
 
 #[tauri::command]
-fn cut_to_clipboard(paths: Vec<String>, state: tauri::State<'_, std::sync::Mutex<ClipboardState>>) -> Result<(), String> {
+fn cut_to_clipboard(
+    paths: Vec<String>,
+    state: tauri::State<'_, std::sync::Mutex<ClipboardState>>,
+) -> Result<(), String> {
     let mut clip = state.lock().map_err(|e| e.to_string())?;
     clip.paths = paths.into_iter().map(PathBuf::from).collect();
     clip.cut = true;
@@ -138,7 +150,10 @@ fn cut_to_clipboard(paths: Vec<String>, state: tauri::State<'_, std::sync::Mutex
 }
 
 #[tauri::command]
-fn paste_clipboard(dest_dir: String, state: tauri::State<'_, std::sync::Mutex<ClipboardState>>) -> Result<String, String> {
+fn paste_clipboard(
+    dest_dir: String,
+    state: tauri::State<'_, std::sync::Mutex<ClipboardState>>,
+) -> Result<String, String> {
     let clip = state.lock().map_err(|e| e.to_string())?;
     if clip.paths.is_empty() {
         return Ok("Nothing to paste".to_string());
@@ -175,9 +190,18 @@ fn paste_clipboard(dest_dir: String, state: tauri::State<'_, std::sync::Mutex<Cl
     }
 
     let msg = if errors.is_empty() {
-        format!("Pasted {} {}", count, if count == 1 { "item" } else { "items" })
+        format!(
+            "Pasted {} {}",
+            count,
+            if count == 1 { "item" } else { "items" }
+        )
     } else {
-        format!("Pasted {} {}, {} failed", count, if count == 1 { "item" } else { "items" }, errors.len())
+        format!(
+            "Pasted {} {}, {} failed",
+            count,
+            if count == 1 { "item" } else { "items" },
+            errors.len()
+        )
     };
 
     Ok(msg)
@@ -323,6 +347,19 @@ pub fn run() {
             undo,
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
+                let window = app.get_webview_window("main").unwrap();
+                apply_vibrancy(
+                    &window,
+                    NSVisualEffectMaterial::FullScreenUI,
+                    None,
+                    Some(16.0),
+                )
+                .expect("Failed to apply vibrancy");
+            }
+
             let config_path = config_path();
             let app_handle = app.handle().clone();
 

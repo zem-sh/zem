@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { Server, Cloud, Trash2, Plus, Folder, Pen } from 'lucide-react'
+import { Servers, Cloud, Trash, Plus, Folder, Pen, ChevronLeft } from '@mynaui/icons-react'
 import type { RemoteConnectionConfig, SftpConnectionConfig, S3ConnectionConfig, LocalConnectionConfig } from '../types'
 
 import {
@@ -263,24 +263,34 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   }
 
   return (
-    <div className="  h-full p-4 overflow-hidden">
-      <div className='flex justify-between mb-4'>
+    <div className="h-full p-4 max-w-lg mx-auto mt-12">
+      <div className='flex relative justify-between mb-4'>
+        {tab &&
+          <Button
+            onClick={() => setTab(null)}
+            variant={"outline"}
+            className="absolute -top-0.5 -left-9"
+            size={"icon-sm"}
+          >
+            <ChevronLeft strokeWidth={2.5} />
+          </Button>
+        }
         <h2 className="text-sm font-semibold">Connections</h2>
         <DropdownMenu>
           <DropdownMenuTrigger >
-            <Plus className="w-4 h-4" />
+            <Plus className="size-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => { setTab('local'); setError(null); setEditing(null); setLocalLabel(''); setLocalPath(homeDir) }}>
-              <Folder className="w-4 h-4 mr-2" />
+          <DropdownMenuContent align="end" className={"w-40 gap-4"}>
+            <DropdownMenuItem className="py-2" onClick={() => { setTab('local'); setError(null); setEditing(null); setLocalLabel(''); setLocalPath(homeDir) }}>
+              <Folder className="size-4" />
               Local Explorer
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { setTab('sftp'); setError(null); setEditing(null) }}>
-              <Server className="w-4 h-4 mr-2" />
+            <DropdownMenuItem className="py-2" onClick={() => { setTab('sftp'); setError(null); setEditing(null) }}>
+              <Servers className="size-4" />
               SFTP Connection
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { setTab('s3'); setError(null); setEditing(null) }}>
-              <Cloud className="w-4 h-4 mr-2" />
+            <DropdownMenuItem className="py-2" onClick={() => { setTab('s3'); setError(null); setEditing(null) }}>
+              <Cloud className="size-4" />
               S3 Connection
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -294,12 +304,12 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
       {!tab && (
         <div className="space-y-4 overflow-y-auto">
           {savedConnections.length > 0 ? (
-            <div>
+            <div className='-mr-1'>
               <div className="space-y-1">
                 {savedConnections.map((config) => (
                   <div
                     key={config.id}
-                    className="flex items-center gap-2 px-1 py-2 rounded hover:bg-accent/20 group"
+                    className="flex items-center gap-2  py-2 rounded hover:bg-accent/20 group"
                   >
                     <button
                       onClick={() => handleConnectSaved(config)}
@@ -307,7 +317,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                       className="flex-1 flex items-center gap-2 text-xs text-left"
                     >
                       {config.type === 'sftp' ? (
-                        <Server size={14} />
+                        <Servers size={14} />
                       ) : config.type === 's3' ? (
                         <Cloud size={14} />
                       ) : (
@@ -343,7 +353,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                       variant="ghost"
                       className="p-1 text-red-400"
                     >
-                      <Trash2 className="size-4" />
+                      <Trash className="size-4" />
                     </Button>
                   </div>
                 ))}
@@ -359,12 +369,6 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
 
       {tab === 'local' && (
         <div className="space-y-3">
-          <button
-            onClick={() => setTab(null)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            &larr; Back
-          </button>
           <div>
             <label className="block text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">Label</label>
             <input

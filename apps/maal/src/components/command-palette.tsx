@@ -74,21 +74,8 @@ function filterGroups(groups: CommandGroupData[], query: string): CommandGroupDa
 export function CommandPalette() {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
-  const toggleOpen = useCommandPaletteStore((s) => s.toggleOpen)
 
-  // Listen for Cmd+P
-  useEffect(() => {
-    const handler = (e: globalThis.KeyboardEvent) => {
-      if (e.defaultPrevented) return
-      if ((e.metaKey || e.ctrlKey) && e.key === "p") {
-        e.preventDefault()
-        e.stopPropagation()
-        toggleOpen()
-      }
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [toggleOpen])
+  // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>

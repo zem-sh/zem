@@ -124,7 +124,6 @@ interface TilingState {
 
   // Layout options
   padding: number
-  borderRadius: number
   borderSize: number
 
   // Appearance options
@@ -173,7 +172,6 @@ interface TilingState {
 
   // ── Layout actions
   setPadding: (v: number) => void
-  setBorderRadius: (v: number) => void
   setBorderSize: (v: number) => void
 
   // ── Appearance actions
@@ -212,7 +210,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   focusedWs: 0,
   focusedPaneUuid: initialWorkspace.tiles[0].panes[0].uuid,
   padding: 2,
-  borderRadius: 8,
   borderSize: 1,
   backgroundTransparency: 100,
   backdropFilter: false,
@@ -505,11 +502,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   // ── Layout ────────────────────────────────────────────────────────────────
 
   setPadding: (v) => { updateConfig('layout', 'padding', v); set({ padding: v }) },
-  setBorderRadius: (v) => {
-    document.documentElement.style.setProperty('--radius', `${v}px`)
-    updateConfig('layout', 'border_radius', v)
-    set({ borderRadius: v })
-  },
   setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
 
   setBackgroundTransparency: (v) => { updateConfig('appearance', 'background_transparency', v); set({ backgroundTransparency: v }) },

@@ -13,11 +13,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
-import {
-  BellIcon, BotIcon, ChevronRight, Folder, Plus,
-  SearchIcon, Settings, Terminal, Database,
-  Globe,
-} from "lucide-react"
 import { paneRegistry } from "@maal/pane"
 import { Button } from "./ui/button"
 import { useTilingStore } from "@/store/tiling-store"
@@ -26,6 +21,8 @@ import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
+import { Bell, ChevronRight, CogFour, CogThree, CogTwo, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
+import { BotIcon } from 'lucide-react'
 
 type WsMenuItem = {
   label: string
@@ -317,7 +314,7 @@ export function AppSidebar() {
           </div>
           <div>
             <Button className='-mr-2.5' size={"icon-lg"} variant={"ghost"}>
-              <BellIcon />
+              <Bell strokeWidth={2.5} />
             </Button>
           </div>
         </div>
@@ -325,9 +322,9 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/30 shadow-lg justify-between mx-px flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
-            <div className='flex  items-center gap-1'>
-              <SearchIcon size={14} />
+          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
+            <div className='flex items-center gap-1'>
+              <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>
             </div>
             <Kbd>⌘ P</Kbd>
@@ -336,7 +333,7 @@ export function AppSidebar() {
             <SidebarGroup className="min-h-0 overflow-hidden text-sm t-resize" style={{ flex: groupFlex(0, ratios[0]) }}>
               <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>
               <SidebarGroupAction onClick={newWorkspace}>
-                <Plus /> <span className="sr-only">Add Workspace</span>
+                <Plus strokeWidth={2.5} /> <span className="sr-only">Add Workspace</span>
               </SidebarGroupAction>
               <ScrollFade>
                 {workspaces.map((ws, i) => {
@@ -361,11 +358,14 @@ export function AppSidebar() {
                       >
 
                         <ChevronRight
+                          strokeWidth={2.5}
                           className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/collapsible:rotate-90"
                         />
 
                         <div className='flex items-center text-foreground gap-2 min-w-0'>
-                          <Folder className="shrink-0 size-4" />
+                          <span>
+                            <FolderOne strokeWidth={2.5} className="shrink-0 transition-none transform-none size-5" />
+                          </span>
                           <span
                             className="truncate min-w-0"
                             onDoubleClick={e => {
@@ -413,8 +413,8 @@ export function AppSidebar() {
                               )}
                             >
                               {(() => {
-                                const Icon = paneRegistry.getIcon(pane.kind) ?? Folder
-                                return <Icon className="size-3.5" />
+                                const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
+                                return <Icon className="size-4" />
                               })()}
                               <span>{pane.title} #{pane.uuid}</span>
                             </div>
@@ -439,7 +439,7 @@ export function AppSidebar() {
                   <SidebarGroupLabel>AGENTS</SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <SidebarGroupAction>
-                  <Plus />
+                  <Plus strokeWidth={2.5} />
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col text-sm flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
@@ -450,7 +450,7 @@ export function AppSidebar() {
                             <div className='flex items-center'>
                               <div className='flex items-center text-foreground gap-2'>
                                 <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                <BotIcon className='size-3.5' />
+                                <BotIcon className='size-5' strokeWidth={2} />
                                 <span>opencode</span>
                                 <span className='text-muted-foreground text-xs'>(ws 1)</span>
                               </div>
@@ -477,7 +477,7 @@ export function AppSidebar() {
                   <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <SidebarGroupAction>
-                  <Plus />
+                  <Plus strokeWidth={2.5} />
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
@@ -486,7 +486,7 @@ export function AppSidebar() {
                         {ws.tiles.flatMap((tile, ti) =>
                           tile.panes
                             .filter(p => p.kind === 'explorer')
-                            .map((pane, pi) => (
+                            .map((pane) => (
                               <div
                                 key={pane.uuid}
                                 onClick={() => focusPane(wi, ti, tile.panes.indexOf(pane))}
@@ -496,7 +496,7 @@ export function AppSidebar() {
                                 )}
                               >
                                 <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                <Folder className="shrink-0 size-3.5" />
+                                <FolderOne className="shrink-0 size-3.5" />
                                 <span className="truncate">{pane.title}</span>
                                 <span className='text-muted-foreground text-xs'>({ws.name})</span>
                               </div>
@@ -521,7 +521,7 @@ export function AppSidebar() {
                   <SidebarGroupLabel>DATABASE</SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <SidebarGroupAction>
-                  <Plus />
+                  <Plus strokeWidth={2.5} />
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
@@ -563,7 +563,7 @@ export function AppSidebar() {
                   <SidebarGroupLabel>SSH</SidebarGroupLabel>
                 </CollapsibleTrigger>
                 <SidebarGroupAction>
-                  <Plus />
+                  <Plus strokeWidth={2.5} />
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
@@ -601,7 +601,7 @@ export function AppSidebar() {
         <SidebarMenuButton
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
-          <Settings />
+          <CogFour strokeWidth={2.5} />
           <>Settings</>
         </SidebarMenuButton>
         <SidebarMenuButton

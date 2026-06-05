@@ -1,6 +1,7 @@
-import { ChevronRight, Home, RefreshCw, ArrowUp, Unplug, Server, Cloud } from 'lucide-react'
+import { ChevronRight, Home, Refresh, ArrowUp, Unlink, Servers, Cloud } from '@mynaui/icons-react'
 import { cn } from '../utils'
 import type { RemoteConnectionType } from '../types'
+import { Button } from './ui/button'
 
 interface ToolbarProps {
   currentPath: string | null
@@ -37,42 +38,46 @@ export function Toolbar({
 
   return (
     <div className="flex items-center gap-1 p-2 shrink-0 min-w-0">
-      <button
+      <Button
         onClick={onBack}
         disabled={historyIndex <= 0}
-        className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
+        variant="outline"
+        size="icon-lg"
         title="Back"
       >
         <ChevronRight className="size-4 rotate-180" />
-      </button>
-      <button
+      </Button>
+      <Button
         onClick={onForward}
         disabled={historyIndex >= historyLength - 1}
-        className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
+        variant="outline"
+        size="icon-lg"
         title="Forward"
       >
         <ChevronRight className="w-4 h-4" />
-      </button>
-      <button
+      </Button>
+      <Button
         onClick={onUp}
         disabled={!canGoUp}
-        className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
+        variant="outline"
+        size="icon-lg"
         title="Go up"
       >
         <ArrowUp className="w-4 h-4" />
-      </button>
-      <button
+      </Button>
+      <Button
         onClick={onHome}
-        className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none"
+        variant="outline"
+        size="icon-lg"
         title="Home"
       >
         <Home className="w-4 h-4" />
-      </button>
+      </Button>
 
       {isRemote && (
         <div className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
           {remoteType === 'sftp' ? (
-            <Server className="w-3 h-3" />
+            <Servers className="w-3 h-3" />
           ) : (
             <Cloud className="w-3 h-3" />
           )}
@@ -80,26 +85,28 @@ export function Toolbar({
         </div>
       )}
 
-      <div className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs py-1 px-2 bg-sidebar-accent/50 rounded border border-border ml-1">
+      <div className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs p-2 rounded-lg border border-border hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:bg-input/20">
         {currentPath || 'Loading...'}
       </div>
 
-      <button
+      <Button
         onClick={onRefresh}
-        className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none"
+        variant="outline"
+        size="icon-lg"
         title="Refresh"
       >
-        <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
-      </button>
+        <Refresh className={cn("w-4 h-4", loading && "animate-spin")} />
+      </Button>
 
       {onDisconnect && (
-        <button
+        <Button
           onClick={onDisconnect}
-          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none text-muted-foreground hover:text-red-400"
+          variant="outline"
+          size="icon-lg"
           title="Disconnect"
         >
-          <Unplug className="w-4 h-4" />
-        </button>
+          <Unlink className="w-4 h-4" />
+        </Button>
       )}
     </div>
   )

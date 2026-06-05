@@ -35,7 +35,6 @@ export interface SessionData {
   focusedPaneUuid: string | null
   appearance: {
     padding: number
-    borderRadius: number
     backgroundTransparency: number
     backdropFilter: boolean
     noiseAmount: number
@@ -70,7 +69,6 @@ export function serializeSession(): SessionData {
     focusedPaneUuid: s.focusedPaneUuid,
     appearance: {
       padding: s.padding,
-      borderRadius: s.borderRadius,
       backgroundTransparency: s.backgroundTransparency,
       backdropFilter: s.backdropFilter,
       noiseAmount: s.noiseAmount,
@@ -119,7 +117,6 @@ export function loadSessionIntoStore(data: SessionData): void {
     focusedWs: data.focusedWs,
     focusedPaneUuid,
     padding: data.appearance.padding,
-    borderRadius: data.appearance.borderRadius,
     backgroundTransparency: data.appearance.backgroundTransparency,
     backdropFilter: data.appearance.backdropFilter,
     noiseAmount: data.appearance.noiseAmount,
@@ -127,7 +124,7 @@ export function loadSessionIntoStore(data: SessionData): void {
     inactivePaneOpacity: data.appearance.inactivePaneOpacity ?? 60,
   })
 
-  document.documentElement.style.setProperty('--radius', `${data.appearance.borderRadius}px`)
+  document.documentElement.style.setProperty('--app-bg-pct', `${data.appearance.backgroundTransparency}%`)
 }
 
 async function saveScrollback(paneUuid: string, text: string): Promise<void> {

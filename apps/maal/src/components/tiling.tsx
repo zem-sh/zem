@@ -1,11 +1,9 @@
 import { useRef, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone } from '@/store/tiling-store'
-import { paneRegistry } from '@maal/pane'
+import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
 import { PaneViewRenderer } from './pane-views'
 import { PaneContextMenu } from './pane-context-menu'
-
-const WIDTH_PRESETS = [0.33, 0.5, 0.66]
 
 // ─── TilingLayout ─────────────────────────────────────────────────────────────
 
@@ -22,7 +20,6 @@ export default function TilingLayout() {
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const savedWidths = useRef<Record<number, number>>({})
 
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
@@ -74,107 +71,16 @@ export default function TilingLayout() {
   // ── Keyboard shortcuts ────────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const meta = e.metaKey
-      if (!meta) return
-      const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (!w) return
-      const tileIdx = w.focusedTile
-      const paneIdx = w.tiles[tileIdx]?.focusedPane ?? 0
-      const key = e.key.toLowerCase()
+      if (!e.metaKey) return
+      if (e.defaultPrevented) return
 
-      // Check pane-registered shortcuts first
-      for (const pane of paneRegistry.getAll()) {
-        const shortcuts = pane.registerKeyboardShortcuts?.() ?? []
-        for (const sc of shortcuts) {
-          if (sc.key === key && sc.meta === meta && sc.shift === (e.shiftKey || undefined)) {
-            e.preventDefault()
-            sc.action()
-            return
-          }
-        }
-      }
-
-      if (key === 's') { e.preventDefault(); s.splitDown(s.focusedWs, tileIdx) }
-      if (key === 'w' && !e.shiftKey) { e.preventDefault(); s.closePane(s.focusedWs, tileIdx, paneIdx) }
-      if (key === 'c' && e.shiftKey) { e.preventDefault(); s.closeTile(s.focusedWs, tileIdx) }
-
-      if (key === 'h' && !e.shiftKey) {
+      // Check pane-registered shortcuts first, then layout shortcuts
+      const allShortcuts = [...getPaneShortcuts(), ...layoutShortcuts]
+      for (const s of allShortcuts) {
+        if (!s.match(e)) continue
         e.preventDefault()
-        if (tileIdx > 0) {
-          s.focusPane(s.focusedWs, tileIdx - 1, w.tiles[tileIdx - 1]?.focusedPane ?? 0)
-        }
-      }
-      if (key === 'l' && !e.shiftKey) {
-        e.preventDefault()
-        if (tileIdx < w.tiles.length - 1) {
-          s.focusPane(s.focusedWs, tileIdx + 1, w.tiles[tileIdx + 1]?.focusedPane ?? 0)
-        }
-      }
-      if (key === 'k' && !e.shiftKey) {
-        e.preventDefault()
-        if (paneIdx > 0) {
-          s.focusPane(s.focusedWs, tileIdx, paneIdx - 1)
-        } else {
-          const prevWsIdx = s.focusedWs - 1
-          if (prevWsIdx >= 0) {
-            s.selectWorkspace(prevWsIdx)
-          }
-        }
-      }
-      if (key === 'j' && !e.shiftKey) {
-        e.preventDefault()
-        const totalPanes = w.tiles[tileIdx]?.panes.length ?? 1
-        if (paneIdx < totalPanes - 1) {
-          s.focusPane(s.focusedWs, tileIdx, paneIdx + 1)
-        } else {
-          const nextWsIdx = s.focusedWs + 1
-          if (nextWsIdx < s.workspaces.length) {
-            s.selectWorkspace(nextWsIdx)
-          }
-        }
-      }
-
-      // Pane reorder (with Shift)
-      if (key === 'h' && e.shiftKey) { e.preventDefault(); s.movePaneLeft(s.focusedWs, tileIdx, paneIdx) }
-      if (key === 'l' && e.shiftKey) { e.preventDefault(); s.movePaneRight(s.focusedWs, tileIdx, paneIdx) }
-      if (key === 'k' && e.shiftKey) { e.preventDefault(); s.movePaneUp(s.focusedWs, tileIdx, paneIdx) }
-      if (key === 'j' && e.shiftKey) { e.preventDefault(); s.movePaneDown(s.focusedWs, tileIdx, paneIdx) }
-
-      // Tile width resize
-      if (key === '[' && !e.shiftKey) {
-        e.preventDefault()
-        s.applyTileResize(s.focusedWs, tileIdx, Math.max(0.1, (w.tileWidths[tileIdx] ?? 0.5) - 0.1))
-      }
-      if (key === ']' && !e.shiftKey) {
-        e.preventDefault()
-        s.applyTileResize(s.focusedWs, tileIdx, Math.min(1, (w.tileWidths[tileIdx] ?? 0.5) + 0.1))
-      }
-
-      // Pane height resize
-      if (key === '[' && e.shiftKey) { e.preventDefault(); s.adjustPaneHeight(s.focusedWs, tileIdx, paneIdx, -0.05) }
-      if (key === ']' && e.shiftKey) { e.preventDefault(); s.adjustPaneHeight(s.focusedWs, tileIdx, paneIdx, 0.05) }
-
-      // Toggle full width
-      if (key === 'f' && !e.shiftKey) {
-        e.preventDefault()
-        const current = w.tileWidths[tileIdx]
-        const saved = savedWidths.current[tileIdx]
-        if (saved !== undefined) {
-          s.applyTileResize(s.focusedWs, tileIdx, saved)
-          delete savedWidths.current[tileIdx]
-        } else {
-          savedWidths.current[tileIdx] = current
-          s.applyTileResize(s.focusedWs, tileIdx, 1)
-        }
-      }
-
-      // Cycle width presets
-      if (key === 'r' && !e.shiftKey) {
-        e.preventDefault()
-        const current = w.tileWidths[tileIdx]
-        const next = WIDTH_PRESETS.find(p => p > current + 0.01) ?? WIDTH_PRESETS[0]
-        s.applyTileResize(s.focusedWs, tileIdx, next)
+        s.action(e)
+        return
       }
     }
 

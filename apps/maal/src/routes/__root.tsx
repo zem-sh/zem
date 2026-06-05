@@ -2,13 +2,16 @@ import { createRootRoute, Outlet } from '@tanstack/react-router'
 import { AppSidebar } from '@/components/app-sidebar';
 import { CommandPalette } from '@/components/command-palette';
 import { SettingsDialog } from '@/components/settings-dialog';
+import { KeybindingsHelp } from '@/components/keybindings-help';
 import { WelcomeScreen } from '@/components/welcome-screen';
 import { Overview } from '@/components/overview';
 import { useTilingStore } from '@/store/tiling-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useSidebar } from '@/components/ui/sidebar';
+import { useCommandPaletteStore } from '@/store/command-palette-store';
 import { paneMetaRegistry } from '@maal/pane'
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
 
 const RootLayout = () => {
   const {
@@ -17,7 +20,23 @@ const RootLayout = () => {
     toggleOverview, selectWorkspaceByIndex,
   } = useTilingStore()
   const { sidebarMode } = useSidebar()
+  const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
   const isEmpty = workspaces.length === 0
+  const [keybindingsOpen, setKeybindingsOpen] = useState(false)
+
+  // Register global shortcut actions with the centralized registry
+  useEffect(() => {
+    const { setOpen: setSettingsOpen, setTab: setSettingsTab } = useSettingsStore.getState()
+    registerGlobalActions({
+      toggleOverview,
+      setSettingsOpen,
+      setSettingsTab,
+      setKeybindingsOpen,
+      newWorkspace,
+      selectWorkspaceByIndex,
+      toggleCommandPalette,
+    })
+  }, [toggleOverview, newWorkspace, selectWorkspaceByIndex, toggleCommandPalette])
 
   // Track pane CWD changes from terminal OSC 7 PWD sequences
   useEffect(() => {
@@ -31,38 +50,33 @@ const RootLayout = () => {
     return () => window.removeEventListener('pane-cwd', handler)
   }, [])
 
-  // Global shortcuts: ⌘⇧N new workspace · ⌘, settings · ⌘O overview · ⌘1..9 jump
+  // Global shortcuts: dispatched from centralized registry
   useEffect(() => {
-    const { setOpen: setSettingsOpen, setTab: setSettingsTab } = useSettingsStore.getState()
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       const meta = e.metaKey || e.ctrlKey
       if (!meta) return
-      const key = e.key.toLowerCase()
-      const isOverviewOpen = useTilingStore.getState().overviewOpen
+
       // ⌘O always toggles overview, even when it's already open
-      if (key === 'o' && !e.shiftKey) {
+      if (e.key.toLowerCase() === 'o' && !e.shiftKey) {
         e.preventDefault()
         toggleOverview()
         return
       }
+
       // Skip other shortcuts while overview owns the keyboard
-      if (isOverviewOpen) return
-      if (e.shiftKey && key === 'n') {
+      if (useTilingStore.getState().overviewOpen) return
+
+      for (const s of globalShortcuts) {
+        if (!s.match(e)) continue
         e.preventDefault()
-        newWorkspace()
-      } else if (key === ',' && !e.shiftKey) {
-        e.preventDefault()
-        setSettingsOpen(true)
-        setSettingsTab('general')
-      } else if (!e.shiftKey && /^[1-9]$/.test(key)) {
-        e.preventDefault()
-        selectWorkspaceByIndex(parseInt(key, 10) - 1)
+        s.action(e)
+        return
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [newWorkspace, toggleOverview, selectWorkspaceByIndex])
+  }, [toggleOverview])
 
   useEffect(() => {
     const root = document.documentElement
@@ -93,6 +107,7 @@ const RootLayout = () => {
     )}
     <CommandPalette />
     <SettingsDialog />
+    <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} />
     <Overview />
   </div>
 }

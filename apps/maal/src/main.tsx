@@ -27,7 +27,6 @@ setConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unk
 registerStoreSync((config: MaalConfig) => {
   const tiling = useTilingStore.getState()
   tiling.setPadding(config.layout.padding)
-  tiling.setBorderRadius(config.layout.border_radius)
   tiling.setBorderSize(config.layout.border_size)
   tiling.setBackgroundTransparency(config.appearance.background_transparency)
   tiling.setBackdropFilter(config.appearance.backdrop_filter)

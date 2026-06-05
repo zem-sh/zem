@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { Loader2, ChevronRight } from 'lucide-react'
+import { Spinner, ChevronRight } from '@mynaui/icons-react'
 import type { FileEntry, ColWidths } from '../types'
 import { cn, formatFileSize, formatRelativeTime, sortEntries } from '../utils'
 import { EntryIcon } from './entry-icon'
@@ -62,7 +62,7 @@ export function TreeNode({
     } else if (onOpenFile) {
       onOpenFile(entry.path)
     } else {
-      invoke("open_path", { path: entry.path }).catch(() => {})
+      invoke("open_path", { path: entry.path }).catch(() => { })
     }
   }
 
@@ -149,7 +149,7 @@ export function TreeNode({
               className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground"
               style={{ paddingLeft: `${24 + (depth + 1) * 16}px` }}
             >
-              <Loader2 className="w-3 h-3 animate-spin" />
+              <Spinner className="w-3 h-3 animate-spin" />
               loading...
             </div>
           )}

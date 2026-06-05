@@ -11,6 +11,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { GHOSTTY_VERSION } from '@maal/terminal-pane'
 import { HexColorPicker } from 'react-colorful'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { getKeybindingGroups } from '@/lib/keybindings'
 
 export function SettingsDialog() {
   const open = useSettingsStore(s => s.open)
@@ -51,7 +53,6 @@ const pctLabels: Record<string, string> = {
   '0': '0%', '25': '25%', '50': '50%', '75': '75%', '100': '100%',
 }
 const paddingLabels: Record<string, string> = { '0': 'Compact', '2': 'Normal', '3': 'Space' }
-const radiusLabels: Record<string, string> = { '0': 'None', '8': 'Normal', '12': 'Large' }
 const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
@@ -73,7 +74,6 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (hex: strin
 function GeneralSettings() {
   const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
   const paddingValue = useTilingStore(s => s.padding)
-  const borderRadius = useTilingStore(s => s.borderRadius)
   const borderSize = useTilingStore(s => s.borderSize)
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
   const noiseAmount = useTilingStore(s => s.noiseAmount)
@@ -179,25 +179,6 @@ function GeneralSettings() {
                   <SelectItem value="0">Compact</SelectItem>
                   <SelectItem value="2">Normal</SelectItem>
                   <SelectItem value="3">Space</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <Separator className="my-1" />
-          <div className="flex p-2 justify-between items-center">
-            <div>
-              <h2 className="text-xs font-semibold">Border Radius</h2>
-              <span className="text-xs text-muted-foreground">Pane corner rounding</span>
-            </div>
-            <Select value={String(borderRadius)} onValueChange={v => useTilingStore.getState().setBorderRadius(Number(v))}>
-              <SelectTrigger className="w-45">
-                <SelectValue>{radiusLabels[String(borderRadius)]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="0">None</SelectItem>
-                  <SelectItem value="8">Normal</SelectItem>
-                  <SelectItem value="12">Large</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -318,11 +299,48 @@ function GeneralSettings() {
   )
 }
 
-function KeybindingsSettings() {
+interface KeybindingGroup {
+  label: string
+  bindings: { keys: string[]; description: string }[]
+}
+
+function KeybindingRow({ binding }: { binding: { keys: string[]; description: string } }) {
+  return (
+    <div className="flex items-center justify-between py-1.5">
+      <span className="text-xs text-foreground">{binding.description}</span>
+      <KbdGroup>
+        {binding.keys.map((key, i) => (
+          <Kbd key={i}>{key}</Kbd>
+        ))}
+      </KbdGroup>
+    </div>
+  )
+}
+
+function KeybindingGroupSection({ group }: { group: KeybindingGroup }) {
   return (
     <div>
+      <h3 className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1.5">{group.label}</h3>
+      <div className="bg-card border border-border rounded-xl divide-y divide-border">
+        {group.bindings.map((binding, i) => (
+          <div key={i} className="px-3">
+            <KeybindingRow binding={binding} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function KeybindingsSettings() {
+  const groups = getKeybindingGroups()
+
+  return (
+    <div className="space-y-3">
       <h2 className="text-lg font-semibold mb-4">Keybindings</h2>
-      <p className="text-muted-foreground">Keybinding settings coming soon.</p>
+      {groups.map((group, i) => (
+        <KeybindingGroupSection key={i} group={group} />
+      ))}
     </div>
   )
 }

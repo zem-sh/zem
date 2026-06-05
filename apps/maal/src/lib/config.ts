@@ -7,7 +7,6 @@ export interface MaalConfig {
   }
   layout: {
     padding: number
-    border_radius: number
     border_size: number
   }
   appearance: {
@@ -46,7 +45,6 @@ const defaultConfig: MaalConfig = {
   },
   layout: {
     padding: 2,
-    border_radius: 8,
     border_size: 1,
   },
   appearance: {
@@ -109,7 +107,7 @@ function parseToml(text: string): MaalConfig {
           value = value.replace(/'/g, '"')
           setConfigValue(config, currentSection, key, JSON.parse(value))
           continue
-        } catch {}
+        } catch { }
       } else {
         const num = Number(value)
         if (!isNaN(num)) {
@@ -128,7 +126,7 @@ function parseToml(text: string): MaalConfig {
 function setConfigValue(config: MaalConfig, section: string, key: string, value: unknown) {
   const sectionKey = section as keyof MaalConfig
   if (config[sectionKey] && typeof config[sectionKey] === 'object') {
-    ;(config[sectionKey] as Record<string, unknown>)[key] = value
+    ; (config[sectionKey] as Record<string, unknown>)[key] = value
   }
 }
 
@@ -142,7 +140,6 @@ function toToml(config: MaalConfig): string {
 
   lines.push('[layout]')
   lines.push(`padding = ${config.layout.padding}`)
-  lines.push(`border_radius = ${config.layout.border_radius}`)
   lines.push(`border_size = ${config.layout.border_size}`)
   lines.push('')
 
@@ -192,7 +189,6 @@ function migrateFromLocalStorage(): MaalConfig | null {
     try {
       const layout = JSON.parse(layoutRaw)
       if (layout.padding !== undefined) { config.layout.padding = layout.padding; migrated = true }
-      if (layout.borderRadius !== undefined) { config.layout.border_radius = layout.borderRadius; migrated = true }
       if (layout.borderSize !== undefined) { config.layout.border_size = layout.borderSize; migrated = true }
       if (layout.backgroundTransparency !== undefined) { config.appearance.background_transparency = layout.backgroundTransparency; migrated = true }
       if (layout.backdropFilter !== undefined) { config.appearance.backdrop_filter = layout.backdropFilter; migrated = true }
@@ -201,7 +197,7 @@ function migrateFromLocalStorage(): MaalConfig | null {
       if (layout.inactivePaneOpacity !== undefined) { config.appearance.inactive_pane_opacity = layout.inactivePaneOpacity; migrated = true }
       if (layout.activeBorderColor !== undefined) { config.appearance.active_border_color = layout.activeBorderColor; migrated = true }
       if (layout.inactiveBorderColor !== undefined) { config.appearance.inactive_border_color = layout.inactiveBorderColor; migrated = true }
-    } catch {}
+    } catch { }
   }
 
   if (migrated) {
@@ -255,7 +251,7 @@ export function updateConfig(section: string, key: string, value: unknown) {
   if (syncingFromExternal) return
   const oldValue = (currentConfig as unknown as Record<string, Record<string, unknown>>)[section]![key]
   if (oldValue === value) return
-  ;(currentConfig as unknown as Record<string, Record<string, unknown>>)[section]![key] = value
+    ; (currentConfig as unknown as Record<string, Record<string, unknown>>)[section]![key] = value
   scheduleSave()
 }
 
@@ -272,7 +268,7 @@ export function reloadConfig(): void {
         }
         syncingFromExternal = false
       }
-    } catch {}
+    } catch { }
   }, 100)
 }
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { Loader2, Folder } from 'lucide-react'
+import { Spinner, Folder } from '@mynaui/icons-react'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
 import './styles.css'
 import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
@@ -359,7 +359,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         )}
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
-            <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
+            <Spinner className="w-4 h-4 text-muted-foreground animate-spin" />
             <span className="ml-2 text-muted-foreground">Loading...</span>
           </div>
         ) : !entries ? (
