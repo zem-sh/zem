@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { invoke } from '@tauri-apps/api/core'
 import { Loader2, Folder } from 'lucide-react'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
+import './styles.css'
 import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
 import { sortEntries } from './utils'
 import { setSelectedPath as storeSetSelectedPath } from './store'

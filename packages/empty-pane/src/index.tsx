@@ -3,8 +3,8 @@ import './styles.css'
 
 export function EmptyPane({ }: PaneComponentProps) {
   return (
-    <div className="w-full h-full flex items-center justify-center bg-card text-muted-foreground rounded-lg border border-border text-sm font-medium">
-      Empty Pane 2
+    <div className="w-full h-full flex items-center justify-center bg-card text-primary rounded-lg border border-border text-sm font-medium">
+      Empty Pane
     </div>
   )
 }

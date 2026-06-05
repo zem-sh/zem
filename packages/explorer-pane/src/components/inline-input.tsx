@@ -8,7 +8,7 @@ interface InlineInputProps {
 
 export function InlineInput({ input, onSubmit, onCancel }: InlineInputProps) {
   return (
-    <div className="absolute top-42 left-2 right-2 z-10 flex m-2 items-center gap-3 p-3 mx-1 border border-border rounded bg-card shadow-sm">
+    <div className="absolute top-2 left-2 right-2 z-10 flex m-2 items-center gap-3 p-3 mx-1 border border-border rounded bg-card shadow-sm">
       <span className="text-muted-foreground shrink-0 w-4 text-center">
         {input.mode === 'create' ? '+' : '\u2192'}
       </span>
