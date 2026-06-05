@@ -1,7 +1,23 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.explorer-scroll::-webkit-scrollbar { display: none; }
-.explorer-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.explorer-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.explorer-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}

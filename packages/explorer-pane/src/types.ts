@@ -58,7 +58,14 @@ export interface S3ConnectionConfig {
   force_path_style: boolean
 }
 
-export type RemoteConnectionConfig = SftpConnectionConfig | S3ConnectionConfig
+export interface LocalConnectionConfig {
+  type: 'local'
+  id: string
+  label: string
+  path: string
+}
+
+export type RemoteConnectionConfig = SftpConnectionConfig | S3ConnectionConfig | LocalConnectionConfig
 
 export interface ActiveRemoteConnection {
   id: string

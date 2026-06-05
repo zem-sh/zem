@@ -10,16 +10,16 @@ import { ColumnHeader } from './components/column-header'
 import { InlineInput as InlineInputComponent } from './components/inline-input'
 import { StatusBar } from './components/status-bar'
 import { TreeNode } from './components/tree-node'
-import { ConnectionDialog } from './components/connection-dialog'
+import { WelcomeScreen } from './components/welcome-screen'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
-import { useRemoteConnection, type RemoteState } from './hooks/use-remote-connection'
+import { useRemoteConnection } from './hooks/use-remote-connection'
 import './index.css'
 
 export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
@@ -31,7 +31,6 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const [notif, setNotif] = useState<string | null>(null)
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
-  const [showConnectionDialog, setShowConnectionDialog] = useState(false)
 
   const entriesContainerRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
@@ -159,7 +158,6 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
 
   const goHome = useCallback(() => {
     if (remote.remote.type !== 'local') {
-      // For remote, go to root
       loadDirectory(remote.remote.rootPath)
     } else {
       invoke<string>("home_dir").then((home) => loadDirectory(home))
@@ -205,8 +203,9 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     setHistory([])
     setHistoryIndex(-1)
     setEntries(null)
-    invoke<string>("home_dir").then((home) => loadDirectory(home))
-  }, [remote, loadDirectory])
+    setLoading(false)
+    setCurrentPath(null)
+  }, [remote])
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
   useExplorerKeyboard({
@@ -230,19 +229,13 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     goHome,
   })
 
-  // ── Cmd+E / Cmd+Shift+E handler ──────────────────────────────────────────
+  // ── Cmd+Shift+E handler ─────────────────────────────────────────────────
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'e') {
         e.preventDefault()
-        if (e.shiftKey) {
-          // Cmd+Shift+E: open local directly
-          if (remote.remote.type !== 'local') {
-            handleDisconnect()
-          }
-        } else {
-          // Cmd+E: open connection dialog
-          setShowConnectionDialog(true)
+        if (remote.remote.type !== 'local') {
+          handleDisconnect()
         }
       }
     }
@@ -284,15 +277,6 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const cancelInlineInput = () => setInlineInput(null)
 
   // ── Initial load ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    invoke<string>("home_dir")
-      .then((home) => loadDirectory(home, true))
-      .catch((e) => {
-        setError(String(e))
-        setLoading(false)
-      })
-  }, [])
-
   useEffect(() => {
     if (currentPath) loadDirectory(currentPath, false)
   }, [showHidden])
@@ -348,29 +332,32 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
 
   return (
     <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
-      <Toolbar
-        currentPath={currentPath}
-        loading={loading}
-        historyIndex={historyIndex}
-        historyLength={history.length}
-        canGoUp={!!canGoUp}
-        remoteType={remote.remote.type}
-        remoteLabel={remote.remote.config?.label}
-        onBack={goBack}
-        onForward={goForward}
-        onUp={goUp}
-        onHome={goHome}
-        onRefresh={refresh}
-        onDisconnect={remote.remote.type !== 'local' ? handleDisconnect : undefined}
-        onOpenConnection={() => setShowConnectionDialog(true)}
-      />
+      {entries && (
+        <Toolbar
+          currentPath={currentPath}
+          loading={loading}
+          historyIndex={historyIndex}
+          historyLength={history.length}
+          canGoUp={!!canGoUp}
+          remoteType={remote.remote.type}
+          remoteLabel={remote.remote.config?.label}
+          onBack={goBack}
+          onForward={goForward}
+          onUp={goUp}
+          onHome={goHome}
+          onRefresh={refresh}
+          onDisconnect={handleDisconnect}
+        />
+      )}
 
-      <div className="shrink-0 min-h-0 flex-1 min-w-0 overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden">
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
             <span className="ml-2 text-muted-foreground">Loading...</span>
           </div>
+        ) : !entries ? (
+          <WelcomeScreen onConnect={handleConnect} />
         ) : error ? (
           <div className="p-4 text-red-400">{error}</div>
         ) : entries ? (
@@ -418,20 +405,16 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         ) : null}
       </div>
 
-      <StatusBar
-        selectMode={selectMode}
-        showHidden={showHidden}
-        notif={notif}
-        selectedCount={selectedPaths.size}
-        fileCount={fileCount}
-        folderCount={folderCount}
-      />
-
-      <ConnectionDialog
-        open={showConnectionDialog}
-        onClose={() => setShowConnectionDialog(false)}
-        onConnect={handleConnect}
-      />
+      {entries && (
+        <StatusBar
+          selectMode={selectMode}
+          showHidden={showHidden}
+          notif={notif}
+          selectedCount={selectedPaths.size}
+          fileCount={fileCount}
+          folderCount={folderCount}
+        />
+      )}
     </div>
   )
 }

@@ -40,6 +40,12 @@ pub enum ConnectionConfig {
         secret_key: String,
         force_path_style: bool,
     },
+    #[serde(rename = "local")]
+    Local {
+        id: String,
+        label: String,
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

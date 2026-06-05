@@ -1,4 +1,4 @@
-import { ChevronRight, Home, RefreshCw, ArrowUp, Unplug, Server, Cloud, Folder } from 'lucide-react'
+import { ChevronRight, Home, RefreshCw, ArrowUp, Unplug, Server, Cloud } from 'lucide-react'
 import { cn } from '../utils'
 import type { RemoteConnectionType } from '../types'
 
@@ -16,7 +16,6 @@ interface ToolbarProps {
   onHome: () => void
   onRefresh: () => void
   onDisconnect?: () => void
-  onOpenConnection?: () => void
 }
 
 export function Toolbar({
@@ -33,7 +32,6 @@ export function Toolbar({
   onHome,
   onRefresh,
   onDisconnect,
-  onOpenConnection,
 }: ToolbarProps) {
   const isRemote = remoteType !== 'local'
 
@@ -94,27 +92,13 @@ export function Toolbar({
         <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
       </button>
 
-      {isRemote && onDisconnect && (
+      {onDisconnect && (
         <button
           onClick={onDisconnect}
           className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none text-muted-foreground hover:text-red-400"
           title="Disconnect"
         >
           <Unplug className="w-4 h-4" />
-        </button>
-      )}
-
-      {onOpenConnection && (
-        <button
-          onClick={onOpenConnection}
-          className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none text-muted-foreground hover:text-foreground"
-          title="Open Connection (Cmd+E)"
-        >
-          {isRemote ? (
-            <Unplug className="w-4 h-4" />
-          ) : (
-            <Folder className="w-4 h-4" />
-          )}
         </button>
       )}
     </div>
