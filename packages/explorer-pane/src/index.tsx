@@ -14,7 +14,6 @@ import { WelcomeScreen } from './components/welcome-screen'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
 import { useRemoteConnection } from './hooks/use-remote-connection'
-import './index.css'
 
 export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
@@ -350,7 +349,15 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         />
       )}
 
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+
+        {inlineInput && (
+          <InlineInputComponent
+            input={inlineInput}
+            onSubmit={submitInlineInput}
+            onCancel={cancelInlineInput}
+          />
+        )}
         {loading && !entries ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
@@ -373,13 +380,6 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                 className="absolute left-0 rounded-r-sm pointer-events-none z-10"
                 style={{ display: 'none', backgroundColor: 'var(--primary)', width: 3 }}
               />
-              {inlineInput && (
-                <InlineInputComponent
-                  input={inlineInput}
-                  onSubmit={submitInlineInput}
-                  onCancel={cancelInlineInput}
-                />
-              )}
               <ColumnHeader colWidths={colWidths} onResize={startResize} />
               {displayEntries.length === 0 ? (
                 <div className="p-4 text-muted-foreground text-center">Empty folder</div>

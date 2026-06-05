@@ -7,8 +7,7 @@ interface ColumnHeaderProps {
 
 export function ColumnHeader({ colWidths, onResize }: ColumnHeaderProps) {
   return (
-    <div className="flex items-center py-1.5 px-2 text-muted-foreground border-b border-border sticky top-0 bg-sidebar-accent font-medium">
-      <span className="w-5 shrink-0" />
+    <div className="flex items-center py-1.5 px-2 text-muted-foreground border-border sticky top-0 font-medium">
       <span className="w-5 shrink-0" />
       <span className="flex-1 min-w-[80px] pl-1 pr-2 overflow-hidden text-ellipsis whitespace-nowrap">Name</span>
       <div className="relative shrink-0">

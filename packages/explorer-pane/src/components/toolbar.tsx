@@ -36,14 +36,14 @@ export function Toolbar({
   const isRemote = remoteType !== 'local'
 
   return (
-    <div className="flex items-center gap-1 p-2 border-b border-border shrink-0 min-w-0">
+    <div className="flex items-center gap-1 p-2 shrink-0 min-w-0">
       <button
         onClick={onBack}
         disabled={historyIndex <= 0}
         className="p-1.5 rounded cursor-pointer shrink-0 bg-transparent border-none disabled:opacity-30"
         title="Back"
       >
-        <ChevronRight className="w-4 h-4 rotate-180" />
+        <ChevronRight className="size-4 rotate-180" />
       </button>
       <button
         onClick={onForward}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { invoke } from '@tauri-apps/api/core'
-import { Server, Cloud, Trash2, Plus, Folder } from 'lucide-react'
+import { Server, Cloud, Trash2, Plus, Folder, Pen } from 'lucide-react'
 import type { RemoteConnectionConfig, SftpConnectionConfig, S3ConnectionConfig, LocalConnectionConfig } from '../types'
 
 import {
@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
+import { Button } from './ui/button'
 
 interface WelcomeScreenProps {
   onConnect: (config: RemoteConnectionConfig, rootPath: string) => void
@@ -298,7 +299,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                 {savedConnections.map((config) => (
                   <div
                     key={config.id}
-                    className="flex items-center gap-2 px-3 py-2 rounded border border-border hover:bg-accent group"
+                    className="flex items-center gap-2 px-1 py-2 rounded bg-red-400   hover:bg-accent/20 group"
                   >
                     <button
                       onClick={() => handleConnectSaved(config)}
@@ -317,8 +318,8 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                         {config.type === 'sftp'
                           ? `${config.user}@${config.host}:${config.port}`
                           : config.type === 's3'
-                          ? `${config.bucket}/${config.region}`
-                          : config.path}
+                            ? `${config.bucket}/${config.region}`
+                            : config.path}
                       </span>
                     </button>
                     <button
@@ -336,12 +337,14 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                     >
                       edit
                     </button>
-                    <button
+
+                    <Button
                       onClick={() => handleDeleteSaved(config)}
-                      className="p-1 text-muted-foreground hover:text-red-400"
+                      variant="ghost"
+                      className="p-1 text-red-400"
                     >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                      <Trash2 className="size-4" />
+                    </Button>
                   </div>
                 ))}
               </div>
