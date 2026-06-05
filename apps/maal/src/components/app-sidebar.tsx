@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collap
 import {
   BellIcon, BotIcon, ChevronRight, Folder, Plus,
   SearchIcon, Settings, Terminal, Database,
+  Globe,
 } from "lucide-react"
 import { paneRegistry } from "@maal/pane"
 import { Button } from "./ui/button"
@@ -26,16 +27,219 @@ import { ScrollFade } from "./scroll-fade"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
 
+type WsMenuItem = {
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  danger?: boolean
+  action?: () => void
+  submenu?: { label: string; action: () => void }[]
+}
+
+function WorkspaceContextMenu({
+  open,
+  x,
+  y,
+  wsIdx,
+  tileIdx,
+  paneIdx,
+  paneUuid,
+  paneKind,
+  onClose,
+}: {
+  open: boolean
+  x: number
+  y: number
+  wsIdx: number
+  tileIdx?: number
+  paneIdx?: number
+  paneUuid?: string
+  paneKind?: string
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const el = ref.current
+    if (!el) return
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (!el.contains(e.target as Node)) onClose()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+
+    const id = setTimeout(() => {
+      window.addEventListener('pointerdown', onPointerDown)
+      window.addEventListener('keydown', onKeyDown)
+    }, 0)
+
+    return () => {
+      clearTimeout(id)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open, onClose])
+
+  useEffect(() => {
+    if (!open) return
+    ref.current?.focus()
+  }, [open])
+
+  if (!open) return null
+
+  const s = useTilingStore.getState()
+  const ws = s.workspaces[wsIdx]
+  if (!ws) return null
+
+  const totalWs = s.workspaces.length
+  const isPaneContext = tileIdx != null && paneIdx != null && paneUuid != null && paneKind != null
+
+  const run = (fn: () => void) => {
+    fn()
+    onClose()
+  }
+
+  const allPanes = paneRegistry.getAll()
+
+  const newItems = allPanes.map(p => ({
+    label: p.title,
+    action: () => s.newTile(p.kind),
+  }))
+
+  const splitDownItems = allPanes.map(p => ({
+    label: p.title,
+    action: () => s.splitDown(wsIdx, tileIdx!, p.kind),
+  }))
+
+  const paneDescriptor = paneRegistry.get(paneKind ?? '')
+  const paneActions = isPaneContext && paneUuid && paneKind
+    ? (paneDescriptor?.contextMenuActions?.(paneUuid) ?? [])
+    : []
+
+  const wsItems: (WsMenuItem | 'separator')[] = [
+    {
+      label: 'New Workspace',
+      shortcut: '\u2318N',
+      action: () => s.newWorkspace(),
+    },
+    'separator',
+    {
+      label: 'Rename',
+      shortcut: '\u2318R',
+      action: () => {
+        onClose()
+        const event = new CustomEvent('workspace:start-rename', { detail: { wsIdx } })
+        window.dispatchEvent(event)
+      },
+    },
+    { label: 'Focus', action: () => s.selectWorkspace(wsIdx) },
+    'separator',
+    {
+      label: 'Close Workspace',
+      shortcut: '\u2318W',
+      danger: true,
+      disabled: totalWs <= 1,
+      action: () => s.closeWorkspace(wsIdx),
+    },
+  ]
+
+  const paneItems: (WsMenuItem | 'separator')[] = isPaneContext
+    ? [
+      ...(paneActions.length > 0
+        ? [
+          ...paneActions.map(a => ({
+            label: a.label,
+            shortcut: a.shortcut,
+            action: a.action,
+          })),
+          'separator' as const,
+        ]
+        : []),
+      { label: 'New Pane', submenu: newItems },
+      { label: 'Split Down', submenu: splitDownItems },
+      {
+        label: 'Close Pane',
+        shortcut: '\u2318W',
+        danger: true,
+        action: () => s.closePane(wsIdx, tileIdx!, paneIdx!),
+      },
+    ]
+    : []
+
+  const items: (WsMenuItem | 'separator')[] = isPaneContext
+    ? [...wsItems, 'separator', ...paneItems]
+    : wsItems
+
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className="fixed z-50 min-w-44 py-1 rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
+      style={{ left: x, top: y }}
+    >
+      {items.map((item, i) =>
+        item === 'separator' ? (
+          <div key={`sep-${i}`} className="my-1 mx-1 h-px bg-border" />
+        ) : (
+          <div key={item.label} className="relative">
+            <button
+              className={cn(
+                'flex w-full items-center gap-2 px-2 py-1 text-sm text-left outline-none',
+                'hover:bg-accent hover:text-accent-foreground',
+                item.danger && 'text-destructive hover:bg-destructive/10 hover:text-destructive',
+                item.disabled && 'pointer-events-none opacity-50',
+              )}
+              disabled={item.disabled}
+              onClick={() => item.action && run(item.action)}
+            >
+              <span className="flex-1">{item.label}</span>
+              {item.shortcut && (
+                <span className="text-xs text-muted-foreground">{item.shortcut}</span>
+              )}
+              {item.submenu && (
+                <svg className="size-3.5 ml-1 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              )}
+            </button>
+          </div>
+        ),
+      )}
+    </div>
+  )
+}
+
 export function AppSidebar() {
   const { sidebarMode } = useSidebar()
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
-  const { workspaces, focusedWs, focusedPaneUuid, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
+  const { workspaces, focusedWs, focusedPaneUuid, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const [ctxMenu, setCtxMenu] = useState<{
+    open: boolean; x: number; y: number; wsIdx: number
+    tileIdx?: number; paneIdx?: number; paneUuid?: string; paneKind?: string
+  }>({
+    open: false, x: 0, y: 0, wsIdx: 0,
+  })
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail?.wsIdx != null) {
+        startRename(detail.wsIdx, workspaces[detail.wsIdx]?.name ?? '')
+      }
+    }
+    window.addEventListener('workspace:start-rename', handler)
+    return () => window.removeEventListener('workspace:start-rename', handler)
+  }, [workspaces])
 
   const [ratios, setRatios] = useState([0.2, 0.2, 0.2, 0.2, 0.2])
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set([2, 3, 4]))
@@ -138,19 +342,32 @@ export function AppSidebar() {
                 {workspaces.map((ws, i) => {
                   const isFocused = i === focusedWs
                   return (
-                    <Collapsible key={ws.uuid} defaultOpen={isFocused} className="group/collapsible">
+                    <Collapsible
+                      key={ws.uuid}
+                      defaultOpen={isFocused}
+                      className="group/collapsible"
+                      onContextMenu={e => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setCtxMenu({ open: true, x: e.clientX, y: e.clientY, wsIdx: i })
+                      }}
+                    >
                       <CollapsibleTrigger
-                        className={cn("flex w-full py-1  gap-3 items-center", isFocused && 'text-sidebar-accent-foreground')}
+                        className={cn(
+                          "flex w-full py-1 gap-2 items-center",
+                          "*:transform-none *:transition-none",
+                          isFocused && 'text-sidebar-accent-foreground'
+                        )}
                       >
 
                         <ChevronRight
-                          className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/collapsible:rotate-90"
+                          className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/collapsible:rotate-90"
                         />
-                        <div className='flex items-center text-foreground gap-2'>
 
+                        <div className='flex items-center text-foreground gap-2 min-w-0'>
                           <Folder className="shrink-0 size-4" />
                           <span
-                            className="truncate"
+                            className="truncate min-w-0"
                             onDoubleClick={e => {
                               e.stopPropagation()
                               startRename(i, ws.name)
@@ -175,14 +392,23 @@ export function AppSidebar() {
                           </span>
                         </div>
                       </CollapsibleTrigger>
-                      <CollapsibleContent className={"mb-2"}>
+                      <CollapsibleContent className={"mb-4"}>
                         {ws.tiles.map((tile, ti) => (
                           tile.panes.map((pane, pi) => (
                             <div
                               key={pane.uuid}
                               onClick={() => focusPane(i, ti, pi)}
+                              onContextMenu={e => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setCtxMenu({
+                                  open: true, x: e.clientX, y: e.clientY,
+                                  wsIdx: i, tileIdx: ti, paneIdx: pi,
+                                  paneUuid: pane.uuid, paneKind: pane.kind,
+                                })
+                              }}
                               className={cn(
-                                'p-2 border-l-[0.1px] border-muted-foreground/40 mx-1.5 flex items-center gap-2 cursor-pointer',
+                                'p-2 px-4 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-2 cursor-pointer',
                                 focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
@@ -371,15 +597,33 @@ export function AppSidebar() {
         </>
       </SidebarContent>
 
-      <SidebarFooter>
+      <SidebarFooter className=' flex-row justify-between '>
         <SidebarMenuButton
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
           <Settings />
           <>Settings</>
         </SidebarMenuButton>
+        <SidebarMenuButton
+          onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
+          className='text-end gap-1 justify-end'
+        >
+          <span className=''>PROD</span>
+          <>.env</>
+        </SidebarMenuButton>
       </SidebarFooter>
       {sidebarMode !== 'floating' && <SidebarRail />}
+      <WorkspaceContextMenu
+        open={ctxMenu.open}
+        x={ctxMenu.x}
+        y={ctxMenu.y}
+        wsIdx={ctxMenu.wsIdx}
+        tileIdx={ctxMenu.tileIdx}
+        paneIdx={ctxMenu.paneIdx}
+        paneUuid={ctxMenu.paneUuid}
+        paneKind={ctxMenu.paneKind}
+        onClose={() => setCtxMenu(prev => ({ ...prev, open: false }))}
+      />
     </Sidebar>
   )
 }

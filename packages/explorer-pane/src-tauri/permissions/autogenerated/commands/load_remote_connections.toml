@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-load-remote-connections"
+description = "Enables the load_remote_connections command"
+commands.allow = ["load_remote_connections"]
+
+[[permission]]
+identifier = "deny-load-remote-connections"
+description = "Denies the load_remote_connections command"
+commands.deny = ["load_remote_connections"]

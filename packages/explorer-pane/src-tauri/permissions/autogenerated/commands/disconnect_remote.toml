@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-disconnect-remote"
+description = "Enables the disconnect_remote command"
+commands.allow = ["disconnect_remote"]
+
+[[permission]]
+identifier = "deny-disconnect-remote"
+description = "Denies the disconnect_remote command"
+commands.deny = ["disconnect_remote"]

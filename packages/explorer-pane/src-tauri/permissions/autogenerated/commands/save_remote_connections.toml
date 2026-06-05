@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-save-remote-connections"
+description = "Enables the save_remote_connections command"
+commands.allow = ["save_remote_connections"]
+
+[[permission]]
+identifier = "deny-save-remote-connections"
+description = "Denies the save_remote_connections command"
+commands.deny = ["save_remote_connections"]

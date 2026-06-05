@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-remote-rename-entry"
+description = "Enables the remote_rename_entry command"
+commands.allow = ["remote_rename_entry"]
+
+[[permission]]
+identifier = "deny-remote-rename-entry"
+description = "Denies the remote_rename_entry command"
+commands.deny = ["remote_rename_entry"]

@@ -1,0 +1,17 @@
+[default]
+description = "Default permissions for the explorer-pane plugin"
+permissions = [
+  "allow-connect-sftp",
+  "allow-connect-s3",
+  "allow-disconnect-remote",
+  "allow-remote-list-directory",
+  "allow-remote-read-file",
+  "allow-remote-write-file",
+  "allow-remote-delete-entry",
+  "allow-remote-rename-entry",
+  "allow-remote-create-entry",
+  "allow-remote-exec",
+  "allow-list-remote-connections",
+  "allow-save-remote-connections",
+  "allow-load-remote-connections",
+]

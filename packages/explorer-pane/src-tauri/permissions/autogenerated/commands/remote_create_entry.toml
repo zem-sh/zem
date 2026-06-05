@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-remote-create-entry"
+description = "Enables the remote_create_entry command"
+commands.allow = ["remote_create_entry"]
+
+[[permission]]
+identifier = "deny-remote-create-entry"
+description = "Denies the remote_create_entry command"
+commands.deny = ["remote_create_entry"]

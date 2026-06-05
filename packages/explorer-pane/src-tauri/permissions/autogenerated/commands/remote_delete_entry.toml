@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-remote-delete-entry"
+description = "Enables the remote_delete_entry command"
+commands.allow = ["remote_delete_entry"]
+
+[[permission]]
+identifier = "deny-remote-delete-entry"
+description = "Denies the remote_delete_entry command"
+commands.deny = ["remote_delete_entry"]

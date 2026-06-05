@@ -32,4 +32,5 @@ opener = "0.7"
 toml = "0.8"
 notify = "6"
 tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
+tauri-plugin-explorer-pane = { path = "../../../packages/explorer-pane/src-tauri" }
 

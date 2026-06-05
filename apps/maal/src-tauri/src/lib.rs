@@ -296,6 +296,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_terminal_pane::init())
+        .plugin(tauri_plugin_explorer_pane::init())
         .manage(std::sync::Mutex::new(ClipboardState::default()))
         .invoke_handler(tauri::generate_handler![
             git_commands::git_status,

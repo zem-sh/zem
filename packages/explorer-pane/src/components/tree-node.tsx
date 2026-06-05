@@ -15,6 +15,8 @@ interface TreeNodeProps {
   colWidths: ColWidths
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
+  onOpenFile?: (path: string) => void
+  listDirectory?: (path: string) => Promise<FileEntry[]>
 }
 
 export function TreeNode({
@@ -27,6 +29,8 @@ export function TreeNode({
   colWidths,
   onSelect,
   onNavigate,
+  onOpenFile,
+  listDirectory,
 }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(false)
   const [children, setChildren] = useState<FileEntry[] | null>(null)
@@ -34,13 +38,17 @@ export function TreeNode({
   const [error, setError] = useState<string | null>(null)
   const treeKeyRef = useRef(treeKey)
 
+  const loadDir = listDirectory || ((path: string) =>
+    invoke<FileEntry[]>("list_directory", { path })
+  )
+
   useEffect(() => {
     if (!expanded) return
     treeKeyRef.current = treeKey
     setChildren(null)
     setLoading(true)
     setError(null)
-    invoke<FileEntry[]>("list_directory", { path: entry.path })
+    loadDir(entry.path)
       .then((result) => setChildren(sortEntries(result)))
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false))
@@ -51,6 +59,8 @@ export function TreeNode({
     onSelect(entry.path, entry.is_dir)
     if (entry.is_dir) {
       onNavigate(entry.path)
+    } else if (onOpenFile) {
+      onOpenFile(entry.path)
     } else {
       invoke("open_path", { path: entry.path }).catch(() => {})
     }
@@ -72,7 +82,7 @@ export function TreeNode({
       treeKeyRef.current = treeKey
       setLoading(true)
       setError(null)
-      invoke<FileEntry[]>("list_directory", { path: entry.path })
+      loadDir(entry.path)
         .then((result) => setChildren(sortEntries(result)))
         .catch((e) => setError(String(e)))
         .finally(() => setLoading(false))
@@ -167,6 +177,8 @@ export function TreeNode({
                     colWidths={colWidths}
                     onSelect={onSelect}
                     onNavigate={onNavigate}
+                    onOpenFile={onOpenFile}
+                    listDirectory={listDirectory}
                   />
                 ))}
             </div>

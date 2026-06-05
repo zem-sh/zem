@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { invoke } from '@tauri-apps/api/core'
 import { Loader2, Folder } from 'lucide-react'
 import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
-import type { FileEntry, InlineInput } from './types'
+import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
 import { sortEntries } from './utils'
 import { setSelectedPath as storeSetSelectedPath } from './store'
 import { Toolbar } from './components/toolbar'
@@ -10,8 +10,10 @@ import { ColumnHeader } from './components/column-header'
 import { InlineInput as InlineInputComponent } from './components/inline-input'
 import { StatusBar } from './components/status-bar'
 import { TreeNode } from './components/tree-node'
+import { ConnectionDialog } from './components/connection-dialog'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
+import { useRemoteConnection, type RemoteState } from './hooks/use-remote-connection'
 import './index.css'
 
 export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
@@ -29,6 +31,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const [notif, setNotif] = useState<string | null>(null)
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
+  const [showConnectionDialog, setShowConnectionDialog] = useState(false)
 
   const entriesContainerRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
@@ -38,6 +41,8 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   restoreSelRef.current = restoreSel
   const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean) => Promise<void>>(null!)
 
+  const remote = useRemoteConnection()
+
   const { rootRef } = usePane(
     paneUuid,
     isFocused,
@@ -46,21 +51,27 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
       if (action === 'refresh' && currentPath) {
         loadDirectory(currentPath, false)
       } else if (action === 'copy' && path) {
-        invoke("copy_to_clipboard", { paths: [path] }).then(() => setNotif("Copied"))
+        if (remote.remote.type === 'local') {
+          invoke("copy_to_clipboard", { paths: [path] }).then(() => setNotif("Copied"))
+        }
       } else if (action === 'cut' && path) {
-        invoke("cut_to_clipboard", { paths: [path] }).then(() => setNotif("Cut"))
+        if (remote.remote.type === 'local') {
+          invoke("cut_to_clipboard", { paths: [path] }).then(() => setNotif("Cut"))
+        }
       } else if (action === 'paste' && currentPath) {
-        invoke<string>("paste_clipboard", { destDir: currentPath }).then((msg) => {
-          setNotif(msg)
-          setTreeKey(k => k + 1)
-          loadDirectory(currentPath, false)
-        })
+        if (remote.remote.type === 'local') {
+          invoke<string>("paste_clipboard", { destDir: currentPath }).then((msg) => {
+            setNotif(msg)
+            setTreeKey(k => k + 1)
+            loadDirectory(currentPath, false)
+          })
+        }
       } else if (action === 'delete' && path) {
-        invoke("delete_entry", { path }).then(() => {
+        remote.deleteEntry(path).then(() => {
           setNotif("Deleted")
           setTreeKey(k => k + 1)
           if (currentPath) loadDirectory(currentPath, false)
-        })
+        }).catch((e) => setError(String(e)))
       } else if (action === 'new-file') {
         setInlineInput({ mode: 'create' })
       } else if (action === 'rename' && path) {
@@ -82,7 +93,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     setLoading(true)
     setError(null)
     try {
-      const result = await invoke<FileEntry[]>("list_directory", { path })
+      const result = await remote.listDirectory(path)
       const sorted = sortEntries(result)
       setEntries(sorted)
       setCurrentPath(path)
@@ -115,7 +126,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     } finally {
       setLoading(false)
     }
-  }, [showHidden, history, historyIndex, setSelectedPath])
+  }, [showHidden, history, historyIndex, setSelectedPath, remote])
 
   loadDirectoryRef.current = loadDirectory
 
@@ -144,11 +155,16 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
       setHistoryIndex(newIndex)
       loadDirectory(history[newIndex], false)
     }
-  }, [historyIndex, history, loadDirectory])
+  }, [historyIndex, loadDirectory])
 
   const goHome = useCallback(() => {
-    invoke<string>("home_dir").then((home) => loadDirectory(home))
-  }, [loadDirectory])
+    if (remote.remote.type !== 'local') {
+      // For remote, go to root
+      loadDirectory(remote.remote.rootPath)
+    } else {
+      invoke<string>("home_dir").then((home) => loadDirectory(home))
+    }
+  }, [loadDirectory, remote.remote])
 
   const refresh = useCallback(() => {
     if (currentPath) loadDirectory(currentPath, false)
@@ -162,6 +178,35 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     setSelectedPath(path)
     setSelectedPaths(new Set())
   }, [setSelectedPath])
+
+  // ── Connection handling ────────────────────────────────────────────────────
+  const handleConnect = useCallback((config: RemoteConnectionConfig, rootPath: string) => {
+    remote.connect(config, rootPath)
+    const path = config.type === 'local' ? '' : rootPath
+    if (path) {
+      // Clear state for fresh start
+      setHistory([])
+      setHistoryIndex(-1)
+      setEntries(null)
+      loadDirectory(path)
+    } else {
+      // Local - load home dir
+      invoke<string>("home_dir").then((home) => {
+        setHistory([])
+        setHistoryIndex(-1)
+        setEntries(null)
+        loadDirectory(home)
+      })
+    }
+  }, [remote, loadDirectory])
+
+  const handleDisconnect = useCallback(() => {
+    remote.disconnect()
+    setHistory([])
+    setHistoryIndex(-1)
+    setEntries(null)
+    invoke<string>("home_dir").then((home) => loadDirectory(home))
+  }, [remote, loadDirectory])
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
   useExplorerKeyboard({
@@ -185,6 +230,26 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     goHome,
   })
 
+  // ── Cmd+E / Cmd+Shift+E handler ──────────────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
+        e.preventDefault()
+        if (e.shiftKey) {
+          // Cmd+Shift+E: open local directly
+          if (remote.remote.type !== 'local') {
+            handleDisconnect()
+          }
+        } else {
+          // Cmd+E: open connection dialog
+          setShowConnectionDialog(true)
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [remote.remote.type, handleDisconnect])
+
   // ── Inline input ───────────────────────────────────────────────────────────
   const inlineInputRef = useRef(inlineInput)
   inlineInputRef.current = inlineInput
@@ -199,7 +264,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
       const clean = isDir ? value.slice(0, -1) : value
       if (!clean) { setInlineInput(null); return }
       const full = currentPathRef.current + '/' + clean
-      try { await invoke("create_entry", { path: full, isDir }) }
+      try { await remote.createEntry(full, isDir) }
       catch (e) { console.error('Create failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(full)
@@ -207,7 +272,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     } else {
       const parent = input.path.substring(0, input.path.lastIndexOf('/'))
       const newPath = parent + '/' + value
-      try { await invoke("rename_entry", { oldPath: input.path, newPath }) }
+      try { await remote.renameEntry(input.path, newPath) }
       catch (e) { console.error('Rename failed:', e) }
       setTreeKey(k => k + 1)
       setRestoreSel(newPath)
@@ -289,11 +354,15 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         historyIndex={historyIndex}
         historyLength={history.length}
         canGoUp={!!canGoUp}
+        remoteType={remote.remote.type}
+        remoteLabel={remote.remote.config?.label}
         onBack={goBack}
         onForward={goForward}
         onUp={goUp}
         onHome={goHome}
         onRefresh={refresh}
+        onDisconnect={remote.remote.type !== 'local' ? handleDisconnect : undefined}
+        onOpenConnection={() => setShowConnectionDialog(true)}
       />
 
       <div className="shrink-0 min-h-0 flex-1 min-w-0 overflow-hidden">
@@ -340,6 +409,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                     colWidths={colWidths}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
+                    listDirectory={remote.remote.type !== 'local' ? remote.listDirectory : undefined}
                   />
                 ))
               )}
@@ -355,6 +425,12 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         selectedCount={selectedPaths.size}
         fileCount={fileCount}
         folderCount={folderCount}
+      />
+
+      <ConnectionDialog
+        open={showConnectionDialog}
+        onClose={() => setShowConnectionDialog(false)}
+        onConnect={handleConnect}
       />
     </div>
   )

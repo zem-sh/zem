@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-connect-sftp"
+description = "Enables the connect_sftp command"
+commands.allow = ["connect_sftp"]
+
+[[permission]]
+identifier = "deny-connect-sftp"
+description = "Denies the connect_sftp command"
+commands.deny = ["connect_sftp"]
