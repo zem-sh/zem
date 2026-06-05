@@ -1,9 +1,10 @@
 import { paneRegistry, type PaneComponentProps } from '@maal/pane'
+import './styles.css'
 
 export function EmptyPane({ }: PaneComponentProps) {
   return (
-    <div className="w-full h-full flex items-center justify-center text-red-900 text-sm">
-      Empty Pane
+    <div className="w-full h-full flex items-center justify-center bg-card text-muted-foreground rounded-lg border border-border text-sm font-medium">
+      Empty Pane 2
     </div>
   )
 }
