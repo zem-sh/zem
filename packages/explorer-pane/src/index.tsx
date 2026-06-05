@@ -16,6 +16,8 @@ import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
 import { useRemoteConnection } from './hooks/use-remote-connection'
 
+let pendingAutoConnectLocal = 0
+
 export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
@@ -229,20 +231,6 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     goHome,
   })
 
-  // ── Cmd+Shift+E handler ─────────────────────────────────────────────────
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'e') {
-        e.preventDefault()
-        if (remote.remote.type !== 'local') {
-          handleDisconnect()
-        }
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [remote.remote.type, handleDisconnect])
-
   // ── Inline input ───────────────────────────────────────────────────────────
   const inlineInputRef = useRef(inlineInput)
   inlineInputRef.current = inlineInput
@@ -280,6 +268,16 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   useEffect(() => {
     if (currentPath) loadDirectory(currentPath, false)
   }, [showHidden])
+
+  // ── Auto-connect to local home (triggered by Cmd+E shortcut) ──────────────
+  useEffect(() => {
+    if (entries !== null) return
+    if (pendingAutoConnectLocal > 0) {
+      pendingAutoConnectLocal--
+      const config: RemoteConnectionConfig = { type: 'local', id: crypto.randomUUID(), label: 'Local', path: '' }
+      handleConnect(config, '')
+    }
+  }, [entries, handleConnect])
 
   // ── Selection indicator ────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -475,8 +473,18 @@ export function registerExplorerPane(): void {
         {
           key: 'e',
           meta: true,
+          shift: true,
           description: 'New Explorer pane',
           action: () => {
+            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'explorer' } }))
+          },
+        },
+        {
+          key: 'e',
+          meta: true,
+          description: 'Open local explorer in home directory',
+          action: () => {
+            pendingAutoConnectLocal++
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'explorer' } }))
           },
         },
