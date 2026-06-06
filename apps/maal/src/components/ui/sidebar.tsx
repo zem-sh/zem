@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useTilingStore } from "@/store/tiling-store"
 import {
   Tooltip,
   TooltipContent,
@@ -241,8 +242,9 @@ function FloatingSidebar({
   side?: "left" | "right"
 }) {
   const { open, setOpen } = useSidebar()
-  const leaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const noiseAmount = useTilingStore(s => s.noiseAmount)
   const [visible, setVisible] = React.useState(false)
+  const isResizing = React.useRef(false)
 
   // Edge hover detection
   React.useEffect(() => {
@@ -257,41 +259,76 @@ function FloatingSidebar({
   }, [visible, setOpen])
 
   const handleMouseLeave = () => {
-    leaveTimer.current = setTimeout(() => {
-      setVisible(false)
-      setOpen(false)
-    }, 500)
+    if (isResizing.current) return
+    setVisible(false)
+    setOpen(false)
   }
 
-  const handleMouseEnter = () => {
-    if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null }
-  }
+  const handleMouseEnter = () => { }
 
-  React.useEffect(() => () => { if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null } }, [])
+  React.useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement
+      if (target.closest('[data-sidebar-resize-handle]')) {
+        isResizing.current = true
+      }
+    }
+    const onPointerUp = () => {
+      isResizing.current = false
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('pointerup', onPointerUp)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerup', onPointerUp)
+    }
+  }, [])
 
   return (
     <>
       {/* Hover zone at left edge */}
-      <div className="fixed left-0 top-0 bottom-0 w-2 z-50" />
+      <div className="fixed left-0 top-0 bottom-0 w-4 z-40" />
       {/* Floating sidebar */}
       <div
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed left-2 top-2 ring ring-sidebar-border  bottom-2 z-40",
-          "shadow-2xl bg-sidebar p-1 rounded-xl text-sidebar-foreground",
+          "fixed left-0 top-0 bottom-0 z-50 p-1",
           "flex flex-col min-w-56",
-          "transition-[transform,opacity,filter] duration-300 ease-in-out",
-          open ? "translate-x-0 opacity-100 blur-none" : "-translate-x-[calc(100%+1rem)] opacity-0 blur-sm",
+          "will-change-transform",
           "w-(--sidebar-width)",
           className
         )}
+        style={{
+          transform: open ? 'translate3d(0,0,0)' : 'translate3d(-110%,0,0)',
+          transformOrigin: '0 50%',
+          transition: 'transform 500ms cubic-bezier(0.16,1,0.3,1)',
+        }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        {...props}
       >
-        <div data-sidebar="sidebar" data-slot="sidebar-inner" className="flex size-full flex-col">
-          {children}
+        <div
+          className={cn(
+            "relative ring ring-sidebar-border z-40",
+            "shadow-2xl bg-sidebar px-2 rounded-xl text-sidebar-foreground",
+            "flex flex-col w-full h-full overflow-hidden",
+            className
+          )}
+          {...props}
+        >
+          {noiseAmount > 0 && (
+            <div
+              className="absolute inset-0 pointer-events-none rounded-xl"
+              style={{
+                backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+                backgroundSize: '256px 256px',
+                opacity: noiseAmount / 100,
+              }}
+            />
+          )}
+          <div data-sidebar="sidebar" data-slot="sidebar-inner" className="relative flex size-full flex-col">
+            {children}
+          </div>
         </div>
         <SidebarResizeHandle />
       </div>
@@ -324,9 +361,7 @@ function SidebarResizeHandle() {
       document.body.style.userSelect = 'none'
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
-      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
       gap?.style.setProperty('transition', 'none')
-      container?.style.setProperty('transition', 'none')
     }
 
     const onMove = (e: MouseEvent) => {
@@ -349,9 +384,7 @@ function SidebarResizeHandle() {
       }
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
-      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
       gap?.style.removeProperty('transition')
-      container?.style.removeProperty('transition')
     }
 
     el.addEventListener('mousedown', onDown)
@@ -369,7 +402,7 @@ function SidebarResizeHandle() {
     <div
       ref={ref}
       data-sidebar-resize-handle
-      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
+      className="absolute right-2 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
     />
   )
 }
@@ -439,7 +472,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       wrapper?.style.setProperty('--sidebar-width', widthRef.current)
-      
+
       // Progressive blur and opacity effect as width approaches collapse threshold
       const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
       if (sidebarInner) {
@@ -459,9 +492,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
-      
+
       const currentWidth = parseFloat(widthRef.current)
-      
+
       if (wasDrag.current) {
         if (currentWidth < SIDEBAR_COLLAPSE_THRESHOLD) {
           // Save the pre-drag width so floating sidebar opens with it
@@ -475,7 +508,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
           setSidebarWidth(widthRef.current)
         }
       }
-      
+
       // Reset blur and opacity
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
@@ -484,7 +517,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         sidebarInner.style.opacity = ''
         sidebarInner.style.transition = ''
       }
-      
+
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
       gap?.style.removeProperty('transition')
@@ -592,7 +625,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-[200px] shrink-0 group-data-[collapsible=icon]:overflow-hidden",
+        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-50 shrink-0 group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}
