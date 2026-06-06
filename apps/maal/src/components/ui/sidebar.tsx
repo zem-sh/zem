@@ -310,7 +310,7 @@ function FloatingSidebar({
         <div
           className={cn(
             "relative ring ring-sidebar-border z-40",
-            "shadow-2xl bg-sidebar px-2 rounded-xl text-sidebar-foreground",
+            "shadow-2xl bg-background px-2 rounded-xl text-sidebar-foreground",
             "flex flex-col w-full h-full overflow-hidden",
             className
           )}
@@ -402,7 +402,7 @@ function SidebarResizeHandle() {
     <div
       ref={ref}
       data-sidebar-resize-handle
-      className="absolute right-2 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
+      className="absolute right-1 top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
     />
   )
 }
@@ -721,7 +721,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl p-1 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2!  hover:text-sidebar-accent-foreground focus-visible:ring-2 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50  data-open:hover:text-sidebar-accent-foreground  data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-5 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "peer/menu-button group/menu-button flex  items-center gap-2 overflow-hidden rounded-xl p-1 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2!  hover:text-sidebar-accent-foreground focus-visible:ring-2 active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50  data-open:hover:text-sidebar-accent-foreground  data-active:font-medium data-active:text-sidebar-accent-foreground [&_svg]:size-5 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {

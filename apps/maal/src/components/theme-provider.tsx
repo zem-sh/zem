@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import { applyTheme, themeVariantToTerminalTheme } from "@maal/theme"
 import { useTerminalSettings } from "@maal/terminal-pane"
 import { updateConfig, getConfig } from "@/lib/config"
@@ -8,21 +8,16 @@ type Theme = "dark" | "light" | "system"
 type ThemeProviderProps = {
   children: React.ReactNode
   defaultTheme?: Theme
-  defaultThemeVariant?: string
 }
 
 type ThemeProviderState = {
   theme: Theme
   setTheme: (theme: Theme) => void
-  themeVariant: string
-  setThemeVariant: (variant: string) => void
 }
 
 const initialState: ThemeProviderState = {
   theme: "system",
   setTheme: () => null,
-  themeVariant: "default",
-  setThemeVariant: () => null,
 }
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
@@ -30,22 +25,12 @@ const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
 export function ThemeProvider({
   children,
   defaultTheme = "system",
-  defaultThemeVariant = "default",
   ...props
 }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(() => {
     const config = getConfig()
     return (config.general.theme as Theme) || defaultTheme
   })
-  const [themeVariant, setThemeVariantState] = useState<string>(() => {
-    const config = getConfig()
-    return config.general.theme_variant || defaultThemeVariant
-  })
-
-  const setThemeVariant = useCallback((variant: string) => {
-    updateConfig('general', 'theme_variant', variant)
-    setThemeVariantState(variant)
-  }, [])
 
   useEffect(() => {
     const root = window.document.documentElement
@@ -60,13 +45,13 @@ export function ThemeProvider({
     }
 
     root.classList.add(resolved)
-    applyTheme(themeVariant, resolved)
+    applyTheme('default', resolved)
 
-    const terminalTheme = themeVariantToTerminalTheme[themeVariant]?.[resolved]
+    const terminalTheme = themeVariantToTerminalTheme['default']?.[resolved]
     if (terminalTheme !== undefined) {
       useTerminalSettings.getState().setActiveTheme(terminalTheme)
     }
-  }, [theme, themeVariant])
+  }, [theme])
 
   useEffect(() => {
     if (theme !== "system") return
@@ -75,15 +60,15 @@ export function ThemeProvider({
       const resolved = mq.matches ? "dark" : "light"
       document.documentElement.classList.remove("dark", "light")
       document.documentElement.classList.add(resolved)
-      applyTheme(themeVariant, resolved)
-      const terminalTheme = themeVariantToTerminalTheme[themeVariant]?.[resolved]
+      applyTheme('default', resolved)
+      const terminalTheme = themeVariantToTerminalTheme['default']?.[resolved]
       if (terminalTheme !== undefined) {
         useTerminalSettings.getState().setActiveTheme(terminalTheme)
       }
     }
     mq.addEventListener("change", handler)
     return () => mq.removeEventListener("change", handler)
-  }, [theme, themeVariant])
+  }, [theme])
 
   const value = {
     theme,
@@ -91,8 +76,6 @@ export function ThemeProvider({
       updateConfig('general', 'theme', theme)
       setTheme(theme)
     },
-    themeVariant,
-    setThemeVariant,
   }
 
   return (

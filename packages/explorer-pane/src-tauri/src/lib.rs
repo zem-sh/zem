@@ -1,3 +1,5 @@
+mod file_ops;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read as _;
@@ -730,7 +732,7 @@ async fn load_remote_connections(
 
 // ── Plugin entry point ───────────────────────────────────────────────────────
 
-pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("explorer-pane")
         .invoke_handler(tauri::generate_handler![
             remote_list_directory,
@@ -746,6 +748,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             list_remote_connections,
             save_remote_connections,
             load_remote_connections,
+            file_ops::copy_files_to_directory,
         ])
         .setup(|app, _config| {
             let state = Arc::new(Mutex::new(ConnectionState {

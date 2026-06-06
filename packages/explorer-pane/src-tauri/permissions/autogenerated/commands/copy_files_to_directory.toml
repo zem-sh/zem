@@ -1,0 +1,11 @@
+"$schema" = "../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-copy-files-to-directory"
+description = "Enables the copy_files_to_directory command"
+commands.allow = ["copy_files_to_directory"]
+
+[[permission]]
+identifier = "deny-copy-files-to-directory"
+description = "Denies the copy_files_to_directory command"
+commands.deny = ["copy_files_to_directory"]

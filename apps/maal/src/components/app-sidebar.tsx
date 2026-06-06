@@ -364,7 +364,7 @@ export function AppSidebar() {
 
                         <div className='flex items-center text-foreground gap-2 min-w-0'>
                           <span>
-                            <FolderOne strokeWidth={2.5} className="shrink-0 transition-none transform-none size-5" />
+                            <FolderOne strokeWidth={2.5} className="shrink-0 transition-none transform-none size-4.5" />
                           </span>
                           <span
                             className="truncate min-w-0"
@@ -408,13 +408,13 @@ export function AppSidebar() {
                                 })
                               }}
                               className={cn(
-                                'p-2 px-4 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-2 cursor-pointer',
+                                'p-2.5 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-1 cursor-pointer',
                                 focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               {(() => {
                                 const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
-                                return <Icon className="size-4" />
+                                return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
                               })()}
                               <span>{pane.title} #{pane.uuid}</span>
                             </div>
@@ -597,19 +597,28 @@ export function AppSidebar() {
         </>
       </SidebarContent>
 
-      <SidebarFooter className=' flex-row justify-between '>
+      <SidebarFooter className='flex-row justify-between '>
         <SidebarMenuButton
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
           <CogFour strokeWidth={2.5} />
-          <>Settings</>
         </SidebarMenuButton>
+        <div className='w-full flex justify-center gap-3 items-center'>
+          <Button variant="ghost">
+            <span className='size-2 bg-muted-foreground rounded-full'></span>
+          </Button>
+          <Button variant="ghost">
+            <span className='size-2 bg-muted-foreground/70 rounded-full'></span>
+          </Button>
+          <Button variant="ghost">
+            <span className='size-2 bg-muted-foreground/70 rounded-full'></span>
+          </Button>
+        </div>
+
         <SidebarMenuButton
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
-          className='text-end gap-1 justify-end'
         >
-          <span className=''>PROD</span>
-          <>.env</>
+          <Plus strokeWidth={2.5} />
         </SidebarMenuButton>
       </SidebarFooter>
       {sidebarMode !== 'floating' && <SidebarRail />}

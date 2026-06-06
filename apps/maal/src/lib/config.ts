@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core'
 export interface MaalConfig {
   general: {
     theme: string
-    theme_variant: string
   }
   layout: {
     padding: number
@@ -17,6 +16,8 @@ export interface MaalConfig {
     inactive_pane_opacity: number
     active_border_color: string
     inactive_border_color: string
+    background_color: string
+    pane_background_color: string
   }
   terminal: {
     renderer: string
@@ -41,7 +42,6 @@ export function registerStoreSync(fn: (config: MaalConfig) => void) {
 const defaultConfig: MaalConfig = {
   general: {
     theme: 'dark',
-    theme_variant: 'default',
   },
   layout: {
     padding: 2,
@@ -55,6 +55,8 @@ const defaultConfig: MaalConfig = {
     inactive_pane_opacity: 60,
     active_border_color: 'hsl(var(--border))',
     inactive_border_color: 'hsl(var(--border))',
+    background_color: '',
+    pane_background_color: '',
   },
   terminal: {
     renderer: 'auto',
@@ -135,7 +137,6 @@ function toToml(config: MaalConfig): string {
 
   lines.push('[general]')
   lines.push(`theme = "${config.general.theme}"`)
-  lines.push(`theme_variant = "${config.general.theme_variant}"`)
   lines.push('')
 
   lines.push('[layout]')
@@ -151,6 +152,8 @@ function toToml(config: MaalConfig): string {
   lines.push(`inactive_pane_opacity = ${config.appearance.inactive_pane_opacity}`)
   lines.push(`active_border_color = "${config.appearance.active_border_color}"`)
   lines.push(`inactive_border_color = "${config.appearance.inactive_border_color}"`)
+  lines.push(`background_color = "${config.appearance.background_color}"`)
+  lines.push(`pane_background_color = "${config.appearance.pane_background_color}"`)
   lines.push('')
 
   lines.push('[terminal]')
@@ -178,12 +181,6 @@ function migrateFromLocalStorage(): MaalConfig | null {
     migrated = true
   }
 
-  const themeVariant = localStorage.getItem('vite-ui-theme-variant')
-  if (themeVariant) {
-    config.general.theme_variant = themeVariant
-    migrated = true
-  }
-
   const layoutRaw = localStorage.getItem('maal-layout-settings')
   if (layoutRaw) {
     try {
@@ -202,7 +199,6 @@ function migrateFromLocalStorage(): MaalConfig | null {
 
   if (migrated) {
     localStorage.removeItem('vite-ui-theme')
-    localStorage.removeItem('vite-ui-theme-variant')
     localStorage.removeItem('maal-layout-settings')
     return config
   }

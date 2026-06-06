@@ -35,6 +35,8 @@ registerStoreSync((config: MaalConfig) => {
   tiling.setInactivePaneOpacity(config.appearance.inactive_pane_opacity)
   tiling.setActiveBorderColor(config.appearance.active_border_color)
   tiling.setInactiveBorderColor(config.appearance.inactive_border_color)
+  tiling.setBackgroundColor(config.appearance.background_color)
+  tiling.setPaneBackgroundColor(config.appearance.pane_background_color)
 
   for (const pane of paneRegistry.getAll()) {
     pane.onConfigChange?.(config as unknown as Record<string, unknown>)

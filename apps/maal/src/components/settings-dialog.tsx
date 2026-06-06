@@ -1,5 +1,6 @@
 import { useTheme } from '@/components/theme-provider'
-import { themes } from '@maal/theme'
+import { listBuiltinThemeNames } from '@maal/theme'
+import { useTerminalSettings } from '@maal/terminal-pane'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
@@ -13,6 +14,8 @@ import { HexColorPicker } from 'react-colorful'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingGroups } from '@/lib/keybindings'
+
+const terminalThemeNames = listBuiltinThemeNames()
 
 export function SettingsDialog() {
   const open = useSettingsStore(s => s.open)
@@ -58,21 +61,21 @@ const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2'
 function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
   return (
     <Popover>
-      <PopoverTrigger >
+      <PopoverTrigger>
         <button
           className="size-7 rounded-lg border border-white/20 cursor-pointer transition-transform hover:scale-105"
-          style={{ background: value }}
+          style={{ background: value || 'transparent' }}
         />
       </PopoverTrigger>
       <PopoverContent className="w-fit p-0" side="bottom" align="end" sideOffset={8}>
-        <HexColorPicker color={value} onChange={onChange} />
+        <HexColorPicker color={value || '#000000'} onChange={onChange} />
       </PopoverContent>
     </Popover>
   )
 }
 
 function GeneralSettings() {
-  const { theme, setTheme, themeVariant, setThemeVariant } = useTheme()
+  const { theme, setTheme } = useTheme()
   const paddingValue = useTilingStore(s => s.padding)
   const borderSize = useTilingStore(s => s.borderSize)
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
@@ -81,6 +84,10 @@ function GeneralSettings() {
   const inactivePaneOpacity = useTilingStore(s => s.inactivePaneOpacity)
   const activeBorderColor = useTilingStore(s => s.activeBorderColor)
   const inactiveBorderColor = useTilingStore(s => s.inactiveBorderColor)
+  const backgroundColor = useTilingStore(s => s.backgroundColor)
+  const paneBackgroundColor = useTilingStore(s => s.paneBackgroundColor)
+
+  const terminalActiveTheme = useTerminalSettings(s => s.activeTheme)
 
   return (
     <div className="space-y-2">
@@ -91,7 +98,7 @@ function GeneralSettings() {
             <div className=''>
               <h2 className="text-xs font-semibold">Theme</h2>
               <span className="text-xs text-muted-foreground">
-                Choose how T3 Code looks across the app.
+                Choose how the app looks across the app.
               </span>
             </div>
             <div className="flex gap-3">
@@ -111,54 +118,45 @@ function GeneralSettings() {
           <Separator className='my-2' />
           <div className='flex p-2 justify-between items-center'>
             <div className=''>
-              <h2 className="text-xs font-semibold">Colors</h2>
+              <h2 className="text-xs font-semibold">Background Color</h2>
               <span className="text-xs text-muted-foreground">
-                Choose color styles for to have something.
+                Custom app background color override
               </span>
             </div>
-            <div className="flex gap-3">
-              <Select value={themeVariant} onValueChange={(value) => setThemeVariant(value as any)}>
-                <SelectTrigger className="w-45">
-                  <SelectValue placeholder="Colors" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {themes.map(t => {
-                      const preview = t.colors[theme === 'light' ? 'light' : 'dark']
-                      return (
-                        <SelectItem
-                          value={t.id}
-                          key={t.id}
-                          onClick={() => setThemeVariant(t.id)}
-                        >
-                          <div className="flex gap-1">
-                            <span
-                              className="size-4 rounded-full border border-white/10"
-                              style={{ background: preview['--primary'] }}
-                            />
-                            <span
-                              className="size-4 rounded-full border border-white/10"
-                              style={{ background: preview['--accent'] }}
-                            />
-                            <span
-                              className="size-4 rounded-full border border-white/10"
-                              style={{ background: preview['--background'] }}
-                            />
-                            <span
-                              className="size-4 rounded-full border border-white/10"
-                              style={{ background: preview['--muted'] }}
-                            />
-                          </div>
-                          <span className="text-sm font-medium">{t.name}</span>
-                        </SelectItem>
-                      )
-                    })}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
+            <ColorPicker value={backgroundColor} onChange={v => useTilingStore.getState().setBackgroundColor(v)} />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <Separator className='my-2' />
+          <div className='flex p-2 justify-between items-center'>
+            <div className=''>
+              <h2 className="text-xs font-semibold">Pane Background Color</h2>
+              <span className="text-xs text-muted-foreground">
+                Custom pane background color override
+              </span>
+            </div>
+            <ColorPicker value={paneBackgroundColor} onChange={v => useTilingStore.getState().setPaneBackgroundColor(v)} />
+          </div>
+        </div>
+      </div>
+      <div>
+        <h1 className="text-muted-foreground p-3 text-[11px]">TERMINAL COLORS</h1>
+        <div className="bg-card border border-border p-2 rounded-xl space-y-3">
+          <div className='flex p-2 justify-between items-center'>
+            <div>
+              <h2 className="text-xs font-semibold">Color Theme</h2>
+              <span className="text-xs text-muted-foreground">Terminal color scheme</span>
+            </div>
+            <Select value={terminalActiveTheme} onValueChange={(v) => useTerminalSettings.getState().setActiveTheme(v as string)}>
+              <SelectTrigger className="w-45">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {terminalThemeNames.map(name => (
+                    <SelectItem value={name} key={name}>{name}</SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>

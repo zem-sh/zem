@@ -14,4 +14,5 @@ permissions = [
   "allow-list-remote-connections",
   "allow-save-remote-connections",
   "allow-load-remote-connections",
+  "allow-copy-files-to-directory",
 ]

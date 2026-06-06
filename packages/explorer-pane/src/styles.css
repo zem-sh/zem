@@ -31,13 +31,25 @@
 
 @layer base {
   .explorer-scroll::-webkit-scrollbar {
-    width: 6px;
+    display: none;
   }
-  .explorer-scroll::-webkit-scrollbar-track {
-    background: transparent;
+  .explorer-scroll {
+    scrollbar-width: none;
   }
-  .explorer-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--border);
+  .custom-scrollbar {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    width: 5px;
     border-radius: 3px;
+    background-color: var(--border);
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .explorer-scroll:hover .custom-scrollbar,
+  .custom-scrollbar.active {
+    opacity: 1;
   }
 }

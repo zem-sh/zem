@@ -302,7 +302,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
         </div>
       )}
       {!tab && (
-        <div className="space-y-4 overflow-y-auto">
+        <div className="space-y-4 overflow-y-auto overflow-x-hidden">
           {savedConnections.length > 0 ? (
             <div className='-mr-1'>
               <div className="space-y-1">
@@ -314,7 +314,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                     <button
                       onClick={() => handleConnectSaved(config)}
                       disabled={connecting}
-                      className="flex-1 flex items-center gap-2 text-xs text-left"
+                      className="flex-1 flex items-center gap-2 text-xs text-left min-w-0"
                     >
                       {config.type === 'sftp' ? (
                         <Servers size={14} />
@@ -323,8 +323,8 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
                       ) : (
                         <Folder size={14} />
                       )}
-                      <span>{config.label}</span>
-                      <span className="text-muted-foreground">
+                      <span className="truncate">{config.label}</span>
+                      <span className="text-muted-foreground truncate">
                         {config.type === 'sftp'
                           ? `${config.user}@${config.host}:${config.port}`
                           : config.type === 's3'

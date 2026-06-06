@@ -12,7 +12,7 @@ export default function TilingLayout() {
     workspaces, focusedWs, focusedPaneUuid,
     padding,
     borderSize, activeBorderColor, inactiveBorderColor,
-    activePaneOpacity, inactivePaneOpacity,
+    activePaneOpacity, inactivePaneOpacity, paneBackgroundColor,
     paneResizeDrag, tileResizeDrag,
     focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
@@ -292,6 +292,7 @@ export default function TilingLayout() {
                             borderWidth: borderSize > 0 ? `${borderSize}px` : '0px',
                             borderStyle: 'solid',
                             borderColor: isFocused ? activeBorderColor : inactiveBorderColor,
+                            ...(paneBackgroundColor ? { backgroundColor: paneBackgroundColor } : {}),
                           }}
                         >
                           <PaneViewRenderer

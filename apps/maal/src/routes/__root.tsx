@@ -15,7 +15,7 @@ import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
 
 const RootLayout = () => {
   const {
-    padding, backgroundTransparency, noiseAmount,
+    padding, backgroundTransparency, noiseAmount, backgroundColor,
     workspaces, newWorkspace,
     toggleOverview, selectWorkspaceByIndex,
   } = useTilingStore()
@@ -87,6 +87,16 @@ const RootLayout = () => {
       root.classList.remove('backdrop-blur-xl')
     }
   }, [backgroundTransparency])
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (backgroundColor) {
+      root.style.setProperty('--background', backgroundColor)
+    } else {
+      root.style.removeProperty('--background')
+    }
+    return () => { root.style.removeProperty('--background') }
+  }, [backgroundColor])
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}

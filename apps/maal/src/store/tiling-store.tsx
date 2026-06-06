@@ -134,6 +134,8 @@ interface TilingState {
   inactivePaneOpacity: number
   activeBorderColor: string
   inactiveBorderColor: string
+  backgroundColor: string
+  paneBackgroundColor: string
 
   // Drag state
   dragState: DragState | null
@@ -182,6 +184,8 @@ interface TilingState {
   setInactivePaneOpacity: (v: number) => void
   setActiveBorderColor: (v: string) => void
   setInactiveBorderColor: (v: string) => void
+  setBackgroundColor: (v: string) => void
+  setPaneBackgroundColor: (v: string) => void
 
   // ── Drag & drop
   setDragState: (drag: DragState | null) => void
@@ -218,6 +222,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   inactivePaneOpacity: 60,
   activeBorderColor: 'hsl(var(--border))',
   inactiveBorderColor: 'hsl(var(--border))',
+  backgroundColor: '',
+  paneBackgroundColor: '',
   dragState: null,
   dragTarget: null,
   paneResizeDrag: null,
@@ -511,6 +517,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   setInactivePaneOpacity: (v) => { updateConfig('appearance', 'inactive_pane_opacity', v); set({ inactivePaneOpacity: v }) },
   setActiveBorderColor: (v) => { updateConfig('appearance', 'active_border_color', v); set({ activeBorderColor: v }) },
   setInactiveBorderColor: (v) => { updateConfig('appearance', 'inactive_border_color', v); set({ inactiveBorderColor: v }) },
+  setBackgroundColor: (v) => { updateConfig('appearance', 'background_color', v); set({ backgroundColor: v }) },
+  setPaneBackgroundColor: (v) => { updateConfig('appearance', 'pane_background_color', v); set({ paneBackgroundColor: v }) },
 
   // ── Drag & drop ───────────────────────────────────────────────────────────
 

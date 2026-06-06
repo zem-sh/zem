@@ -15,6 +15,7 @@ import { WelcomeScreen } from './components/welcome-screen'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
 import { useRemoteConnection } from './hooks/use-remote-connection'
+import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
 
@@ -36,6 +37,8 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
 
   const entriesContainerRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
+  const scrollThumbRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
   const pendingPathRef = useRef<string | null>(null)
   const restoreScrollTopRef = useRef(0)
   const restoreSelRef = useRef(restoreSel)
@@ -88,6 +91,55 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   }, [paneUuid])
 
   const { colWidths, startResize } = useColumnResize()
+
+  // ── Native drag & drop ─────────────────────────────────────────────────────
+  useDragDrop({
+    enabled: !!currentPath,
+    currentPath,
+    rootRef,
+    onDrop: () => {
+      if (currentPath) {
+        setTreeKey(k => k + 1)
+        loadDirectory(currentPath, false)
+      }
+    },
+  })
+
+  // ── Custom scrollbar sync ──────────────────────────────────────────────────
+  useEffect(() => {
+    const container = scrollContainerRef.current
+    const thumb = scrollThumbRef.current
+    if (!container || !thumb) return
+
+    const updateThumb = () => {
+      const { scrollHeight, clientHeight, scrollTop } = container
+      if (scrollHeight <= clientHeight) {
+        thumb.style.opacity = '0'
+        return
+      }
+      const ratio = clientHeight / scrollHeight
+      const thumbHeight = Math.max(20, ratio * clientHeight)
+      const maxTop = clientHeight - thumbHeight
+      const top = (scrollTop / (scrollHeight - clientHeight)) * maxTop
+      thumb.style.height = `${thumbHeight}px`
+      thumb.style.top = `${top}px`
+      thumb.style.opacity = '1'
+    }
+
+    const showThumb = () => { thumb.style.opacity = '1' }
+    const hideThumb = () => { thumb.style.opacity = '0' }
+
+    container.addEventListener('scroll', updateThumb, { passive: true })
+    container.addEventListener('mouseenter', showThumb)
+    container.addEventListener('mouseleave', hideThumb)
+    updateThumb()
+
+    return () => {
+      container.removeEventListener('scroll', updateThumb)
+      container.removeEventListener('mouseenter', showThumb)
+      container.removeEventListener('mouseleave', hideThumb)
+    }
+  }, [entries])
 
   // ── Navigation ─────────────────────────────────────────────────────────────
   const loadDirectory = useCallback(async (path: string, addToHistory = true) => {
@@ -182,15 +234,13 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   // ── Connection handling ────────────────────────────────────────────────────
   const handleConnect = useCallback((config: RemoteConnectionConfig, rootPath: string) => {
     remote.connect(config, rootPath)
-    const path = config.type === 'local' ? '' : rootPath
+    const path = rootPath || ''
     if (path) {
-      // Clear state for fresh start
       setHistory([])
       setHistoryIndex(-1)
       setEntries(null)
       loadDirectory(path)
     } else {
-      // Local - load home dir
       invoke<string>("home_dir").then((home) => {
         setHistory([])
         setHistoryIndex(-1)
@@ -367,7 +417,11 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
         ) : error ? (
           <div className="p-4 text-red-400">{error}</div>
         ) : entries ? (
-          <div className="h-full overflow-auto explorer-scroll">
+          <div ref={scrollContainerRef} className="h-full overflow-auto explorer-scroll relative">
+            <div
+              ref={scrollThumbRef}
+              className="custom-scrollbar"
+            />
             <div
               ref={entriesContainerRef}
               data-entries-container
