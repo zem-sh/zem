@@ -15,14 +15,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { PanelLeft } from "lucide-react";
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3.5rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_MAX_WIDTH = 40
-const SIDEBAR_MIN_WIDTH = 14
+const SIDEBAR_MIN_WIDTH = 1
+const SIDEBAR_COLLAPSE_THRESHOLD = 10
+const SIDEBAR_BLUR_START = 15
 
 type SidebarMode = "normal" | "icon" | "floating"
 
@@ -213,7 +214,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "relative z-10 border-none hidden h-full w-(--sidebar-width) min-w-[14rem] max-w-[40rem] transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "relative z-10 border-none hidden h-full w-(--sidebar-width) min-w-0 max-w-[40rem] transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
@@ -280,8 +281,8 @@ function FloatingSidebar({
           "fixed left-2 top-2 ring ring-sidebar-border  bottom-2 z-40",
           "shadow-2xl bg-sidebar p-1 rounded-xl text-sidebar-foreground",
           "flex flex-col min-w-56",
-          "transition-transform duration-300 ease-in-out",
-          open ? "translate-x-0" : "-translate-x-[calc(100%+1rem)]",
+          "transition-[transform,opacity,filter] duration-300 ease-in-out",
+          open ? "translate-x-0 opacity-100 blur-none" : "-translate-x-[calc(100%+1rem)] opacity-0 blur-sm",
           "w-(--sidebar-width)",
           className
         )}
@@ -400,13 +401,14 @@ function SidebarTrigger({
 }
 
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { setSidebarWidth, sidebarWidth } = useSidebar()
+  const { setSidebarWidth, sidebarWidth, setSidebarMode } = useSidebar()
   const dragging = React.useRef(false)
   const startX = React.useRef(0)
   const wasDrag = React.useRef(false)
   const railRef = React.useRef<HTMLButtonElement>(null)
   const widthRef = React.useRef(sidebarWidth)
   const startWidthRef = React.useRef(0)
+  const preDragWidthRef = React.useRef(sidebarWidth)
 
   React.useEffect(() => { widthRef.current = sidebarWidth }, [sidebarWidth])
 
@@ -417,6 +419,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
     const onDown = (e: MouseEvent) => {
       startX.current = e.clientX
       startWidthRef.current = parseFloat(widthRef.current)
+      preDragWidthRef.current = widthRef.current
       dragging.current = true
       wasDrag.current = false
       document.body.style.cursor = 'col-resize'
@@ -436,6 +439,19 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       wrapper?.style.setProperty('--sidebar-width', widthRef.current)
+      
+      // Progressive blur and opacity effect as width approaches collapse threshold
+      const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
+      if (sidebarInner) {
+        const progress = newWidth < SIDEBAR_BLUR_START
+          ? Math.max(0, (SIDEBAR_BLUR_START - newWidth) / (SIDEBAR_BLUR_START - SIDEBAR_COLLAPSE_THRESHOLD))
+          : 0
+        const blurAmount = progress * 5
+        const opacityAmount = 1 - (progress * 0.7)
+        sidebarInner.style.filter = blurAmount > 0 ? `blur(${blurAmount}px)` : ''
+        sidebarInner.style.opacity = progress > 0 ? String(opacityAmount) : ''
+        sidebarInner.style.transition = 'filter 50ms ease-out, opacity 50ms ease-out'
+      }
     }
 
     const onUp = () => {
@@ -443,10 +459,32 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
+      
+      const currentWidth = parseFloat(widthRef.current)
+      
       if (wasDrag.current) {
-        setSidebarWidth(widthRef.current)
+        if (currentWidth < SIDEBAR_COLLAPSE_THRESHOLD) {
+          // Save the pre-drag width so floating sidebar opens with it
+          setSidebarWidth(preDragWidthRef.current)
+          // Also set the CSS variable so FloatingSidebar reads it
+          const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+          wrapper?.style.setProperty('--sidebar-width', preDragWidthRef.current)
+          setSidebarMode('floating')
+        } else {
+          // Persist normal width
+          setSidebarWidth(widthRef.current)
+        }
       }
+      
+      // Reset blur and opacity
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
+      if (sidebarInner) {
+        sidebarInner.style.filter = ''
+        sidebarInner.style.opacity = ''
+        sidebarInner.style.transition = ''
+      }
+      
       const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
       gap?.style.removeProperty('transition')
@@ -461,7 +499,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth])
+  }, [setSidebarWidth, setSidebarMode])
 
   return (
     <button
