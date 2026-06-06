@@ -93,7 +93,9 @@ const RootLayout = () => {
     {!isEmpty && sidebarMode === "floating" &&
       <div className='h-full' style={{ width: padding * 4 }}></div>
     }
-    {isEmpty ? <WelcomeScreen /> : <Outlet />}
+    <div className="relative z-10 flex-1 h-full">
+      {isEmpty ? <WelcomeScreen /> : <Outlet />}
+    </div>
     {noiseAmount > 0 && (
       <div
         className="absolute inset-0 pointer-events-none"

@@ -214,7 +214,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "relative z-10 border-none hidden h-full w-(--sidebar-width) min-w-0 max-w-[40rem] transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "relative z-0 border-none hidden h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
@@ -447,7 +447,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
           ? Math.max(0, (SIDEBAR_BLUR_START - newWidth) / (SIDEBAR_BLUR_START - SIDEBAR_COLLAPSE_THRESHOLD))
           : 0
         const blurAmount = progress * 5
-        const opacityAmount = 1 - (progress * 0.7)
+        const opacityAmount = 1 - (progress * 0.5)
         sidebarInner.style.filter = blurAmount > 0 ? `blur(${blurAmount}px)` : ''
         sidebarInner.style.opacity = progress > 0 ? String(opacityAmount) : ''
         sidebarInner.style.transition = 'filter 50ms ease-out, opacity 50ms ease-out'
@@ -592,7 +592,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-[200px] shrink-0 group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}
