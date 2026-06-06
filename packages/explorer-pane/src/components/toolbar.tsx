@@ -74,16 +74,6 @@ export function Toolbar({
         <Home className="w-4 h-4" />
       </Button>
 
-      {isRemote && (
-        <div className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
-          {remoteType === 'sftp' ? (
-            <Servers className="w-3 h-3" />
-          ) : (
-            <Cloud className="w-3 h-3" />
-          )}
-          <span>{remoteLabel || remoteType.toUpperCase()}</span>
-        </div>
-      )}
 
       <div className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs p-2 rounded-lg border border-border hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:bg-input/20">
         {currentPath || 'Loading...'}
@@ -102,10 +92,15 @@ export function Toolbar({
         <Button
           onClick={onDisconnect}
           variant="outline"
-          size="icon-lg"
+          size={isRemote ? "lg" : "icon-lg"}
+          className={cn(
+            isRemote && "text-green-400")}
           title="Disconnect"
         >
-          <Unlink className="w-4 h-4" />
+          <Unlink className="size4" strokeWidth={2.5} />
+          {isRemote && (
+            <span>{remoteLabel || remoteType.toUpperCase()}</span>
+          )}
         </Button>
       )}
     </div>

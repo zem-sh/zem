@@ -4,6 +4,7 @@ import { Spinner, ChevronRight } from '@mynaui/icons-react'
 import type { FileEntry, ColWidths } from '../types'
 import { cn, formatFileSize, formatRelativeTime, sortEntries } from '../utils'
 import { EntryIcon } from './entry-icon'
+import { setGlobalDragState } from '../hooks/global-drag-state'
 
 interface TreeNodeProps {
   entry: FileEntry
@@ -13,6 +14,8 @@ interface TreeNodeProps {
   showHidden: boolean
   treeKey: number
   colWidths: ColWidths
+  paneUuid: string
+  connectionType: string
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
   onOpenFile?: (path: string) => void
@@ -27,6 +30,8 @@ export function TreeNode({
   showHidden,
   treeKey,
   colWidths,
+  paneUuid,
+  connectionType,
   onSelect,
   onNavigate,
   onOpenFile,
@@ -89,6 +94,21 @@ export function TreeNode({
     }
   }
 
+  const handleDragStart = (e: React.DragEvent) => {
+    e.stopPropagation()
+    e.dataTransfer.effectAllowed = 'copy'
+    e.dataTransfer.setData('text/plain', entry.path)
+    setGlobalDragState({
+      paths: [entry.path],
+      sourcePaneId: paneUuid,
+      sourceConnectionType: connectionType,
+    })
+  }
+
+  const handleDragEnd = () => {
+    setGlobalDragState(null)
+  }
+
   const indent = depth * 16
   const isHidden = entry.name.startsWith('.')
 
@@ -97,6 +117,9 @@ export function TreeNode({
       <div
         data-path={entry.path}
         data-is-dir={entry.is_dir ? 'true' : undefined}
+        draggable
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
         className={cn(
@@ -175,6 +198,8 @@ export function TreeNode({
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
+                    paneUuid={paneUuid}
+                    connectionType={connectionType}
                     onSelect={onSelect}
                     onNavigate={onNavigate}
                     onOpenFile={onOpenFile}

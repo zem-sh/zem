@@ -97,6 +97,9 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     enabled: !!currentPath,
     currentPath,
     rootRef,
+    dropTargetRef: scrollContainerRef,
+    paneUuid,
+    connectionType: remote.remote.type,
     onDrop: () => {
       if (currentPath) {
         setTreeKey(k => k + 1)
@@ -447,6 +450,8 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
+                    paneUuid={paneUuid}
+                    connectionType={remote.remote.type}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
                     listDirectory={remote.remote.type !== 'local' ? remote.listDirectory : undefined}
