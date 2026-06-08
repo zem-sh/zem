@@ -1,0 +1,18 @@
+[package]
+name = "maal-common"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+tonic = { workspace = true, features = ["transport"] }
+prost = { workspace = true }
+tokio = { version = "1", features = ["sync"] }
+futures-util = "0.3"
+anyhow = "1"
+
+[build-dependencies]
+tonic-build = "0.12"

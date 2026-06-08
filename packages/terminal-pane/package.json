@@ -9,6 +9,11 @@
       "types": "./src/index.tsx",
       "import": "./src/index.tsx",
       "default": "./src/index.tsx"
+    },
+    "./pty-proxy": {
+      "types": "./src/pty-proxy.ts",
+      "import": "./src/pty-proxy.ts",
+      "default": "./src/pty-proxy.ts"
     }
   },
   "main": "./src/index.tsx",

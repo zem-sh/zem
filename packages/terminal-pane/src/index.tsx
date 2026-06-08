@@ -22,11 +22,11 @@ import {
 import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
 import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@maal/pane'
+import { getPtyPort } from './pty-proxy'
 
 // OSC 7 PWD regex: ESC ] 7 ; file://hostname/path ST
 // where ST can be ESC \ (string terminator) or BEL (\x07)
@@ -239,14 +239,12 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
         r.sendInput(savedScrollback)
       }
 
-      // Connect PTY with cwd
+      // Connect PTY with cwd — proxy started once in main.tsx
       const cwd = meta?.cwd
-      invoke<number>('plugin:terminal-pane|get_pty_port').then(port => {
-        if (disposed) return
-        if (port > 0) {
-          r.connectPty(`ws://127.0.0.1:${port}/pty`, cwd)
-        }
-      }).catch(() => { /* PTY server not available */ })
+      const port = getPtyPort()
+      if (port && port > 0) {
+        r.connectPty(`ws://127.0.0.1:${port}/pty`, cwd)
+      }
 
       r.focus()
     })()

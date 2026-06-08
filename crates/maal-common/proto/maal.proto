@@ -1,0 +1,380 @@
+syntax = "proto3";
+package maal;
+
+// ─── Server ───────────────────────────────────────────────────────────────
+
+message Server {
+  string uuid = 1;
+  string name = 2;
+  string host = 3;
+  uint32 port = 4;
+  bool is_local = 5;
+  string status = 6; // connected, disconnected, error
+  string created_at = 7;
+  string updated_at = 8;
+}
+
+message ListServersRequest {}
+
+message ListServersResponse {
+  repeated Server servers = 1;
+}
+
+message AddServerRequest {
+  string name = 1;
+  string host = 2;
+  uint32 port = 3;
+  bool is_local = 4;
+}
+
+message AddServerResponse {
+  Server server = 1;
+}
+
+message GetServerRequest {
+  string uuid = 1;
+}
+
+message GetServerResponse {
+  Server server = 1;
+}
+
+message RemoveServerRequest {
+  string uuid = 1;
+}
+
+message RemoveServerResponse {}
+
+message ConnectServerRequest {
+  string uuid = 1;
+}
+
+message ConnectServerResponse {
+  Server server = 1;
+}
+
+// ─── Workspace ────────────────────────────────────────────────────────────
+
+message Workspace {
+  string uuid = 1;
+  string server_uuid = 2;
+  string name = 3;
+  optional string cwd = 4;
+  optional string icon = 5;
+  uint32 position = 6;
+  string created_at = 7;
+  string updated_at = 8;
+}
+
+message ListWorkspacesRequest {
+  string server_uuid = 1;
+}
+
+message ListWorkspacesResponse {
+  repeated Workspace workspaces = 1;
+}
+
+message CreateWorkspaceRequest {
+  string server_uuid = 1;
+  string name = 2;
+  optional string cwd = 3;
+  optional string icon = 4;
+}
+
+message CreateWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message GetWorkspaceRequest {
+  string uuid = 1;
+}
+
+message GetWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message UpdateWorkspaceRequest {
+  string uuid = 1;
+  optional string name = 2;
+  optional string cwd = 3;
+  optional string icon = 4;
+}
+
+message UpdateWorkspaceResponse {
+  Workspace workspace = 1;
+}
+
+message DeleteWorkspaceRequest {
+  string uuid = 1;
+}
+
+message DeleteWorkspaceResponse {}
+
+// ─── Pane ─────────────────────────────────────────────────────────────────
+
+message Pane {
+  string uuid = 1;
+  string workspace_uuid = 2;
+  string kind = 3;
+  string name = 4;
+  optional string icon = 5;
+  optional string description = 6;
+  optional string cwd = 7;
+  string status = 8; // idle, running, error, exited
+  optional double width = 9;
+  optional double height = 10;
+  uint32 position = 11;
+  uint32 tile_index = 12;
+  uint32 pane_index = 13;
+  string extra = 14; // JSON string for dynamic metadata
+  string created_at = 15;
+  string updated_at = 16;
+}
+
+message ListPanesRequest {
+  string workspace_uuid = 1;
+}
+
+message ListPanesResponse {
+  repeated Pane panes = 1;
+}
+
+message CreatePaneRequest {
+  string workspace_uuid = 1;
+  string kind = 2;
+  string name = 3;
+  optional string icon = 4;
+  optional string description = 5;
+  optional string cwd = 6;
+  optional double width = 7;
+  optional double height = 8;
+  optional uint32 position = 9;
+  optional uint32 tile_index = 10;
+  optional uint32 pane_index = 11;
+  optional string extra = 12;
+}
+
+message CreatePaneResponse {
+  Pane pane = 1;
+}
+
+message GetPaneRequest {
+  string uuid = 1;
+}
+
+message GetPaneResponse {
+  Pane pane = 1;
+}
+
+message UpdatePaneRequest {
+  string uuid = 1;
+  optional string name = 2;
+  optional string icon = 3;
+  optional string description = 4;
+  optional string cwd = 5;
+  optional string status = 6;
+  optional double width = 7;
+  optional double height = 8;
+  optional uint32 position = 9;
+  optional uint32 tile_index = 10;
+  optional uint32 pane_index = 11;
+  optional string extra = 12;
+}
+
+message UpdatePaneResponse {
+  Pane pane = 1;
+}
+
+message DeletePaneRequest {
+  string uuid = 1;
+}
+
+message DeletePaneResponse {}
+
+// ─── PTY Stream ───────────────────────────────────────────────────────────
+
+message PaneInput {
+  string pane_uuid = 1;
+  oneof data {
+    bytes input = 2;
+    PaneResize resize = 3;
+    PaneFocus focus = 4;
+    PaneInit init = 5;
+  }
+}
+
+message PaneResize {
+  uint32 cols = 1;
+  uint32 rows = 2;
+  uint32 width_px = 3;
+  uint32 height_px = 4;
+}
+
+message PaneFocus {}
+
+message PaneInit {
+  optional string cwd = 1;
+}
+
+message PaneOutput {
+  string pane_uuid = 1;
+  oneof data {
+    bytes output = 2;
+    PaneStatus status = 3;
+    PaneExit exit = 4;
+    PaneError error = 5;
+  }
+}
+
+message PaneStatus {
+  string shell = 1;
+}
+
+message PaneExit {
+  int32 code = 1;
+}
+
+message PaneError {
+  string message = 1;
+}
+
+// ─── Session ──────────────────────────────────────────────────────────────
+
+message SaveSessionRequest {
+  string server_uuid = 1;
+  string data = 2; // JSON string of full session state
+}
+
+message SaveSessionResponse {}
+
+message LoadSessionRequest {
+  string server_uuid = 1;
+}
+
+message LoadSessionResponse {
+  string data = 1; // JSON string of full session state
+}
+
+// ─── Mise Tools ───────────────────────────────────────────────────────────
+
+message MiseTool {
+  string name = 1;
+  string version = 2;
+  bool installed = 3;
+  optional string latest = 4;
+}
+
+message MiseTask {
+  string name = 1;
+  string description = 2;
+  repeated string sources = 3;
+  repeated string depends = 4;
+}
+
+message ListMiseToolsRequest {
+  optional string cwd = 1;
+}
+
+message ListMiseToolsResponse {
+  repeated MiseTool tools = 1;
+}
+
+message ListMiseRemoteRequest {
+  optional string tool_name = 1;
+}
+
+message ListMiseRemoteResponse {
+  repeated string versions = 1;
+}
+
+message InstallMiseToolRequest {
+  string name = 1;
+  optional string version = 2;
+}
+
+message InstallMiseToolResponse {}
+
+message UninstallMiseToolRequest {
+  string name = 1;
+  string version = 2;
+}
+
+message UninstallMiseToolResponse {}
+
+message ListMiseTasksRequest {
+  optional string cwd = 1;
+}
+
+message ListMiseTasksResponse {
+  repeated MiseTask tasks = 1;
+}
+
+message RunMiseTaskRequest {
+  string task_name = 1;
+  optional string cwd = 2;
+}
+
+message RunMiseTaskResponse {
+  int32 exit_code = 1;
+}
+
+message MiseTaskOutput {
+  string line = 1;
+}
+
+message ResolveMiseEnvRequest {
+  optional string cwd = 1;
+}
+
+message ResolveMiseEnvResponse {
+  map<string, string> vars = 1;
+}
+
+message InstallMiseAllRequest {
+  optional string cwd = 1;
+}
+
+message InstallMiseAllResponse {}
+
+message TrustMiseConfigRequest {
+  string path = 1;
+}
+
+message TrustMiseConfigResponse {}
+
+// ─── Service ──────────────────────────────────────────────────────────────
+
+service MaalService {
+  rpc ListServers(ListServersRequest) returns (ListServersResponse);
+  rpc AddServer(AddServerRequest) returns (AddServerResponse);
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  rpc RemoveServer(RemoveServerRequest) returns (RemoveServerResponse);
+  rpc ConnectServer(ConnectServerRequest) returns (ConnectServerResponse);
+
+  rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse);
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse);
+  rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
+  rpc UpdateWorkspace(UpdateWorkspaceRequest) returns (UpdateWorkspaceResponse);
+  rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (DeleteWorkspaceResponse);
+
+  rpc ListPanes(ListPanesRequest) returns (ListPanesResponse);
+  rpc CreatePane(CreatePaneRequest) returns (CreatePaneResponse);
+  rpc GetPane(GetPaneRequest) returns (GetPaneResponse);
+  rpc UpdatePane(UpdatePaneRequest) returns (UpdatePaneResponse);
+  rpc DeletePane(DeletePaneRequest) returns (DeletePaneResponse);
+
+  rpc StreamPane(stream PaneInput) returns (stream PaneOutput);
+
+  rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
+  rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
+
+  rpc ListMiseTools(ListMiseToolsRequest) returns (ListMiseToolsResponse);
+  rpc ListMiseRemote(ListMiseRemoteRequest) returns (ListMiseRemoteResponse);
+  rpc InstallMiseTool(InstallMiseToolRequest) returns (InstallMiseToolResponse);
+  rpc UninstallMiseTool(UninstallMiseToolRequest) returns (UninstallMiseToolResponse);
+  rpc ListMiseTasks(ListMiseTasksRequest) returns (ListMiseTasksResponse);
+  rpc RunMiseTask(RunMiseTaskRequest) returns (stream MiseTaskOutput);
+  rpc ResolveMiseEnv(ResolveMiseEnvRequest) returns (ResolveMiseEnvResponse);
+  rpc InstallMiseAll(InstallMiseAllRequest) returns (InstallMiseAllResponse);
+  rpc TrustMiseConfig(TrustMiseConfigRequest) returns (TrustMiseConfigResponse);
+}

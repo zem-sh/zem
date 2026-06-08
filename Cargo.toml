@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/maal-common",
+    "crates/maal-server",
+    "crates/maal-cli",
+    "apps/maal/src-tauri",
+]
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+tonic = { version = "0.12", features = ["transport"] }
+prost = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+libsql = "0.6"
+clap = { version = "4", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[workspace.dependencies.maal-common]
+path = "crates/maal-common"

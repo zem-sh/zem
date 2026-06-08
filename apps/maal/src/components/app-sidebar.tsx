@@ -21,8 +21,10 @@ import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
-import { Bell, ChevronRight, CogFour, CogThree, CogTwo, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { Bell, ChevronRight, CogFour, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
 import { BotIcon } from 'lucide-react'
+import { useServers } from '@/lib/queries'
 
 type WsMenuItem = {
   label: string
@@ -138,7 +140,6 @@ function WorkspaceContextMenu({
       label: 'Close Workspace',
       shortcut: '\u2318W',
       danger: true,
-      disabled: totalWs <= 1,
       action: () => s.closeWorkspace(wsIdx),
     },
   ]
@@ -214,7 +215,8 @@ export function AppSidebar() {
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
-  const { workspaces, focusedWs, focusedPaneUuid, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
+  const { workspaces, focusedWs, focusedPaneUuid, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
+  const { data: servers } = useServers()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -362,7 +364,7 @@ export function AppSidebar() {
                           className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[open]/collapsible:rotate-90"
                         />
 
-                        <div className='flex items-center text-foreground gap-2 min-w-0'>
+                        <div className='flex items-center text-foreground gap-2 min-w-0' onClick={() => selectWorkspace(i)}>
                           <span>
                             <FolderOne strokeWidth={2.5} className="shrink-0 transition-none transform-none size-4.5" />
                           </span>
@@ -603,16 +605,23 @@ export function AppSidebar() {
         >
           <CogFour strokeWidth={2.5} />
         </SidebarMenuButton>
-        <div className='w-full flex justify-center gap-3 items-center'>
-          <Button variant="ghost">
-            <span className='size-2 bg-muted-foreground rounded-full'></span>
-          </Button>
-          <Button variant="ghost">
-            <span className='size-2 bg-muted-foreground/70 rounded-full'></span>
-          </Button>
-          <Button variant="ghost">
-            <span className='size-2 bg-muted-foreground/70 rounded-full'></span>
-          </Button>
+        <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
+          {servers?.map((server) => (
+            <Tooltip key={server.uuid}>
+              <TooltipTrigger>
+                <Button variant="ghost" size="icon" className='shrink-0'>
+                  <span className={cn(
+                    'size-2 rounded-full',
+                    server.status === 'connected' ? 'bg-green-400' : 'bg-muted-foreground/70'
+                  )}></span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side='top'>
+                <p>{server.name}</p>
+                <p className='text-xs text-muted-foreground'>{server.host}:{server.port}</p>
+              </TooltipContent>
+            </Tooltip>
+          ))}
         </div>
 
         <SidebarMenuButton

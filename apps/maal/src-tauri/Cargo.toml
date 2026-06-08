@@ -1,5 +1,5 @@
 [package]
-name = "maal"
+name = "maal-app"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]
@@ -30,7 +30,7 @@ libc = "0.2"
 dirs = "6"
 opener = "0.7"
 toml = "0.8"
-notify = "6"
-tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
-tauri-plugin-explorer-pane = { path = "../../../packages/explorer-pane/src-tauri" }
+    tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
+    tauri-plugin-explorer-pane = { path = "../../../packages/explorer-pane/src-tauri" }
+tracing = "0.1"
 

@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import '@maal/empty-pane/styles.css'
 import '@maal/explorer-pane/styles.css'
@@ -15,8 +16,17 @@ import { useTilingStore } from './store/tiling-store'
 import { registerTerminalPane, setConfigHelpers } from '@maal/terminal-pane'
 import { registerExplorerPane } from '@maal/explorer-pane'
 import { registerEmptyPane } from '@maal/empty-pane'
-import { loadSession, loadScrollbacks, loadSessionIntoStore, setupAutoSave } from './store/session-store'
-import { initConfig, updateConfig, getConfig, registerStoreSync, reloadConfig, type MaalConfig } from './lib/config'
+import { loadSession, loadSessionIntoStore, setupAutoSave } from './store/session-store'
+import { initConfig, updateConfig, getConfig, registerStoreSync, type MaalConfig } from './lib/config'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
 
 registerTerminalPane()
 registerExplorerPane()
@@ -56,9 +66,28 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
     void (async () => {
       const saved = await loadSession()
       if (saved) {
-        loadSessionIntoStore(saved)
-        await loadScrollbacks(saved)
+        // Notify about missing servers (non-blocking)
+        if (saved.servers?.length) {
+          try {
+            const { serverApi } = await import('@/lib/api')
+            const current = await serverApi.list()
+            const missing = saved.servers.filter(s =>
+              !current.some(sv => sv.uuid === s.uuid)
+            )
+            if (missing.length > 0) {
+              console.warn('[session] Missing servers:', missing.map(s => s.name).join(', '))
+            }
+          } catch {
+            // Server unreachable — continue with local state
+          }
+        }
+        await loadSessionIntoStore(saved)
       }
+
+      // Sync workspaces from server (creates local tiles for server workspaces)
+      const { useTilingStore } = await import('./store/tiling-store')
+      await useTilingStore.getState().refreshFromServer()
+
       cleanup = setupAutoSave()
       setReady(true)
     })()
@@ -86,24 +115,21 @@ if (!rootElement.innerHTML) {
   const root = ReactDOM.createRoot(rootElement)
 
   initConfig().then(async () => {
-    const { listen } = await import('@tauri-apps/api/event')
-    await listen('config-changed', () => {
-      reloadConfig()
-    })
-
     root.render(
       <StrictMode>
-        <ThemeProvider defaultTheme="dark">
-          <TooltipProvider>
-            <SidebarProvider>
-              <PaneProviderWrapper>
-                <SessionLoader>
-                  <RouterProvider router={router} />
-                </SessionLoader>
-              </PaneProviderWrapper>
-            </SidebarProvider>
-          </TooltipProvider>
-        </ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider defaultTheme="dark">
+            <TooltipProvider>
+              <SidebarProvider>
+                <PaneProviderWrapper>
+                  <SessionLoader>
+                    <RouterProvider router={router} />
+                  </SessionLoader>
+                </PaneProviderWrapper>
+              </SidebarProvider>
+            </TooltipProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
       </StrictMode>,
     )
   })

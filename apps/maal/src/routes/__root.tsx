@@ -100,9 +100,6 @@ const RootLayout = () => {
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}
-    {!isEmpty && sidebarMode === "floating" &&
-      <div className='h-full' style={{ width: padding * 4 }}></div>
-    }
     <div className="relative z-10 flex-1 h-full">
       {isEmpty ? <WelcomeScreen /> : <Outlet />}
     </div>

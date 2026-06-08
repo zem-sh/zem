@@ -107,6 +107,14 @@ export const layoutShortcuts: Shortcut[] = [
     },
   },
   {
+    displayKey: 'w', meta: true, shift: true, description: 'Close workspace', group: 'Layout',
+    match: (e) => e.key.toLowerCase() === 'w' && e.shiftKey,
+    action: () => {
+      const s = useTilingStore.getState()
+      s.closeWorkspace(s.focusedWs)
+    },
+  },
+  {
     displayKey: 'c', meta: true, shift: true, description: 'Close tile', group: 'Layout',
     match: (e) => e.key.toLowerCase() === 'c' && e.shiftKey,
     action: () => {
