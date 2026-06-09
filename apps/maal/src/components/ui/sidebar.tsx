@@ -195,7 +195,7 @@ function Sidebar({
   }
   return (
     <div
-      className={cn("group px-2 rounded-xl text-sidebar-foreground md:block"
+      className={cn("group pl-2  text-sidebar-foreground md:block"
       )}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
@@ -287,7 +287,7 @@ function FloatingSidebar({
   return (
     <>
       {/* Hover zone at left edge */}
-      <div className="fixed left-0 top-0 bottom-0 w-4 z-40" />
+      <div className="fixed left-0 top-0 bottom-0 w-6 z-40" />
       {/* Floating sidebar */}
       <div
         data-slot="sidebar-container"
@@ -402,7 +402,7 @@ function SidebarResizeHandle() {
     <div
       ref={ref}
       data-sidebar-resize-handle
-      className="absolute right-1 top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
+      className="absolute right-2 top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
     />
   )
 }
@@ -543,7 +543,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       tabIndex={-1}
       title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-2 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-2 transition-all ease-linear group-data-[side=left]:-right-1 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",

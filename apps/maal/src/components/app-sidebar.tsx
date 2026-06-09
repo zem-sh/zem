@@ -324,7 +324,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-2 py-2.5 text-muted-foreground">
+          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm p-2  text-muted-foreground">
             <div className='flex items-center gap-1'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>
@@ -630,7 +630,7 @@ export function AppSidebar() {
           <Plus strokeWidth={2.5} />
         </SidebarMenuButton>
       </SidebarFooter>
-      {sidebarMode !== 'floating' && <SidebarRail />}
+      <SidebarRail />
       <WorkspaceContextMenu
         open={ctxMenu.open}
         x={ctxMenu.x}
