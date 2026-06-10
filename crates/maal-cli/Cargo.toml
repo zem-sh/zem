@@ -22,7 +22,7 @@ colored = "2"
 dirs = "6"
 futures-util = "0.3"
 tokio-stream = "0.1"
-tokio-tungstenite = "0.24"
 uuid = { workspace = true }
 libc = "0.2"
 chrono = "0.4"
+base64 = "0.22"

@@ -688,78 +688,102 @@ impl GrpcClient {
         Ok((r.uuid, r.username))
     }
 
-    // ── Terminal Snapshots ────────────────────────────────────────────────
+    // ── Scrollback ──────────────────────────────────────────────────────
 
-    pub async fn save_terminal_snapshot(
-        &mut self,
-        pane_uuid: &str,
-        name: Option<&str>,
-    ) -> anyhow::Result<crate::proto::TerminalSnapshot> {
-        let client = self.require_client()?;
-        let resp = client
-            .save_terminal_snapshot(crate::proto::SaveTerminalSnapshotRequest {
-                pane_uuid: pane_uuid.to_string(),
-                name: name.map(|s| s.to_string()),
-            })
-            .await?;
-        Ok(resp.into_inner().snapshot.unwrap())
-    }
-
-    pub async fn list_terminal_snapshots(
-        &mut self,
-        workspace_uuid: &str,
-        pane_uuid: Option<&str>,
-    ) -> anyhow::Result<Vec<crate::proto::TerminalSnapshot>> {
-        let client = self.require_client()?;
-        let resp = client
-            .list_terminal_snapshots(crate::proto::ListTerminalSnapshotsRequest {
-                pane_uuid: pane_uuid.map(|s| s.to_string()),
-                workspace_uuid: workspace_uuid.to_string(),
-            })
-            .await?;
-        Ok(resp.into_inner().snapshots)
-    }
-
-    pub async fn inject_terminal_snapshot(
-        &mut self,
-        snapshot_uuid: &str,
-        pane_uuid: &str,
-    ) -> anyhow::Result<crate::proto::InjectTerminalSnapshotResponse> {
-        let client = self.require_client()?;
-        let resp = client
-            .inject_terminal_snapshot(crate::proto::InjectTerminalSnapshotRequest {
-                snapshot_uuid: snapshot_uuid.to_string(),
-                pane_uuid: pane_uuid.to_string(),
-            })
-            .await?;
-        Ok(resp.into_inner())
-    }
-
-    pub async fn delete_terminal_snapshot(
-        &mut self,
-        snapshot_uuid: &str,
-    ) -> anyhow::Result<()> {
+    pub async fn save_pane_scrollback(&mut self, pane_uuid: &str, content: &[u8]) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .delete_terminal_snapshot(crate::proto::DeleteTerminalSnapshotRequest {
-                snapshot_uuid: snapshot_uuid.to_string(),
+            .save_pane_scrollback(crate::proto::SavePaneScrollbackRequest {
+                pane_uuid: pane_uuid.to_string(),
+                content: content.to_vec(),
             })
             .await?;
         Ok(())
     }
 
-    pub async fn auto_save_terminal_snapshot(
-        &mut self,
-        pane_uuid: &str,
-        workspace_uuid: &str,
-    ) -> anyhow::Result<crate::proto::TerminalSnapshot> {
+    pub async fn load_pane_scrollback(&mut self, pane_uuid: &str) -> anyhow::Result<Vec<u8>> {
         let client = self.require_client()?;
         let resp = client
-            .auto_save_terminal_snapshot(crate::proto::AutoSaveTerminalSnapshotRequest {
+            .load_pane_scrollback(crate::proto::LoadPaneScrollbackRequest {
                 pane_uuid: pane_uuid.to_string(),
-                workspace_uuid: workspace_uuid.to_string(),
             })
             .await?;
-        Ok(resp.into_inner().snapshot.unwrap())
+        Ok(resp.into_inner().content)
+    }
+
+    // ── Session State ──────────────────────────────────────────────────
+
+    pub async fn save_session_state(
+        &mut self,
+        server_uuid: &str,
+        focused_ws: i32,
+        focused_pane_uuid: Option<&str>,
+    ) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .save_session_state(crate::proto::SaveSessionStateRequest {
+                server_uuid: server_uuid.to_string(),
+                focused_ws,
+                focused_pane_uuid: focused_pane_uuid.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn load_session_state(
+        &mut self,
+        server_uuid: &str,
+    ) -> anyhow::Result<(i32, Option<String>)> {
+        let client = self.require_client()?;
+        let resp = client
+            .load_session_state(crate::proto::LoadSessionStateRequest {
+                server_uuid: server_uuid.to_string(),
+            })
+            .await?;
+        let r = resp.into_inner();
+        Ok((r.focused_ws, r.focused_pane_uuid))
+    }
+
+    // ── Workspace Order ────────────────────────────────────────────────
+
+    pub async fn save_workspace_order(
+        &mut self,
+        server_uuid: &str,
+        positions: &[(String, i32)],
+    ) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        let entries = positions
+            .iter()
+            .map(|(uuid, pos)| crate::proto::WorkspaceOrderEntry {
+                workspace_uuid: uuid.clone(),
+                position: *pos,
+            })
+            .collect();
+        client
+            .save_workspace_order(crate::proto::SaveWorkspaceOrderRequest {
+                server_uuid: server_uuid.to_string(),
+                entries,
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn load_workspace_order(
+        &mut self,
+        server_uuid: &str,
+    ) -> anyhow::Result<Vec<(String, i32)>> {
+        let client = self.require_client()?;
+        let resp = client
+            .load_workspace_order(crate::proto::LoadWorkspaceOrderRequest {
+                server_uuid: server_uuid.to_string(),
+            })
+            .await?;
+        let entries = resp
+            .into_inner()
+            .entries
+            .into_iter()
+            .map(|e| (e.workspace_uuid, e.position))
+            .collect();
+        Ok(entries)
     }
 }

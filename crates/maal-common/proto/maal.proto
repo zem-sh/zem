@@ -599,11 +599,12 @@ service MaalService {
 
   rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
 
-  rpc SaveTerminalSnapshot(SaveTerminalSnapshotRequest) returns (SaveTerminalSnapshotResponse);
-  rpc ListTerminalSnapshots(ListTerminalSnapshotsRequest) returns (ListTerminalSnapshotsResponse);
-  rpc InjectTerminalSnapshot(InjectTerminalSnapshotRequest) returns (InjectTerminalSnapshotResponse);
-  rpc DeleteTerminalSnapshot(DeleteTerminalSnapshotRequest) returns (DeleteTerminalSnapshotResponse);
-  rpc AutoSaveTerminalSnapshot(AutoSaveTerminalSnapshotRequest) returns (AutoSaveTerminalSnapshotResponse);
+  rpc SavePaneScrollback(SavePaneScrollbackRequest) returns (SavePaneScrollbackResponse);
+  rpc LoadPaneScrollback(LoadPaneScrollbackRequest) returns (LoadPaneScrollbackResponse);
+  rpc SaveSessionState(SaveSessionStateRequest) returns (SaveSessionStateResponse);
+  rpc LoadSessionState(LoadSessionStateRequest) returns (LoadSessionStateResponse);
+  rpc SaveWorkspaceOrder(SaveWorkspaceOrderRequest) returns (SaveWorkspaceOrderResponse);
+  rpc LoadWorkspaceOrder(LoadWorkspaceOrderRequest) returns (LoadWorkspaceOrderResponse);
 }
 
 // ─── Notifications ─────────────────────────────────────────────────────────
@@ -674,66 +675,60 @@ message GetUserInfoResponse {
   string username = 2;
 }
 
-// ─── Terminal Snapshots ─────────────────────────────────────────────────────
+// ─── Scrollback ────────────────────────────────────────────────────────────
 
-message TerminalSnapshot {
-  string uuid = 1;
-  string pane_uuid = 2;
-  string workspace_uuid = 3;
-  string name = 4;
-  int64 created_at = 5;
-  int32 cols = 6;
-  int32 rows = 7;
-  int32 cursor_row = 8;
-  int32 cursor_col = 9;
-  bool cursor_visible = 10;
-  optional string cwd = 11;
-}
-
-message SaveTerminalSnapshotRequest {
+message SavePaneScrollbackRequest {
   string pane_uuid = 1;
-  optional string name = 2;
+  bytes content = 2;
 }
 
-message SaveTerminalSnapshotResponse {
-  TerminalSnapshot snapshot = 1;
-}
+message SavePaneScrollbackResponse {}
 
-message ListTerminalSnapshotsRequest {
-  optional string pane_uuid = 1;
-  string workspace_uuid = 2;
-}
-
-message ListTerminalSnapshotsResponse {
-  repeated TerminalSnapshot snapshots = 1;
-}
-
-message InjectTerminalSnapshotRequest {
-  string snapshot_uuid = 1;
-  string pane_uuid = 2;
-}
-
-message InjectTerminalSnapshotResponse {
-  bytes screen_data = 1;
-  bytes scrollback_data = 2;
-  int32 cursor_row = 3;
-  int32 cursor_col = 4;
-  bool cursor_visible = 5;
-  int32 cols = 6;
-  int32 rows = 7;
-}
-
-message DeleteTerminalSnapshotRequest {
-  string snapshot_uuid = 1;
-}
-
-message DeleteTerminalSnapshotResponse {}
-
-message AutoSaveTerminalSnapshotRequest {
+message LoadPaneScrollbackRequest {
   string pane_uuid = 1;
-  string workspace_uuid = 2;
 }
 
-message AutoSaveTerminalSnapshotResponse {
-  TerminalSnapshot snapshot = 1;
+message LoadPaneScrollbackResponse {
+  bytes content = 1;
+}
+
+// ─── Session State ─────────────────────────────────────────────────────────
+
+message SaveSessionStateRequest {
+  string server_uuid = 1;
+  int32 focused_ws = 2;
+  optional string focused_pane_uuid = 3;
+}
+
+message SaveSessionStateResponse {}
+
+message LoadSessionStateRequest {
+  string server_uuid = 1;
+}
+
+message LoadSessionStateResponse {
+  int32 focused_ws = 1;
+  optional string focused_pane_uuid = 2;
+}
+
+// ─── Workspace Order ───────────────────────────────────────────────────────
+
+message WorkspaceOrderEntry {
+  string workspace_uuid = 1;
+  int32 position = 2;
+}
+
+message SaveWorkspaceOrderRequest {
+  string server_uuid = 1;
+  repeated WorkspaceOrderEntry entries = 2;
+}
+
+message SaveWorkspaceOrderResponse {}
+
+message LoadWorkspaceOrderRequest {
+  string server_uuid = 1;
+}
+
+message LoadWorkspaceOrderResponse {
+  repeated WorkspaceOrderEntry entries = 1;
 }

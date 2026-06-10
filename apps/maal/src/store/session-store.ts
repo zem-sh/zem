@@ -1,16 +1,14 @@
-import { paneMetaRegistry } from '@maal/pane'
 import { useTilingStore } from './tiling-store'
-import { serverApi } from '@/lib/api'
+import { serverApi, sessionStateApi } from '@/lib/api'
 import { invoke } from '@tauri-apps/api/core'
 
 const SESSION_ID = 'local'
 const SAVE_DEBOUNCE_MS = 500
-const MAX_SCROLLBACK_BYTES = 10_000_000 // 10MB per pane
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface SessionData {
-  version: 3
+  version: 4
   servers: Array<{
     uuid: string
     name: string
@@ -97,27 +95,11 @@ export async function loadAppearanceFromConfig(): Promise<void> {
 
 // ─── Save ─────────────────────────────────────────────────────────────────────
 
-function truncateScrollback(text: string): string {
-  if (text.length <= MAX_SCROLLBACK_BYTES) return text
-  return text.slice(text.length - MAX_SCROLLBACK_BYTES)
-}
-
 export async function saveSession(): Promise<void> {
   try {
     const s = useTilingStore.getState()
 
-    // Save scrollbacks for all panes
-    for (const ws of s.workspaces) {
-      for (const tile of ws.tiles) {
-        for (const pane of tile.panes) {
-          const meta = paneMetaRegistry.get(pane.uuid) as { scrollback?: string } | undefined
-          if (meta?.scrollback) {
-            const truncated = truncateScrollback(meta.scrollback)
-            paneMetaRegistry.set(pane.uuid, { scrollback: truncated })
-          }
-        }
-      }
-    }
+    // Scrollback is now saved server-side via ringbuf, no need to save here
 
     let servers: SessionData['servers'] = []
     try {
@@ -127,7 +109,7 @@ export async function saveSession(): Promise<void> {
     }
 
     const data: SessionData = {
-      version: 3,
+      version: 4,
       servers,
       focusedWs: s.focusedWs,
       focusedPaneUuid: s.focusedPaneUuid,
@@ -135,6 +117,9 @@ export async function saveSession(): Promise<void> {
 
     const json = JSON.stringify(data)
     await runCliVoid(['session', 'save', '--server', SESSION_ID, '--data', json])
+
+    // Also save session state to server
+    await sessionStateApi.save(SESSION_ID, s.focusedWs, s.focusedPaneUuid ?? undefined)
   } catch (e) {
     console.warn('[session] save failed:', e)
   }
@@ -147,8 +132,8 @@ export async function loadSession(): Promise<SessionData | null> {
     const json: string = await runCli(['session', 'load', '--server', SESSION_ID, '--json'])
     if (!json || json === 'null' || json === '{}') return null
     const data = JSON.parse(json) as SessionData
-    if (data.version === 3) return data
-    // Migrate older versions — just return null, will re-fetch from server
+    if (data.version === 4) return data
+    // Migrate older versions — return null, will re-fetch from server
     return null
   } catch {
     return null
@@ -158,10 +143,25 @@ export async function loadSession(): Promise<SessionData | null> {
 export async function loadSessionIntoStore(data: SessionData): Promise<void> {
   const focusedPaneUuid = data.focusedPaneUuid ?? null
 
+  // Scrollback is now handled server-side via ringbuf, no need to restore here
+
   useTilingStore.setState({
     focusedWs: data.focusedWs,
     focusedPaneUuid,
   })
+
+  // Also load session state from server (to get latest focused state)
+  try {
+    const state = await sessionStateApi.load(SESSION_ID)
+    if (state) {
+      useTilingStore.setState({
+        focusedWs: state.focused_ws,
+        focusedPaneUuid: state.focused_pane_uuid ?? null,
+      })
+    }
+  } catch {
+    // ignore, use local state
+  }
 
   // Load appearance from config.toml
   await loadAppearanceFromConfig()

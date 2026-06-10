@@ -17,8 +17,15 @@ import { useTilingStore } from "@/store/tiling-store"
 import { paneRegistry } from "@maal/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
+import { addonCache } from "@/store/addon-cache"
+import { addonApi, workspaceApi, paneApi } from "@/lib/api"
+import { WorkspaceToolsDialog } from "@/components/workspace-tools-dialog"
 import {
   ArrowUpFromLine,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   FolderKanban,
   Settings,
   Keyboard,
@@ -29,6 +36,12 @@ import {
   X,
   FolderTree,
   LayoutGrid,
+  Pencil,
+  Trash2,
+  Play,
+  Terminal,
+  Package,
+  Zap,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -74,17 +87,22 @@ function filterGroups(groups: CommandGroupData[], query: string): CommandGroupDa
 export function CommandPalette() {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const [toolsTab, setToolsTab] = useState<'tasks' | 'env' | 'tools'>('tasks')
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandPaletteDialog />
-    </CommandDialog>
+    <>
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandPaletteDialog onOpenTools={(tab) => { setToolsTab(tab); setToolsOpen(true) }} />
+      </CommandDialog>
+      <WorkspaceToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
+    </>
   )
 }
 
-function CommandPaletteDialog() {
+function CommandPaletteDialog({ onOpenTools }: { onOpenTools: (tab: 'tasks' | 'env' | 'tools') => void }) {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
 
@@ -96,16 +114,17 @@ function CommandPaletteDialog() {
 
   if (!open) return null
 
-  return <CommandPaletteContent />
+  return <CommandPaletteContent onOpenTools={onOpenTools} />
 }
 
-function CommandPaletteContent() {
+function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | 'env' | 'tools') => void }) {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
   const { toggleSidebar } = useSidebar()
   const setSettingsOpen = useSettingsStore((s) => s.setOpen)
   const setSettingsTab = useSettingsStore((s) => s.setTab)
+  const [addonCommands, setAddonCommands] = useState<Array<{ name: string; description: string; addon_name: string }>>([])
 
   const {
     workspaces,
@@ -119,7 +138,27 @@ function CommandPaletteContent() {
     focusPaneByUuid,
     selectWorkspace,
     toggleOverview,
+    renameWorkspace,
+    closeWorkspace,
+    movePaneUp,
+    movePaneDown,
+    movePaneLeft,
+    movePaneRight,
   } = useTilingStore()
+
+  // Load addon commands for active pane
+  useEffect(() => {
+    if (!focusedPaneUuid) return
+    const currentWs = workspaces[focusedWs]
+    if (!currentWs) return
+
+    const activePane = currentWs.tiles.flatMap(t => t.panes).find(p => p.uuid === focusedPaneUuid)
+    if (!activePane) return
+
+    addonCache.getCommandsForPane(activePane.uuid, activePane.kind).then(cmds => {
+      setAddonCommands(cmds)
+    }).catch(() => setAddonCommands([]))
+  }, [focusedPaneUuid, focusedWs, workspaces])
 
   // ── Build groups ──────────────────────────────────────────────────────────
 
@@ -141,6 +180,7 @@ function CommandPaletteContent() {
     }))
 
     const actions: CommandItemData[] = [
+      // Workspace commands
       {
         kind: "action",
         value: "new-workspace",
@@ -153,6 +193,40 @@ function CommandPaletteContent() {
           setOpen(false)
         },
       },
+      {
+        kind: "action",
+        value: "rename-workspace",
+        searchTerms: ["rename workspace", "change workspace name"],
+        title: "Rename workspace",
+        description: "Rename the current workspace",
+        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const ws = workspaces[focusedWs]
+          if (ws) {
+            const name = prompt("New workspace name:", ws.name)
+            if (name && name !== ws.name) {
+              renameWorkspace(focusedWs, name)
+            }
+          }
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "delete-workspace",
+        searchTerms: ["delete workspace", "remove workspace", "close workspace"],
+        title: "Delete workspace",
+        description: "Delete the current workspace",
+        icon: <Trash2 className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const ws = workspaces[focusedWs]
+          if (ws && confirm(`Delete workspace "${ws.name}"?`)) {
+            closeWorkspace(focusedWs)
+          }
+          setOpen(false)
+        },
+      },
+      // Pane commands
       ...paneActions,
       {
         kind: "action",
@@ -198,6 +272,79 @@ function CommandPaletteContent() {
           setOpen(false)
         },
       },
+      // Pane reorder commands
+      {
+        kind: "action",
+        value: "move-pane-up",
+        searchTerms: ["move pane up", "pane up", "reorder pane"],
+        title: "Move pane up",
+        description: "Move focused pane up in the tile",
+        icon: <ArrowUp className="size-4 text-muted-foreground/80" />,
+        shortcut: "⇧K",
+        run: () => {
+          const state = useTilingStore.getState()
+          const w = state.workspaces[state.focusedWs]
+          if (w) {
+            const tile = w.tiles[w.focusedTile]
+            if (tile) movePaneUp(state.focusedWs, w.focusedTile, tile.focusedPane)
+          }
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "move-pane-down",
+        searchTerms: ["move pane down", "pane down", "reorder pane"],
+        title: "Move pane down",
+        description: "Move focused pane down in the tile",
+        icon: <ArrowDown className="size-4 text-muted-foreground/80" />,
+        shortcut: "⇧J",
+        run: () => {
+          const state = useTilingStore.getState()
+          const w = state.workspaces[state.focusedWs]
+          if (w) {
+            const tile = w.tiles[w.focusedTile]
+            if (tile) movePaneDown(state.focusedWs, w.focusedTile, tile.focusedPane)
+          }
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "move-pane-left",
+        searchTerms: ["move pane left", "pane left", "reorder pane"],
+        title: "Move pane left",
+        description: "Move focused pane to the left tile",
+        icon: <ArrowLeft className="size-4 text-muted-foreground/80" />,
+        shortcut: "⇧H",
+        run: () => {
+          const state = useTilingStore.getState()
+          const w = state.workspaces[state.focusedWs]
+          if (w) {
+            const tile = w.tiles[w.focusedTile]
+            if (tile) movePaneLeft(state.focusedWs, w.focusedTile, tile.focusedPane)
+          }
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "move-pane-right",
+        searchTerms: ["move pane right", "pane right", "reorder pane"],
+        title: "Move pane right",
+        description: "Move focused pane to the right tile",
+        icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
+        shortcut: "⇧L",
+        run: () => {
+          const state = useTilingStore.getState()
+          const w = state.workspaces[state.focusedWs]
+          if (w) {
+            const tile = w.tiles[w.focusedTile]
+            if (tile) movePaneRight(state.focusedWs, w.focusedTile, tile.focusedPane)
+          }
+          setOpen(false)
+        },
+      },
       {
         kind: "action",
         value: "toggle-sidebar",
@@ -226,6 +373,73 @@ function CommandPaletteContent() {
     ]
 
     result.push({ value: "actions", label: "Actions", items: actions })
+
+    // ── Addon Commands group (context-aware) ─────────────────────────────
+    if (addonCommands.length > 0) {
+      const addonItems: CommandItemData[] = addonCommands.map(cmd => ({
+        kind: "action",
+        value: `addon:${cmd.name}`,
+        searchTerms: [cmd.name, cmd.description, cmd.addon_name, "addon", "command"],
+        title: cmd.name.replace(/_/g, ' '),
+        description: cmd.description,
+        icon: <Zap className="size-4 text-muted-foreground/80" />,
+        run: async () => {
+          const state = useTilingStore.getState()
+          const w = state.workspaces[state.focusedWs]
+          const activePane = w?.tiles.flatMap(t => t.panes).find(p => p.uuid === state.focusedPaneUuid)
+          if (activePane) {
+            try {
+              await addonApi.runPaneCommand(activePane.uuid, cmd.name)
+            } catch (e) {
+              console.error(`Addon command ${cmd.name} failed:`, e)
+            }
+          }
+          setOpen(false)
+        },
+      }))
+      result.push({ value: "addon-commands", label: "Addon Commands", items: addonItems })
+    }
+
+    // ── Workspace Tools group ────────────────────────────────────────────
+    const wsTools: CommandItemData[] = [
+      {
+        kind: "action",
+        value: "open-tasks",
+        searchTerms: ["tasks", "run task", "task runner", "scripts"],
+        title: "Run task...",
+        description: "Open task runner",
+        icon: <Play className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          onOpenTools('tasks')
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "open-env",
+        searchTerms: ["env", "environment variables", "env vars", "environment"],
+        title: "Manage env vars",
+        description: "Open environment variables manager",
+        icon: <Terminal className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          onOpenTools('env')
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "open-devtools",
+        searchTerms: ["dev tools", "development tools", "packages", "install"],
+        title: "Dev tools",
+        description: "Open development tools manager",
+        icon: <Package className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          onOpenTools('tools')
+          setOpen(false)
+        },
+      },
+    ]
+    result.push({ value: "workspace-tools", label: "Workspace Tools", items: wsTools })
 
     // ── Navigation group ─────────────────────────────────────────────────
     const nav: CommandItemData[] = [
@@ -308,7 +522,6 @@ function CommandPaletteContent() {
             title: (
               <span className="flex items-center gap-2">
                 <span>{pane.title}</span>
-                <span className="text-muted-foreground/50 text-[10px] tabular-nums">#{pane.uuid}</span>
                 <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">{pane.uuid}</span>
                 {isFocused && (
                   <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>
@@ -334,15 +547,23 @@ function CommandPaletteContent() {
     workspaces,
     focusedWs,
     focusedPaneUuid,
+    addonCommands,
     newWorkspace,
     newTile,
     splitDown,
     closePane,
     closeTile,
+    closeWorkspace,
+    renameWorkspace,
     focusPaneByUuid,
     selectWorkspace,
     toggleOverview,
     toggleSidebar,
+    movePaneUp,
+    movePaneDown,
+    movePaneLeft,
+    movePaneRight,
+    onOpenTools,
     setOpen,
     setSettingsOpen,
     setSettingsTab,

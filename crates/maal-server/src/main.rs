@@ -5,7 +5,7 @@ mod grpc_service;
 mod migration;
 mod notification_manager;
 mod pty_mux;
-mod snapshot_manager;
+mod scrollback;
 mod users;
 mod workspace_addon_manager;
 
@@ -62,14 +62,6 @@ enum Commands {
         /// Run in foreground (don't daemonize)
         #[arg(long)]
         foreground: bool,
-
-        /// Auto-save interval in seconds (0 to disable)
-        #[arg(long, default_value_t = 300)]
-        auto_save_interval: u64,
-
-        /// Maximum snapshots per pane
-        #[arg(long, default_value_t = 50)]
-        max_snapshots_per_pane: u32,
     },
 
     /// Show server status
@@ -253,8 +245,6 @@ async fn handle_start(
     remote_db_token: Option<&str>,
     addons_dir: Option<&str>,
     foreground: bool,
-    auto_save_interval: u64,
-    max_snapshots_per_pane: u32,
 ) -> Result<()> {
     // Check if server is already running
     let pid_file = get_pid_file();
@@ -370,34 +360,8 @@ async fn handle_start(
     let notification_manager =
         Arc::new(Mutex::new(notification_manager::NotificationManager::new()));
 
-    // Initialize snapshot manager
-    let snapshot_manager = Arc::new(Mutex::new(snapshot_manager::SnapshotManager::new()));
-
-    // Initialize auto-save manager
-    let auto_save_manager = if auto_save_interval > 0 {
-        Some(Arc::new(snapshot_manager::AutoSaveManager::new(
-            auto_save_interval,
-            max_snapshots_per_pane,
-        )))
-    } else {
-        None
-    };
-
-    // Start auto-save task if enabled
-    if let Some(ref auto_save) = auto_save_manager {
-        let auto_save = auto_save.clone();
-        let snapshot_mgr = snapshot_manager.clone();
-        let db_clone = db.clone();
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(auto_save.interval());
-            loop {
-                interval.tick().await;
-                auto_save
-                    .save_all_active_panes(&snapshot_mgr, &db_clone)
-                    .await;
-            }
-        });
-    }
+    // Initialize scrollback manager
+    let scrollback_manager = Arc::new(Mutex::new(scrollback::ScrollbackManager::new()));
 
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
@@ -408,7 +372,7 @@ async fn handle_start(
         addon_manager,
         workspace_addon_manager,
         notification_manager,
-        snapshot_manager,
+        scrollback_manager,
         &addr,
     )
     .await
@@ -433,8 +397,6 @@ async fn main() -> Result<()> {
             remote_db_token,
             addons_dir,
             foreground,
-            auto_save_interval,
-            max_snapshots_per_pane,
         } => {
             handle_start(
                 host,
@@ -444,8 +406,6 @@ async fn main() -> Result<()> {
                 remote_db_token.as_deref(),
                 addons_dir.as_deref(),
                 *foreground,
-                *auto_save_interval,
-                *max_snapshots_per_pane,
             )
             .await
         }

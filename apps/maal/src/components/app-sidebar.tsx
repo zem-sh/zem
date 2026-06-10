@@ -608,13 +608,18 @@ export function AppSidebar() {
         <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
           {servers?.map((server) => (
             <Tooltip key={server.uuid}>
-              <TooltipTrigger>
-                <Button variant="ghost" size="icon" className='shrink-0'>
-                  <span className={cn(
-                    'size-2 rounded-full',
-                    server.status === 'connected' ? 'bg-green-400' : 'bg-muted-foreground/70'
-                  )}></span>
-                </Button>
+              <TooltipTrigger
+                render={
+                  <button
+                    className='shrink-0 inline-flex items-center justify-center rounded-md p-2 hover:bg-accent hover:text-accent-foreground transition-colors'
+                    onClick={() => { setSettingsOpen(true); setSettingsTab('servers') }}
+                  />
+                }
+              >
+                <span className={cn(
+                  'size-2 rounded-full',
+                  server.status === 'connected' ? 'bg-green-400' : 'bg-muted-foreground/70'
+                )}></span>
               </TooltipTrigger>
               <TooltipContent side='top'>
                 <p>{server.name}</p>

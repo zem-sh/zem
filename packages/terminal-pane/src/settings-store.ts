@@ -9,7 +9,6 @@ export type FontHintTarget = 'auto' | 'light' | 'normal'
 interface TerminalSettingsState {
   renderer: RendererChoice
   fontSize: number
-  ptyUrl: string
   fontFamily: FontPresetKey
   ligatures: boolean
   fontHinting: boolean
@@ -25,7 +24,6 @@ interface TerminalSettingsState {
 
   setRenderer: (v: RendererChoice) => void
   setFontSize: (v: number) => void
-  setPtyUrl: (v: string) => void
   setFontFamily: (v: FontPresetKey) => void
   setLigatures: (v: boolean) => void
   setFontHinting: (v: boolean) => void
@@ -62,7 +60,6 @@ function saveToConfig(key: string, value: unknown) {
 export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   renderer: 'auto',
   fontSize: 18,
-  ptyUrl: 'ws://localhost:8787/pty',
   fontFamily: 'fira-code',
   ligatures: true,
   fontHinting: false,
@@ -78,7 +75,6 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
 
   setRenderer: (v) => { saveToConfig('renderer', v); set({ renderer: v }) },
   setFontSize: (v) => { saveToConfig('font_size', v); set({ fontSize: v }) },
-  setPtyUrl: (v) => set({ ptyUrl: v }),
   setFontFamily: (v) => { saveToConfig('font_family', v); set({ fontFamily: v }) },
   setLigatures: (v) => { saveToConfig('ligatures', v); set({ ligatures: v }) },
   setFontHinting: (v) => { saveToConfig('font_hinting', v); set({ fontHinting: v }) },

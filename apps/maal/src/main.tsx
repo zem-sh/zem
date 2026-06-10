@@ -13,11 +13,13 @@ import { TooltipProvider } from './components/ui/tooltip'
 import { SidebarProvider } from './components/ui/sidebar'
 import { PaneProvider, paneRegistry } from '@maal/pane'
 import { useTilingStore } from './store/tiling-store'
-import { registerTerminalPane, setConfigHelpers } from '@maal/terminal-pane'
+import { registerTerminalPane, setConfigHelpers, setAddonApi as setTerminalAddonApi } from '@maal/terminal-pane'
 import { registerExplorerPane } from '@maal/explorer-pane'
-import { registerEmptyPane } from '@maal/empty-pane'
+import { registerEmptyPane, setAddonApi as setEmptyAddonApi } from '@maal/empty-pane'
+import { registerStatsPane, setAddonApi as setStatsAddonApi } from '@maal/stats-pane'
 import { loadSession, loadSessionIntoStore, setupAutoSave } from './store/session-store'
 import { initConfig, updateConfig, getConfig, registerStoreSync, type MaalConfig } from './lib/config'
+import { addonApi } from './lib/api'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +33,15 @@ const queryClient = new QueryClient({
 registerTerminalPane()
 registerExplorerPane()
 registerEmptyPane()
+registerStatsPane()
+
+// Inject addon API into panes
+const addonApiImpl = {
+  runPaneCommand: addonApi.runPaneCommand
+}
+setTerminalAddonApi(addonApiImpl)
+setEmptyAddonApi(addonApiImpl)
+setStatsAddonApi(addonApiImpl)
 
 setConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
 

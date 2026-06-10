@@ -99,23 +99,6 @@ export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => (
   kind,
 })
 
-export const makeTile = (kind: PaneKind = 'terminal'): Tile => {
-  const pane = makePane(kind)
-  return { uuid: newUuid(), panes: [pane], focusedPane: 0, paneHeights: [1] }
-}
-
-export const makeWorkspace = (idx: number): Workspace => {
-  const tile = makeTile()
-  return {
-    uuid: newUuid(),
-    name: `WS ${idx + 1}`,
-    customName: false,
-    tiles: [tile],
-    tileWidths: [1],
-    focusedTile: 0,
-  }
-}
-
 // ─── Store interface ──────────────────────────────────────────────────────────
 
 interface TilingState {
@@ -238,7 +221,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   newWorkspace: async () => {
     try {
       const serverUuid = await getLocalServerUuid()
-      await workspaceApi.create(serverUuid, `WS ${get().workspaces.length + 1}`)
+      await workspaceApi.create(serverUuid, `untitled ${get().workspaces.length + 1}`)
       await get().refreshFromServer()
     } catch (e) {
       console.error('Failed to create workspace:', e)

@@ -1,6 +1,5 @@
 import {
   Terminal,
-  createWebSocketPtyTransport,
   type PtyTransport,
   type TerminalFontSource,
   createDemoController,
@@ -26,7 +25,16 @@ import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@maal/pane'
-import { getPtyPort } from './pty-proxy'
+import { createGrpcPtyTransport } from './grpc-pty-transport'
+
+// Import addon API - will be provided by the app at runtime
+let addonApi: {
+  runPaneCommand: (paneUuid: string, command: string, params?: string) => Promise<unknown>
+} = { runPaneCommand: async () => null }
+
+export function setAddonApi(api: typeof addonApi) {
+  addonApi = api
+}
 
 // OSC 7 PWD regex: ESC ] 7 ; file://hostname/path ST
 // where ST can be ESC \ (string terminator) or BEL (\x07)
@@ -161,20 +169,18 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
 
   const getAdaptivePtyTransport = useCallback((): PtyTransport => {
     if (!ptyTransportRef.current) {
-      ptyTransportRef.current = createWebSocketPtyTransport(undefined, {
-        sessionId,
-        paneId: paneUuid,
-      })
+      // Use gRPC transport for direct server connection, pass paneUuid
+      ptyTransportRef.current = createGrpcPtyTransport(paneUuid)
     }
     return ptyTransportRef.current
-  }, [paneUuid, sessionId])
+  }, [paneUuid])
 
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
     let disposed = false
 
-    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string; scrollback?: string } | undefined
+    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string } | undefined
 
     // Hook into PTY output to detect OSC 7 PWD changes
     const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
@@ -233,33 +239,27 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
       r.updateSize(true)
 
-      // Feed saved scrollback if available
-      const savedScrollback = (meta as { scrollback?: string } | undefined)?.scrollback
-      if (savedScrollback) {
-        r.sendInput(savedScrollback)
-      }
-
-      // Connect PTY with cwd — proxy started once in main.tsx
+      // Connect PTY via gRPC transport - let terminal library handle the connection
+      // Scrollback is now handled server-side via ringbuf
       const cwd = meta?.cwd
-      const port = getPtyPort()
-      if (port && port > 0) {
-        r.connectPty(`ws://127.0.0.1:${port}/pty`, cwd)
-      }
+      r.connectPty('', cwd)
+
+      // Register with addon (non-blocking)
+      addonApi.runPaneCommand(paneUuid, 'spawn', JSON.stringify({
+        uuid: paneUuid,
+        cwd: cwd || undefined,
+      })).catch(() => {})
 
       r.focus()
     })()
 
     return () => {
       disposed = true
-      // Save scrollback before destroying
-      try {
-          const scrollback = r.getScrollbackText()
-          if (scrollback) {
-            paneMetaRegistry.set(paneUuid, { scrollback })
-          }
-      } catch {
-        // ignore scrollback extraction errors
-      }
+      // Kill addon session (non-blocking)
+      addonApi.runPaneCommand(paneUuid, 'kill', JSON.stringify({
+        uuid: paneUuid,
+      })).catch(() => {})
+      // Scrollback is saved server-side, no need to save here
       paneMetaRegistry.delete(paneUuid)
       demoRef.current?.stop()
       r.destroy()
@@ -440,17 +440,15 @@ export function registerTerminalPane(): void {
       ]
     },
     serialize(paneUuid) {
-    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string; scrollback?: string } | undefined
+    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string } | undefined
       if (!meta) return undefined
       const data: Record<string, unknown> = {}
       if (meta.cwd) data.cwd = meta.cwd
-      if (meta.scrollback) data.scrollback = meta.scrollback
       return Object.keys(data).length > 0 ? data : undefined
     },
     deserialize(paneUuid, data) {
-      const meta: { cwd?: string; scrollback?: string } = {}
+      const meta: { cwd?: string } = {}
       if (typeof data.cwd === 'string') meta.cwd = data.cwd
-      if (typeof data.scrollback === 'string') meta.scrollback = data.scrollback
       if (Object.keys(meta).length > 0) {
         paneMetaRegistry.set(paneUuid, meta)
       }

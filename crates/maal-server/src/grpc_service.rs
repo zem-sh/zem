@@ -61,20 +61,20 @@ use maal_common::proto::{
     RemoveNotificationRequest, RemoveNotificationResponse,
     Notification as ProtoNotification,
     GetUserInfoRequest, GetUserInfoResponse,
-    SaveTerminalSnapshotRequest, SaveTerminalSnapshotResponse,
-    ListTerminalSnapshotsRequest, ListTerminalSnapshotsResponse,
-    InjectTerminalSnapshotRequest, InjectTerminalSnapshotResponse,
-    DeleteTerminalSnapshotRequest, DeleteTerminalSnapshotResponse,
-    AutoSaveTerminalSnapshotRequest, AutoSaveTerminalSnapshotResponse,
-    TerminalSnapshot as ProtoTerminalSnapshot,
+    SavePaneScrollbackRequest, SavePaneScrollbackResponse,
+    LoadPaneScrollbackRequest, LoadPaneScrollbackResponse,
+    SaveSessionStateRequest, SaveSessionStateResponse,
+    LoadSessionStateRequest, LoadSessionStateResponse,
+    SaveWorkspaceOrderRequest, SaveWorkspaceOrderResponse,
+    LoadWorkspaceOrderRequest, LoadWorkspaceOrderResponse,
 };
 use maal_common::types::{self, Pane, Server, ServerStatus, Workspace};
 
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::notification_manager::NotificationManager;
-use crate::pty_mux::{self, AsyncPty, PtyMux, PtyHandle};
-use crate::snapshot_manager::SnapshotManager;
+use crate::pty_mux::{self, PtyMux, PtyHandle};
+use crate::scrollback::ScrollbackManager;
 use crate::workspace_addon_manager::WorkspaceAddonManager;
 
 pub struct MaalServiceImpl {
@@ -83,7 +83,7 @@ pub struct MaalServiceImpl {
     addon_manager: Arc<Mutex<AddonManager>>,
     workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
     notification_manager: Arc<Mutex<NotificationManager>>,
-    snapshot_manager: Arc<Mutex<SnapshotManager>>,
+    scrollback_manager: Arc<Mutex<ScrollbackManager>>,
 }
 
 impl MaalServiceImpl {
@@ -93,7 +93,7 @@ impl MaalServiceImpl {
         addon_manager: Arc<Mutex<AddonManager>>,
         workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
         notification_manager: Arc<Mutex<NotificationManager>>,
-        snapshot_manager: Arc<Mutex<SnapshotManager>>,
+        scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     ) -> Self {
         Self {
             db,
@@ -101,7 +101,7 @@ impl MaalServiceImpl {
             addon_manager,
             workspace_addon_manager,
             notification_manager,
-            snapshot_manager,
+            scrollback_manager,
         }
     }
 }
@@ -436,13 +436,13 @@ impl MaalService for MaalServiceImpl {
         let (output_tx, output_rx) = mpsc::channel::<Result<PaneOutput, Status>>(64);
 
         let pty_mux = self.pty_mux.clone();
-        let snapshot_manager = self.snapshot_manager.clone();
+        let scrollback_manager = self.scrollback_manager.clone();
+        let db = self.db.clone();
 
         // Spawn a task to handle the bidirectional PTY stream
         tokio::spawn(async move {
             let mut handle: Option<PtyHandle> = None;
-            let mut async_pty: Option<AsyncPty> = None;
-            let mut pty_output_buf = [0u8; 8192];
+            let mut broadcast_rx: Option<tokio::sync::broadcast::Receiver<Vec<u8>>> = None;
 
             loop {
                 tokio::select! {
@@ -453,74 +453,136 @@ impl MaalService for MaalServiceImpl {
                                 if let Some(pane_init) = input.data {
                                     match pane_init {
                                         maal_common::proto::pane_input::Data::Init(init) => {
-                                            // Spawn a new PTY
                                             let pane_uuid = &input.pane_uuid;
                                             let cwd = init.cwd.as_deref();
                                             let cols = 80u16;
                                             let rows = 24u16;
 
-                                            // Resolve env (placeholder - WASM addon will handle mise env in future)
-                                            let env_vars = std::collections::HashMap::new();
-
-                                            // Create parser for this pane
-                                            {
-                                                let mut mgr = snapshot_manager.lock().await;
-                                                mgr.create_parser(pane_uuid, cols, rows);
-                                            }
-
-                                            let spawn_result = {
-                                                let mut mux = pty_mux.lock().await;
-                                                mux.spawn_pane(
-                                                    "grpc",
-                                                    pane_uuid,
-                                                    cwd,
-                                                    cols,
-                                                    rows,
-                                                    &env_vars,
-                                                )
+                                            // Check if PTY already exists (reattach)
+                                            let existing_pty = {
+                                                let mux = pty_mux.lock().await;
+                                                mux.has_pane("grpc", pane_uuid)
                                             };
 
-                                            match spawn_result {
-                                                Ok(h) => {
-                                                    // Send status message
-                                                    let shell = std::env::var("SHELL")
-                                                        .unwrap_or_else(|_| "/bin/zsh".to_string());
-                                                    let shell_name = std::path::Path::new(&shell)
-                                                        .file_name()
-                                                        .and_then(|n| n.to_str())
-                                                        .unwrap_or("sh")
-                                                        .to_string();
+                                            if existing_pty {
+                                                // Attach to existing PTY
+                                                tracing::info!("Reattaching to existing PTY for pane {}", pane_uuid);
+                                                
+                                                let attach_result = {
+                                                    let mut mux = pty_mux.lock().await;
+                                                    mux.attach_pane("grpc", pane_uuid)
+                                                };
 
-                                                    let _ = output_tx.send(Ok(PaneOutput {
-                                                        pane_uuid: h.pane_uuid().to_string(),
-                                                        data: Some(pane_output::Data::Status(
-                                                            ProtoPaneStatus {
-                                                                shell: shell_name,
-                                                            },
-                                                        )),
-                                                    })).await;
+                                                match attach_result {
+                                                    Ok(h) => {
+                                                        // Send status message
+                                                        let shell = std::env::var("SHELL")
+                                                            .unwrap_or_else(|_| "/bin/zsh".to_string());
+                                                        let shell_name = std::path::Path::new(&shell)
+                                                            .file_name()
+                                                            .and_then(|n| n.to_str())
+                                                            .unwrap_or("sh")
+                                                            .to_string();
 
-                                                    // Create async PTY wrapper
-                                                    match AsyncPty::new(h.master_fd) {
-                                                        Ok(aptx) => {
-                                                            async_pty = Some(aptx);
-                                                            handle = Some(h);
+                                                        let _ = output_tx.send(Ok(PaneOutput {
+                                                            pane_uuid: h.pane_uuid().to_string(),
+                                                            data: Some(pane_output::Data::Status(
+                                                                ProtoPaneStatus {
+                                                                    shell: shell_name,
+                                                                },
+                                                            )),
+                                                        })).await;
+
+                                                        // Replay scrollback from ringbuf
+                                                        {
+                                                            let mut mgr = scrollback_manager.lock().await;
+                                                            let scrollback = mgr.drain(pane_uuid);
+                                                            if !scrollback.is_empty() {
+                                                                let _ = output_tx.send(Ok(PaneOutput {
+                                                                    pane_uuid: pane_uuid.to_string(),
+                                                                    data: Some(pane_output::Data::Output(scrollback)),
+                                                                })).await;
+                                                            }
                                                         }
-                                                        Err(e) => {
-                                                            let _ = output_tx.send(Err(
-                                                                Status::internal(format!(
-                                                                    "AsyncFd failed: {e}"
-                                                                ))
-                                                            )).await;
-                                                            break;
-                                                        }
+
+                                                        // Subscribe to broadcast channel for live output
+                                                        let rx = h.output_tx.subscribe();
+                                                        broadcast_rx = Some(rx);
+                                                        handle = Some(h);
+                                                    }
+                                                    Err(e) => {
+                                                        let _ = output_tx.send(Err(
+                                                            Status::internal(e)
+                                                        )).await;
+                                                        break;
                                                     }
                                                 }
-                                                Err(e) => {
-                                                    let _ = output_tx.send(Err(
-                                                        Status::internal(e)
-                                                    )).await;
-                                                    break;
+                                            } else {
+                                                // Spawn a new PTY
+                                                tracing::info!("Spawning new PTY for pane {}", pane_uuid);
+                                                
+                                                // Resolve env (placeholder - WASM addon will handle mise env in future)
+                                                let env_vars = std::collections::HashMap::new();
+
+                                                // Create scrollback buffer for this pane
+                                                {
+                                                    let mut mgr = scrollback_manager.lock().await;
+                                                    mgr.create_buffer(pane_uuid);
+                                                }
+
+                                                // Load saved scrollback from DB
+                                                {
+                                                    let db_lock = db.lock().await;
+                                                    if let Ok(Some(saved)) = db_lock.load_scrollback(pane_uuid).await {
+                                                        let mut mgr = scrollback_manager.lock().await;
+                                                        mgr.feed(pane_uuid, &saved);
+                                                    }
+                                                }
+
+                                                let spawn_result = {
+                                                    let mut mux = pty_mux.lock().await;
+                                                    mux.spawn_pane(
+                                                        "grpc",
+                                                        pane_uuid,
+                                                        cwd,
+                                                        cols,
+                                                        rows,
+                                                        &env_vars,
+                                                    )
+                                                };
+
+                                                match spawn_result {
+                                                    Ok(h) => {
+                                                        // Send status message
+                                                        let shell = std::env::var("SHELL")
+                                                            .unwrap_or_else(|_| "/bin/zsh".to_string());
+                                                        let shell_name = std::path::Path::new(&shell)
+                                                            .file_name()
+                                                            .and_then(|n| n.to_str())
+                                                            .unwrap_or("sh")
+                                                            .to_string();
+
+                                                        let _ = output_tx.send(Ok(PaneOutput {
+                                                            pane_uuid: h.pane_uuid().to_string(),
+                                                            data: Some(pane_output::Data::Status(
+                                                                ProtoPaneStatus {
+                                                                    shell: shell_name,
+                                                                },
+                                                            )),
+                                                        })).await;
+
+                                                        // Subscribe to broadcast channel for live output
+                                                        // (background reader task handles PTY reading)
+                                                        let rx = h.output_tx.subscribe();
+                                                        broadcast_rx = Some(rx);
+                                                        handle = Some(h);
+                                                    }
+                                                    Err(e) => {
+                                                        let _ = output_tx.send(Err(
+                                                            Status::internal(e)
+                                                        )).await;
+                                                        break;
+                                                    }
                                                 }
                                             }
                                         }
@@ -546,14 +608,6 @@ impl MaalService for MaalServiceImpl {
                                                     resize.width_px as u16,
                                                     resize.height_px as u16,
                                                 );
-
-                                                // Update parser size
-                                                let mut mgr = snapshot_manager.lock().await;
-                                                mgr.create_parser(
-                                                    &h.pane_id,
-                                                    resize.cols as u16,
-                                                    resize.rows as u16,
-                                                );
                                             }
                                         }
                                         maal_common::proto::pane_input::Data::Focus(_) => {
@@ -573,52 +627,48 @@ impl MaalService for MaalServiceImpl {
                         }
                     }
 
-                    // Read from PTY output
-                    result = async_read_pty(&async_pty, &mut pty_output_buf) => {
+                    // Read from broadcast channel (live output from background reader)
+                    result = async_broadcast_read(&mut broadcast_rx) => {
                         match result {
-                            Some(Ok(0)) => {
-                                // EOF — child process exited
-                                if let Some(ref h) = handle {
-                                    let exit_code = pty_mux::reap_child_nonblocking(h.child_pid)
-                                        .unwrap_or(0);
-                                    let _ = output_tx.send(Ok(PaneOutput {
-                                        pane_uuid: h.pane_uuid().to_string(),
-                                        data: Some(pane_output::Data::Exit(PaneExit {
-                                            code: exit_code,
-                                        })),
-                                    })).await;
-                                }
-                                break;
-                            }
-                            Some(Ok(n)) => {
-                                let data = pty_output_buf[..n].to_vec();
-                                if let Some(ref h) = handle {
-                                    // Feed output to snapshot manager
-                                    {
-                                        let mut mgr = snapshot_manager.lock().await;
-                                        mgr.feed_output(&h.pane_id, &data);
+                            Some(Ok(data)) => {
+                                if data.is_empty() {
+                                    // Empty data signals EOF - process exited
+                                    if let Some(ref h) = handle {
+                                        let exit_code = pty_mux::reap_child_nonblocking(h.child_pid)
+                                            .unwrap_or(0);
+                                        let _ = output_tx.send(Ok(PaneOutput {
+                                            pane_uuid: h.pane_uuid().to_string(),
+                                            data: Some(pane_output::Data::Exit(PaneExit {
+                                                code: exit_code,
+                                            })),
+                                        })).await;
+                                        // Kill the PTY since process exited
+                                        let mut mux = pty_mux.lock().await;
+                                        mux.kill_pane(&h.session_id, &h.pane_id);
                                     }
+                                    break;
+                                }
 
-                                    let _ = output_tx.send(Ok(PaneOutput {
-                                        pane_uuid: h.pane_uuid().to_string(),
-                                        data: Some(pane_output::Data::Output(data)),
-                                    })).await;
-                                }
-                            }
-                            Some(Err(e)) => {
-                                tracing::warn!("PTY read error: {e}");
+                                // Write to scrollback ring buffer
                                 if let Some(ref h) = handle {
-                                    let _ = output_tx.send(Ok(PaneOutput {
-                                        pane_uuid: h.pane_uuid().to_string(),
-                                        data: Some(pane_output::Data::Error(PaneError {
-                                            message: e.to_string(),
-                                        })),
-                                    })).await;
+                                    let mut mgr = scrollback_manager.lock().await;
+                                    mgr.write_output(&h.pane_uuid(), &data);
                                 }
+
+                                let _ = output_tx.send(Ok(PaneOutput {
+                                    pane_uuid: handle.as_ref().map(|h| h.pane_uuid().to_string()).unwrap_or_default(),
+                                    data: Some(pane_output::Data::Output(data)),
+                                })).await;
+                            }
+                            Some(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {
+                                // Missed some messages, continue
+                            }
+                            Some(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
+                                // Broadcast channel closed - process exited
                                 break;
                             }
                             None => {
-                                // No async PTY yet, small delay
+                                // No broadcast channel yet, small delay
                                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                             }
                         }
@@ -626,12 +676,8 @@ impl MaalService for MaalServiceImpl {
                 }
             }
 
-            // Cleanup: detach PTY and remove parser
+            // Cleanup: detach PTY (don't kill it - keep alive for reattachment)
             if let Some(h) = handle {
-                {
-                    let mut mgr = snapshot_manager.lock().await;
-                    mgr.remove_parser(&h.pane_id);
-                }
                 let mut mux = pty_mux.lock().await;
                 mux.detach_pane(&h.session_id, &h.pane_id);
             }
@@ -1306,233 +1352,119 @@ impl MaalService for MaalServiceImpl {
         }))
     }
 
-    // ── Terminal Snapshots ────────────────────────────────────────────────
+    // ── Scrollback ─────────────────────────────────────────────────────────
 
-    async fn save_terminal_snapshot(
+    async fn save_pane_scrollback(
         &self,
-        request: Request<SaveTerminalSnapshotRequest>,
-    ) -> Result<Response<SaveTerminalSnapshotResponse>, Status> {
+        request: Request<SavePaneScrollbackRequest>,
+    ) -> Result<Response<SavePaneScrollbackResponse>, Status> {
         let req = request.into_inner();
-        let db_lock = self.db.lock().await;
-
-        let pane = db_lock
-            .get_pane(&req.pane_uuid)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("pane not found"))?;
-
-        let snapshot_data = {
-            let mgr = self.snapshot_manager.lock().await;
-            mgr.get_snapshot(&req.pane_uuid)
-                .ok_or_else(|| Status::internal("no snapshot data for pane"))?
-        };
-
-        let now = chrono::Utc::now();
-        let name = req.name.unwrap_or_else(|| format!("snapshot-{}", now.format("%Y%m%d-%H%M%S")));
-
-        let compressed_screen = zstd::encode_all(snapshot_data.screen_content.as_bytes(), 3)
-            .map_err(internal_err)?;
-        let empty_scrollback: &[u8] = b"";
-        let compressed_scrollback = zstd::encode_all(empty_scrollback, 3)
-            .map_err(internal_err)?;
-
-        let snapshot = db_lock
-            .save_terminal_snapshot(
-                &req.pane_uuid,
-                &pane.workspace_uuid,
-                &name,
-                &compressed_screen,
-                &compressed_scrollback,
-                snapshot_data.cursor_row,
-                snapshot_data.cursor_col,
-                true,
-                snapshot_data.cols,
-                snapshot_data.rows,
-                None,
-                &std::collections::HashMap::new(),
-            )
+        let db = self.db.lock().await;
+        db.save_scrollback(&req.pane_uuid, &req.content)
             .await
             .map_err(internal_err)?;
-
-        let created_at = chrono::DateTime::parse_from_rfc3339(&snapshot.created_at)
-            .map(|dt| dt.timestamp())
-            .unwrap_or(0);
-
-        Ok(Response::new(SaveTerminalSnapshotResponse {
-            snapshot: Some(ProtoTerminalSnapshot {
-                uuid: snapshot.uuid,
-                pane_uuid: snapshot.pane_uuid,
-                workspace_uuid: snapshot.workspace_uuid,
-                name: snapshot.name,
-                created_at,
-                cols: snapshot.cols as i32,
-                rows: snapshot.rows as i32,
-                cursor_row: snapshot.cursor_row as i32,
-                cursor_col: snapshot.cursor_col as i32,
-                cursor_visible: snapshot.cursor_visible,
-                cwd: snapshot.cwd,
-            }),
-        }))
+        Ok(Response::new(SavePaneScrollbackResponse {}))
     }
 
-    async fn list_terminal_snapshots(
+    async fn load_pane_scrollback(
         &self,
-        request: Request<ListTerminalSnapshotsRequest>,
-    ) -> Result<Response<ListTerminalSnapshotsResponse>, Status> {
+        request: Request<LoadPaneScrollbackRequest>,
+    ) -> Result<Response<LoadPaneScrollbackResponse>, Status> {
         let req = request.into_inner();
-        let db_lock = self.db.lock().await;
-        let snapshots = db_lock
-            .list_terminal_snapshots(req.pane_uuid.as_deref(), &req.workspace_uuid)
+        let db = self.db.lock().await;
+        let content = db.load_scrollback(&req.pane_uuid)
+            .await
+            .map_err(internal_err)?
+            .unwrap_or_default();
+        Ok(Response::new(LoadPaneScrollbackResponse { content }))
+    }
+
+    // ── Session State ──────────────────────────────────────────────────────
+
+    async fn save_session_state(
+        &self,
+        request: Request<SaveSessionStateRequest>,
+    ) -> Result<Response<SaveSessionStateResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.save_session_state(
+            &req.server_uuid,
+            req.focused_ws,
+            req.focused_pane_uuid.as_deref(),
+        )
+        .await
+        .map_err(internal_err)?;
+        Ok(Response::new(SaveSessionStateResponse {}))
+    }
+
+    async fn load_session_state(
+        &self,
+        request: Request<LoadSessionStateRequest>,
+    ) -> Result<Response<LoadSessionStateResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let state = db.load_session_state(&req.server_uuid)
             .await
             .map_err(internal_err)?;
+        match state {
+            Some((focused_ws, focused_pane_uuid)) => {
+                Ok(Response::new(LoadSessionStateResponse {
+                    focused_ws,
+                    focused_pane_uuid,
+                }))
+            }
+            None => Ok(Response::new(LoadSessionStateResponse {
+                focused_ws: 0,
+                focused_pane_uuid: None,
+            })),
+        }
+    }
 
-        let proto_snapshots: Vec<ProtoTerminalSnapshot> = snapshots
+    // ── Workspace Order ────────────────────────────────────────────────────
+
+    async fn save_workspace_order(
+        &self,
+        request: Request<SaveWorkspaceOrderRequest>,
+    ) -> Result<Response<SaveWorkspaceOrderResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let positions: Vec<(String, i32)> = req.entries
             .into_iter()
-            .map(|s| {
-                let created_at = chrono::DateTime::parse_from_rfc3339(&s.created_at)
-                    .map(|dt| dt.timestamp())
-                    .unwrap_or(0);
-                maal_common::proto::TerminalSnapshot {
-                    uuid: s.uuid,
-                    pane_uuid: s.pane_uuid,
-                    workspace_uuid: s.workspace_uuid,
-                    name: s.name,
-                    created_at,
-                    cols: s.cols as i32,
-                    rows: s.rows as i32,
-                    cursor_row: s.cursor_row as i32,
-                    cursor_col: s.cursor_col as i32,
-                    cursor_visible: s.cursor_visible,
-                    cwd: s.cwd,
-                }
+            .map(|e| (e.workspace_uuid, e.position))
+            .collect();
+        db.save_workspace_order(&req.server_uuid, &positions)
+            .await
+            .map_err(internal_err)?;
+        Ok(Response::new(SaveWorkspaceOrderResponse {}))
+    }
+
+    async fn load_workspace_order(
+        &self,
+        request: Request<LoadWorkspaceOrderRequest>,
+    ) -> Result<Response<LoadWorkspaceOrderResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let positions = db.load_workspace_order(&req.server_uuid)
+            .await
+            .map_err(internal_err)?;
+        let entries = positions
+            .into_iter()
+            .map(|(uuid, pos)| maal_common::proto::WorkspaceOrderEntry {
+                workspace_uuid: uuid,
+                position: pos,
             })
             .collect();
-
-        Ok(Response::new(ListTerminalSnapshotsResponse {
-            snapshots: proto_snapshots,
-        }))
-    }
-
-    async fn inject_terminal_snapshot(
-        &self,
-        request: Request<InjectTerminalSnapshotRequest>,
-    ) -> Result<Response<InjectTerminalSnapshotResponse>, Status> {
-        let req = request.into_inner();
-        let db_lock = self.db.lock().await;
-
-        let snapshot = db_lock
-            .get_terminal_snapshot(&req.snapshot_uuid)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("snapshot not found"))?;
-
-        // Decompress data
-        let screen_data = zstd::decode_all(&snapshot.screen_data[..])
-            .map_err(internal_err)?;
-        let scrollback_data = zstd::decode_all(&snapshot.scrollback_data[..])
-            .map_err(internal_err)?;
-
-        Ok(Response::new(InjectTerminalSnapshotResponse {
-            screen_data,
-            scrollback_data,
-            cursor_row: snapshot.cursor_row as i32,
-            cursor_col: snapshot.cursor_col as i32,
-            cursor_visible: snapshot.cursor_visible,
-            cols: snapshot.cols as i32,
-            rows: snapshot.rows as i32,
-        }))
-    }
-
-    async fn delete_terminal_snapshot(
-        &self,
-        request: Request<DeleteTerminalSnapshotRequest>,
-    ) -> Result<Response<DeleteTerminalSnapshotResponse>, Status> {
-        let req = request.into_inner();
-        let db_lock = self.db.lock().await;
-        db_lock
-            .delete_terminal_snapshot(&req.snapshot_uuid)
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(DeleteTerminalSnapshotResponse {}))
-    }
-
-    async fn auto_save_terminal_snapshot(
-        &self,
-        request: Request<AutoSaveTerminalSnapshotRequest>,
-    ) -> Result<Response<AutoSaveTerminalSnapshotResponse>, Status> {
-        let req = request.into_inner();
-        let db_lock = self.db.lock().await;
-
-        let snapshot_data = {
-            let mgr = self.snapshot_manager.lock().await;
-            mgr.get_snapshot(&req.pane_uuid)
-                .ok_or_else(|| Status::internal("no snapshot data for pane"))?
-        };
-
-        let now = chrono::Utc::now();
-        let name = format!("snapshot-{}", now.format("%Y%m%d-%H%M%S"));
-
-        let compressed_screen = zstd::encode_all(snapshot_data.screen_content.as_bytes(), 3)
-            .map_err(internal_err)?;
-        let empty_scrollback: &[u8] = b"";
-        let compressed_scrollback = zstd::encode_all(empty_scrollback, 3)
-            .map_err(internal_err)?;
-
-        let snapshot = db_lock
-            .save_terminal_snapshot(
-                &req.pane_uuid,
-                &req.workspace_uuid,
-                &name,
-                &compressed_screen,
-                &compressed_scrollback,
-                snapshot_data.cursor_row,
-                snapshot_data.cursor_col,
-                true,
-                snapshot_data.cols,
-                snapshot_data.rows,
-                None,
-                &std::collections::HashMap::new(),
-            )
-            .await
-            .map_err(internal_err)?;
-
-        // Enforce limit (max 50 per pane)
-        let count = db_lock.count_snapshots_for_pane(&req.pane_uuid).await.map_err(internal_err)?;
-        if count > 50 {
-            let to_delete = count - 50;
-            db_lock.delete_oldest_snapshots(&req.pane_uuid, to_delete).await.map_err(internal_err)?;
-        }
-
-        let created_at = chrono::DateTime::parse_from_rfc3339(&snapshot.created_at)
-            .map(|dt| dt.timestamp())
-            .unwrap_or(0);
-
-        Ok(Response::new(AutoSaveTerminalSnapshotResponse {
-            snapshot: Some(ProtoTerminalSnapshot {
-                uuid: snapshot.uuid,
-                pane_uuid: snapshot.pane_uuid,
-                workspace_uuid: snapshot.workspace_uuid,
-                name: snapshot.name,
-                created_at,
-                cols: snapshot.cols as i32,
-                rows: snapshot.rows as i32,
-                cursor_row: snapshot.cursor_row as i32,
-                cursor_col: snapshot.cursor_col as i32,
-                cursor_visible: snapshot.cursor_visible,
-                cwd: snapshot.cwd,
-            }),
-        }))
+        Ok(Response::new(LoadWorkspaceOrderResponse { entries }))
     }
 }
 
-// ── Async PTY read helper ──────────────────────────────────────────────────
+// ── Async broadcast read helper ────────────────────────────────────────────
 
-async fn async_read_pty(
-    pty: &Option<AsyncPty>,
-    buf: &mut [u8],
-) -> Option<std::io::Result<usize>> {
-    match pty {
-        Some(pty) => Some(pty.read(buf).await),
+async fn async_broadcast_read(
+    rx: &mut Option<tokio::sync::broadcast::Receiver<Vec<u8>>>,
+) -> Option<Result<Vec<u8>, tokio::sync::broadcast::error::RecvError>> {
+    match rx {
+        Some(rx) => Some(rx.recv().await),
         None => None,
     }
 }
@@ -1612,7 +1544,7 @@ pub async fn serve(
     addon_manager: Arc<Mutex<AddonManager>>,
     workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
     notification_manager: Arc<Mutex<NotificationManager>>,
-    snapshot_manager: Arc<Mutex<SnapshotManager>>,
+    scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
@@ -1622,7 +1554,7 @@ pub async fn serve(
         addon_manager,
         workspace_addon_manager,
         notification_manager,
-        snapshot_manager,
+        scrollback_manager,
     ));
 
     tracing::info!("gRPC server listening on {}", addr);

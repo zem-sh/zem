@@ -24,7 +24,28 @@ export const queryKeys = {
 export function useServers() {
   return useQuery({
     queryKey: queryKeys.servers,
-    queryFn: () => serverApi.list(),
+    queryFn: async () => {
+      const servers = await serverApi.list()
+      // Fetch status for each server
+      try {
+        const statusPromises = servers.map(async (s) => {
+          try {
+            const status = await serverApi.status(s.name)
+            return { name: s.name, status: status.running ? 'connected' : 'disconnected' }
+          } catch {
+            return { name: s.name, status: 'unknown' }
+          }
+        })
+        const statuses = await Promise.all(statusPromises)
+        const statusMap = new Map(statuses.map(s => [s.name, s.status]))
+        return servers.map(s => ({
+          ...s,
+          status: statusMap.get(s.name) || 'unknown'
+        }))
+      } catch {
+        return servers.map(s => ({ ...s, status: 'unknown' }))
+      }
+    },
     staleTime: 30_000,
   })
 }

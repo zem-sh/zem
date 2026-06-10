@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTilingStore } from '@/store/tiling-store'
 import { paneRegistry } from '@maal/pane'
+import { paneApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 type MenuItem = {
@@ -161,6 +162,21 @@ export function PaneContextMenu({
         'separator' as const,
       ]
       : []),
+    {
+      label: 'Rename',
+      shortcut: '\u2318I',
+      action: () => {
+        const ws = useTilingStore.getState().workspaces[wsIdx]
+        const pane = ws?.tiles[tileIdx]?.panes[paneIdx]
+        const currentName = pane?.title ?? ''
+        const newName = window.prompt('Rename pane:', currentName)
+        if (newName !== null && newName !== currentName) {
+          paneApi.update(paneUuid, { name: newName }).then(() => {
+            useTilingStore.getState().refreshFromServer()
+          }).catch(console.error)
+        }
+      },
+    },
     { label: 'New Pane', submenu: newItems },
     { label: 'Split Down', submenu: splitDownItems },
     {

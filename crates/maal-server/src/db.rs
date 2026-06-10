@@ -107,8 +107,16 @@ impl Database {
     pub async fn upsert_workspace(&self, ws: &Workspace) -> Result<()> {
         self.conn
             .execute(
-                "INSERT OR REPLACE INTO workspaces (uuid, server_uuid, name, cwd, icon, position, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO workspaces (uuid, server_uuid, name, cwd, icon, position, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                 server_uuid = excluded.server_uuid,
+                 name = excluded.name,
+                 cwd = excluded.cwd,
+                 icon = excluded.icon,
+                 position = excluded.position,
+                 created_at = excluded.created_at,
+                 updated_at = excluded.updated_at",
                 (
                     ws.uuid.as_str(),
                     ws.server_uuid.as_str(),
@@ -166,8 +174,24 @@ impl Database {
         let extra_json = serde_json::to_string(&pane.extra).unwrap_or_default();
         self.conn
             .execute(
-                "INSERT OR REPLACE INTO panes (uuid, workspace_uuid, kind, name, icon, description, cwd, status, width, height, position, tile_index, pane_index, extra, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                "INSERT INTO panes (uuid, workspace_uuid, kind, name, icon, description, cwd, status, width, height, position, tile_index, pane_index, extra, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                 ON CONFLICT(uuid) DO UPDATE SET
+                 workspace_uuid = excluded.workspace_uuid,
+                 kind = excluded.kind,
+                 name = excluded.name,
+                 icon = excluded.icon,
+                 description = excluded.description,
+                 cwd = excluded.cwd,
+                 status = excluded.status,
+                 width = excluded.width,
+                 height = excluded.height,
+                 position = excluded.position,
+                 tile_index = excluded.tile_index,
+                 pane_index = excluded.pane_index,
+                 extra = excluded.extra,
+                 created_at = excluded.created_at,
+                 updated_at = excluded.updated_at",
                 (
                     pane.uuid.as_str(),
                     pane.workspace_uuid.as_str(),
@@ -229,18 +253,21 @@ impl Database {
 
     // ── Scrollback ───────────────────────────────────────────────────────
 
-    pub async fn save_scrollback(&self, pane_uuid: &str, content: &str) -> Result<()> {
+    pub async fn save_scrollback(&self, pane_uuid: &str, content: &[u8]) -> Result<()> {
         self.conn
             .execute(
-                "INSERT OR REPLACE INTO scrollback (pane_uuid, content, updated_at)
-                 VALUES (?1, ?2, datetime('now'))",
+                "INSERT INTO scrollback (pane_uuid, content, updated_at)
+                 VALUES (?1, ?2, datetime('now'))
+                 ON CONFLICT(pane_uuid) DO UPDATE SET
+                 content = excluded.content,
+                 updated_at = excluded.updated_at",
                 (pane_uuid, content),
             )
             .await?;
         Ok(())
     }
 
-    pub async fn load_scrollback(&self, pane_uuid: &str) -> Result<Option<String>> {
+    pub async fn load_scrollback(&self, pane_uuid: &str) -> Result<Option<Vec<u8>>> {
         let mut rows = self
             .conn
             .query(
@@ -250,10 +277,99 @@ impl Database {
             .await?;
 
         if let Some(row) = rows.next().await? {
-            Ok(Some(row.get::<String>(0)?))
+            Ok(Some(row.get::<Vec<u8>>(0)?))
         } else {
             Ok(None)
         }
+    }
+
+    // ── Session State ────────────────────────────────────────────────────
+
+    pub async fn save_session_state(
+        &self,
+        server_uuid: &str,
+        focused_ws: i32,
+        focused_pane_uuid: Option<&str>,
+    ) -> Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO session_state (server_uuid, focused_ws, focused_pane_uuid, updated_at)
+                 VALUES (?1, ?2, ?3, datetime('now'))
+                 ON CONFLICT(server_uuid) DO UPDATE SET
+                 focused_ws = excluded.focused_ws,
+                 focused_pane_uuid = excluded.focused_pane_uuid,
+                 updated_at = excluded.updated_at",
+                (server_uuid.to_string(), focused_ws, focused_pane_uuid.map(|s| s.to_string())),
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn load_session_state(
+        &self,
+        server_uuid: &str,
+    ) -> Result<Option<(i32, Option<String>)>> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT focused_ws, focused_pane_uuid FROM session_state WHERE server_uuid = ?1",
+                [server_uuid],
+            )
+            .await?;
+
+        if let Some(row) = rows.next().await? {
+            Ok(Some((row.get(0)?, row.get(1)?)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    // ── Workspace Order ──────────────────────────────────────────────────
+
+    pub async fn save_workspace_order(
+        &self,
+        server_uuid: &str,
+        positions: &[(String, i32)],
+    ) -> Result<()> {
+        // Delete existing order for this server
+        self.conn
+            .execute(
+                "DELETE FROM workspace_order WHERE server_uuid = ?1",
+                [server_uuid.to_string()],
+            )
+            .await?;
+
+        // Insert new order
+        for (workspace_uuid, position) in positions {
+            self.conn
+                .execute(
+                    "INSERT INTO workspace_order (server_uuid, workspace_uuid, position)
+                     VALUES (?1, ?2, ?3)",
+                    (server_uuid.to_string(), workspace_uuid.clone(), *position),
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn load_workspace_order(
+        &self,
+        server_uuid: &str,
+    ) -> Result<Vec<(String, i32)>> {
+        let mut rows = self
+            .conn
+            .query(
+                "SELECT workspace_uuid, position FROM workspace_order
+                 WHERE server_uuid = ?1 ORDER BY position",
+                [server_uuid.to_string()],
+            )
+            .await?;
+
+        let mut result = Vec::new();
+        while let Some(row) = rows.next().await? {
+            result.push((row.get(0)?, row.get(1)?));
+        }
+        Ok(result)
     }
 
     // ── Session ──────────────────────────────────────────────────────────
@@ -620,192 +736,6 @@ pub struct Task {
     pub description: String,
     pub depends: Vec<String>,
     pub cwd: Option<String>,
-}
-
-// ── Terminal Snapshots ──────────────────────────────────────────────────────
-
-#[derive(Debug, Clone)]
-pub struct TerminalSnapshot {
-    pub uuid: String,
-    pub pane_uuid: String,
-    pub workspace_uuid: String,
-    pub name: String,
-    pub screen_data: Vec<u8>,
-    pub scrollback_data: Vec<u8>,
-    pub cursor_row: u16,
-    pub cursor_col: u16,
-    pub cursor_visible: bool,
-    pub cols: u16,
-    pub rows: u16,
-    pub cwd: Option<String>,
-    pub env_vars: std::collections::HashMap<String, String>,
-    pub created_at: String,
-    pub metadata: serde_json::Value,
-}
-
-impl Database {
-    pub async fn save_terminal_snapshot(
-        &self,
-        pane_uuid: &str,
-        workspace_uuid: &str,
-        name: &str,
-        screen_data: &[u8],
-        scrollback_data: &[u8],
-        cursor_row: u16,
-        cursor_col: u16,
-        cursor_visible: bool,
-        cols: u16,
-        rows: u16,
-        cwd: Option<&str>,
-        env_vars: &std::collections::HashMap<String, String>,
-    ) -> Result<TerminalSnapshot> {
-        let uuid = uuid::Uuid::new_v4().to_string();
-        let env_vars_str = serde_json::to_string(env_vars)?;
-        let metadata_str = "{}";
-
-        self.conn
-            .execute(
-                "INSERT INTO terminal_snapshots (uuid, pane_uuid, workspace_uuid, name, screen_data, scrollback_data, cursor_row, cursor_col, cursor_visible, cols, rows, cwd, env_vars, metadata) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                (
-                    uuid.as_str(),
-                    pane_uuid,
-                    workspace_uuid,
-                    name,
-                    screen_data,
-                    scrollback_data,
-                    cursor_row as i64,
-                    cursor_col as i64,
-                    cursor_visible as i64,
-                    cols as i64,
-                    rows as i64,
-                    cwd,
-                    env_vars_str.as_str(),
-                    metadata_str,
-                ),
-            )
-            .await?;
-
-        Ok(TerminalSnapshot {
-            uuid,
-            pane_uuid: pane_uuid.to_string(),
-            workspace_uuid: workspace_uuid.to_string(),
-            name: name.to_string(),
-            screen_data: screen_data.to_vec(),
-            scrollback_data: scrollback_data.to_vec(),
-            cursor_row,
-            cursor_col,
-            cursor_visible,
-            cols,
-            rows,
-            cwd: cwd.map(|s| s.to_string()),
-            env_vars: env_vars.clone(),
-            created_at: chrono::Utc::now().to_rfc3339(),
-            metadata: serde_json::json!({}),
-        })
-    }
-
-    pub async fn get_terminal_snapshot(&self, uuid: &str) -> Result<Option<TerminalSnapshot>> {
-        let mut rows = self
-            .conn
-            .query(
-                "SELECT uuid, pane_uuid, workspace_uuid, name, screen_data, scrollback_data, cursor_row, cursor_col, cursor_visible, cols, rows, cwd, env_vars, created_at, metadata FROM terminal_snapshots WHERE uuid = ?1",
-                [uuid],
-            )
-            .await?;
-
-        if let Some(row) = rows.next().await? {
-            Ok(Some(row_to_snapshot(&row)?))
-        } else {
-            Ok(None)
-        }
-    }
-
-    pub async fn list_terminal_snapshots(
-        &self,
-        pane_uuid: Option<&str>,
-        workspace_uuid: &str,
-    ) -> Result<Vec<TerminalSnapshot>> {
-        let query = if pane_uuid.is_some() {
-            "SELECT uuid, pane_uuid, workspace_uuid, name, screen_data, scrollback_data, cursor_row, cursor_col, cursor_visible, cols, rows, cwd, env_vars, created_at, metadata FROM terminal_snapshots WHERE pane_uuid = ?1 AND workspace_uuid = ?2 ORDER BY created_at DESC"
-        } else {
-            "SELECT uuid, pane_uuid, workspace_uuid, name, screen_data, scrollback_data, cursor_row, cursor_col, cursor_visible, cols, rows, cwd, env_vars, created_at, metadata FROM terminal_snapshots WHERE workspace_uuid = ?1 ORDER BY created_at DESC"
-        };
-
-        let mut rows = if let Some(pane_id) = pane_uuid {
-            self.conn.query(query, (pane_id, workspace_uuid)).await?
-        } else {
-            self.conn.query(query, [workspace_uuid]).await?
-        };
-
-        let mut snapshots = Vec::new();
-        while let Some(row) = rows.next().await? {
-            snapshots.push(row_to_snapshot(&row)?);
-        }
-        Ok(snapshots)
-    }
-
-    pub async fn delete_terminal_snapshot(&self, uuid: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM terminal_snapshots WHERE uuid = ?1", [uuid])
-            .await?;
-        Ok(())
-    }
-
-    pub async fn count_snapshots_for_pane(&self, pane_uuid: &str) -> Result<u32> {
-        let mut rows = self
-            .conn
-            .query(
-                "SELECT COUNT(*) FROM terminal_snapshots WHERE pane_uuid = ?1",
-                [pane_uuid],
-            )
-            .await?;
-
-        if let Some(row) = rows.next().await? {
-            Ok(row.get::<i64>(0)? as u32)
-        } else {
-            Ok(0)
-        }
-    }
-
-    pub async fn delete_oldest_snapshots(&self, pane_uuid: &str, count: u32) -> Result<()> {
-        self.conn
-            .execute(
-                &format!(
-                    "DELETE FROM terminal_snapshots WHERE uuid IN (SELECT uuid FROM terminal_snapshots WHERE pane_uuid = ?1 ORDER BY created_at ASC LIMIT {})",
-                    count
-                ),
-                [pane_uuid],
-            )
-            .await?;
-        Ok(())
-    }
-}
-
-fn row_to_snapshot(row: &libsql::Row) -> Result<TerminalSnapshot> {
-    let env_vars_str: String = row.get(12)?;
-    let env_vars: std::collections::HashMap<String, String> =
-        serde_json::from_str(&env_vars_str).unwrap_or_default();
-    let metadata_str: String = row.get(14)?;
-    let metadata: serde_json::Value =
-        serde_json::from_str(&metadata_str).unwrap_or(serde_json::json!({}));
-
-    Ok(TerminalSnapshot {
-        uuid: row.get(0)?,
-        pane_uuid: row.get(1)?,
-        workspace_uuid: row.get(2)?,
-        name: row.get(3)?,
-        screen_data: row.get(4)?,
-        scrollback_data: row.get(5)?,
-        cursor_row: row.get::<i64>(6)? as u16,
-        cursor_col: row.get::<i64>(7)? as u16,
-        cursor_visible: row.get::<i64>(8)? != 0,
-        cols: row.get::<i64>(9)? as u16,
-        rows: row.get::<i64>(10)? as u16,
-        cwd: row.get(11)?,
-        env_vars,
-        created_at: row.get(13)?,
-        metadata,
-    })
 }
 
 // ── Row conversion helpers ──────────────────────────────────────────────────

@@ -4,9 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tokio::io::unix::AsyncFd;
+use tokio::sync::broadcast;
 
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const MAX_PTY_LIMIT: usize = 256;
+const BROADCAST_CAPACITY: usize = 1024;
 
 pub struct PtyMux {
     sessions: HashMap<String, SessionNode>,
@@ -23,6 +25,10 @@ struct PaneNode {
     cols: u16,
     rows: u16,
     alive: Arc<AtomicBool>,
+    output_tx: broadcast::Sender<Vec<u8>>,
+    attached_count: u32,
+    /// Handle to the background reader task
+    reader_handle: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl PtyMux {
@@ -59,6 +65,40 @@ impl PtyMux {
         set_nonblocking(master_fd).map_err(|e| format!("set nonblocking failed: {e}"))?;
 
         let alive = Arc::new(AtomicBool::new(true));
+        let (output_tx, _) = broadcast::channel(BROADCAST_CAPACITY);
+
+        // Spawn background reader task that reads from PTY and broadcasts to all clients
+        let bg_alive = alive.clone();
+        let bg_output_tx = output_tx.clone();
+        let reader_handle = tokio::spawn(async move {
+            let pty = match AsyncPty::new(master_fd) {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::error!("Failed to create AsyncPty for background reader: {e}");
+                    return;
+                }
+            };
+            let mut buf = [0u8; 8192];
+            while bg_alive.load(Ordering::Acquire) {
+                match pty.read(&mut buf).await {
+                    Ok(0) => {
+                        // EOF - process exited
+                        break;
+                    }
+                    Ok(n) => {
+                        let data = buf[..n].to_vec();
+                        let _ = bg_output_tx.send(data);
+                    }
+                    Err(e) => {
+                        if e.kind() == std::io::ErrorKind::Interrupted {
+                            continue;
+                        }
+                        tracing::warn!("Background PTY read error: {e}");
+                        break;
+                    }
+                }
+            }
+        });
 
         let session = self
             .sessions
@@ -71,6 +111,9 @@ impl PtyMux {
         if let Some(mut existing) = session.panes.remove(pane_id) {
             self.pty_count = self.pty_count.saturating_sub(1);
             existing.alive.store(false, Ordering::Release);
+            if let Some(h) = existing.reader_handle.take() {
+                h.abort();
+            }
             cleanup_pty(&mut existing);
         }
 
@@ -82,6 +125,9 @@ impl PtyMux {
                 cols,
                 rows,
                 alive: alive.clone(),
+                output_tx: output_tx.clone(),
+                attached_count: 0,
+                reader_handle: Some(reader_handle),
             },
         );
         self.pty_count += 1;
@@ -92,7 +138,44 @@ impl PtyMux {
             master_fd,
             child_pid,
             alive,
+            output_tx,
         })
+    }
+
+    /// Attach to an existing PTY without creating a new one
+    pub fn attach_pane(
+        &mut self,
+        session_id: &str,
+        pane_id: &str,
+    ) -> Result<PtyHandle, String> {
+        let session = self
+            .sessions
+            .get_mut(session_id)
+            .ok_or_else(|| format!("session not found: {session_id}"))?;
+
+        let pane = session
+            .panes
+            .get_mut(pane_id)
+            .ok_or_else(|| format!("pane not found: {pane_id}"))?;
+
+        pane.attached_count += 1;
+
+        Ok(PtyHandle {
+            session_id: session_id.to_string(),
+            pane_id: pane_id.to_string(),
+            master_fd: pane.master_fd,
+            child_pid: pane.child_pid,
+            alive: pane.alive.clone(),
+            output_tx: pane.output_tx.clone(),
+        })
+    }
+
+    /// Check if a PTY exists for the given pane
+    pub fn has_pane(&self, session_id: &str, pane_id: &str) -> bool {
+        self.sessions
+            .get(session_id)
+            .and_then(|s| s.panes.get(pane_id))
+            .is_some()
     }
 
     pub fn resize_pane(
@@ -120,11 +203,24 @@ impl PtyMux {
             .map_err(|e| format!("resize failed: {e}"))
     }
 
+    /// Detach a client from a PTY - keeps the PTY alive
     pub fn detach_pane(&mut self, session_id: &str, pane_id: &str) {
+        if let Some(session) = self.sessions.get_mut(session_id) {
+            if let Some(pane) = session.panes.get_mut(pane_id) {
+                pane.attached_count = pane.attached_count.saturating_sub(1);
+            }
+        }
+    }
+
+    /// Kill a PTY - called when the process exits or server shuts down
+    pub fn kill_pane(&mut self, session_id: &str, pane_id: &str) {
         if let Some(session) = self.sessions.get_mut(session_id) {
             if let Some(mut pane) = session.panes.remove(pane_id) {
                 self.pty_count = self.pty_count.saturating_sub(1);
                 pane.alive.store(false, Ordering::Release);
+                if let Some(h) = pane.reader_handle.take() {
+                    h.abort();
+                }
                 cleanup_pty(&mut pane);
             }
             if session.panes.is_empty() {
@@ -142,6 +238,9 @@ impl Drop for PtyMux {
     fn drop(&mut self) {
         for session in self.sessions.values_mut() {
             for (_, mut pane) in session.panes.drain() {
+                if let Some(h) = pane.reader_handle.take() {
+                    h.abort();
+                }
                 cleanup_pty(&mut pane);
             }
         }
@@ -154,6 +253,7 @@ pub struct PtyHandle {
     pub master_fd: RawFd,
     pub child_pid: libc::pid_t,
     pub alive: Arc<AtomicBool>,
+    pub output_tx: broadcast::Sender<Vec<u8>>,
 }
 
 impl PtyHandle {

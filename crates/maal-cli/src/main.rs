@@ -67,6 +67,24 @@ enum Commands {
         command: commands::session::SessionCommand,
     },
 
+    /// Scrollback management
+    Scrollback {
+        #[command(subcommand)]
+        command: commands::scrollback::ScrollbackCommand,
+    },
+
+    /// Session state (focused workspace/pane)
+    SessionState {
+        #[command(subcommand)]
+        command: commands::session_state::SessionStateCommand,
+    },
+
+    /// Workspace order management
+    WorkspaceOrder {
+        #[command(subcommand)]
+        command: commands::workspace_order::WorkspaceOrderCommand,
+    },
+
     /// Addon management
     Addon {
         #[command(subcommand)]
@@ -77,19 +95,6 @@ enum Commands {
     Notification {
         #[command(subcommand)]
         command: commands::notification::NotificationCommand,
-    },
-
-    /// Terminal snapshot management
-    Terminal {
-        #[command(subcommand)]
-        command: commands::terminal::TerminalCommand,
-    },
-
-    /// Start WebSocket PTY proxy server (used by Tauri app)
-    ServeWs {
-        /// WebSocket listen address
-        #[arg(long, default_value = "127.0.0.1:0")]
-        addr: String,
     },
 }
 
@@ -138,11 +143,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::User { command } => {
             return handle_user_command(command);
         }
-        Commands::ServeWs { addr } => {
-            return commands::serve_ws::serve_ws(&cli.server_addr, addr)
-                .await
-                .map_err(|e| anyhow::anyhow!(e));
-        }
         _ => {}
     }
 
@@ -166,14 +166,13 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
+        Commands::Scrollback { command } => commands::scrollback::run(command, &mut conn, cli.json).await,
+        Commands::SessionState { command } => commands::session_state::run(command, &mut conn, cli.json).await,
+        Commands::WorkspaceOrder { command } => commands::workspace_order::run(command, &mut conn, cli.json).await,
         Commands::Addon { command } => commands::addon::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {
             commands::notification::run(command, &mut conn, cli.json).await
         }
-        Commands::Terminal { command } => {
-            commands::terminal::run(command, &mut conn, cli.json).await
-        }
-        Commands::ServeWs { .. } => unreachable!(),
     }
 }
 

@@ -1,10 +1,33 @@
 mod config;
 mod git_commands;
+mod pty_stream;
 mod run_cli;
 
 use config::*;
+use pty_stream::*;
 use run_cli::run_maal_cli;
+use tauri::Emitter;
 use tauri::Manager;
+
+#[tauri::command]
+async fn run_shell_command(command: String) -> Result<String, String> {
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&command)
+            .output()
+    })
+    .await
+    .map_err(|e| format!("Task failed: {e}"))?
+    .map_err(|e| format!("Failed to spawn shell: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Command failed: {stderr}"));
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
 
 // Clipboard state for copy/cut/paste
 // #[derive(Default)]
@@ -223,79 +246,20 @@ use tauri::Manager;
 //     Ok("Undo not yet implemented".to_string())
 // }
 
-// struct PtyProxyState {
-//     port: Option<u16>,
-// }
-
-// #[tauri::command]
-// async fn start_pty_proxy(
-//     state: tauri::State<'_, std::sync::Mutex<PtyProxyState>>,
-// ) -> Result<u16, String> {
-//     // Return existing port if already running
-//     {
-//         let s = state.lock().map_err(|e| e.to_string())?;
-//         if let Some(port) = s.port {
-//             return Ok(port);
-//         }
-//     }
-//
-//     let grpc_addr = std::env::var("MAAL_SERVER_ADDR")
-//         .unwrap_or_else(|_| "http://127.0.0.1:50051".to_string());
-//
-//     let maal_bin = std::env::current_exe()
-//         .ok()
-//         .and_then(|p| p.parent().map(|d| d.join("maal-cli")))
-//         .unwrap_or_else(|| "maal-cli".into());
-//
-//     // Spawn the process and read its stdout in a blocking task to avoid starving tokio
-//     let port = tokio::task::spawn_blocking(move || -> Result<u16, String> {
-//         let mut child = std::process::Command::new(&maal_bin)
-//             .args(["serve-ws", "--server-addr", &grpc_addr, "--addr", "127.0.0.1:0"])
-//             .stdout(std::process::Stdio::piped())
-//             .stderr(std::process::Stdio::piped())
-//             .spawn()
-//             .map_err(|e| format!("Failed to spawn maal: {e}"))?;
-//
-//         let stdout = child.stdout.take().unwrap();
-//         use std::io::{BufRead, BufReader};
-//         let reader = BufReader::new(stdout);
-//         let mut port = None;
-//         for line in reader.lines() {
-//             let line = line.map_err(|e| e.to_string())?;
-//             if line.contains("listening on ws://") {
-//                 if let Some(addr_start) = line.find("ws://") {
-//                     let addr = &line[addr_start + 5..];
-//                     if let Some(colon_pos) = addr.rfind(':') {
-//                         port = addr[colon_pos + 1..].split_whitespace().next()
-//                             .and_then(|p| p.parse::<u16>().ok());
-//                     }
-//                 }
-//                 break;
-//             }
-//         }
-//
-//         let port = port.ok_or_else(|| "Failed to parse WebSocket port".to_string())?;
-//         Ok(port)
-//     })
-//     .await
-//     .map_err(|e| format!("Task failed: {e}"))??;
-//
-//     {
-//         let mut s = state.lock().map_err(|e| e.to_string())?;
-//         s.port = Some(port);
-//     }
-//
-//     Ok(port)
-// }
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let grpc_addr = std::env::var("MAAL_SERVER_ADDR")
+        .unwrap_or_else(|_| "http://127.0.0.1:50051".to_string());
+    
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_terminal_pane::init())
         .plugin(tauri_plugin_explorer_pane::init())
         // .manage(std::sync::Mutex::new(ClipboardState::default()))
         // .manage(std::sync::Mutex::new(PtyProxyState { port: None }))
+        .manage(PtyStreamState {
+            streams: std::sync::Arc::new(tokio::sync::Mutex::new(std::collections::HashMap::new())),
+        })
         .invoke_handler(tauri::generate_handler![
             // git_commands::git_status,
             // git_commands::git_branch,
@@ -315,7 +279,13 @@ pub fn run() {
             // paste_clipboard,
             // undo,
             run_maal_cli,
+            run_shell_command,
             // start_pty_proxy,
+            // PTY streaming commands
+            stream_pty_init,
+            stream_pty_input,
+            stream_pty_resize,
+            stream_pty_close,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -329,6 +299,29 @@ pub fn run() {
                     Some(16.0),
                 )
                 .expect("Failed to apply vibrancy");
+            }
+
+            // Clean up PTY streams on window close
+            let app_handle = app.handle().clone();
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = app_handle.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { .. } = event {
+                        // Close all PTY streams gracefully
+                        let state = handle.state::<PtyStreamState>();
+                        let streams = state.streams.clone();
+                        let handle_clone = handle.clone();
+                        tokio::spawn(async move {
+                            let mut s = streams.lock().await;
+                            for (pane_uuid, _handle) in s.drain() {
+                                // Drop the input_tx to close the gRPC stream
+                                let _ = handle_clone.emit("pty-closed", serde_json::json!({
+                                    "pane_uuid": pane_uuid,
+                                }));
+                            }
+                        });
+                    }
+                });
             }
 
             Ok(())
