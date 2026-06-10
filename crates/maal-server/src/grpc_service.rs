@@ -11,40 +11,98 @@ use maal_common::proto::{
     CreatePaneRequest, CreatePaneResponse, CreateWorkspaceRequest, CreateWorkspaceResponse,
     DeletePaneRequest, DeletePaneResponse, DeleteWorkspaceRequest, DeleteWorkspaceResponse,
     GetPaneRequest, GetPaneResponse, GetServerRequest, GetServerResponse,
-    GetWorkspaceRequest, GetWorkspaceResponse, InstallMiseAllRequest, InstallMiseAllResponse,
-    InstallMiseToolRequest, InstallMiseToolResponse,
-    ListMiseRemoteRequest, ListMiseRemoteResponse,
-    ListMiseTasksRequest, ListMiseTasksResponse,
-    ListMiseToolsRequest, ListMiseToolsResponse,
+    GetWorkspaceRequest, GetWorkspaceResponse,
     ListPanesRequest, ListPanesResponse,
     ListServersRequest, ListServersResponse, ListWorkspacesRequest, ListWorkspacesResponse,
-    LoadSessionRequest, LoadSessionResponse, MiseTask as ProtoMiseTask,
-    MiseTaskOutput, MiseTool as ProtoMiseTool,
+    LoadSessionRequest, LoadSessionResponse,
     Pane as ProtoPane, PaneExit, PaneError,
     PaneInput, PaneOutput, PaneStatus as ProtoPaneStatus,
     RemoveServerRequest, RemoveServerResponse,
-    ResolveMiseEnvRequest, ResolveMiseEnvResponse,
-    RunMiseTaskRequest,
     SaveSessionRequest, SaveSessionResponse,
     Server as ProtoServer,
-    TrustMiseConfigRequest, TrustMiseConfigResponse,
-    UninstallMiseToolRequest, UninstallMiseToolResponse,
     UpdatePaneRequest, UpdatePaneResponse,
     UpdateWorkspaceRequest, UpdateWorkspaceResponse, Workspace as ProtoWorkspace, pane_output,
+    PaneAddonCommandsRequest, PaneAddonCommandsResponse,
+    RunAddonCommandRequest, RunAddonCommandResponse,
+    ListAddonsRequest, ListAddonsResponse,
+    AddonCommandDef as ProtoAddonCommandDef,
+    AddonCommandParam as ProtoAddonCommandParam,
+    AddonInfo as ProtoAddonInfo,
+    WorkspaceAddonCommandsRequest, WorkspaceAddonCommandsResponse,
+    RunWorkspaceAddonCommandRequest, RunWorkspaceAddonCommandResponse,
+    ListWorkspaceAddonsRequest, ListWorkspaceAddonsResponse,
+    WorkspaceAddonCommandDef as ProtoWorkspaceAddonCommandDef,
+    WorkspaceAddonCommandParam as ProtoWorkspaceAddonCommandParam,
+    WorkspaceAddonInfo as ProtoWorkspaceAddonInfo,
+    ListDevToolsRequest, ListDevToolsResponse,
+    AddDevToolRequest, AddDevToolResponse,
+    RemoveDevToolRequest, RemoveDevToolResponse,
+    InstallDevToolRequest, InstallDevToolResponse,
+    UninstallDevToolRequest, UninstallDevToolResponse,
+    ListDevToolVersionsRequest, ListDevToolVersionsResponse,
+    DevTool as ProtoDevTool,
+    ListEnvVarsRequest, ListEnvVarsResponse,
+    GetEnvVarRequest, GetEnvVarResponse,
+    SetEnvVarRequest, SetEnvVarResponse,
+    RemoveEnvVarRequest, RemoveEnvVarResponse,
+    ResolveEnvRequest, ResolveEnvResponse,
+    EnvVar as ProtoEnvVar,
+    ListTasksRequest, ListTasksResponse,
+    GetTaskRequest, GetTaskResponse,
+    AddTaskRequest, AddTaskResponse,
+    UpdateTaskRequest, UpdateTaskResponse,
+    RemoveTaskRequest, RemoveTaskResponse,
+    RunTaskRequest, RunTaskResponse,
+    Task as ProtoTask,
+    PushNotificationRequest, PushNotificationResponse,
+    ListNotificationsRequest, ListNotificationsResponse,
+    ReadNotificationRequest, ReadNotificationResponse,
+    MarkNotificationReadRequest, MarkNotificationReadResponse,
+    RemoveNotificationRequest, RemoveNotificationResponse,
+    Notification as ProtoNotification,
+    GetUserInfoRequest, GetUserInfoResponse,
+    SaveTerminalSnapshotRequest, SaveTerminalSnapshotResponse,
+    ListTerminalSnapshotsRequest, ListTerminalSnapshotsResponse,
+    InjectTerminalSnapshotRequest, InjectTerminalSnapshotResponse,
+    DeleteTerminalSnapshotRequest, DeleteTerminalSnapshotResponse,
+    AutoSaveTerminalSnapshotRequest, AutoSaveTerminalSnapshotResponse,
+    TerminalSnapshot as ProtoTerminalSnapshot,
 };
 use maal_common::types::{self, Pane, Server, ServerStatus, Workspace};
 
+use crate::addon_manager::AddonManager;
 use crate::db::Database;
+use crate::notification_manager::NotificationManager;
 use crate::pty_mux::{self, AsyncPty, PtyMux, PtyHandle};
+use crate::snapshot_manager::SnapshotManager;
+use crate::workspace_addon_manager::WorkspaceAddonManager;
 
 pub struct MaalServiceImpl {
     db: Arc<Mutex<Database>>,
     pty_mux: Arc<Mutex<PtyMux>>,
+    addon_manager: Arc<Mutex<AddonManager>>,
+    workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
+    notification_manager: Arc<Mutex<NotificationManager>>,
+    snapshot_manager: Arc<Mutex<SnapshotManager>>,
 }
 
 impl MaalServiceImpl {
-    pub fn new(db: Arc<Mutex<Database>>, pty_mux: Arc<Mutex<PtyMux>>) -> Self {
-        Self { db, pty_mux }
+    pub fn new(
+        db: Arc<Mutex<Database>>,
+        pty_mux: Arc<Mutex<PtyMux>>,
+        addon_manager: Arc<Mutex<AddonManager>>,
+        workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
+        notification_manager: Arc<Mutex<NotificationManager>>,
+        snapshot_manager: Arc<Mutex<SnapshotManager>>,
+    ) -> Self {
+        Self {
+            db,
+            pty_mux,
+            addon_manager,
+            workspace_addon_manager,
+            notification_manager,
+            snapshot_manager,
+        }
     }
 }
 
@@ -378,6 +436,7 @@ impl MaalService for MaalServiceImpl {
         let (output_tx, output_rx) = mpsc::channel::<Result<PaneOutput, Status>>(64);
 
         let pty_mux = self.pty_mux.clone();
+        let snapshot_manager = self.snapshot_manager.clone();
 
         // Spawn a task to handle the bidirectional PTY stream
         tokio::spawn(async move {
@@ -400,11 +459,14 @@ impl MaalService for MaalServiceImpl {
                                             let cols = 80u16;
                                             let rows = 24u16;
 
-                                            // Resolve mise env for this cwd
-                                            let env_vars = crate::mise::resolve_env(cwd)
-                                                .await
-                                                .map(|e| e.vars)
-                                                .unwrap_or_default();
+                                            // Resolve env (placeholder - WASM addon will handle mise env in future)
+                                            let env_vars = std::collections::HashMap::new();
+
+                                            // Create parser for this pane
+                                            {
+                                                let mut mgr = snapshot_manager.lock().await;
+                                                mgr.create_parser(pane_uuid, cols, rows);
+                                            }
 
                                             let spawn_result = {
                                                 let mut mux = pty_mux.lock().await;
@@ -484,6 +546,14 @@ impl MaalService for MaalServiceImpl {
                                                     resize.width_px as u16,
                                                     resize.height_px as u16,
                                                 );
+
+                                                // Update parser size
+                                                let mut mgr = snapshot_manager.lock().await;
+                                                mgr.create_parser(
+                                                    &h.pane_id,
+                                                    resize.cols as u16,
+                                                    resize.rows as u16,
+                                                );
                                             }
                                         }
                                         maal_common::proto::pane_input::Data::Focus(_) => {
@@ -523,10 +593,16 @@ impl MaalService for MaalServiceImpl {
                             Some(Ok(n)) => {
                                 let data = pty_output_buf[..n].to_vec();
                                 if let Some(ref h) = handle {
-                                let _ = output_tx.send(Ok(PaneOutput {
-                                    pane_uuid: h.pane_uuid().to_string(),
-                                    data: Some(pane_output::Data::Output(data)),
-                                })).await;
+                                    // Feed output to snapshot manager
+                                    {
+                                        let mut mgr = snapshot_manager.lock().await;
+                                        mgr.feed_output(&h.pane_id, &data);
+                                    }
+
+                                    let _ = output_tx.send(Ok(PaneOutput {
+                                        pane_uuid: h.pane_uuid().to_string(),
+                                        data: Some(pane_output::Data::Output(data)),
+                                    })).await;
                                 }
                             }
                             Some(Err(e)) => {
@@ -550,8 +626,12 @@ impl MaalService for MaalServiceImpl {
                 }
             }
 
-            // Cleanup: detach PTY
+            // Cleanup: detach PTY and remove parser
             if let Some(h) = handle {
+                {
+                    let mut mgr = snapshot_manager.lock().await;
+                    mgr.remove_parser(&h.pane_id);
+                }
                 let mut mux = pty_mux.lock().await;
                 mux.detach_pane(&h.session_id, &h.pane_id);
             }
@@ -559,160 +639,6 @@ impl MaalService for MaalServiceImpl {
 
         let stream = tokio_stream::wrappers::ReceiverStream::new(output_rx);
         Ok(Response::new(Box::pin(stream)))
-    }
-
-    // ── Mise Tools ───────────────────────────────────────────────────────
-
-    async fn list_mise_tools(
-        &self,
-        request: Request<ListMiseToolsRequest>,
-    ) -> Result<Response<ListMiseToolsResponse>, Status> {
-        let req = request.into_inner();
-        let tools = crate::mise::list_tools(req.cwd.as_deref())
-            .await
-            .map_err(internal_err)?;
-        let proto_tools = tools
-            .into_iter()
-            .map(|t| ProtoMiseTool {
-                name: t.name,
-                version: t.version,
-                installed: t.installed,
-                latest: t.latest,
-            })
-            .collect();
-        Ok(Response::new(ListMiseToolsResponse { tools: proto_tools }))
-    }
-
-    async fn list_mise_remote(
-        &self,
-        request: Request<ListMiseRemoteRequest>,
-    ) -> Result<Response<ListMiseRemoteResponse>, Status> {
-        let req = request.into_inner();
-        let versions = crate::mise::list_remote_tools(req.tool_name.as_deref())
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(ListMiseRemoteResponse { versions }))
-    }
-
-    async fn install_mise_tool(
-        &self,
-        request: Request<InstallMiseToolRequest>,
-    ) -> Result<Response<InstallMiseToolResponse>, Status> {
-        let req = request.into_inner();
-        crate::mise::install_tool(&req.name, req.version.as_deref())
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(InstallMiseToolResponse {}))
-    }
-
-    async fn uninstall_mise_tool(
-        &self,
-        request: Request<UninstallMiseToolRequest>,
-    ) -> Result<Response<UninstallMiseToolResponse>, Status> {
-        let req = request.into_inner();
-        crate::mise::uninstall_tool(&req.name, &req.version)
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(UninstallMiseToolResponse {}))
-    }
-
-    async fn list_mise_tasks(
-        &self,
-        request: Request<ListMiseTasksRequest>,
-    ) -> Result<Response<ListMiseTasksResponse>, Status> {
-        let req = request.into_inner();
-        let tasks = crate::mise::list_tasks(req.cwd.as_deref())
-            .await
-            .map_err(internal_err)?;
-        let proto_tasks = tasks
-            .into_iter()
-            .map(|t| ProtoMiseTask {
-                name: t.name,
-                description: t.description,
-                sources: t.sources,
-                depends: t.depends,
-            })
-            .collect();
-        Ok(Response::new(ListMiseTasksResponse { tasks: proto_tasks }))
-    }
-
-    type RunMiseTaskStream = Pin<
-        Box<dyn Stream<Item = Result<MiseTaskOutput, Status>> + Send>,
-    >;
-
-    async fn run_mise_task(
-        &self,
-        request: Request<RunMiseTaskRequest>,
-    ) -> Result<Response<Self::RunMiseTaskStream>, Status> {
-        let req = request.into_inner();
-        let (tx_raw, mut rx_raw) = tokio::sync::mpsc::channel::<std::io::Result<String>>(64);
-        let (tx, rx) = tokio::sync::mpsc::channel::<Result<MiseTaskOutput, Status>>(64);
-        let task_name = req.task_name;
-        let cwd = req.cwd;
-
-        let tx_err = tx_raw.clone();
-        tokio::spawn(async move {
-            let result = crate::mise::run_task(
-                &task_name,
-                cwd.as_deref(),
-                tx_raw,
-            ).await;
-            if let Err(e) = result {
-                let _ = tx_err.send(Err(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    e.to_string(),
-                ))).await;
-            }
-        });
-
-        tokio::spawn(async move {
-            while let Some(msg) = rx_raw.recv().await {
-                match msg {
-                    Ok(line) => {
-                        let _ = tx.send(Ok(MiseTaskOutput { line })).await;
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Err(Status::internal(e.to_string()))).await;
-                    }
-                }
-            }
-        });
-
-        let stream = tokio_stream::wrappers::ReceiverStream::new(rx);
-        Ok(Response::new(Box::pin(stream)))
-    }
-
-    async fn resolve_mise_env(
-        &self,
-        request: Request<ResolveMiseEnvRequest>,
-    ) -> Result<Response<ResolveMiseEnvResponse>, Status> {
-        let req = request.into_inner();
-        let env = crate::mise::resolve_env(req.cwd.as_deref())
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(ResolveMiseEnvResponse { vars: env.vars }))
-    }
-
-    async fn install_mise_all(
-        &self,
-        request: Request<InstallMiseAllRequest>,
-    ) -> Result<Response<InstallMiseAllResponse>, Status> {
-        let req = request.into_inner();
-        crate::mise::install_all(req.cwd.as_deref())
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(InstallMiseAllResponse {}))
-    }
-
-    async fn trust_mise_config(
-        &self,
-        request: Request<TrustMiseConfigRequest>,
-    ) -> Result<Response<TrustMiseConfigResponse>, Status> {
-        let req = request.into_inner();
-        crate::mise::trust_config(&req.path)
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(TrustMiseConfigResponse {}))
     }
 
     // ── Session ──────────────────────────────────────────────────────────
@@ -742,6 +668,861 @@ impl MaalService for MaalServiceImpl {
             .unwrap_or_else(|| "{}".to_string());
         Ok(Response::new(LoadSessionResponse { data }))
     }
+
+    // ── Addons ────────────────────────────────────────────────────────────
+
+    async fn pane_addon_commands(
+        &self,
+        request: Request<PaneAddonCommandsRequest>,
+    ) -> Result<Response<PaneAddonCommandsResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let pane = db
+            .get_pane(&req.pane_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("pane not found"))?;
+
+        let addon_mgr = self.addon_manager.lock().await;
+        let commands = addon_mgr.get_commands_for_kind(&pane.kind);
+
+        let proto_commands: Vec<ProtoAddonCommandDef> = commands
+            .into_iter()
+            .map(|c| ProtoAddonCommandDef {
+                name: c.name,
+                description: c.description,
+                parameters: c
+                    .parameters
+                    .into_iter()
+                    .map(|(name, p)| ProtoAddonCommandParam {
+                        name,
+                        r#type: p.param_type,
+                        description: p.description,
+                        optional: p.optional,
+                    })
+                    .collect(),
+                addon_name: c.addon_name,
+            })
+            .collect();
+
+        Ok(Response::new(PaneAddonCommandsResponse {
+            commands: proto_commands,
+        }))
+    }
+
+    async fn run_addon_command(
+        &self,
+        request: Request<RunAddonCommandRequest>,
+    ) -> Result<Response<RunAddonCommandResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let pane = db
+            .get_pane(&req.pane_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("pane not found"))?;
+
+        let workspace = db
+            .get_workspace(&pane.workspace_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("workspace not found"))?;
+
+        let params: serde_json::Value = serde_json::from_str(&req.params)
+            .map_err(|e| Status::invalid_argument(format!("invalid params JSON: {}", e)))?;
+
+        let mut addon_mgr = self.addon_manager.lock().await;
+        let result = addon_mgr
+            .execute_command(&pane, &workspace, &req.command, params)
+            .map_err(internal_err)?;
+
+        Ok(Response::new(RunAddonCommandResponse {
+            success: result.success,
+            data: serde_json::to_string(&result.data).unwrap_or_default(),
+            error: result.error,
+        }))
+    }
+
+    async fn list_addons(
+        &self,
+        _request: Request<ListAddonsRequest>,
+    ) -> Result<Response<ListAddonsResponse>, Status> {
+        let addon_mgr = self.addon_manager.lock().await;
+        let addons = addon_mgr.list_addons();
+
+        let proto_addons: Vec<ProtoAddonInfo> = addons
+            .into_iter()
+            .map(|a| ProtoAddonInfo {
+                name: a.manifest.name,
+                version: a.manifest.version,
+                description: a.manifest.description,
+                author: a.manifest.author,
+                pane_kinds: a.manifest.pane_kinds,
+                loaded: a.loaded,
+                error: a.error,
+            })
+            .collect();
+
+        Ok(Response::new(ListAddonsResponse {
+            addons: proto_addons,
+        }))
+    }
+
+    // ── Workspace Addons ─────────────────────────────────────────────────
+
+    async fn workspace_addon_commands(
+        &self,
+        request: Request<WorkspaceAddonCommandsRequest>,
+    ) -> Result<Response<WorkspaceAddonCommandsResponse>, Status> {
+        let req = request.into_inner();
+        let ws_addon_mgr = self.workspace_addon_manager.lock().await;
+        let commands = ws_addon_mgr.get_all_commands();
+
+        let proto_commands: Vec<ProtoWorkspaceAddonCommandDef> = commands
+            .into_iter()
+            .map(|c| ProtoWorkspaceAddonCommandDef {
+                name: c.name,
+                description: c.description,
+                parameters: c
+                    .parameters
+                    .into_iter()
+                    .map(|(name, p)| ProtoWorkspaceAddonCommandParam {
+                        name,
+                        r#type: p.param_type,
+                        description: p.description,
+                        optional: p.optional,
+                    })
+                    .collect(),
+                addon_name: c.addon_name,
+            })
+            .collect();
+
+        Ok(Response::new(WorkspaceAddonCommandsResponse {
+            commands: proto_commands,
+        }))
+    }
+
+    async fn run_workspace_addon_command(
+        &self,
+        request: Request<RunWorkspaceAddonCommandRequest>,
+    ) -> Result<Response<RunWorkspaceAddonCommandResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+
+        let workspace = db
+            .get_workspace(&req.workspace_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("workspace not found"))?;
+
+        let panes = db
+            .list_panes(&req.workspace_uuid)
+            .await
+            .map_err(internal_err)?;
+
+        let params: serde_json::Value = serde_json::from_str(&req.params)
+            .map_err(|e| Status::invalid_argument(format!("invalid params JSON: {}", e)))?;
+
+        let mut ws_addon_mgr = self.workspace_addon_manager.lock().await;
+        let result = ws_addon_mgr
+            .execute_command(&workspace, &panes, &req.command, params)
+            .map_err(internal_err)?;
+
+        Ok(Response::new(RunWorkspaceAddonCommandResponse {
+            success: result.success,
+            data: serde_json::to_string(&result.data).unwrap_or_default(),
+            error: result.error,
+        }))
+    }
+
+    async fn list_workspace_addons(
+        &self,
+        _request: Request<ListWorkspaceAddonsRequest>,
+    ) -> Result<Response<ListWorkspaceAddonsResponse>, Status> {
+        let ws_addon_mgr = self.workspace_addon_manager.lock().await;
+        let addons = ws_addon_mgr.list_addons();
+
+        let proto_addons: Vec<ProtoWorkspaceAddonInfo> = addons
+            .into_iter()
+            .map(|a| ProtoWorkspaceAddonInfo {
+                name: a.manifest.name,
+                version: a.manifest.version,
+                description: a.manifest.description,
+                author: a.manifest.author,
+                loaded: a.loaded,
+                error: a.error,
+            })
+            .collect();
+
+        Ok(Response::new(ListWorkspaceAddonsResponse {
+            addons: proto_addons,
+        }))
+    }
+
+    // ── Notifications ─────────────────────────────────────────────────────
+
+    async fn push_notification(
+        &self,
+        request: Request<PushNotificationRequest>,
+    ) -> Result<Response<PushNotificationResponse>, Status> {
+        let req = request.into_inner();
+        let mut mgr = self.notification_manager.lock().await;
+        let notification = mgr.push(
+            &req.title,
+            &req.body,
+            &req.level,
+            &req.source,
+            &req.scope_type,
+            req.scope_uuid.as_deref(),
+        );
+        Ok(Response::new(PushNotificationResponse {
+            notification: Some(notification_to_proto(notification)),
+        }))
+    }
+
+    async fn list_notifications(
+        &self,
+        request: Request<ListNotificationsRequest>,
+    ) -> Result<Response<ListNotificationsResponse>, Status> {
+        let req = request.into_inner();
+        let mgr = self.notification_manager.lock().await;
+        let notifications = mgr.list(
+            req.scope_type.as_deref(),
+            req.scope_uuid.as_deref(),
+            req.unread_only,
+        );
+        let items = notifications.into_iter().map(|n| notification_to_proto(n.clone())).collect();
+        Ok(Response::new(ListNotificationsResponse { notifications: items }))
+    }
+
+    async fn read_notification(
+        &self,
+        request: Request<ReadNotificationRequest>,
+    ) -> Result<Response<ReadNotificationResponse>, Status> {
+        let req = request.into_inner();
+        let mgr = self.notification_manager.lock().await;
+        let notification = mgr.get(&req.id)
+            .cloned()
+            .ok_or_else(|| Status::not_found("notification not found"))?;
+        Ok(Response::new(ReadNotificationResponse {
+            notification: Some(notification_to_proto(notification)),
+        }))
+    }
+
+    async fn mark_notification_read(
+        &self,
+        request: Request<MarkNotificationReadRequest>,
+    ) -> Result<Response<MarkNotificationReadResponse>, Status> {
+        let req = request.into_inner();
+        let mut mgr = self.notification_manager.lock().await;
+        mgr.mark_read(&req.id).map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(MarkNotificationReadResponse {}))
+    }
+
+    async fn remove_notification(
+        &self,
+        request: Request<RemoveNotificationRequest>,
+    ) -> Result<Response<RemoveNotificationResponse>, Status> {
+        let req = request.into_inner();
+        let mut mgr = self.notification_manager.lock().await;
+        mgr.remove(&req.id).map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(RemoveNotificationResponse {}))
+    }
+
+    // ── Dev Tools ────────────────────────────────────────────────────────
+
+    async fn list_dev_tools(
+        &self,
+        request: Request<ListDevToolsRequest>,
+    ) -> Result<Response<ListDevToolsResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tools = db.list_dev_tools(&req.workspace_uuid)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let proto_tools: Vec<ProtoDevTool> = tools
+            .into_iter()
+            .map(|t| ProtoDevTool {
+                name: t.name,
+                version: t.version,
+                installed: t.installed,
+                latest: None,
+                source: t.source,
+            })
+            .collect();
+
+        Ok(Response::new(ListDevToolsResponse { tools: proto_tools }))
+    }
+
+    async fn add_dev_tool(
+        &self,
+        request: Request<AddDevToolRequest>,
+    ) -> Result<Response<AddDevToolResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tool = db.add_dev_tool(
+            &req.workspace_uuid,
+            &req.name,
+            req.version.as_deref().unwrap_or("latest"),
+            false,
+            "mise",
+        )
+        .await
+        .map_err(|e| Status::internal(e.to_string()))?;
+
+        Ok(Response::new(AddDevToolResponse {
+            tool: Some(ProtoDevTool {
+                name: tool.name,
+                version: tool.version,
+                installed: tool.installed,
+                latest: None,
+                source: tool.source,
+            }),
+        }))
+    }
+
+    async fn remove_dev_tool(
+        &self,
+        request: Request<RemoveDevToolRequest>,
+    ) -> Result<Response<RemoveDevToolResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.remove_dev_tool(&req.workspace_uuid, &req.name)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(RemoveDevToolResponse {}))
+    }
+
+    async fn install_dev_tool(
+        &self,
+        request: Request<InstallDevToolRequest>,
+    ) -> Result<Response<InstallDevToolResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.update_dev_tool(&req.workspace_uuid, &req.name, None, Some(true))
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(InstallDevToolResponse {}))
+    }
+
+    async fn uninstall_dev_tool(
+        &self,
+        request: Request<UninstallDevToolRequest>,
+    ) -> Result<Response<UninstallDevToolResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.update_dev_tool(&req.workspace_uuid, &req.name, None, Some(false))
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(UninstallDevToolResponse {}))
+    }
+
+    async fn list_dev_tool_versions(
+        &self,
+        request: Request<ListDevToolVersionsRequest>,
+    ) -> Result<Response<ListDevToolVersionsResponse>, Status> {
+        let _req = request.into_inner();
+        // TODO: Integrate with mise to get actual versions
+        Ok(Response::new(ListDevToolVersionsResponse {
+            versions: vec!["latest".to_string()],
+        }))
+    }
+
+    // ── Environment Variables ────────────────────────────────────────────
+
+    async fn list_env_vars(
+        &self,
+        request: Request<ListEnvVarsRequest>,
+    ) -> Result<Response<ListEnvVarsResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let vars = db.list_env_vars(&req.workspace_uuid)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let proto_vars: Vec<ProtoEnvVar> = vars
+            .into_iter()
+            .map(|v| ProtoEnvVar {
+                key: v.key,
+                value: v.value,
+            })
+            .collect();
+
+        Ok(Response::new(ListEnvVarsResponse { vars: proto_vars }))
+    }
+
+    async fn get_env_var(
+        &self,
+        request: Request<GetEnvVarRequest>,
+    ) -> Result<Response<GetEnvVarResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let var = db.get_env_var(&req.workspace_uuid, &req.key)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        match var {
+            Some(v) => Ok(Response::new(GetEnvVarResponse {
+                var: Some(ProtoEnvVar {
+                    key: v.key,
+                    value: v.value,
+                }),
+            })),
+            None => Err(Status::not_found("env var not found")),
+        }
+    }
+
+    async fn set_env_var(
+        &self,
+        request: Request<SetEnvVarRequest>,
+    ) -> Result<Response<SetEnvVarResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let var = db.set_env_var(&req.workspace_uuid, &req.key, &req.value)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        Ok(Response::new(SetEnvVarResponse {
+            var: Some(ProtoEnvVar {
+                key: var.key,
+                value: var.value,
+            }),
+        }))
+    }
+
+    async fn remove_env_var(
+        &self,
+        request: Request<RemoveEnvVarRequest>,
+    ) -> Result<Response<RemoveEnvVarResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.remove_env_var(&req.workspace_uuid, &req.key)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(RemoveEnvVarResponse {}))
+    }
+
+    async fn resolve_env(
+        &self,
+        request: Request<ResolveEnvRequest>,
+    ) -> Result<Response<ResolveEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let vars = db.list_env_vars(&req.workspace_uuid)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let env_map: std::collections::HashMap<String, String> = vars
+            .into_iter()
+            .map(|v| (v.key, v.value))
+            .collect();
+
+        Ok(Response::new(ResolveEnvResponse { vars: env_map }))
+    }
+
+    // ── Tasks ────────────────────────────────────────────────────────────
+
+    async fn list_tasks(
+        &self,
+        request: Request<ListTasksRequest>,
+    ) -> Result<Response<ListTasksResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tasks = db.list_tasks(&req.workspace_uuid)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let proto_tasks: Vec<ProtoTask> = tasks
+            .into_iter()
+            .map(|t| ProtoTask {
+                name: t.name,
+                command: t.command,
+                description: Some(t.description),
+                depends: t.depends,
+                cwd: t.cwd,
+            })
+            .collect();
+
+        Ok(Response::new(ListTasksResponse { tasks: proto_tasks }))
+    }
+
+    async fn get_task(
+        &self,
+        request: Request<GetTaskRequest>,
+    ) -> Result<Response<GetTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let task = db.get_task(&req.workspace_uuid, &req.name)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        match task {
+            Some(t) => Ok(Response::new(GetTaskResponse {
+                task: Some(ProtoTask {
+                    name: t.name,
+                    command: t.command,
+                    description: Some(t.description),
+                    depends: t.depends,
+                    cwd: t.cwd,
+                }),
+            })),
+            None => Err(Status::not_found("task not found")),
+        }
+    }
+
+    async fn add_task(
+        &self,
+        request: Request<AddTaskRequest>,
+    ) -> Result<Response<AddTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let task = db.add_task(
+            &req.workspace_uuid,
+            &req.name,
+            &req.command,
+            req.description.as_deref().unwrap_or(""),
+            &req.depends,
+            req.cwd.as_deref(),
+        )
+        .await
+        .map_err(|e| Status::internal(e.to_string()))?;
+
+        Ok(Response::new(AddTaskResponse {
+            task: Some(ProtoTask {
+                name: task.name,
+                command: task.command,
+                description: Some(task.description),
+                depends: task.depends,
+                cwd: task.cwd,
+            }),
+        }))
+    }
+
+    async fn update_task(
+        &self,
+        request: Request<UpdateTaskRequest>,
+    ) -> Result<Response<UpdateTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let depends = if req.depends.is_empty() { None } else { Some(req.depends.as_slice()) };
+        db.update_task(
+            &req.workspace_uuid,
+            &req.name,
+            req.command.as_deref(),
+            req.description.as_deref(),
+            depends,
+            req.cwd.as_deref(),
+        )
+        .await
+        .map_err(|e| Status::internal(e.to_string()))?;
+
+        let task = db.get_task(&req.workspace_uuid, &req.name)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        match task {
+            Some(t) => Ok(Response::new(UpdateTaskResponse {
+                task: Some(ProtoTask {
+                    name: t.name,
+                    command: t.command,
+                    description: Some(t.description),
+                    depends: t.depends,
+                    cwd: t.cwd,
+                }),
+            })),
+            None => Err(Status::not_found("task not found")),
+        }
+    }
+
+    async fn remove_task(
+        &self,
+        request: Request<RemoveTaskRequest>,
+    ) -> Result<Response<RemoveTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.remove_task(&req.workspace_uuid, &req.name)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(RemoveTaskResponse {}))
+    }
+
+    async fn run_task(
+        &self,
+        request: Request<RunTaskRequest>,
+    ) -> Result<Response<RunTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let task = db.get_task(&req.workspace_uuid, &req.name)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        match task {
+            Some(t) => {
+                drop(db);
+
+                let cwd = req.cwd
+                    .or(t.cwd)
+                    .unwrap_or_else(|| std::env::current_dir().unwrap().to_string_lossy().to_string());
+
+                let output = std::process::Command::new("sh")
+                    .arg("-c")
+                    .arg(&t.command)
+                    .current_dir(&cwd)
+                    .output()
+                    .map_err(|e| Status::internal(e.to_string()))?;
+
+                Ok(Response::new(RunTaskResponse {
+                    exit_code: output.status.code().unwrap_or(-1),
+                    output: String::from_utf8_lossy(&output.stdout).to_string()
+                        + &String::from_utf8_lossy(&output.stderr),
+                }))
+            }
+            None => Err(Status::not_found("task not found")),
+        }
+    }
+
+    // ── User Info ─────────────────────────────────────────────────────────
+
+    async fn get_user_info(
+        &self,
+        request: Request<GetUserInfoRequest>,
+    ) -> Result<Response<GetUserInfoResponse>, Status> {
+        let req = request.into_inner();
+        
+        let home = dirs::home_dir()
+            .unwrap_or_else(|| std::path::PathBuf::from("."))
+            .join(".maal");
+        
+        let manager = crate::users::UserManager::new(&home)
+            .map_err(internal_err)?;
+        
+        let user = manager.get_user(&req.uuid)
+            .ok_or_else(|| Status::not_found("user not found"))?;
+        
+        Ok(Response::new(GetUserInfoResponse {
+            uuid: user.uuid.clone(),
+            username: user.username.clone(),
+        }))
+    }
+
+    // ── Terminal Snapshots ────────────────────────────────────────────────
+
+    async fn save_terminal_snapshot(
+        &self,
+        request: Request<SaveTerminalSnapshotRequest>,
+    ) -> Result<Response<SaveTerminalSnapshotResponse>, Status> {
+        let req = request.into_inner();
+        let db_lock = self.db.lock().await;
+
+        let pane = db_lock
+            .get_pane(&req.pane_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("pane not found"))?;
+
+        let snapshot_data = {
+            let mgr = self.snapshot_manager.lock().await;
+            mgr.get_snapshot(&req.pane_uuid)
+                .ok_or_else(|| Status::internal("no snapshot data for pane"))?
+        };
+
+        let now = chrono::Utc::now();
+        let name = req.name.unwrap_or_else(|| format!("snapshot-{}", now.format("%Y%m%d-%H%M%S")));
+
+        let compressed_screen = zstd::encode_all(snapshot_data.screen_content.as_bytes(), 3)
+            .map_err(internal_err)?;
+        let empty_scrollback: &[u8] = b"";
+        let compressed_scrollback = zstd::encode_all(empty_scrollback, 3)
+            .map_err(internal_err)?;
+
+        let snapshot = db_lock
+            .save_terminal_snapshot(
+                &req.pane_uuid,
+                &pane.workspace_uuid,
+                &name,
+                &compressed_screen,
+                &compressed_scrollback,
+                snapshot_data.cursor_row,
+                snapshot_data.cursor_col,
+                true,
+                snapshot_data.cols,
+                snapshot_data.rows,
+                None,
+                &std::collections::HashMap::new(),
+            )
+            .await
+            .map_err(internal_err)?;
+
+        let created_at = chrono::DateTime::parse_from_rfc3339(&snapshot.created_at)
+            .map(|dt| dt.timestamp())
+            .unwrap_or(0);
+
+        Ok(Response::new(SaveTerminalSnapshotResponse {
+            snapshot: Some(ProtoTerminalSnapshot {
+                uuid: snapshot.uuid,
+                pane_uuid: snapshot.pane_uuid,
+                workspace_uuid: snapshot.workspace_uuid,
+                name: snapshot.name,
+                created_at,
+                cols: snapshot.cols as i32,
+                rows: snapshot.rows as i32,
+                cursor_row: snapshot.cursor_row as i32,
+                cursor_col: snapshot.cursor_col as i32,
+                cursor_visible: snapshot.cursor_visible,
+                cwd: snapshot.cwd,
+            }),
+        }))
+    }
+
+    async fn list_terminal_snapshots(
+        &self,
+        request: Request<ListTerminalSnapshotsRequest>,
+    ) -> Result<Response<ListTerminalSnapshotsResponse>, Status> {
+        let req = request.into_inner();
+        let db_lock = self.db.lock().await;
+        let snapshots = db_lock
+            .list_terminal_snapshots(req.pane_uuid.as_deref(), &req.workspace_uuid)
+            .await
+            .map_err(internal_err)?;
+
+        let proto_snapshots: Vec<ProtoTerminalSnapshot> = snapshots
+            .into_iter()
+            .map(|s| {
+                let created_at = chrono::DateTime::parse_from_rfc3339(&s.created_at)
+                    .map(|dt| dt.timestamp())
+                    .unwrap_or(0);
+                maal_common::proto::TerminalSnapshot {
+                    uuid: s.uuid,
+                    pane_uuid: s.pane_uuid,
+                    workspace_uuid: s.workspace_uuid,
+                    name: s.name,
+                    created_at,
+                    cols: s.cols as i32,
+                    rows: s.rows as i32,
+                    cursor_row: s.cursor_row as i32,
+                    cursor_col: s.cursor_col as i32,
+                    cursor_visible: s.cursor_visible,
+                    cwd: s.cwd,
+                }
+            })
+            .collect();
+
+        Ok(Response::new(ListTerminalSnapshotsResponse {
+            snapshots: proto_snapshots,
+        }))
+    }
+
+    async fn inject_terminal_snapshot(
+        &self,
+        request: Request<InjectTerminalSnapshotRequest>,
+    ) -> Result<Response<InjectTerminalSnapshotResponse>, Status> {
+        let req = request.into_inner();
+        let db_lock = self.db.lock().await;
+
+        let snapshot = db_lock
+            .get_terminal_snapshot(&req.snapshot_uuid)
+            .await
+            .map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("snapshot not found"))?;
+
+        // Decompress data
+        let screen_data = zstd::decode_all(&snapshot.screen_data[..])
+            .map_err(internal_err)?;
+        let scrollback_data = zstd::decode_all(&snapshot.scrollback_data[..])
+            .map_err(internal_err)?;
+
+        Ok(Response::new(InjectTerminalSnapshotResponse {
+            screen_data,
+            scrollback_data,
+            cursor_row: snapshot.cursor_row as i32,
+            cursor_col: snapshot.cursor_col as i32,
+            cursor_visible: snapshot.cursor_visible,
+            cols: snapshot.cols as i32,
+            rows: snapshot.rows as i32,
+        }))
+    }
+
+    async fn delete_terminal_snapshot(
+        &self,
+        request: Request<DeleteTerminalSnapshotRequest>,
+    ) -> Result<Response<DeleteTerminalSnapshotResponse>, Status> {
+        let req = request.into_inner();
+        let db_lock = self.db.lock().await;
+        db_lock
+            .delete_terminal_snapshot(&req.snapshot_uuid)
+            .await
+            .map_err(internal_err)?;
+        Ok(Response::new(DeleteTerminalSnapshotResponse {}))
+    }
+
+    async fn auto_save_terminal_snapshot(
+        &self,
+        request: Request<AutoSaveTerminalSnapshotRequest>,
+    ) -> Result<Response<AutoSaveTerminalSnapshotResponse>, Status> {
+        let req = request.into_inner();
+        let db_lock = self.db.lock().await;
+
+        let snapshot_data = {
+            let mgr = self.snapshot_manager.lock().await;
+            mgr.get_snapshot(&req.pane_uuid)
+                .ok_or_else(|| Status::internal("no snapshot data for pane"))?
+        };
+
+        let now = chrono::Utc::now();
+        let name = format!("snapshot-{}", now.format("%Y%m%d-%H%M%S"));
+
+        let compressed_screen = zstd::encode_all(snapshot_data.screen_content.as_bytes(), 3)
+            .map_err(internal_err)?;
+        let empty_scrollback: &[u8] = b"";
+        let compressed_scrollback = zstd::encode_all(empty_scrollback, 3)
+            .map_err(internal_err)?;
+
+        let snapshot = db_lock
+            .save_terminal_snapshot(
+                &req.pane_uuid,
+                &req.workspace_uuid,
+                &name,
+                &compressed_screen,
+                &compressed_scrollback,
+                snapshot_data.cursor_row,
+                snapshot_data.cursor_col,
+                true,
+                snapshot_data.cols,
+                snapshot_data.rows,
+                None,
+                &std::collections::HashMap::new(),
+            )
+            .await
+            .map_err(internal_err)?;
+
+        // Enforce limit (max 50 per pane)
+        let count = db_lock.count_snapshots_for_pane(&req.pane_uuid).await.map_err(internal_err)?;
+        if count > 50 {
+            let to_delete = count - 50;
+            db_lock.delete_oldest_snapshots(&req.pane_uuid, to_delete).await.map_err(internal_err)?;
+        }
+
+        let created_at = chrono::DateTime::parse_from_rfc3339(&snapshot.created_at)
+            .map(|dt| dt.timestamp())
+            .unwrap_or(0);
+
+        Ok(Response::new(AutoSaveTerminalSnapshotResponse {
+            snapshot: Some(ProtoTerminalSnapshot {
+                uuid: snapshot.uuid,
+                pane_uuid: snapshot.pane_uuid,
+                workspace_uuid: snapshot.workspace_uuid,
+                name: snapshot.name,
+                created_at,
+                cols: snapshot.cols as i32,
+                rows: snapshot.rows as i32,
+                cursor_row: snapshot.cursor_row as i32,
+                cursor_col: snapshot.cursor_col as i32,
+                cursor_visible: snapshot.cursor_visible,
+                cwd: snapshot.cwd,
+            }),
+        }))
+    }
 }
 
 // ── Async PTY read helper ──────────────────────────────────────────────────
@@ -757,6 +1538,20 @@ async fn async_read_pty(
 }
 
 // ── Proto conversion helpers ────────────────────────────────────────────────
+
+fn notification_to_proto(n: crate::notification_manager::Notification) -> ProtoNotification {
+    ProtoNotification {
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        level: n.level,
+        source: n.source,
+        scope_type: n.scope_type,
+        scope_uuid: n.scope_uuid,
+        read: n.read,
+        created_at: n.created_at,
+    }
+}
 
 fn server_to_proto(s: Server) -> ProtoServer {
     ProtoServer {
@@ -814,10 +1609,21 @@ fn internal_err(e: impl std::fmt::Display) -> Status {
 pub async fn serve(
     db: Arc<Mutex<Database>>,
     pty_mux: Arc<Mutex<PtyMux>>,
+    addon_manager: Arc<Mutex<AddonManager>>,
+    workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
+    notification_manager: Arc<Mutex<NotificationManager>>,
+    snapshot_manager: Arc<Mutex<SnapshotManager>>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
-    let svc = MaalServiceServer::new(MaalServiceImpl::new(db, pty_mux));
+    let svc = MaalServiceServer::new(MaalServiceImpl::new(
+        db,
+        pty_mux,
+        addon_manager,
+        workspace_addon_manager,
+        notification_manager,
+        snapshot_manager,
+    ));
 
     tracing::info!("gRPC server listening on {}", addr);
 

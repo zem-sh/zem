@@ -1,13 +1,13 @@
 use clap::Subcommand;
 use colored::Colorize;
-use tabled::{Table, Tabled};
 
 use crate::client::GrpcClient;
+use crate::table::DockerTable;
 
 #[derive(Subcommand)]
 pub enum PaneCommand {
     /// List panes in a workspace
-    List {
+    Ls {
         /// Server name or UUID
         #[arg(long, default_value = "local")]
         server: String,
@@ -127,20 +127,27 @@ pub enum PaneCommand {
         #[arg(value_name = "PUUID")]
         pane: String,
     },
-}
 
-#[derive(Tabled)]
-struct PaneRow {
-    #[tabled(rename = "UUID")]
-    uuid: String,
-    #[tabled(rename = "KIND")]
-    kind: String,
-    #[tabled(rename = "NAME")]
-    name: String,
-    #[tabled(rename = "CWD")]
-    cwd: String,
-    #[tabled(rename = "STATUS")]
-    status: String,
+    /// List available addon commands for a pane
+    GetCommands {
+        /// Pane UUID
+        #[arg(value_name = "PUUID")]
+        pane: String,
+    },
+
+    /// Execute an addon command on a pane
+    RunCommand {
+        /// Pane UUID
+        #[arg(value_name = "PUUID")]
+        pane: String,
+
+        /// Command name to execute
+        command: String,
+
+        /// Parameters as JSON string
+        #[arg(long, default_value = "{}")]
+        params: String,
+    },
 }
 
 async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> anyhow::Result<String> {
@@ -163,15 +170,14 @@ async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> any
 
 pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        PaneCommand::List { server: _, workspace } => {
+        PaneCommand::Ls { server: _, workspace } => {
             let panes = client.list_panes(&workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = panes
                     .iter()
                     .map(|p| serde_json::json!({
-                        "uuid": p.uuid,
-                        "workspace_uuid": p.workspace_uuid,
+                        "id": p.uuid,
                         "kind": p.kind,
                         "name": p.name,
                         "icon": p.icon,
@@ -197,23 +203,22 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 return Ok(());
             }
 
-            let rows: Vec<PaneRow> = panes
-                .iter()
-                .map(|p| PaneRow {
-                    uuid: p.uuid.clone(),
-                    kind: p.kind.clone(),
-                    name: p.name.clone(),
-                    cwd: p.cwd.clone().unwrap_or_default(),
-                    status: match p.status.as_str() {
+            let mut table = DockerTable::new(vec!["ID", "KIND", "NAME", "STATUS"]);
+                for p in &panes {
+                    let status = match p.status.as_str() {
                         "running" => "running".green().to_string(),
                         "error" => "error".red().to_string(),
                         "exited" => "exited".yellow().to_string(),
                         _ => "idle".dimmed().to_string(),
-                    },
-                })
-                .collect();
-
-            println!("{}", Table::new(&rows).to_string());
+                    };
+                    table.add_row(vec![
+                        p.uuid.clone(),
+                        p.kind.clone(),
+                        p.name.clone(),
+                        status,
+                    ]);
+                }
+                table.print();
         }
 
         PaneCommand::Create {
@@ -395,6 +400,99 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 "{} Pane deleted",
                 "✓".green().bold()
             );
+        }
+
+        PaneCommand::GetCommands { pane } => {
+            let commands = client.pane_addon_commands(&pane).await?;
+
+            if json {
+                let items: Vec<serde_json::Value> = commands
+                    .iter()
+                    .map(|c| {
+                        let params: serde_json::Value = c
+                            .parameters
+                            .iter()
+                            .map(|p| {
+                                serde_json::json!({
+                                    "name": p.name,
+                                    "type": p.r#type,
+                                    "description": p.description,
+                                    "optional": p.optional,
+                                })
+                            })
+                            .collect();
+                        serde_json::json!({
+                            "name": c.name,
+                            "description": c.description,
+                            "addon_name": c.addon_name,
+                            "parameters": params,
+                        })
+                    })
+                    .collect();
+                println!("{}", serde_json::to_string_pretty(&items)?);
+                return Ok(());
+            }
+
+            if commands.is_empty() {
+                println!("{}", "No addon commands available for this pane.".dimmed());
+                return Ok(());
+            }
+
+            println!("{}", "Available addon commands:".bold());
+            for cmd in &commands {
+                println!(
+                    "  {} ({}) - {}",
+                    cmd.name.cyan(),
+                    cmd.addon_name.yellow(),
+                    cmd.description
+                );
+                if !cmd.parameters.is_empty() {
+                    for p in &cmd.parameters {
+                        let optional = if p.optional { " (optional)" } else { "" };
+                        println!(
+                            "    {} {}{} - {}",
+                            p.name.dimmed(),
+                            p.r#type.dimmed(),
+                            optional,
+                            p.description
+                        );
+                    }
+                }
+            }
+        }
+
+        PaneCommand::RunCommand {
+            pane,
+            command,
+            params,
+        } => {
+            let (success, data, error) = client.run_addon_command(&pane, &command, &params).await?;
+
+            if json {
+                let output = serde_json::json!({
+                    "success": success,
+                    "data": serde_json::from_str::<serde_json::Value>(&data).unwrap_or(serde_json::Value::String(data.clone())),
+                    "error": error,
+                });
+                println!("{}", serde_json::to_string_pretty(&output)?);
+                return Ok(());
+            }
+
+            if success {
+                println!("{} Command '{}' executed successfully", "✓".green().bold(), command.cyan());
+                if !data.is_empty() && data != "{}" {
+                    let parsed: serde_json::Value = serde_json::from_str(&data)?;
+                    println!("{}", serde_json::to_string_pretty(&parsed)?);
+                }
+            } else {
+                eprintln!(
+                    "{} Command '{}' failed: {}",
+                    "✗".red().bold(),
+                    command.cyan(),
+                    error.unwrap_or_else(|| "unknown error".to_string()).red()
+                );
+                std::process::exit(1);
+            }
         }
     }
 

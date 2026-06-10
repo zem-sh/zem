@@ -25,3 +25,7 @@ libc = "0.2"
 futures-util = { version = "0.3", features = ["sink"] }
 tokio-stream = "0.1"
 dirs = "6"
+wasmer = "5"
+daemonize = "0.5"
+vt100 = "0.16"
+zstd = "0.13"

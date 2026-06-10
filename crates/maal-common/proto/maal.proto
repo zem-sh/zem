@@ -110,6 +110,185 @@ message DeleteWorkspaceRequest {
 
 message DeleteWorkspaceResponse {}
 
+// ─── Dev Tools ─────────────────────────────────────────────────────────────
+
+message DevTool {
+  string name = 1;
+  string version = 2;
+  bool installed = 3;
+  optional string latest = 4;
+  string source = 5; // mise, manual
+}
+
+message ListDevToolsRequest {
+  string workspace_uuid = 1;
+}
+
+message ListDevToolsResponse {
+  repeated DevTool tools = 1;
+}
+
+message AddDevToolRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+  optional string version = 3;
+}
+
+message AddDevToolResponse {
+  DevTool tool = 1;
+}
+
+message RemoveDevToolRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+}
+
+message RemoveDevToolResponse {}
+
+message InstallDevToolRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+}
+
+message InstallDevToolResponse {}
+
+message UninstallDevToolRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+}
+
+message UninstallDevToolResponse {}
+
+message ListDevToolVersionsRequest {
+  string workspace_uuid = 1;
+  string tool_name = 2;
+}
+
+message ListDevToolVersionsResponse {
+  repeated string versions = 1;
+}
+
+// ─── Environment Variables ─────────────────────────────────────────────────
+
+message EnvVar {
+  string key = 1;
+  string value = 2;
+}
+
+message ListEnvVarsRequest {
+  string workspace_uuid = 1;
+}
+
+message ListEnvVarsResponse {
+  repeated EnvVar vars = 1;
+}
+
+message GetEnvVarRequest {
+  string workspace_uuid = 1;
+  string key = 2;
+}
+
+message GetEnvVarResponse {
+  EnvVar var = 1;
+}
+
+message SetEnvVarRequest {
+  string workspace_uuid = 1;
+  string key = 2;
+  string value = 3;
+}
+
+message SetEnvVarResponse {
+  EnvVar var = 1;
+}
+
+message RemoveEnvVarRequest {
+  string workspace_uuid = 1;
+  string key = 2;
+}
+
+message RemoveEnvVarResponse {}
+
+message ResolveEnvRequest {
+  string workspace_uuid = 1;
+  optional string cwd = 2;
+}
+
+message ResolveEnvResponse {
+  map<string, string> vars = 1;
+}
+
+// ─── Tasks ─────────────────────────────────────────────────────────────────
+
+message Task {
+  string name = 1;
+  string command = 2;
+  optional string description = 3;
+  repeated string depends = 4;
+  optional string cwd = 5;
+}
+
+message ListTasksRequest {
+  string workspace_uuid = 1;
+}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+}
+
+message GetTaskRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+}
+
+message GetTaskResponse {
+  Task task = 1;
+}
+
+message AddTaskRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+  string command = 3;
+  optional string description = 4;
+  repeated string depends = 5;
+  optional string cwd = 6;
+}
+
+message AddTaskResponse {
+  Task task = 1;
+}
+
+message UpdateTaskRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+  optional string command = 3;
+  optional string description = 4;
+  repeated string depends = 5;
+  optional string cwd = 6;
+}
+
+message UpdateTaskResponse {
+  Task task = 1;
+}
+
+message RemoveTaskRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+}
+
+message RemoveTaskResponse {}
+
+message RunTaskRequest {
+  string workspace_uuid = 1;
+  string name = 2;
+  optional string cwd = 3;
+}
+
+message RunTaskResponse {
+  int32 exit_code = 1;
+  string output = 2;
+}
+
 // ─── Pane ─────────────────────────────────────────────────────────────────
 
 message Pane {
@@ -255,92 +434,108 @@ message LoadSessionResponse {
   string data = 1; // JSON string of full session state
 }
 
-// ─── Mise Tools ───────────────────────────────────────────────────────────
+// ─── Addon ────────────────────────────────────────────────────────────────
 
-message MiseTool {
+message AddonCommandParam {
   string name = 1;
-  string version = 2;
-  bool installed = 3;
-  optional string latest = 4;
+  string type = 2;
+  string description = 3;
+  bool optional = 4;
 }
 
-message MiseTask {
+message AddonCommandDef {
   string name = 1;
   string description = 2;
-  repeated string sources = 3;
-  repeated string depends = 4;
+  repeated AddonCommandParam parameters = 3;
+  string addon_name = 4;
 }
 
-message ListMiseToolsRequest {
-  optional string cwd = 1;
+message PaneAddonCommandsRequest {
+  string pane_uuid = 1;
 }
 
-message ListMiseToolsResponse {
-  repeated MiseTool tools = 1;
+message PaneAddonCommandsResponse {
+  repeated AddonCommandDef commands = 1;
 }
 
-message ListMiseRemoteRequest {
-  optional string tool_name = 1;
+message RunAddonCommandRequest {
+  string pane_uuid = 1;
+  string command = 2;
+  string params = 3;
 }
 
-message ListMiseRemoteResponse {
-  repeated string versions = 1;
+message RunAddonCommandResponse {
+  bool success = 1;
+  string data = 2;
+  optional string error = 3;
 }
 
-message InstallMiseToolRequest {
-  string name = 1;
-  optional string version = 2;
-}
+message ListAddonsRequest {}
 
-message InstallMiseToolResponse {}
-
-message UninstallMiseToolRequest {
+message AddonInfo {
   string name = 1;
   string version = 2;
+  string description = 3;
+  string author = 4;
+  repeated string pane_kinds = 5;
+  bool loaded = 6;
+  optional string error = 7;
 }
 
-message UninstallMiseToolResponse {}
-
-message ListMiseTasksRequest {
-  optional string cwd = 1;
+message ListAddonsResponse {
+  repeated AddonInfo addons = 1;
 }
 
-message ListMiseTasksResponse {
-  repeated MiseTask tasks = 1;
+// ─── Workspace Addon ──────────────────────────────────────────────────────
+
+message WorkspaceAddonCommandParam {
+  string name = 1;
+  string type = 2;
+  string description = 3;
+  bool optional = 4;
 }
 
-message RunMiseTaskRequest {
-  string task_name = 1;
-  optional string cwd = 2;
+message WorkspaceAddonCommandDef {
+  string name = 1;
+  string description = 2;
+  repeated WorkspaceAddonCommandParam parameters = 3;
+  string addon_name = 4;
 }
 
-message RunMiseTaskResponse {
-  int32 exit_code = 1;
+message WorkspaceAddonCommandsRequest {
+  string workspace_uuid = 1;
 }
 
-message MiseTaskOutput {
-  string line = 1;
+message WorkspaceAddonCommandsResponse {
+  repeated WorkspaceAddonCommandDef commands = 1;
 }
 
-message ResolveMiseEnvRequest {
-  optional string cwd = 1;
+message RunWorkspaceAddonCommandRequest {
+  string workspace_uuid = 1;
+  string command = 2;
+  string params = 3;
 }
 
-message ResolveMiseEnvResponse {
-  map<string, string> vars = 1;
+message RunWorkspaceAddonCommandResponse {
+  bool success = 1;
+  string data = 2;
+  optional string error = 3;
 }
 
-message InstallMiseAllRequest {
-  optional string cwd = 1;
+message ListWorkspaceAddonsRequest {}
+
+message WorkspaceAddonInfo {
+  string name = 1;
+  string version = 2;
+  string description = 3;
+  string author = 4;
+  bool loaded = 5;
+  optional string error = 6;
 }
 
-message InstallMiseAllResponse {}
-
-message TrustMiseConfigRequest {
-  string path = 1;
+message ListWorkspaceAddonsResponse {
+  repeated WorkspaceAddonInfo addons = 1;
 }
-
-message TrustMiseConfigResponse {}
 
 // ─── Service ──────────────────────────────────────────────────────────────
 
@@ -368,13 +563,177 @@ service MaalService {
   rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
   rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
 
-  rpc ListMiseTools(ListMiseToolsRequest) returns (ListMiseToolsResponse);
-  rpc ListMiseRemote(ListMiseRemoteRequest) returns (ListMiseRemoteResponse);
-  rpc InstallMiseTool(InstallMiseToolRequest) returns (InstallMiseToolResponse);
-  rpc UninstallMiseTool(UninstallMiseToolRequest) returns (UninstallMiseToolResponse);
-  rpc ListMiseTasks(ListMiseTasksRequest) returns (ListMiseTasksResponse);
-  rpc RunMiseTask(RunMiseTaskRequest) returns (stream MiseTaskOutput);
-  rpc ResolveMiseEnv(ResolveMiseEnvRequest) returns (ResolveMiseEnvResponse);
-  rpc InstallMiseAll(InstallMiseAllRequest) returns (InstallMiseAllResponse);
-  rpc TrustMiseConfig(TrustMiseConfigRequest) returns (TrustMiseConfigResponse);
+  rpc PaneAddonCommands(PaneAddonCommandsRequest) returns (PaneAddonCommandsResponse);
+  rpc RunAddonCommand(RunAddonCommandRequest) returns (RunAddonCommandResponse);
+  rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
+
+  rpc WorkspaceAddonCommands(WorkspaceAddonCommandsRequest) returns (WorkspaceAddonCommandsResponse);
+  rpc RunWorkspaceAddonCommand(RunWorkspaceAddonCommandRequest) returns (RunWorkspaceAddonCommandResponse);
+  rpc ListWorkspaceAddons(ListWorkspaceAddonsRequest) returns (ListWorkspaceAddonsResponse);
+
+  rpc ListDevTools(ListDevToolsRequest) returns (ListDevToolsResponse);
+  rpc AddDevTool(AddDevToolRequest) returns (AddDevToolResponse);
+  rpc RemoveDevTool(RemoveDevToolRequest) returns (RemoveDevToolResponse);
+  rpc InstallDevTool(InstallDevToolRequest) returns (InstallDevToolResponse);
+  rpc UninstallDevTool(UninstallDevToolRequest) returns (UninstallDevToolResponse);
+  rpc ListDevToolVersions(ListDevToolVersionsRequest) returns (ListDevToolVersionsResponse);
+
+  rpc ListEnvVars(ListEnvVarsRequest) returns (ListEnvVarsResponse);
+  rpc GetEnvVar(GetEnvVarRequest) returns (GetEnvVarResponse);
+  rpc SetEnvVar(SetEnvVarRequest) returns (SetEnvVarResponse);
+  rpc RemoveEnvVar(RemoveEnvVarRequest) returns (RemoveEnvVarResponse);
+  rpc ResolveEnv(ResolveEnvRequest) returns (ResolveEnvResponse);
+
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
+  rpc AddTask(AddTaskRequest) returns (AddTaskResponse);
+  rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
+  rpc RemoveTask(RemoveTaskRequest) returns (RemoveTaskResponse);
+  rpc RunTask(RunTaskRequest) returns (RunTaskResponse);
+
+  rpc PushNotification(PushNotificationRequest) returns (PushNotificationResponse);
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+  rpc ReadNotification(ReadNotificationRequest) returns (ReadNotificationResponse);
+  rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
+  rpc RemoveNotification(RemoveNotificationRequest) returns (RemoveNotificationResponse);
+
+  rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
+
+  rpc SaveTerminalSnapshot(SaveTerminalSnapshotRequest) returns (SaveTerminalSnapshotResponse);
+  rpc ListTerminalSnapshots(ListTerminalSnapshotsRequest) returns (ListTerminalSnapshotsResponse);
+  rpc InjectTerminalSnapshot(InjectTerminalSnapshotRequest) returns (InjectTerminalSnapshotResponse);
+  rpc DeleteTerminalSnapshot(DeleteTerminalSnapshotRequest) returns (DeleteTerminalSnapshotResponse);
+  rpc AutoSaveTerminalSnapshot(AutoSaveTerminalSnapshotRequest) returns (AutoSaveTerminalSnapshotResponse);
+}
+
+// ─── Notifications ─────────────────────────────────────────────────────────
+
+message Notification {
+  string id = 1;
+  string title = 2;
+  string body = 3;
+  string level = 4; // info, warning, error
+  string source = 5; // system, user, addon name
+  string scope_type = 6; // global, workspace, pane
+  optional string scope_uuid = 7; // workspace or pane UUID if scoped
+  bool read = 8;
+  int64 created_at = 9; // unix timestamp
+}
+
+message PushNotificationRequest {
+  string title = 1;
+  string body = 2;
+  string level = 3; // info, warning, error
+  string source = 4; // who/what created it
+  string scope_type = 5; // global, workspace, pane
+  optional string scope_uuid = 6; // workspace or pane UUID
+}
+
+message PushNotificationResponse {
+  Notification notification = 1;
+}
+
+message ListNotificationsRequest {
+  optional string scope_type = 1; // filter by scope: global, workspace, pane
+  optional string scope_uuid = 2; // filter by specific workspace/pane UUID
+  optional bool unread_only = 3; // only unread notifications
+}
+
+message ListNotificationsResponse {
+  repeated Notification notifications = 1;
+}
+
+message ReadNotificationRequest {
+  string id = 1;
+}
+
+message ReadNotificationResponse {
+  Notification notification = 1;
+}
+
+message MarkNotificationReadRequest {
+  string id = 1;
+}
+
+message MarkNotificationReadResponse {}
+
+message RemoveNotificationRequest {
+  string id = 1;
+}
+
+message RemoveNotificationResponse {}
+
+// ─── User Info ──────────────────────────────────────────────────────────────
+
+message GetUserInfoRequest {
+  string uuid = 1;
+}
+
+message GetUserInfoResponse {
+  string uuid = 1;
+  string username = 2;
+}
+
+// ─── Terminal Snapshots ─────────────────────────────────────────────────────
+
+message TerminalSnapshot {
+  string uuid = 1;
+  string pane_uuid = 2;
+  string workspace_uuid = 3;
+  string name = 4;
+  int64 created_at = 5;
+  int32 cols = 6;
+  int32 rows = 7;
+  int32 cursor_row = 8;
+  int32 cursor_col = 9;
+  bool cursor_visible = 10;
+  optional string cwd = 11;
+}
+
+message SaveTerminalSnapshotRequest {
+  string pane_uuid = 1;
+  optional string name = 2;
+}
+
+message SaveTerminalSnapshotResponse {
+  TerminalSnapshot snapshot = 1;
+}
+
+message ListTerminalSnapshotsRequest {
+  optional string pane_uuid = 1;
+  string workspace_uuid = 2;
+}
+
+message ListTerminalSnapshotsResponse {
+  repeated TerminalSnapshot snapshots = 1;
+}
+
+message InjectTerminalSnapshotRequest {
+  string snapshot_uuid = 1;
+  string pane_uuid = 2;
+}
+
+message InjectTerminalSnapshotResponse {
+  bytes screen_data = 1;
+  bytes scrollback_data = 2;
+  int32 cursor_row = 3;
+  int32 cursor_col = 4;
+  bool cursor_visible = 5;
+  int32 cols = 6;
+  int32 rows = 7;
+}
+
+message DeleteTerminalSnapshotRequest {
+  string snapshot_uuid = 1;
+}
+
+message DeleteTerminalSnapshotResponse {}
+
+message AutoSaveTerminalSnapshotRequest {
+  string pane_uuid = 1;
+  string workspace_uuid = 2;
+}
+
+message AutoSaveTerminalSnapshotResponse {
+  TerminalSnapshot snapshot = 1;
 }

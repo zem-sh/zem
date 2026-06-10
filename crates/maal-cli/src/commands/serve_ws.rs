@@ -109,7 +109,7 @@ async fn handle_connection(
     let rows = init.rows.unwrap_or(24);
 
     // Connect to gRPC server
-    let mut client = match GrpcClient::connect(grpc_addr).await {
+    let mut client = match GrpcClient::connect(grpc_addr, "system").await {
         Ok(c) => c,
         Err(e) => {
             send_json(&mut ws_tx, &ErrorMessage {

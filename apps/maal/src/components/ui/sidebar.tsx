@@ -24,7 +24,7 @@ const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_MAX_WIDTH = 40
 const SIDEBAR_MIN_WIDTH = 1
 const SIDEBAR_COLLAPSE_THRESHOLD = 10
-const SIDEBAR_BLUR_START = 15
+const SIDEBAR_BLUR_START = 18
 
 type SidebarMode = "normal" | "icon" | "floating"
 
@@ -38,6 +38,7 @@ type SidebarContextProps = {
   sidebarMode: SidebarMode
   setSidebarMode: (mode: SidebarMode) => void
   toggleFloatMode: () => void
+  modeChanged: boolean
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -97,14 +98,21 @@ function SidebarProvider({
 
   // Sidebar mode (normal / icon / floating)
   const [sidebarMode, setSidebarModeState] = React.useState<SidebarMode>('normal')
+  const [modeChanged, setModeChanged] = React.useState(false)
 
   const setSidebarMode = React.useCallback((mode: SidebarMode | ((prev: SidebarMode) => SidebarMode)) => {
     const next = typeof mode === 'function' ? mode(sidebarMode) : mode
     if (next === 'icon') return
+    if (next !== sidebarMode) {
+      setModeChanged(true)
+      requestAnimationFrame(() => setModeChanged(false))
+    }
     setSidebarModeState(next)
   }, [sidebarMode])
 
   const toggleFloatMode = React.useCallback(() => {
+    setModeChanged(true)
+    requestAnimationFrame(() => setModeChanged(false))
     setSidebarModeState(prev => prev === 'floating' ? 'normal' : 'floating')
   }, [])
 
@@ -146,8 +154,9 @@ function SidebarProvider({
       sidebarMode,
       setSidebarMode,
       toggleFloatMode,
+      modeChanged,
     }),
-    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode]
+    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode, modeChanged]
   )
 
   return (
@@ -184,7 +193,7 @@ function Sidebar({
   side?: "left" | "right"
   collapsible?: "offcanvas" | "icon" | "none" | "floating"
 }) {
-  const { state } = useSidebar()
+  const { state, sidebarMode } = useSidebar()
 
   if (collapsible === "floating") {
     return (
@@ -195,17 +204,23 @@ function Sidebar({
   }
   return (
     <div
-      className={cn("group pl-2  text-sidebar-foreground md:block"
+      className={cn("group px-2.5 text-sidebar-foreground"
       )}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-side={side}
       data-slot="sidebar"
+      style={{
+        opacity: sidebarMode === 'normal' ? 1 : 0,
+        transform: sidebarMode === 'normal' ? 'none' : 'translateX(-2rem)',
+        pointerEvents: sidebarMode === 'normal' ? 'auto' : 'none',
+        transition: 'opacity 200ms ease, transform 200ms ease',
+      } as React.CSSProperties}
     >
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) max-w-160 bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) max-w-160 bg-transparent transition-[width,opacity,transform] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))] group-data-[collapsible=icon]:max-w-none"
@@ -215,7 +230,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "relative z-0 border-none hidden h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "relative z-0 border-none h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
@@ -241,7 +256,7 @@ function FloatingSidebar({
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
 }) {
-  const { open, setOpen } = useSidebar()
+  const { open, setOpen, sidebarMode, modeChanged } = useSidebar()
   const noiseAmount = useTilingStore(s => s.noiseAmount)
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
@@ -302,7 +317,7 @@ function FloatingSidebar({
         style={{
           transform: open ? 'translate3d(0,0,0)' : 'translate3d(-110%,0,0)',
           transformOrigin: '0 50%',
-          transition: 'transform 500ms cubic-bezier(0.16,1,0.3,1)',
+          transition: modeChanged ? 'none' : 'transform 500ms cubic-bezier(0.16,1,0.3,1)',
         }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -496,7 +511,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       const currentWidth = parseFloat(widthRef.current)
 
       if (wasDrag.current) {
-        if (currentWidth < SIDEBAR_COLLAPSE_THRESHOLD) {
+        if (currentWidth < SIDEBAR_BLUR_START) {
           // Save the pre-drag width so floating sidebar opens with it
           setSidebarWidth(preDragWidthRef.current)
           // Also set the CSS variable so FloatingSidebar reads it
@@ -543,7 +558,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       tabIndex={-1}
       title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-2 transition-all ease-linear group-data-[side=left]:-right-1 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-4 border-r-[1px] border-border/20 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -656,7 +671,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex h-8 shrink-0 items-center text-xs font-medium text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        "flex h-8 shrink-0 mb-1 items-center text-xs tracking-widest  text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         className
       )}
       {...props}

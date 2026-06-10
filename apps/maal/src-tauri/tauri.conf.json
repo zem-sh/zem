@@ -14,9 +14,11 @@
     "windows": [
       {
         "title": "maal",
-        "width": 800,
-        "height": 600,
-        "decorations": true,
+        "width": 2000,
+        "height": 1600,
+        "decorations": false,
+  "titleBarStyle": "Overlay",
+  "hiddenTitle": true,
         "transparent": true,
         "resizable": true,
         "fullscreen": false

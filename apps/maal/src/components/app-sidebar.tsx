@@ -324,8 +324,8 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm p-2  text-muted-foreground">
-            <div className='flex items-center gap-1'>
+          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1 py-2  text-muted-foreground">
+            <div className='flex items-center gap-2'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>
             </div>
@@ -344,7 +344,7 @@ export function AppSidebar() {
                     <Collapsible
                       key={ws.uuid}
                       defaultOpen={isFocused}
-                      className="group/collapsible"
+                      className="group/collapsible mb-4"
                       onContextMenu={e => {
                         e.preventDefault()
                         e.stopPropagation()
@@ -366,7 +366,7 @@ export function AppSidebar() {
 
                         <div className='flex items-center text-foreground gap-2 min-w-0' onClick={() => selectWorkspace(i)}>
                           <span>
-                            <FolderOne strokeWidth={2.5} className="shrink-0 transition-none transform-none size-4.5" />
+                            <FolderOne strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" />
                           </span>
                           <span
                             className="truncate min-w-0"
@@ -394,7 +394,7 @@ export function AppSidebar() {
                           </span>
                         </div>
                       </CollapsibleTrigger>
-                      <CollapsibleContent className={"mb-4"}>
+                      <CollapsibleContent>
                         {ws.tiles.map((tile, ti) => (
                           tile.panes.map((pane, pi) => (
                             <div

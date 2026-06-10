@@ -1,13 +1,14 @@
 use clap::Subcommand;
 use colored::Colorize;
-use tabled::{Table, Tabled};
 
 use crate::client::GrpcClient;
+use crate::table::DockerTable;
+use super::{tools, env, tasks};
 
 #[derive(Subcommand)]
 pub enum WorkspaceCommand {
     /// List workspaces on a server
-    List {
+    Ls {
         /// Server name or UUID
         #[arg(long, default_value = "local")]
         server: String,
@@ -76,18 +77,24 @@ pub enum WorkspaceCommand {
         #[arg(value_name = "WUUID")]
         workspace: String,
     },
-}
 
-#[derive(Tabled)]
-struct WorkspaceRow {
-    #[tabled(rename = "UUID")]
-    uuid: String,
-    #[tabled(rename = "NAME")]
-    name: String,
-    #[tabled(rename = "CWD")]
-    cwd: String,
-    #[tabled(rename = "ICON")]
-    icon: String,
+    /// Dev tools management
+    Tools {
+        #[command(subcommand)]
+        command: tools::ToolsCommand,
+    },
+
+    /// Environment variables management
+    Env {
+        #[command(subcommand)]
+        command: env::EnvCommand,
+    },
+
+    /// Tasks management
+    Tasks {
+        #[command(subcommand)]
+        command: tasks::TasksCommand,
+    },
 }
 
 async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> anyhow::Result<String> {
@@ -110,7 +117,7 @@ async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> any
 
 pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        WorkspaceCommand::List { server } => {
+        WorkspaceCommand::Ls { server } => {
             let server_uuid = resolve_server_uuid(client, &server).await?;
             let workspaces = client.list_workspaces(&server_uuid).await?;
 
@@ -118,8 +125,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 let items: Vec<serde_json::Value> = workspaces
                     .iter()
                     .map(|w| serde_json::json!({
-                        "uuid": w.uuid,
-                        "server_uuid": w.server_uuid,
+                        "id": w.uuid,
                         "name": w.name,
                         "cwd": w.cwd,
                         "icon": w.icon,
@@ -137,17 +143,16 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 return Ok(());
             }
 
-            let rows: Vec<WorkspaceRow> = workspaces
-                .iter()
-                .map(|w| WorkspaceRow {
-                    uuid: w.uuid.clone(),
-                    name: w.name.clone(),
-                    cwd: w.cwd.clone().unwrap_or_default(),
-                    icon: w.icon.clone().unwrap_or_default(),
-                })
-                .collect();
-
-            println!("{}", Table::new(&rows).to_string());
+            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ICON"]);
+                for w in &workspaces {
+                    table.add_row(vec![
+                        w.uuid.clone(),
+                        w.name.clone(),
+                        w.cwd.clone().unwrap_or_default(),
+                        w.icon.clone().unwrap_or_default(),
+                    ]);
+                }
+                table.print();
         }
 
         WorkspaceCommand::Create {
@@ -256,6 +261,18 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 "{} Workspace deleted",
                 "✓".green().bold()
             );
+        }
+
+        WorkspaceCommand::Tools { command } => {
+            return tools::run(command, client, json).await;
+        }
+
+        WorkspaceCommand::Env { command } => {
+            return env::run(command, client, json).await;
+        }
+
+        WorkspaceCommand::Tasks { command } => {
+            return tasks::run(command, client, json).await;
         }
     }
 

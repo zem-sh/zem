@@ -6,29 +6,32 @@ use crate::proto::maal_service_client::MaalServiceClient;
 
 pub struct GrpcClient {
     inner: Option<MaalServiceClient<Channel>>,
+    user_uuid: Option<String>,
 }
 
 impl GrpcClient {
     /// Create a disconnected client. Commands will fail until `connect_to` is called.
     pub fn disconnected() -> Self {
-        Self { inner: None }
+        Self { inner: None, user_uuid: None }
     }
 
-    pub async fn connect(addr: &str) -> anyhow::Result<Self> {
+    pub async fn connect(addr: &str, user_uuid: &str) -> anyhow::Result<Self> {
         let channel = Channel::from_shared(addr.to_string())?
             .connect()
             .await?;
         Ok(Self {
             inner: Some(MaalServiceClient::new(channel)),
+            user_uuid: Some(user_uuid.to_string()),
         })
     }
 
     /// Replace the inner client with one using a connected channel.
-    pub async fn connect_to(&mut self, addr: &str) -> anyhow::Result<()> {
+    pub async fn connect_to(&mut self, addr: &str, user_uuid: &str) -> anyhow::Result<()> {
         let channel = Channel::from_shared(addr.to_string())?
             .connect()
             .await?;
         self.inner = Some(MaalServiceClient::new(channel));
+        self.user_uuid = Some(user_uuid.to_string());
         Ok(())
     }
 
@@ -300,105 +303,463 @@ impl GrpcClient {
         Ok(resp.into_inner().data)
     }
 
-    // ── Mise ─────────────────────────────────────────────────────────────
+    // ── Addons ────────────────────────────────────────────────────────────
 
-    pub async fn list_mise_tools(&mut self, cwd: Option<&str>) -> anyhow::Result<Vec<crate::proto::MiseTool>> {
+    pub async fn pane_addon_commands(
+        &mut self,
+        pane_uuid: &str,
+    ) -> anyhow::Result<Vec<crate::proto::AddonCommandDef>> {
         let client = self.require_client()?;
         let resp = client
-            .list_mise_tools(crate::proto::ListMiseToolsRequest {
-                cwd: cwd.map(|s| s.to_string()),
+            .pane_addon_commands(crate::proto::PaneAddonCommandsRequest {
+                pane_uuid: pane_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().commands)
+    }
+
+    pub async fn run_addon_command(
+        &mut self,
+        pane_uuid: &str,
+        command: &str,
+        params: &str,
+    ) -> anyhow::Result<(bool, String, Option<String>)> {
+        let client = self.require_client()?;
+        let resp = client
+            .run_addon_command(crate::proto::RunAddonCommandRequest {
+                pane_uuid: pane_uuid.to_string(),
+                command: command.to_string(),
+                params: params.to_string(),
+            })
+            .await?;
+        let r = resp.into_inner();
+        Ok((r.success, r.data, r.error))
+    }
+
+    pub async fn list_addons(&mut self) -> anyhow::Result<Vec<crate::proto::AddonInfo>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_addons(crate::proto::ListAddonsRequest {})
+            .await?;
+        Ok(resp.into_inner().addons)
+    }
+
+    // ── Workspace Addons ──────────────────────────────────────────────────
+
+    pub async fn workspace_addon_commands(
+        &mut self,
+        workspace_uuid: &str,
+    ) -> anyhow::Result<Vec<crate::proto::WorkspaceAddonCommandDef>> {
+        let client = self.require_client()?;
+        let resp = client
+            .workspace_addon_commands(crate::proto::WorkspaceAddonCommandsRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().commands)
+    }
+
+    pub async fn run_workspace_addon_command(
+        &mut self,
+        workspace_uuid: &str,
+        command: &str,
+        params: &str,
+    ) -> anyhow::Result<(bool, String, Option<String>)> {
+        let client = self.require_client()?;
+        let resp = client
+            .run_workspace_addon_command(crate::proto::RunWorkspaceAddonCommandRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                command: command.to_string(),
+                params: params.to_string(),
+            })
+            .await?;
+        let r = resp.into_inner();
+        Ok((r.success, r.data, r.error))
+    }
+
+    pub async fn list_workspace_addons(&mut self) -> anyhow::Result<Vec<crate::proto::WorkspaceAddonInfo>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_workspace_addons(crate::proto::ListWorkspaceAddonsRequest {})
+            .await?;
+        Ok(resp.into_inner().addons)
+    }
+
+    // ── Notifications ─────────────────────────────────────────────────────
+
+    pub async fn push_notification(
+        &mut self,
+        title: &str,
+        body: &str,
+        level: &str,
+        source: &str,
+        scope_type: &str,
+        scope_uuid: Option<&str>,
+    ) -> anyhow::Result<crate::proto::Notification> {
+        let client = self.require_client()?;
+        let resp = client
+            .push_notification(crate::proto::PushNotificationRequest {
+                title: title.to_string(),
+                body: body.to_string(),
+                level: level.to_string(),
+                source: source.to_string(),
+                scope_type: scope_type.to_string(),
+                scope_uuid: scope_uuid.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(resp.into_inner().notification.unwrap())
+    }
+
+    pub async fn list_notifications(
+        &mut self,
+        scope_type: Option<&str>,
+        scope_uuid: Option<&str>,
+        unread_only: Option<bool>,
+    ) -> anyhow::Result<Vec<crate::proto::Notification>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_notifications(crate::proto::ListNotificationsRequest {
+                scope_type: scope_type.map(|s| s.to_string()),
+                scope_uuid: scope_uuid.map(|s| s.to_string()),
+                unread_only,
+            })
+            .await?;
+        Ok(resp.into_inner().notifications)
+    }
+
+    pub async fn read_notification(&mut self, id: &str) -> anyhow::Result<crate::proto::Notification> {
+        let client = self.require_client()?;
+        let resp = client
+            .read_notification(crate::proto::ReadNotificationRequest {
+                id: id.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().notification.unwrap())
+    }
+
+    pub async fn mark_notification_read(&mut self, id: &str) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .mark_notification_read(crate::proto::MarkNotificationReadRequest {
+                id: id.to_string(),
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn remove_notification(&mut self, id: &str) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .remove_notification(crate::proto::RemoveNotificationRequest {
+                id: id.to_string(),
+            })
+            .await?;
+        Ok(())
+    }
+
+    // ── Dev Tools ────────────────────────────────────────────────────────
+
+    pub async fn list_dev_tools(&mut self, workspace_uuid: &str) -> anyhow::Result<Vec<crate::proto::DevTool>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_dev_tools(crate::proto::ListDevToolsRequest {
+                workspace_uuid: workspace_uuid.to_string(),
             })
             .await?;
         Ok(resp.into_inner().tools)
     }
 
-    pub async fn list_mise_remote(&mut self, tool_name: Option<&str>) -> anyhow::Result<Vec<String>> {
+    pub async fn add_dev_tool(&mut self, workspace_uuid: &str, name: &str, version: Option<&str>) -> anyhow::Result<crate::proto::DevTool> {
         let client = self.require_client()?;
         let resp = client
-            .list_mise_remote(crate::proto::ListMiseRemoteRequest {
-                tool_name: tool_name.map(|s| s.to_string()),
+            .add_dev_tool(crate::proto::AddDevToolRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+                version: version.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(resp.into_inner().tool.unwrap())
+    }
+
+    pub async fn remove_dev_tool(&mut self, workspace_uuid: &str, name: &str) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .remove_dev_tool(crate::proto::RemoveDevToolRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn install_dev_tool(&mut self, workspace_uuid: &str, name: &str) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .install_dev_tool(crate::proto::InstallDevToolRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn uninstall_dev_tool(&mut self, workspace_uuid: &str, name: &str) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .uninstall_dev_tool(crate::proto::UninstallDevToolRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+            })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn list_dev_tool_versions(&mut self, workspace_uuid: &str, tool_name: &str) -> anyhow::Result<Vec<String>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_dev_tool_versions(crate::proto::ListDevToolVersionsRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                tool_name: tool_name.to_string(),
             })
             .await?;
         Ok(resp.into_inner().versions)
     }
 
-    pub async fn install_mise_tool(&mut self, name: &str, version: Option<&str>) -> anyhow::Result<()> {
+    // ── Environment Variables ────────────────────────────────────────────
+
+    pub async fn list_env_vars(&mut self, workspace_uuid: &str) -> anyhow::Result<Vec<crate::proto::EnvVar>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_env_vars(crate::proto::ListEnvVarsRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().vars)
+    }
+
+    pub async fn get_env_var(&mut self, workspace_uuid: &str, key: &str) -> anyhow::Result<crate::proto::EnvVar> {
+        let client = self.require_client()?;
+        let resp = client
+            .get_env_var(crate::proto::GetEnvVarRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                key: key.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().var.unwrap())
+    }
+
+    pub async fn set_env_var(&mut self, workspace_uuid: &str, key: &str, value: &str) -> anyhow::Result<crate::proto::EnvVar> {
+        let client = self.require_client()?;
+        let resp = client
+            .set_env_var(crate::proto::SetEnvVarRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                key: key.to_string(),
+                value: value.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().var.unwrap())
+    }
+
+    pub async fn remove_env_var(&mut self, workspace_uuid: &str, key: &str) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .install_mise_tool(crate::proto::InstallMiseToolRequest {
-                name: name.to_string(),
-                version: version.map(|s| s.to_string()),
+            .remove_env_var(crate::proto::RemoveEnvVarRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                key: key.to_string(),
             })
             .await?;
         Ok(())
     }
 
-    pub async fn uninstall_mise_tool(&mut self, name: &str, version: &str) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        client
-            .uninstall_mise_tool(crate::proto::UninstallMiseToolRequest {
-                name: name.to_string(),
-                version: version.to_string(),
-            })
-            .await?;
-        Ok(())
-    }
-
-    pub async fn list_mise_tasks(&mut self, cwd: Option<&str>) -> anyhow::Result<Vec<crate::proto::MiseTask>> {
+    pub async fn resolve_env(&mut self, workspace_uuid: &str, cwd: Option<&str>) -> anyhow::Result<std::collections::HashMap<String, String>> {
         let client = self.require_client()?;
         let resp = client
-            .list_mise_tasks(crate::proto::ListMiseTasksRequest {
-                cwd: cwd.map(|s| s.to_string()),
-            })
-            .await?;
-        Ok(resp.into_inner().tasks)
-    }
-
-    pub async fn run_mise_task(
-        &mut self,
-        task_name: &str,
-        cwd: Option<&str>,
-    ) -> anyhow::Result<tonic::Streaming<crate::proto::MiseTaskOutput>> {
-        let client = self.require_client()?;
-        let resp = client
-            .run_mise_task(crate::proto::RunMiseTaskRequest {
-                task_name: task_name.to_string(),
-                cwd: cwd.map(|s| s.to_string()),
-            })
-            .await?;
-        Ok(resp.into_inner())
-    }
-
-    pub async fn resolve_mise_env(
-        &mut self,
-        cwd: Option<&str>,
-    ) -> anyhow::Result<HashMap<String, String>> {
-        let client = self.require_client()?;
-        let resp = client
-            .resolve_mise_env(crate::proto::ResolveMiseEnvRequest {
+            .resolve_env(crate::proto::ResolveEnvRequest {
+                workspace_uuid: workspace_uuid.to_string(),
                 cwd: cwd.map(|s| s.to_string()),
             })
             .await?;
         Ok(resp.into_inner().vars)
     }
 
-    pub async fn install_mise_all(&mut self, cwd: Option<&str>) -> anyhow::Result<()> {
+    // ── Tasks ────────────────────────────────────────────────────────────
+
+    pub async fn list_tasks(&mut self, workspace_uuid: &str) -> anyhow::Result<Vec<crate::proto::Task>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_tasks(crate::proto::ListTasksRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().tasks)
+    }
+
+    pub async fn get_task(&mut self, workspace_uuid: &str, name: &str) -> anyhow::Result<crate::proto::Task> {
+        let client = self.require_client()?;
+        let resp = client
+            .get_task(crate::proto::GetTaskRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().task.unwrap())
+    }
+
+    pub async fn add_task(
+        &mut self,
+        workspace_uuid: &str,
+        name: &str,
+        command: &str,
+        description: Option<&str>,
+        depends: &[String],
+        cwd: Option<&str>,
+    ) -> anyhow::Result<crate::proto::Task> {
+        let client = self.require_client()?;
+        let resp = client
+            .add_task(crate::proto::AddTaskRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+                command: command.to_string(),
+                description: description.map(|s| s.to_string()),
+                depends: depends.to_vec(),
+                cwd: cwd.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(resp.into_inner().task.unwrap())
+    }
+
+    pub async fn update_task(
+        &mut self,
+        workspace_uuid: &str,
+        name: &str,
+        command: Option<&str>,
+        description: Option<&str>,
+        depends: Option<&[String]>,
+        cwd: Option<&str>,
+    ) -> anyhow::Result<crate::proto::Task> {
+        let client = self.require_client()?;
+        let resp = client
+            .update_task(crate::proto::UpdateTaskRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+                command: command.map(|s| s.to_string()),
+                description: description.map(|s| s.to_string()),
+                depends: depends.unwrap_or(&[]).to_vec(),
+                cwd: cwd.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(resp.into_inner().task.unwrap())
+    }
+
+    pub async fn remove_task(&mut self, workspace_uuid: &str, name: &str) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .install_mise_all(crate::proto::InstallMiseAllRequest {
-                cwd: cwd.map(|s| s.to_string()),
+            .remove_task(crate::proto::RemoveTaskRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
             })
             .await?;
         Ok(())
     }
 
-    pub async fn trust_mise_config(&mut self, path: &str) -> anyhow::Result<()> {
+    pub async fn run_task(&mut self, workspace_uuid: &str, name: &str, cwd: Option<&str>) -> anyhow::Result<(i32, String)> {
+        let client = self.require_client()?;
+        let resp = client
+            .run_task(crate::proto::RunTaskRequest {
+                workspace_uuid: workspace_uuid.to_string(),
+                name: name.to_string(),
+                cwd: cwd.map(|s| s.to_string()),
+            })
+            .await?;
+        let r = resp.into_inner();
+        Ok((r.exit_code, r.output))
+    }
+
+    // ── User Info ────────────────────────────────────────────────────────
+
+    pub async fn get_user_info(&mut self, uuid: &str) -> anyhow::Result<(String, String)> {
+        let client = self.require_client()?;
+        let resp = client
+            .get_user_info(crate::proto::GetUserInfoRequest {
+                uuid: uuid.to_string(),
+            })
+            .await?;
+        let r = resp.into_inner();
+        Ok((r.uuid, r.username))
+    }
+
+    // ── Terminal Snapshots ────────────────────────────────────────────────
+
+    pub async fn save_terminal_snapshot(
+        &mut self,
+        pane_uuid: &str,
+        name: Option<&str>,
+    ) -> anyhow::Result<crate::proto::TerminalSnapshot> {
+        let client = self.require_client()?;
+        let resp = client
+            .save_terminal_snapshot(crate::proto::SaveTerminalSnapshotRequest {
+                pane_uuid: pane_uuid.to_string(),
+                name: name.map(|s| s.to_string()),
+            })
+            .await?;
+        Ok(resp.into_inner().snapshot.unwrap())
+    }
+
+    pub async fn list_terminal_snapshots(
+        &mut self,
+        workspace_uuid: &str,
+        pane_uuid: Option<&str>,
+    ) -> anyhow::Result<Vec<crate::proto::TerminalSnapshot>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_terminal_snapshots(crate::proto::ListTerminalSnapshotsRequest {
+                pane_uuid: pane_uuid.map(|s| s.to_string()),
+                workspace_uuid: workspace_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().snapshots)
+    }
+
+    pub async fn inject_terminal_snapshot(
+        &mut self,
+        snapshot_uuid: &str,
+        pane_uuid: &str,
+    ) -> anyhow::Result<crate::proto::InjectTerminalSnapshotResponse> {
+        let client = self.require_client()?;
+        let resp = client
+            .inject_terminal_snapshot(crate::proto::InjectTerminalSnapshotRequest {
+                snapshot_uuid: snapshot_uuid.to_string(),
+                pane_uuid: pane_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner())
+    }
+
+    pub async fn delete_terminal_snapshot(
+        &mut self,
+        snapshot_uuid: &str,
+    ) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .trust_mise_config(crate::proto::TrustMiseConfigRequest {
-                path: path.to_string(),
+            .delete_terminal_snapshot(crate::proto::DeleteTerminalSnapshotRequest {
+                snapshot_uuid: snapshot_uuid.to_string(),
             })
             .await?;
         Ok(())
+    }
+
+    pub async fn auto_save_terminal_snapshot(
+        &mut self,
+        pane_uuid: &str,
+        workspace_uuid: &str,
+    ) -> anyhow::Result<crate::proto::TerminalSnapshot> {
+        let client = self.require_client()?;
+        let resp = client
+            .auto_save_terminal_snapshot(crate::proto::AutoSaveTerminalSnapshotRequest {
+                pane_uuid: pane_uuid.to_string(),
+                workspace_uuid: workspace_uuid.to_string(),
+            })
+            .await?;
+        Ok(resp.into_inner().snapshot.unwrap())
     }
 }

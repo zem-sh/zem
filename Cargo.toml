@@ -6,6 +6,11 @@ members = [
     "crates/maal-cli",
     "apps/maal/src-tauri",
 ]
+exclude = [
+    "crates/stats-pane-addon",
+    "crates/terminal-pane-addon",
+    "crates/general-pane-addon",
+]
 
 [workspace.dependencies]
 tokio = { version = "1", features = ["full"] }

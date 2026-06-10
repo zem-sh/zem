@@ -1,13 +1,16 @@
+use anyhow::{Context, Result};
 use clap::Subcommand;
 use colored::Colorize;
-use tabled::{Table, Tabled};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
 
-use crate::client::GrpcClient;
+use crate::table::DockerTable;
 
-#[derive(Subcommand)]
+#[derive(Subcommand, Clone)]
 pub enum ServerCommand {
     /// List all servers
-    List,
+    Ls,
 
     /// Add a new server
     Add {
@@ -21,87 +24,195 @@ pub enum ServerCommand {
 
         /// Server port
         #[arg(long, default_value_t = 50051)]
-        port: u32,
+        port: u16,
 
         /// Mark as local server
         #[arg(long)]
         local: bool,
+
+        /// User UUID for this server (required)
+        #[arg(long)]
+        user_uuid: String,
     },
 
     /// Remove a server
     Remove {
-        /// Server name or UUID
+        /// Server name
         #[arg(value_name = "SERVER")]
         server: String,
     },
 
-    /// Connect to a server
-    Connect {
-        /// Server name or UUID
-        #[arg(value_name = "SERVER")]
+    /// Show server status and user info
+    Status {
+        /// Server name (default: local)
+        #[arg(long, default_value = "local")]
         server: String,
     },
-
-    /// Show server status
-    Status,
 }
 
-#[derive(Tabled)]
-struct ServerRow {
-    #[tabled(rename = "NAME")]
-    name: String,
-    #[tabled(rename = "HOST")]
-    host: String,
-    #[tabled(rename = "PORT")]
-    port: String,
-    #[tabled(rename = "LOCAL")]
-    local: String,
-    #[tabled(rename = "STATUS")]
-    status: String,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerEntry {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub is_local: bool,
+    #[serde(default)]
+    pub user_uuid: Option<String>,
 }
 
-pub async fn run(cmd: ServerCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServersFile {
+    pub servers: Vec<ServerEntry>,
+}
+
+pub fn get_home_dir() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".maal")
+}
+
+pub fn get_servers_file() -> PathBuf {
+    get_home_dir().join("servers.json")
+}
+
+pub fn load_servers() -> Result<ServersFile> {
+    let path = get_servers_file();
+    if !path.exists() {
+        return Ok(ServersFile {
+            servers: Vec::new(),
+        });
+    }
+    let data = fs::read_to_string(&path).context("failed to read servers.json")?;
+    let file: ServersFile = serde_json::from_str(&data).context("failed to parse servers.json")?;
+    Ok(file)
+}
+
+pub fn save_servers(file: &ServersFile) -> Result<()> {
+    let path = get_servers_file();
+    let data = serde_json::to_string_pretty(file).context("failed to serialize servers")?;
+    fs::write(&path, data).context("failed to write servers.json")?;
+    Ok(())
+}
+
+pub fn add_server(
+    name: &str,
+    host: &str,
+    port: u16,
+    is_local: bool,
+    user_uuid: &str,
+) -> Result<ServerEntry> {
+    let mut file = load_servers()?;
+    if file.servers.iter().any(|s| s.name == name) {
+        anyhow::bail!("server '{}' already exists", name);
+    }
+    // Auto-detect local if host is 127.0.0.1 or localhost
+    let auto_local = host == "127.0.0.1" || host == "localhost";
+    let server = ServerEntry {
+        name: name.to_string(),
+        host: host.to_string(),
+        port,
+        is_local: is_local || auto_local,
+        user_uuid: Some(user_uuid.to_string()),
+    };
+    file.servers.push(server.clone());
+    save_servers(&file)?;
+    Ok(server)
+}
+
+pub fn remove_server(name: &str) -> Result<ServerEntry> {
+    let mut file = load_servers()?;
+    let idx = file
+        .servers
+        .iter()
+        .position(|s| s.name == name)
+        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", name))?;
+    let server = file.servers.remove(idx);
+    save_servers(&file)?;
+    Ok(server)
+}
+
+/// Get the user UUID for a server by name
+pub fn get_server_user_uuid(name: &str) -> Option<String> {
+    let file = load_servers().ok()?;
+    file.servers
+        .iter()
+        .find(|s| s.name == name)
+        .and_then(|s| s.user_uuid.clone())
+}
+
+pub fn is_server_running() -> (bool, Option<u32>) {
+    let pid_file = get_home_dir().join("server.pid");
+    if !pid_file.exists() {
+        return (false, None);
+    }
+    let data = match fs::read_to_string(&pid_file) {
+        Ok(d) => d,
+        Err(_) => return (false, None),
+    };
+    let pid: u32 = match data.trim().parse() {
+        Ok(p) => p,
+        Err(_) => return (false, None),
+    };
+    let running = unsafe { libc::kill(pid as i32, 0) == 0 };
+    (running, if running { Some(pid) } else { None })
+}
+
+pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        ServerCommand::List => {
-            let servers = client.list_servers().await?;
+        ServerCommand::Ls => {
+            let file = load_servers()?;
             if json {
-                let items: Vec<serde_json::Value> = servers
+                let items: Vec<serde_json::Value> = file
+                    .servers
                     .iter()
-                    .map(|s| serde_json::json!({
-                        "uuid": s.uuid,
-                        "name": s.name,
-                        "host": s.host,
-                        "port": s.port,
-                        "is_local": s.is_local,
-                        "status": s.status,
-                        "created_at": s.created_at,
-                        "updated_at": s.updated_at,
-                    }))
+                    .map(|s| {
+                        serde_json::json!({
+                            "name": s.name,
+                            "host": s.host,
+                            "port": s.port,
+                            "is_local": s.is_local,
+                            "user_uuid": s.user_uuid,
+                        })
+                    })
                     .collect();
                 println!("{}", serde_json::to_string(&items)?);
                 return Ok(());
             }
-            if servers.is_empty() {
+            if file.servers.is_empty() {
                 println!("{}", "No servers configured.".dimmed());
                 return Ok(());
             }
 
-            let rows: Vec<ServerRow> = servers
-                .iter()
-                .map(|s| ServerRow {
-                    name: s.name.clone(),
-                    host: s.host.clone(),
-                    port: s.port.to_string(),
-                    local: if s.is_local { "yes" } else { "no" }.to_string(),
-                    status: match s.status.as_str() {
-                        "connected" => "connected".green().to_string(),
-                        "error" => "error".red().to_string(),
-                        _ => "disconnected".yellow().to_string(),
-                    },
-                })
-                .collect();
+            let (running, pid) = is_server_running();
+            let status_str = if running {
+                format!("running (PID: {})", pid.unwrap_or(0))
+            } else {
+                "stopped".to_string()
+            };
 
-            println!("{}", Table::new(&rows).to_string());
+            let mut table = DockerTable::new(vec!["NAME", "HOST", "PORT", "LOCAL", "STATUS"]);
+            for s in &file.servers {
+                let status = if s.is_local {
+                    if running {
+                        "running".green().to_string()
+                    } else {
+                        "stopped".red().to_string()
+                    }
+                } else {
+                    "remote".yellow().to_string()
+                };
+                table.add_row(vec![
+                    s.name.clone(),
+                    s.host.clone(),
+                    s.port.to_string(),
+                    if s.is_local { "yes" } else { "no" }.to_string(),
+                    status,
+                ]);
+            }
+            table.print();
+            if file.servers.iter().any(|s| s.is_local) {
+                println!("\nLocal server: {}", status_str.dimmed());
+            }
         }
 
         ServerCommand::Add {
@@ -109,113 +220,102 @@ pub async fn run(cmd: ServerCommand, client: &mut GrpcClient, json: bool) -> any
             host,
             port,
             local,
+            user_uuid,
         } => {
-            let server = client.add_server(&name, &host, port, local).await?;
+            let server = add_server(&name, &host, port, local, &user_uuid)?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": server.uuid,
-                    "name": server.name,
-                    "host": server.host,
-                    "port": server.port,
-                    "is_local": server.is_local,
-                    "status": server.status,
-                    "created_at": server.created_at,
-                    "updated_at": server.updated_at,
-                }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({
+                        "name": server.name,
+                        "host": server.host,
+                        "port": server.port,
+                        "is_local": server.is_local,
+                        "user_uuid": server.user_uuid,
+                    }))?
+                );
                 return Ok(());
             }
             println!(
-                "{} Server '{}' added (uuid: {})",
+                "{} Server '{}' added",
                 "✓".green().bold(),
-                server.name.cyan(),
-                server.uuid.dimmed()
+                server.name.cyan()
             );
+            println!("  User UUID: {}", server.user_uuid.unwrap_or_default());
         }
 
         ServerCommand::Remove { server } => {
-            let servers = client.list_servers().await?;
-            let target = servers
-                .iter()
-                .find(|s| s.name == server || s.uuid == server)
-                .ok_or_else(|| anyhow::anyhow!("server '{}' not found", server))?;
-
-            client.remove_server(&target.uuid).await?;
+            let removed = remove_server(&server)?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
                 return Ok(());
             }
             println!(
                 "{} Server '{}' removed",
                 "✓".green().bold(),
-                target.name.cyan()
+                removed.name.cyan()
             );
         }
 
-        ServerCommand::Connect { server } => {
-            let servers = client.list_servers().await?;
-            let target = servers
-                .iter()
-                .find(|s| s.name == server || s.uuid == server)
-                .ok_or_else(|| anyhow::anyhow!("server '{}' not found", server))?;
+        ServerCommand::Status { server } => {
+            let (running, pid) = is_server_running();
 
-            let updated = client.connect_server(&target.uuid).await?;
+            // Get server info from config
+            let file = load_servers()?;
+            let server_entry = file.servers.iter().find(|s| s.name == server);
+
+            let user_info = if let Some(entry) = server_entry {
+                if let Some(ref uuid) = entry.user_uuid {
+                    // Try to connect to server and get user info
+                    let addr = format!("http://{}:{}", entry.host, entry.port);
+                    match crate::client::GrpcClient::connect(&addr, uuid).await {
+                        Ok(mut client) => match client.get_user_info(uuid).await {
+                            Ok((_, username)) => Some((uuid.clone(), username)),
+                            Err(_) => {
+                                Some((uuid.clone(), "unknown (connection failed)".to_string()))
+                            }
+                        },
+                        Err(_) => Some((uuid.clone(), "unknown (server unreachable)".to_string())),
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": updated.uuid,
-                    "name": updated.name,
-                    "host": updated.host,
-                    "port": updated.port,
-                    "is_local": updated.is_local,
-                    "status": updated.status,
-                    "created_at": updated.created_at,
-                    "updated_at": updated.updated_at,
-                }))?);
-                return Ok(());
-            }
-            println!(
-                "{} Connected to '{}' ({})",
-                "✓".green().bold(),
-                updated.name.cyan(),
-                format!("{}:{}", updated.host, updated.port).dimmed()
-            );
-        }
-
-        ServerCommand::Status => {
-            let servers = client.list_servers().await?;
-            if json {
-                let items: Vec<serde_json::Value> = servers
-                    .iter()
-                    .map(|s| serde_json::json!({
-                        "uuid": s.uuid,
-                        "name": s.name,
-                        "host": s.host,
-                        "port": s.port,
-                        "is_local": s.is_local,
-                        "status": s.status,
-                        "created_at": s.created_at,
-                        "updated_at": s.updated_at,
-                    }))
-                    .collect();
-                println!("{}", serde_json::to_string(&items)?);
-                return Ok(());
-            }
-            if servers.is_empty() {
-                println!("{}", "No servers configured.".dimmed());
-                return Ok(());
-            }
-
-            for s in &servers {
-                let status_icon = match s.status.as_str() {
-                    "connected" => "●".green().to_string(),
-                    "error" => "●".red().to_string(),
-                    _ => "●".yellow().to_string(),
-                };
                 println!(
-                    "{} {} ({})",
-                    status_icon,
-                    s.name.cyan(),
-                    format!("{}:{}", s.host, s.port).dimmed()
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({
+                        "server": server,
+                        "running": running,
+                        "pid": pid,
+                        "user_uuid": user_info.as_ref().map(|(uuid, _)| uuid),
+                        "username": user_info.as_ref().map(|(_, name)| name),
+                    }))?
                 );
+                return Ok(());
+            }
+
+            println!("Server:  {}", server.cyan());
+            if running {
+                println!(
+                    "Status:  {} (PID: {})",
+                    "running".green().bold(),
+                    pid.unwrap_or(0)
+                );
+            } else {
+                println!("Status:  {}", "stopped".red().bold());
+            }
+            if let Some((uuid, name)) = user_info {
+                println!("User:    {}", name);
+                println!("ID:      {}", uuid);
+            } else {
+                println!("User:    {}", "not configured".dimmed());
             }
         }
     }

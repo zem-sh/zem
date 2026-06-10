@@ -1,6 +1,13 @@
-pub mod mise;
+pub mod addon;
+pub mod env;
+pub mod notification;
 pub mod pane;
+pub mod pane_addon;
 pub mod server;
 pub mod serve_ws;
 pub mod session;
+pub mod tasks;
+pub mod terminal;
+pub mod tools;
 pub mod workspace;
+pub mod workspace_addon;
