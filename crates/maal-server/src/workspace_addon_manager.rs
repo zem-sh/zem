@@ -80,7 +80,7 @@ impl WorkspaceAddonManager {
             .context(format!("failed to read {}", wasm_path.display()))?;
 
         let instance =
-            WasmAddon::new(&wasm_bytes).context("failed to instantiate WASM module")?;
+            WasmAddon::new(&wasm_bytes, manifest.allowed_commands.clone()).context("failed to instantiate WASM module")?;
 
         for cmd in &mut manifest.commands {
             cmd.addon_name = manifest.name.clone();

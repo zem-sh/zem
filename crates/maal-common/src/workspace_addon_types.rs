@@ -8,6 +8,8 @@ pub struct WorkspaceAddonManifest {
     pub author: String,
     pub wasm_file: String,
     pub commands: Vec<WorkspaceAddonCommandDef>,
+    #[serde(default)]
+    pub allowed_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -9,6 +9,8 @@ pub struct AddonManifest {
     pub pane_kinds: Vec<String>,
     pub wasm_file: String,
     pub commands: Vec<AddonCommandDef>,
+    #[serde(default)]
+    pub allowed_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

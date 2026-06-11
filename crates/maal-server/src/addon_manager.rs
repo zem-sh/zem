@@ -81,7 +81,7 @@ impl AddonManager {
         let wasm_bytes = std::fs::read(&wasm_path)
             .context(format!("failed to read {}", wasm_path.display()))?;
 
-        let instance = WasmAddon::new(&wasm_bytes)
+        let instance = WasmAddon::new(&wasm_bytes, manifest.allowed_commands.clone())
             .context("failed to instantiate WASM module")?;
 
         // Set addon_name on each command

@@ -29,6 +29,33 @@ unsafe impl GlobalAlloc for BumpAllocator {
 #[global_allocator]
 static ALLOC: BumpAllocator = BumpAllocator;
 
+// ── Host function import ───────────────────────────────────────────────────
+
+#[link(wasm_import_module = "host")]
+extern "C" {
+    fn exec_command(cmd_ptr: *const u8, cmd_len: usize) -> i32;
+}
+
+/// Execute a shell command and return its output as a heap-allocated string pointer.
+/// Returns a pointer to null-terminated UTF-8 string allocated with the WASM alloc function.
+fn run_shell(cmd: &str) -> Option<&'static str> {
+    let result_ptr = unsafe { exec_command(cmd.as_ptr(), cmd.len()) };
+    if result_ptr < 0 {
+        return None;
+    }
+    // Read the null-terminated string from the result pointer
+    let mut len = 0usize;
+    let ptr = result_ptr as *const u8;
+    unsafe {
+        while *ptr.add(len) != 0 {
+            len += 1;
+        }
+        Some(core::str::from_utf8_unchecked(
+            core::slice::from_raw_parts(ptr, len),
+        ))
+    }
+}
+
 // ── Writer ─────────────────────────────────────────────────────────────────
 
 struct Writer {
@@ -163,6 +190,43 @@ fn json_str<'a>(data: &'a [u8], key: &str) -> Option<&'a str> {
     })
 }
 
+fn write_u64(w: &mut Writer, mut val: u64) {
+    if val == 0 {
+        w.write_byte(b'0');
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while val > 0 {
+        i -= 1;
+        buf[i] = b'0' + (val % 10) as u8;
+        val /= 10;
+    }
+    w.write_str(core::str::from_utf8(&buf[i..]).unwrap_or("0"));
+}
+
+fn write_f32(w: &mut Writer, val: f32) {
+    let int_part = val as u64;
+    let frac_part = ((val - int_part as f32) * 100.0) as u64;
+    write_u64(w, int_part);
+    w.write_byte(b'.');
+    if frac_part < 10 {
+        w.write_byte(b'0');
+    }
+    write_u64(w, frac_part);
+}
+
+fn write_f64(w: &mut Writer, val: f64) {
+    let int_part = val as u64;
+    let frac_part = ((val - int_part as f64) * 100.0) as u64;
+    write_u64(w, int_part);
+    w.write_byte(b'.');
+    if frac_part < 10 {
+        w.write_byte(b'0');
+    }
+    write_u64(w, frac_part);
+}
+
 // ── Exported Functions ─────────────────────────────────────────────────────
 
 #[no_mangle]
@@ -196,35 +260,133 @@ pub extern "C" fn execute(input_ptr: i32, input_len: i32) -> i32 {
             w.write_str(r#"]},"error":null}"#);
         }
         Some("cpu") => {
-            // Return actual CPU stats - read from /proc/stat equivalent
-            // For WASM we return placeholder that the server fills in
+            // Get real CPU stats using sysctl
+            let usage = run_shell("sysctl -n machdep.cpu.brand_string")
+                .unwrap_or("Unknown");
+            let cores = run_shell("sysctl -n hw.ncpu")
+                .unwrap_or("0");
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""usage":12.5,"cores":8,"model":"Apple M1 Pro"#);
+            w.write_str(r#""model":"#);
+            w.write_json_string(usage);
+            w.write_str(r#","cores":"#);
+            w.write_str(cores);
             w.write_str(r#"},"error":null}"#);
         }
         Some("memory") => {
+            // Get real memory stats using sysctl
+            let total = run_shell("sysctl -n hw.memsize")
+                .unwrap_or("0");
+            let page_size = run_shell("sysctl -n hw.pagesize")
+                .unwrap_or("4096");
+            let free = run_shell("vm_stat | awk '/Pages free/ {print $3}' | tr -d '.'")
+                .unwrap_or("0");
+
+            // Calculate used memory (total - free * page_size)
+            let total_val: u64 = total.parse().unwrap_or(0);
+            let page_size_val: u64 = page_size.parse().unwrap_or(4096);
+            let free_val: u64 = free.parse().unwrap_or(0);
+            let free_bytes = free_val * page_size_val;
+            let used = total_val.saturating_sub(free_bytes);
+            let usage = if total_val > 0 {
+                (used as f32 / total_val as f32) * 100.0
+            } else {
+                0.0
+            };
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""total":17179869184,"used":8589934592,"free":8589934592,"usage":50"#);
+            w.write_str(r#""total":"#);
+            w.write_str(total);
+            w.write_str(r#","used":"#);
+            write_u64(&mut w, used);
+            w.write_str(r#","free":"#);
+            write_u64(&mut w, free_bytes);
+            w.write_str(r#","usage":"#);
+            write_f32(&mut w, usage);
             w.write_str(r#"},"error":null}"#);
         }
         Some("disk") => {
+            // Get real disk stats using df
+            let df_output = run_shell("df -k / | tail -1")
+                .unwrap_or("0 0 0 0 0 0");
+            
+            // Parse df output: Filesystem Size Used Avail Capacity Mount
+            let mut fields = df_output.split_whitespace();
+            let _filesystem = fields.next();
+            let total_kb = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            let used_kb = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            let avail_kb = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            
+            let total = total_kb * 1024;
+            let used = used_kb * 1024;
+            let free = avail_kb * 1024;
+            let usage = if total > 0 {
+                (used as f32 / total as f32) * 100.0
+            } else {
+                0.0
+            };
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""total":500107862016,"used":250053931008,"free":250053931008,"usage":50,"mount":"/"#);
+            w.write_str(r#""total":"#);
+            write_u64(&mut w, total);
+            w.write_str(r#","used":"#);
+            write_u64(&mut w, used);
+            w.write_str(r#","free":"#);
+            write_u64(&mut w, free);
+            w.write_str(r#","usage":"#);
+            write_f32(&mut w, usage);
+            w.write_str(r#","mount":"/""#);
             w.write_str(r#"},"error":null}"#);
         }
         Some("network") => {
+            // Get real network stats using netstat
+            let netstat_output = run_shell("netstat -ib | awk '/en0/ {print $7, $10}'")
+                .unwrap_or("0 0");
+            let mut fields = netstat_output.split_whitespace();
+            let bytes_sent = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            let bytes_recv = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""bytes_sent":1048576,"bytes_recv":2097152"#);
+            w.write_str(r#""bytes_sent":"#);
+            write_u64(&mut w, bytes_sent);
+            w.write_str(r#","bytes_recv":"#);
+            write_u64(&mut w, bytes_recv);
             w.write_str(r#"},"error":null}"#);
         }
         Some("uptime") => {
+            // Get real uptime using sysctl
+            let seconds = run_shell("sysctl -n kern.boottime | awk '{print $4}' | tr -d ','")
+                .unwrap_or("0");
+            let boot_time: u64 = seconds.parse().unwrap_or(0);
+            let now = run_shell("date +%s")
+                .unwrap_or("0");
+            let now_val: u64 = now.parse().unwrap_or(0);
+            let uptime = now_val.saturating_sub(boot_time);
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""seconds":86400"#);
+            w.write_str(r#""seconds":"#);
+            write_u64(&mut w, uptime);
             w.write_str(r#"},"error":null}"#);
         }
         Some("load") => {
+            // Get real load averages using sysctl
+            // macOS format: { 5.46 5.35 5.26 }
+            let loadavg = run_shell("sysctl -n vm.loadavg")
+                .unwrap_or("{ 0.0 0.0 0.0 }");
+            // Strip braces and parse
+            let stripped = loadavg.trim_start_matches('{').trim_end_matches('}');
+            let mut parts = stripped.split_whitespace();
+            let one = parts.next().unwrap_or("0.0");
+            let five = parts.next().unwrap_or("0.0");
+            let fifteen = parts.next().unwrap_or("0.0");
+
             w.write_str(r#"{"success":true,"data":{"#);
-            w.write_str(r#""one":1.5,"five":1.2,"fifteen":0.8"#);
+            w.write_str(r#""one":"#);
+            w.write_str(one);
+            w.write_str(r#","five":"#);
+            w.write_str(five);
+            w.write_str(r#","fifteen":"#);
+            w.write_str(fifteen);
             w.write_str(r#"},"error":null}"#);
         }
         Some("status") => {
