@@ -18,7 +18,7 @@ uuid = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-libsql = { workspace = true }
+sqlx = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
 libc = "0.2"
@@ -28,4 +28,4 @@ dirs = "6"
 wasmer = "5"
 daemonize = "0.5"
 zstd = "0.13"
-ringbuf = "0.5"
+

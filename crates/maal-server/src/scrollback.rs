@@ -1,10 +1,9 @@
-use ringbuf::{HeapRb, traits::*};
 use std::collections::HashMap;
 
 const DEFAULT_CAPACITY: usize = 10 * 1024 * 1024; // 10MB per pane
 
 pub struct ScrollbackManager {
-    buffers: HashMap<String, HeapRb<u8>>,
+    buffers: HashMap<String, Vec<u8>>,
     capacity: usize,
 }
 
@@ -25,37 +24,36 @@ impl ScrollbackManager {
 
     pub fn create_buffer(&mut self, pane_uuid: &str) {
         if !self.buffers.contains_key(pane_uuid) {
-            let rb = HeapRb::<u8>::new(self.capacity);
-            self.buffers.insert(pane_uuid.to_string(), rb);
+            self.buffers
+                .insert(pane_uuid.to_string(), Vec::with_capacity(4096));
         }
     }
 
     pub fn write_output(&mut self, pane_uuid: &str, data: &[u8]) {
-        if let Some(rb) = self.buffers.get_mut(pane_uuid) {
-            // Write bytes one by one, overwriting oldest if full
-            for &byte in data {
-                rb.push_overwrite(byte);
+        if let Some(buf) = self.buffers.get_mut(pane_uuid) {
+            buf.extend_from_slice(data);
+            if buf.len() > self.capacity {
+                let excess = buf.len() - self.capacity;
+                buf.drain(..excess);
             }
         }
     }
 
     pub fn drain(&mut self, pane_uuid: &str) -> Vec<u8> {
-        if let Some(rb) = self.buffers.get_mut(pane_uuid) {
-            let mut result = Vec::new();
-            while let Some(byte) = rb.try_pop() {
-                result.push(byte);
-            }
-            result
-        } else {
-            Vec::new()
-        }
+        self.buffers.remove(pane_uuid).unwrap_or_default()
     }
 
     pub fn feed(&mut self, pane_uuid: &str, data: &[u8]) {
-        if let Some(rb) = self.buffers.get_mut(pane_uuid) {
-            for &byte in data {
-                rb.push_overwrite(byte);
+        if let Some(buf) = self.buffers.get_mut(pane_uuid) {
+            buf.extend_from_slice(data);
+            if buf.len() > self.capacity {
+                let excess = buf.len() - self.capacity;
+                buf.drain(..excess);
             }
+        } else {
+            let mut buf = Vec::with_capacity(data.len());
+            buf.extend_from_slice(data);
+            self.buffers.insert(pane_uuid.to_string(), buf);
         }
     }
 

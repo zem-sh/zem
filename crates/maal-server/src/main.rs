@@ -2,8 +2,6 @@ mod addon_manager;
 mod addon_wasm;
 mod db;
 mod grpc_service;
-mod migration;
-mod notification_manager;
 mod pty_mux;
 mod scrollback;
 mod users;
@@ -43,17 +41,9 @@ enum Commands {
         #[arg(long, default_value_t = 50051)]
         port: u16,
 
-        /// Local database path
+        /// Postgres connection URL (or set DATABASE_URL env var)
         #[arg(long)]
-        db_path: Option<String>,
-
-        /// Remote database URL (libsql)
-        #[arg(long)]
-        remote_db_url: Option<String>,
-
-        /// Auth token for remote database
-        #[arg(long = "remote-db-token")]
-        remote_db_token: Option<String>,
+        database_url: Option<String>,
 
         /// Addons directory
         #[arg(long)]
@@ -240,9 +230,7 @@ fn handle_user_command(cmd: &UserCommand) -> Result<()> {
 async fn handle_start(
     host: &str,
     port: u16,
-    db_path: Option<&str>,
-    remote_db_url: Option<&str>,
-    remote_db_token: Option<&str>,
+    database_url: Option<&str>,
     addons_dir: Option<&str>,
     foreground: bool,
 ) -> Result<()> {
@@ -309,13 +297,13 @@ async fn handle_start(
 
     tracing::info!("Starting maal-server (foreground mode)");
 
-    let database = if let Some(url) = remote_db_url {
-        db::Database::new_remote(url, remote_db_token.unwrap_or("")).await?
-    } else {
-        let path = db_path.unwrap_or("maal.db");
-        db::Database::new_local(path).await?
-    };
+    // Resolve database URL: CLI flag > env var > default
+    let db_url = database_url
+        .map(|s| s.to_string())
+        .or_else(|| std::env::var("DATABASE_URL").ok())
+        .unwrap_or_else(|| "postgres://localhost/maal".to_string());
 
+    let database = db::Database::new(&db_url).await?;
     database.migrate().await?;
 
     let db = Arc::new(Mutex::new(database));
@@ -356,12 +344,41 @@ async fn handle_start(
     }
     let workspace_addon_manager = Arc::new(Mutex::new(workspace_addon_manager));
 
-    // Initialize notification manager
-    let notification_manager =
-        Arc::new(Mutex::new(notification_manager::NotificationManager::new()));
-
     // Initialize scrollback manager
     let scrollback_manager = Arc::new(Mutex::new(scrollback::ScrollbackManager::new()));
+
+    // Spawn Postgres NOTIFY listener for cross-process notification streaming
+    {
+        let db_url_clone = db_url.clone();
+        tokio::spawn(async move {
+            match sqlx::postgres::PgListener::connect(&db_url_clone).await {
+                Ok(mut listener) => {
+                    if let Err(e) = listener.listen("new_notification").await {
+                        tracing::warn!("Failed to listen for notifications: {}", e);
+                        return;
+                    }
+                    tracing::info!("Listening for Postgres notifications");
+                    loop {
+                        match listener.recv().await {
+                            Ok(notification) => {
+                                tracing::debug!(
+                                    "New notification: {:?}",
+                                    notification.payload()
+                                );
+                            }
+                            Err(e) => {
+                                tracing::warn!("Notification listener error: {}", e);
+                                break;
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to connect notification listener: {}", e);
+                }
+            }
+        });
+    }
 
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
@@ -371,7 +388,6 @@ async fn handle_start(
         pty_mux,
         addon_manager,
         workspace_addon_manager,
-        notification_manager,
         scrollback_manager,
         &addr,
     )
@@ -392,18 +408,14 @@ async fn main() -> Result<()> {
         Commands::Start {
             host,
             port,
-            db_path,
-            remote_db_url,
-            remote_db_token,
+            database_url,
             addons_dir,
             foreground,
         } => {
             handle_start(
                 host,
                 *port,
-                db_path.as_deref(),
-                remote_db_url.as_deref(),
-                remote_db_token.as_deref(),
+                database_url.as_deref(),
                 addons_dir.as_deref(),
                 *foreground,
             )

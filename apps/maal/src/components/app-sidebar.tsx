@@ -418,7 +418,7 @@ export function AppSidebar() {
                                 const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
                                 return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
                               })()}
-                              <span>{pane.title} #{pane.uuid}</span>
+                              <span>{pane.title}</span>
                             </div>
                           ))
                         ))}

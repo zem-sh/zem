@@ -72,7 +72,6 @@ use maal_common::types::{self, Pane, Server, ServerStatus, Workspace};
 
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
-use crate::notification_manager::NotificationManager;
 use crate::pty_mux::{self, PtyMux, PtyHandle};
 use crate::scrollback::ScrollbackManager;
 use crate::workspace_addon_manager::WorkspaceAddonManager;
@@ -82,7 +81,6 @@ pub struct MaalServiceImpl {
     pty_mux: Arc<Mutex<PtyMux>>,
     addon_manager: Arc<Mutex<AddonManager>>,
     workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
-    notification_manager: Arc<Mutex<NotificationManager>>,
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
 }
 
@@ -92,7 +90,6 @@ impl MaalServiceImpl {
         pty_mux: Arc<Mutex<PtyMux>>,
         addon_manager: Arc<Mutex<AddonManager>>,
         workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
-        notification_manager: Arc<Mutex<NotificationManager>>,
         scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     ) -> Self {
         Self {
@@ -100,7 +97,6 @@ impl MaalServiceImpl {
             pty_mux,
             addon_manager,
             workspace_addon_manager,
-            notification_manager,
             scrollback_manager,
         }
     }
@@ -493,7 +489,7 @@ impl MaalService for MaalServiceImpl {
                                                             )),
                                                         })).await;
 
-                                                        // Replay scrollback from ringbuf
+                                                        // Replay scrollback from DB
                                                         {
                                                             let mut mgr = scrollback_manager.lock().await;
                                                             let scrollback = mgr.drain(pane_uuid);
@@ -912,15 +908,15 @@ impl MaalService for MaalServiceImpl {
         request: Request<PushNotificationRequest>,
     ) -> Result<Response<PushNotificationResponse>, Status> {
         let req = request.into_inner();
-        let mut mgr = self.notification_manager.lock().await;
-        let notification = mgr.push(
+        let db = self.db.lock().await;
+        let notification = db.push_notification(
             &req.title,
             &req.body,
             &req.level,
             &req.source,
             &req.scope_type,
             req.scope_uuid.as_deref(),
-        );
+        ).await.map_err(internal_err)?;
         Ok(Response::new(PushNotificationResponse {
             notification: Some(notification_to_proto(notification)),
         }))
@@ -931,13 +927,13 @@ impl MaalService for MaalServiceImpl {
         request: Request<ListNotificationsRequest>,
     ) -> Result<Response<ListNotificationsResponse>, Status> {
         let req = request.into_inner();
-        let mgr = self.notification_manager.lock().await;
-        let notifications = mgr.list(
+        let db = self.db.lock().await;
+        let notifications = db.list_notifications(
             req.scope_type.as_deref(),
             req.scope_uuid.as_deref(),
             req.unread_only,
-        );
-        let items = notifications.into_iter().map(|n| notification_to_proto(n.clone())).collect();
+        ).await.map_err(internal_err)?;
+        let items = notifications.into_iter().map(|n| notification_to_proto(n)).collect();
         Ok(Response::new(ListNotificationsResponse { notifications: items }))
     }
 
@@ -946,9 +942,10 @@ impl MaalService for MaalServiceImpl {
         request: Request<ReadNotificationRequest>,
     ) -> Result<Response<ReadNotificationResponse>, Status> {
         let req = request.into_inner();
-        let mgr = self.notification_manager.lock().await;
-        let notification = mgr.get(&req.id)
-            .cloned()
+        let db = self.db.lock().await;
+        let notification = db.get_notification(&req.id)
+            .await
+            .map_err(internal_err)?
             .ok_or_else(|| Status::not_found("notification not found"))?;
         Ok(Response::new(ReadNotificationResponse {
             notification: Some(notification_to_proto(notification)),
@@ -960,8 +957,8 @@ impl MaalService for MaalServiceImpl {
         request: Request<MarkNotificationReadRequest>,
     ) -> Result<Response<MarkNotificationReadResponse>, Status> {
         let req = request.into_inner();
-        let mut mgr = self.notification_manager.lock().await;
-        mgr.mark_read(&req.id).map_err(|e| Status::internal(e.to_string()))?;
+        let db = self.db.lock().await;
+        db.mark_notification_read(&req.id).await.map_err(internal_err)?;
         Ok(Response::new(MarkNotificationReadResponse {}))
     }
 
@@ -970,8 +967,8 @@ impl MaalService for MaalServiceImpl {
         request: Request<RemoveNotificationRequest>,
     ) -> Result<Response<RemoveNotificationResponse>, Status> {
         let req = request.into_inner();
-        let mut mgr = self.notification_manager.lock().await;
-        mgr.remove(&req.id).map_err(|e| Status::internal(e.to_string()))?;
+        let db = self.db.lock().await;
+        db.remove_notification(&req.id).await.map_err(internal_err)?;
         Ok(Response::new(RemoveNotificationResponse {}))
     }
 
@@ -1471,7 +1468,10 @@ async fn async_broadcast_read(
 
 // ── Proto conversion helpers ────────────────────────────────────────────────
 
-fn notification_to_proto(n: crate::notification_manager::Notification) -> ProtoNotification {
+fn notification_to_proto(n: crate::db::Notification) -> ProtoNotification {
+    let created_at = chrono::DateTime::parse_from_rfc3339(&n.created_at)
+        .map(|dt| dt.timestamp())
+        .unwrap_or(0);
     ProtoNotification {
         id: n.id,
         title: n.title,
@@ -1481,7 +1481,7 @@ fn notification_to_proto(n: crate::notification_manager::Notification) -> ProtoN
         scope_type: n.scope_type,
         scope_uuid: n.scope_uuid,
         read: n.read,
-        created_at: n.created_at,
+        created_at,
     }
 }
 
@@ -1543,7 +1543,6 @@ pub async fn serve(
     pty_mux: Arc<Mutex<PtyMux>>,
     addon_manager: Arc<Mutex<AddonManager>>,
     workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
-    notification_manager: Arc<Mutex<NotificationManager>>,
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -1553,7 +1552,6 @@ pub async fn serve(
         pty_mux,
         addon_manager,
         workspace_addon_manager,
-        notification_manager,
         scrollback_manager,
     ));
 

@@ -1,18 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-// ─── Short UUID ───────────────────────────────────────────────────────────────
+// ─── UUID ───────────────────────────────────────────────────────────────
 
-const SHORT_UUID_LEN: usize = 8;
-const SHORT_UUID_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
-
-pub fn short_uuid() -> String {
-    let uuid = uuid::Uuid::new_v4();
-    let bytes = uuid.as_bytes();
-    let mut result = String::with_capacity(SHORT_UUID_LEN);
-    for &byte in &bytes[..SHORT_UUID_LEN] {
-        result.push(SHORT_UUID_ALPHABET[byte as usize % SHORT_UUID_ALPHABET.len()] as char);
-    }
-    result
+pub fn new_uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
 }
 
 // ─── Server ───────────────────────────────────────────────────────────────
@@ -52,7 +43,7 @@ impl Server {
     pub fn new_local() -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: short_uuid(),
+            uuid: new_uuid(),
             name: "local".to_string(),
             host: "127.0.0.1".to_string(),
             port: 50051,
@@ -66,7 +57,7 @@ impl Server {
     pub fn new_remote(name: String, host: String, port: u16) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: short_uuid(),
+            uuid: new_uuid(),
             name,
             host,
             port,
@@ -100,7 +91,7 @@ impl Workspace {
     pub fn new(server_uuid: String, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: short_uuid(),
+            uuid: new_uuid(),
             server_uuid,
             name,
             cwd: None,
@@ -158,7 +149,7 @@ impl Pane {
     pub fn new(workspace_uuid: String, kind: String, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: short_uuid(),
+            uuid: new_uuid(),
             workspace_uuid,
             kind,
             name,

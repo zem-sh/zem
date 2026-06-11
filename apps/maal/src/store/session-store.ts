@@ -99,7 +99,7 @@ export async function saveSession(): Promise<void> {
   try {
     const s = useTilingStore.getState()
 
-    // Scrollback is now saved server-side via ringbuf, no need to save here
+    // Scrollback is now saved server-side via Postgres, no need to save here
 
     let servers: SessionData['servers'] = []
     try {
@@ -143,7 +143,7 @@ export async function loadSession(): Promise<SessionData | null> {
 export async function loadSessionIntoStore(data: SessionData): Promise<void> {
   const focusedPaneUuid = data.focusedPaneUuid ?? null
 
-  // Scrollback is now handled server-side via ringbuf, no need to restore here
+  // Scrollback is now handled server-side via Postgres, no need to restore here
 
   useTilingStore.setState({
     focusedWs: data.focusedWs,

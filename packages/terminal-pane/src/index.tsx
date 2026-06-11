@@ -240,7 +240,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       r.updateSize(true)
 
       // Connect PTY via gRPC transport - let terminal library handle the connection
-      // Scrollback is now handled server-side via ringbuf
+      // Scrollback is now handled server-side via Postgres
       const cwd = meta?.cwd
       r.connectPty('', cwd)
 
