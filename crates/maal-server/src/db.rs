@@ -229,6 +229,27 @@ impl Database {
         Ok(row)
     }
 
+    pub async fn get_pane_cwd(&self, pane_uuid: &str) -> Result<Option<String>> {
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        let row = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT cwd FROM panes WHERE uuid = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.flatten())
+    }
+
+    pub async fn set_pane_cwd(&self, pane_uuid: &str, cwd: &str) -> Result<()> {
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        sqlx::query("UPDATE panes SET cwd = $1 WHERE uuid = $2")
+            .bind(cwd)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     // ── Session State ────────────────────────────────────────────────────
 
     pub async fn save_session_state(

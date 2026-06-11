@@ -450,7 +450,6 @@ impl MaalService for MaalServiceImpl {
                                     match pane_init {
                                         maal_common::proto::pane_input::Data::Init(init) => {
                                             let pane_uuid = &input.pane_uuid;
-                                            let cwd = init.cwd.as_deref();
                                             let cols = 80u16;
                                             let rows = 24u16;
 
@@ -489,10 +488,11 @@ impl MaalService for MaalServiceImpl {
                                                             )),
                                                         })).await;
 
-                                                        // Replay scrollback from DB
+                                                        // Replay scrollback from in-memory buffer
                                                         {
-                                                            let mut mgr = scrollback_manager.lock().await;
-                                                            let scrollback = mgr.drain(pane_uuid);
+                                                            let mgr = scrollback_manager.lock().await;
+                                                            let scrollback = mgr.get(pane_uuid);
+                                                            drop(mgr);
                                                             if !scrollback.is_empty() {
                                                                 let _ = output_tx.send(Ok(PaneOutput {
                                                                     pane_uuid: pane_uuid.to_string(),
@@ -526,24 +526,48 @@ impl MaalService for MaalServiceImpl {
                                                     mgr.create_buffer(pane_uuid);
                                                 }
 
-                                                // Load saved scrollback from DB
+                                                // Load saved scrollback from DB and replay to client
                                                 {
                                                     let db_lock = db.lock().await;
                                                     if let Ok(Some(saved)) = db_lock.load_scrollback(pane_uuid).await {
-                                                        let mut mgr = scrollback_manager.lock().await;
-                                                        mgr.feed(pane_uuid, &saved);
+                                                        if !saved.is_empty() {
+                                                            // Feed into buffer for future reattaches
+                                                            {
+                                                                let mut mgr = scrollback_manager.lock().await;
+                                                                mgr.feed(pane_uuid, &saved);
+                                                            }
+                                                            // Replay to client immediately
+                                                            let _ = output_tx.send(Ok(PaneOutput {
+                                                                pane_uuid: pane_uuid.to_string(),
+                                                                data: Some(pane_output::Data::Output(saved)),
+                                                            })).await;
+                                                        }
                                                     }
                                                 }
+
+                                                // Use saved CWD from panes table, fallback to home directory
+                                                let effective_cwd = {
+                                                    let db_lock = db.lock().await;
+                                                    db_lock.get_pane_cwd(pane_uuid).await.unwrap_or(None)
+                                                }.or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().into_owned()));
+
+                                                // Track CWD in scrollback manager for saving later
+                                                if let Some(ref c) = effective_cwd {
+                                                    let mut mgr = scrollback_manager.lock().await;
+                                                    mgr.set_cwd(pane_uuid, c);
+                                                }
+                                                let effective_cwd_ref = effective_cwd.as_deref();
 
                                                 let spawn_result = {
                                                     let mut mux = pty_mux.lock().await;
                                                     mux.spawn_pane(
                                                         "grpc",
                                                         pane_uuid,
-                                                        cwd,
+                                                        effective_cwd_ref,
                                                         cols,
                                                         rows,
                                                         &env_vars,
+                                                        scrollback_manager.clone(),
                                                     )
                                                 };
 
@@ -630,10 +654,32 @@ impl MaalService for MaalServiceImpl {
                                 if data.is_empty() {
                                     // Empty data signals EOF - process exited
                                     if let Some(ref h) = handle {
+                                        let pane_uuid = h.pane_uuid().to_string();
                                         let exit_code = pty_mux::reap_child_nonblocking(h.child_pid)
                                             .unwrap_or(0);
+
+                                        // Save scrollback and CWD to DB before exit
+                                        {
+                                            let mut mgr = scrollback_manager.lock().await;
+                                            let scrollback = mgr.get(&pane_uuid);
+                                            let cwd = mgr.get_cwd(&pane_uuid);
+                                            mgr.clear(&pane_uuid);
+
+                                            let db_lock = db.lock().await;
+                                            if !scrollback.is_empty() {
+                                                if let Err(e) = db_lock.save_scrollback(&pane_uuid, &scrollback).await {
+                                                    tracing::warn!("Failed to save scrollback for {}: {}", pane_uuid, e);
+                                                }
+                                            }
+                                            if let Some(ref c) = cwd {
+                                                if let Err(e) = db_lock.set_pane_cwd(&pane_uuid, c).await {
+                                                    tracing::warn!("Failed to save CWD for {}: {}", pane_uuid, e);
+                                                }
+                                            }
+                                        }
+
                                         let _ = output_tx.send(Ok(PaneOutput {
-                                            pane_uuid: h.pane_uuid().to_string(),
+                                            pane_uuid: pane_uuid.clone(),
                                             data: Some(pane_output::Data::Exit(PaneExit {
                                                 code: exit_code,
                                             })),
@@ -643,12 +689,6 @@ impl MaalService for MaalServiceImpl {
                                         mux.kill_pane(&h.session_id, &h.pane_id);
                                     }
                                     break;
-                                }
-
-                                // Write to scrollback ring buffer
-                                if let Some(ref h) = handle {
-                                    let mut mgr = scrollback_manager.lock().await;
-                                    mgr.write_output(&h.pane_uuid(), &data);
                                 }
 
                                 let _ = output_tx.send(Ok(PaneOutput {
@@ -1536,6 +1576,41 @@ fn internal_err(e: impl std::fmt::Display) -> Status {
     Status::internal(e.to_string())
 }
 
+async fn flush_scrollback(
+    scrollback_manager: &Arc<Mutex<ScrollbackManager>>,
+    db: &Arc<Mutex<Database>>,
+) {
+    let pane_uuids = {
+        let mgr = scrollback_manager.lock().await;
+        mgr.pane_uuids()
+    };
+
+    tracing::info!("Flushing scrollback for {} pane(s): {:?}", pane_uuids.len(), pane_uuids);
+
+    let mut mgr = scrollback_manager.lock().await;
+    for pane_uuid in &pane_uuids {
+        let data = mgr.get(pane_uuid);
+        let cwd = mgr.get_cwd(pane_uuid);
+        mgr.clear(pane_uuid);
+
+        tracing::info!("Pane {}: {} bytes of scrollback to save", pane_uuid, data.len());
+
+        let db_lock = db.lock().await;
+        if !data.is_empty() {
+            match db_lock.save_scrollback(pane_uuid, &data).await {
+                Ok(()) => tracing::info!("Saved scrollback for {}", pane_uuid),
+                Err(e) => tracing::warn!("Failed to save scrollback for {}: {}", pane_uuid, e),
+            }
+        }
+        if let Some(ref c) = cwd {
+            if let Err(e) = db_lock.set_pane_cwd(pane_uuid, c).await {
+                tracing::warn!("Failed to save CWD for {}: {}", pane_uuid, e);
+            }
+        }
+    }
+    tracing::info!("Scrollback flushed");
+}
+
 // ── Server startup ──────────────────────────────────────────────────────────
 
 pub async fn serve(
@@ -1548,19 +1623,34 @@ pub async fn serve(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
     let svc = MaalServiceServer::new(MaalServiceImpl::new(
-        db,
+        db.clone(),
         pty_mux,
         addon_manager,
         workspace_addon_manager,
-        scrollback_manager,
+        scrollback_manager.clone(),
     ));
 
     tracing::info!("gRPC server listening on {}", addr);
 
-    transport::Server::builder()
+    let server = transport::Server::builder()
         .add_service(svc)
-        .serve(addr)
-        .await?;
+        .serve(addr);
+
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+
+    tokio::select! {
+        result = server => {
+            result?;
+        }
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("Shutting down (SIGINT), saving scrollback...");
+            flush_scrollback(&scrollback_manager, &db).await;
+        }
+        _ = sigterm.recv() => {
+            tracing::info!("Shutting down (SIGTERM), saving scrollback...");
+            flush_scrollback(&scrollback_manager, &db).await;
+        }
+    }
 
     Ok(())
 }

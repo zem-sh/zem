@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS panes (
 );
 
 CREATE TABLE IF NOT EXISTS scrollback (
-    pane_uuid UUID PRIMARY KEY REFERENCES panes(uuid) ON DELETE CASCADE,
+    pane_uuid UUID PRIMARY KEY,
     content BYTEA NOT NULL DEFAULT '\x'::bytea,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

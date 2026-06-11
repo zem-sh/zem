@@ -6,6 +6,8 @@ use std::sync::Arc;
 use tokio::io::unix::AsyncFd;
 use tokio::sync::broadcast;
 
+use crate::scrollback::ScrollbackManager;
+
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const MAX_PTY_LIMIT: usize = 256;
 const BROADCAST_CAPACITY: usize = 1024;
@@ -47,6 +49,7 @@ impl PtyMux {
         cols: u16,
         rows: u16,
         env_vars: &HashMap<String, String>,
+        scrollback: Arc<tokio::sync::Mutex<ScrollbackManager>>,
     ) -> Result<PtyHandle, String> {
         if self.pty_count >= MAX_PTY_LIMIT {
             return Err(format!(
@@ -70,6 +73,8 @@ impl PtyMux {
         // Spawn background reader task that reads from PTY and broadcasts to all clients
         let bg_alive = alive.clone();
         let bg_output_tx = output_tx.clone();
+        let bg_pane_id = pane_id.to_string();
+        let bg_child_pid = child_pid;
         let reader_handle = tokio::spawn(async move {
             let pty = match AsyncPty::new(master_fd) {
                 Ok(p) => p,
@@ -79,24 +84,41 @@ impl PtyMux {
                 }
             };
             let mut buf = [0u8; 8192];
-            while bg_alive.load(Ordering::Acquire) {
-                match pty.read(&mut buf).await {
-                    Ok(0) => {
-                        // EOF - process exited
-                        break;
-                    }
-                    Ok(n) => {
-                        let data = buf[..n].to_vec();
-                        let _ = bg_output_tx.send(data);
-                    }
-                    Err(e) => {
-                        if e.kind() == std::io::ErrorKind::Interrupted {
-                            continue;
+            let mut cwd_check_interval = tokio::time::interval(std::time::Duration::from_secs(2));
+            cwd_check_interval.tick().await; // skip first immediate tick
+            loop {
+                tokio::select! {
+                    result = pty.read(&mut buf) => {
+                        match result {
+                            Ok(0) => break, // EOF
+                            Ok(n) => {
+                                let data = buf[..n].to_vec();
+                                tracing::debug!("PTY read: pane={}, bytes={}", bg_pane_id, data.len());
+                                {
+                                    let mut mgr = scrollback.lock().await;
+                                    mgr.write_output(&bg_pane_id, &data);
+                                }
+                                let _ = bg_output_tx.send(data);
+                            }
+                            Err(e) => {
+                                if e.kind() == std::io::ErrorKind::Interrupted { continue; }
+                                tracing::warn!("Background PTY read error: {e}");
+                                break;
+                            }
                         }
-                        tracing::warn!("Background PTY read error: {e}");
-                        break;
+                    }
+                    _ = cwd_check_interval.tick() => {
+                        if let Some(cwd) = get_process_cwd(bg_child_pid) {
+                            let mut mgr = scrollback.lock().await;
+                            mgr.set_cwd(&bg_pane_id, &cwd);
+                        }
                     }
                 }
+            }
+            // On exit, save final CWD
+            if let Some(cwd) = get_process_cwd(bg_child_pid) {
+                let mut mgr = scrollback.lock().await;
+                mgr.set_cwd(&bg_pane_id, &cwd);
             }
         });
 
@@ -498,5 +520,35 @@ pub fn reap_child_nonblocking(child_pid: libc::pid_t) -> Option<i32> {
         Some(128 + libc::WTERMSIG(status))
     } else {
         Some(0)
+    }
+}
+
+pub fn get_process_cwd(pid: libc::pid_t) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("lsof")
+            .args(["-d", "cwd", "-a", "-p", &pid.to_string(), "-Fn"])
+            .output()
+            .ok()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            if let Some(path) = line.strip_prefix('n') {
+                if !path.is_empty() {
+                    return Some(path.to_string());
+                }
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let link = format!("/proc/{}/cwd", pid);
+        std::fs::read_link(&link)
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.to_string()))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        None
     }
 }
