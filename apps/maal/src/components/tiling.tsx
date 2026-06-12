@@ -2,6 +2,7 @@ import { useRef, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone } from '@/store/tiling-store'
 import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
+import { createPane } from '@/lib/queries'
 import { PaneViewRenderer } from './pane-views'
 import { PaneContextMenu } from './pane-context-menu'
 
@@ -85,8 +86,23 @@ export default function TilingLayout() {
     }
 
     const onNewTile = (e: Event) => {
-      const kind = (e as CustomEvent).detail?.kind
-      useTilingStore.getState().newTile(kind)
+      const kind = (e as CustomEvent).detail?.kind ?? 'terminal'
+      const state = useTilingStore.getState()
+      const ws = state.workspaces[state.focusedWs]
+      if (!ws) return
+      const tileCount = ws.tiles.length
+      createPane({
+        workspace_uuid: ws.uuid,
+        kind,
+        name: "",
+        width: 0.5,
+        height: 1,
+        position: tileCount,
+        tile_index: tileCount,
+        pane_index: 0,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
     }
 
     window.addEventListener('keydown', onKey)

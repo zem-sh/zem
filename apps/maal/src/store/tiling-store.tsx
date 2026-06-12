@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import { paneRegistry } from '@maal/pane'
 import { updateConfig } from '@/lib/config'
-import { workspaceApi, paneApi, serverApi, getLocalServerUuid } from '@/lib/api'
+import { paneApi } from '@/lib/api'
+import { invalidateQueries } from '@/lib/queries'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -11,6 +11,7 @@ export interface Pane {
   uuid: string
   title: string
   kind: PaneKind
+  cwd?: string
 }
 
 export interface Tile {
@@ -91,11 +92,11 @@ export const paneHasUuid = (uuid: string, exceptWsIdx?: number): boolean => {
 
 // ─── Factory helpers ──────────────────────────────────────────────────────────
 
-const paneTitleForKind = (kind: PaneKind): string => paneRegistry.getTitle(kind)
+// const paneTitleForKind = (kind: PaneKind): string => paneRegistry.getTitle(kind)
 
 export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => ({
   uuid: newUuid(),
-  title: title ?? paneTitleForKind(kind),
+  title: title ?? "",
   kind,
 })
 
@@ -128,18 +129,9 @@ interface TilingState {
   tileResizeDrag: TileResizeDrag | null
 
   // ── Workspace actions
-  newWorkspace: () => void
-  closeWorkspace: (wsIdx: number) => void
-  renameWorkspace: (wsIdx: number, name: string) => void
   selectWorkspace: (wsIdx: number) => void
 
-  // ── Tile actions
-  newTile: (kind?: PaneKind) => void
-  closeTile: (wsIdx: number, tileIdx: number) => void
-
   // ── Pane actions
-  splitDown: (wsIdx: number, tileIdx: number, kind?: PaneKind) => void
-  closePane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   focusPaneByUuid: (paneUuid: string) => void
 
@@ -187,9 +179,6 @@ interface TilingState {
   selectPrevWorkspace: () => void
   selectNextWorkspace: () => void
   selectWorkspaceByIndex: (idx: number) => void
-
-  // ── Server sync
-  refreshFromServer: () => Promise<void>
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -218,38 +207,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Workspace ─────────────────────────────────────────────────────────────
 
-  newWorkspace: async () => {
-    try {
-      const serverUuid = await getLocalServerUuid()
-      await workspaceApi.create(serverUuid, `untitled ${get().workspaces.length + 1}`)
-      await get().refreshFromServer()
-    } catch (e) {
-      console.error('Failed to create workspace:', e)
-    }
-  },
-
-  closeWorkspace: async (wsIdx) => {
-    const ws = get().workspaces[wsIdx]
-    if (!ws) return
-    try {
-      await workspaceApi.delete(ws.uuid)
-      await get().refreshFromServer()
-    } catch (e) {
-      console.error('Failed to delete workspace:', e)
-    }
-  },
-
-  renameWorkspace: async (wsIdx, name) => {
-    const ws = get().workspaces[wsIdx]
-    if (!ws) return
-    try {
-      await workspaceApi.update(ws.uuid, name)
-      await get().refreshFromServer()
-    } catch (e) {
-      console.error('Failed to rename workspace:', e)
-    }
-  },
-
   selectWorkspace: (wsIdx) =>
     set(s => {
       const ws = s.workspaces[wsIdx]
@@ -259,78 +216,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       return { focusedWs: wsIdx, focusedPaneUuid: pane?.uuid ?? null }
     }),
 
-  // ── Tile ──────────────────────────────────────────────────────────────────
-
-  newTile: async (kind = 'terminal') => {
-    const ws = get().workspaces[get().focusedWs]
-    if (!ws) return
-    try {
-      const tileCount = ws.tiles.length
-      const created = await paneApi.create({
-        workspace_uuid: ws.uuid,
-        kind,
-        name: paneTitleForKind(kind),
-        width: 0.5,
-        height: 1,
-        position: tileCount,
-        tile_index: tileCount,
-        pane_index: 0,
-      })
-      await get().refreshFromServer()
-      get().focusPaneByUuid(created.uuid)
-    } catch (e) {
-      console.error('Failed to create tile:', e)
-    }
-  },
-
-  closeTile: async (wsIdx, tileIdx) => {
-    const ws = get().workspaces[wsIdx]
-    const tile = ws?.tiles[tileIdx]
-    if (!tile) return
-    // Delete all panes in this tile
-    for (const pane of tile.panes) {
-      try { await paneApi.delete(pane.uuid) } catch { /* ignore */ }
-    }
-    await get().refreshFromServer()
-  },
-
   // ── Pane ──────────────────────────────────────────────────────────────────
-
-  splitDown: async (wsIdx, tileIdx, kind?: PaneKind) => {
-    const ws = get().workspaces[wsIdx]
-    const tile = ws?.tiles[tileIdx]
-    if (!ws || !tile) return
-    const effectiveKind = kind ?? tile.panes[tile.focusedPane]?.kind ?? 'terminal'
-    try {
-      const paneCount = tile.panes.length
-      const created = await paneApi.create({
-        workspace_uuid: ws.uuid,
-        kind: effectiveKind,
-        name: paneTitleForKind(effectiveKind),
-        width: 1,
-        height: 1,
-        position: paneCount,
-        tile_index: tileIdx,
-        pane_index: paneCount,
-      })
-      await get().refreshFromServer()
-      get().focusPaneByUuid(created.uuid)
-    } catch (e) {
-      console.error('Failed to split pane:', e)
-    }
-  },
-
-  closePane: async (wsIdx, tileIdx, paneIdx) => {
-    const ws = get().workspaces[wsIdx]
-    const pane = ws?.tiles[tileIdx]?.panes[paneIdx]
-    if (!pane) return
-    try {
-      await paneApi.delete(pane.uuid)
-      await get().refreshFromServer()
-    } catch (e) {
-      console.error('Failed to delete pane:', e)
-    }
-  },
 
   focusPane: (wsIdx, tileIdx, paneIdx) =>
     set(s => {
@@ -408,14 +294,13 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           },
       ),
     }))
-    // Sync to server (fire and forget)
     const s = get()
     const ws = s.workspaces[wsIdx]
     const tile = ws?.tiles[tileIdx]
     const pane = tile?.panes[paneIdx]
     const adjPane = tile?.panes[paneIdx + 1]
-    if (pane) paneApi.update(pane.uuid, { height: a }).catch(() => { })
-    if (adjPane) paneApi.update(adjPane.uuid, { height: b }).catch(() => { })
+    if (pane) paneApi.update(pane.uuid, { height: a }).then(() => invalidateQueries({ queryKey: ['panes'] })).catch(() => { })
+    if (adjPane) paneApi.update(adjPane.uuid, { height: b }).then(() => invalidateQueries({ queryKey: ['panes'] })).catch(() => { })
   },
 
   applyTileResize: (wsIdx, tileIdx, width) => {
@@ -427,12 +312,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return { ...w, tileWidths }
       }),
     }))
-    // Sync to server (fire and forget)
     const s = get()
     const ws = s.workspaces[wsIdx]
     const tile = ws?.tiles[tileIdx]
     const firstPane = tile?.panes[0]
-    if (firstPane) paneApi.update(firstPane.uuid, { width }).catch(() => { })
+    if (firstPane) paneApi.update(firstPane.uuid, { width }).then(() => invalidateQueries({ queryKey: ['panes'] })).catch(() => { })
   },
 
   adjustPaneHeight: (wsIdx, tileIdx, paneIdx, delta) =>
@@ -843,94 +727,4 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Server sync ───────────────────────────────────────────────────────────
 
-  refreshFromServer: async () => {
-    try {
-      const allServers = await serverApi.list()
-      if (allServers.length === 0) {
-        set({ workspaces: [], focusedWs: 0, focusedPaneUuid: null })
-        return
-      }
-
-      const workspaces: Workspace[] = []
-
-      for (const srv of allServers) {
-        let serverWorkspaces
-        try {
-          serverWorkspaces = await workspaceApi.list(srv.uuid)
-        } catch {
-          continue
-        }
-
-        for (const serverWs of serverWorkspaces) {
-          const serverPanes = await paneApi.list(serverWs.uuid)
-
-          // Group panes by tile_index
-          const tileMap = new Map<number, typeof serverPanes>()
-          for (const p of serverPanes) {
-            const tileIdx = p.tile_index
-            if (!tileMap.has(tileIdx)) {
-              tileMap.set(tileIdx, [])
-            }
-            tileMap.get(tileIdx)!.push(p)
-          }
-
-          // Sort tiles by tile_index, panes within each tile by pane_index
-          const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
-          const tiles: Tile[] = sortedTileIndices.map(tileIdx => {
-            const panesInTile = tileMap.get(tileIdx)!
-            panesInTile.sort((a, b) => a.pane_index - b.pane_index)
-            return {
-              uuid: panesInTile[0]?.uuid ?? newUuid(),
-              panes: panesInTile.map(p => ({
-                uuid: p.uuid,
-                kind: p.kind as PaneKind,
-                title: p.name,
-              })),
-              focusedPane: 0,
-              paneHeights: panesInTile.map(p => p.height ?? 1),
-            }
-          })
-
-          // Calculate tile widths from pane widths (use first pane's width per tile)
-          const tileWidths = sortedTileIndices.map(tileIdx => {
-            const panesInTile = tileMap.get(tileIdx)!
-            return panesInTile[0]?.width ?? 0.5
-          })
-
-          workspaces.push({
-            uuid: serverWs.uuid,
-            name: serverWs.name,
-            customName: true,
-            tiles,
-            tileWidths,
-            focusedTile: 0,
-          })
-        }
-      }
-
-      // Preserve focused pane if it still exists
-      const currentFocused = get().focusedPaneUuid
-      let focusedWs = get().focusedWs
-      let focusedPaneUuid: string | null = null
-
-      if (workspaces.length > 0) {
-        // Check if current focused workspace still exists
-        if (focusedWs >= workspaces.length) focusedWs = 0
-        const ws = workspaces[focusedWs]
-        if (ws) {
-          // Check if current focused pane still exists
-          const paneExists = ws.tiles.some(t => t.panes.some(p => p.uuid === currentFocused))
-          if (paneExists) {
-            focusedPaneUuid = currentFocused
-          } else {
-            focusedPaneUuid = ws.tiles[0]?.panes[0]?.uuid ?? null
-          }
-        }
-      }
-
-      set({ workspaces, focusedWs, focusedPaneUuid })
-    } catch (e) {
-      console.error('Failed to refresh from server:', e)
-    }
-  },
 }))

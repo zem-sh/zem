@@ -179,7 +179,12 @@ export const workspaceApi = {
 export const paneApi = {
   list: async (workspaceUuid: string) => {
     const data = await runCli<Record<string, unknown>[]>(['pane', 'ls', '--workspace', workspaceUuid])
-    return data.map(transformPaneInfo)
+    return data.map(d => {
+      const info = transformPaneInfo(d)
+      // CLI output doesn't include workspace_uuid — inject it from the query context
+      if (!info.workspace_uuid) info.workspace_uuid = workspaceUuid
+      return info
+    })
   },
 
   create: async (args: CreatePaneArgs) => {

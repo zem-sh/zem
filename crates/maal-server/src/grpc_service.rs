@@ -580,6 +580,7 @@ impl MaalService for MaalServiceImpl {
                                                         rows,
                                                         &env_vars,
                                                         scrollback_manager.clone(),
+                                                        db.clone(),
                                                     )
                                                 };
 

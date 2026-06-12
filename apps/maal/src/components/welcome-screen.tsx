@@ -1,7 +1,6 @@
 import { Settings, Plus } from 'lucide-react'
-import { useTilingStore } from '@/store/tiling-store'
 import { useSettingsStore } from '@/store/settings-store'
-import { useServers } from '@/lib/queries'
+import { useServers, invalidateQueries } from '@/lib/queries'
 import { workspaceApi } from '@/lib/api'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
@@ -12,13 +11,12 @@ import { Spinner } from '@mynaui/icons-react'
 export function WelcomeScreen() {
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
-  const refreshFromServer = useTilingStore(s => s.refreshFromServer)
   const { data: servers, isLoading } = useServers()
 
   const handleCreateWorkspace = async (serverUuid: string) => {
     try {
       await workspaceApi.create(serverUuid, `WS 1`)
-      await refreshFromServer()
+      invalidateQueries({ queryKey: ['workspaces'] })
     } catch (e) {
       console.error('Failed to create workspace:', e)
     }

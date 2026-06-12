@@ -1,5 +1,6 @@
 import { paneRegistry } from '@maal/pane'
 import { useTilingStore } from '@/store/tiling-store'
+import { createPane, deletePane, deleteWorkspace } from '@/lib/queries'
 
 export interface Shortcut {
   displayKey: string | RegExp
@@ -94,7 +95,24 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 's' && !e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      s.splitDown(s.focusedWs, s.workspaces[s.focusedWs]?.focusedTile ?? 0)
+      const ws = s.workspaces[s.focusedWs]
+      const tileIdx = ws?.focusedTile ?? 0
+      const tile = ws?.tiles[tileIdx]
+      if (!ws || !tile) return
+      const kind = tile.panes[tile.focusedPane]?.kind ?? 'terminal'
+      const paneCount = tile.panes.length
+      createPane({
+        workspace_uuid: ws.uuid,
+        kind,
+        name: "",
+        width: 1,
+        height: 1,
+        position: paneCount,
+        tile_index: tileIdx,
+        pane_index: paneCount,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
     },
   },
   {
@@ -103,7 +121,8 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (w) s.closePane(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0)
+      const pane = w?.tiles[w.focusedTile]?.panes[w.tiles[w.focusedTile]?.focusedPane ?? 0]
+      if (pane) deletePane(pane.uuid).catch(() => {})
     },
   },
   {
@@ -111,7 +130,8 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'w' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      s.closeWorkspace(s.focusedWs)
+      const ws = s.workspaces[s.focusedWs]
+      if (ws) deleteWorkspace(ws.uuid).catch(() => {})
     },
   },
   {
@@ -119,7 +139,12 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'c' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      s.closeTile(s.focusedWs, s.workspaces[s.focusedWs]?.focusedTile ?? 0)
+      const ws = s.workspaces[s.focusedWs]
+      const tile = ws?.tiles[ws?.focusedTile ?? 0]
+      if (!tile) return
+      for (const pane of tile.panes) {
+        deletePane(pane.uuid).catch(() => {})
+      }
     },
   },
   {

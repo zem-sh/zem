@@ -9,14 +9,14 @@ import { useTilingStore } from '@/store/tiling-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useSidebar } from '@/components/ui/sidebar';
 import { useCommandPaletteStore } from '@/store/command-palette-store';
-import { paneMetaRegistry } from '@maal/pane'
 import { useEffect, useState } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
+import { createWorkspace } from '@/lib/queries';
 
 const RootLayout = () => {
   const {
     padding, backgroundTransparency, noiseAmount, backgroundColor,
-    workspaces, newWorkspace,
+    workspaces,
     toggleOverview, selectWorkspaceByIndex,
   } = useTilingStore()
   const { sidebarMode } = useSidebar()
@@ -32,23 +32,11 @@ const RootLayout = () => {
       setSettingsOpen,
       setSettingsTab,
       setKeybindingsOpen,
-      newWorkspace,
+      newWorkspace: () => createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => {}),
       selectWorkspaceByIndex,
       toggleCommandPalette,
     })
-  }, [toggleOverview, newWorkspace, selectWorkspaceByIndex, toggleCommandPalette])
-
-  // Track pane CWD changes from terminal OSC 7 PWD sequences
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const { paneId, cwd } = (e as CustomEvent).detail as { paneId: string; cwd: string }
-      if (paneId != null && cwd) {
-        paneMetaRegistry.set(paneId, { cwd })
-      }
-    }
-    window.addEventListener('pane-cwd', handler)
-    return () => window.removeEventListener('pane-cwd', handler)
-  }, [])
+  }, [toggleOverview, selectWorkspaceByIndex, toggleCommandPalette, workspaces.length])
 
   // Global shortcuts: dispatched from centralized registry
   useEffect(() => {

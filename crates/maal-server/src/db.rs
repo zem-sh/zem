@@ -312,6 +312,29 @@ impl Database {
         Ok(())
     }
 
+    pub async fn set_pane_status(&self, pane_uuid: &str, status: &str) -> Result<()> {
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        sqlx::query("UPDATE panes SET status = $1 WHERE uuid = $2")
+            .bind(status)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Merge a key-value pair into the pane's extra JSONB column.
+    pub async fn set_pane_extra_field(&self, pane_uuid: &str, key: &str, value: &str) -> Result<()> {
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        let path = format!("{{{}}}", key);
+        sqlx::query("UPDATE panes SET extra = jsonb_set(extra, $1::text[], to_jsonb($2::text), true) WHERE uuid = $3")
+            .bind(&path)
+            .bind(value)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     // ── Session State ────────────────────────────────────────────────────
 
     pub async fn save_session_state(

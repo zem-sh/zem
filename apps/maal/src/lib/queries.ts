@@ -1,11 +1,59 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   serverApi,
   workspaceApi,
   paneApi,
   sessionApi,
   miseApi,
+  getLocalServerUuid,
+  type WorkspaceInfo,
+  type PaneInfo,
+  type CreatePaneArgs,
 } from './api'
+
+// ─── Module-level QueryClient (set by main.tsx at boot) ───────────────────────
+
+let _qc: QueryClient | null = null
+
+export function setQueryClient(qc: QueryClient) {
+  _qc = qc
+}
+
+export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
+  _qc?.invalidateQueries(options)
+}
+
+// ─── Standalone mutation functions (for non-React contexts) ──────────────────
+
+export async function createWorkspace(name: string, cwd?: string, icon?: string) {
+  const serverUuid = await getLocalServerUuid()
+  const result = await workspaceApi.create(serverUuid, name, cwd, icon)
+  invalidateQueries({ queryKey: ['workspaces'] })
+  return result
+}
+
+export async function deleteWorkspace(uuid: string) {
+  await workspaceApi.delete(uuid)
+  invalidateQueries({ queryKey: ['workspaces'] })
+  invalidateQueries({ queryKey: ['panes'] })
+}
+
+export async function updateWorkspace(uuid: string, name?: string, cwd?: string, icon?: string) {
+  const result = await workspaceApi.update(uuid, name, cwd, icon)
+  invalidateQueries({ queryKey: ['workspaces'] })
+  return result
+}
+
+export async function createPane(args: CreatePaneArgs) {
+  const result = await paneApi.create(args)
+  invalidateQueries({ queryKey: ['panes'] })
+  return result
+}
+
+export async function deletePane(uuid: string) {
+  await paneApi.delete(uuid)
+  invalidateQueries({ queryKey: ['panes'] })
+}
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
@@ -100,6 +148,117 @@ export function useWorkspaces(serverUuid: string | undefined) {
     staleTime: 10_000,
   })
 }
+
+// ─── Workspaces Tree (aggregated across all servers) ──────────────────────────
+
+export interface TreePane {
+  uuid: string
+  title: string
+  kind: string
+  cwd: string | null
+}
+
+export interface TreeTile {
+  uuid: string
+  panes: TreePane[]
+  focusedPane: number
+  paneHeights: number[]
+}
+
+export interface TreeWorkspace {
+  uuid: string
+  name: string
+  customName: boolean
+  tiles: TreeTile[]
+  tileWidths: number[]
+  focusedTile: number
+}
+
+export function useWorkspacesTree() {
+  const { data: servers, isLoading: serversLoading } = useServers()
+
+  const serverUuids = (servers ?? []).map(s => s.uuid)
+
+  const workspaceQueries = useQueries({
+    queries: serverUuids.map(sUuid => ({
+      queryKey: queryKeys.workspaces(sUuid),
+      queryFn: () => workspaceApi.list(sUuid),
+      enabled: !!sUuid,
+      staleTime: 10_000,
+    })),
+  })
+
+  const allWorkspaces: WorkspaceInfo[] = workspaceQueries.flatMap(q => q.data ?? [])
+
+  const wsUuids = allWorkspaces.map(w => w.uuid)
+
+  const paneQueries = useQueries({
+    queries: wsUuids.map(wUuid => ({
+      queryKey: queryKeys.panes(wUuid),
+      queryFn: () => paneApi.list(wUuid),
+      enabled: !!wUuid,
+      staleTime: 10_000,
+    })),
+  })
+
+  const allPanes: PaneInfo[] = paneQueries.flatMap(q => q.data ?? [])
+
+  const isReady = !serversLoading && workspaceQueries.every(q => !q.isLoading) && paneQueries.every(q => !q.isLoading)
+
+  // Build tree: group panes by workspace → tile_index
+  const panesByWs = new Map<string, PaneInfo[]>()
+  for (const p of allPanes) {
+    const list = panesByWs.get(p.workspace_uuid) ?? []
+    list.push(p)
+    panesByWs.set(p.workspace_uuid, list)
+  }
+
+  const treeWorkspaces = allWorkspaces.map(ws => {
+    const wsPanes = panesByWs.get(ws.uuid) ?? []
+
+    const tileMap = new Map<number, PaneInfo[]>()
+    for (const p of wsPanes) {
+      const list = tileMap.get(p.tile_index) ?? []
+      list.push(p)
+      tileMap.set(p.tile_index, list)
+    }
+
+    const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
+    const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
+      const panesInTile = tileMap.get(tileIdx)!
+      panesInTile.sort((a, b) => a.pane_index - b.pane_index)
+      return {
+        uuid: panesInTile[0]?.uuid ?? '',
+        panes: panesInTile.map(p => ({
+          uuid: p.uuid,
+          kind: p.kind,
+          title: p.name,
+          cwd: p.cwd,
+        })),
+        focusedPane: 0,
+        paneHeights: panesInTile.map(p => p.height ?? 1),
+      }
+    })
+
+    const tileWidths = sortedTileIndices.map(tileIdx => {
+      const panesInTile = tileMap.get(tileIdx)!
+      return panesInTile[0]?.width ?? 0.5
+    })
+
+    return {
+      uuid: ws.uuid,
+      name: ws.name,
+      customName: true,
+      tiles,
+      tileWidths,
+      focusedTile: 0,
+    }
+  })
+
+  return { tree: treeWorkspaces, isReady }
+}
+
+// ─── Workspace Mutations ──────────────────────────────────────────────────────
 
 export function useCreateWorkspace() {
   const qc = useQueryClient()

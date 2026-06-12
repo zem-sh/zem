@@ -24,7 +24,7 @@ import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Bell, ChevronRight, CogFour, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
 import { BotIcon } from 'lucide-react'
-import { useServers } from '@/lib/queries'
+import { useServers, useWorkspacesTree, createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
 
 type WsMenuItem = {
   label: string
@@ -105,12 +105,41 @@ function WorkspaceContextMenu({
 
   const newItems = allPanes.map(p => ({
     label: p.title,
-    action: () => s.newTile(p.kind),
+    action: () => {
+      const tileCount = ws.tiles.length
+      createPane({
+        workspace_uuid: ws.uuid,
+        kind: p.kind,
+        name: "",
+        width: 0.5,
+        height: 1,
+        position: tileCount,
+        tile_index: tileCount,
+        pane_index: 0,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
+    },
   }))
 
   const splitDownItems = allPanes.map(p => ({
     label: p.title,
-    action: () => s.splitDown(wsIdx, tileIdx!, p.kind),
+    action: () => {
+      const tile = ws.tiles[tileIdx!]
+      const paneCount = tile?.panes.length ?? 0
+      createPane({
+        workspace_uuid: ws.uuid,
+        kind: p.kind,
+        name: "",
+        width: 1,
+        height: 1,
+        position: paneCount,
+        tile_index: tileIdx!,
+        pane_index: paneCount,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
+    },
   }))
 
   const paneDescriptor = paneRegistry.get(paneKind ?? '')
@@ -122,7 +151,7 @@ function WorkspaceContextMenu({
     {
       label: 'New Workspace',
       shortcut: '\u2318N',
-      action: () => s.newWorkspace(),
+      action: () => createWorkspace(`untitled ${s.workspaces.length + 1}`).catch(() => {}),
     },
     'separator',
     {
@@ -140,7 +169,7 @@ function WorkspaceContextMenu({
       label: 'Close Workspace',
       shortcut: '\u2318W',
       danger: true,
-      action: () => s.closeWorkspace(wsIdx),
+      action: () => deleteWorkspace(ws.uuid).catch(() => {}),
     },
   ]
 
@@ -162,7 +191,7 @@ function WorkspaceContextMenu({
         label: 'Close Pane',
         shortcut: '\u2318W',
         danger: true,
-        action: () => s.closePane(wsIdx, tileIdx!, paneIdx!),
+        action: () => deletePane(paneUuid!).catch(() => {}),
       },
     ]
     : []
@@ -215,7 +244,8 @@ export function AppSidebar() {
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
-  const { workspaces, focusedWs, focusedPaneUuid, selectWorkspace, newWorkspace, renameWorkspace, focusPane } = useTilingStore()
+  const { tree: workspaces } = useWorkspacesTree()
+  const { focusedWs, focusedPaneUuid, selectWorkspace, focusPane } = useTilingStore()
   const { data: servers } = useServers()
 
   const [renaming, setRenaming] = useState<number | null>(null)
@@ -253,7 +283,8 @@ export function AppSidebar() {
 
   const commitRename = () => {
     if (renaming !== null && renameValue.trim()) {
-      renameWorkspace(renaming, renameValue.trim())
+      const ws = workspaces[renaming]
+      if (ws) updateWorkspace(ws.uuid, renameValue.trim()).catch(() => {})
     }
     setRenaming(null)
   }
@@ -334,7 +365,7 @@ export function AppSidebar() {
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
             <SidebarGroup className="min-h-0 overflow-hidden text-sm t-resize" style={{ flex: groupFlex(0, ratios[0]) }}>
               <SidebarGroupLabel>WORKSPACES</SidebarGroupLabel>
-              <SidebarGroupAction onClick={newWorkspace}>
+              <SidebarGroupAction onClick={() => createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => {})}>
                 <Plus strokeWidth={2.5} /> <span className="sr-only">Add Workspace</span>
               </SidebarGroupAction>
               <ScrollFade>
@@ -418,7 +449,7 @@ export function AppSidebar() {
                                 const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
                                 return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
                               })()}
-                              <span>{pane.title}</span>
+                              <span>{!!pane.title ? pane.title : pane.cwd}</span>
                             </div>
                           ))
                         ))}

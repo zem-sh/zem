@@ -20,6 +20,8 @@ import { registerStatsPane, setAddonApi as setStatsAddonApi } from '@maal/stats-
 import { loadSession, loadSessionIntoStore, setupAutoSave } from './store/session-store'
 import { initConfig, updateConfig, getConfig, registerStoreSync, type MaalConfig } from './lib/config'
 import { addonApi } from './lib/api'
+import { setQueryClient } from './lib/queries'
+import { WorkspacesProvider } from './components/workspaces-provider'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +31,8 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+setQueryClient(queryClient)
 
 registerTerminalPane()
 registerExplorerPane()
@@ -77,7 +81,6 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
     void (async () => {
       const saved = await loadSession()
       if (saved) {
-        // Notify about missing servers (non-blocking)
         if (saved.servers?.length) {
           try {
             const { serverApi } = await import('@/lib/api')
@@ -94,10 +97,6 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
         }
         await loadSessionIntoStore(saved)
       }
-
-      // Sync workspaces from server (creates local tiles for server workspaces)
-      const { useTilingStore } = await import('./store/tiling-store')
-      await useTilingStore.getState().refreshFromServer()
 
       cleanup = setupAutoSave()
       setReady(true)
@@ -133,9 +132,11 @@ if (!rootElement.innerHTML) {
             <TooltipProvider>
               <SidebarProvider>
                 <PaneProviderWrapper>
-                  <SessionLoader>
-                    <RouterProvider router={router} />
-                  </SessionLoader>
+                  <WorkspacesProvider>
+                    <SessionLoader>
+                      <RouterProvider router={router} />
+                    </SessionLoader>
+                  </WorkspacesProvider>
                 </PaneProviderWrapper>
               </SidebarProvider>
             </TooltipProvider>

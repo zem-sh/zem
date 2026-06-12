@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTilingStore } from '@/store/tiling-store'
 import { paneRegistry } from '@maal/pane'
 import { paneApi } from '@/lib/api'
+import { invalidateQueries, createPane, deletePane } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 type MenuItem = {
@@ -140,12 +141,41 @@ export function PaneContextMenu({
 
   const newItems = allPanes.map(p => ({
     label: p.title,
-    action: () => s.newTile(p.kind),
+    action: () => {
+      const tileCount = ws?.tiles.length ?? 0
+      createPane({
+        workspace_uuid: ws!.uuid,
+        kind: p.kind,
+        name: "",
+        width: 0.5,
+        height: 1,
+        position: tileCount,
+        tile_index: tileCount,
+        pane_index: 0,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
+    },
   }))
 
   const splitDownItems = allPanes.map(p => ({
     label: p.title,
-    action: () => s.splitDown(wsIdx, tileIdx, p.kind),
+    action: () => {
+      const tile = ws?.tiles[tileIdx]
+      const paneCount = tile?.panes.length ?? 0
+      createPane({
+        workspace_uuid: ws!.uuid,
+        kind: p.kind,
+        name: "",
+        width: 1,
+        height: 1,
+        position: paneCount,
+        tile_index: tileIdx,
+        pane_index: paneCount,
+      }).then(created => {
+        useTilingStore.getState().focusPaneByUuid(created.uuid)
+      }).catch(() => {})
+    },
   }))
 
   const paneDescriptor = paneRegistry.get(paneKind)
@@ -172,7 +202,7 @@ export function PaneContextMenu({
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
           paneApi.update(paneUuid, { name: newName }).then(() => {
-            useTilingStore.getState().refreshFromServer()
+            invalidateQueries({ queryKey: ['panes'] })
           }).catch(console.error)
         }
       },
@@ -183,7 +213,7 @@ export function PaneContextMenu({
       label: 'Close Pane',
       shortcut: '\u2318W',
       danger: true,
-      action: () => s.closePane(wsIdx, tileIdx, paneIdx),
+      action: () => deletePane(paneUuid).catch(() => {}),
     },
     'separator',
     {

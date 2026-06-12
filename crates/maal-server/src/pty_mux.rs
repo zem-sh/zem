@@ -50,6 +50,7 @@ impl PtyMux {
         rows: u16,
         env_vars: &HashMap<String, String>,
         scrollback: Arc<tokio::sync::Mutex<ScrollbackManager>>,
+        db: Arc<tokio::sync::Mutex<crate::db::Database>>,
     ) -> Result<PtyHandle, String> {
         if self.pty_count >= MAX_PTY_LIMIT {
             return Err(format!(
@@ -75,6 +76,7 @@ impl PtyMux {
         let bg_output_tx = output_tx.clone();
         let bg_pane_id = pane_id.to_string();
         let bg_child_pid = child_pid;
+        let bg_db = db;
         let reader_handle = tokio::spawn(async move {
             let pty = match AsyncPty::new(master_fd) {
                 Ok(p) => p,
@@ -98,9 +100,39 @@ impl PtyMux {
                             Ok(n) => {
                                 let data = buf[..n].to_vec();
                                 tracing::debug!("PTY read: pane={}, bytes={}", bg_pane_id, data.len());
-                                {
+                                let (detected_cwd, detected_status, detected_last_cmd, detected_running_proc) = {
                                     let mut mgr = scrollback.lock().await;
-                                    mgr.write_output(&bg_pane_id, &data);
+                                    mgr.write_output(&bg_pane_id, &data)
+                                };
+                                let db_lock = bg_db.lock().await;
+                                // Persist CWD to DB if OSC 7 detected a directory change
+                                if let Some(cwd) = detected_cwd {
+                                    if let Err(e) = db_lock.set_pane_cwd(&bg_pane_id, &cwd).await {
+                                        tracing::warn!("Failed to persist CWD for {}: {}", bg_pane_id, e);
+                                    }
+                                }
+                                // Persist status to DB if OSC 1337 detected a command status change
+                                if let Some(status) = detected_status {
+                                    if let Err(e) = db_lock.set_pane_status(&bg_pane_id, &status).await {
+                                        tracing::warn!("Failed to persist status for {}: {}", bg_pane_id, e);
+                                    }
+                                }
+                                // Persist last_command to DB extra column if OSC 1337 CmdText detected
+                                if let Some(cmd) = detected_last_cmd {
+                                    if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "last_command", &cmd).await {
+                                        tracing::warn!("Failed to persist last_command for {}: {}", bg_pane_id, e);
+                                    }
+                                }
+                                // Persist running_process to DB extra column
+                                if let Some(proc_name) = detected_running_proc {
+                                    if proc_name.is_empty() {
+                                        // Clear running_process on CmdEnd
+                                        if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "running_process", "").await {
+                                            tracing::warn!("Failed to clear running_process for {}: {}", bg_pane_id, e);
+                                        }
+                                    } else if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "running_process", &proc_name).await {
+                                        tracing::warn!("Failed to persist running_process for {}: {}", bg_pane_id, e);
+                                    }
                                 }
                                 let _ = bg_output_tx.send(data);
                             }
