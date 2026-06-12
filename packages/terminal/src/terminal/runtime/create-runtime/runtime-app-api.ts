@@ -1,7 +1,7 @@
 import type { InputHandler, MouseMode } from "../../input";
 import { initWebGPU, initWebGL, type WebGPUState, type WebGLState } from "../../renderer";
 import type { PtyTransport } from "../../pty";
-import type { GhosttyTheme } from "@maal/theme";
+import type { GhosttyTheme } from "../../../theme/ghostty";
 import {
   copyToClipboard as writeClipboardText,
   pasteFromClipboard as readClipboardText,

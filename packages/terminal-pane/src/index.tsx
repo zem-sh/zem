@@ -18,7 +18,7 @@ import {
   FONT_URL_NOTO_CJK_SC,
 } from '@maal/terminal'
 
-import { getBuiltinTheme, type GhosttyTheme } from '@maal/theme'
+import { getBuiltinTheme, type GhosttyTheme } from '@maal/terminal'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal as TerminalIcon } from 'lucide-react'

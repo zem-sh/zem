@@ -1,4 +1,4 @@
-import { colorToFloats, type ThemeTerminalColor } from "@maal/theme";
+import { colorToFloats, type ThemeTerminalColor } from "../../../theme/ghostty";
 import type { Color } from "../../renderer";
 
 export type RuntimeTerminalColor =

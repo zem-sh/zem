@@ -15,11 +15,11 @@
   "module": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "build:wasm": "tsx ../terminal-pane/scripts/build-wasm.ts"
+    "build:wasm": "tsx ../terminal-pane/scripts/build-wasm.ts",
+    "build:themes": "tsx scripts/generate-builtin-themes.ts"
   },
   "dependencies": {
     "@maal/keyboard": "workspace:*",
-    "@maal/theme": "workspace:*",
     "text-shaper": "0.1.22"
   },
   "devDependencies": {

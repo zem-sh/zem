@@ -1,5 +1,5 @@
 import { useTheme } from '@/components/theme-provider'
-import { listBuiltinThemeNames } from '@maal/theme'
+import { listBuiltinThemeNames } from '@maal/terminal'
 import { useTerminalSettings } from '@maal/terminal-pane'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -8,7 +8,6 @@ import { useTilingStore } from '@/store/tiling-store'
 import { TerminalSettings } from '@/components/terminal-settings'
 import { useSettingsStore } from '@/store/settings-store'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { GHOSTTY_VERSION } from '@maal/terminal-pane'
 import { HexColorPicker } from 'react-colorful'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -16,6 +15,12 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingGroups } from '@/lib/keybindings'
 
 const terminalThemeNames = listBuiltinThemeNames()
+
+const settingsNav = [
+  { value: 'general', label: 'General' },
+  { value: 'keybindings', label: 'Keybindings' },
+  { value: 'about', label: 'About' },
+]
 
 export function SettingsDialog() {
   const open = useSettingsStore(s => s.open)
@@ -25,28 +30,28 @@ export function SettingsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-200 h-[50vh] overflow-hidden flex flex-col p-0 gap-0 bg-background">
+      <DialogContent className="sm:max-w-200 h-[50vh] overflow-hidden flex p-0 gap-0 bg-background">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden p-2">
-          <div className="flex items-center justify-between shrink-0">
-            <TabsList>
-              <TabsTrigger value="general">General</TabsTrigger>
-              <TabsTrigger value="keybindings">Keybindings</TabsTrigger>
-              <TabsTrigger value="about">About</TabsTrigger>
-            </TabsList>
-          </div>
-          <div className="flex-1 overflow-auto scrollbar-none">
-            <TabsContent value="general">
-              <GeneralSettings />
-            </TabsContent>
-            <TabsContent value="keybindings">
-              <KeybindingsSettings />
-            </TabsContent>
-            <TabsContent value="about">
-              <AboutSettings />
-            </TabsContent>
-          </div>
-        </Tabs>
+        <nav className="w-40 shrink-0 border-r border-border p-2 flex flex-col gap-0.5">
+          {settingsNav.map(item => (
+            <button
+              key={item.value}
+              onClick={() => setTab(item.value)}
+              className={`text-left text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                tab === item.value
+                  ? 'bg-accent text-accent-foreground font-medium'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="flex-1 overflow-auto scrollbar-none p-4">
+          {tab === 'general' && <GeneralSettings />}
+          {tab === 'keybindings' && <KeybindingsSettings />}
+          {tab === 'about' && <AboutSettings />}
+        </div>
       </DialogContent>
     </Dialog>
   )

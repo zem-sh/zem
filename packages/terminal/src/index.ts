@@ -60,3 +60,22 @@ export {
 } from "./fonts/font-urls"
 
 export { GHOSTTY_VERSION } from "./terminal/wasm/embedded"
+
+// Theme APIs
+export type { ThemeColor, ThemeTerminalColor, GhosttyTheme } from "./theme/ghostty"
+export {
+  parseGhosttyTheme,
+  parseGhosttyColor,
+  parseGhosttyTerminalColor,
+  colorToFloats,
+  colorToRgbU32,
+} from "./theme/ghostty"
+export {
+  listBuiltinThemeNames,
+  isBuiltinThemeName,
+  getBuiltinThemeSource,
+  getBuiltinTheme,
+} from "./theme/catalog"
+export type { TerminalBuiltinThemeName } from "./theme/catalog"
+export { BUILTIN_THEME_NAMES, BUILTIN_THEME_SOURCES } from "./theme/builtin-themes"
+export type { BuiltinThemeName } from "./theme/builtin-themes"

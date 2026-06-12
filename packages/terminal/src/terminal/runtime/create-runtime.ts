@@ -15,7 +15,7 @@ import {
 } from "../fonts";
 import type { TerminalWasm, RenderState, TerminalWasmExports } from "../wasm";
 import { createWebSocketPtyTransport, type PtyTransport } from "../pty";
-import type { GhosttyTheme } from "@maal/theme";
+import type { GhosttyTheme } from "../../theme/ghostty";
 import {
   ensureInstanceBuffer,
   ensureGLInstanceBuffer,

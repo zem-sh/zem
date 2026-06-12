@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react"
-import { applyTheme, themeVariantToTerminalTheme } from "@maal/theme"
+import { applyTheme, themeVariantToTerminalTheme } from "@/lib/theme"
 import { useTerminalSettings } from "@maal/terminal-pane"
 import { updateConfig, getConfig } from "@/lib/config"
 

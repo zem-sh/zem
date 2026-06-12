@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { listBuiltinThemeNames } from '@maal/theme'
+import { listBuiltinThemeNames } from '@maal/terminal'
 import type { ShaderPreset, DemoKind } from '@maal/terminal'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'

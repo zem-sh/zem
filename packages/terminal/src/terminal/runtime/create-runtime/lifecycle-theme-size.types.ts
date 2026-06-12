@@ -1,7 +1,7 @@
 import type { InputHandler } from "../../input";
 import type { FontManagerState } from "../../fonts";
 import type { Color, WebGLState, WebGPUState } from "../../renderer";
-import type { GhosttyTheme } from "@maal/theme";
+import type { GhosttyTheme } from "../../../theme/ghostty";
 import type { RuntimeTerminalColor } from "./highlight-terminal-color-utils";
 import type { TerminalWasm } from "../../wasm";
 import type { TerminalAppCallbacks } from "../types";

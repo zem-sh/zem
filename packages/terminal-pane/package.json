@@ -18,7 +18,6 @@
   "dependencies": {
     "@maal/pane": "workspace:*",
     "@maal/terminal": "workspace:*",
-    "@maal/theme": "workspace:*",
     "@tauri-apps/api": "^2",
     "lucide-react": "^1.16.0",
     "react": "^19.1.0",

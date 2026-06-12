@@ -1,4 +1,4 @@
-import { colorToFloats, colorToRgbU32, type GhosttyTheme } from "@maal/theme";
+import { colorToFloats, colorToRgbU32, type GhosttyTheme } from "../../../theme/ghostty";
 import { runtimeTerminalColorFromTheme } from "./highlight-terminal-color-utils";
 import type { LifecycleThemeSizeDeps } from "./lifecycle-theme-size.types";
 

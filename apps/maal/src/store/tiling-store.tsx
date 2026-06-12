@@ -148,6 +148,10 @@ interface TilingState {
   movePaneLeft: (wsIdx: number, tileIdx: number, paneIdx: number) => void
   movePaneRight: (wsIdx: number, tileIdx: number, paneIdx: number) => void
 
+  // ── Drag reorder actions
+  reorderWorkspaces: (fromIndex: number, toIndex: number) => void
+  reorderPanes: (wsIdx: number, tileIdx: number, fromIndex: number, toIndex: number) => void
+
   // ── Layout actions
   setPadding: (v: number) => void
   setBorderSize: (v: number) => void
@@ -565,6 +569,51 @@ export const useTilingStore = create<TilingState>((set, get) => ({
           wi !== wsIdx ? w2 : { ...w2, tiles, tileWidths, focusedTile }
         ),
         focusedPaneUuid: pane.uuid,
+      }
+    }),
+
+  // ── Drag reorder ──────────────────────────────────────────────────────────
+
+  reorderWorkspaces: (fromIndex, toIndex) =>
+    set(s => {
+      const workspaces = [...s.workspaces]
+      const [moved] = workspaces.splice(fromIndex, 1)
+      workspaces.splice(toIndex, 0, moved)
+      const focusedWs = s.focusedWs === fromIndex
+        ? toIndex
+        : s.focusedWs > fromIndex && s.focusedWs <= toIndex
+          ? s.focusedWs - 1
+          : s.focusedWs < fromIndex && s.focusedWs >= toIndex
+            ? s.focusedWs + 1
+            : s.focusedWs
+      return { workspaces, focusedWs }
+    }),
+
+  reorderPanes: (wsIdx, tileIdx, fromIndex, toIndex) =>
+    set(s => {
+      const ws = s.workspaces[wsIdx]
+      if (!ws) return s
+      const tile = ws.tiles[tileIdx]
+      if (!tile) return s
+
+      const panes = [...tile.panes]
+      const paneHeights = [...tile.paneHeights]
+      const [moved] = panes.splice(fromIndex, 1)
+      const movedHeight = paneHeights.splice(fromIndex, 1)[0] ?? 1
+      panes.splice(toIndex, 0, moved)
+      paneHeights.splice(toIndex, 0, movedHeight)
+
+      const focusedPane = s.focusedPaneUuid === moved.uuid ? toIndex : tile.focusedPane
+
+      return {
+        workspaces: s.workspaces.map((w, wi) =>
+          wi !== wsIdx ? w : {
+            ...w,
+            tiles: w.tiles.map((t, ti) =>
+              ti !== tileIdx ? t : { ...t, panes, paneHeights, focusedPane }
+            ),
+          }
+        ),
       }
     }),
 

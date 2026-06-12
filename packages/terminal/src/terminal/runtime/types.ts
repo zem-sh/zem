@@ -1,7 +1,7 @@
 import type { DesktopNotification, InputHandler, MouseMode } from "../input";
 import type { PtyTransport } from "../pty";
 import type { WebGPUCoreState } from "../renderer";
-import type { GhosttyTheme } from "@maal/theme";
+import type { GhosttyTheme } from "../../theme/ghostty";
 import type { TerminalWasm } from "../wasm";
 import type { SearchViewportMatch } from "../wasm";
 import type { Font as TextShaperFont } from "text-shaper";
