@@ -21,6 +21,7 @@ tracing-subscriber = { workspace = true }
 sqlx = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
+ringbuf = { workspace = true }
 libc = "0.2"
 futures-util = { version = "0.3", features = ["sink"] }
 tokio-stream = "0.1"

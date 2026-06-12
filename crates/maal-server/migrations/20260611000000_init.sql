@@ -43,11 +43,14 @@ CREATE TABLE IF NOT EXISTS panes (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS scrollback (
-    pane_uuid UUID PRIMARY KEY,
-    content BYTEA NOT NULL DEFAULT '\x'::bytea,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE IF NOT EXISTS scrollback_chunks (
+    pane_uuid UUID NOT NULL,
+    seq BIGSERIAL NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (pane_uuid, seq)
 );
+CREATE INDEX IF NOT EXISTS idx_scrollback_chunks_pane ON scrollback_chunks(pane_uuid);
 
 CREATE TABLE IF NOT EXISTS sessions (
     server_uuid UUID PRIMARY KEY REFERENCES servers(uuid) ON DELETE CASCADE,
@@ -143,9 +146,6 @@ CREATE TRIGGER workspaces_updated_at BEFORE UPDATE ON workspaces
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 CREATE TRIGGER panes_updated_at BEFORE UPDATE ON panes
-FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-
-CREATE TRIGGER scrollback_updated_at BEFORE UPDATE ON scrollback
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 CREATE TRIGGER sessions_updated_at BEFORE UPDATE ON sessions

@@ -1,53 +1,56 @@
 use std::collections::HashMap;
+use ringbuf::{HeapRb, traits::{RingBuffer, Consumer, Observer}};
 
 const DEFAULT_CAPACITY: usize = 10 * 1024 * 1024; // 10MB per pane
 
+struct Pane {
+    buffer: HeapRb<u8>,
+    pending: Vec<u8>,
+    cwd: Option<String>,
+}
+
 pub struct ScrollbackManager {
-    buffers: HashMap<String, Vec<u8>>,
-    cwds: HashMap<String, String>,
+    panes: HashMap<String, Pane>,
     capacity: usize,
 }
 
 impl ScrollbackManager {
     pub fn new() -> Self {
         Self {
-            buffers: HashMap::new(),
-            cwds: HashMap::new(),
+            panes: HashMap::new(),
             capacity: DEFAULT_CAPACITY,
         }
     }
 
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            buffers: HashMap::new(),
-            cwds: HashMap::new(),
+            panes: HashMap::new(),
             capacity,
         }
     }
 
-    pub fn set_cwd(&mut self, pane_uuid: &str, cwd: &str) {
-        self.cwds.insert(pane_uuid.to_string(), cwd.to_string());
-    }
-
-    pub fn get_cwd(&self, pane_uuid: &str) -> Option<String> {
-        self.cwds.get(pane_uuid).cloned()
-    }
-
     pub fn create_buffer(&mut self, pane_uuid: &str) {
-        if !self.buffers.contains_key(pane_uuid) {
-            tracing::debug!("Creating scrollback buffer for pane {}", pane_uuid);
-            self.buffers
-                .insert(pane_uuid.to_string(), Vec::with_capacity(4096));
+        self.panes.entry(pane_uuid.to_string()).or_insert_with(|| Pane {
+            buffer: HeapRb::new(self.capacity),
+            pending: Vec::new(),
+            cwd: None,
+        });
+    }
+
+    pub fn set_cwd(&mut self, pane_uuid: &str, cwd: &str) {
+        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+            pane.cwd = Some(cwd.to_string());
         }
     }
 
+    pub fn get_cwd(&self, pane_uuid: &str) -> Option<String> {
+        self.panes.get(pane_uuid).and_then(|p| p.cwd.clone())
+    }
+
     pub fn write_output(&mut self, pane_uuid: &str, data: &[u8]) {
-        if let Some(buf) = self.buffers.get_mut(pane_uuid) {
-            buf.extend_from_slice(data);
-            if buf.len() > self.capacity {
-                let excess = buf.len() - self.capacity;
-                buf.drain(..excess);
-            }
+        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+            pane.buffer.push_slice_overwrite(data);
+            pane.pending.extend_from_slice(data);
         } else {
             tracing::warn!(
                 "No scrollback buffer for pane {} (data lost: {} bytes)",
@@ -57,53 +60,55 @@ impl ScrollbackManager {
         }
     }
 
-    pub fn drain(&mut self, pane_uuid: &str) -> Vec<u8> {
-        self.buffers
-            .remove(pane_uuid)
-            .unwrap_or_default()
-    }
-
-    pub fn get(&self, pane_uuid: &str) -> Vec<u8> {
-        self.buffers
-            .get(pane_uuid)
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    pub fn clear(&mut self, pane_uuid: &str) {
-        if let Some(buf) = self.buffers.get_mut(pane_uuid) {
-            buf.clear();
+    pub fn get_history(&self, pane_uuid: &str) -> Vec<u8> {
+        if let Some(pane) = self.panes.get(pane_uuid) {
+            let (left, right) = pane.buffer.as_slices();
+            let mut history = Vec::with_capacity(left.len() + right.len());
+            history.extend_from_slice(left);
+            history.extend_from_slice(right);
+            history
+        } else {
+            Vec::new()
         }
     }
 
-    pub fn feed(&mut self, pane_uuid: &str, data: &[u8]) {
-        if let Some(buf) = self.buffers.get_mut(pane_uuid) {
-            buf.extend_from_slice(data);
-            if buf.len() > self.capacity {
-                let excess = buf.len() - self.capacity;
-                buf.drain(..excess);
-            }
-        } else {
-            let mut buf = Vec::with_capacity(data.len());
-            buf.extend_from_slice(data);
-            self.buffers.insert(pane_uuid.to_string(), buf);
+    pub fn take_pending(&mut self, pane_uuid: &str) -> Option<Vec<u8>> {
+        let pane = self.panes.get_mut(pane_uuid)?;
+        if pane.pending.is_empty() {
+            return None;
+        }
+        Some(std::mem::take(&mut pane.pending))
+    }
+
+    pub fn clear(&mut self, pane_uuid: &str) {
+        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+            pane.buffer = HeapRb::new(self.capacity);
+            pane.pending.clear();
         }
     }
 
     pub fn remove_buffer(&mut self, pane_uuid: &str) {
-        self.buffers.remove(pane_uuid);
+        self.panes.remove(pane_uuid);
     }
 
     pub fn has_buffer(&self, pane_uuid: &str) -> bool {
-        self.buffers.contains_key(pane_uuid)
+        self.panes.contains_key(pane_uuid)
     }
 
-    pub fn pane_uuids(&self) -> Vec<String> {
-        self.buffers.keys().cloned().collect()
+    pub fn pane_ids(&self) -> impl Iterator<Item = &String> {
+        self.panes.keys()
     }
 
     pub fn get_buffer_len(&self, pane_uuid: &str) -> usize {
-        self.buffers.get(pane_uuid).map_or(0, |b| b.len())
+        self.panes.get(pane_uuid).map_or(0, |p| p.buffer.occupied_len())
+    }
+
+    pub fn get_dirty_panes(&self) -> Vec<String> {
+        self.panes
+            .iter()
+            .filter(|(_, p)| !p.pending.is_empty())
+            .map(|(uuid, _)| uuid.clone())
+            .collect()
     }
 }
 

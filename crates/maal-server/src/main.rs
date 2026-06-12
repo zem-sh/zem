@@ -4,6 +4,7 @@ mod db;
 mod grpc_service;
 mod pty_mux;
 mod scrollback;
+mod scrollback_persister;
 mod users;
 mod workspace_addon_manager;
 
@@ -346,6 +347,15 @@ async fn handle_start(
 
     // Initialize scrollback manager
     let scrollback_manager = Arc::new(Mutex::new(scrollback::ScrollbackManager::new()));
+
+    // Spawn scrollback persister (saves dirty panes every 5 seconds)
+    {
+        let persister_handle = scrollback_persister::spawn_persister(
+            scrollback_manager.clone(),
+            db.clone(),
+        ).await;
+        // Persister runs in background until server shuts down
+    }
 
     // Spawn Postgres NOTIFY listener for cross-process notification streaming
     {

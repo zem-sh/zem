@@ -202,17 +202,53 @@ impl Database {
         Ok(())
     }
 
-    // ── Scrollback ───────────────────────────────────────────────────────
+    // ── Scrollback Chunks ────────────────────────────────────────────────
 
-    pub async fn save_scrollback(&self, pane_uuid: &str, content: &[u8]) -> Result<()> {
+    pub async fn save_scrollback_chunks(&self, pane_uuid: &str, content: &[u8]) -> Result<()> {
+        if content.is_empty() {
+            return Ok(());
+        }
         let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+
+        // Clear existing chunks for this pane
+        sqlx::query("DELETE FROM scrollback_chunks WHERE pane_uuid = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        // Split into 64KB chunks
+        const CHUNK_SIZE: usize = 64 * 1024;
+        let mut offset = 0;
+        while offset < content.len() {
+            let end = (offset + CHUNK_SIZE).min(content.len());
+            let chunk = &content[offset..end];
+            sqlx::query(
+                "INSERT INTO scrollback_chunks (pane_uuid, data) VALUES ($1, $2)",
+            )
+            .bind(id)
+            .bind(chunk)
+            .execute(&self.pool)
+            .await?;
+            offset = end;
+        }
+        Ok(())
+    }
+
+    pub async fn append_scrollback_chunk(&self, pane_uuid: &str, data: &[u8]) -> Result<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        tracing::info!(
+            "append_scrollback_chunk: pane={}, bytes={}",
+            pane_uuid,
+            data.len()
+        );
         sqlx::query(
-            "INSERT INTO scrollback (pane_uuid, content)
-             VALUES ($1, $2)
-             ON CONFLICT(pane_uuid) DO UPDATE SET content = EXCLUDED.content",
+            "INSERT INTO scrollback_chunks (pane_uuid, data) VALUES ($1, $2)",
         )
         .bind(id)
-        .bind(content)
+        .bind(data)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -220,13 +256,39 @@ impl Database {
 
     pub async fn load_scrollback(&self, pane_uuid: &str) -> Result<Option<Vec<u8>>> {
         let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
-        let row = sqlx::query_scalar::<_, Vec<u8>>(
-            "SELECT content FROM scrollback WHERE pane_uuid = $1",
+        let rows = sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT data FROM scrollback_chunks WHERE pane_uuid = $1 ORDER BY seq",
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
-        Ok(row)
+
+        tracing::info!(
+            "load_scrollback: pane={}, chunks={}, total_bytes={}",
+            pane_uuid,
+            rows.len(),
+            rows.iter().map(|r| r.len()).sum::<usize>()
+        );
+
+        if rows.is_empty() {
+            return Ok(None);
+        }
+
+        let total_len: usize = rows.iter().map(|r| r.len()).sum();
+        let mut result = Vec::with_capacity(total_len);
+        for row in rows {
+            result.extend_from_slice(&row);
+        }
+        Ok(Some(result))
+    }
+
+    pub async fn clear_scrollback(&self, pane_uuid: &str) -> Result<()> {
+        let id = Uuid::parse_str(pane_uuid).context("invalid pane uuid")?;
+        sqlx::query("DELETE FROM scrollback_chunks WHERE pane_uuid = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn get_pane_cwd(&self, pane_uuid: &str) -> Result<Option<String>> {

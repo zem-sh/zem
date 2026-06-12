@@ -74,6 +74,7 @@ use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::pty_mux::{self, PtyMux, PtyHandle};
 use crate::scrollback::ScrollbackManager;
+use crate::scrollback_persister;
 use crate::workspace_addon_manager::WorkspaceAddonManager;
 
 pub struct MaalServiceImpl {
@@ -413,8 +414,20 @@ impl MaalService for MaalServiceImpl {
         request: Request<DeletePaneRequest>,
     ) -> Result<Response<DeletePaneResponse>, Status> {
         let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.delete_pane(&req.uuid).await.map_err(internal_err)?;
+
+        // Clean up scrollback from DB and memory
+        {
+            let mut mgr = self.scrollback_manager.lock().await;
+            mgr.remove_buffer(&req.uuid);
+        }
+        {
+            let db_lock = self.db.lock().await;
+            if let Err(e) = db_lock.clear_scrollback(&req.uuid).await {
+                tracing::warn!("Failed to clear scrollback for {}: {}", req.uuid, e);
+            }
+            db_lock.delete_pane(&req.uuid).await.map_err(internal_err)?;
+        }
+
         Ok(Response::new(DeletePaneResponse {}))
     }
 
@@ -488,10 +501,10 @@ impl MaalService for MaalServiceImpl {
                                                             )),
                                                         })).await;
 
-                                                        // Replay scrollback from in-memory buffer
+                                                        // Replay scrollback from in-memory ring buffer
                                                         {
                                                             let mgr = scrollback_manager.lock().await;
-                                                            let scrollback = mgr.get(pane_uuid);
+                                                            let scrollback = mgr.get_history(pane_uuid);
                                                             drop(mgr);
                                                             if !scrollback.is_empty() {
                                                                 let _ = output_tx.send(Ok(PaneOutput {
@@ -526,17 +539,16 @@ impl MaalService for MaalServiceImpl {
                                                     mgr.create_buffer(pane_uuid);
                                                 }
 
-                                                // Load saved scrollback from DB and replay to client
+                                                // Load saved scrollback from DB and replay to client (display only, not buffered)
                                                 {
                                                     let db_lock = db.lock().await;
                                                     if let Ok(Some(saved)) = db_lock.load_scrollback(pane_uuid).await {
+                                                        tracing::info!(
+                                                            "Reattach: loaded {} bytes of scrollback for pane {}",
+                                                            saved.len(),
+                                                            pane_uuid
+                                                        );
                                                         if !saved.is_empty() {
-                                                            // Feed into buffer for future reattaches
-                                                            {
-                                                                let mut mgr = scrollback_manager.lock().await;
-                                                                mgr.feed(pane_uuid, &saved);
-                                                            }
-                                                            // Replay to client immediately
                                                             let _ = output_tx.send(Ok(PaneOutput {
                                                                 pane_uuid: pane_uuid.to_string(),
                                                                 data: Some(pane_output::Data::Output(saved)),
@@ -658,23 +670,18 @@ impl MaalService for MaalServiceImpl {
                                         let exit_code = pty_mux::reap_child_nonblocking(h.child_pid)
                                             .unwrap_or(0);
 
-                                        // Save scrollback and CWD to DB before exit
+                                        tracing::info!("Pane {} exited (code={}), cleaning up", pane_uuid, exit_code);
+
+                                        // Clean up: delete scrollback from DB and memory
                                         {
                                             let mut mgr = scrollback_manager.lock().await;
-                                            let scrollback = mgr.get(&pane_uuid);
-                                            let cwd = mgr.get_cwd(&pane_uuid);
-                                            mgr.clear(&pane_uuid);
+                                            mgr.remove_buffer(&pane_uuid);
 
                                             let db_lock = db.lock().await;
-                                            if !scrollback.is_empty() {
-                                                if let Err(e) = db_lock.save_scrollback(&pane_uuid, &scrollback).await {
-                                                    tracing::warn!("Failed to save scrollback for {}: {}", pane_uuid, e);
-                                                }
-                                            }
-                                            if let Some(ref c) = cwd {
-                                                if let Err(e) = db_lock.set_pane_cwd(&pane_uuid, c).await {
-                                                    tracing::warn!("Failed to save CWD for {}: {}", pane_uuid, e);
-                                                }
+                                            if let Err(e) = db_lock.clear_scrollback(&pane_uuid).await {
+                                                tracing::warn!("Failed to clear scrollback for {}: {}", pane_uuid, e);
+                                            } else {
+                                                tracing::info!("Cleared scrollback chunks for pane {}", pane_uuid);
                                             }
                                         }
 
@@ -1397,7 +1404,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<SavePaneScrollbackResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.save_scrollback(&req.pane_uuid, &req.content)
+        db.save_scrollback_chunks(&req.pane_uuid, &req.content)
             .await
             .map_err(internal_err)?;
         Ok(Response::new(SavePaneScrollbackResponse {}))
@@ -1580,35 +1587,7 @@ async fn flush_scrollback(
     scrollback_manager: &Arc<Mutex<ScrollbackManager>>,
     db: &Arc<Mutex<Database>>,
 ) {
-    let pane_uuids = {
-        let mgr = scrollback_manager.lock().await;
-        mgr.pane_uuids()
-    };
-
-    tracing::info!("Flushing scrollback for {} pane(s): {:?}", pane_uuids.len(), pane_uuids);
-
-    let mut mgr = scrollback_manager.lock().await;
-    for pane_uuid in &pane_uuids {
-        let data = mgr.get(pane_uuid);
-        let cwd = mgr.get_cwd(pane_uuid);
-        mgr.clear(pane_uuid);
-
-        tracing::info!("Pane {}: {} bytes of scrollback to save", pane_uuid, data.len());
-
-        let db_lock = db.lock().await;
-        if !data.is_empty() {
-            match db_lock.save_scrollback(pane_uuid, &data).await {
-                Ok(()) => tracing::info!("Saved scrollback for {}", pane_uuid),
-                Err(e) => tracing::warn!("Failed to save scrollback for {}: {}", pane_uuid, e),
-            }
-        }
-        if let Some(ref c) = cwd {
-            if let Err(e) = db_lock.set_pane_cwd(pane_uuid, c).await {
-                tracing::warn!("Failed to save CWD for {}: {}", pane_uuid, e);
-            }
-        }
-    }
-    tracing::info!("Scrollback flushed");
+    scrollback_persister::flush_now(scrollback_manager, db).await;
 }
 
 // ── Server startup ──────────────────────────────────────────────────────────

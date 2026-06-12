@@ -90,7 +90,11 @@ impl PtyMux {
                 tokio::select! {
                     result = pty.read(&mut buf) => {
                         match result {
-                            Ok(0) => break, // EOF
+                            Ok(0) => {
+                                // Send EOF signal to stream task so it can clean up
+                                let _ = bg_output_tx.send(Vec::new());
+                                break;
+                            }
                             Ok(n) => {
                                 let data = buf[..n].to_vec();
                                 tracing::debug!("PTY read: pane={}, bytes={}", bg_pane_id, data.len());
@@ -103,6 +107,7 @@ impl PtyMux {
                             Err(e) => {
                                 if e.kind() == std::io::ErrorKind::Interrupted { continue; }
                                 tracing::warn!("Background PTY read error: {e}");
+                                let _ = bg_output_tx.send(Vec::new());
                                 break;
                             }
                         }
