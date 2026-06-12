@@ -9,11 +9,11 @@ use maal_common::proto::*;
 
 // PTY Stream State - manages gRPC streaming connections
 pub struct PtyStreamState {
-    pub streams: Arc<Mutex<HashMap<String, PtyStreamHandle>>>,
+    pub streams: Arc<Mutex<HashMap<i32, PtyStreamHandle>>>,
 }
 
 pub struct PtyStreamHandle {
-    pub pane_uuid: String,
+    pub pane_id: i32,
     pub input_tx: mpsc::Sender<PaneInput>,
 }
 
@@ -22,19 +22,19 @@ pub struct PtyStreamHandle {
 pub async fn stream_pty_init(
     app: tauri::AppHandle,
     state: tauri::State<'_, PtyStreamState>,
-    pane_uuid: String,
+    pane_id: i32,
     cwd: Option<String>,
     server_addr: Option<String>,
     user_uuid: Option<String>,
-) -> Result<String, String> {
+) -> Result<i32, String> {
     let grpc_addr = server_addr.unwrap_or_else(|| "http://127.0.0.1:50051".to_string());
     let user_uuid = user_uuid.unwrap_or_else(|| "system".to_string());
 
     // Close existing stream for this pane if any
     {
         let mut streams = state.streams.lock().await;
-        if streams.remove(&pane_uuid).is_some() {
-            tracing::info!("Closed existing stream for pane {}", pane_uuid);
+        if streams.remove(&pane_id).is_some() {
+            tracing::info!("Closed existing stream for pane {}", pane_id);
         }
     }
 
@@ -44,10 +44,10 @@ pub async fn stream_pty_init(
 
     // Store the stream handle first
     let handle = PtyStreamHandle {
-        pane_uuid: pane_uuid.clone(),
+        pane_id,
         input_tx: input_tx.clone(),
     };
-    state.streams.lock().await.insert(pane_uuid.clone(), handle);
+    state.streams.lock().await.insert(pane_id, handle);
 
     // Connect to gRPC server
     let mut client = GrpcClient::connect(&grpc_addr, &user_uuid)
@@ -65,7 +65,7 @@ pub async fn stream_pty_init(
 
     // Send init message through the stream
     let init_input = PaneInput {
-        pane_uuid: pane_uuid.clone(),
+        pane_id,
         data: Some(pane_input::Data::Init(PaneInit { cwd })),
     };
     input_tx
@@ -74,27 +74,27 @@ pub async fn stream_pty_init(
         .map_err(|e| format!("Failed to send init: {e}"))?;
 
     // Spawn output receiver task
-    let event_pane_uuid = pane_uuid.clone();
+    let event_pane_id = pane_id;
     tokio::spawn(async move {
         while let Some(output) = grpc_rx.message().await.unwrap_or(None) {
             if let Some(data) = output.data {
                 match data {
                     pane_output::Data::Output(bytes) => {
                         let _ = app.emit("pty-output", serde_json::json!({
-                            "pane_uuid": event_pane_uuid,
+                            "pane_id": event_pane_id,
                             "data": bytes,
                         }));
                     }
                     pane_output::Data::Exit(exit) => {
                         let _ = app.emit("pty-exit", serde_json::json!({
-                            "pane_uuid": event_pane_uuid,
+                            "pane_id": event_pane_id,
                             "code": exit.code,
                         }));
                         break;
                     }
                     pane_output::Data::Error(err) => {
                         let _ = app.emit("pty-error", serde_json::json!({
-                            "pane_uuid": event_pane_uuid,
+                            "pane_id": event_pane_id,
                             "message": err.message,
                         }));
                         break;
@@ -105,21 +105,21 @@ pub async fn stream_pty_init(
         }
     });
 
-    Ok(pane_uuid)
+    Ok(pane_id)
 }
 
 // Send input data to the PTY stream
 #[command]
 pub async fn stream_pty_input(
     state: tauri::State<'_, PtyStreamState>,
-    pane_uuid: String,
+    pane_id: i32,
     data: Vec<u8>,
 ) -> Result<(), String> {
     let streams = state.streams.lock().await;
-    let handle = streams.get(&pane_uuid).ok_or("Stream not found")?;
+    let handle = streams.get(&pane_id).ok_or("Stream not found")?;
 
     let input = PaneInput {
-        pane_uuid: pane_uuid.clone(),
+        pane_id,
         data: Some(pane_input::Data::Input(data)),
     };
 
@@ -130,17 +130,17 @@ pub async fn stream_pty_input(
 #[command]
 pub async fn stream_pty_resize(
     state: tauri::State<'_, PtyStreamState>,
-    pane_uuid: String,
+    pane_id: i32,
     cols: u32,
     rows: u32,
     width_px: u32,
     height_px: u32,
 ) -> Result<(), String> {
     let streams = state.streams.lock().await;
-    let handle = streams.get(&pane_uuid).ok_or("Stream not found")?;
+    let handle = streams.get(&pane_id).ok_or("Stream not found")?;
 
     let input = PaneInput {
-        pane_uuid: pane_uuid.clone(),
+        pane_id,
         data: Some(pane_input::Data::Resize(PaneResize {
             cols,
             rows,
@@ -156,10 +156,10 @@ pub async fn stream_pty_resize(
 #[command]
 pub async fn stream_pty_close(
     state: tauri::State<'_, PtyStreamState>,
-    pane_uuid: String,
+    pane_id: i32,
 ) -> Result<(), String> {
     let mut streams = state.streams.lock().await;
-    if let Some(_handle) = streams.remove(&pane_uuid) {
+    if let Some(_handle) = streams.remove(&pane_id) {
         // Channel will be dropped, causing the stream task to exit
     }
     Ok(())

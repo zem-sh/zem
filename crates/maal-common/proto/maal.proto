@@ -4,7 +4,7 @@ package maal;
 // ─── Server ───────────────────────────────────────────────────────────────
 
 message Server {
-  string uuid = 1;
+  int32 id = 1;
   string name = 2;
   string host = 3;
   uint32 port = 4;
@@ -32,7 +32,7 @@ message AddServerResponse {
 }
 
 message GetServerRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message GetServerResponse {
@@ -40,13 +40,13 @@ message GetServerResponse {
 }
 
 message RemoveServerRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message RemoveServerResponse {}
 
 message ConnectServerRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message ConnectServerResponse {
@@ -56,8 +56,8 @@ message ConnectServerResponse {
 // ─── Workspace ────────────────────────────────────────────────────────────
 
 message Workspace {
-  string uuid = 1;
-  string server_uuid = 2;
+  int32 id = 1;
+  int32 server_id = 2;
   string name = 3;
   optional string cwd = 4;
   optional string icon = 5;
@@ -67,7 +67,7 @@ message Workspace {
 }
 
 message ListWorkspacesRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
 }
 
 message ListWorkspacesResponse {
@@ -75,7 +75,7 @@ message ListWorkspacesResponse {
 }
 
 message CreateWorkspaceRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
   string name = 2;
   optional string cwd = 3;
   optional string icon = 4;
@@ -86,7 +86,7 @@ message CreateWorkspaceResponse {
 }
 
 message GetWorkspaceRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message GetWorkspaceResponse {
@@ -94,7 +94,7 @@ message GetWorkspaceResponse {
 }
 
 message UpdateWorkspaceRequest {
-  string uuid = 1;
+  int32 id = 1;
   optional string name = 2;
   optional string cwd = 3;
   optional string icon = 4;
@@ -105,7 +105,7 @@ message UpdateWorkspaceResponse {
 }
 
 message DeleteWorkspaceRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message DeleteWorkspaceResponse {}
@@ -121,7 +121,7 @@ message DevTool {
 }
 
 message ListDevToolsRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
 }
 
 message ListDevToolsResponse {
@@ -129,7 +129,7 @@ message ListDevToolsResponse {
 }
 
 message AddDevToolRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
   optional string version = 3;
 }
@@ -139,28 +139,28 @@ message AddDevToolResponse {
 }
 
 message RemoveDevToolRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
 }
 
 message RemoveDevToolResponse {}
 
 message InstallDevToolRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
 }
 
 message InstallDevToolResponse {}
 
 message UninstallDevToolRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
 }
 
 message UninstallDevToolResponse {}
 
 message ListDevToolVersionsRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string tool_name = 2;
 }
 
@@ -176,7 +176,7 @@ message EnvVar {
 }
 
 message ListEnvVarsRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
 }
 
 message ListEnvVarsResponse {
@@ -184,7 +184,7 @@ message ListEnvVarsResponse {
 }
 
 message GetEnvVarRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string key = 2;
 }
 
@@ -193,7 +193,7 @@ message GetEnvVarResponse {
 }
 
 message SetEnvVarRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string key = 2;
   string value = 3;
 }
@@ -203,14 +203,14 @@ message SetEnvVarResponse {
 }
 
 message RemoveEnvVarRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string key = 2;
 }
 
 message RemoveEnvVarResponse {}
 
 message ResolveEnvRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   optional string cwd = 2;
 }
 
@@ -229,7 +229,7 @@ message Task {
 }
 
 message ListTasksRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
 }
 
 message ListTasksResponse {
@@ -237,7 +237,7 @@ message ListTasksResponse {
 }
 
 message GetTaskRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
 }
 
@@ -246,7 +246,7 @@ message GetTaskResponse {
 }
 
 message AddTaskRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
   string command = 3;
   optional string description = 4;
@@ -259,7 +259,7 @@ message AddTaskResponse {
 }
 
 message UpdateTaskRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
   optional string command = 3;
   optional string description = 4;
@@ -272,14 +272,14 @@ message UpdateTaskResponse {
 }
 
 message RemoveTaskRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
 }
 
 message RemoveTaskResponse {}
 
 message RunTaskRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string name = 2;
   optional string cwd = 3;
 }
@@ -292,8 +292,8 @@ message RunTaskResponse {
 // ─── Pane ─────────────────────────────────────────────────────────────────
 
 message Pane {
-  string uuid = 1;
-  string workspace_uuid = 2;
+  int32 id = 1;
+  int32 workspace_id = 2;
   string kind = 3;
   string name = 4;
   optional string icon = 5;
@@ -311,7 +311,7 @@ message Pane {
 }
 
 message ListPanesRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
 }
 
 message ListPanesResponse {
@@ -319,7 +319,7 @@ message ListPanesResponse {
 }
 
 message CreatePaneRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string kind = 2;
   string name = 3;
   optional string icon = 4;
@@ -338,7 +338,7 @@ message CreatePaneResponse {
 }
 
 message GetPaneRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message GetPaneResponse {
@@ -346,7 +346,7 @@ message GetPaneResponse {
 }
 
 message UpdatePaneRequest {
-  string uuid = 1;
+  int32 id = 1;
   optional string name = 2;
   optional string icon = 3;
   optional string description = 4;
@@ -365,7 +365,7 @@ message UpdatePaneResponse {
 }
 
 message DeletePaneRequest {
-  string uuid = 1;
+  int32 id = 1;
 }
 
 message DeletePaneResponse {}
@@ -373,7 +373,7 @@ message DeletePaneResponse {}
 // ─── PTY Stream ───────────────────────────────────────────────────────────
 
 message PaneInput {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
   oneof data {
     bytes input = 2;
     PaneResize resize = 3;
@@ -396,7 +396,7 @@ message PaneInit {
 }
 
 message PaneOutput {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
   oneof data {
     bytes output = 2;
     PaneStatus status = 3;
@@ -420,14 +420,14 @@ message PaneError {
 // ─── Session ──────────────────────────────────────────────────────────────
 
 message SaveSessionRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
   string data = 2; // JSON string of full session state
 }
 
 message SaveSessionResponse {}
 
 message LoadSessionRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
 }
 
 message LoadSessionResponse {
@@ -451,7 +451,7 @@ message AddonCommandDef {
 }
 
 message PaneAddonCommandsRequest {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
 }
 
 message PaneAddonCommandsResponse {
@@ -459,7 +459,7 @@ message PaneAddonCommandsResponse {
 }
 
 message RunAddonCommandRequest {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
   string command = 2;
   string params = 3;
 }
@@ -503,7 +503,7 @@ message WorkspaceAddonCommandDef {
 }
 
 message WorkspaceAddonCommandsRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
 }
 
 message WorkspaceAddonCommandsResponse {
@@ -511,7 +511,7 @@ message WorkspaceAddonCommandsResponse {
 }
 
 message RunWorkspaceAddonCommandRequest {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   string command = 2;
   string params = 3;
 }
@@ -610,13 +610,13 @@ service MaalService {
 // ─── Notifications ─────────────────────────────────────────────────────────
 
 message Notification {
-  string id = 1;
+  int32 id = 1;
   string title = 2;
   string body = 3;
   string level = 4; // info, warning, error
   string source = 5; // system, user, addon name
   string scope_type = 6; // global, workspace, pane
-  optional string scope_uuid = 7; // workspace or pane UUID if scoped
+  optional int32 scope_id = 7; // workspace or pane ID if scoped
   bool read = 8;
   int64 created_at = 9; // unix timestamp
 }
@@ -627,7 +627,7 @@ message PushNotificationRequest {
   string level = 3; // info, warning, error
   string source = 4; // who/what created it
   string scope_type = 5; // global, workspace, pane
-  optional string scope_uuid = 6; // workspace or pane UUID
+  optional int32 scope_id = 6; // workspace or pane ID
 }
 
 message PushNotificationResponse {
@@ -636,7 +636,7 @@ message PushNotificationResponse {
 
 message ListNotificationsRequest {
   optional string scope_type = 1; // filter by scope: global, workspace, pane
-  optional string scope_uuid = 2; // filter by specific workspace/pane UUID
+  optional int32 scope_id = 2; // filter by specific workspace/pane ID
   optional bool unread_only = 3; // only unread notifications
 }
 
@@ -645,7 +645,7 @@ message ListNotificationsResponse {
 }
 
 message ReadNotificationRequest {
-  string id = 1;
+  int32 id = 1;
 }
 
 message ReadNotificationResponse {
@@ -653,13 +653,13 @@ message ReadNotificationResponse {
 }
 
 message MarkNotificationReadRequest {
-  string id = 1;
+  int32 id = 1;
 }
 
 message MarkNotificationReadResponse {}
 
 message RemoveNotificationRequest {
-  string id = 1;
+  int32 id = 1;
 }
 
 message RemoveNotificationResponse {}
@@ -678,14 +678,14 @@ message GetUserInfoResponse {
 // ─── Scrollback ────────────────────────────────────────────────────────────
 
 message SavePaneScrollbackRequest {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
   bytes content = 2;
 }
 
 message SavePaneScrollbackResponse {}
 
 message LoadPaneScrollbackRequest {
-  string pane_uuid = 1;
+  int32 pane_id = 1;
 }
 
 message LoadPaneScrollbackResponse {
@@ -695,38 +695,38 @@ message LoadPaneScrollbackResponse {
 // ─── Session State ─────────────────────────────────────────────────────────
 
 message SaveSessionStateRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
   int32 focused_ws = 2;
-  optional string focused_pane_uuid = 3;
+  optional int32 focused_pane_id = 3;
 }
 
 message SaveSessionStateResponse {}
 
 message LoadSessionStateRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
 }
 
 message LoadSessionStateResponse {
   int32 focused_ws = 1;
-  optional string focused_pane_uuid = 2;
+  optional int32 focused_pane_id = 2;
 }
 
 // ─── Workspace Order ───────────────────────────────────────────────────────
 
 message WorkspaceOrderEntry {
-  string workspace_uuid = 1;
+  int32 workspace_id = 1;
   int32 position = 2;
 }
 
 message SaveWorkspaceOrderRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
   repeated WorkspaceOrderEntry entries = 2;
 }
 
 message SaveWorkspaceOrderResponse {}
 
 message LoadWorkspaceOrderRequest {
-  string server_uuid = 1;
+  int32 server_id = 1;
 }
 
 message LoadWorkspaceOrderResponse {

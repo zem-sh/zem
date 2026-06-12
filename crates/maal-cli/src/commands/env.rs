@@ -8,14 +8,14 @@ use crate::table::DockerTable;
 pub enum EnvCommand {
     /// List environment variables for workspace
     Ls {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
     },
 
     /// Get an environment variable
     Get {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Variable key
         key: String,
@@ -23,8 +23,8 @@ pub enum EnvCommand {
 
     /// Set an environment variable
     Set {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Variable key
         key: String,
@@ -35,8 +35,8 @@ pub enum EnvCommand {
 
     /// Remove an environment variable
     Remove {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Variable key
         key: String,
@@ -44,8 +44,8 @@ pub enum EnvCommand {
 
     /// Show resolved environment for workspace
     Current {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Optional working directory
         #[arg(long)]
@@ -56,7 +56,7 @@ pub enum EnvCommand {
 pub async fn run(cmd: EnvCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         EnvCommand::Ls { workspace } => {
-            let vars = client.list_env_vars(&workspace).await?;
+            let vars = client.list_env_vars(workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = vars
@@ -86,7 +86,7 @@ pub async fn run(cmd: EnvCommand, client: &mut GrpcClient, json: bool) -> anyhow
         }
 
         EnvCommand::Get { workspace, key } => {
-            let var = client.get_env_var(&workspace, &key).await?;
+            let var = client.get_env_var(workspace, &key).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -100,7 +100,7 @@ pub async fn run(cmd: EnvCommand, client: &mut GrpcClient, json: bool) -> anyhow
         }
 
         EnvCommand::Set { workspace, key, value } => {
-            let var = client.set_env_var(&workspace, &key, &value).await?;
+            let var = client.set_env_var(workspace, &key, &value).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -119,7 +119,7 @@ pub async fn run(cmd: EnvCommand, client: &mut GrpcClient, json: bool) -> anyhow
         }
 
         EnvCommand::Remove { workspace, key } => {
-            client.remove_env_var(&workspace, &key).await?;
+            client.remove_env_var(workspace, &key).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -130,7 +130,7 @@ pub async fn run(cmd: EnvCommand, client: &mut GrpcClient, json: bool) -> anyhow
         }
 
         EnvCommand::Current { workspace, cwd } => {
-            let vars = client.resolve_env(&workspace, cwd.as_deref()).await?;
+            let vars = client.resolve_env(workspace, cwd.as_deref()).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&vars)?);

@@ -102,7 +102,7 @@ export const layoutShortcuts: Shortcut[] = [
       const kind = tile.panes[tile.focusedPane]?.kind ?? 'terminal'
       const paneCount = tile.panes.length
       createPane({
-        workspace_uuid: ws.uuid,
+        workspace_id: ws.id,
         kind,
         name: "",
         width: 1,
@@ -111,7 +111,7 @@ export const layoutShortcuts: Shortcut[] = [
         tile_index: tileIdx,
         pane_index: paneCount,
       }).then(created => {
-        useTilingStore.getState().focusPaneByUuid(created.uuid)
+        useTilingStore.getState().focusNewPane(ws.id, tileIdx, paneCount, created.id)
       }).catch(() => {})
     },
   },
@@ -122,7 +122,7 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       const pane = w?.tiles[w.focusedTile]?.panes[w.tiles[w.focusedTile]?.focusedPane ?? 0]
-      if (pane) deletePane(pane.uuid).catch(() => {})
+      if (pane) deletePane(pane.id).catch(() => {})
     },
   },
   {
@@ -131,7 +131,7 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const ws = s.workspaces[s.focusedWs]
-      if (ws) deleteWorkspace(ws.uuid).catch(() => {})
+      if (ws) deleteWorkspace(ws.id).catch(() => {})
     },
   },
   {
@@ -143,7 +143,7 @@ export const layoutShortcuts: Shortcut[] = [
       const tile = ws?.tiles[ws?.focusedTile ?? 0]
       if (!tile) return
       for (const pane of tile.panes) {
-        deletePane(pane.uuid).catch(() => {})
+        deletePane(pane.id).catch(() => {})
       }
     },
   },

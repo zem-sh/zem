@@ -17,7 +17,7 @@ struct Pane {
 }
 
 pub struct ScrollbackManager {
-    panes: HashMap<String, Pane>,
+    panes: HashMap<i32, Pane>,
     capacity: usize,
 }
 
@@ -36,8 +36,8 @@ impl ScrollbackManager {
         }
     }
 
-    pub fn create_buffer(&mut self, pane_uuid: &str) {
-        self.panes.entry(pane_uuid.to_string()).or_insert_with(|| Pane {
+    pub fn create_buffer(&mut self, pane_id: i32) {
+        self.panes.entry(pane_id).or_insert_with(|| Pane {
             buffer: HeapRb::new(self.capacity),
             pending: Vec::new(),
             cwd: None,
@@ -47,19 +47,19 @@ impl ScrollbackManager {
         });
     }
 
-    pub fn set_cwd(&mut self, pane_uuid: &str, cwd: &str) {
-        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+    pub fn set_cwd(&mut self, pane_id: i32, cwd: &str) {
+        if let Some(pane) = self.panes.get_mut(&pane_id) {
             pane.cwd = Some(cwd.to_string());
         }
     }
 
-    pub fn get_cwd(&self, pane_uuid: &str) -> Option<String> {
-        self.panes.get(pane_uuid).and_then(|p| p.cwd.clone())
+    pub fn get_cwd(&self, pane_id: i32) -> Option<String> {
+        self.panes.get(&pane_id).and_then(|p| p.cwd.clone())
     }
 
     /// Returns (cwd, status, last_command, running_process).
     /// running_process: Some("name") to set, Some("") to clear, None for no change.
-    pub fn write_output(&mut self, pane_uuid: &str, data: &[u8]) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
+    pub fn write_output(&mut self, pane_id: i32, data: &[u8]) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
         let cwd = self.detect_osc7_cwd(data);
         let status = self.detect_osc1337_status(data);
         let last_command = self.detect_osc1337_cmd_text(data);
@@ -78,7 +78,7 @@ impl ScrollbackManager {
             None
         };
 
-        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+        if let Some(pane) = self.panes.get_mut(&pane_id) {
             pane.buffer.push_slice_overwrite(data);
             pane.pending.extend_from_slice(data);
             if let Some(ref c) = cwd {
@@ -96,7 +96,7 @@ impl ScrollbackManager {
         } else {
             tracing::warn!(
                 "No scrollback buffer for pane {} (data lost: {} bytes)",
-                pane_uuid,
+                pane_id,
                 data.len()
             );
         }
@@ -205,8 +205,8 @@ impl ScrollbackManager {
         None
     }
 
-    pub fn get_history(&self, pane_uuid: &str) -> Vec<u8> {
-        if let Some(pane) = self.panes.get(pane_uuid) {
+    pub fn get_history(&self, pane_id: i32) -> Vec<u8> {
+        if let Some(pane) = self.panes.get(&pane_id) {
             let (left, right) = pane.buffer.as_slices();
             let mut history = Vec::with_capacity(left.len() + right.len());
             history.extend_from_slice(left);
@@ -217,42 +217,42 @@ impl ScrollbackManager {
         }
     }
 
-    pub fn take_pending(&mut self, pane_uuid: &str) -> Option<Vec<u8>> {
-        let pane = self.panes.get_mut(pane_uuid)?;
+    pub fn take_pending(&mut self, pane_id: i32) -> Option<Vec<u8>> {
+        let pane = self.panes.get_mut(&pane_id)?;
         if pane.pending.is_empty() {
             return None;
         }
         Some(std::mem::take(&mut pane.pending))
     }
 
-    pub fn clear(&mut self, pane_uuid: &str) {
-        if let Some(pane) = self.panes.get_mut(pane_uuid) {
+    pub fn clear(&mut self, pane_id: i32) {
+        if let Some(pane) = self.panes.get_mut(&pane_id) {
             pane.buffer = HeapRb::new(self.capacity);
             pane.pending.clear();
         }
     }
 
-    pub fn remove_buffer(&mut self, pane_uuid: &str) {
-        self.panes.remove(pane_uuid);
+    pub fn remove_buffer(&mut self, pane_id: i32) {
+        self.panes.remove(&pane_id);
     }
 
-    pub fn has_buffer(&self, pane_uuid: &str) -> bool {
-        self.panes.contains_key(pane_uuid)
+    pub fn has_buffer(&self, pane_id: i32) -> bool {
+        self.panes.contains_key(&pane_id)
     }
 
-    pub fn pane_ids(&self) -> impl Iterator<Item = &String> {
+    pub fn pane_ids(&self) -> impl Iterator<Item = &i32> {
         self.panes.keys()
     }
 
-    pub fn get_buffer_len(&self, pane_uuid: &str) -> usize {
-        self.panes.get(pane_uuid).map_or(0, |p| p.buffer.occupied_len())
+    pub fn get_buffer_len(&self, pane_id: i32) -> usize {
+        self.panes.get(&pane_id).map_or(0, |p| p.buffer.occupied_len())
     }
 
-    pub fn get_dirty_panes(&self) -> Vec<String> {
+    pub fn get_dirty_panes(&self) -> Vec<i32> {
         self.panes
             .iter()
             .filter(|(_, p)| !p.pending.is_empty())
-            .map(|(uuid, _)| uuid.clone())
+            .map(|(id, _)| *id)
             .collect()
     }
 }

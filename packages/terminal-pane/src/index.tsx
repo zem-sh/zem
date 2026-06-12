@@ -29,7 +29,7 @@ import { createGrpcPtyTransport } from './grpc-pty-transport'
 
 // Import addon API - will be provided by the app at runtime
 let addonApi: {
-  runPaneCommand: (paneUuid: string, command: string, params?: string) => Promise<unknown>
+  runPaneCommand: (paneId: number, command: string, params?: string) => Promise<unknown>
 } = { runPaneCommand: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
@@ -113,7 +113,7 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   return sources
 }
 
-function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneComponentProps) {
+function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
   const [ptyError, setPtyError] = useState<string | null>(null)
 
@@ -147,7 +147,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const { rootRef } = usePane(
-    paneUuid,
+    paneId,
     isFocused,
     () => terminalRef.current?.focus(),
     (action) => {
@@ -169,18 +169,18 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
 
   const getAdaptivePtyTransport = useCallback((): PtyTransport => {
     if (!ptyTransportRef.current) {
-      // Use gRPC transport for direct server connection, pass paneUuid
-      ptyTransportRef.current = createGrpcPtyTransport(paneUuid)
+      // Use gRPC transport for direct server connection, pass paneId
+      ptyTransportRef.current = createGrpcPtyTransport(paneId)
     }
     return ptyTransportRef.current
-  }, [paneUuid])
+  }, [paneId])
 
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
     let disposed = false
 
-    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string } | undefined
+    const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
 
     // Hook into PTY output to detect OSC 7 PWD changes
     const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
@@ -190,8 +190,8 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
         const match = OSC7_RE.exec(text)
         if (match?.[1]) {
           const cwd = decodeURIComponent(match[1])
-          paneMetaRegistry.set(paneUuid, { cwd })
-          window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId: paneUuid, cwd } }))
+          paneMetaRegistry.set(paneId, { cwd })
+          window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId, cwd } }))
         }
       }
       return undefined // don't modify the output
@@ -222,7 +222,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       },
     })
     terminalRef.current = r
-    paneMetaRegistry.set(paneUuid, { terminal: r })
+    paneMetaRegistry.set(paneId, { terminal: r })
     demoRef.current = createDemoController(r)
     r.setMouseMode(mouseMode)
     r.setShaderStages(shaderStagesForPresets(activeShaders))
@@ -245,8 +245,8 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       r.connectPty('', cwd)
 
       // Register with addon (non-blocking)
-      addonApi.runPaneCommand(paneUuid, 'spawn', JSON.stringify({
-        uuid: paneUuid,
+      addonApi.runPaneCommand(paneId, 'spawn', JSON.stringify({
+        id: paneId,
         cwd: cwd || undefined,
       })).catch(() => {})
 
@@ -256,11 +256,11 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
     return () => {
       disposed = true
       // Kill addon session (non-blocking)
-      addonApi.runPaneCommand(paneUuid, 'kill', JSON.stringify({
-        uuid: paneUuid,
+      addonApi.runPaneCommand(paneId, 'kill', JSON.stringify({
+        id: paneId,
       })).catch(() => {})
       // Scrollback is saved server-side, no need to save here
-      paneMetaRegistry.delete(paneUuid)
+      paneMetaRegistry.delete(paneId)
       demoRef.current?.stop()
       r.destroy()
       ptyTransportRef.current?.destroy?.()
@@ -268,7 +268,7 @@ function TerminalPaneInner({ paneUuid, isFocused, sessionId = 'default' }: PaneC
       terminalRef.current = null
       onPtyErrorRef.current(null)
     }
-  }, [paneUuid, sessionId, getAdaptivePtyTransport])
+  }, [paneId, sessionId, getAdaptivePtyTransport])
 
   useEffect(() => {
     terminalRef.current?.setRenderer(renderer)
@@ -410,20 +410,20 @@ export function registerTerminalPane(): void {
     title: 'Terminal',
     icon: TerminalIcon,
     component: TerminalPane,
-    contextMenuActions: (paneUuid) => [
+    contextMenuActions: (paneId) => [
       {
         label: 'Copy', shortcut: '\u2318C', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'copy' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
         }
       },
       {
         label: 'Paste', shortcut: '\u2318V', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'paste' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
         }
       },
       {
         label: 'Clear Screen', action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'clear' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'clear' } }))
         }
       },
     ],
@@ -439,18 +439,18 @@ export function registerTerminalPane(): void {
         },
       ]
     },
-    serialize(paneUuid) {
-    const meta = paneMetaRegistry.get(paneUuid) as { cwd?: string } | undefined
+    serialize(paneId) {
+    const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
       if (!meta) return undefined
       const data: Record<string, unknown> = {}
       if (meta.cwd) data.cwd = meta.cwd
       return Object.keys(data).length > 0 ? data : undefined
     },
-    deserialize(paneUuid, data) {
+    deserialize(paneId, data) {
       const meta: { cwd?: string } = {}
       if (typeof data.cwd === 'string') meta.cwd = data.cwd
       if (Object.keys(meta).length > 0) {
-        paneMetaRegistry.set(paneUuid, meta)
+        paneMetaRegistry.set(paneId, meta)
       }
     },
     onConfigChange(config) {

@@ -135,8 +135,8 @@ impl WorkspaceAddonManager {
             command: command.to_string(),
             params,
             workspace: WorkspaceAddonWorkspaceContext {
-                uuid: workspace.uuid.clone(),
-                server_uuid: workspace.server_uuid.clone(),
+                id: workspace.id,
+                server_id: workspace.server_id,
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.clone(),
                 icon: workspace.icon.clone(),
@@ -144,7 +144,7 @@ impl WorkspaceAddonManager {
             panes: panes
                 .iter()
                 .map(|p| WorkspaceAddonPaneContext {
-                    uuid: p.uuid.clone(),
+                    id: p.id,
                     kind: p.kind.clone(),
                     name: p.name.clone(),
                     cwd: p.cwd.clone(),

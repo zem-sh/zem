@@ -13,12 +13,12 @@ const MAX_PTY_LIMIT: usize = 256;
 const BROADCAST_CAPACITY: usize = 1024;
 
 pub struct PtyMux {
-    sessions: HashMap<String, SessionNode>,
+    sessions: HashMap<i32, SessionNode>,
     pty_count: usize,
 }
 
 struct SessionNode {
-    panes: HashMap<String, PaneNode>,
+    panes: HashMap<i32, PaneNode>,
 }
 
 struct PaneNode {
@@ -43,8 +43,8 @@ impl PtyMux {
 
     pub fn spawn_pane(
         &mut self,
-        session_id: &str,
-        pane_id: &str,
+        session_id: i32,
+        pane_id: i32,
         cwd: Option<&str>,
         cols: u16,
         rows: u16,
@@ -74,7 +74,7 @@ impl PtyMux {
         // Spawn background reader task that reads from PTY and broadcasts to all clients
         let bg_alive = alive.clone();
         let bg_output_tx = output_tx.clone();
-        let bg_pane_id = pane_id.to_string();
+        let bg_pane_id = pane_id;
         let bg_child_pid = child_pid;
         let bg_db = db;
         let reader_handle = tokio::spawn(async move {
@@ -102,24 +102,24 @@ impl PtyMux {
                                 tracing::debug!("PTY read: pane={}, bytes={}", bg_pane_id, data.len());
                                 let (detected_cwd, detected_status, detected_last_cmd, detected_running_proc) = {
                                     let mut mgr = scrollback.lock().await;
-                                    mgr.write_output(&bg_pane_id, &data)
+                                    mgr.write_output(bg_pane_id, &data)
                                 };
                                 let db_lock = bg_db.lock().await;
                                 // Persist CWD to DB if OSC 7 detected a directory change
                                 if let Some(cwd) = detected_cwd {
-                                    if let Err(e) = db_lock.set_pane_cwd(&bg_pane_id, &cwd).await {
+                                    if let Err(e) = db_lock.set_pane_cwd(bg_pane_id, &cwd).await {
                                         tracing::warn!("Failed to persist CWD for {}: {}", bg_pane_id, e);
                                     }
                                 }
                                 // Persist status to DB if OSC 1337 detected a command status change
                                 if let Some(status) = detected_status {
-                                    if let Err(e) = db_lock.set_pane_status(&bg_pane_id, &status).await {
+                                    if let Err(e) = db_lock.set_pane_status(bg_pane_id, &status).await {
                                         tracing::warn!("Failed to persist status for {}: {}", bg_pane_id, e);
                                     }
                                 }
                                 // Persist last_command to DB extra column if OSC 1337 CmdText detected
                                 if let Some(cmd) = detected_last_cmd {
-                                    if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "last_command", &cmd).await {
+                                    if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "last_command", &cmd).await {
                                         tracing::warn!("Failed to persist last_command for {}: {}", bg_pane_id, e);
                                     }
                                 }
@@ -127,10 +127,10 @@ impl PtyMux {
                                 if let Some(proc_name) = detected_running_proc {
                                     if proc_name.is_empty() {
                                         // Clear running_process on CmdEnd
-                                        if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "running_process", "").await {
+                                        if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "running_process", "").await {
                                             tracing::warn!("Failed to clear running_process for {}: {}", bg_pane_id, e);
                                         }
-                                    } else if let Err(e) = db_lock.set_pane_extra_field(&bg_pane_id, "running_process", &proc_name).await {
+                                    } else if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "running_process", &proc_name).await {
                                         tracing::warn!("Failed to persist running_process for {}: {}", bg_pane_id, e);
                                     }
                                 }
@@ -147,7 +147,7 @@ impl PtyMux {
                     _ = cwd_check_interval.tick() => {
                         if let Some(cwd) = get_process_cwd(bg_child_pid) {
                             let mut mgr = scrollback.lock().await;
-                            mgr.set_cwd(&bg_pane_id, &cwd);
+                            mgr.set_cwd(bg_pane_id, &cwd);
                         }
                     }
                 }
@@ -155,19 +155,19 @@ impl PtyMux {
             // On exit, save final CWD
             if let Some(cwd) = get_process_cwd(bg_child_pid) {
                 let mut mgr = scrollback.lock().await;
-                mgr.set_cwd(&bg_pane_id, &cwd);
+                mgr.set_cwd(bg_pane_id, &cwd);
             }
         });
 
         let session = self
             .sessions
-            .entry(session_id.to_string())
+            .entry(session_id)
             .or_insert_with(|| SessionNode {
                 panes: HashMap::new(),
             });
 
         // Clean up existing pane if any
-        if let Some(mut existing) = session.panes.remove(pane_id) {
+        if let Some(mut existing) = session.panes.remove(&pane_id) {
             self.pty_count = self.pty_count.saturating_sub(1);
             existing.alive.store(false, Ordering::Release);
             if let Some(h) = existing.reader_handle.take() {
@@ -177,7 +177,7 @@ impl PtyMux {
         }
 
         session.panes.insert(
-            pane_id.to_string(),
+            pane_id,
             PaneNode {
                 master_fd,
                 child_pid,
@@ -192,8 +192,8 @@ impl PtyMux {
         self.pty_count += 1;
 
         Ok(PtyHandle {
-            session_id: session_id.to_string(),
-            pane_id: pane_id.to_string(),
+            session_id,
+            pane_id,
             master_fd,
             child_pid,
             alive,
@@ -204,24 +204,24 @@ impl PtyMux {
     /// Attach to an existing PTY without creating a new one
     pub fn attach_pane(
         &mut self,
-        session_id: &str,
-        pane_id: &str,
+        session_id: i32,
+        pane_id: i32,
     ) -> Result<PtyHandle, String> {
         let session = self
             .sessions
-            .get_mut(session_id)
+            .get_mut(&session_id)
             .ok_or_else(|| format!("session not found: {session_id}"))?;
 
         let pane = session
             .panes
-            .get_mut(pane_id)
+            .get_mut(&pane_id)
             .ok_or_else(|| format!("pane not found: {pane_id}"))?;
 
         pane.attached_count += 1;
 
         Ok(PtyHandle {
-            session_id: session_id.to_string(),
-            pane_id: pane_id.to_string(),
+            session_id,
+            pane_id,
             master_fd: pane.master_fd,
             child_pid: pane.child_pid,
             alive: pane.alive.clone(),
@@ -230,17 +230,17 @@ impl PtyMux {
     }
 
     /// Check if a PTY exists for the given pane
-    pub fn has_pane(&self, session_id: &str, pane_id: &str) -> bool {
+    pub fn has_pane(&self, session_id: i32, pane_id: i32) -> bool {
         self.sessions
-            .get(session_id)
-            .and_then(|s| s.panes.get(pane_id))
+            .get(&session_id)
+            .and_then(|s| s.panes.get(&pane_id))
             .is_some()
     }
 
     pub fn resize_pane(
         &mut self,
-        session_id: &str,
-        pane_id: &str,
+        session_id: i32,
+        pane_id: i32,
         cols: u16,
         rows: u16,
         width_px: u16,
@@ -248,12 +248,12 @@ impl PtyMux {
     ) -> Result<(), String> {
         let session = self
             .sessions
-            .get_mut(session_id)
+            .get_mut(&session_id)
             .ok_or_else(|| format!("session not found: {session_id}"))?;
 
         let pane = session
             .panes
-            .get_mut(pane_id)
+            .get_mut(&pane_id)
             .ok_or_else(|| format!("pane not found: {pane_id}"))?;
 
         pane.cols = cols.max(1);
@@ -263,18 +263,18 @@ impl PtyMux {
     }
 
     /// Detach a client from a PTY - keeps the PTY alive
-    pub fn detach_pane(&mut self, session_id: &str, pane_id: &str) {
-        if let Some(session) = self.sessions.get_mut(session_id) {
-            if let Some(pane) = session.panes.get_mut(pane_id) {
+    pub fn detach_pane(&mut self, session_id: i32, pane_id: i32) {
+        if let Some(session) = self.sessions.get_mut(&session_id) {
+            if let Some(pane) = session.panes.get_mut(&pane_id) {
                 pane.attached_count = pane.attached_count.saturating_sub(1);
             }
         }
     }
 
     /// Kill a PTY - called when the process exits or server shuts down
-    pub fn kill_pane(&mut self, session_id: &str, pane_id: &str) {
-        if let Some(session) = self.sessions.get_mut(session_id) {
-            if let Some(mut pane) = session.panes.remove(pane_id) {
+    pub fn kill_pane(&mut self, session_id: i32, pane_id: i32) {
+        if let Some(session) = self.sessions.get_mut(&session_id) {
+            if let Some(mut pane) = session.panes.remove(&pane_id) {
                 self.pty_count = self.pty_count.saturating_sub(1);
                 pane.alive.store(false, Ordering::Release);
                 if let Some(h) = pane.reader_handle.take() {
@@ -283,7 +283,7 @@ impl PtyMux {
                 cleanup_pty(&mut pane);
             }
             if session.panes.is_empty() {
-                self.sessions.remove(session_id);
+                self.sessions.remove(&session_id);
             }
         }
     }
@@ -307,8 +307,8 @@ impl Drop for PtyMux {
 }
 
 pub struct PtyHandle {
-    pub session_id: String,
-    pub pane_id: String,
+    pub session_id: i32,
+    pub pane_id: i32,
     pub master_fd: RawFd,
     pub child_pid: libc::pid_t,
     pub alive: Arc<AtomicBool>,
@@ -316,8 +316,8 @@ pub struct PtyHandle {
 }
 
 impl PtyHandle {
-    pub fn pane_uuid(&self) -> &str {
-        &self.pane_id
+    pub fn pane_id(&self) -> i32 {
+        self.pane_id
     }
 }
 

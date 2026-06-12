@@ -1,17 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-// ─── UUID ───────────────────────────────────────────────────────────────
-
-pub fn new_uuid() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
-
 // ─── Server ───────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Server {
-    #[serde(alias = "full_uuid")]
-    pub uuid: String,
+    pub id: i32,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -43,7 +36,7 @@ impl Server {
     pub fn new_local() -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: new_uuid(),
+            id: 0, // assigned by database
             name: "local".to_string(),
             host: "127.0.0.1".to_string(),
             port: 50051,
@@ -57,7 +50,7 @@ impl Server {
     pub fn new_remote(name: String, host: String, port: u16) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: new_uuid(),
+            id: 0, // assigned by database
             name,
             host,
             port,
@@ -77,8 +70,8 @@ impl Server {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workspace {
-    pub uuid: String,
-    pub server_uuid: String,
+    pub id: i32,
+    pub server_id: i32,
     pub name: String,
     pub cwd: Option<String>,
     pub icon: Option<String>,
@@ -88,11 +81,11 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(server_uuid: String, name: String) -> Self {
+    pub fn new(server_id: i32, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: new_uuid(),
-            server_uuid,
+            id: 0, // assigned by database
+            server_id,
             name,
             cwd: None,
             icon: None,
@@ -107,8 +100,8 @@ impl Workspace {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pane {
-    pub uuid: String,
-    pub workspace_uuid: String,
+    pub id: i32,
+    pub workspace_id: i32,
     pub kind: String,
     pub name: String,
     pub icon: Option<String>,
@@ -146,11 +139,11 @@ impl std::fmt::Display for PaneStatus {
 }
 
 impl Pane {
-    pub fn new(workspace_uuid: String, kind: String, name: String) -> Self {
+    pub fn new(workspace_id: i32, kind: String, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            uuid: new_uuid(),
-            workspace_uuid,
+            id: 0, // assigned by database
+            workspace_id,
             kind,
             name,
             icon: None,

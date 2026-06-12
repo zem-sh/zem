@@ -8,18 +8,10 @@ use super::{tools, env, tasks};
 #[derive(Subcommand)]
 pub enum WorkspaceCommand {
     /// List workspaces on a server
-    Ls {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-    },
+    Ls,
 
     /// Create a new workspace
     Create {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
         /// Workspace name
         #[arg(long)]
         name: String,
@@ -35,24 +27,16 @@ pub enum WorkspaceCommand {
 
     /// Get workspace details
     Get {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// Workspace UUID
-        #[arg(value_name = "WUUID")]
-        workspace: String,
+        /// Workspace ID
+        #[arg(value_name = "WSID")]
+        workspace: i32,
     },
 
     /// Update a workspace
     Update {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// Workspace UUID
-        #[arg(value_name = "WUUID")]
-        workspace: String,
+        /// Workspace ID
+        #[arg(value_name = "WSID")]
+        workspace: i32,
 
         /// New name
         #[arg(long)]
@@ -69,13 +53,9 @@ pub enum WorkspaceCommand {
 
     /// Delete a workspace
     Delete {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// Workspace UUID
-        #[arg(value_name = "WUUID")]
-        workspace: String,
+        /// Workspace ID
+        #[arg(value_name = "WSID")]
+        workspace: i32,
     },
 
     /// Dev tools management
@@ -97,35 +77,24 @@ pub enum WorkspaceCommand {
     },
 }
 
-async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> anyhow::Result<String> {
-    if name_or_uuid == "local" {
-        let servers = client.list_servers().await?;
-        return servers
-            .iter()
-            .find(|s| s.is_local)
-            .map(|s| s.uuid.clone())
-            .ok_or_else(|| anyhow::anyhow!("no local server found"));
-    }
-
+pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &str, json: bool) -> anyhow::Result<()> {
+    // Resolve server name to server_id
     let servers = client.list_servers().await?;
-    servers
+    let server_id = servers
         .iter()
-        .find(|s| s.name == name_or_uuid || s.uuid == name_or_uuid)
-        .map(|s| s.uuid.clone())
-        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", name_or_uuid))
-}
+        .find(|s| s.name == server_name)
+        .map(|s| s.id)
+        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", server_name))?;
 
-pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        WorkspaceCommand::Ls { server } => {
-            let server_uuid = resolve_server_uuid(client, &server).await?;
-            let workspaces = client.list_workspaces(&server_uuid).await?;
+        WorkspaceCommand::Ls => {
+            let workspaces = client.list_workspaces(server_id).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = workspaces
                     .iter()
                     .map(|w| serde_json::json!({
-                        "id": w.uuid,
+                        "id": w.id,
                         "name": w.name,
                         "cwd": w.cwd,
                         "icon": w.icon,
@@ -146,7 +115,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ICON"]);
                 for w in &workspaces {
                     table.add_row(vec![
-                        w.uuid.clone(),
+                        w.id.to_string(),
                         w.name.clone(),
                         w.cwd.clone().unwrap_or_default(),
                         w.icon.clone().unwrap_or_default(),
@@ -156,15 +125,13 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         }
 
         WorkspaceCommand::Create {
-            server,
             name,
             cwd,
             icon,
         } => {
-            let server_uuid = resolve_server_uuid(client, &server).await?;
             let ws = client
                 .create_workspace(
-                    &server_uuid,
+                    server_id,
                     &name,
                     cwd.as_deref(),
                     icon.as_deref(),
@@ -172,8 +139,8 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 .await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": ws.uuid,
-                    "server_uuid": ws.server_uuid,
+                    "id": ws.id,
+                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
@@ -184,19 +151,19 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 return Ok(());
             }
             println!(
-                "{} Workspace '{}' created (uuid: {})",
+                "{} Workspace '{}' created (id: {})",
                 "✓".green().bold(),
                 ws.name.cyan(),
-                ws.uuid.dimmed()
+                ws.id.to_string().dimmed()
             );
         }
 
-        WorkspaceCommand::Get { server: _, workspace } => {
-            let ws = client.get_workspace(&workspace).await?;
+        WorkspaceCommand::Get { workspace } => {
+            let ws = client.get_workspace(workspace).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": ws.uuid,
-                    "server_uuid": ws.server_uuid,
+                    "id": ws.id,
+                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
@@ -206,9 +173,9 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 }))?);
                 return Ok(());
             }
-            println!("UUID:      {}", ws.uuid);
+            println!("ID:        {}", ws.id);
             println!("Name:      {}", ws.name.cyan());
-            println!("Server:    {}", ws.server_uuid);
+            println!("Server:    {}", ws.server_id);
             println!("CWD:       {}", ws.cwd.unwrap_or_default());
             println!("Icon:      {}", ws.icon.unwrap_or_default());
             println!("Position:  {}", ws.position);
@@ -217,7 +184,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         }
 
         WorkspaceCommand::Update {
-            server: _,
             workspace,
             name,
             cwd,
@@ -225,7 +191,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         } => {
             let ws = client
                 .update_workspace(
-                    &workspace,
+                    workspace,
                     name.as_deref(),
                     cwd.as_deref(),
                     icon.as_deref(),
@@ -233,8 +199,8 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 .await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": ws.uuid,
-                    "server_uuid": ws.server_uuid,
+                    "id": ws.id,
+                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
@@ -251,8 +217,8 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             );
         }
 
-        WorkspaceCommand::Delete { server: _, workspace } => {
-            client.delete_workspace(&workspace).await?;
+        WorkspaceCommand::Delete { workspace } => {
+            client.delete_workspace(workspace).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());

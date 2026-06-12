@@ -12,9 +12,9 @@ pub enum NotificationCommand {
         #[arg(long)]
         scope: Option<String>,
 
-        /// Filter by workspace or pane UUID
+        /// Filter by workspace or pane ID
         #[arg(long)]
-        uuid: Option<String>,
+        scope_id: Option<i32>,
 
         /// Only show unread notifications
         #[arg(long)]
@@ -43,37 +43,37 @@ pub enum NotificationCommand {
         #[arg(long, default_value = "global")]
         scope: String,
 
-        /// Scope UUID (required for workspace/pane scope)
+        /// Scope ID (required for workspace/pane scope)
         #[arg(long)]
-        uuid: Option<String>,
+        scope_id: Option<i32>,
     },
 
     /// Read a notification
     Read {
         /// Notification ID
-        id: String,
+        id: i32,
     },
 
     /// Mark a notification as read
     MarkRead {
         /// Notification ID
-        id: String,
+        id: i32,
     },
 
     /// Remove a notification
     Remove {
         /// Notification ID
-        id: String,
+        id: i32,
     },
 }
 
 pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        NotificationCommand::Ls { scope, uuid, unread } => {
+        NotificationCommand::Ls { scope, scope_id, unread } => {
             let notifications = client
                 .list_notifications(
                     scope.as_deref(),
-                    uuid.as_deref(),
+                    scope_id,
                     if unread { Some(true) } else { None },
                 )
                 .await?;
@@ -88,7 +88,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                         "level": n.level,
                         "source": n.source,
                         "scope_type": n.scope_type,
-                        "scope_uuid": n.scope_uuid,
+                        "scope_id": n.scope_id,
                         "read": n.read,
                         "created_at": n.created_at,
                     }))
@@ -109,8 +109,8 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                         "warning" => "warning".yellow().to_string(),
                         _ => "info".green().to_string(),
                     };
-                    let scope = if n.scope_uuid.is_some() {
-                        format!("{}:{}", n.scope_type, &n.scope_uuid.as_deref().unwrap_or_default()[..8])
+                    let scope = if let Some(sid) = n.scope_id {
+                        format!("{}:{}", n.scope_type, sid)
                     } else {
                         n.scope_type.clone()
                     };
@@ -118,7 +118,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                         .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
                         .unwrap_or_default();
                     table.add_row(vec![
-                        n.id[..8].to_string(),
+                        n.id.to_string(),
                         if n.title.len() > 30 {
                             format!("{}...", &n.title[..27])
                         } else {
@@ -133,9 +133,9 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                 table.print();
         }
 
-        NotificationCommand::Push { title, body, level, source, scope, uuid } => {
+        NotificationCommand::Push { title, body, level, source, scope, scope_id } => {
             let notification = client
-                .push_notification(&title, &body, &level, &source, &scope, uuid.as_deref())
+                .push_notification(&title, &body, &level, &source, &scope, scope_id)
                 .await?;
 
             if json {
@@ -145,7 +145,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                     "body": notification.body,
                     "level": notification.level,
                     "scope_type": notification.scope_type,
-                    "scope_uuid": notification.scope_uuid,
+                    "scope_id": notification.scope_id,
                 }))?);
                 return Ok(());
             }
@@ -153,13 +153,12 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
             println!(
                 "{} Notification pushed (id: {})",
                 "✓".green().bold(),
-                notification.id.dimmed()
+                notification.id.to_string().dimmed()
             );
         }
 
         NotificationCommand::Read { id } => {
-            // Try full ID or prefix match
-            let notification = client.read_notification(&id).await?;
+            let notification = client.read_notification(id).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -169,7 +168,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                     "level": notification.level,
                     "source": notification.source,
                     "scope_type": notification.scope_type,
-                    "scope_uuid": notification.scope_uuid,
+                    "scope_id": notification.scope_id,
                     "read": notification.read,
                     "created_at": notification.created_at,
                 }))?);
@@ -180,13 +179,13 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
             println!("{}: {}", "Level".bold(), notification.level);
             println!("{}: {}", "Source".bold(), notification.source);
             println!("{}: {}:{}", "Scope".bold(), notification.scope_type,
-                notification.scope_uuid.map(|u| format!(":{}", u)).unwrap_or_default());
+                notification.scope_id.map(|id| format!(":{}", id)).unwrap_or_default());
             println!("{}: {}", "Read".bold(), notification.read);
             println!("{}: {}", "Body".bold(), notification.body);
         }
 
         NotificationCommand::MarkRead { id } => {
-            client.mark_notification_read(&id).await?;
+            client.mark_notification_read(id).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -197,7 +196,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
         }
 
         NotificationCommand::Remove { id } => {
-            client.remove_notification(&id).await?;
+            client.remove_notification(id).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);

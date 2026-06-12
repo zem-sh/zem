@@ -2,20 +2,20 @@ import { paneRegistry } from './registry'
 
 interface PaneViewRendererProps {
   kind: string
-  paneUuid: string
+  paneId: number
   isFocused: boolean
   sessionId?: string
 }
 
-export function PaneViewRenderer({ kind, paneUuid, isFocused, sessionId }: PaneViewRendererProps) {
+export function PaneViewRenderer({ kind, paneId, isFocused, sessionId }: PaneViewRendererProps) {
   const descriptor = paneRegistry.get(kind)
-  const componentKey = paneUuid
+  const componentKey = `${paneId}`
 
   if (!descriptor) {
     const fallback = paneRegistry.get('terminal')
     if (fallback) {
       const Component = fallback.component
-      return <Component key={componentKey} paneUuid={paneUuid} isFocused={isFocused} sessionId={sessionId} />
+      return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} />
     }
     return (
       <div className="flex items-center justify-center w-full h-full text-muted-foreground text-sm">
@@ -25,5 +25,5 @@ export function PaneViewRenderer({ kind, paneUuid, isFocused, sessionId }: PaneV
   }
 
   const Component = descriptor.component
-  return <Component key={componentKey} paneUuid={paneUuid} isFocused={isFocused} sessionId={sessionId} />
+  return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} />
 }

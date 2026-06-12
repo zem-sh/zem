@@ -157,8 +157,8 @@ impl AddonManager {
             command: command.to_string(),
             params,
             pane: AddonPaneContext {
-                uuid: pane.uuid.clone(),
-                workspace_uuid: pane.workspace_uuid.clone(),
+                id: pane.id,
+                workspace_id: pane.workspace_id,
                 kind: pane.kind.clone(),
                 name: pane.name.clone(),
                 cwd: pane.cwd.clone(),
@@ -166,8 +166,8 @@ impl AddonManager {
                 extra: pane.extra.clone(),
             },
             workspace: AddonWorkspaceContext {
-                uuid: workspace.uuid.clone(),
-                server_uuid: workspace.server_uuid.clone(),
+                id: workspace.id,
+                server_id: workspace.server_id,
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.clone(),
                 icon: workspace.icon.clone(),

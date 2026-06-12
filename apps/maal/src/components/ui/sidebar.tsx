@@ -242,6 +242,8 @@ function Sidebar({
           className="flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
+
+          <SidebarRail />
         </div>
       </div>
     </div>
@@ -256,7 +258,7 @@ function FloatingSidebar({
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
 }) {
-  const { open, setOpen, sidebarMode, modeChanged } = useSidebar()
+  const { open, setOpen, modeChanged } = useSidebar()
   const noiseAmount = useTilingStore(s => s.noiseAmount)
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
@@ -308,7 +310,7 @@ function FloatingSidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed left-0 top-0 bottom-0 z-50 p-1",
+          "fixed left-0 top-0 bottom-0 z-50 p-2",
           "flex flex-col min-w-56",
           "will-change-transform",
           "w-(--sidebar-width)",
@@ -324,7 +326,7 @@ function FloatingSidebar({
       >
         <div
           className={cn(
-            "relative ring ring-sidebar-border z-40",
+            "relative ring ring-border z-40",
             "shadow-2xl bg-background px-2 rounded-xl text-sidebar-foreground",
             "flex flex-col w-full h-full overflow-hidden",
             className
@@ -558,7 +560,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       tabIndex={-1}
       title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-4 border-r-[1px] border-border/20 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-4 border-r-[1px] border-border group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -614,7 +616,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex border-t py-2 border-sidebar-border/80 flex-col mt-2 gap-2 ", className)}
+      className={cn("flex border-t py-2 border-border flex-col mt-2 gap-2 ", className)}
       {...props}
     />
   )

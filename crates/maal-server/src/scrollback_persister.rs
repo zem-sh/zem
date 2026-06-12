@@ -49,27 +49,27 @@ async fn save_pending(
 
     tracing::info!("Persister: {} dirty pane(s): {:?}", dirty_panes.len(), dirty_panes);
 
-    for pane_uuid in &dirty_panes {
+    for pane_id in &dirty_panes {
         let (data, cwd) = {
             let mut mgr = scrollback_manager.lock().await;
-            let data = mgr.take_pending(pane_uuid).unwrap_or_default();
-            let cwd = mgr.get_cwd(pane_uuid);
+            let data = mgr.take_pending(*pane_id).unwrap_or_default();
+            let cwd = mgr.get_cwd(*pane_id);
             (data, cwd)
         };
 
-        tracing::info!("Persister: pane={}, data_len={}", pane_uuid, data.len());
+        tracing::info!("Persister: pane={}, data_len={}", pane_id, data.len());
 
         if !data.is_empty() {
             let db_lock = db.lock().await;
-            if let Err(e) = db_lock.append_scrollback_chunk(pane_uuid, &data).await {
-                tracing::warn!("Failed to save scrollback for {}: {}", pane_uuid, e);
+            if let Err(e) = db_lock.append_scrollback_chunk(*pane_id, &data).await {
+                tracing::warn!("Failed to save scrollback for {}: {}", pane_id, e);
             }
         }
 
         if let Some(ref c) = cwd {
             let db_lock = db.lock().await;
-            if let Err(e) = db_lock.set_pane_cwd(pane_uuid, c).await {
-                tracing::warn!("Failed to save CWD for {}: {}", pane_uuid, e);
+            if let Err(e) = db_lock.set_pane_cwd(*pane_id, c).await {
+                tracing::warn!("Failed to save CWD for {}: {}", pane_id, e);
             }
         }
     }

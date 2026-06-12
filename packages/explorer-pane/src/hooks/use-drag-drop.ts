@@ -9,12 +9,12 @@ interface UseDragDropOptions {
   currentPath: string | null
   rootRef: RefObject<HTMLDivElement | null>
   dropTargetRef: RefObject<HTMLDivElement | null>
-  paneUuid: string
+  paneId: number
   connectionType: string
   onDrop?: (paths: string[]) => void
 }
 
-export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, paneUuid, connectionType, onDrop }: UseDragDropOptions) {
+export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, paneId, connectionType, onDrop }: UseDragDropOptions) {
   const [dragVersion, setDragVersion] = useState(0)
 
   useEffect(() => {
@@ -39,17 +39,17 @@ export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, pane
     e.preventDefault()
     e.stopPropagation()
     const state = getGlobalDragState()
-    if (!state || state.sourcePaneId === paneUuid) return
+    if (!state || state.sourcePaneId === paneId) return
     await handleDrop(state.paths)
-  }, [paneUuid, handleDrop])
+  }, [paneId, handleDrop])
 
   // Internal dragover handler
   const handleDragOver = useCallback((e: DragEvent) => {
     const state = getGlobalDragState()
-    if (!state || state.sourcePaneId === paneUuid) return
+    if (!state || state.sourcePaneId === paneId) return
     e.preventDefault()
     e.dataTransfer!.dropEffect = 'copy'
-  }, [paneUuid])
+  }, [paneId])
 
   // OS file drop handler
   const handleOsDrop = useCallback(async (event: { payload: DragDropEvent }) => {

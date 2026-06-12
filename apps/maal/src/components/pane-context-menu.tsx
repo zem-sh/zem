@@ -21,7 +21,7 @@ interface PaneContextMenuProps {
   wsIdx: number
   tileIdx: number
   paneIdx: number
-  paneUuid: string
+  paneId: number
   paneKind: string
   targetPath?: string
   onClose: () => void
@@ -87,7 +87,7 @@ export function PaneContextMenu({
   wsIdx,
   tileIdx,
   paneIdx,
-  paneUuid,
+  paneId,
   paneKind,
   targetPath,
   onClose,
@@ -144,7 +144,7 @@ export function PaneContextMenu({
     action: () => {
       const tileCount = ws?.tiles.length ?? 0
       createPane({
-        workspace_uuid: ws!.uuid,
+        workspace_id: ws!.id,
         kind: p.kind,
         name: "",
         width: 0.5,
@@ -153,7 +153,7 @@ export function PaneContextMenu({
         tile_index: tileCount,
         pane_index: 0,
       }).then(created => {
-        useTilingStore.getState().focusPaneByUuid(created.uuid)
+        useTilingStore.getState().focusNewPane(ws!.id, tileCount, 0, created.id)
       }).catch(() => {})
     },
   }))
@@ -164,7 +164,7 @@ export function PaneContextMenu({
       const tile = ws?.tiles[tileIdx]
       const paneCount = tile?.panes.length ?? 0
       createPane({
-        workspace_uuid: ws!.uuid,
+        workspace_id: ws!.id,
         kind: p.kind,
         name: "",
         width: 1,
@@ -173,13 +173,13 @@ export function PaneContextMenu({
         tile_index: tileIdx,
         pane_index: paneCount,
       }).then(created => {
-        useTilingStore.getState().focusPaneByUuid(created.uuid)
+        useTilingStore.getState().focusNewPane(ws!.id, tileIdx, paneCount, created.id)
       }).catch(() => {})
     },
   }))
 
   const paneDescriptor = paneRegistry.get(paneKind)
-  const paneActions = paneDescriptor?.contextMenuActions?.(paneUuid, targetPath) ?? []
+  const paneActions = paneDescriptor?.contextMenuActions?.(paneId, targetPath) ?? []
 
   const items: (MenuItem | 'separator')[] = [
     ...(paneActions.length > 0
@@ -201,7 +201,7 @@ export function PaneContextMenu({
         const currentName = pane?.title ?? ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
-          paneApi.update(paneUuid, { name: newName }).then(() => {
+          paneApi.update(paneId, { name: newName }).then(() => {
             invalidateQueries({ queryKey: ['panes'] })
           }).catch(console.error)
         }
@@ -213,7 +213,7 @@ export function PaneContextMenu({
       label: 'Close Pane',
       shortcut: '\u2318W',
       danger: true,
-      action: () => deletePane(paneUuid).catch(() => {}),
+      action: () => deletePane(paneId).catch(() => {}),
     },
     'separator',
     {

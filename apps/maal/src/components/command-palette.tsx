@@ -130,8 +130,8 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
   const {
     workspaces,
     focusedWs,
-    focusedPaneUuid,
-    focusPaneByUuid,
+    focusedPaneId,
+    focusPaneById,
     selectWorkspace,
     toggleOverview,
     movePaneUp,
@@ -142,17 +142,17 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
 
   // Load addon commands for active pane
   useEffect(() => {
-    if (!focusedPaneUuid) return
+    if (!focusedPaneId) return
     const currentWs = workspaces[focusedWs]
     if (!currentWs) return
 
-    const activePane = currentWs.tiles.flatMap(t => t.panes).find(p => p.uuid === focusedPaneUuid)
+    const activePane = currentWs.tiles.flatMap(t => t.panes).find(p => p.id === focusedPaneId)
     if (!activePane) return
 
-    addonCache.getCommandsForPane(activePane.uuid, activePane.kind).then(cmds => {
+    addonCache.getCommandsForPane(activePane.id, activePane.kind).then(cmds => {
       setAddonCommands(cmds)
     }).catch(() => setAddonCommands([]))
-  }, [focusedPaneUuid, focusedWs, workspaces])
+  }, [focusedPaneId, focusedWs, workspaces])
 
   // ── Build groups ──────────────────────────────────────────────────────────
 
@@ -173,7 +173,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         if (!ws) return
         const tileCount = ws.tiles.length
         createPane({
-          workspace_uuid: ws.uuid,
+          workspace_id: ws.id,
           kind: p.kind,
           name: "",
           width: 0.5,
@@ -182,7 +182,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           tile_index: tileCount,
           pane_index: 0,
         }).then(created => {
-          useTilingStore.getState().focusPaneByUuid(created.uuid)
+          useTilingStore.getState().focusNewPane(ws.id, tileCount, 0, created.id)
         }).catch(() => {})
         setOpen(false)
       },
@@ -214,7 +214,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           if (ws) {
             const name = prompt("New workspace name:", ws.name)
             if (name && name !== ws.name) {
-              updateWorkspace(ws.uuid, name).catch(() => {})
+              updateWorkspace(ws.id, name).catch(() => {})
             }
           }
           setOpen(false)
@@ -230,7 +230,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         run: () => {
           const ws = workspaces[focusedWs]
           if (ws && confirm(`Delete workspace "${ws.name}"?`)) {
-            deleteWorkspace(ws.uuid).catch(() => {})
+            deleteWorkspace(ws.id).catch(() => {})
           }
           setOpen(false)
         },
@@ -254,7 +254,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const kind = tile.panes[tile.focusedPane]?.kind ?? 'terminal'
           const paneCount = tile.panes.length
           createPane({
-            workspace_uuid: ws.uuid,
+            workspace_id: ws.id,
             kind,
             name: "",
             width: 1,
@@ -263,7 +263,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
             tile_index: tileIdx,
             pane_index: paneCount,
           }).then(created => {
-            useTilingStore.getState().focusPaneByUuid(created.uuid)
+            useTilingStore.getState().focusNewPane(ws.id, tileIdx, paneCount, created.id)
           }).catch(() => {})
           setOpen(false)
         },
@@ -280,7 +280,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const state = useTilingStore.getState()
           const w = state.workspaces[state.focusedWs]
           const pane = w?.tiles[w.focusedTile]?.panes[w.tiles[w.focusedTile]?.focusedPane ?? 0]
-          if (pane) deletePane(pane.uuid).catch(() => {})
+          if (pane) deletePane(pane.id).catch(() => {})
           setOpen(false)
         },
       },
@@ -298,7 +298,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const tile = ws?.tiles[ws?.focusedTile ?? 0]
           if (tile) {
             for (const pane of tile.panes) {
-              deletePane(pane.uuid).catch(() => {})
+              deletePane(pane.id).catch(() => {})
             }
           }
           setOpen(false)
@@ -418,10 +418,10 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         run: async () => {
           const state = useTilingStore.getState()
           const w = state.workspaces[state.focusedWs]
-          const activePane = w?.tiles.flatMap(t => t.panes).find(p => p.uuid === state.focusedPaneUuid)
+          const activePane = w?.tiles.flatMap(t => t.panes).find(p => p.id === state.focusedPaneId)
           if (activePane) {
             try {
-              await addonApi.runPaneCommand(activePane.uuid, cmd.name)
+              await addonApi.runPaneCommand(activePane.id, cmd.name)
             } catch (e) {
               console.error(`Addon command ${cmd.name} failed:`, e)
             }
@@ -521,7 +521,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
     if (workspaces.length > 0) {
       const wsItems: CommandItemData[] = workspaces.map((ws, i) => ({
         kind: "action",
-        value: `workspace:${ws.uuid}`,
+        value: `workspace:${ws.id}`,
         searchTerms: [ws.name, `workspace ${i + 1}`, `ws ${i + 1}`],
         title: ws.name,
         description: `${ws.tiles.length} tile${ws.tiles.length !== 1 ? "s" : ""}`,
@@ -540,21 +540,21 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
       const paneItems: CommandItemData[] = currentWs.tiles.flatMap((tile, ti) =>
         tile.panes.map((pane) => {
           const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
-          const isFocused = pane.uuid === focusedPaneUuid
+          const isFocused = pane.id === focusedPaneId
           return {
             kind: "action",
-            value: `pane:${pane.uuid}`,
+            value: `pane:${pane.id}`,
             searchTerms: [
               pane.title,
               pane.kind,
-              `pane ${pane.uuid}`,
+              `pane ${pane.id}`,
               currentWs.name,
               ...(isFocused ? ["focused", "active"] : []),
             ],
             title: (
               <span className="flex items-center gap-2">
                 <span>{pane.title}</span>
-                <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">{pane.uuid}</span>
+                <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">#{pane.id}</span>
                 {isFocused && (
                   <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>
                 )}
@@ -563,7 +563,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
             description: `${currentWs.name} / Tile ${ti + 1}`,
             icon: <Icon className="size-4 text-muted-foreground/80" />,
             run: () => {
-              focusPaneByUuid(pane.uuid)
+              focusPaneById(pane.id)
               setOpen(false)
             },
           }
@@ -578,9 +578,9 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
   }, [
     workspaces,
     focusedWs,
-    focusedPaneUuid,
+    focusedPaneId,
     addonCommands,
-    focusPaneByUuid,
+    focusPaneById,
     selectWorkspace,
     toggleOverview,
     toggleSidebar,

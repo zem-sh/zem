@@ -5,7 +5,6 @@ import {
   paneApi,
   sessionApi,
   miseApi,
-  getLocalServerUuid,
   type WorkspaceInfo,
   type PaneInfo,
   type CreatePaneArgs,
@@ -25,21 +24,52 @@ export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
 
+let _localServerId: number | null = null
+let _localServerName: string | null = null
+
+export async function getLocalServerId(): Promise<number> {
+  if (_localServerId != null) return _localServerId
+  const servers = await serverApi.list()
+  const local = servers.find(s => s.is_local)
+  if (!local) {
+    const created = await serverApi.add('local', '127.0.0.1', 50051, true)
+    _localServerId = created.id
+    _localServerName = created.name
+    return created.id
+  }
+  _localServerId = local.id
+  _localServerName = local.name
+  return local.id
+}
+
+export async function getLocalServerName(): Promise<string> {
+  if (_localServerName != null) return _localServerName
+  await getLocalServerId()
+  return _localServerName!
+}
+
+export async function getServerNameById(id: number): Promise<string> {
+  const servers = await serverApi.list()
+  const server = servers.find(s => s.id === id)
+  if (!server) throw new Error(`server with id ${id} not found`)
+  return server.name
+}
+
 export async function createWorkspace(name: string, cwd?: string, icon?: string) {
-  const serverUuid = await getLocalServerUuid()
-  const result = await workspaceApi.create(serverUuid, name, cwd, icon)
+  const serverName = await getLocalServerName()
+  const result = await workspaceApi.create(serverName, name, cwd, icon)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
 
-export async function deleteWorkspace(uuid: string) {
-  await workspaceApi.delete(uuid)
+export async function deleteWorkspace(id: number) {
+  await workspaceApi.delete(id)
   invalidateQueries({ queryKey: ['workspaces'] })
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function updateWorkspace(uuid: string, name?: string, cwd?: string, icon?: string) {
-  const result = await workspaceApi.update(uuid, name, cwd, icon)
+export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string) {
+  const result = await workspaceApi.update(id, name, cwd, icon)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
@@ -50,8 +80,8 @@ export async function createPane(args: CreatePaneArgs) {
   return result
 }
 
-export async function deletePane(uuid: string) {
-  await paneApi.delete(uuid)
+export async function deletePane(id: number) {
+  await paneApi.delete(id)
   invalidateQueries({ queryKey: ['panes'] })
 }
 
@@ -60,9 +90,9 @@ export async function deletePane(uuid: string) {
 export const queryKeys = {
   servers: ['servers'] as const,
   serverStatus: () => [...queryKeys.servers, 'status'] as const,
-  workspaces: (serverUuid: string) => ['workspaces', serverUuid] as const,
-  panes: (workspaceUuid: string) => ['panes', workspaceUuid] as const,
-  session: (serverUuid: string) => ['session', serverUuid] as const,
+  workspaces: (serverId: number) => ['workspaces', serverId] as const,
+  panes: (workspaceId: number) => ['panes', workspaceId] as const,
+  session: (serverId: number) => ['session', serverId] as const,
   miseEnv: (cwd?: string) => ['mise', 'env', cwd] as const,
   miseTools: (cwd?: string) => ['mise', 'tools', cwd] as const,
 } as const
@@ -74,7 +104,6 @@ export function useServers() {
     queryKey: queryKeys.servers,
     queryFn: async () => {
       const servers = await serverApi.list()
-      // Fetch status for each server
       try {
         const statusPromises = servers.map(async (s) => {
           try {
@@ -120,7 +149,7 @@ export function useAddServer() {
 export function useRemoveServer() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (uuid: string) => serverApi.remove(uuid),
+    mutationFn: (id: number) => serverApi.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.servers })
     },
@@ -130,7 +159,7 @@ export function useRemoveServer() {
 export function useConnectServer() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (uuid: string) => serverApi.connect(uuid),
+    mutationFn: (id: number) => serverApi.connect(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.servers })
       qc.invalidateQueries({ queryKey: queryKeys.serverStatus() })
@@ -140,11 +169,14 @@ export function useConnectServer() {
 
 // ─── Workspace Queries ────────────────────────────────────────────────────────
 
-export function useWorkspaces(serverUuid: string | undefined) {
+export function useWorkspaces(serverId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.workspaces(serverUuid ?? ''),
-    queryFn: () => workspaceApi.list(serverUuid!),
-    enabled: !!serverUuid,
+    queryKey: queryKeys.workspaces(serverId ?? 0),
+    queryFn: async () => {
+      const serverName = await getServerNameById(serverId!)
+      return workspaceApi.list(serverName)
+    },
+    enabled: !!serverId,
     staleTime: 10_000,
   })
 }
@@ -152,21 +184,21 @@ export function useWorkspaces(serverUuid: string | undefined) {
 // ─── Workspaces Tree (aggregated across all servers) ──────────────────────────
 
 export interface TreePane {
-  uuid: string
+  id: number
   title: string
   kind: string
   cwd: string | null
 }
 
 export interface TreeTile {
-  uuid: string
+  id: string
   panes: TreePane[]
   focusedPane: number
   paneHeights: number[]
 }
 
 export interface TreeWorkspace {
-  uuid: string
+  id: number
   name: string
   customName: boolean
   tiles: TreeTile[]
@@ -177,26 +209,29 @@ export interface TreeWorkspace {
 export function useWorkspacesTree() {
   const { data: servers, isLoading: serversLoading } = useServers()
 
-  const serverUuids = (servers ?? []).map(s => s.uuid)
+  const serverIds = (servers ?? []).map(s => s.id)
 
   const workspaceQueries = useQueries({
-    queries: serverUuids.map(sUuid => ({
-      queryKey: queryKeys.workspaces(sUuid),
-      queryFn: () => workspaceApi.list(sUuid),
-      enabled: !!sUuid,
+    queries: serverIds.map(sId => ({
+      queryKey: queryKeys.workspaces(sId),
+      queryFn: async () => {
+        const serverName = await getServerNameById(sId)
+        return workspaceApi.list(serverName)
+      },
+      enabled: true,
       staleTime: 10_000,
     })),
   })
 
   const allWorkspaces: WorkspaceInfo[] = workspaceQueries.flatMap(q => q.data ?? [])
 
-  const wsUuids = allWorkspaces.map(w => w.uuid)
+  const wsIds = allWorkspaces.map(w => w.id)
 
   const paneQueries = useQueries({
-    queries: wsUuids.map(wUuid => ({
-      queryKey: queryKeys.panes(wUuid),
-      queryFn: () => paneApi.list(wUuid),
-      enabled: !!wUuid,
+    queries: wsIds.map(wId => ({
+      queryKey: queryKeys.panes(wId),
+      queryFn: () => paneApi.list(wId),
+      enabled: true,
       staleTime: 10_000,
     })),
   })
@@ -206,15 +241,15 @@ export function useWorkspacesTree() {
   const isReady = !serversLoading && workspaceQueries.every(q => !q.isLoading) && paneQueries.every(q => !q.isLoading)
 
   // Build tree: group panes by workspace → tile_index
-  const panesByWs = new Map<string, PaneInfo[]>()
+  const panesByWs = new Map<number, PaneInfo[]>()
   for (const p of allPanes) {
-    const list = panesByWs.get(p.workspace_uuid) ?? []
+    const list = panesByWs.get(p.workspace_id) ?? []
     list.push(p)
-    panesByWs.set(p.workspace_uuid, list)
+    panesByWs.set(p.workspace_id, list)
   }
 
   const treeWorkspaces = allWorkspaces.map(ws => {
-    const wsPanes = panesByWs.get(ws.uuid) ?? []
+    const wsPanes = panesByWs.get(ws.id) ?? []
 
     const tileMap = new Map<number, PaneInfo[]>()
     for (const p of wsPanes) {
@@ -228,9 +263,9 @@ export function useWorkspacesTree() {
       const panesInTile = tileMap.get(tileIdx)!
       panesInTile.sort((a, b) => a.pane_index - b.pane_index)
       return {
-        uuid: panesInTile[0]?.uuid ?? '',
+        id: `${ws.id}-${tileIdx}`,
         panes: panesInTile.map(p => ({
-          uuid: p.uuid,
+          id: p.id,
           kind: p.kind,
           title: p.name,
           cwd: p.cwd,
@@ -246,7 +281,7 @@ export function useWorkspacesTree() {
     })
 
     return {
-      uuid: ws.uuid,
+      id: ws.id,
       name: ws.name,
       customName: true,
       tiles,
@@ -263,10 +298,12 @@ export function useWorkspacesTree() {
 export function useCreateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { serverUuid: string; name: string; cwd?: string; icon?: string }) =>
-      workspaceApi.create(params.serverUuid, params.name, params.cwd, params.icon),
+    mutationFn: async (params: { serverId: number; name: string; cwd?: string; icon?: string }) => {
+      const serverName = await getServerNameById(params.serverId)
+      return workspaceApi.create(serverName, params.name, params.cwd, params.icon)
+    },
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.workspaces(variables.serverUuid) })
+      qc.invalidateQueries({ queryKey: queryKeys.workspaces(variables.serverId) })
     },
   })
 }
@@ -274,8 +311,8 @@ export function useCreateWorkspace() {
 export function useUpdateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { uuid: string; name?: string; cwd?: string; icon?: string }) =>
-      workspaceApi.update(params.uuid, params.name, params.cwd, params.icon),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string }) =>
+      workspaceApi.update(params.id, params.name, params.cwd, params.icon),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
@@ -285,7 +322,7 @@ export function useUpdateWorkspace() {
 export function useDeleteWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (uuid: string) => workspaceApi.delete(uuid),
+    mutationFn: (id: number) => workspaceApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
@@ -294,11 +331,11 @@ export function useDeleteWorkspace() {
 
 // ─── Pane Queries ─────────────────────────────────────────────────────────────
 
-export function usePanes(workspaceUuid: string | undefined) {
+export function usePanes(workspaceId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.panes(workspaceUuid ?? ''),
-    queryFn: () => paneApi.list(workspaceUuid!),
-    enabled: !!workspaceUuid,
+    queryKey: queryKeys.panes(workspaceId ?? 0),
+    queryFn: () => paneApi.list(workspaceId!),
+    enabled: !!workspaceId,
     staleTime: 10_000,
   })
 }
@@ -307,7 +344,7 @@ export function useCreatePane() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (params: {
-      workspace_uuid: string
+      workspace_id: number
       kind: string
       name: string
       cwd?: string
@@ -321,7 +358,7 @@ export function useCreatePane() {
       extra?: string
     }) => paneApi.create(params),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.panes(variables.workspace_uuid) })
+      qc.invalidateQueries({ queryKey: queryKeys.panes(variables.workspace_id) })
     },
   })
 }
@@ -330,7 +367,7 @@ export function useUpdatePane() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (params: {
-      uuid: string
+      id: number
       name?: string
       cwd?: string
       status?: string
@@ -339,7 +376,7 @@ export function useUpdatePane() {
       tile_index?: number
       pane_index?: number
       position?: number
-    }) => paneApi.update(params.uuid, params),
+    }) => paneApi.update(params.id, params),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
     },
@@ -349,7 +386,7 @@ export function useUpdatePane() {
 export function useDeletePane() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (uuid: string) => paneApi.delete(uuid),
+    mutationFn: (id: number) => paneApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
     },
@@ -358,11 +395,11 @@ export function useDeletePane() {
 
 // ─── Session Queries ──────────────────────────────────────────────────────────
 
-export function useSession(serverUuid: string | undefined) {
+export function useSession(serverId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.session(serverUuid ?? ''),
-    queryFn: () => sessionApi.load(serverUuid!),
-    enabled: !!serverUuid,
+    queryKey: queryKeys.session(serverId ?? 0),
+    queryFn: () => sessionApi.load(serverId!),
+    enabled: !!serverId,
     staleTime: Infinity,
   })
 }
@@ -370,10 +407,10 @@ export function useSession(serverUuid: string | undefined) {
 export function useSaveSession() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { serverUuid: string; data: string }) =>
-      sessionApi.save(params.serverUuid, params.data),
+    mutationFn: (params: { serverId: number; data: string }) =>
+      sessionApi.save(params.serverId, params.data),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.session(variables.serverUuid) })
+      qc.invalidateQueries({ queryKey: queryKeys.session(variables.serverId) })
     },
   })
 }

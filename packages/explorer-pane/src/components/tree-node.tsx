@@ -14,7 +14,7 @@ interface TreeNodeProps {
   showHidden: boolean
   treeKey: number
   colWidths: ColWidths
-  paneUuid: string
+  paneId: number
   connectionType: string
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
@@ -30,7 +30,7 @@ export function TreeNode({
   showHidden,
   treeKey,
   colWidths,
-  paneUuid,
+  paneId,
   connectionType,
   onSelect,
   onNavigate,
@@ -100,7 +100,7 @@ export function TreeNode({
     e.dataTransfer.setData('text/plain', entry.path)
     setGlobalDragState({
       paths: [entry.path],
-      sourcePaneId: paneUuid,
+      sourcePaneId: paneId,
       sourceConnectionType: connectionType,
     })
   }
@@ -198,7 +198,7 @@ export function TreeNode({
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
-                    paneUuid={paneUuid}
+                    paneId={paneId}
                     connectionType={connectionType}
                     onSelect={onSelect}
                     onNavigate={onNavigate}

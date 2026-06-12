@@ -11,16 +11,16 @@ pub enum WorkspaceAddonCommand {
 
     /// Show available commands for a workspace
     GetCommands {
-        /// Workspace UUID
-        #[arg(value_name = "WUUID")]
-        workspace: String,
+        /// Workspace ID
+        #[arg(value_name = "WSID")]
+        workspace: i32,
     },
 
     /// Execute a workspace addon command
     Run {
-        /// Workspace UUID
-        #[arg(value_name = "WUUID")]
-        workspace: String,
+        /// Workspace ID
+        #[arg(value_name = "WSID")]
+        workspace: i32,
 
         /// Command name to execute
         command: String,
@@ -84,7 +84,7 @@ pub async fn run(
         }
 
         WorkspaceAddonCommand::GetCommands { workspace } => {
-            let commands = client.workspace_addon_commands(&workspace).await?;
+            let commands = client.workspace_addon_commands(workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = commands
@@ -148,7 +148,7 @@ pub async fn run(
             params,
         } => {
             let (success, data, error) = client
-                .run_workspace_addon_command(&workspace, &command, &params)
+                .run_workspace_addon_command(workspace, &command, &params)
                 .await?;
 
             if json {

@@ -313,10 +313,10 @@ pub fn run() {
                         let handle_clone = handle.clone();
                         tokio::spawn(async move {
                             let mut s = streams.lock().await;
-                            for (pane_uuid, _handle) in s.drain() {
+                            for (pane_id, _handle) in s.drain() {
                                 // Drop the input_tx to close the gRPC stream
                                 let _ = handle_clone.emit("pty-closed", serde_json::json!({
-                                    "pane_uuid": pane_uuid,
+                                    "pane_id": pane_id,
                                 }));
                             }
                         });

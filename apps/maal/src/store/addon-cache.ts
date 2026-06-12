@@ -4,12 +4,12 @@ class AddonCommandCache {
   private paneCommands = new Map<string, AddonCommandDef[]>()
   private loaded = false
 
-  async getCommandsForPane(paneUuid: string, paneKind: string): Promise<AddonCommandDef[]> {
+  async getCommandsForPane(paneId: number, paneKind: string): Promise<AddonCommandDef[]> {
     const cached = this.paneCommands.get(paneKind)
     if (cached) return cached
 
     try {
-      const commands = await addonApi.paneCommands(paneUuid)
+      const commands = await addonApi.paneCommands(paneId)
       this.paneCommands.set(paneKind, commands)
       return commands
     } catch {

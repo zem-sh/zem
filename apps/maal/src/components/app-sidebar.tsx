@@ -7,7 +7,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenuButton,
-  SidebarRail,
   SidebarTrigger,
   SidebarGroupAction,
   useSidebar,
@@ -32,7 +31,7 @@ export function AppSidebar() {
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
   const { tree: workspaces } = useWorkspacesTree()
-  const { focusedPaneUuid, focusPane } = useTilingStore()
+  const { focusedPaneId, focusPane } = useTilingStore()
   const { data: servers } = useServers()
 
   const [ratios, setRatios] = useState([0.2, 0.2, 0.2, 0.2, 0.2])
@@ -133,7 +132,7 @@ export function AppSidebar() {
                 <CollapsibleContent className="flex flex-col text-sm flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
                     {workspaces.map((ws) => (
-                      <div key={ws.uuid}>
+                      <div key={ws.id}>
                         {ws.tiles.map((_, ti) => (
                           <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
                             <div className='flex items-center'>
@@ -171,17 +170,17 @@ export function AppSidebar() {
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
                     {workspaces.map((ws, wi) => (
-                      <div key={ws.uuid}>
+                      <div key={ws.id}>
                         {ws.tiles.flatMap((tile, ti) =>
                           tile.panes
                             .filter(p => p.kind === 'explorer')
                             .map((pane) => (
                               <div
-                                key={pane.uuid}
+                                key={pane.id}
                                 onClick={() => focusPane(wi, ti, tile.panes.indexOf(pane))}
                                 className={cn(
                                   'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                  focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
+                                  focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                                 )}
                               >
                                 <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -220,11 +219,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'db')
                           .map(pane => (
                             <div
-                              key={pane.uuid}
+                              key={pane.id}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -262,11 +261,11 @@ export function AppSidebar() {
                           .filter(p => p.kind === 'ssh')
                           .map(pane => (
                             <div
-                              key={pane.uuid}
+                              key={pane.id}
                               onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneUuid === pane.uuid ? 'text-foreground' : 'text-muted-foreground'
+                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
                               )}
                             >
                               <div className='size-2 bg-green-400/80 rounded-full'></div>
@@ -294,7 +293,7 @@ export function AppSidebar() {
         </SidebarMenuButton>
         <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
           {servers?.map((server) => (
-            <Tooltip key={server.uuid}>
+            <Tooltip key={server.id}>
               <TooltipTrigger
                 render={
                   <button
@@ -322,7 +321,6 @@ export function AppSidebar() {
           <Plus strokeWidth={2.5} />
         </SidebarMenuButton>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   )
 }

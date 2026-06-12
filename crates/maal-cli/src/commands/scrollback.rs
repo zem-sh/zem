@@ -7,9 +7,9 @@ use crate::client::GrpcClient;
 pub enum ScrollbackCommand {
     /// Save scrollback for a pane
     Save {
-        /// Pane UUID
+        /// Pane ID
         #[arg(long)]
-        pane: String,
+        pane: i32,
 
         /// Base64-encoded content
         #[arg(long)]
@@ -18,9 +18,9 @@ pub enum ScrollbackCommand {
 
     /// Load scrollback for a pane
     Load {
-        /// Pane UUID
+        /// Pane ID
         #[arg(long)]
-        pane: String,
+        pane: i32,
 
         /// Output as raw JSON
         #[arg(long)]
@@ -33,16 +33,16 @@ pub async fn run(cmd: ScrollbackCommand, client: &mut GrpcClient, json: bool) ->
         ScrollbackCommand::Save { pane, content } => {
             let decoded = base64::decode(&content)
                 .map_err(|e| anyhow::anyhow!("invalid base64: {}", e))?;
-            client.save_pane_scrollback(&pane, &decoded).await?;
+            client.save_pane_scrollback(pane, &decoded).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
             } else {
-                println!("{} Scrollback saved for pane '{}'", "✓".green().bold(), pane.cyan());
+                println!("{} Scrollback saved for pane '{}'", "✓".green().bold(), pane.to_string().cyan());
             }
         }
 
         ScrollbackCommand::Load { pane, json: json_flag } => {
-            let content = client.load_pane_scrollback(&pane).await?;
+            let content = client.load_pane_scrollback(pane).await?;
             if content.is_empty() {
                 if json || json_flag {
                     println!("null");
@@ -52,7 +52,7 @@ pub async fn run(cmd: ScrollbackCommand, client: &mut GrpcClient, json: bool) ->
             } else if json || json_flag {
                 let encoded = base64::encode(&content);
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "pane_uuid": pane,
+                    "pane_id": pane,
                     "content": encoded,
                     "size": content.len(),
                 }))?);

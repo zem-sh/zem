@@ -10,6 +10,7 @@ const SAVE_DEBOUNCE_MS = 500
 export interface SessionData {
   version: 4
   servers: Array<{
+    id: number
     uuid: string
     name: string
     host: string
@@ -17,7 +18,7 @@ export interface SessionData {
     is_local: boolean
   }>
   focusedWs: number
-  focusedPaneUuid: string | null
+  focusedPaneId: number | null
 }
 
 interface ConfigAppearance {
@@ -112,14 +113,14 @@ export async function saveSession(): Promise<void> {
       version: 4,
       servers,
       focusedWs: s.focusedWs,
-      focusedPaneUuid: s.focusedPaneUuid,
+      focusedPaneId: s.focusedPaneId,
     }
 
     const json = JSON.stringify(data)
     await runCliVoid(['session', 'save', '--server', SESSION_ID, '--data', json])
 
     // Also save session state to server
-    await sessionStateApi.save(SESSION_ID, s.focusedWs, s.focusedPaneUuid ?? undefined)
+    await sessionStateApi.save(SESSION_ID, s.focusedWs, s.focusedPaneId ?? undefined)
   } catch (e) {
     console.warn('[session] save failed:', e)
   }
@@ -141,13 +142,13 @@ export async function loadSession(): Promise<SessionData | null> {
 }
 
 export async function loadSessionIntoStore(data: SessionData): Promise<void> {
-  const focusedPaneUuid = data.focusedPaneUuid ?? null
+  const focusedPaneId = data.focusedPaneId ?? null
 
   // Scrollback is now handled server-side via Postgres, no need to restore here
 
   useTilingStore.setState({
     focusedWs: data.focusedWs,
-    focusedPaneUuid,
+    focusedPaneId,
   })
 
   // Also load session state from server (to get latest focused state)
@@ -156,7 +157,7 @@ export async function loadSessionIntoStore(data: SessionData): Promise<void> {
     if (state) {
       useTilingStore.setState({
         focusedWs: state.focused_ws,
-        focusedPaneUuid: state.focused_pane_uuid ?? null,
+        focusedPaneId: state.focused_pane_id ?? null,
       })
     }
   } catch {

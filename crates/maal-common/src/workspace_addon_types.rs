@@ -42,8 +42,8 @@ pub struct WorkspaceAddonCommandInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceAddonWorkspaceContext {
-    pub uuid: String,
-    pub server_uuid: String,
+    pub id: i32,
+    pub server_id: i32,
     pub name: String,
     pub cwd: Option<String>,
     pub icon: Option<String>,
@@ -51,7 +51,7 @@ pub struct WorkspaceAddonWorkspaceContext {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceAddonPaneContext {
-    pub uuid: String,
+    pub id: i32,
     pub kind: String,
     pub name: String,
     pub cwd: Option<String>,

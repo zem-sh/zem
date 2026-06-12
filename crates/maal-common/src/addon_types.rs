@@ -43,8 +43,8 @@ pub struct AddonCommandInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddonPaneContext {
-    pub uuid: String,
-    pub workspace_uuid: String,
+    pub id: i32,
+    pub workspace_id: i32,
     pub kind: String,
     pub name: String,
     pub cwd: Option<String>,
@@ -54,8 +54,8 @@ pub struct AddonPaneContext {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddonWorkspaceContext {
-    pub uuid: String,
-    pub server_uuid: String,
+    pub id: i32,
+    pub server_id: i32,
     pub name: String,
     pub cwd: Option<String>,
     pub icon: Option<String>,

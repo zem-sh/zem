@@ -39,6 +39,19 @@ export function registerStoreSync(fn: (config: MaalConfig) => void) {
   syncStores = fn
 }
 
+// ─── Config fallback callbacks ─────────────────────────────────────────────────
+// When a key is not explicitly set in the TOML config file, registered fallbacks
+// are called to resolve the value dynamically (e.g. from the active theme).
+
+const configFallbacks = new Map<string, (config: MaalConfig) => unknown>()
+
+/** Register a fallback resolver for a dot-separated config key (e.g. `appearance.background_color`).
+ *  The resolver receives the config being built and is called only when the key
+ *  was not explicitly set in the TOML config file. */
+export function registerConfigFallback(key: string, resolve: (config: MaalConfig) => unknown) {
+  configFallbacks.set(key, resolve)
+}
+
 const defaultConfig: MaalConfig = {
   general: {
     theme: 'dark',
@@ -80,6 +93,7 @@ function parseToml(text: string): MaalConfig {
   const lines = text.split('\n')
   const config = structuredClone(defaultConfig)
   let currentSection = ''
+  const explicitKeys = new Set<string>()
 
   for (const line of lines) {
     const trimmed = line.trim()
@@ -95,6 +109,7 @@ function parseToml(text: string): MaalConfig {
     if (kvMatch && currentSection) {
       const key = kvMatch[1]!.trim().replace(/-/g, '_')
       let value = kvMatch[2]!.trim()
+      explicitKeys.add(`${currentSection}.${key}`)
 
       if (value.startsWith('"') && value.endsWith('"')) {
         value = value.slice(1, -1)
@@ -119,6 +134,18 @@ function parseToml(text: string): MaalConfig {
       }
 
       setConfigValue(config, currentSection, key, value)
+    }
+  }
+
+  // Resolve fallbacks for keys that weren't explicitly set in TOML.
+  // The resolver receives the config object being built so it can read
+  // already-parsed keys like `general.theme`.
+  for (const [fallbackKey, resolve] of configFallbacks) {
+    if (!explicitKeys.has(fallbackKey)) {
+      const [section, key] = fallbackKey.split('.', 2) as [string, string]
+      if (section && key) {
+        setConfigValue(config, section, key, resolve(config))
+      }
     }
   }
 

@@ -8,14 +8,14 @@ use crate::table::DockerTable;
 pub enum TasksCommand {
     /// List tasks for workspace
     Ls {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
     },
 
     /// Get task details
     Get {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Task name
         name: String,
@@ -23,8 +23,8 @@ pub enum TasksCommand {
 
     /// Add a task
     Add {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Task name
         name: String,
@@ -48,8 +48,8 @@ pub enum TasksCommand {
 
     /// Update a task
     Update {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Task name
         name: String,
@@ -73,8 +73,8 @@ pub enum TasksCommand {
 
     /// Remove a task
     Remove {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Task name
         name: String,
@@ -82,8 +82,8 @@ pub enum TasksCommand {
 
     /// Run a task
     Run {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Task name
         name: String,
@@ -97,7 +97,7 @@ pub enum TasksCommand {
 pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         TasksCommand::Ls { workspace } => {
-            let tasks = client.list_tasks(&workspace).await?;
+            let tasks = client.list_tasks(workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = tasks
@@ -132,7 +132,7 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         TasksCommand::Get { workspace, name } => {
-            let task = client.get_task(&workspace, &name).await?;
+            let task = client.get_task(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -160,7 +160,7 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
 
         TasksCommand::Add { workspace, name, command, description, depends, cwd } => {
             let deps = depends.unwrap_or_default();
-            let task = client.add_task(&workspace, &name, &command, description.as_deref(), &deps, cwd.as_deref()).await?;
+            let task = client.add_task(workspace, &name, &command, description.as_deref(), &deps, cwd.as_deref()).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -182,7 +182,7 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
 
         TasksCommand::Update { workspace, name, command, description, depends, cwd } => {
             let deps = depends.as_deref();
-            let task = client.update_task(&workspace, &name, command.as_deref(), description.as_deref(), deps, cwd.as_deref()).await?;
+            let task = client.update_task(workspace, &name, command.as_deref(), description.as_deref(), deps, cwd.as_deref()).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -203,7 +203,7 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         TasksCommand::Remove { workspace, name } => {
-            client.remove_task(&workspace, &name).await?;
+            client.remove_task(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -216,7 +216,7 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
         TasksCommand::Run { workspace, name, cwd } => {
             println!("Running task '{}'...", name.cyan());
 
-            let (exit_code, output) = client.run_task(&workspace, &name, cwd.as_deref()).await?;
+            let (exit_code, output) = client.run_task(workspace, &name, cwd.as_deref()).await?;
 
             if !output.is_empty() {
                 println!("{}", output);

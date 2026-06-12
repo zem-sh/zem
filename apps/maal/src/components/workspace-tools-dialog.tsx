@@ -63,31 +63,31 @@ function TasksTab() {
   const [result, setResult] = useState<{ name: string; exitCode: number; output: string } | null>(null)
   const focusedWs = useTilingStore(s => s.focusedWs)
   const workspaces = useTilingStore(s => s.workspaces)
-  const workspaceUuid = workspaces[focusedWs]?.uuid
+  const workspaceId = workspaces[focusedWs]?.id
 
   const loadTasks = useCallback(async () => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     setLoading(true)
     try {
-      const items = await tasksApi.list(workspaceUuid)
+      const items = await tasksApi.list(workspaceId)
       setTasks(items)
     } catch {
       setTasks([])
     } finally {
       setLoading(false)
     }
-  }, [workspaceUuid])
+  }, [workspaceId])
 
   useEffect(() => {
-    if (workspaceUuid) loadTasks()
-  }, [workspaceUuid, loadTasks])
+    if (workspaceId) loadTasks()
+  }, [workspaceId, loadTasks])
 
   const runTask = async (task: Task) => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     setRunning(task.name)
     setResult(null)
     try {
-      const res = await tasksApi.run(workspaceUuid, task.name)
+      const res = await tasksApi.run(workspaceId, task.name)
       setResult({ name: task.name, exitCode: res.exit_code, output: res.output })
     } catch (e) {
       setResult({ name: task.name, exitCode: 1, output: String(e) })
@@ -148,29 +148,29 @@ function EnvVarsTab() {
   const [newValue, setNewValue] = useState('')
   const focusedWs = useTilingStore(s => s.focusedWs)
   const workspaces = useTilingStore(s => s.workspaces)
-  const workspaceUuid = workspaces[focusedWs]?.uuid
+  const workspaceId = workspaces[focusedWs]?.id
 
   const loadVars = useCallback(async () => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     setLoading(true)
     try {
-      const items = await envApi.list(workspaceUuid)
+      const items = await envApi.list(workspaceId)
       setVars(items)
     } catch {
       setVars([])
     } finally {
       setLoading(false)
     }
-  }, [workspaceUuid])
+  }, [workspaceId])
 
   useEffect(() => {
-    if (workspaceUuid) loadVars()
-  }, [workspaceUuid, loadVars])
+    if (workspaceId) loadVars()
+  }, [workspaceId, loadVars])
 
   const addVar = async () => {
-    if (!workspaceUuid || !newKey.trim()) return
+    if (!workspaceId || !newKey.trim()) return
     try {
-      await envApi.set(workspaceUuid, newKey.trim(), newValue)
+      await envApi.set(workspaceId, newKey.trim(), newValue)
       setNewKey('')
       setNewValue('')
       loadVars()
@@ -180,9 +180,9 @@ function EnvVarsTab() {
   }
 
   const removeVar = async (key: string) => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     try {
-      await envApi.remove(workspaceUuid, key)
+      await envApi.remove(workspaceId, key)
       loadVars()
     } catch (e) {
       console.error('Failed to remove env var:', e)
@@ -251,32 +251,32 @@ function DevToolsTab() {
   const [loading, setLoading] = useState(true)
   const focusedWs = useTilingStore(s => s.focusedWs)
   const workspaces = useTilingStore(s => s.workspaces)
-  const workspaceUuid = workspaces[focusedWs]?.uuid
+  const workspaceId = workspaces[focusedWs]?.id
 
   const loadTools = useCallback(async () => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     setLoading(true)
     try {
-      const items = await devToolsApi.list(workspaceUuid)
+      const items = await devToolsApi.list(workspaceId)
       setTools(items)
     } catch {
       setTools([])
     } finally {
       setLoading(false)
     }
-  }, [workspaceUuid])
+  }, [workspaceId])
 
   useEffect(() => {
-    if (workspaceUuid) loadTools()
-  }, [workspaceUuid, loadTools])
+    if (workspaceId) loadTools()
+  }, [workspaceId, loadTools])
 
   const toggleInstall = async (tool: DevTool) => {
-    if (!workspaceUuid) return
+    if (!workspaceId) return
     try {
       if (tool.installed) {
-        await devToolsApi.uninstall(workspaceUuid, tool.name)
+        await devToolsApi.uninstall(workspaceId, tool.name)
       } else {
-        await devToolsApi.install(workspaceUuid, tool.name)
+        await devToolsApi.install(workspaceId, tool.name)
       }
       loadTools()
     } catch (e) {

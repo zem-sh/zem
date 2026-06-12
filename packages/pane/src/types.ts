@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 
 export interface PaneComponentProps {
-  paneUuid: string
+  paneId: number
   isFocused: boolean
   sessionId?: string
 }
@@ -25,9 +25,9 @@ export interface PaneDescriptor {
   title: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
-  contextMenuActions?: (paneUuid: string, targetPath?: string) => PaneContextMenuAction[]
+  contextMenuActions?: (paneId: number, targetPath?: string) => PaneContextMenuAction[]
   registerKeyboardShortcuts?: () => PaneKeyboardShortcut[]
   onConfigChange?: (config: Record<string, unknown>) => void
-  serialize?: (paneUuid: string) => Record<string, unknown> | undefined
-  deserialize?: (paneUuid: string, data: Record<string, unknown>) => void
+  serialize?: (paneId: number) => Record<string, unknown> | undefined
+  deserialize?: (paneId: number, data: Record<string, unknown>) => void
 }

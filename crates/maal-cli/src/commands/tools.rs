@@ -8,14 +8,14 @@ use crate::table::DockerTable;
 pub enum ToolsCommand {
     /// List dev tools for workspace
     Ls {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
     },
 
     /// Add a dev tool
     Add {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Tool name (e.g., node, python, rust)
         name: String,
@@ -27,8 +27,8 @@ pub enum ToolsCommand {
 
     /// Remove a dev tool
     Remove {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Tool name
         name: String,
@@ -36,8 +36,8 @@ pub enum ToolsCommand {
 
     /// Install a dev tool
     Install {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Tool name
         name: String,
@@ -45,8 +45,8 @@ pub enum ToolsCommand {
 
     /// Uninstall a dev tool
     Uninstall {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Tool name
         name: String,
@@ -54,8 +54,8 @@ pub enum ToolsCommand {
 
     /// List available versions for a tool
     Versions {
-        /// Workspace UUID
-        workspace: String,
+        /// Workspace ID
+        workspace: i32,
 
         /// Tool name
         name: String,
@@ -65,7 +65,7 @@ pub enum ToolsCommand {
 pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         ToolsCommand::Ls { workspace } => {
-            let tools = client.list_dev_tools(&workspace).await?;
+            let tools = client.list_dev_tools(workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = tools
@@ -99,7 +99,7 @@ pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         ToolsCommand::Add { workspace, name, version } => {
-            let tool = client.add_dev_tool(&workspace, &name, version.as_deref()).await?;
+            let tool = client.add_dev_tool(workspace, &name, version.as_deref()).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -119,7 +119,7 @@ pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         ToolsCommand::Remove { workspace, name } => {
-            client.remove_dev_tool(&workspace, &name).await?;
+            client.remove_dev_tool(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -130,7 +130,7 @@ pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         ToolsCommand::Install { workspace, name } => {
-            client.install_dev_tool(&workspace, &name).await?;
+            client.install_dev_tool(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -141,7 +141,7 @@ pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         ToolsCommand::Uninstall { workspace, name } => {
-            client.uninstall_dev_tool(&workspace, &name).await?;
+            client.uninstall_dev_tool(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
@@ -152,7 +152,7 @@ pub async fn run(cmd: ToolsCommand, client: &mut GrpcClient, json: bool) -> anyh
         }
 
         ToolsCommand::Versions { workspace, name } => {
-            let versions = client.list_dev_tool_versions(&workspace, &name).await?;
+            let versions = client.list_dev_tool_versions(workspace, &name).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&versions)?);

@@ -4,20 +4,20 @@ import type { PtyTransport } from '@maal/terminal'
 
 // State for gRPC PTY connection
 interface GrpcPtyState {
-  paneUuid: string | null
+  paneId: number | null
   connected: boolean
   cleanup: (() => void) | null
 }
 
 // Track all active transports for cleanup on app close
-const activeTransports = new Map<string, GrpcPtyState>()
+const activeTransports = new Map<number, GrpcPtyState>()
 
 // Global cleanup on app close
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {
     for (const [, state] of activeTransports) {
-      if (state.connected && state.paneUuid) {
-        invoke('stream_pty_close', { paneUuid: state.paneUuid }).catch(() => {})
+      if (state.connected && state.paneId !== null) {
+        invoke('stream_pty_close', { paneId: state.paneId }).catch(() => {})
       }
     }
     activeTransports.clear()
@@ -26,8 +26,8 @@ if (typeof window !== 'undefined') {
 
 // Create a PtyTransport backed by direct gRPC streaming via Tauri
 export function createGrpcPtyTransport(
-  fixedPaneUuid?: string,
-  state: GrpcPtyState = { paneUuid: null, connected: false, cleanup: null }
+  fixedPaneId?: number,
+  state: GrpcPtyState = { paneId: null, connected: false, cleanup: null }
 ): PtyTransport {
   let onDataCallback: ((data: string) => void) | null = null
   let onExitCallback: ((code: number) => void) | null = null
@@ -42,7 +42,7 @@ export function createGrpcPtyTransport(
 
   return {
     connect: async (options) => {
-      const paneUuid = fixedPaneUuid ?? (options as any).paneId ?? 'default'
+      const paneId = fixedPaneId ?? (options as any).paneId ?? 0
       const cwd = options.cwd
 
       // Store callbacks
@@ -55,37 +55,37 @@ export function createGrpcPtyTransport(
       }
 
       // Close existing stream if any
-      if (state.paneUuid && state.paneUuid !== paneUuid) {
-        invoke('stream_pty_close', { paneUuid: state.paneUuid }).catch(() => {})
+      if (state.paneId !== null && state.paneId !== paneId) {
+        invoke('stream_pty_close', { paneId: state.paneId }).catch(() => {})
       }
 
       // Initialize PTY stream via Tauri
       await invoke('stream_pty_init', {
-        paneUuid,
+        paneId,
         cwd,
       })
 
       // Set up event listeners for output
-      unlistenOutput = await listen<{ pane_uuid: string; data: number[] }>('pty-output', (event) => {
-        if (event.payload.pane_uuid === paneUuid && onDataCallback) {
+      unlistenOutput = await listen<{ pane_id: number; data: number[] }>('pty-output', (event) => {
+        if (event.payload.pane_id === paneId && onDataCallback) {
           const decoder = new TextDecoder()
           onDataCallback(decoder.decode(new Uint8Array(event.payload.data)))
         }
       })
 
-      unlistenExit = await listen<{ pane_uuid: string; code: number }>('pty-exit', (event) => {
-        if (event.payload.pane_uuid === paneUuid && onExitCallback) {
+      unlistenExit = await listen<{ pane_id: number; code: number }>('pty-exit', (event) => {
+        if (event.payload.pane_id === paneId && onExitCallback) {
           onExitCallback(event.payload.code)
         }
       })
 
-      unlistenError = await listen<{ pane_uuid: string; message: string }>('pty-error', (event) => {
-        if (event.payload.pane_uuid === paneUuid && onErrorCallback) {
+      unlistenError = await listen<{ pane_id: number; message: string }>('pty-error', (event) => {
+        if (event.payload.pane_id === paneId && onErrorCallback) {
           onErrorCallback(event.payload.message)
         }
       })
 
-      state.paneUuid = paneUuid
+      state.paneId = paneId
       state.connected = true
       state.cleanup = () => {
         unlistenOutput?.()
@@ -96,7 +96,7 @@ export function createGrpcPtyTransport(
         unlistenError = null
       }
 
-      activeTransports.set(paneUuid, state)
+      activeTransports.set(paneId, state)
 
       // Notify connected
       onConnectCallback?.()
@@ -104,30 +104,30 @@ export function createGrpcPtyTransport(
     },
 
     disconnect: () => {
-      if (state.paneUuid) {
-        invoke('stream_pty_close', { paneUuid: state.paneUuid }).catch(() => {})
-        activeTransports.delete(state.paneUuid)
+      if (state.paneId !== null) {
+        invoke('stream_pty_close', { paneId: state.paneId }).catch(() => {})
+        activeTransports.delete(state.paneId)
       }
       state.connected = false
-      state.paneUuid = null
+      state.paneId = null
       state.cleanup?.()
       state.cleanup = null
       onDisconnectCallback?.()
     },
 
     sendInput: (data: string) => {
-      if (!state.paneUuid || !state.connected) return false
+      if (state.paneId === null || !state.connected) return false
       invoke('stream_pty_input', {
-        paneUuid: state.paneUuid,
+        paneId: state.paneId,
         data: Array.from(new TextEncoder().encode(data)),
       }).catch(console.error)
       return true
     },
 
     resize: (cols: number, rows: number, meta?: Record<string, unknown>) => {
-      if (!state.paneUuid || !state.connected) return false
+      if (state.paneId === null || !state.connected) return false
       invoke('stream_pty_resize', {
-        paneUuid: state.paneUuid,
+        paneId: state.paneId,
         cols,
         rows,
         widthPx: (meta as any)?.widthPx ?? cols * 8,
@@ -139,12 +139,12 @@ export function createGrpcPtyTransport(
     isConnected: () => state.connected,
 
     destroy: () => {
-      if (state.paneUuid) {
-        invoke('stream_pty_close', { paneUuid: state.paneUuid }).catch(() => {})
-        activeTransports.delete(state.paneUuid)
+      if (state.paneId !== null) {
+        invoke('stream_pty_close', { paneId: state.paneId }).catch(() => {})
+        activeTransports.delete(state.paneId)
       }
       state.connected = false
-      state.paneUuid = null
+      state.paneId = null
       state.cleanup?.()
       state.cleanup = null
     },

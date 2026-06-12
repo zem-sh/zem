@@ -19,7 +19,7 @@ import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
 
-export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
+export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -48,7 +48,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
   const remote = useRemoteConnection()
 
   const { rootRef } = usePane(
-    paneUuid,
+    paneId,
     isFocused,
     () => entriesContainerRef.current?.focus(),
     (action, path) => {
@@ -87,8 +87,8 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
 
   const setSelectedPath = useCallback((path: string | null) => {
     _setSelectedPath(path)
-    storeSetSelectedPath(paneUuid, path)
-  }, [paneUuid])
+    storeSetSelectedPath(paneId, path)
+  }, [paneId])
 
   const { colWidths, startResize } = useColumnResize()
 
@@ -98,7 +98,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
     currentPath,
     rootRef,
     dropTargetRef: scrollContainerRef,
-    paneUuid,
+    paneId,
     connectionType: remote.remote.type,
     onDrop: () => {
       if (currentPath) {
@@ -450,7 +450,7 @@ export function ExplorerPane({ paneUuid, isFocused }: PaneComponentProps) {
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
-                    paneUuid={paneUuid}
+                    paneId={paneId}
                     connectionType={remote.remote.type}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
@@ -483,45 +483,45 @@ export function registerExplorerPane(): void {
     title: 'Explorer',
     icon: Folder,
     component: ExplorerPane,
-    contextMenuActions: (paneUuid, targetPath) => {
+    contextMenuActions: (paneId, targetPath) => {
       const hasSelection = targetPath !== undefined && targetPath !== null
       return [
         {
           label: 'Refresh', shortcut: 'r', action: () => {
-            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'refresh' } }))
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'refresh' } }))
           }
         },
         ...(hasSelection ? [
           {
             label: 'Copy', shortcut: 'c', action: () => {
-              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'copy', path: targetPath } }))
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy', path: targetPath } }))
             }
           },
           {
             label: 'Cut', shortcut: 'x', action: () => {
-              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'cut', path: targetPath } }))
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'cut', path: targetPath } }))
             }
           },
         ] : []),
         {
           label: 'Paste', shortcut: 'p', action: () => {
-            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'paste' } }))
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'paste' } }))
           }
         },
         {
           label: 'New File', shortcut: 'n', action: () => {
-            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'new-file' } }))
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-file' } }))
           }
         },
         ...(hasSelection ? [
           {
             label: 'Rename', shortcut: 'R', action: () => {
-              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'rename', path: targetPath } }))
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'rename', path: targetPath } }))
             }
           },
           {
             label: 'Delete', shortcut: 'd', danger: true, action: () => {
-              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'delete', path: targetPath } }))
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'delete', path: targetPath } }))
             }
           },
         ] : []),

@@ -8,24 +8,16 @@ use crate::table::DockerTable;
 pub enum PaneCommand {
     /// List panes in a workspace
     Ls {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// Workspace UUID
+        /// Workspace ID
         #[arg(long)]
-        workspace: String,
+        workspace: i32,
     },
 
     /// Create a new pane
     Create {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// Workspace UUID
+        /// Workspace ID
         #[arg(long)]
-        workspace: String,
+        workspace: i32,
 
         /// Pane kind (terminal, explorer, empty)
         #[arg(long, default_value = "terminal")]
@@ -74,9 +66,9 @@ pub enum PaneCommand {
 
     /// Get pane details
     Get {
-        /// Pane UUID
-        #[arg(value_name = "PUUID")]
-        pane: String,
+        /// Pane ID
+        #[arg(value_name = "PID")]
+        pane: i32,
     },
 
     /// Get the currently focused pane
@@ -84,9 +76,9 @@ pub enum PaneCommand {
 
     /// Update a pane
     Update {
-        /// Pane UUID
-        #[arg(value_name = "PUUID")]
-        pane: String,
+        /// Pane ID
+        #[arg(value_name = "PID")]
+        pane: i32,
 
         /// New name
         #[arg(long)]
@@ -123,23 +115,23 @@ pub enum PaneCommand {
 
     /// Delete a pane
     Delete {
-        /// Pane UUID
-        #[arg(value_name = "PUUID")]
-        pane: String,
+        /// Pane ID
+        #[arg(value_name = "PID")]
+        pane: i32,
     },
 
     /// List available addon commands for a pane
     GetCommands {
-        /// Pane UUID
-        #[arg(value_name = "PUUID")]
-        pane: String,
+        /// Pane ID
+        #[arg(value_name = "PID")]
+        pane: i32,
     },
 
     /// Execute an addon command on a pane
     RunCommand {
-        /// Pane UUID
-        #[arg(value_name = "PUUID")]
-        pane: String,
+        /// Pane ID
+        #[arg(value_name = "PID")]
+        pane: i32,
 
         /// Command name to execute
         command: String,
@@ -150,34 +142,16 @@ pub enum PaneCommand {
     },
 }
 
-async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> anyhow::Result<String> {
-    if name_or_uuid == "local" {
-        let servers = client.list_servers().await?;
-        return servers
-            .iter()
-            .find(|s| s.is_local)
-            .map(|s| s.uuid.clone())
-            .ok_or_else(|| anyhow::anyhow!("no local server found"));
-    }
-
-    let servers = client.list_servers().await?;
-    servers
-        .iter()
-        .find(|s| s.name == name_or_uuid || s.uuid == name_or_uuid)
-        .map(|s| s.uuid.clone())
-        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", name_or_uuid))
-}
-
 pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        PaneCommand::Ls { server: _, workspace } => {
-            let panes = client.list_panes(&workspace).await?;
+        PaneCommand::Ls { workspace } => {
+            let panes = client.list_panes(workspace).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = panes
                     .iter()
                     .map(|p| serde_json::json!({
-                        "id": p.uuid,
+                        "id": p.id,
                         "kind": p.kind,
                         "name": p.name,
                         "icon": p.icon,
@@ -212,7 +186,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                         _ => "idle".dimmed().to_string(),
                     };
                     table.add_row(vec![
-                        p.uuid.clone(),
+                        p.id.to_string(),
                         p.kind.clone(),
                         p.name.clone(),
                         status,
@@ -222,7 +196,6 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         }
 
         PaneCommand::Create {
-            server: _,
             workspace,
             kind,
             name,
@@ -238,7 +211,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         } => {
             let pane = client
                 .create_pane(
-                    &workspace,
+                    workspace,
                     &kind,
                     &name,
                     cwd.as_deref(),
@@ -254,8 +227,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 .await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": pane.uuid,
-                    "workspace_uuid": pane.workspace_uuid,
+                    "id": pane.id,
+                    "workspace_id": pane.workspace_id,
                     "kind": pane.kind,
                     "name": pane.name,
                     "icon": pane.icon,
@@ -274,20 +247,20 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 return Ok(());
             }
             println!(
-                "{} Pane '{}' created (uuid: {}, kind: {})",
+                "{} Pane '{}' created (id: {}, kind: {})",
                 "✓".green().bold(),
                 pane.name.cyan(),
-                pane.uuid.dimmed(),
+                pane.id.to_string().dimmed(),
                 pane.kind.yellow()
             );
         }
 
         PaneCommand::Get { pane } => {
-            let p = client.get_pane(&pane).await?;
+            let p = client.get_pane(pane).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": p.uuid,
-                    "workspace_uuid": p.workspace_uuid,
+                    "id": p.id,
+                    "workspace_id": p.workspace_id,
                     "kind": p.kind,
                     "name": p.name,
                     "icon": p.icon,
@@ -305,8 +278,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 }))?);
                 return Ok(());
             }
-            println!("UUID:        {}", p.uuid);
-            println!("Workspace:   {}", p.workspace_uuid);
+            println!("ID:          {}", p.id);
+            println!("Workspace:   {}", p.workspace_id);
             println!("Kind:        {}", p.kind.yellow());
             println!("Name:        {}", p.name.cyan());
             println!("Icon:        {}", p.icon.unwrap_or_default());
@@ -334,7 +307,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         PaneCommand::Current => {
             println!(
                 "{}",
-                "Current pane tracking not yet implemented. Use 'maal pane get <uuid>'.".dimmed()
+                "Current pane tracking not yet implemented. Use 'maal pane get <id>'.".dimmed()
             );
         }
 
@@ -351,7 +324,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         } => {
             let p = client
                 .update_pane(
-                    &pane,
+                    pane,
                     name.as_deref(),
                     cwd.as_deref(),
                     status.as_deref(),
@@ -364,8 +337,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 .await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": p.uuid,
-                    "workspace_uuid": p.workspace_uuid,
+                    "id": p.id,
+                    "workspace_id": p.workspace_id,
                     "kind": p.kind,
                     "name": p.name,
                     "icon": p.icon,
@@ -391,7 +364,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         }
 
         PaneCommand::Delete { pane } => {
-            client.delete_pane(&pane).await?;
+            client.delete_pane(pane).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());
@@ -403,7 +376,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         }
 
         PaneCommand::GetCommands { pane } => {
-            let commands = client.pane_addon_commands(&pane).await?;
+            let commands = client.pane_addon_commands(pane).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = commands
@@ -466,7 +439,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             command,
             params,
         } => {
-            let (success, data, error) = client.run_addon_command(&pane, &command, &params).await?;
+            let (success, data, error) = client.run_addon_command(pane, &command, &params).await?;
 
             if json {
                 let output = serde_json::json!({

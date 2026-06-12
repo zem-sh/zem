@@ -19,7 +19,7 @@ struct Cli {
     #[arg(long, global = true, default_value = "http://127.0.0.1:50051")]
     server_addr: String,
 
-    /// Server name to use (for looking up stored user UUID)
+    /// Server name to use (for looking up stored user ID)
     #[arg(long, global = true, default_value = "local")]
     server: String,
 
@@ -162,7 +162,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::Server { .. } => unreachable!(),
         Commands::User { .. } => unreachable!(),
         Commands::Workspace { command } => {
-            commands::workspace::run(command, &mut conn, cli.json).await
+            commands::workspace::run(command, &mut conn, &cli.server, cli.json).await
         }
         Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
@@ -186,7 +186,7 @@ fn handle_user_command(command: &UserCommand) -> anyhow::Result<()> {
             let user = manager.add_user(username)?;
             println!("Created user:");
             println!("  Username: {}", user.username);
-            println!("  UUID:     {}", user.uuid);
+            println!("  ID:       {}", user.uuid);
         }
         UserCommand::Remove { uuid } => {
             let mut manager = users::UserManager::new(&home)?;

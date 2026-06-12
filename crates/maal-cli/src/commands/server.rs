@@ -294,7 +294,7 @@ pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
                         "server": server,
                         "running": running,
                         "pid": pid,
-                        "user_uuid": user_info.as_ref().map(|(uuid, _)| uuid),
+                        "user_id": user_info.as_ref().map(|(id, _)| id),
                         "username": user_info.as_ref().map(|(_, name)| name),
                     }))?
                 );
@@ -311,9 +311,9 @@ pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
             } else {
                 println!("Status:  {}", "stopped".red().bold());
             }
-            if let Some((uuid, name)) = user_info {
+            if let Some((id, name)) = user_info {
                 println!("User:    {}", name);
-                println!("ID:      {}", uuid);
+                println!("ID:      {}", id);
             } else {
                 println!("User:    {}", "not configured".dimmed());
             }

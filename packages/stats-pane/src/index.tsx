@@ -3,7 +3,7 @@ import { paneRegistry, type PaneComponentProps } from '@maal/pane'
 import './styles.css'
 
 let addonApi: {
-  runPaneCommand: (paneUuid: string, command: string, params?: string) => Promise<unknown>
+  runPaneCommand: (paneId: number, command: string, params?: string) => Promise<unknown>
 } = { runPaneCommand: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
@@ -57,7 +57,7 @@ function StatBar({ label, value, max, color = 'bg-primary' }: { label: string; v
   )
 }
 
-export function StatsPane({ paneUuid }: PaneComponentProps) {
+export function StatsPane({ paneId }: PaneComponentProps) {
   const [stats, setStats] = useState<SystemStats>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -66,12 +66,12 @@ export function StatsPane({ paneUuid }: PaneComponentProps) {
   const fetchStats = useCallback(async () => {
     try {
       const [cpuResult, memResult, diskResult, netResult, uptimeResult, loadResult] = await Promise.allSettled([
-        addonApi.runPaneCommand(paneUuid, 'cpu'),
-        addonApi.runPaneCommand(paneUuid, 'memory'),
-        addonApi.runPaneCommand(paneUuid, 'disk'),
-        addonApi.runPaneCommand(paneUuid, 'network'),
-        addonApi.runPaneCommand(paneUuid, 'uptime'),
-        addonApi.runPaneCommand(paneUuid, 'load'),
+        addonApi.runPaneCommand(paneId, 'cpu'),
+        addonApi.runPaneCommand(paneId, 'memory'),
+        addonApi.runPaneCommand(paneId, 'disk'),
+        addonApi.runPaneCommand(paneId, 'network'),
+        addonApi.runPaneCommand(paneId, 'uptime'),
+        addonApi.runPaneCommand(paneId, 'load'),
       ])
 
       const newStats: SystemStats = {}
@@ -113,7 +113,7 @@ export function StatsPane({ paneUuid }: PaneComponentProps) {
       setError(String(e))
       setLoading(false)
     }
-  }, [paneUuid])
+  }, [paneId])
 
   useEffect(() => {
     fetchStats()
@@ -144,7 +144,7 @@ export function StatsPane({ paneUuid }: PaneComponentProps) {
     <div className="w-full h-full flex flex-col bg-card text-primary rounded-lg border border-border p-3 overflow-auto text-sm">
       <div className="flex items-center justify-between mb-3">
         <span className="font-medium">System Stats</span>
-        <span className="text-xs text-muted-foreground">#{paneUuid}</span>
+        <span className="text-xs text-muted-foreground">#{paneId}</span>
       </div>
 
       <div className="flex flex-col gap-4 flex-1">
@@ -228,11 +228,11 @@ export function registerStatsPane(): void {
       </svg>
     ),
     component: StatsPane,
-    contextMenuActions: (paneUuid) => [
+    contextMenuActions: (paneId) => [
       {
         label: 'Refresh',
         action: () => {
-          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: paneUuid, action: 'refresh' } }))
+          window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'refresh' } }))
         }
       },
     ],

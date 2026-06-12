@@ -7,9 +7,9 @@ use crate::client::GrpcClient;
 pub enum SessionCommand {
     /// Save current session state
     Save {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
+        /// Server ID
+        #[arg(long, default_value_t = 0)]
+        server: i32,
 
         /// Session data (JSON string, or @filename to read from file)
         #[arg(long)]
@@ -18,9 +18,9 @@ pub enum SessionCommand {
 
     /// Load saved session state
     Load {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
+        /// Server ID
+        #[arg(long, default_value_t = 0)]
+        server: i32,
 
         /// Output as raw JSON
         #[arg(long)]
@@ -29,35 +29,15 @@ pub enum SessionCommand {
 
     /// Show session status
     Status {
-        /// Server name or UUID
-        #[arg(long, default_value = "local")]
-        server: String,
+        /// Server ID
+        #[arg(long, default_value_t = 0)]
+        server: i32,
     },
-}
-
-async fn resolve_server_uuid(client: &mut GrpcClient, name_or_uuid: &str) -> anyhow::Result<String> {
-    if name_or_uuid == "local" {
-        let servers = client.list_servers().await?;
-        return servers
-            .iter()
-            .find(|s| s.is_local)
-            .map(|s| s.uuid.clone())
-            .ok_or_else(|| anyhow::anyhow!("no local server found"));
-    }
-
-    let servers = client.list_servers().await?;
-    servers
-        .iter()
-        .find(|s| s.name == name_or_uuid || s.uuid == name_or_uuid)
-        .map(|s| s.uuid.clone())
-        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", name_or_uuid))
 }
 
 pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         SessionCommand::Save { server, data } => {
-            let server_uuid = resolve_server_uuid(client, &server).await?;
-
             let session_data = if let Some(path) = data.strip_prefix('@') {
                 tokio::fs::read_to_string(path).await?
             } else {
@@ -68,7 +48,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
                 anyhow::bail!("Invalid JSON data");
             }
 
-            client.save_session(&server_uuid, &session_data).await?;
+            client.save_session(server, &session_data).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());
@@ -76,13 +56,12 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
             println!(
                 "{} Session saved for server '{}'",
                 "✓".green().bold(),
-                server.cyan()
+                server.to_string().cyan()
             );
         }
 
         SessionCommand::Load { server, json: json_flag } => {
-            let server_uuid = resolve_server_uuid(client, &server).await?;
-            let data = client.load_session(&server_uuid).await?;
+            let data = client.load_session(server).await?;
 
             if data == "{}" || data.is_empty() {
                 if json {
@@ -105,14 +84,13 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
         }
 
         SessionCommand::Status { server } => {
-            let server_uuid = resolve_server_uuid(client, &server).await?;
-            let data = client.load_session(&server_uuid).await?;
+            let data = client.load_session(server).await?;
 
             if data == "{}" || data.is_empty() {
                 if json {
                     println!("{}", serde_json::to_string(&serde_json::json!({"workspaces": 0, "panes": 0}))?);
                 } else {
-                    println!("No saved session for server '{}'", server.cyan());
+                    println!("No saved session for server '{}'", server.to_string().cyan());
                 }
             } else {
                 if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&data) {
@@ -134,7 +112,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
                             "updated_at": parsed.get("updated_at").and_then(|v| v.as_str()),
                         }))?);
                     } else {
-                        println!("Session for server '{}':", server.cyan());
+                        println!("Session for server '{}':", server.to_string().cyan());
                         println!("  Workspaces: {workspaces}");
                         println!("  Panes:      {panes}");
 

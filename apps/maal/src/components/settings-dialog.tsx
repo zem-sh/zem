@@ -30,18 +30,17 @@ export function SettingsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-200 h-[50vh] overflow-hidden flex p-0 gap-0 bg-background">
+      <DialogContent className="sm:max-w-6xl h-[50vh] overflow-hidden flex p-0 gap-0 bg-playground">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <nav className="w-40 shrink-0 border-r border-border p-2 flex flex-col gap-0.5">
+        <nav className="w-60 shrink-0 border-r border-border p-2 flex flex-col gap-1 bg-background">
           {settingsNav.map(item => (
             <button
               key={item.value}
               onClick={() => setTab(item.value)}
-              className={`text-left text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                tab === item.value
-                  ? 'bg-accent text-accent-foreground font-medium'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-              }`}
+              className={`text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer ${tab === item.value
+                ? 'text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               {item.label}
             </button>
@@ -180,8 +179,8 @@ function GeneralSettings() {
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value="0">Compact</SelectItem>
-                  <SelectItem value="2">Normal</SelectItem>
-                  <SelectItem value="3">Space</SelectItem>
+                  <SelectItem value="3">Normal</SelectItem>
+                  <SelectItem value="4">Space</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>

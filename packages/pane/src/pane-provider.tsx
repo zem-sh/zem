@@ -1,22 +1,22 @@
 import { createContext, useContext } from 'react'
 
 interface PaneContextValue {
-  focusPaneByUuid: (uuid: string) => void
+  focusPaneById: (id: number) => void
 }
 
 const PaneContext = createContext<PaneContextValue>({
-  focusPaneByUuid: () => {},
+  focusPaneById: () => {},
 })
 
 export function PaneProvider({
-  focusPaneByUuid,
+  focusPaneById,
   children,
 }: {
-  focusPaneByUuid: (uuid: string) => void
+  focusPaneById: (id: number) => void
   children: React.ReactNode
 }) {
   return (
-    <PaneContext.Provider value={{ focusPaneByUuid }}>
+    <PaneContext.Provider value={{ focusPaneById }}>
       {children}
     </PaneContext.Provider>
   )

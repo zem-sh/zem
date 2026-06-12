@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS servers (
-    uuid UUID PRIMARY KEY,
+    id SERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     host TEXT NOT NULL DEFAULT '127.0.0.1',
     port INTEGER NOT NULL DEFAULT 50051 CHECK (port BETWEEN 1 AND 65535),
@@ -11,22 +11,21 @@ CREATE TABLE IF NOT EXISTS servers (
 );
 
 CREATE TABLE IF NOT EXISTS workspaces (
-    uuid UUID PRIMARY KEY,
-    server_uuid UUID NOT NULL REFERENCES servers(uuid) ON DELETE CASCADE,
+    id SERIAL PRIMARY KEY,
+    server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     cwd TEXT,
     icon TEXT,
     position INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(server_uuid, name)
+    UNIQUE(server_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS panes (
-    uuid UUID PRIMARY KEY,
-    workspace_uuid UUID NOT NULL REFERENCES workspaces(uuid) ON DELETE CASCADE,
-    kind TEXT NOT NULL DEFAULT 'terminal'
-        CHECK (kind IN ('terminal', 'editor', 'browser', 'log')),
+    id SERIAL PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'terminal',
     name TEXT NOT NULL DEFAULT '',
     icon TEXT,
     description TEXT,
@@ -44,59 +43,59 @@ CREATE TABLE IF NOT EXISTS panes (
 );
 
 CREATE TABLE IF NOT EXISTS scrollback_chunks (
-    pane_uuid UUID NOT NULL,
+    pane_id INTEGER NOT NULL,
     seq BIGSERIAL NOT NULL,
     data BYTEA NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (pane_uuid, seq)
+    PRIMARY KEY (pane_id, seq)
 );
-CREATE INDEX IF NOT EXISTS idx_scrollback_chunks_pane ON scrollback_chunks(pane_uuid);
+CREATE INDEX IF NOT EXISTS idx_scrollback_chunks_pane ON scrollback_chunks(pane_id);
 
 CREATE TABLE IF NOT EXISTS sessions (
-    server_uuid UUID PRIMARY KEY REFERENCES servers(uuid) ON DELETE CASCADE,
+    server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
     data JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS session_state (
-    server_uuid UUID PRIMARY KEY REFERENCES servers(uuid) ON DELETE CASCADE,
+    server_id INTEGER PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
     focused_ws INTEGER NOT NULL DEFAULT 0,
-    focused_pane_uuid UUID REFERENCES panes(uuid) ON DELETE SET NULL,
+    focused_pane_id INTEGER REFERENCES panes(id) ON DELETE SET NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS workspace_order (
-    server_uuid UUID NOT NULL REFERENCES servers(uuid) ON DELETE CASCADE,
-    workspace_uuid UUID NOT NULL REFERENCES workspaces(uuid) ON DELETE CASCADE,
+    server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     position INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (server_uuid, workspace_uuid)
+    PRIMARY KEY (server_id, workspace_id)
 );
 
 CREATE TABLE IF NOT EXISTS dev_tools (
-    uuid UUID PRIMARY KEY,
-    workspace_uuid UUID NOT NULL REFERENCES workspaces(uuid) ON DELETE CASCADE,
+    id SERIAL PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     version TEXT NOT NULL DEFAULT '',
     installed BOOLEAN NOT NULL DEFAULT FALSE,
     source TEXT NOT NULL DEFAULT 'mise',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(workspace_uuid, name)
+    UNIQUE(workspace_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS env_vars (
-    uuid UUID PRIMARY KEY,
-    workspace_uuid UUID NOT NULL REFERENCES workspaces(uuid) ON DELETE CASCADE,
+    id SERIAL PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     key TEXT NOT NULL,
     value TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(workspace_uuid, key)
+    UNIQUE(workspace_id, key)
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
-    uuid UUID PRIMARY KEY,
-    workspace_uuid UUID NOT NULL REFERENCES workspaces(uuid) ON DELETE CASCADE,
+    id SERIAL PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     command TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
@@ -104,30 +103,30 @@ CREATE TABLE IF NOT EXISTS tasks (
     cwd TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(workspace_uuid, name)
+    UNIQUE(workspace_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
-    uuid UUID PRIMARY KEY,
+    id SERIAL PRIMARY KEY,
     title TEXT NOT NULL,
     body TEXT NOT NULL DEFAULT '',
     level TEXT NOT NULL DEFAULT 'info'
         CHECK (level IN ('info', 'success', 'warning', 'error')),
     source TEXT NOT NULL DEFAULT '',
     scope_type TEXT NOT NULL DEFAULT 'global',
-    scope_uuid UUID,
+    scope_id INTEGER,
     read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Indexes
-CREATE INDEX IF NOT EXISTS idx_workspaces_server_position ON workspaces(server_uuid, position);
-CREATE INDEX IF NOT EXISTS idx_panes_workspace_position ON panes(workspace_uuid, position);
-CREATE INDEX IF NOT EXISTS idx_panes_workspace_tile ON panes(workspace_uuid, tile_index);
-CREATE INDEX IF NOT EXISTS idx_dev_tools_workspace ON dev_tools(workspace_uuid);
-CREATE INDEX IF NOT EXISTS idx_env_vars_workspace ON env_vars(workspace_uuid);
-CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_uuid);
-CREATE INDEX IF NOT EXISTS idx_notifications_scope ON notifications(scope_type, scope_uuid);
+CREATE INDEX IF NOT EXISTS idx_workspaces_server_position ON workspaces(server_id, position);
+CREATE INDEX IF NOT EXISTS idx_panes_workspace_position ON panes(workspace_id, position);
+CREATE INDEX IF NOT EXISTS idx_panes_workspace_tile ON panes(workspace_id, tile_index);
+CREATE INDEX IF NOT EXISTS idx_dev_tools_workspace ON dev_tools(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_env_vars_workspace ON env_vars(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_scope ON notifications(scope_type, scope_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(created_at DESC) WHERE read = FALSE;
 
 -- Auto-update updated_at trigger
@@ -175,3 +174,4 @@ DROP TRIGGER IF EXISTS notification_inserted ON notifications;
 CREATE TRIGGER notification_inserted
 AFTER INSERT ON notifications
 FOR EACH ROW EXECUTE FUNCTION notify_new_notification();
+

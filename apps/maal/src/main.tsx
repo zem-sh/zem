@@ -18,7 +18,8 @@ import { registerExplorerPane } from '@maal/explorer-pane'
 import { registerEmptyPane, setAddonApi as setEmptyAddonApi } from '@maal/empty-pane'
 import { registerStatsPane, setAddonApi as setStatsAddonApi } from '@maal/stats-pane'
 import { loadSession, loadSessionIntoStore, setupAutoSave } from './store/session-store'
-import { initConfig, updateConfig, getConfig, registerStoreSync, type MaalConfig } from './lib/config'
+import { initConfig, updateConfig, getConfig, registerStoreSync, registerConfigFallback, type MaalConfig } from './lib/config'
+import { getThemeColors } from './lib/theme'
 import { addonApi } from './lib/api'
 import { setQueryClient } from './lib/queries'
 import { WorkspacesProvider } from './components/workspaces-provider'
@@ -49,6 +50,32 @@ setStatsAddonApi(addonApiImpl)
 
 setConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
 
+// ── Theme-derived config fallbacks ────────────────────────────────────────────
+// These resolve appearance colors from the active theme when not explicitly set
+// in the TOML config file.
+
+function resolveThemeMode(config: MaalConfig): 'dark' | 'light' {
+  if (config.general.theme === 'light') return 'light'
+  if (config.general.theme === 'system') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  return 'dark'
+}
+
+registerConfigFallback('appearance.background_color', (config: MaalConfig) => {
+  const colors = getThemeColors('default', resolveThemeMode(config))
+  return colors?.['--background'] ?? ''
+})
+
+registerConfigFallback('appearance.pane_background_color', (config: MaalConfig) => {
+  const colors = getThemeColors('default', resolveThemeMode(config))
+  return colors?.['--card'] ?? ''
+})
+
+// Border colors default to CSS variable references so they stay theme-reactive
+registerConfigFallback('appearance.active_border_color', () => 'hsl(var(--border))')
+registerConfigFallback('appearance.inactive_border_color', () => 'hsl(var(--border))')
+
 registerStoreSync((config: MaalConfig) => {
   const tiling = useTilingStore.getState()
   tiling.setPadding(config.layout.padding)
@@ -69,8 +96,8 @@ registerStoreSync((config: MaalConfig) => {
 })
 
 function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
-  const focusPaneByUuid = useTilingStore(s => s.focusPaneByUuid)
-  return <PaneProvider focusPaneByUuid={focusPaneByUuid}>{children}</PaneProvider>
+  const focusPaneById = useTilingStore(s => s.focusPaneById)
+  return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
 }
 
 function SessionLoader({ children }: { children: React.ReactNode }) {
@@ -86,7 +113,7 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
             const { serverApi } = await import('@/lib/api')
             const current = await serverApi.list()
             const missing = saved.servers.filter(s =>
-              !current.some(sv => sv.uuid === s.uuid)
+              !current.some(sv => sv.id === s.id)
             )
             if (missing.length > 0) {
               console.warn('[session] Missing servers:', missing.map(s => s.name).join(', '))

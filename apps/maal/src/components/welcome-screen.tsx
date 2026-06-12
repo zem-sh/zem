@@ -13,9 +13,9 @@ export function WelcomeScreen() {
   const setSettingsTab = useSettingsStore(s => s.setTab)
   const { data: servers, isLoading } = useServers()
 
-  const handleCreateWorkspace = async (serverUuid: string) => {
+  const handleCreateWorkspace = async (serverName: string) => {
     try {
-      await workspaceApi.create(serverUuid, `WS 1`)
+      await workspaceApi.create(serverName, `untitled`)
       invalidateQueries({ queryKey: ['workspaces'] })
     } catch (e) {
       console.error('Failed to create workspace:', e)
@@ -49,8 +49,8 @@ export function WelcomeScreen() {
               </div>
               {servers.map((server) => (
                 <button
-                  key={server.uuid}
-                  onClick={() => handleCreateWorkspace(server.uuid)}
+                  key={server.id}
+                  onClick={() => handleCreateWorkspace(server.name)}
                   className={cn(
                     "w-full flex items-center gap-3 p-3 rounded-xl border border-border/60 bg-card/40 backdrop-blur",
                     "hover:bg-card/60 hover:border-border/80 transition-all duration-200",
