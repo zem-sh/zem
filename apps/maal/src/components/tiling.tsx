@@ -98,18 +98,17 @@ const PaneItem = React.memo(function PaneItem({
   const padBottom = pos.isLastInColumn ? 0 : pad
 
   return (
-    <motion.div
-      layout
+    <div
       data-pane-id={pane.id}
       data-column-id={pane.columnId}
-      className="absolute overflow-hidden"
+      className="absolute overflow-hidden rounded-[var(--radius-lg)]"
       style={{
         left: `calc(${pos.left}% + ${pad}px)`,
         top: `calc(${pos.top}% + ${pad}px)`,
         width: `calc(${pos.width}% - ${pad * 2}px)`,
         height: `calc(${pos.height}% - ${pad * 2}px)`,
+        transition: isResizing ? 'none' : 'all 0.25s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
-      transition={isResizing ? { duration: 0 } : { type: 'spring', bounce: 0, duration: 0.25 }}
     >
       {/* Drop zone indicators */}
       {dragState && (
@@ -166,7 +165,7 @@ const PaneItem = React.memo(function PaneItem({
           }}
         />
       )}
-    </motion.div>
+    </div>
   )
 })
 
@@ -315,8 +314,26 @@ export default function TilingLayout() {
   // ── Scroll focused pane into view within its workspace ──
   useEffect(() => {
     if (!focusedPaneId) return
-    const el = document.querySelector<HTMLElement>(`[data-pane-id="${focusedPaneId}"]`)
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    const selector = `[data-pane-id="${focusedPaneId}"]`
+    const el = document.querySelector<HTMLElement>(selector)
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+      return
+    }
+    // New pane may not be in DOM yet — wait for it
+    const container = containerRef.current
+    if (!container) return
+    let disposed = false
+    const observer = new MutationObserver(() => {
+      if (disposed) return
+      const found = container.querySelector<HTMLElement>(selector)
+      if (found) {
+        observer.disconnect()
+        found.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+      }
+    })
+    observer.observe(container, { childList: true, subtree: true })
+    return () => { disposed = true; observer.disconnect() }
   }, [focusedPaneId])
 
   // ── Cmd+scroll: cycle through all panes ───────────────────────────────────

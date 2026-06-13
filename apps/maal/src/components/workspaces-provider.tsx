@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useWorkspacesTree } from '@/lib/queries'
-import { useTilingStore, type Workspace } from '@/store/tiling-store'
+import { useTilingStore, type Workspace, type Column } from '@/store/tiling-store'
 
 function findNearestPaneId(
   prevState: ReturnType<typeof useTilingStore.getState>,
@@ -41,27 +41,42 @@ function findNearestPaneId(
   return null
 }
 
-function treeToStore(tree: ReturnType<typeof useWorkspacesTree>['tree']): Workspace[] {
+function treeToStore(
+  tree: ReturnType<typeof useWorkspacesTree>['tree'],
+  prevWorkspaces: Workspace[],
+): Workspace[] {
   return tree.map(ws => {
-    const columns = ws.tiles.map((t) => ({
-      id: t.id,
-      width: ws.tileWidths[ws.tiles.indexOf(t)] ?? 0.5,
-    }))
+    const prevWs = prevWorkspaces.find(w => w.id === ws.id)
+    const prevPanes = prevWs?.panes ?? []
+    const prevColumns = prevWs?.columns ?? []
 
     const panes: Workspace['panes'] = []
     for (const tile of ws.tiles) {
       tile.panes.forEach((p, ri) => {
+        const existing = prevPanes.find(ep => ep.id === p.id)
         panes.push({
           id: p.id,
           title: p.title,
           kind: p.kind,
           cwd: p.cwd ?? undefined,
-          columnId: tile.id,
-          rowIndex: ri,
-          height: tile.paneHeights[ri] ?? 1,
+          columnId: existing?.columnId ?? tile.id,
+          rowIndex: existing?.rowIndex ?? ri,
+          height: existing?.height ?? (tile.paneHeights[ri] ?? 1),
         })
       })
     }
+
+    // Derive columns from actual panes, not tree tiles
+    const usedColumnIds = [...new Set(panes.map(p => p.columnId))]
+    const columns: Column[] = usedColumnIds.map(colId => {
+      const existing = prevColumns.find(c => c.id === colId)
+      const treeTile = ws.tiles.find(t => t.id === colId)
+      const treeIdx = treeTile ? ws.tiles.indexOf(treeTile) : -1
+      return {
+        id: colId,
+        width: existing?.width ?? (treeIdx >= 0 ? (ws.tileWidths[treeIdx] ?? 0.5) : 0.5),
+      }
+    })
 
     return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes }
   })
@@ -75,7 +90,7 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
     if (!isReady) return
 
     const store = useTilingStore.getState()
-    const next = treeToStore(tree)
+    const next = treeToStore(tree, store.workspaces)
 
     if (isInitialMount.current) {
       isInitialMount.current = false

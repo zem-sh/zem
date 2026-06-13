@@ -373,7 +373,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const reindexed = getColumnPanes(panes, tCol)
       for (let i = 0; i < reindexed.length; i++) {
         const idx = panes.findIndex(p => p.id === reindexed[i]!.id)
-        panes[idx] = { ...panes[idx]!, rowIndex: i }
+        panes[idx] = { ...panes[idx]!, rowIndex: i, height: 1 }
       }
 
       set({ workspaces: [...workspaces.slice(0, sWs), { ...ws, panes }, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
@@ -397,10 +397,14 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const newColPanes = getColumnPanes(panes, tCol)
     for (let i = 0; i < newColPanes.length; i++) {
       const idx = panes.findIndex(p => p.id === newColPanes[i]!.id)
-      panes[idx] = { ...panes[idx]!, rowIndex: i }
+      panes[idx] = { ...panes[idx]!, rowIndex: i, height: 1 }
     }
 
     const srcColPanes = panes.filter(p => p.columnId === srcCol && p.id !== paneId)
+    for (const cp of srcColPanes) {
+      const idx = panes.findIndex(p => p.id === cp.id)
+      if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+    }
     let newColumns = ws.columns
     if (srcColPanes.length === 0 && ws.columns.length > 1) {
       newColumns = ws.columns.filter(c => c.id !== srcCol)
@@ -426,6 +430,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       panes[pi] = { ...pane, rowIndex: rowIdx - 1 }
       const ai = panes.findIndex(p => p.id === above.id)
       panes[ai] = { ...above, rowIndex: rowIdx }
+      const eq = 1
+      for (const cp of colPanes) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: eq }
+      }
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, panes }), focusedPaneId: paneId }
     }),
 
@@ -444,6 +453,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       panes[pi] = { ...pane, rowIndex: rowIdx + 1 }
       const bi = panes.findIndex(p => p.id === below.id)
       panes[bi] = { ...below, rowIndex: rowIdx }
+      const eq = 1
+      for (const cp of colPanes) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: eq }
+      }
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, panes }), focusedPaneId: paneId }
     }),
 
@@ -461,7 +475,20 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const targetColPanes = getColumnPanes(panes, targetCol.id)
       const newRow = targetColPanes.length
       panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, panes }), focusedPaneId: paneId }
+      const srcColPanes = getColumnPanes(panes, pane.columnId)
+      for (const cp of srcColPanes) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+      }
+      for (const cp of [...targetColPanes, { ...pane, columnId: targetCol.id, rowIndex: newRow }]) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+      }
+      const srcColumnEmpty = !panes.some(p => p.columnId === pane.columnId)
+      const columns = srcColumnEmpty
+        ? ws.columns.filter(c => c.id !== pane.columnId)
+        : ws.columns
+      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, columns, panes }), focusedPaneId: paneId }
     }),
 
   movePaneRight: (wsIdx, paneId) =>
@@ -478,14 +505,36 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const panes = [...ws.panes]
         panes[pi] = { ...pane, columnId: newColId, rowIndex: 0 }
         const columns = [...ws.columns, newCol]
-        return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, columns, panes }), focusedPaneId: paneId }
+        const srcColPanes = getColumnPanes(panes, pane.columnId)
+        for (const cp of srcColPanes) {
+          const idx = panes.findIndex(p => p.id === cp.id)
+          if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+        }
+        const srcColumnEmpty = !panes.some(p => p.columnId === pane.columnId)
+        const finalColumns = srcColumnEmpty
+          ? columns.filter(c => c.id !== pane.columnId)
+          : columns
+        return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, columns: finalColumns, panes }), focusedPaneId: paneId }
       }
       const targetCol = ws.columns[colIdx + 1]!
       const panes = [...ws.panes]
       const targetColPanes = getColumnPanes(panes, targetCol.id)
       const newRow = targetColPanes.length
       panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, panes }), focusedPaneId: paneId }
+      const srcColPanes = getColumnPanes(panes, pane.columnId)
+      for (const cp of srcColPanes) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+      }
+      for (const cp of [...targetColPanes, { ...pane, columnId: targetCol.id, rowIndex: newRow }]) {
+        const idx = panes.findIndex(p => p.id === cp.id)
+        if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
+      }
+      const srcColumnEmpty = !panes.some(p => p.columnId === pane.columnId)
+      const columns = srcColumnEmpty
+        ? ws.columns.filter(c => c.id !== pane.columnId)
+        : ws.columns
+      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, columns, panes }), focusedPaneId: paneId }
     }),
 
   // ── Drag reorder ──────────────────────────────────────────────────────────
@@ -521,7 +570,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const reordered = getColumnPanes(panes, columnId)
       for (let i = 0; i < reordered.length; i++) {
         const idx = panes.findIndex(p => p.id === reordered[i]!.id)
-        panes[idx] = { ...panes[idx]!, rowIndex: i }
+        panes[idx] = { ...panes[idx]!, rowIndex: i, height: 1 }
       }
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : { ...w, panes }) }
     }),
