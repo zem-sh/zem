@@ -24,7 +24,7 @@ function regex(r: RegExp): (e: KeyboardEvent) => boolean {
 
 // ─── Module-level state for shortcuts that need it ────────────────────────────
 
-const savedWidths: Record<number, number> = {}
+const savedWidths: Record<string, number> = {}
 
 // ─── Global shortcuts (registered by __root.tsx, dispatched here) ─────────────
 
@@ -96,22 +96,22 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const ws = s.workspaces[s.focusedWs]
-      const tileIdx = ws?.focusedTile ?? 0
-      const tile = ws?.tiles[tileIdx]
-      if (!ws || !tile) return
-      const kind = tile.panes[tile.focusedPane]?.kind ?? 'terminal'
-      const paneCount = tile.panes.length
+      if (!ws) return
+      const pane = ws.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
+      const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
       createPane({
         workspace_id: ws.id,
-        kind,
+        kind: pane.kind,
         name: "",
         width: 1,
         height: 1,
-        position: paneCount,
-        tile_index: tileIdx,
-        pane_index: paneCount,
+        position: colPanes.length,
+        tile_index: colIdx,
+        pane_index: colPanes.length,
       }).then(created => {
-        useTilingStore.getState().focusNewPane(ws.id, tileIdx, paneCount, created.id)
+        useTilingStore.getState().focusNewPane(ws.id, pane.columnId, colPanes.length, created.id)
       }).catch(() => {})
     },
   },
@@ -121,8 +121,7 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      const pane = w?.tiles[w.focusedTile]?.panes[w.tiles[w.focusedTile]?.focusedPane ?? 0]
-      if (pane) deletePane(pane.id).catch(() => {})
+      if (w && s.focusedPaneId) deletePane(s.focusedPaneId).catch(() => {})
     },
   },
   {
@@ -135,37 +134,51 @@ export const layoutShortcuts: Shortcut[] = [
     },
   },
   {
-    displayKey: 'c', meta: true, shift: true, description: 'Close tile', group: 'Layout',
+    displayKey: 'c', meta: true, shift: true, description: 'Close column', group: 'Layout',
     match: (e) => e.key.toLowerCase() === 'c' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
       const ws = s.workspaces[s.focusedWs]
-      const tile = ws?.tiles[ws?.focusedTile ?? 0]
-      if (!tile) return
-      for (const pane of tile.panes) {
-        deletePane(pane.id).catch(() => {})
+      if (!ws || !s.focusedPaneId) return
+      const pane = ws.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
+      for (const p of colPanes) {
+        deletePane(p.id).catch(() => {})
       }
     },
   },
   {
-    displayKey: 'h', meta: true, description: 'Focus previous tile', group: 'Layout',
+    displayKey: 'h', meta: true, description: 'Focus previous column', group: 'Layout',
     match: (e) => e.key.toLowerCase() === 'h' && !e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (w && w.focusedTile > 0) {
-        s.focusPane(s.focusedWs, w.focusedTile - 1, w.tiles[w.focusedTile - 1]?.focusedPane ?? 0)
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const ci = w.columns.findIndex(c => c.id === pane.columnId)
+      if (ci > 0) {
+        const prevCol = w.columns[ci - 1]!
+        const prevPanes = w.panes.filter(p => p.columnId === prevCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        if (prevPanes.length > 0) s.focusPaneById(prevPanes[0]!.id)
       }
     },
   },
   {
-    displayKey: 'l', meta: true, description: 'Focus next tile', group: 'Layout',
+    displayKey: 'l', meta: true, description: 'Focus next column', group: 'Layout',
     match: (e) => e.key.toLowerCase() === 'l' && !e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (w && w.focusedTile < w.tiles.length - 1) {
-        s.focusPane(s.focusedWs, w.focusedTile + 1, w.tiles[w.focusedTile + 1]?.focusedPane ?? 0)
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const ci = w.columns.findIndex(c => c.id === pane.columnId)
+      if (ci < w.columns.length - 1) {
+        const nextCol = w.columns[ci + 1]!
+        const nextPanes = w.panes.filter(p => p.columnId === nextCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        if (nextPanes.length > 0) s.focusPaneById(nextPanes[0]!.id)
       }
     },
   },
@@ -175,10 +188,13 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (!w) return
-      const paneIdx = w.tiles[w.focusedTile]?.focusedPane ?? 0
-      if (paneIdx > 0) {
-        s.focusPane(s.focusedWs, w.focusedTile, paneIdx - 1)
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const colPanes = w.panes.filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
+      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
+      if (ri > 0) {
+        s.focusPaneById(colPanes[ri - 1]!.id)
       } else {
         const prev = s.focusedWs - 1
         if (prev >= 0) s.selectWorkspace(prev)
@@ -191,11 +207,13 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (!w) return
-      const paneIdx = w.tiles[w.focusedTile]?.focusedPane ?? 0
-      const totalPanes = w.tiles[w.focusedTile]?.panes.length ?? 1
-      if (paneIdx < totalPanes - 1) {
-        s.focusPane(s.focusedWs, w.focusedTile, paneIdx + 1)
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const colPanes = w.panes.filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
+      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
+      if (ri < colPanes.length - 1) {
+        s.focusPaneById(colPanes[ri + 1]!.id)
       } else {
         const next = s.focusedWs + 1
         if (next < s.workspaces.length) s.selectWorkspace(next)
@@ -207,8 +225,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'h' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.movePaneLeft(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0)
+      if (s.focusedPaneId) s.movePaneLeft(s.focusedWs, s.focusedPaneId)
     },
   },
   {
@@ -216,8 +233,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'l' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.movePaneRight(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0)
+      if (s.focusedPaneId) s.movePaneRight(s.focusedWs, s.focusedPaneId)
     },
   },
   {
@@ -225,8 +241,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'k' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.movePaneUp(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0)
+      if (s.focusedPaneId) s.movePaneUp(s.focusedWs, s.focusedPaneId)
     },
   },
   {
@@ -234,26 +249,33 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'j' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.movePaneDown(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0)
+      if (s.focusedPaneId) s.movePaneDown(s.focusedWs, s.focusedPaneId)
     },
   },
   {
-    displayKey: '[', meta: true, description: 'Decrease tile width', group: 'Layout',
+    displayKey: '[', meta: true, description: 'Decrease column width', group: 'Layout',
     match: (e) => e.key === '[' && !e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (w) s.applyTileResize(s.focusedWs, w.focusedTile, Math.max(0.1, (w.tileWidths[w.focusedTile] ?? 0.5) - 0.1))
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const col = w.columns.find(c => c.id === pane.columnId)
+      if (col) s.applyColumnResize(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
     },
   },
   {
-    displayKey: ']', meta: true, description: 'Increase tile width', group: 'Layout',
+    displayKey: ']', meta: true, description: 'Increase column width', group: 'Layout',
     match: (e) => e.key === ']' && !e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (w) s.applyTileResize(s.focusedWs, w.focusedTile, Math.min(1, (w.tileWidths[w.focusedTile] ?? 0.5) + 0.1))
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const col = w.columns.find(c => c.id === pane.columnId)
+      if (col) s.applyColumnResize(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
     },
   },
   {
@@ -261,8 +283,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key === '[' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.adjustPaneHeight(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0, -0.05)
+      if (s.focusedPaneId) s.adjustPaneHeight(s.focusedWs, s.focusedPaneId, -0.05)
     },
   },
   {
@@ -270,8 +291,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key === ']' && e.shiftKey,
     action: () => {
       const s = useTilingStore.getState()
-      const w = s.workspaces[s.focusedWs]
-      if (w) s.adjustPaneHeight(s.focusedWs, w.focusedTile, w.tiles[w.focusedTile]?.focusedPane ?? 0, 0.05)
+      if (s.focusedPaneId) s.adjustPaneHeight(s.focusedWs, s.focusedPaneId, 0.05)
     },
   },
   {
@@ -280,16 +300,18 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (!w) return
-      const tileIdx = w.focusedTile
-      const current = w.tileWidths[tileIdx]
-      const saved = savedWidths[tileIdx]
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const col = w.columns.find(c => c.id === pane.columnId)
+      if (!col) return
+      const saved = savedWidths[col.id]
       if (saved !== undefined) {
-        s.applyTileResize(s.focusedWs, tileIdx, saved)
-        delete savedWidths[tileIdx]
+        s.applyColumnResize(s.focusedWs, col.id, saved)
+        delete savedWidths[col.id]
       } else {
-        savedWidths[tileIdx] = current
-        s.applyTileResize(s.focusedWs, tileIdx, 1)
+        savedWidths[col.id] = col.width
+        s.applyColumnResize(s.focusedWs, col.id, 1)
       }
     },
   },
@@ -299,11 +321,14 @@ export const layoutShortcuts: Shortcut[] = [
     action: () => {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
-      if (!w) return
-      const current = w.tileWidths[w.focusedTile]
+      if (!w || !s.focusedPaneId) return
+      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      if (!pane) return
+      const col = w.columns.find(c => c.id === pane.columnId)
+      if (!col) return
       const presets = [0.33, 0.5, 0.66]
-      const next = presets.find(p => p > current + 0.01) ?? presets[0]
-      s.applyTileResize(s.focusedWs, w.focusedTile, next)
+      const next = presets.find(p => p > col.width + 0.01) ?? presets[0]
+      s.applyColumnResize(s.focusedWs, col.id, next)
     },
   },
 ]

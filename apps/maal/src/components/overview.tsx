@@ -16,7 +16,7 @@ export function Overview() {
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
-  // Build a flat list of (ws, tile, pane) for the visible (filtered) workspaces
+  // Build a flat list of visible (filtered) workspace indices
   const visibleWsIndices = useMemo(() => {
     if (!query.trim()) return workspaces.map((_, i) => i)
     const q = query.toLowerCase()
@@ -39,20 +39,22 @@ export function Overview() {
   // Clamp selection to visible workspaces when filtering
   useEffect(() => {
     if (!overviewOpen || !overviewSelection || visibleWsIndices.length === 0) return
-    const { wsIdx, tileIdx, paneIdx } = overviewSelection
+    const { wsIdx, columnId, rowIdx } = overviewSelection
     if (visibleWsIndices.includes(wsIdx)) {
       const ws = workspaces[wsIdx]!
-      const newTile = Math.min(tileIdx, ws.tiles.length - 1)
-      const newPane = Math.min(paneIdx, ws.tiles[newTile]!.panes.length - 1)
-      if (newTile !== tileIdx || newPane !== paneIdx) {
-        useTilingStore.getState().setOverviewSelection({ wsIdx, tileIdx: newTile, paneIdx: newPane })
+      const columnPanes = ws.panes.filter(p => p.columnId === columnId)
+      const newRow = Math.min(rowIdx, columnPanes.length - 1)
+      if (newRow !== rowIdx) {
+        useTilingStore.getState().setOverviewSelection({ wsIdx, columnId, rowIdx: newRow })
       }
     } else {
       const newWsIdx = visibleWsIndices[0]!
+      const ws = workspaces[newWsIdx]!
+      const firstColId = ws.columns[0]?.id
       useTilingStore.getState().setOverviewSelection({
         wsIdx: newWsIdx,
-        tileIdx: 0,
-        paneIdx: 0,
+        columnId: firstColId ?? '',
+        rowIdx: 0,
       })
     }
   }, [overviewOpen, visibleWsIndices, workspaces, overviewSelection])
@@ -98,27 +100,37 @@ export function Overview() {
         const next = curIdx + delta
         if (next < 0 || next >= visibleWsIndices.length) return
         const targetWs = visibleWsIndices[next]!
-        s.setOverviewSelection({ wsIdx: targetWs, tileIdx: 0, paneIdx: 0 })
+        const ws = workspaces[targetWs]
+        const firstColId = ws?.columns[0]?.id ?? ''
+        s.setOverviewSelection({ wsIdx: targetWs, columnId: firstColId, rowIdx: 0 })
         return
       }
 
-      // Tile nav: j / k / ArrowDown / ArrowUp
+      // Column nav: j / k / ArrowDown / ArrowUp
       if (key === 'j' || key === 'k' || key === 'ArrowDown' || key === 'ArrowUp') {
         e.preventDefault()
-        s.moveOverviewSelection('tile', key === 'j' || key === 'ArrowDown' ? 1 : -1)
+        s.moveOverviewSelection('column', key === 'j' || key === 'ArrowDown' ? 1 : -1)
         return
       }
 
       if (key === 'g' && e.shiftKey) {
         e.preventDefault()
         const first = visibleWsIndices[0]
-        if (first !== undefined) s.setOverviewSelection({ wsIdx: first, tileIdx: 0, paneIdx: 0 })
+        if (first !== undefined) {
+          const ws = workspaces[first]
+          const firstColId = ws?.columns[0]?.id ?? ''
+          s.setOverviewSelection({ wsIdx: first, columnId: firstColId, rowIdx: 0 })
+        }
         return
       }
       if (key === 'G') {
         e.preventDefault()
         const last = visibleWsIndices[visibleWsIndices.length - 1]
-        if (last !== undefined) s.setOverviewSelection({ wsIdx: last, tileIdx: 0, paneIdx: 0 })
+        if (last !== undefined) {
+          const ws = workspaces[last]
+          const firstColId = ws?.columns[0]?.id ?? ''
+          s.setOverviewSelection({ wsIdx: last, columnId: firstColId, rowIdx: 0 })
+        }
         return
       }
 
@@ -128,7 +140,9 @@ export function Overview() {
         e.preventDefault()
         const target = visibleWsIndices[num - 1]
         if (target !== undefined) {
-          s.setOverviewSelection({ wsIdx: target, tileIdx: 0, paneIdx: 0 })
+          const ws = workspaces[target]
+          const firstColId = ws?.columns[0]?.id ?? ''
+          s.setOverviewSelection({ wsIdx: target, columnId: firstColId, rowIdx: 0 })
           s.closeOverview(true)
         }
         return
@@ -166,7 +180,7 @@ export function Overview() {
         </div>
         <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
           <KeyHint k="h" /><KeyHint k="l" /><span>workspace</span>
-          <KeyHint k="j" /><KeyHint k="k" /><span>tile</span>
+          <KeyHint k="j" /><KeyHint k="k" /><span>column</span>
           <KeyHint k="↵" /><span>focus</span>
           <KeyHint k="esc" />
         </div>
@@ -194,8 +208,8 @@ export function Overview() {
                 wsIdx={wsIdx}
                 isFocused={focusedWs === wsIdx}
                 selection={overviewSelection}
-                onSelectPane={(tileIdx, paneIdx) => {
-                  useTilingStore.getState().setOverviewSelection({ wsIdx, tileIdx, paneIdx })
+                onSelectPane={(columnId, rowIdx) => {
+                  useTilingStore.getState().setOverviewSelection({ wsIdx, columnId, rowIdx })
                 }}
                 onCommit={() => closeOverview(true)}
               />
@@ -234,13 +248,13 @@ function WorkspaceColumn({
 }: {
   wsIdx: number
   isFocused: boolean
-  selection: { wsIdx: number; tileIdx: number; paneIdx: number } | null
-  onSelectPane: (tileIdx: number, paneIdx: number) => void
+  selection: { wsIdx: number; columnId: string; rowIdx: number } | null
+  onSelectPane: (columnId: string, rowIdx: number) => void
   onCommit: () => void
 }) {
   const ws = useTilingStore(s => s.workspaces[wsIdx])
   if (!ws) return null
-  const totalPanes = ws.tiles.reduce((a, t) => a + t.panes.length, 0)
+  const totalPanes = ws.panes.length
 
   return (
     <div
@@ -259,34 +273,37 @@ function WorkspaceColumn({
           <span className="text-[10px] text-muted-foreground/60 tabular-nums">#{wsIdx + 1}</span>
         </div>
         <span className="text-[10px] text-muted-foreground/60">
-          {ws.tiles.length} tile{ws.tiles.length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
+          {ws.columns.length} column{ws.columns.length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
         </span>
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-auto">
-        {ws.tiles.map((tile, ti) => (
-          <div key={tile.id} className="space-y-1">
-            <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">
-              tile {ti + 1}
+        {ws.columns.map((col) => {
+          const colPanes = ws.panes.filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
+          return (
+            <div key={col.id} className="space-y-1">
+              <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">
+                {col.name ?? `column ${col.id}`}
+              </div>
+              <div className="grid grid-cols-1 gap-1">
+                {colPanes.map((pane, ri) => {
+                  const isSel = selection?.wsIdx === wsIdx && selection.columnId === col.id && selection.rowIdx === ri
+                  return (
+                    <PaneCard
+                      key={pane.id}
+                      pane={pane}
+                      selected={isSel}
+                      onClick={() => {
+                        onSelectPane(col.id, ri)
+                        onCommit()
+                      }}
+                      onHover={() => onSelectPane(col.id, ri)}
+                    />
+                  )
+                })}
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-1">
-              {tile.panes.map((pane, pi) => {
-                const isSel = selection?.wsIdx === wsIdx && selection.tileIdx === ti && selection.paneIdx === pi
-                return (
-                  <PaneCard
-                    key={pane.id}
-                    pane={pane}
-                    selected={isSel}
-                    onClick={() => {
-                      onSelectPane(ti, pi)
-                      onCommit()
-                    }}
-                    onHover={() => onSelectPane(ti, pi)}
-                  />
-                )
-              })}
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

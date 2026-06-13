@@ -31,7 +31,7 @@ export function AppSidebar() {
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
   const { tree: workspaces } = useWorkspacesTree()
-  const { focusedPaneId, focusPane } = useTilingStore()
+  const { focusedPaneId, focusPaneById } = useTilingStore()
   const { data: servers } = useServers()
 
   const [ratios, setRatios] = useState([0.2, 0.2, 0.2, 0.2, 0.2])
@@ -169,15 +169,15 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.map((ws, wi) => (
+                    {workspaces.map((ws) => (
                       <div key={ws.id}>
-                        {ws.tiles.flatMap((tile, ti) =>
+                        {ws.tiles.flatMap((tile) =>
                           tile.panes
                             .filter(p => p.kind === 'explorer')
                             .map((pane) => (
                               <div
                                 key={pane.id}
-                                onClick={() => focusPane(wi, ti, tile.panes.indexOf(pane))}
+                                onClick={() => focusPaneById(pane.id)}
                                 className={cn(
                                   'p-2 flex items-center gap-2 cursor-pointer text-sm',
                                   focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
@@ -213,14 +213,14 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.flatMap((ws, wi) =>
+                    {workspaces.flatMap((ws) =>
                       ws.tiles.flatMap(tile =>
                         tile.panes
                           .filter(p => p.kind === 'db')
                           .map(pane => (
                             <div
                               key={pane.id}
-                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
+                              onClick={() => focusPaneById(pane.id)}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
                                 focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
@@ -255,14 +255,14 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.flatMap((ws, wi) =>
+                    {workspaces.flatMap((ws) =>
                       ws.tiles.flatMap(tile =>
                         tile.panes
                           .filter(p => p.kind === 'ssh')
                           .map(pane => (
                             <div
                               key={pane.id}
-                              onClick={() => focusPane(wi, ws.tiles.indexOf(tile), tile.panes.indexOf(pane))}
+                              onClick={() => focusPaneById(pane.id)}
                               className={cn(
                                 'p-2 flex items-center gap-2 cursor-pointer text-sm',
                                 focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'

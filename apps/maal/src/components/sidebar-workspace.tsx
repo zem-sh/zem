@@ -27,8 +27,8 @@ function WorkspaceContextMenu({
   x,
   y,
   wsIdx,
-  tileIdx,
-  paneIdx,
+  columnId,
+  rowIdx,
   paneId,
   paneKind,
   onClose,
@@ -37,8 +37,8 @@ function WorkspaceContextMenu({
   x: number
   y: number
   wsIdx: number
-  tileIdx?: number
-  paneIdx?: number
+  columnId?: string
+  rowIdx?: number
   paneId?: number
   paneKind?: string
   onClose: () => void
@@ -81,7 +81,7 @@ function WorkspaceContextMenu({
   if (!ws) return null
 
   const totalWs = s.workspaces.length
-  const isPaneContext = tileIdx != null && paneIdx != null && paneId != null && paneKind != null
+  const isPaneContext = columnId != null && rowIdx != null && paneId != null && paneKind != null
 
   const run = (fn: () => void) => {
     fn()
@@ -93,7 +93,7 @@ function WorkspaceContextMenu({
   const newItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const tileCount = ws.tiles.length
+      const tileCount = ws.columns.length
       createPane({
         workspace_id: ws.id,
         kind: p.kind,
@@ -104,7 +104,7 @@ function WorkspaceContextMenu({
         tile_index: tileCount,
         pane_index: 0,
       }).then(created => {
-        useTilingStore.getState().focusNewPane(ws.id, tileCount, 0, created.id)
+        useTilingStore.getState().focusNewPane(ws.id, String(tileCount), 0, created.id)
       }).catch(() => { })
     },
   }))
@@ -112,8 +112,8 @@ function WorkspaceContextMenu({
   const splitDownItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const tile = ws.tiles[tileIdx!]
-      const paneCount = tile?.panes.length ?? 0
+      const column = ws.columns.find(c => c.id === columnId)
+      const paneCount = column?.panes.length ?? 0
       createPane({
         workspace_id: ws.id,
         kind: p.kind,
@@ -121,10 +121,10 @@ function WorkspaceContextMenu({
         width: 1,
         height: 1,
         position: paneCount,
-        tile_index: tileIdx!,
+        tile_index: rowIdx!,
         pane_index: paneCount,
       }).then(created => {
-        useTilingStore.getState().focusNewPane(ws.id, tileIdx!, paneCount, created.id)
+        useTilingStore.getState().focusNewPane(ws.id, columnId!, paneCount, created.id)
       }).catch(() => { })
     },
   }))
@@ -252,8 +252,8 @@ function WorkspaceItem({
   onCommitRename: () => void
   onSetRenameValue: (v: string) => void
   onSelectWorkspace: (idx: number) => void
-  onFocusPane: (wsIdx: number, tileIdx: number, paneIdx: number) => void
-  onContextMenu: (e: React.MouseEvent, wsIdx: number, tileIdx?: number, paneIdx?: number, paneId?: number, paneKind?: string) => void
+  onFocusPane: (paneId: number) => void
+  onContextMenu: (e: React.MouseEvent, wsIdx: number, columnId?: string, rowIdx?: number, paneId?: number, paneKind?: string) => void
 }) {
   const controls = useDragControls()
 
@@ -323,11 +323,11 @@ function WorkspaceItem({
             tile.panes.map((pane, pi) => (
               <div
                 key={pane.id}
-                onClick={() => onFocusPane(origIdx, ti, pi)}
+                onClick={() => onFocusPane(pane.id)}
                 onContextMenu={e => {
                   e.preventDefault()
                   e.stopPropagation()
-                  onContextMenu(e, origIdx, ti, pi, pane.id, pane.kind)
+                  onContextMenu(e, origIdx, tile.id, pi, pane.id, pane.kind)
                 }}
                 className={cn(
                   'p-2.5 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-1 cursor-pointer',
@@ -356,7 +356,7 @@ export function SidebarWorkspace({
   style?: React.CSSProperties
 }) {
   const { tree: workspaces } = useWorkspacesTree()
-  const { focusedWs, focusedPaneId, selectWorkspace, focusPane } = useTilingStore()
+  const { focusedWs, focusedPaneId, selectWorkspace, focusPaneById } = useTilingStore()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -364,7 +364,7 @@ export function SidebarWorkspace({
 
   const [ctxMenu, setCtxMenu] = useState<{
     open: boolean; x: number; y: number; wsIdx: number
-    tileIdx?: number; paneIdx?: number; paneId?: number; paneKind?: string
+    columnId?: string; rowIdx?: number; paneId?: number; paneKind?: string
   }>({
     open: false, x: 0, y: 0, wsIdx: 0,
   })
@@ -445,11 +445,11 @@ export function SidebarWorkspace({
                   onCommitRename={commitRename}
                   onSetRenameValue={setRenameValue}
                   onSelectWorkspace={selectWorkspace}
-                  onFocusPane={focusPane}
-                  onContextMenu={(e, wsIdx, tileIdx, paneIdx, paneId, paneKind) => {
+                  onFocusPane={(paneId) => focusPaneById(paneId)}
+                  onContextMenu={(e, wsIdx, columnId, rowIdx, paneId, paneKind) => {
                     setCtxMenu({
                       open: true, x: e.clientX, y: e.clientY, wsIdx,
-                      tileIdx, paneIdx, paneId, paneKind,
+                      columnId, rowIdx, paneId, paneKind,
                     })
                   }}
                 />
@@ -463,8 +463,8 @@ export function SidebarWorkspace({
         x={ctxMenu.x}
         y={ctxMenu.y}
         wsIdx={ctxMenu.wsIdx}
-        tileIdx={ctxMenu.tileIdx}
-        paneIdx={ctxMenu.paneIdx}
+        columnId={ctxMenu.columnId}
+        rowIdx={ctxMenu.rowIdx}
         paneId={ctxMenu.paneId}
         paneKind={ctxMenu.paneKind}
         onClose={() => setCtxMenu(prev => ({ ...prev, open: false }))}

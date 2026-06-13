@@ -19,8 +19,8 @@ interface PaneContextMenuProps {
   x: number
   y: number
   wsIdx: number
-  tileIdx: number
-  paneIdx: number
+  columnId: string
+  rowIdx: number
   paneId: number
   paneKind: string
   targetPath?: string
@@ -85,8 +85,8 @@ export function PaneContextMenu({
   x,
   y,
   wsIdx,
-  tileIdx,
-  paneIdx,
+  columnId,
+  rowIdx,
   paneId,
   paneKind,
   targetPath,
@@ -129,8 +129,9 @@ export function PaneContextMenu({
 
   const s = useTilingStore.getState()
   const ws = s.workspaces[wsIdx]
-  const totalPanes = ws?.tiles[tileIdx]?.panes.length ?? 1
-  const totalTiles = ws?.tiles.length ?? 1
+  const colPanes = ws?.panes.filter(p => p.columnId === columnId) ?? []
+  const totalPanesInColumn = colPanes.length
+  const totalColumns = ws?.columns.length ?? 1
 
   const run = (fn: () => void) => {
     fn()
@@ -142,18 +143,19 @@ export function PaneContextMenu({
   const newItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const tileCount = ws?.tiles.length ?? 0
+      const colCount = ws?.columns.length ?? 0
+      const newColId = Math.random().toString(36).slice(2, 10)
       createPane({
         workspace_id: ws!.id,
         kind: p.kind,
         name: "",
         width: 0.5,
         height: 1,
-        position: tileCount,
-        tile_index: tileCount,
+        position: colCount,
+        tile_index: colCount,
         pane_index: 0,
       }).then(created => {
-        useTilingStore.getState().focusNewPane(ws!.id, tileCount, 0, created.id)
+        useTilingStore.getState().focusNewPane(ws!.id, newColId, 0, created.id)
       }).catch(() => {})
     },
   }))
@@ -161,8 +163,8 @@ export function PaneContextMenu({
   const splitDownItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const tile = ws?.tiles[tileIdx]
-      const paneCount = tile?.panes.length ?? 0
+      const paneCount = totalPanesInColumn
+      const colIdx = ws?.columns.findIndex(c => c.id === columnId) ?? 0
       createPane({
         workspace_id: ws!.id,
         kind: p.kind,
@@ -170,10 +172,10 @@ export function PaneContextMenu({
         width: 1,
         height: 1,
         position: paneCount,
-        tile_index: tileIdx,
+        tile_index: colIdx,
         pane_index: paneCount,
       }).then(created => {
-        useTilingStore.getState().focusNewPane(ws!.id, tileIdx, paneCount, created.id)
+        useTilingStore.getState().focusNewPane(ws!.id, columnId, paneCount, created.id)
       }).catch(() => {})
     },
   }))
@@ -196,9 +198,7 @@ export function PaneContextMenu({
       label: 'Rename',
       shortcut: '\u2318I',
       action: () => {
-        const ws = useTilingStore.getState().workspaces[wsIdx]
-        const pane = ws?.tiles[tileIdx]?.panes[paneIdx]
-        const currentName = pane?.title ?? ''
+        const currentName = ws?.panes.find(p => p.id === paneId)?.title ?? ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
           paneApi.update(paneId, { name: newName }).then(() => {
@@ -219,26 +219,26 @@ export function PaneContextMenu({
     {
       label: 'Move Up',
       shortcut: '\u21E7K',
-      disabled: paneIdx === 0,
-      action: () => s.movePaneUp(wsIdx, tileIdx, paneIdx),
+      disabled: rowIdx === 0,
+      action: () => s.movePaneUp(wsIdx, paneId),
     },
     {
       label: 'Move Down',
       shortcut: '\u21E7J',
-      disabled: paneIdx === totalPanes - 1,
-      action: () => s.movePaneDown(wsIdx, tileIdx, paneIdx),
+      disabled: rowIdx === totalPanesInColumn - 1,
+      action: () => s.movePaneDown(wsIdx, paneId),
     },
     {
       label: 'Move Left',
       shortcut: '\u21E7H',
-      disabled: tileIdx === 0 && totalPanes === 1,
-      action: () => s.movePaneLeft(wsIdx, tileIdx, paneIdx),
+      disabled: ws?.columns.findIndex(c => c.id === columnId) === 0,
+      action: () => s.movePaneLeft(wsIdx, paneId),
     },
     {
       label: 'Move Right',
       shortcut: '\u21E7L',
-      disabled: tileIdx === totalTiles - 1 && totalPanes === 1,
-      action: () => s.movePaneRight(wsIdx, tileIdx, paneIdx),
+      disabled: ws?.columns.findIndex(c => c.id === columnId) === totalColumns - 1,
+      action: () => s.movePaneRight(wsIdx, paneId),
     },
   ]
 
