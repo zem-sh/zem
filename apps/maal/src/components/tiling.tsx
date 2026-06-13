@@ -1,4 +1,4 @@
-import { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react'
+import React, { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'react'
 import { Reorder, motion, AnimatePresence, useDragControls } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone } from '@/store/tiling-store'
@@ -9,7 +9,7 @@ import { PaneContextMenu } from './pane-context-menu'
 
 // ─── PaneItem ────────────────────────────────────────────────────────────────
 
-function PaneItem({
+const PaneItem = React.memo(function PaneItem({
   pane,
   paneIdx,
   tileIdx,
@@ -158,11 +158,11 @@ function PaneItem({
       )}
     </Reorder.Item>
   )
-}
+})
 
 // ─── TileView ────────────────────────────────────────────────────────────────
 
-function TileView({
+const TileView = React.memo(function TileView({
   tile,
   tileIdx,
   wsIdx,
@@ -171,6 +171,7 @@ function TileView({
   isFocusedTile,
   isLastTile,
   pad,
+  focusedPaneId,
   dragState,
   dragTarget,
   paneResizeDrag,
@@ -180,9 +181,8 @@ function TileView({
   activeBorderColor,
   inactiveBorderColor,
   paneBackgroundColor,
-  onContextMenu,
+  onOpenContextMenu,
   onResizeStart,
-  onReorder,
 }: {
   tile: ReturnType<typeof useTilingStore.getState>['workspaces'][number]['tiles'][number]
   tileIdx: number
@@ -192,6 +192,7 @@ function TileView({
   isFocusedTile: boolean
   isLastTile: boolean
   pad: number
+  focusedPaneId: number | null
   dragState: ReturnType<typeof useTilingStore.getState>['dragState']
   dragTarget: ReturnType<typeof useTilingStore.getState>['dragTarget']
   paneResizeDrag: ReturnType<typeof useTilingStore.getState>['paneResizeDrag']
@@ -201,21 +202,37 @@ function TileView({
   activeBorderColor: string
   inactiveBorderColor: string
   paneBackgroundColor: string
-  onContextMenu: (e: React.MouseEvent, pane: { id: number; kind: string }, paneIdx: number, extra?: { targetPath?: string }) => void
+  onOpenContextMenu: (x: number, y: number, paneId: number, paneKind: string, paneIdx: number, targetPath?: string) => void
   onResizeStart: (e: React.MouseEvent, wsIdx: number, tileIdx: number, paneIdx: number, startHeights: number[]) => void
-  onTileResizeStart: (e: React.MouseEvent, wsIdx: number, tileIdx: number, startWidth: number) => void
-  onReorder: (newOrder: number[]) => void
 }) {
-  const focusedPaneId = useTilingStore(s => s.focusedPaneId)
+  const reorderPanes = useTilingStore(s => s.reorderPanes)
   const totalPaneRatio = tile.paneHeights.reduce((a, b) => a + b, 0) || 1
-  const paneIds = tile.panes.map(p => p.id)
+  const paneIds = useMemo(() => tile.panes.map(p => p.id), [tile.panes])
+
+  const handleReorder = useCallback((newOrder: number[]) => {
+    const oldOrder = tile.panes.map(p => p.id)
+    for (let i = 0; i < newOrder.length; i++) {
+      if (newOrder[i] !== oldOrder[i]) {
+        const movedId = newOrder[i]!
+        const fromIndex = oldOrder.indexOf(movedId)
+        if (fromIndex !== -1 && fromIndex !== i) {
+          reorderPanes(wsIdx, tileIdx, fromIndex, i)
+        }
+        break
+      }
+    }
+  }, [reorderPanes, wsIdx, tileIdx, tile.panes])
+
+  const handleContextMenu = useCallback((e: React.MouseEvent, pane: { id: number; kind: string }, paneIdx: number, extra?: { targetPath?: string }) => {
+    onOpenContextMenu(e.clientX, e.clientY, pane.id, pane.kind, paneIdx, extra?.targetPath)
+  }, [onOpenContextMenu])
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <Reorder.Group
         axis="y"
         values={paneIds}
-        onReorder={onReorder}
+        onReorder={handleReorder}
         as="div"
         className="flex flex-col flex-1 min-h-0"
       >
@@ -250,7 +267,7 @@ function TileView({
                 activeBorderColor={activeBorderColor}
                 inactiveBorderColor={inactiveBorderColor}
                 paneBackgroundColor={paneBackgroundColor}
-                onContextMenu={(e, pane, pIdx, extra) => onContextMenu(e, pane, pIdx, extra)}
+                onContextMenu={handleContextMenu}
                 onResizeStart={onResizeStart}
               />
             )
@@ -259,7 +276,7 @@ function TileView({
       </Reorder.Group>
     </div>
   )
-}
+})
 
 // ─── TilingLayout ─────────────────────────────────────────────────────────────
 
@@ -273,7 +290,6 @@ export default function TilingLayout() {
     focusPane,
     setPaneResizeDrag, setTileResizeDrag, applyPaneResize, applyTileResize,
     dragState, dragTarget,
-    reorderPanes,
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -482,40 +498,6 @@ export default function TilingLayout() {
 
   // ── Reorder handlers ────────────────────────────────────────────────────────
 
-  const handlePaneReorder = useCallback((wsIdx: number, tileIdx: number, newOrder: number[]) => {
-    const state = useTilingStore.getState()
-    const ws = state.workspaces[wsIdx]
-    const tile = ws?.tiles[tileIdx]
-    if (!tile) return
-    const oldOrder = tile.panes.map(p => p.id)
-    for (let i = 0; i < newOrder.length; i++) {
-      if (newOrder[i] !== oldOrder[i]) {
-        const movedId = newOrder[i]!
-        const fromIndex = oldOrder.indexOf(movedId)
-        if (fromIndex !== -1 && fromIndex !== i) {
-          reorderPanes(wsIdx, tileIdx, fromIndex, i)
-        }
-        break
-      }
-    }
-  }, [reorderPanes])
-
-  const handleContextMenu = useCallback((
-    e: React.MouseEvent,
-    pane: { id: number; kind: string },
-    wsIdx: number,
-    tileIdx: number,
-    paneIdx: number,
-    extra?: { targetPath?: string },
-  ) => {
-    setCtxMenu({
-      x: e.clientX, y: e.clientY,
-      wsIdx, tileIdx, paneIdx,
-      paneId: pane.id, paneKind: pane.kind,
-      targetPath: extra?.targetPath,
-    })
-  }, [])
-
   const handleResizeStart = useCallback((
     e: React.MouseEvent,
     wsIdx: number,
@@ -554,11 +536,11 @@ export default function TilingLayout() {
               data-ws-idx={wsIdx}
               layout
               className={cn(
-                "w-full h-full snap-start",
+                "w-full h-full bg-playground p-2  snap-start",
                 !isActive && "pointer-events-none",
               )}
             >
-              <div className="bg-playground p-2 flex rounded-lg overflow-hidden flex-row h-full w-full shrink-0 snap-center overflow-x-auto overflow-y-hidden scrollbar-none min-h-0">
+              <div className="flex rounded-lg overflow-hidden flex-row h-full w-full shrink-0 snap-center overflow-x-auto overflow-y-hidden scrollbar-none min-h-0">
                 {w.tiles.length < 1 && (
                   <div className="w-full h-full flex items-center justify-center text-muted-foreground">
                     <span>no panes in this workspace.</span>
@@ -605,6 +587,7 @@ export default function TilingLayout() {
                         isFocusedTile={isFocusedTile}
                         isLastTile={isLastTile}
                         pad={pad}
+                        focusedPaneId={focusedPaneId}
                         dragState={dragState}
                         dragTarget={dragTarget}
                         paneResizeDrag={paneResizeDrag}
@@ -614,10 +597,8 @@ export default function TilingLayout() {
                         activeBorderColor={activeBorderColor}
                         inactiveBorderColor={inactiveBorderColor}
                         paneBackgroundColor={paneBackgroundColor}
-                        onContextMenu={(e, pane, paneIdx, extra) => handleContextMenu(e, pane, wsIdx, tileIdx, paneIdx, extra)}
+                        onOpenContextMenu={(x, y, paneId, paneKind, paneIdx, targetPath) => setCtxMenu({ x, y, wsIdx, tileIdx, paneIdx, paneId, paneKind, targetPath })}
                         onResizeStart={handleResizeStart}
-                        onTileResizeStart={handleTileResizeStart}
-                        onReorder={(newOrder) => handlePaneReorder(wsIdx, tileIdx, newOrder)}
                       />
 
                       {/* Tile column resize handle */}

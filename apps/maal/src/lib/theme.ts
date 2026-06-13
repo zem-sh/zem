@@ -53,7 +53,7 @@ export const themes: ThemeDefinition[] = [
         '--playground': 'lch(3.02 0 0)',
         '--card': 'lch(7.67 0.75 272)',
         '--card-foreground': 'oklch(0.985 0 0)',
-        '--popover': 'oklch(0.205 0 0)',
+        '--popover': 'lch(1.82 0 272)',
         '--popover-foreground': 'oklch(0.985 0 0)',
         '--primary': 'oklch(0.424 0.199 265.638)',
         '--primary-foreground': 'oklch(0.97 0.014 254.604)',

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { paneRegistry } from './registry'
 
 interface PaneViewRendererProps {
@@ -7,7 +8,7 @@ interface PaneViewRendererProps {
   sessionId?: string
 }
 
-export function PaneViewRenderer({ kind, paneId, isFocused, sessionId }: PaneViewRendererProps) {
+export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, sessionId }: PaneViewRendererProps) {
   const descriptor = paneRegistry.get(kind)
   const componentKey = `${paneId}`
 
@@ -26,4 +27,4 @@ export function PaneViewRenderer({ kind, paneId, isFocused, sessionId }: PaneVie
 
   const Component = descriptor.component
   return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} />
-}
+})

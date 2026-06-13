@@ -183,7 +183,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           pane_index: 0,
         }).then(created => {
           useTilingStore.getState().focusNewPane(ws.id, tileCount, 0, created.id)
-        }).catch(() => {})
+        }).catch(() => { })
         setOpen(false)
       },
     }))
@@ -198,7 +198,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         description: "Create a new workspace",
         icon: <Plus className="size-4 text-muted-foreground/80" />,
         run: () => {
-          createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => {})
+          createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => { })
           setOpen(false)
         },
       },
@@ -214,7 +214,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           if (ws) {
             const name = prompt("New workspace name:", ws.name)
             if (name && name !== ws.name) {
-              updateWorkspace(ws.id, name).catch(() => {})
+              updateWorkspace(ws.id, name).catch(() => { })
             }
           }
           setOpen(false)
@@ -230,7 +230,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         run: () => {
           const ws = workspaces[focusedWs]
           if (ws && confirm(`Delete workspace "${ws.name}"?`)) {
-            deleteWorkspace(ws.id).catch(() => {})
+            deleteWorkspace(ws.id).catch(() => { })
           }
           setOpen(false)
         },
@@ -264,7 +264,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
             pane_index: paneCount,
           }).then(created => {
             useTilingStore.getState().focusNewPane(ws.id, tileIdx, paneCount, created.id)
-          }).catch(() => {})
+          }).catch(() => { })
           setOpen(false)
         },
       },
@@ -280,7 +280,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const state = useTilingStore.getState()
           const w = state.workspaces[state.focusedWs]
           const pane = w?.tiles[w.focusedTile]?.panes[w.tiles[w.focusedTile]?.focusedPane ?? 0]
-          if (pane) deletePane(pane.id).catch(() => {})
+          if (pane) deletePane(pane.id).catch(() => { })
           setOpen(false)
         },
       },
@@ -298,7 +298,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const tile = ws?.tiles[ws?.focusedTile ?? 0]
           if (tile) {
             for (const pane of tile.panes) {
-              deletePane(pane.id).catch(() => {})
+              deletePane(pane.id).catch(() => { })
             }
           }
           setOpen(false)
@@ -693,7 +693,7 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "-mx-px not-has-[+[data-slot=command-footer]]:-mb-px relative min-h-0 overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl border border-b-0 bg-popover bg-clip-padding shadow-xs/5 [clip-path:inset(0_1px)] not-has-[+[data-slot=command-footer]]:[clip-path:inset(0_1px_1px_1px_round_0_0_calc(var(--radius-2xl)-1px)_calc(var(--radius-2xl)-1px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-t-[calc(var(--radius-xl)-1px)] **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y]",
+        "-mx-px not-has-[+[data-slot=command-footer]]:-mb-px relative min-h-0 overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl border border-b-0 bg-popover bg-clip-padding shadow-xs/5 [clip-path:inset(0_1px)] not-has-[+[data-slot=command-footer]]:[clip-path:inset(0_1px_1px_1px_round_0_0_calc(var(--radius-2xl)-1px)_calc(var(--radius-2xl)-1px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-t-[calc(var(--radius-xl)-1px)] **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y] border-border bg-playground",
         className,
       )}
       {...props}
