@@ -108,8 +108,8 @@ export const layoutShortcuts: Shortcut[] = [
         width: 1,
         height: 1,
         position: colPanes.length,
-        tile_index: colIdx,
-        pane_index: colPanes.length,
+        column_idx: colIdx,
+        row_idx: colPanes.length,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws.id, pane.columnId, colPanes.length, created.id)
       }).catch(() => {})

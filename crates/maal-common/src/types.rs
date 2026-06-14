@@ -76,6 +76,7 @@ pub struct Workspace {
     pub cwd: Option<String>,
     pub icon: Option<String>,
     pub position: u32,
+    pub focused_pane_id: Option<i32>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -84,12 +85,13 @@ impl Workspace {
     pub fn new(server_id: i32, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            id: 0, // assigned by database
+            id: 0,
             server_id,
             name,
             cwd: None,
             icon: None,
             position: 0,
+            focused_pane_id: None,
             created_at: now.clone(),
             updated_at: now,
         }
@@ -111,8 +113,8 @@ pub struct Pane {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub position: u32,
-    pub tile_index: u32,
-    pub pane_index: u32,
+    pub column_idx: u32,
+    pub row_idx: u32,
     pub extra: serde_json::Value,
     pub created_at: String,
     pub updated_at: String,
@@ -142,7 +144,7 @@ impl Pane {
     pub fn new(workspace_id: i32, kind: String, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
-            id: 0, // assigned by database
+            id: 0,
             workspace_id,
             kind,
             name,
@@ -153,8 +155,8 @@ impl Pane {
             width: None,
             height: None,
             position: 0,
-            tile_index: 0,
-            pane_index: 0,
+            column_idx: 0,
+            row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
             created_at: now.clone(),
             updated_at: now,

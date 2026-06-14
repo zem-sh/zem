@@ -134,6 +134,7 @@ impl GrpcClient {
         name: Option<&str>,
         cwd: Option<&str>,
         icon: Option<&str>,
+        focused_pane_id: Option<i32>,
     ) -> anyhow::Result<crate::proto::Workspace> {
         let client = self.require_client()?;
         let resp = client
@@ -142,6 +143,7 @@ impl GrpcClient {
                 name: name.map(|s| s.to_string()),
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
+                focused_pane_id,
             })
             .await?;
         Ok(resp.into_inner().workspace.unwrap())
@@ -174,8 +176,8 @@ impl GrpcClient {
         width: Option<f64>,
         height: Option<f64>,
         position: Option<u32>,
-        tile_index: Option<u32>,
-        pane_index: Option<u32>,
+        column_idx: Option<u32>,
+        row_idx: Option<u32>,
         extra: Option<&str>,
     ) -> anyhow::Result<crate::proto::Pane> {
         let client = self.require_client()?;
@@ -190,8 +192,8 @@ impl GrpcClient {
                 width,
                 height,
                 position,
-                tile_index,
-                pane_index,
+                column_idx,
+                row_idx,
                 extra: extra.map(|s| s.to_string()),
             })
             .await?;
@@ -214,8 +216,8 @@ impl GrpcClient {
         status: Option<&str>,
         width: Option<f64>,
         height: Option<f64>,
-        tile_index: Option<u32>,
-        pane_index: Option<u32>,
+        column_idx: Option<u32>,
+        row_idx: Option<u32>,
         position: Option<u32>,
     ) -> anyhow::Result<crate::proto::Pane> {
         let client = self.require_client()?;
@@ -230,8 +232,8 @@ impl GrpcClient {
                 width,
                 height,
                 position,
-                tile_index,
-                pane_index,
+                column_idx,
+                row_idx,
                 extra: None,
             })
             .await?;

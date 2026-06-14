@@ -152,8 +152,8 @@ export function PaneContextMenu({
         width: 0.5,
         height: 1,
         position: colCount,
-        tile_index: colCount,
-        pane_index: 0,
+        column_idx: colCount,
+        row_idx: 0,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws!.id, newColId, 0, created.id)
       }).catch(() => {})
@@ -172,8 +172,8 @@ export function PaneContextMenu({
         width: 1,
         height: 1,
         position: paneCount,
-        tile_index: colIdx,
-        pane_index: paneCount,
+        column_idx: colIdx,
+        row_idx: paneCount,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws!.id, columnId, paneCount, created.id)
       }).catch(() => {})

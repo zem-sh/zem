@@ -59,7 +59,7 @@ export function SettingsDialog() {
 const pctLabels: Record<string, string> = {
   '0': '0%', '25': '25%', '50': '50%', '75': '75%', '100': '100%',
 }
-const paddingLabels: Record<string, string> = { '0': 'Compact', '2': 'Normal', '3': 'Space' }
+const paddingLabels: Record<string, string> = { '0': 'Compact', '1': 'Normal', '2': 'Space' }
 const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
@@ -179,8 +179,8 @@ function GeneralSettings() {
               <SelectContent>
                 <SelectGroup>
                   <SelectItem value="0">Compact</SelectItem>
-                  <SelectItem value="3">Normal</SelectItem>
-                  <SelectItem value="4">Space</SelectItem>
+                  <SelectItem value="1">Normal</SelectItem>
+                  <SelectItem value="2">Space</SelectItem>
                 </SelectGroup>
               </SelectContent>
             </Select>

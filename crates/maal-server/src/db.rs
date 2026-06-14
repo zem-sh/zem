@@ -101,8 +101,8 @@ impl Database {
     pub async fn upsert_workspace(&self, ws: &Workspace) -> Result<Workspace> {
         let row = if ws.id == 0 {
             sqlx::query_as::<_, WorkspaceRow>(
-                "INSERT INTO workspaces (server_id, name, cwd, icon, position)
-                 VALUES ($1, $2, $3, $4, $5)
+                "INSERT INTO workspaces (server_id, name, cwd, icon, position, focused_pane_id)
+                 VALUES ($1, $2, $3, $4, $5, $6)
                  RETURNING *",
             )
             .bind(ws.server_id)
@@ -110,12 +110,13 @@ impl Database {
             .bind(&ws.cwd)
             .bind(&ws.icon)
             .bind(ws.position as i32)
+            .bind(ws.focused_pane_id)
             .fetch_one(&self.pool)
             .await?
         } else {
             sqlx::query_as::<_, WorkspaceRow>(
-                "UPDATE workspaces SET server_id = $1, name = $2, cwd = $3, icon = $4, position = $5
-                 WHERE id = $6
+                "UPDATE workspaces SET server_id = $1, name = $2, cwd = $3, icon = $4, position = $5, focused_pane_id = $6
+                 WHERE id = $7
                  RETURNING *",
             )
             .bind(ws.server_id)
@@ -123,6 +124,7 @@ impl Database {
             .bind(&ws.cwd)
             .bind(&ws.icon)
             .bind(ws.position as i32)
+            .bind(ws.focused_pane_id)
             .bind(ws.id)
             .fetch_one(&self.pool)
             .await?
@@ -161,7 +163,7 @@ impl Database {
     pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
         let row = if pane.id == 0 {
             sqlx::query_as::<_, PaneRow>(
-                "INSERT INTO panes (workspace_id, kind, name, icon, description, cwd, status, width, height, position, tile_index, pane_index, extra)
+                "INSERT INTO panes (workspace_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                  RETURNING *",
             )
@@ -175,8 +177,8 @@ impl Database {
             .bind(pane.width)
             .bind(pane.height)
             .bind(pane.position as i32)
-            .bind(pane.tile_index as i32)
-            .bind(pane.pane_index as i32)
+            .bind(pane.column_idx as i32)
+            .bind(pane.row_idx as i32)
             .bind(&pane.extra)
             .fetch_one(&self.pool)
             .await?
@@ -184,7 +186,7 @@ impl Database {
             sqlx::query_as::<_, PaneRow>(
                 "UPDATE panes SET workspace_id = $1, kind = $2, name = $3, icon = $4, description = $5,
                  cwd = $6, status = $7, width = $8, height = $9, position = $10,
-                 tile_index = $11, pane_index = $12, extra = $13
+                 column_idx = $11, row_idx = $12, extra = $13
                  WHERE id = $14
                  RETURNING *",
             )
@@ -198,8 +200,8 @@ impl Database {
             .bind(pane.width)
             .bind(pane.height)
             .bind(pane.position as i32)
-            .bind(pane.tile_index as i32)
-            .bind(pane.pane_index as i32)
+            .bind(pane.column_idx as i32)
+            .bind(pane.row_idx as i32)
             .bind(&pane.extra)
             .bind(pane.id)
             .fetch_one(&self.pool)
@@ -218,7 +220,7 @@ impl Database {
 
     pub async fn list_panes(&self, workspace_id: i32) -> Result<Vec<Pane>> {
         let rows = sqlx::query_as::<_, PaneRow>(
-            "SELECT * FROM panes WHERE workspace_id = $1 ORDER BY tile_index, pane_index",
+            "SELECT * FROM panes WHERE workspace_id = $1 ORDER BY column_idx, row_idx",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)
@@ -893,6 +895,7 @@ struct WorkspaceRow {
     cwd: Option<String>,
     icon: Option<String>,
     position: i32,
+    focused_pane_id: Option<i32>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -906,6 +909,7 @@ impl WorkspaceRow {
             cwd: self.cwd,
             icon: self.icon,
             position: self.position as u32,
+            focused_pane_id: self.focused_pane_id,
             created_at: self.created_at.to_rfc3339(),
             updated_at: self.updated_at.to_rfc3339(),
         }
@@ -925,8 +929,8 @@ struct PaneRow {
     width: Option<f64>,
     height: Option<f64>,
     position: i32,
-    tile_index: i32,
-    pane_index: i32,
+    column_idx: i32,
+    row_idx: i32,
     extra: serde_json::Value,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -952,8 +956,8 @@ impl PaneRow {
             width: self.width,
             height: self.height,
             position: self.position as u32,
-            tile_index: self.tile_index as u32,
-            pane_index: self.pane_index as u32,
+            column_idx: self.column_idx as u32,
+            row_idx: self.row_idx as u32,
             extra: self.extra,
             created_at: self.created_at.to_rfc3339(),
             updated_at: self.updated_at.to_rfc3339(),

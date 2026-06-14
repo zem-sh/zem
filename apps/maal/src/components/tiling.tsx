@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
+import React, { useRef, useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone, type Pane } from '@/store/tiling-store'
@@ -18,7 +18,6 @@ function getColumnPanes(panes: Pane[], columnId: string): Pane[] {
 function computePaneLayout(
   columns: { id: string; width: number }[],
   panes: Pane[],
-  pad: number,
 ) {
   const layout = new Map<number, {
     left: number; top: number; width: number; height: number;
@@ -54,10 +53,9 @@ function computePaneLayout(
 
 // ─── PaneItem ────────────────────────────────────────────────────────────────
 
-const PaneItem = React.memo(function PaneItem({
+function PaneItem({
   pane,
   pos,
-  wsIdx,
   wsId,
   isActive,
   isFocused,
@@ -73,6 +71,7 @@ const PaneItem = React.memo(function PaneItem({
   paneBackgroundColor,
   onContextMenu,
   onPaneResizeStart,
+  onFocus,
 }: {
   pane: Pane
   pos: { left: number; top: number; width: number; height: number; isLastInColumn: boolean; isLastColumn: boolean }
@@ -92,10 +91,9 @@ const PaneItem = React.memo(function PaneItem({
   paneBackgroundColor: string
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
+  onFocus: (paneId: number) => void
 }) {
   const isResizing = paneResizeDrag !== null
-  const padRight = pos.isLastColumn ? 0 : pad
-  const padBottom = pos.isLastInColumn ? 0 : pad
 
   return (
     <div
@@ -103,8 +101,8 @@ const PaneItem = React.memo(function PaneItem({
       data-column-id={pane.columnId}
       className="absolute overflow-hidden rounded-[var(--radius-lg)]"
       style={{
-        left: `calc(${pos.left}% + ${pad}px)`,
-        top: `calc(${pos.top}% + ${pad}px)`,
+        left: `calc(${pos.left}%)`,
+        top: `calc(${pos.top}%)`,
         width: `calc(${pos.width}% - ${pad * 2}px)`,
         height: `calc(${pos.height}% - ${pad * 2}px)`,
         transition: isResizing ? 'none' : 'all 0.25s cubic-bezier(0.25, 1, 0.5, 1)',
@@ -129,7 +127,7 @@ const PaneItem = React.memo(function PaneItem({
       <div
         className={cn(
           'w-full h-full bg-card overflow-hidden relative rounded-[var(--radius-lg)]',
-          isFocused ? 'shadow-2xl' : 'shadow-none',
+          isFocused ? 'shadow-xl' : 'shadow-none',
         )}
         style={{
           opacity: isFocused ? activePaneOpacity / 100 : inactivePaneOpacity / 100,
@@ -138,6 +136,7 @@ const PaneItem = React.memo(function PaneItem({
           borderColor: isFocused ? activeBorderColor : inactiveBorderColor,
           ...(paneBackgroundColor ? { backgroundColor: paneBackgroundColor } : {}),
         }}
+        onClick={() => onFocus(pane.id)}
         onContextMenu={e => {
           if (!isActive) return
           e.preventDefault()
@@ -154,6 +153,21 @@ const PaneItem = React.memo(function PaneItem({
         />
       </div>
 
+      {/* Drag handle (top-left corner) */}
+      <div
+        data-drag-handle
+        className="absolute top-1 left-1 z-20 w-5 h-5 flex items-center justify-center rounded opacity-0 hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing hover:bg-white/10"
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+          <circle cx="3" cy="3" r="1.2" />
+          <circle cx="9" cy="3" r="1.2" />
+          <circle cx="3" cy="6" r="1.2" />
+          <circle cx="9" cy="6" r="1.2" />
+          <circle cx="3" cy="9" r="1.2" />
+          <circle cx="9" cy="9" r="1.2" />
+        </svg>
+      </div>
+
       {/* Pane resize handle (bottom) */}
       {!pos.isLastInColumn && (
         <div
@@ -167,11 +181,11 @@ const PaneItem = React.memo(function PaneItem({
       )}
     </div>
   )
-})
+}
 
 // ─── Column resize handles ────────────────────────────────────────────────────
 
-const ColumnResizeHandle = React.memo(function ColumnResizeHandle({
+function ColumnResizeHandle({
   leftPct,
   wsIdx,
   columnId,
@@ -194,7 +208,7 @@ const ColumnResizeHandle = React.memo(function ColumnResizeHandle({
       }}
     />
   )
-})
+}
 
 // ─── TilingLayout ─────────────────────────────────────────────────────────────
 
@@ -249,6 +263,7 @@ export default function TilingLayout() {
       }
     }
     const onUp = () => {
+      useTilingStore.getState().flushResizePersists()
       setPaneResizeDrag(null)
       setColumnResizeDrag(null)
     }
@@ -288,8 +303,8 @@ export default function TilingLayout() {
         width: 0.5,
         height: 1,
         position: ws.columns.length,
-        tile_index: ws.columns.length,
-        pane_index: 0,
+        column_idx: ws.columns.length,
+        row_idx: 0,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
       }).catch(() => { })
@@ -312,6 +327,15 @@ export default function TilingLayout() {
   }, [focusedWs])
 
   // ── Scroll focused pane into view within its workspace ──
+  const focusedPaneColIdx = useTilingStore(s => {
+    if (!s.focusedPaneId) return -1
+    const ws = s.workspaces[s.focusedWs]
+    if (!ws) return -1
+    const pane = ws.panes.find(p => p.id === s.focusedPaneId)
+    if (!pane) return -1
+    return ws.columns.findIndex(c => c.id === pane.columnId)
+  })
+
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
@@ -334,7 +358,7 @@ export default function TilingLayout() {
     })
     observer.observe(container, { childList: true, subtree: true })
     return () => { disposed = true; observer.disconnect() }
-  }, [focusedPaneId])
+  }, [focusedPaneId, focusedPaneColIdx])
 
   // ── Cmd+scroll: cycle through all panes ───────────────────────────────────
   useEffect(() => {
@@ -359,13 +383,27 @@ export default function TilingLayout() {
     return () => container.removeEventListener('wheel', onWheel)
   }, [])
 
-  // ── Custom pane drag (Cmd+click, capture-phase pointerdown) ──────────────
+  // ── Custom pane drag (Cmd+click or drag handle, capture-phase pointerdown) ──
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
-      if (!e.metaKey) return
-      const paneEl = (e.target as HTMLElement).closest<HTMLElement>('[data-pane-id]')
+      // Cmd+click on any pane
+      if (e.metaKey) {
+        const paneEl = (e.target as HTMLElement).closest<HTMLElement>('[data-pane-id]')
+        if (!paneEl) return
+        e.stopPropagation()
+        e.preventDefault()
+        const s = useTilingStore.getState()
+        s.setDragState({
+          wsIdx: s.focusedWs,
+          paneId: parseInt(paneEl.dataset.paneId!),
+        })
+        return
+      }
+      // Drag handle click
+      const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-drag-handle]')
+      if (!handle) return
+      const paneEl = handle.closest<HTMLElement>('[data-pane-id]')
       if (!paneEl) return
-      e.stopPropagation()
       e.preventDefault()
       const s = useTilingStore.getState()
       s.setDragState({
@@ -492,7 +530,7 @@ export default function TilingLayout() {
       ref={containerRef}
       className="relative h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none"
     >
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="sync">
         {workspaces.map((w, wsIdx) => {
           const isActive = wsIdx === focusedWs
 
@@ -514,35 +552,37 @@ export default function TilingLayout() {
                 )}
 
                 {(() => {
-                  const layout = computePaneLayout(w.columns, w.panes, pad)
+                  const layout = computePaneLayout(w.columns, w.panes)
                   return w.panes.map(pane => {
-                  const pos = layout.get(pane.id)
-                  if (!pos) return null
+                    const pos = layout.get(pane.id)
+                    if (!pos) return null
 
-                  return (
-                    <PaneItem
-                      key={pane.id}
-                      pane={pane}
-                      pos={pos}
-                      wsIdx={wsIdx}
-                      wsId={w.id}
-                      isActive={isActive}
-                      isFocused={pane.id === focusedPaneId}
-                      pad={pad}
-                      dragState={dragState}
-                      dragTarget={dragTarget}
-                      paneResizeDrag={paneResizeDrag}
-                      activePaneOpacity={activePaneOpacity}
-                      inactivePaneOpacity={inactivePaneOpacity}
-                      borderSize={borderSize}
-                      activeBorderColor={activeBorderColor}
-                      inactiveBorderColor={inactiveBorderColor}
-                      paneBackgroundColor={paneBackgroundColor}
-                      onContextMenu={handleContextMenu}
-                      onPaneResizeStart={handlePaneResizeStart}
-                    />
-                  )
-                })})()}
+                    return (
+                      <PaneItem
+                        key={pane.id}
+                        pane={pane}
+                        pos={pos}
+                        wsIdx={wsIdx}
+                        wsId={w.id}
+                        isActive={isActive}
+                        isFocused={pane.id === focusedPaneId}
+                        pad={pad}
+                        dragState={dragState}
+                        dragTarget={dragTarget}
+                        paneResizeDrag={paneResizeDrag}
+                        activePaneOpacity={activePaneOpacity}
+                        inactivePaneOpacity={inactivePaneOpacity}
+                        borderSize={borderSize}
+                        activeBorderColor={activeBorderColor}
+                        inactiveBorderColor={inactiveBorderColor}
+                        paneBackgroundColor={paneBackgroundColor}
+                        onContextMenu={handleContextMenu}
+                        onPaneResizeStart={handlePaneResizeStart}
+                        onFocus={focusPaneById}
+                      />
+                    )
+                  })
+                })()}
 
                 {/* Column resize handles */}
                 {w.columns.slice(0, -1).map((col, i) => {

@@ -34,6 +34,7 @@ export interface WorkspaceInfo {
   cwd: string | null
   icon: string | null
   position: number
+  focused_pane_id: number | null
   created_at: string
   updated_at: string
 }
@@ -46,6 +47,7 @@ function transformWorkspaceInfo(data: Record<string, unknown>): WorkspaceInfo {
     cwd: data.cwd as string | null,
     icon: data.icon as string | null,
     position: (data.position ?? 0) as number,
+    focused_pane_id: (data.focused_pane_id ?? null) as number | null,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
   }
@@ -63,8 +65,8 @@ export interface PaneInfo {
   width: number | null
   height: number | null
   position: number
-  tile_index: number
-  pane_index: number
+  column_idx: number
+  row_idx: number
   extra: Record<string, unknown>
   created_at: string
   updated_at: string
@@ -87,8 +89,8 @@ function transformPaneInfo(data: Record<string, unknown>): PaneInfo {
     width: data.width as number | null,
     height: data.height as number | null,
     position: (data.position ?? 0) as number,
-    tile_index: (data.tile_index ?? 0) as number,
-    pane_index: (data.pane_index ?? 0) as number,
+    column_idx: (data.column_idx ?? 0) as number,
+    row_idx: (data.row_idx ?? 0) as number,
     extra,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
@@ -105,8 +107,8 @@ export interface CreatePaneArgs {
   width: number
   height: number
   position: number
-  tile_index: number
-  pane_index: number
+  column_idx: number
+  row_idx: number
   extra?: string
 }
 
@@ -161,11 +163,12 @@ export const workspaceApi = {
     return transformWorkspaceInfo(data)
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string, focusedPaneId?: number | null) => {
     const args = ['workspace', 'update', String(id)]
     if (name) args.push('--name', name)
     if (cwd) args.push('--cwd', cwd)
     if (icon) args.push('--icon', icon)
+    if (focusedPaneId !== undefined && focusedPaneId !== null) args.push('--focused-pane-id', String(focusedPaneId))
     const data = await runCli<Record<string, unknown>>(args)
     return transformWorkspaceInfo(data)
   },
@@ -195,8 +198,8 @@ export const paneApi = {
       '--width', String(args.width),
       '--height', String(args.height),
       '--position', String(args.position),
-      '--tile-index', String(args.tile_index),
-      '--pane-index', String(args.pane_index),
+      '--column-idx', String(args.column_idx),
+      '--row-idx', String(args.row_idx),
     ]
     if (args.cwd) cliArgs.push('--cwd', args.cwd)
     if (args.icon) cliArgs.push('--icon', args.icon)
@@ -206,15 +209,15 @@ export const paneApi = {
     return transformPaneInfo(data)
   },
 
-  update: async (id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; tile_index?: number; pane_index?: number; position?: number }) => {
+  update: async (id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number }) => {
     const cliArgs = ['pane', 'update', String(id)]
     if (args?.name) cliArgs.push('--name', args.name)
     if (args?.cwd) cliArgs.push('--cwd', args.cwd)
     if (args?.status) cliArgs.push('--status', args.status)
     if (args?.width !== undefined) cliArgs.push('--width', String(args.width))
     if (args?.height !== undefined) cliArgs.push('--height', String(args.height))
-    if (args?.tile_index !== undefined) cliArgs.push('--tile-index', String(args.tile_index))
-    if (args?.pane_index !== undefined) cliArgs.push('--pane-index', String(args.pane_index))
+    if (args?.column_idx !== undefined) cliArgs.push('--column-idx', String(args.column_idx))
+    if (args?.row_idx !== undefined) cliArgs.push('--row-idx', String(args.row_idx))
     if (args?.position !== undefined) cliArgs.push('--position', String(args.position))
     const data = await runCli<Record<string, unknown>>(cliArgs)
     return transformPaneInfo(data)

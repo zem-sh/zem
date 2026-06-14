@@ -101,8 +101,8 @@ function WorkspaceContextMenu({
         width: 0.5,
         height: 1,
         position: tileCount,
-        tile_index: tileCount,
-        pane_index: 0,
+        column_idx: tileCount,
+        row_idx: 0,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws.id, String(tileCount), 0, created.id)
       }).catch(() => { })
@@ -121,8 +121,8 @@ function WorkspaceContextMenu({
         width: 1,
         height: 1,
         position: paneCount,
-        tile_index: rowIdx!,
-        pane_index: paneCount,
+        column_idx: rowIdx!,
+        row_idx: paneCount,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws.id, columnId!, paneCount, created.id)
       }).catch(() => { })

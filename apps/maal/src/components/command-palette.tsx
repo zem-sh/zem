@@ -180,8 +180,8 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           width: 0.5,
           height: 1,
           position: colCount,
-          tile_index: colCount,
-          pane_index: 0,
+          column_idx: colCount,
+          row_idx: 0,
         }).then(created => {
           useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
         }).catch(() => { })
@@ -261,8 +261,8 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
             width: 1,
             height: 1,
             position: colPanes.length,
-            tile_index: colIdx,
-            pane_index: colPanes.length,
+            column_idx: colIdx,
+            row_idx: colPanes.length,
           }).then(created => {
             useTilingStore.getState().focusNewPane(ws.id, pane.columnId, colPanes.length, created.id)
           }).catch(() => { })

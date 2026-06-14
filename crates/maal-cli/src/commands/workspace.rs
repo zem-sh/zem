@@ -49,6 +49,10 @@ pub enum WorkspaceCommand {
         /// New icon
         #[arg(long)]
         icon: Option<String>,
+
+        /// Focused pane ID
+        #[arg(long)]
+        focused_pane_id: Option<i32>,
     },
 
     /// Delete a workspace
@@ -188,6 +192,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
             name,
             cwd,
             icon,
+            focused_pane_id,
         } => {
             let ws = client
                 .update_workspace(
@@ -195,6 +200,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
                     name.as_deref(),
                     cwd.as_deref(),
                     icon.as_deref(),
+                    focused_pane_id,
                 )
                 .await?;
             if json {
@@ -205,6 +211,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
                     "cwd": ws.cwd,
                     "icon": ws.icon,
                     "position": ws.position,
+                    "focused_pane_id": ws.focused_pane_id,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
                 }))?);

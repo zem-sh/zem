@@ -78,22 +78,22 @@ function treeToStore(
       }
     })
 
-    return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes }
+    return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes, focusedPaneId: ws.focusedPaneId }
   })
 }
 
 export function WorkspacesProvider({ children }: { children: React.ReactNode }) {
   const { tree, isReady } = useWorkspacesTree()
   const isInitialMount = useRef(true)
+  const prevTreeRef = useRef(tree)
 
   useLayoutEffect(() => {
     if (!isReady) return
 
-    const store = useTilingStore.getState()
-    const next = treeToStore(tree, store.workspaces)
-
     if (isInitialMount.current) {
       isInitialMount.current = false
+      const store = useTilingStore.getState()
+      const next = treeToStore(tree, store.workspaces)
       const currentFocused = store.focusedPaneId
       let focusedWs = store.focusedWs
       let focusedPaneId: number | null = null
@@ -102,16 +102,26 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
         if (focusedWs >= next.length) focusedWs = 0
         const ws = next[focusedWs]
         if (ws) {
-          const paneExists = ws.panes.some(p => p.id === currentFocused)
-          focusedPaneId = paneExists ? currentFocused : ws.panes[0]?.id ?? null
+          const serverFocused = ws.focusedPaneId ?? null
+          const paneExists = serverFocused != null
+            ? ws.panes.some(p => p.id === serverFocused)
+            : false
+          focusedPaneId = paneExists ? serverFocused : currentFocused != null && ws.panes.some(p => p.id === currentFocused)
+            ? currentFocused
+            : ws.panes[0]?.id ?? null
         }
       }
 
       useTilingStore.setState({ workspaces: next, focusedWs, focusedPaneId })
+      prevTreeRef.current = tree
       return
     }
 
+    if (tree === prevTreeRef.current) return
+    prevTreeRef.current = tree
+
     const prevState = useTilingStore.getState()
+    const next = treeToStore(tree, prevState.workspaces)
     const currentFocused = prevState.focusedPaneId
     let focusedWs = prevState.focusedWs
     let focusedPaneId: number | null = null

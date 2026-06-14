@@ -258,6 +258,9 @@ impl MaalService for MaalServiceImpl {
         if req.icon.is_some() {
             ws.icon = req.icon;
         }
+        if req.focused_pane_id.is_some() {
+            ws.focused_pane_id = req.focused_pane_id;
+        }
         ws.updated_at = chrono::Utc::now().to_rfc3339();
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;
@@ -305,8 +308,8 @@ impl MaalService for MaalServiceImpl {
         pane.cwd = req.cwd;
         pane.width = req.width;
         pane.height = req.height;
-        pane.tile_index = req.tile_index.unwrap_or(0);
-        pane.pane_index = req.pane_index.unwrap_or(0);
+        pane.column_idx = req.column_idx.unwrap_or(0);
+        pane.row_idx = req.row_idx.unwrap_or(0);
         pane.position = req.position.unwrap_or(0);
         if let Some(extra_str) = req.extra {
             if let Ok(extra_val) = serde_json::from_str(&extra_str) {
@@ -378,11 +381,11 @@ impl MaalService for MaalServiceImpl {
         if let Some(p) = req.position {
             pane.position = p;
         }
-        if let Some(t) = req.tile_index {
-            pane.tile_index = t;
+        if let Some(t) = req.column_idx {
+            pane.column_idx = t;
         }
-        if let Some(p) = req.pane_index {
-            pane.pane_index = p;
+        if let Some(p) = req.row_idx {
+            pane.row_idx = p;
         }
         if let Some(extra_str) = req.extra {
             if let Ok(extra) = serde_json::from_str(&extra_str) {
@@ -1415,6 +1418,7 @@ fn workspace_to_proto(ws: Workspace) -> ProtoWorkspace {
         id: ws.id, server_id: ws.server_id, name: ws.name,
         cwd: ws.cwd, icon: ws.icon, position: ws.position,
         created_at: ws.created_at, updated_at: ws.updated_at,
+        focused_pane_id: ws.focused_pane_id,
     }
 }
 
@@ -1424,7 +1428,7 @@ fn pane_to_proto(p: Pane) -> ProtoPane {
         name: p.name, icon: p.icon, description: p.description,
         cwd: p.cwd, status: p.status.to_string(),
         width: p.width, height: p.height, position: p.position,
-        tile_index: p.tile_index, pane_index: p.pane_index,
+        column_idx: p.column_idx, row_idx: p.row_idx,
         extra: serde_json::to_string(&p.extra).unwrap_or_default(),
         created_at: p.created_at, updated_at: p.updated_at,
     }

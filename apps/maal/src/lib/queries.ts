@@ -68,8 +68,8 @@ export async function deleteWorkspace(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string) {
-  const result = await workspaceApi.update(id, name, cwd, icon)
+export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string, focusedPaneId?: number | null) {
+  const result = await workspaceApi.update(id, name, cwd, icon, focusedPaneId)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
@@ -204,6 +204,7 @@ export interface TreeWorkspace {
   tiles: TreeTile[]
   tileWidths: number[]
   focusedTile: number
+  focusedPaneId: number | null
 }
 
 export function useWorkspacesTree() {
@@ -240,7 +241,7 @@ export function useWorkspacesTree() {
 
   const isReady = !serversLoading && workspaceQueries.every(q => !q.isLoading) && paneQueries.every(q => !q.isLoading)
 
-  // Build tree: group panes by workspace → tile_index
+  // Build tree: group panes by workspace → column_idx
   const panesByWs = new Map<number, PaneInfo[]>()
   for (const p of allPanes) {
     const list = panesByWs.get(p.workspace_id) ?? []
@@ -253,15 +254,15 @@ export function useWorkspacesTree() {
 
     const tileMap = new Map<number, PaneInfo[]>()
     for (const p of wsPanes) {
-      const list = tileMap.get(p.tile_index) ?? []
+      const list = tileMap.get(p.column_idx) ?? []
       list.push(p)
-      tileMap.set(p.tile_index, list)
+      tileMap.set(p.column_idx, list)
     }
 
     const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
     const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
       const panesInTile = tileMap.get(tileIdx)!
-      panesInTile.sort((a, b) => a.pane_index - b.pane_index)
+      panesInTile.sort((a, b) => a.row_idx - b.row_idx)
       return {
         id: `${ws.id}-${tileIdx}`,
         panes: panesInTile.map(p => ({
@@ -287,6 +288,7 @@ export function useWorkspacesTree() {
       tiles,
       tileWidths,
       focusedTile: 0,
+      focusedPaneId: ws.focused_pane_id,
     }
   })
 
@@ -311,8 +313,8 @@ export function useCreateWorkspace() {
 export function useUpdateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string }) =>
-      workspaceApi.update(params.id, params.name, params.cwd, params.icon),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; focusedPaneId?: number | null }) =>
+      workspaceApi.update(params.id, params.name, params.cwd, params.icon, params.focusedPaneId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
@@ -353,8 +355,8 @@ export function useCreatePane() {
       width: number
       height: number
       position: number
-      tile_index: number
-      pane_index: number
+      column_idx: number
+      row_idx: number
       extra?: string
     }) => paneApi.create(params),
     onSuccess: (_data, variables) => {
@@ -373,8 +375,8 @@ export function useUpdatePane() {
       status?: string
       width?: number
       height?: number
-      tile_index?: number
-      pane_index?: number
+      column_idx?: number
+      row_idx?: number
       position?: number
     }) => paneApi.update(params.id, params),
     onSuccess: () => {

@@ -51,13 +51,13 @@ pub enum PaneCommand {
         #[arg(long)]
         position: u32,
 
-        /// Tile index
+        /// Column index
         #[arg(long)]
-        tile_index: u32,
+        column_idx: u32,
 
-        /// Pane index within the tile
+        /// Row index within the column
         #[arg(long)]
-        pane_index: u32,
+        row_idx: u32,
 
         /// Extra metadata as JSON string
         #[arg(long)]
@@ -100,13 +100,13 @@ pub enum PaneCommand {
         #[arg(long)]
         height: Option<f64>,
 
-        /// New tile index
+        /// New column index
         #[arg(long)]
-        tile_index: Option<u32>,
+        column_idx: Option<u32>,
 
-        /// New pane index
+        /// New row index
         #[arg(long)]
-        pane_index: Option<u32>,
+        row_idx: Option<u32>,
 
         /// New position
         #[arg(long)]
@@ -161,8 +161,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                         "width": p.width,
                         "height": p.height,
                         "position": p.position,
-                        "tile_index": p.tile_index,
-                        "pane_index": p.pane_index,
+                        "column_idx": p.column_idx,
+                        "row_idx": p.row_idx,
                         "extra": p.extra,
                         "created_at": p.created_at,
                         "updated_at": p.updated_at,
@@ -205,8 +205,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             width,
             height,
             position,
-            tile_index,
-            pane_index,
+            column_idx,
+            row_idx,
             extra,
         } => {
             let pane = client
@@ -220,8 +220,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     Some(width),
                     Some(height),
                     Some(position),
-                    Some(tile_index),
-                    Some(pane_index),
+                    Some(column_idx),
+                    Some(row_idx),
                     extra.as_deref(),
                 )
                 .await?;
@@ -238,8 +238,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "width": pane.width,
                     "height": pane.height,
                     "position": pane.position,
-                    "tile_index": pane.tile_index,
-                    "pane_index": pane.pane_index,
+                    "column_idx": pane.column_idx,
+                    "row_idx": pane.row_idx,
                     "extra": pane.extra,
                     "created_at": pane.created_at,
                     "updated_at": pane.updated_at,
@@ -270,8 +270,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "width": p.width,
                     "height": p.height,
                     "position": p.position,
-                    "tile_index": p.tile_index,
-                    "pane_index": p.pane_index,
+                    "column_idx": p.column_idx,
+                    "row_idx": p.row_idx,
                     "extra": p.extra,
                     "created_at": p.created_at,
                     "updated_at": p.updated_at,
@@ -295,8 +295,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 }
             );
             println!("Position:    {}", p.position);
-            println!("Tile Index:  {}", p.tile_index);
-            println!("Pane Index:  {}", p.pane_index);
+            println!("Column Idx:  {}", p.column_idx);
+            println!("Row Idx:     {}", p.row_idx);
             if p.extra != "{}" && !p.extra.is_empty() {
                 println!("Extra:       {}", p.extra);
             }
@@ -318,8 +318,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             status,
             width,
             height,
-            tile_index,
-            pane_index,
+            column_idx,
+            row_idx,
             position,
         } => {
             let p = client
@@ -330,8 +330,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     status.as_deref(),
                     width,
                     height,
-                    tile_index,
-                    pane_index,
+                    column_idx,
+                    row_idx,
                     position,
                 )
                 .await?;
@@ -348,8 +348,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "width": p.width,
                     "height": p.height,
                     "position": p.position,
-                    "tile_index": p.tile_index,
-                    "pane_index": p.pane_index,
+                    "column_idx": p.column_idx,
+                    "row_idx": p.row_idx,
                     "extra": p.extra,
                     "created_at": p.created_at,
                     "updated_at": p.updated_at,
