@@ -1,31 +1,49 @@
 use clap::Subcommand;
+use colored::Colorize;
 
 use crate::client::GrpcClient;
-use super::pane_addon;
-use super::workspace_addon;
+use crate::table::DockerTable;
 
 #[derive(Subcommand)]
 pub enum AddonCommand {
-    /// Pane addon management
-    Pane {
-        #[command(subcommand)]
-        command: pane_addon::PaneAddonCommand,
-    },
-
-    /// Workspace addon management
-    Workspace {
-        #[command(subcommand)]
-        command: workspace_addon::WorkspaceAddonCommand,
-    },
+    /// List installed addons
+    Ls,
 }
 
 pub async fn run(cmd: AddonCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        AddonCommand::Pane { command } => {
-            return pane_addon::run(command, client, json).await;
-        }
-        AddonCommand::Workspace { command } => {
-            return workspace_addon::run(command, client, json).await;
+        AddonCommand::Ls => {
+            let addons = client.list_addons().await?;
+
+            if json {
+                let items: Vec<serde_json::Value> = addons
+                    .iter()
+                    .map(|a| serde_json::json!({
+                        "name": a.name,
+                        "kind": a.kind,
+                        "commands": a.commands,
+                    }))
+                    .collect();
+                println!("{}", serde_json::to_string(&items)?);
+                return Ok(());
+            }
+
+            if addons.is_empty() {
+                println!("{}", "No addons installed.".dimmed());
+                return Ok(());
+            }
+
+            let mut table = DockerTable::new(vec!["NAME", "KIND", "COMMANDS"]);
+            for a in &addons {
+                table.add_row(vec![
+                    a.name.clone(),
+                    a.kind.clone(),
+                    a.commands.join(", "),
+                ]);
+            }
+            table.print();
         }
     }
+
+    Ok(())
 }

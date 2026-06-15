@@ -1,7 +1,6 @@
-pub mod addon_types;
 pub mod client;
+pub mod pane_addon;
 pub mod types;
-pub mod workspace_addon_types;
 
 /// Generated protobuf types, aliased to avoid conflicts with our domain types.
 pub mod proto {
@@ -10,4 +9,5 @@ pub mod proto {
 
 // Re-export domain types and client at crate root
 pub use client::GrpcClient;
+pub use pane_addon::{PaneAddon, PaneDb, PaneHandle, PaneOutputEvent, CommandAddon, CommandDef, CommandResult};
 pub use types::*;

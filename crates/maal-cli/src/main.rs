@@ -64,16 +64,16 @@ enum Commands {
         command: commands::scrollback::ScrollbackCommand,
     },
 
-    /// Addon management
-    Addon {
-        #[command(subcommand)]
-        command: commands::addon::AddonCommand,
-    },
-
     /// Notification management
     Notification {
         #[command(subcommand)]
         command: commands::notification::NotificationCommand,
+    },
+
+    /// Addon management
+    Addon {
+        #[command(subcommand)]
+        command: commands::addon::AddonCommand,
     },
 }
 
@@ -120,9 +120,9 @@ async fn main() -> anyhow::Result<()> {
         Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
         Commands::Scrollback { command } => commands::scrollback::run(command, &mut conn, cli.json).await,
-        Commands::Addon { command } => commands::addon::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {
             commands::notification::run(command, &mut conn, cli.json).await
         }
+        Commands::Addon { command } => commands::addon::run(command, &mut conn, cli.json).await,
     }
 }

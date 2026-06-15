@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use maal_common::pane_addon::PaneDb;
 use maal_common::{Pane, PaneStatus, Workspace};
 use tokio::sync::broadcast;
 
@@ -560,6 +561,39 @@ impl Database {
             });
         }
         Ok(users)
+    }
+}
+
+// ── PaneDb trait implementation ─────────────────────────────────────────
+
+#[async_trait::async_trait]
+impl PaneDb for Database {
+    async fn set_pane_cwd(&self, pane_id: i32, cwd: &str) -> Result<()> {
+        Database::set_pane_cwd(self, pane_id, cwd).await
+    }
+
+    async fn set_pane_status(&self, pane_id: i32, status: &str) -> Result<()> {
+        Database::set_pane_status(self, pane_id, status).await
+    }
+
+    async fn set_pane_extra_field(&self, pane_id: i32, key: &str, value: &str) -> Result<()> {
+        Database::set_pane_extra_field(self, pane_id, key, value).await
+    }
+
+    async fn append_pane_data(&self, pane_id: i32, kind: &str, data: &[u8]) -> Result<()> {
+        Database::append_pane_data(self, pane_id, kind, data).await
+    }
+
+    async fn load_pane_data(&self, pane_id: i32, kind: &str) -> Result<Option<Vec<u8>>> {
+        Database::load_pane_data(self, pane_id, kind).await
+    }
+
+    async fn clear_pane_data(&self, pane_id: i32, kind: &str) -> Result<()> {
+        Database::clear_pane_data(self, pane_id, kind).await
+    }
+
+    async fn get_pane_cwd(&self, pane_id: i32) -> Result<Option<String>> {
+        Database::get_pane_cwd(self, pane_id).await
     }
 }
 

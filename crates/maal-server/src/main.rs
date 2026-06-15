@@ -1,12 +1,13 @@
-mod addon_manager;
-mod addon_wasm;
 mod db;
 mod grpc_service;
+mod pane_gateway;
 mod pty_mux;
 mod scrollback;
 mod scrollback_persister;
+mod terminal_addon;
+mod general_addon;
+mod stats_addon;
 mod users;
-mod workspace_addon_manager;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -332,31 +333,6 @@ async fn handle_start(
     let db = Arc::new(Mutex::new(database));
     let pty_mux = Arc::new(Mutex::new(PtyMux::new()));
 
-    // Initialize addon manager
-    let addons_path = addons_dir.map(std::path::PathBuf::from).unwrap_or_else(|| {
-        dirs::home_dir()
-            .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join(".maal")
-            .join("addons")
-    });
-    let mut addon_manager = addon_manager::AddonManager::new(addons_path);
-    if let Err(e) = addon_manager.load_all() {
-        tracing::warn!("Failed to load some addons: {}", e);
-    }
-    let addon_manager = Arc::new(Mutex::new(addon_manager));
-
-    // Initialize workspace addon manager
-    let workspace_addons_dir = dirs::home_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join(".maal")
-        .join("workspace-addons");
-    let mut workspace_addon_manager =
-        workspace_addon_manager::WorkspaceAddonManager::new(workspace_addons_dir);
-    if let Err(e) = workspace_addon_manager.load_all() {
-        tracing::warn!("Failed to load some workspace addons: {}", e);
-    }
-    let workspace_addon_manager = Arc::new(Mutex::new(workspace_addon_manager));
-
     // Initialize scrollback manager
     let scrollback_manager = Arc::new(Mutex::new(scrollback::ScrollbackManager::new()));
 
@@ -369,15 +345,26 @@ async fn handle_start(
         // Persister runs in background until server shuts down
     }
 
+    // Initialize PaneGateway with terminal addon + command addons
+    let mut pane_gateway = pane_gateway::PaneGateway::new();
+    let terminal = terminal_addon::TerminalAddon::new(
+        pty_mux.clone(),
+        scrollback_manager.clone(),
+        db.clone(),
+    );
+    pane_gateway.register(Box::new(terminal));
+    pane_gateway.register_command(Arc::new(general_addon::GeneralAddon::new()));
+    pane_gateway.register_command(Arc::new(stats_addon::StatsAddon::new()));
+    let pane_gateway = Arc::new(pane_gateway);
+
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
 
     grpc_service::serve(
         db,
         pty_mux,
-        addon_manager,
-        workspace_addon_manager,
         scrollback_manager,
+        pane_gateway,
         &addr,
     )
     .await

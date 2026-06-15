@@ -13,6 +13,7 @@ prost = { workspace = true }
 tokio = { version = "1", features = ["sync"] }
 futures-util = "0.3"
 anyhow = "1"
+async-trait = { workspace = true }
 
 [build-dependencies]
 tonic-build = "0.12"

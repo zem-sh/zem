@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react'
+import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone, type Pane } from '@/store/tiling-store'
@@ -15,40 +15,51 @@ function getColumnPanes(panes: Pane[], columnId: string): Pane[] {
     .sort((a, b) => a.rowIndex - b.rowIndex)
 }
 
+type PaneRect = { left: number; top: number; width: number; height: number; isLastInColumn: boolean }
+
 function computePaneLayout(
   columns: { id: string; width: number }[],
   panes: Pane[],
-) {
-  const layout = new Map<number, {
-    left: number; top: number; width: number; height: number;
-    colIdx: number; rowIdx: number; isLastInColumn: boolean; isLastColumn: boolean;
-  }>()
+): Map<number, PaneRect> {
+  const layout = new Map<number, PaneRect>()
 
   let xOffset = 0
-  for (let ci = 0; ci < columns.length; ci++) {
-    const col = columns[ci]!
+  for (const col of columns) {
     const colPanes = getColumnPanes(panes, col.id)
     const totalH = colPanes.reduce((s, p) => s + p.height, 0) || 1
     let yOffset = 0
 
-    for (let ri = 0; ri < colPanes.length; ri++) {
-      const pane = colPanes[ri]!
+    colPanes.forEach((pane, ri) => {
       const hPct = (pane.height / totalH) * 100
       layout.set(pane.id, {
         left: xOffset,
         top: yOffset,
         width: col.width * 100,
         height: hPct,
-        colIdx: ci,
-        rowIdx: ri,
         isLastInColumn: ri === colPanes.length - 1,
-        isLastColumn: ci === columns.length - 1,
       })
       yOffset += hPct
-    }
+    })
     xOffset += col.width * 100
   }
   return layout
+}
+
+// ─── Shared types ─────────────────────────────────────────────────────────────
+
+type PaneTheme = {
+  activePaneOpacity: number
+  inactivePaneOpacity: number
+  borderSize: number
+  activeBorderColor: string
+  inactiveBorderColor: string
+  paneBackgroundColor: string
+}
+
+type DragInfo = {
+  dragState: ReturnType<typeof useTilingStore.getState>['dragState']
+  dragTarget: ReturnType<typeof useTilingStore.getState>['dragTarget']
+  paneResizeDrag: ReturnType<typeof useTilingStore.getState>['paneResizeDrag']
 }
 
 // ─── PaneItem ────────────────────────────────────────────────────────────────
@@ -60,41 +71,28 @@ function PaneItem({
   isActive,
   isFocused,
   pad,
-  dragState,
-  dragTarget,
-  paneResizeDrag,
-  activePaneOpacity,
-  inactivePaneOpacity,
-  borderSize,
-  activeBorderColor,
-  inactiveBorderColor,
-  paneBackgroundColor,
+  theme,
+  drag,
   onContextMenu,
   onPaneResizeStart,
   onFocus,
 }: {
   pane: Pane
-  pos: { left: number; top: number; width: number; height: number; isLastInColumn: boolean; isLastColumn: boolean }
-  wsIdx: number
+  pos: PaneRect
   wsId: number
   isActive: boolean
   isFocused: boolean
   pad: number
-  dragState: ReturnType<typeof useTilingStore.getState>['dragState']
-  dragTarget: ReturnType<typeof useTilingStore.getState>['dragTarget']
-  paneResizeDrag: ReturnType<typeof useTilingStore.getState>['paneResizeDrag']
-  activePaneOpacity: number
-  inactivePaneOpacity: number
-  borderSize: number
-  activeBorderColor: string
-  inactiveBorderColor: string
-  paneBackgroundColor: string
+  theme: PaneTheme
+  drag: DragInfo
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
   onFocus: (paneId: number) => void
 }) {
+  const { dragState, dragTarget, paneResizeDrag } = drag
   const isResizing = paneResizeDrag !== null
-
+  const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
+  console.log({ pos })
   return (
     <div
       data-pane-id={pane.id}
@@ -111,16 +109,18 @@ function PaneItem({
       {/* Drop zone indicators */}
       {dragState && (
         <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
-          <div className={cn(
-            'absolute top-0 inset-x-0 h-1/4 transition-all duration-100',
-            dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex && dragTarget?.zone === 'top'
-              ? 'bg-blue-500/20 border-b-2 border-blue-500' : '',
-          )} />
-          <div className={cn(
-            'absolute bottom-0 inset-x-0 h-1/4 transition-all duration-100',
-            dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex && dragTarget?.zone === 'bottom'
-              ? 'bg-blue-500/20 border-t-2 border-blue-500' : '',
-          )} />
+          {(['top', 'bottom'] as const).map(zone => (
+            <div
+              key={zone}
+              className={cn(
+                'absolute inset-x-0 h-1/4 transition-all duration-100',
+                zone === 'top' ? 'top-0' : 'bottom-0',
+                isDropTarget && dragTarget?.zone === zone
+                  ? `bg-blue-500/20 ${zone === 'top' ? 'border-b-2' : 'border-t-2'} border-blue-500`
+                  : '',
+              )}
+            />
+          ))}
         </div>
       )}
 
@@ -130,11 +130,11 @@ function PaneItem({
           isFocused ? 'shadow-xl' : 'shadow-none',
         )}
         style={{
-          opacity: isFocused ? activePaneOpacity / 100 : inactivePaneOpacity / 100,
-          borderWidth: borderSize > 0 ? `${borderSize}px` : '0px',
+          opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
+          borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
           borderStyle: 'solid',
-          borderColor: isFocused ? activeBorderColor : inactiveBorderColor,
-          ...(paneBackgroundColor ? { backgroundColor: paneBackgroundColor } : {}),
+          borderColor: isFocused ? theme.activeBorderColor : theme.inactiveBorderColor,
+          ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
         }}
         onClick={() => onFocus(pane.id)}
         onContextMenu={e => {
@@ -232,6 +232,21 @@ export default function TilingLayout() {
     targetPath?: string;
   } | null>(null)
 
+  const theme: PaneTheme = useMemo(() => ({
+    activePaneOpacity,
+    inactivePaneOpacity,
+    borderSize,
+    activeBorderColor,
+    inactiveBorderColor,
+    paneBackgroundColor,
+  }), [activePaneOpacity, inactivePaneOpacity, borderSize, activeBorderColor, inactiveBorderColor, paneBackgroundColor])
+
+  const drag: DragInfo = useMemo(() => ({
+    dragState,
+    dragTarget,
+    paneResizeDrag,
+  }), [dragState, dragTarget, paneResizeDrag])
+
   // ── Mouse resize ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -327,15 +342,6 @@ export default function TilingLayout() {
   }, [focusedWs])
 
   // ── Scroll focused pane into view within its workspace ──
-  const focusedPaneColIdx = useTilingStore(s => {
-    if (!s.focusedPaneId) return -1
-    const ws = s.workspaces[s.focusedWs]
-    if (!ws) return -1
-    const pane = ws.panes.find(p => p.id === s.focusedPaneId)
-    if (!pane) return -1
-    return ws.columns.findIndex(c => c.id === pane.columnId)
-  })
-
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
@@ -358,7 +364,7 @@ export default function TilingLayout() {
     })
     observer.observe(container, { childList: true, subtree: true })
     return () => { disposed = true; observer.disconnect() }
-  }, [focusedPaneId, focusedPaneColIdx])
+  }, [focusedPaneId])
 
   // ── Cmd+scroll: cycle through all panes ───────────────────────────────────
   useEffect(() => {
@@ -383,8 +389,13 @@ export default function TilingLayout() {
     return () => container.removeEventListener('wheel', onWheel)
   }, [])
 
-  // ── Custom pane drag (Cmd+click or drag handle, capture-phase pointerdown) ──
+  // ── Custom pane drag (Cmd+click, drag handle, move, drop) ─────────────────
   useEffect(() => {
+    const startDrag = (paneId: number) => {
+      const s = useTilingStore.getState()
+      s.setDragState({ wsIdx: s.focusedWs, paneId })
+    }
+
     const onDown = (e: PointerEvent) => {
       // Cmd+click on any pane
       if (e.metaKey) {
@@ -392,11 +403,7 @@ export default function TilingLayout() {
         if (!paneEl) return
         e.stopPropagation()
         e.preventDefault()
-        const s = useTilingStore.getState()
-        s.setDragState({
-          wsIdx: s.focusedWs,
-          paneId: parseInt(paneEl.dataset.paneId!),
-        })
+        startDrag(parseInt(paneEl.dataset.paneId!))
         return
       }
       // Drag handle click
@@ -405,18 +412,9 @@ export default function TilingLayout() {
       const paneEl = handle.closest<HTMLElement>('[data-pane-id]')
       if (!paneEl) return
       e.preventDefault()
-      const s = useTilingStore.getState()
-      s.setDragState({
-        wsIdx: s.focusedWs,
-        paneId: parseInt(paneEl.dataset.paneId!),
-      })
+      startDrag(parseInt(paneEl.dataset.paneId!))
     }
-    window.addEventListener('pointerdown', onDown, true)
-    return () => window.removeEventListener('pointerdown', onDown, true)
-  }, [])
 
-  // ── Custom pane drag tracking (pointermove / pointerup) ───────────────────
-  useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const s = useTilingStore.getState()
       if (!s.dragState) return
@@ -424,38 +422,38 @@ export default function TilingLayout() {
       const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
       const paneEl = el?.closest<HTMLElement>('[data-pane-id]') ?? null
 
-      if (paneEl) {
-        const rect = paneEl.getBoundingClientRect()
-        const x = e.clientX - rect.left
-        const y = e.clientY - rect.top
-        const w = rect.width
-        const h = rect.height
-
-        let zone: DropZone
-        if (x < w * 0.25 && y > h * 0.15 && y < h * 0.85) {
-          zone = 'left'
-        } else if (x > w * 0.75 && y > h * 0.15 && y < h * 0.85) {
-          zone = 'right'
-        } else if (y < h * 0.5) {
-          zone = 'top'
-        } else {
-          zone = 'bottom'
-        }
-
-        const ws = s.workspaces[s.focusedWs]
-        const targetPaneId = parseInt(paneEl.dataset.paneId!)
-        const targetPane = ws?.panes.find(p => p.id === targetPaneId)
-
-        if (targetPane) {
-          s.setDragTarget({
-            wsIdx: s.focusedWs,
-            columnId: targetPane.columnId,
-            rowIdx: targetPane.rowIndex,
-            zone,
-          })
-        }
-      } else {
+      if (!paneEl) {
         s.setDragTarget(null)
+        return
+      }
+
+      const rect = paneEl.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      const { width: w, height: h } = rect
+
+      let zone: DropZone
+      if (x < w * 0.25 && y > h * 0.15 && y < h * 0.85) {
+        zone = 'left'
+      } else if (x > w * 0.75 && y > h * 0.15 && y < h * 0.85) {
+        zone = 'right'
+      } else if (y < h * 0.5) {
+        zone = 'top'
+      } else {
+        zone = 'bottom'
+      }
+
+      const ws = s.workspaces[s.focusedWs]
+      const targetPaneId = parseInt(paneEl.dataset.paneId!)
+      const targetPane = ws?.panes.find(p => p.id === targetPaneId)
+
+      if (targetPane) {
+        s.setDragTarget({
+          wsIdx: s.focusedWs,
+          columnId: targetPane.columnId,
+          rowIdx: targetPane.rowIndex,
+          zone,
+        })
       }
     }
 
@@ -465,9 +463,11 @@ export default function TilingLayout() {
       s.dropPane()
     }
 
+    window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     return () => {
+      window.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
     }
@@ -526,23 +526,18 @@ export default function TilingLayout() {
   const pad = padding * 2
 
   return (
-    <div
-      ref={containerRef}
-      className="relative h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none"
-    >
+    <div className="relative bg-background h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
       <AnimatePresence mode="sync">
         {workspaces.map((w, wsIdx) => {
           const isActive = wsIdx === focusedWs
+          const layout = computePaneLayout(w.columns, w.panes)
 
           return (
             <motion.div
               key={w.id}
               data-ws-idx={wsIdx}
               layout
-              className={cn(
-                "w-full h-full bg-playground snap-start",
-                !isActive && "pointer-events-none",
-              )}
+              className={cn('w-full h-full snap-start', !isActive && 'pointer-events-none')}
             >
               <div className="relative h-full w-full rounded-lg overflow-hidden">
                 {w.columns.length < 1 && w.panes.length === 0 && (
@@ -551,9 +546,9 @@ export default function TilingLayout() {
                   </div>
                 )}
 
-                {(() => {
-                  const layout = computePaneLayout(w.columns, w.panes)
-                  return w.panes.map(pane => {
+                <div className='absolute inset-2'>
+
+                  {w.panes.map(pane => {
                     const pos = layout.get(pane.id)
                     if (!pos) return null
 
@@ -562,42 +557,36 @@ export default function TilingLayout() {
                         key={pane.id}
                         pane={pane}
                         pos={pos}
-                        wsIdx={wsIdx}
                         wsId={w.id}
                         isActive={isActive}
                         isFocused={pane.id === focusedPaneId}
                         pad={pad}
-                        dragState={dragState}
-                        dragTarget={dragTarget}
-                        paneResizeDrag={paneResizeDrag}
-                        activePaneOpacity={activePaneOpacity}
-                        inactivePaneOpacity={inactivePaneOpacity}
-                        borderSize={borderSize}
-                        activeBorderColor={activeBorderColor}
-                        inactiveBorderColor={inactiveBorderColor}
-                        paneBackgroundColor={paneBackgroundColor}
+                        theme={theme}
+                        drag={drag}
                         onContextMenu={handleContextMenu}
                         onPaneResizeStart={handlePaneResizeStart}
                         onFocus={focusPaneById}
                       />
                     )
-                  })
-                })()}
+                  })}
 
-                {/* Column resize handles */}
-                {w.columns.slice(0, -1).map((col, i) => {
-                  const x = w.columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
-                  return (
-                    <ColumnResizeHandle
-                      key={`resize-${col.id}`}
-                      leftPct={x}
-                      wsIdx={wsIdx}
-                      columnId={col.id}
-                      startWidth={col.width}
-                      onResizeStart={handleColumnResizeStart}
-                    />
-                  )
-                })}
+                  {/* Column resize handles */}
+                  {w.columns.slice(0, -1).map((col, i) => {
+                    const x = w.columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+                    return (
+                      <ColumnResizeHandle
+                        key={`resize-${col.id}`}
+                        leftPct={x}
+                        wsIdx={wsIdx}
+                        columnId={col.id}
+                        startWidth={col.width}
+                        onResizeStart={handleColumnResizeStart}
+                      />
+                    )
+                  })}
+
+                </div>
+
               </div>
             </motion.div>
           )

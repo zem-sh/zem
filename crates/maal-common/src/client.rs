@@ -216,64 +216,6 @@ impl GrpcClient {
         Ok((r.data, r.focused_ws, r.focused_pane_id))
     }
 
-    // ── Addons ────────────────────────────────────────────────────────────
-
-    pub async fn pane_addon_commands(&mut self, pane_id: i32) -> anyhow::Result<Vec<crate::proto::AddonCommandDef>> {
-        let client = self.require_client()?;
-        let resp = client
-            .pane_addon_commands(crate::proto::PaneAddonCommandsRequest { pane_id })
-            .await?;
-        Ok(resp.into_inner().commands)
-    }
-
-    pub async fn run_addon_command(&mut self, pane_id: i32, command: &str, params: &str) -> anyhow::Result<(bool, String, Option<String>)> {
-        let client = self.require_client()?;
-        let resp = client
-            .run_addon_command(crate::proto::RunAddonCommandRequest {
-                pane_id,
-                command: command.to_string(),
-                params: params.to_string(),
-            })
-            .await?;
-        let r = resp.into_inner();
-        Ok((r.success, r.data, r.error))
-    }
-
-    pub async fn list_addons(&mut self) -> anyhow::Result<Vec<crate::proto::AddonInfo>> {
-        let client = self.require_client()?;
-        let resp = client.list_addons(crate::proto::ListAddonsRequest {}).await?;
-        Ok(resp.into_inner().addons)
-    }
-
-    // ── Workspace Addons ──────────────────────────────────────────────────
-
-    pub async fn workspace_addon_commands(&mut self, workspace_id: i32) -> anyhow::Result<Vec<crate::proto::WorkspaceAddonCommandDef>> {
-        let client = self.require_client()?;
-        let resp = client
-            .workspace_addon_commands(crate::proto::WorkspaceAddonCommandsRequest { workspace_id })
-            .await?;
-        Ok(resp.into_inner().commands)
-    }
-
-    pub async fn run_workspace_addon_command(&mut self, workspace_id: i32, command: &str, params: &str) -> anyhow::Result<(bool, String, Option<String>)> {
-        let client = self.require_client()?;
-        let resp = client
-            .run_workspace_addon_command(crate::proto::RunWorkspaceAddonCommandRequest {
-                workspace_id,
-                command: command.to_string(),
-                params: params.to_string(),
-            })
-            .await?;
-        let r = resp.into_inner();
-        Ok((r.success, r.data, r.error))
-    }
-
-    pub async fn list_workspace_addons(&mut self) -> anyhow::Result<Vec<crate::proto::WorkspaceAddonInfo>> {
-        let client = self.require_client()?;
-        let resp = client.list_workspace_addons(crate::proto::ListWorkspaceAddonsRequest {}).await?;
-        Ok(resp.into_inner().addons)
-    }
-
     // ── Notifications ─────────────────────────────────────────────────────
 
     pub async fn push_notification(
@@ -576,5 +518,34 @@ impl GrpcClient {
             .load_pane_scrollback(crate::proto::LoadPaneScrollbackRequest { pane_id })
             .await?;
         Ok(resp.into_inner().content)
+    }
+
+    // ── Addons ────────────────────────────────────────────────────────────
+
+    pub async fn execute_addon_command(
+        &mut self,
+        pane_kind: &str,
+        command: &str,
+        params: &str,
+        pane_id: Option<i32>,
+    ) -> anyhow::Result<String> {
+        let client = self.require_client()?;
+        let resp = client
+            .execute_addon_command(crate::proto::ExecuteAddonCommandRequest {
+                pane_kind: pane_kind.to_string(),
+                command: command.to_string(),
+                params: params.to_string(),
+                pane_id,
+            })
+            .await?;
+        Ok(resp.into_inner().result)
+    }
+
+    pub async fn list_addons(&mut self) -> anyhow::Result<Vec<crate::proto::AddonInfo>> {
+        let client = self.require_client()?;
+        let resp = client
+            .list_addons(crate::proto::ListAddonsRequest {})
+            .await?;
+        Ok(resp.into_inner().addons)
     }
 }

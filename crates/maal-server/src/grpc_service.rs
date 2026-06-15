@@ -19,18 +19,6 @@ use maal_common::proto::{
     SaveSessionRequest, SaveSessionResponse,
     UpdatePaneRequest, UpdatePaneResponse,
     UpdateWorkspaceRequest, UpdateWorkspaceResponse, Workspace as ProtoWorkspace, pane_output,
-    PaneAddonCommandsRequest, PaneAddonCommandsResponse,
-    RunAddonCommandRequest, RunAddonCommandResponse,
-    ListAddonsRequest, ListAddonsResponse,
-    AddonCommandDef as ProtoAddonCommandDef,
-    AddonCommandParam as ProtoAddonCommandParam,
-    AddonInfo as ProtoAddonInfo,
-    WorkspaceAddonCommandsRequest, WorkspaceAddonCommandsResponse,
-    RunWorkspaceAddonCommandRequest, RunWorkspaceAddonCommandResponse,
-    ListWorkspaceAddonsRequest, ListWorkspaceAddonsResponse,
-    WorkspaceAddonCommandDef as ProtoWorkspaceAddonCommandDef,
-    WorkspaceAddonCommandParam as ProtoWorkspaceAddonCommandParam,
-    WorkspaceAddonInfo as ProtoWorkspaceAddonInfo,
     ListDevToolsRequest, ListDevToolsResponse,
     AddDevToolRequest, AddDevToolResponse,
     RemoveDevToolRequest, RemoveDevToolResponse,
@@ -60,38 +48,38 @@ use maal_common::proto::{
     GetUserInfoRequest, GetUserInfoResponse,
     SavePaneScrollbackRequest, SavePaneScrollbackResponse,
     LoadPaneScrollbackRequest, LoadPaneScrollbackResponse,
+    ExecuteAddonCommandRequest, ExecuteAddonCommandResponse,
+    ListAddonsRequest, ListAddonsResponse, AddonInfo,
 };
 use maal_common::types::{self, Pane, Workspace};
 
-use crate::addon_manager::AddonManager;
+use maal_common::pane_addon::{PaneHandle, PaneOutputEvent};
+
 use crate::db::Database;
-use crate::pty_mux::{self, PtyMux, PtyHandle};
+use crate::pane_gateway::PaneGateway;
+use crate::pty_mux::PtyMux;
 use crate::scrollback::ScrollbackManager;
 use crate::scrollback_persister;
-use crate::workspace_addon_manager::WorkspaceAddonManager;
 
 pub struct MaalServiceImpl {
     db: Arc<Mutex<Database>>,
     pty_mux: Arc<Mutex<PtyMux>>,
-    addon_manager: Arc<Mutex<AddonManager>>,
-    workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
+    pane_gateway: Arc<PaneGateway>,
 }
 
 impl MaalServiceImpl {
     pub fn new(
         db: Arc<Mutex<Database>>,
         pty_mux: Arc<Mutex<PtyMux>>,
-        addon_manager: Arc<Mutex<AddonManager>>,
-        workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
         scrollback_manager: Arc<Mutex<ScrollbackManager>>,
+        pane_gateway: Arc<PaneGateway>,
     ) -> Self {
         Self {
             db,
             pty_mux,
-            addon_manager,
-            workspace_addon_manager,
             scrollback_manager,
+            pane_gateway,
         }
     }
 }
@@ -345,13 +333,14 @@ impl MaalService for MaalServiceImpl {
         let mut input_stream = request.into_inner();
         let (output_tx, output_rx) = mpsc::channel::<Result<PaneOutput, Status>>(64);
 
-        let pty_mux = self.pty_mux.clone();
+        let pane_gateway = self.pane_gateway.clone();
         let scrollback_manager = self.scrollback_manager.clone();
         let db = self.db.clone();
 
         tokio::spawn(async move {
-            let mut handle: Option<PtyHandle> = None;
-            let mut broadcast_rx: Option<tokio::sync::broadcast::Receiver<Vec<u8>>> = None;
+            let mut handle: Option<PaneHandle> = None;
+            let mut broadcast_rx: Option<tokio::sync::broadcast::Receiver<PaneOutputEvent>> = None;
+            let mut pane_kind: Option<String> = None;
 
             loop {
                 tokio::select! {
@@ -365,20 +354,22 @@ impl MaalService for MaalServiceImpl {
                                             let cols = 80u16;
                                             let rows = 24u16;
 
-                                            let existing_pty = {
-                                                let mux = pty_mux.lock().await;
-                                                mux.has_pane(0, pane_id)
+                                            // Look up pane kind from DB
+                                            let kind = {
+                                                let db_lock = db.lock().await;
+                                                match db_lock.get_pane(pane_id).await {
+                                                    Ok(Some(pane)) => pane.kind,
+                                                    _ => "terminal".to_string(),
+                                                }
                                             };
+                                            pane_kind = Some(kind.clone());
 
-                                            if existing_pty {
-                                                tracing::info!("Reattaching to existing PTY for pane {}", pane_id);
+                                            let existing = pane_gateway.has_pane(&kind, 0, pane_id).await;
 
-                                                let attach_result = {
-                                                    let mut mux = pty_mux.lock().await;
-                                                    mux.attach_pane(0, pane_id)
-                                                };
+                                            if existing {
+                                                tracing::info!("Reattaching to existing pane {}", pane_id);
 
-                                                match attach_result {
+                                                match pane_gateway.attach_pane(&kind, 0, pane_id).await {
                                                     Ok(h) => {
                                                         let shell = std::env::var("SHELL")
                                                             .unwrap_or_else(|_| "/bin/zsh".to_string());
@@ -421,7 +412,7 @@ impl MaalService for MaalServiceImpl {
                                                     }
                                                 }
                                             } else {
-                                                tracing::info!("Spawning new PTY for pane {}", pane_id);
+                                                tracing::info!("Spawning new pane {}", pane_id);
 
                                                 let env_vars = std::collections::HashMap::new();
 
@@ -458,21 +449,14 @@ impl MaalService for MaalServiceImpl {
                                                 }
                                                 let effective_cwd_ref = effective_cwd.as_deref();
 
-                                                let spawn_result = {
-                                                    let mut mux = pty_mux.lock().await;
-                                                    mux.spawn_pane(
-                                                        0,
-                                                        pane_id,
-                                                        effective_cwd_ref,
-                                                        cols,
-                                                        rows,
-                                                        &env_vars,
-                                                        scrollback_manager.clone(),
-                                                        db.clone(),
-                                                    )
-                                                };
-
-                                                match spawn_result {
+                                                match pane_gateway.spawn_pane(
+                                                    &kind,
+                                                    pane_id,
+                                                    effective_cwd_ref,
+                                                    cols,
+                                                    rows,
+                                                    &env_vars,
+                                                ).await {
                                                     Ok(h) => {
                                                         let shell = std::env::var("SHELL")
                                                             .unwrap_or_else(|_| "/bin/zsh".to_string());
@@ -506,8 +490,8 @@ impl MaalService for MaalServiceImpl {
                                         }
                                         maal_common::proto::pane_input::Data::Input(data) => {
                                             if let Some(ref h) = handle {
-                                                let fd = h.master_fd;
-                                                if let Err(e) = pty_mux::write_all_fd(fd, &data) {
+                                                let kind = pane_kind.as_deref().unwrap_or("terminal");
+                                                if let Err(e) = pane_gateway.write_input(kind, h.pane_id, &data).await {
                                                     let _ = output_tx.send(Err(
                                                         Status::internal(format!("write failed: {e}"))
                                                     )).await;
@@ -517,15 +501,16 @@ impl MaalService for MaalServiceImpl {
                                         }
                                         maal_common::proto::pane_input::Data::Resize(resize) => {
                                             if let Some(ref h) = handle {
-                                                let mut mux = pty_mux.lock().await;
-                                                let _ = mux.resize_pane(
-                                                    h.session_id,
+                                                let kind = pane_kind.as_deref().unwrap_or("terminal");
+                                                let _ = pane_gateway.resize_pane(
+                                                    kind,
+                                                    0,
                                                     h.pane_id,
                                                     resize.cols as u16,
                                                     resize.rows as u16,
                                                     resize.width_px as u16,
                                                     resize.height_px as u16,
-                                                );
+                                                ).await;
                                             }
                                         }
                                         maal_common::proto::pane_input::Data::Focus(_) => {}
@@ -544,42 +529,43 @@ impl MaalService for MaalServiceImpl {
 
                     result = async_broadcast_read(&mut broadcast_rx) => {
                         match result {
-                            Some(Ok(data)) => {
-                                if data.is_empty() {
-                                    if let Some(ref h) = handle {
-                                        let exit_code = pty_mux::reap_child_nonblocking(h.child_pid)
-                                            .unwrap_or(0);
-
-                                        tracing::info!("Pane {} exited (code={}), cleaning up", h.pane_id, exit_code);
-
-                                        {
-                                            let mut mgr = scrollback_manager.lock().await;
-                                            mgr.remove_buffer(h.pane_id);
-
-                                            let db_lock = db.lock().await;
-                                            if let Err(e) = db_lock.clear_pane_data(h.pane_id, "scrollback").await {
-                                                tracing::warn!("Failed to clear scrollback for {}: {}", h.pane_id, e);
-                                            } else {
-                                                tracing::info!("Cleared scrollback chunks for pane {}", h.pane_id);
-                                            }
-                                        }
-
+                            Some(Ok(event)) => {
+                                match event {
+                                    PaneOutputEvent::Data(data) => {
                                         let _ = output_tx.send(Ok(PaneOutput {
-                                            pane_id: h.pane_id,
-                                            data: Some(pane_output::Data::Exit(PaneExit {
-                                                code: exit_code,
-                                            })),
+                                            pane_id: handle.as_ref().map(|h| h.pane_id).unwrap_or(0),
+                                            data: Some(pane_output::Data::Output(data)),
                                         })).await;
-                                        let mut mux = pty_mux.lock().await;
-                                        mux.kill_pane(h.session_id, h.pane_id);
                                     }
-                                    break;
-                                }
+                                    PaneOutputEvent::Exit { code } => {
+                                        if let Some(ref h) = handle {
+                                            tracing::info!("Pane {} exited (code={}), cleaning up", h.pane_id, code);
 
-                                let _ = output_tx.send(Ok(PaneOutput {
-                                    pane_id: handle.as_ref().map(|h| h.pane_id()).unwrap_or(0),
-                                    data: Some(pane_output::Data::Output(data)),
-                                })).await;
+                                            {
+                                                let mut mgr = scrollback_manager.lock().await;
+                                                mgr.remove_buffer(h.pane_id);
+
+                                                let db_lock = db.lock().await;
+                                                if let Err(e) = db_lock.clear_pane_data(h.pane_id, "scrollback").await {
+                                                    tracing::warn!("Failed to clear scrollback for {}: {}", h.pane_id, e);
+                                                } else {
+                                                    tracing::info!("Cleared scrollback chunks for pane {}", h.pane_id);
+                                                }
+                                            }
+
+                                            let _ = output_tx.send(Ok(PaneOutput {
+                                                pane_id: h.pane_id,
+                                                data: Some(pane_output::Data::Exit(PaneExit {
+                                                    code,
+                                                })),
+                                            })).await;
+
+                                            let kind = pane_kind.as_deref().unwrap_or("terminal");
+                                            pane_gateway.kill_pane(kind, 0, h.pane_id).await;
+                                        }
+                                        break;
+                                    }
+                                }
                             }
                             Some(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {}
                             Some(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
@@ -594,8 +580,8 @@ impl MaalService for MaalServiceImpl {
             }
 
             if let Some(h) = handle {
-                let mut mux = pty_mux.lock().await;
-                mux.detach_pane(h.session_id, h.pane_id);
+                let kind = pane_kind.as_deref().unwrap_or("terminal");
+                pane_gateway.detach_pane(kind, 0, h.pane_id).await;
             }
         });
 
@@ -638,195 +624,6 @@ impl MaalService for MaalServiceImpl {
                 focused_pane_id: None,
             })),
         }
-    }
-
-    // ── Addons ────────────────────────────────────────────────────────────
-
-    async fn pane_addon_commands(
-        &self,
-        request: Request<PaneAddonCommandsRequest>,
-    ) -> Result<Response<PaneAddonCommandsResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let pane = db
-            .get_pane(req.pane_id)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("pane not found"))?;
-
-        let addon_mgr = self.addon_manager.lock().await;
-        let commands = addon_mgr.get_commands_for_kind(&pane.kind);
-
-        let proto_commands: Vec<ProtoAddonCommandDef> = commands
-            .into_iter()
-            .map(|c| ProtoAddonCommandDef {
-                name: c.name,
-                description: c.description,
-                parameters: c
-                    .parameters
-                    .into_iter()
-                    .map(|(name, p)| ProtoAddonCommandParam {
-                        name,
-                        r#type: p.param_type,
-                        description: p.description,
-                        optional: p.optional,
-                    })
-                    .collect(),
-                addon_name: c.addon_name,
-            })
-            .collect();
-
-        Ok(Response::new(PaneAddonCommandsResponse {
-            commands: proto_commands,
-        }))
-    }
-
-    async fn run_addon_command(
-        &self,
-        request: Request<RunAddonCommandRequest>,
-    ) -> Result<Response<RunAddonCommandResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let pane = db
-            .get_pane(req.pane_id)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("pane not found"))?;
-
-        let workspace = db
-            .get_workspace(pane.workspace_id)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("workspace not found"))?;
-
-        let params: serde_json::Value = serde_json::from_str(&req.params)
-            .map_err(|e| Status::invalid_argument(format!("invalid params JSON: {}", e)))?;
-
-        let mut addon_mgr = self.addon_manager.lock().await;
-        let result = addon_mgr
-            .execute_command(&pane, &workspace, &req.command, params)
-            .map_err(internal_err)?;
-
-        Ok(Response::new(RunAddonCommandResponse {
-            success: result.success,
-            data: serde_json::to_string(&result.data).unwrap_or_default(),
-            error: result.error,
-        }))
-    }
-
-    async fn list_addons(
-        &self,
-        _request: Request<ListAddonsRequest>,
-    ) -> Result<Response<ListAddonsResponse>, Status> {
-        let addon_mgr = self.addon_manager.lock().await;
-        let addons = addon_mgr.list_addons();
-
-        let proto_addons: Vec<ProtoAddonInfo> = addons
-            .into_iter()
-            .map(|a| ProtoAddonInfo {
-                name: a.manifest.name,
-                version: a.manifest.version,
-                description: a.manifest.description,
-                author: a.manifest.author,
-                pane_kinds: a.manifest.pane_kinds,
-                loaded: a.loaded,
-                error: a.error,
-            })
-            .collect();
-
-        Ok(Response::new(ListAddonsResponse {
-            addons: proto_addons,
-        }))
-    }
-
-    // ── Workspace Addons ─────────────────────────────────────────────────
-
-    async fn workspace_addon_commands(
-        &self,
-        _request: Request<WorkspaceAddonCommandsRequest>,
-    ) -> Result<Response<WorkspaceAddonCommandsResponse>, Status> {
-        let ws_addon_mgr = self.workspace_addon_manager.lock().await;
-        let commands = ws_addon_mgr.get_all_commands();
-
-        let proto_commands: Vec<ProtoWorkspaceAddonCommandDef> = commands
-            .into_iter()
-            .map(|c| ProtoWorkspaceAddonCommandDef {
-                name: c.name,
-                description: c.description,
-                parameters: c
-                    .parameters
-                    .into_iter()
-                    .map(|(name, p)| ProtoWorkspaceAddonCommandParam {
-                        name,
-                        r#type: p.param_type,
-                        description: p.description,
-                        optional: p.optional,
-                    })
-                    .collect(),
-                addon_name: c.addon_name,
-            })
-            .collect();
-
-        Ok(Response::new(WorkspaceAddonCommandsResponse {
-            commands: proto_commands,
-        }))
-    }
-
-    async fn run_workspace_addon_command(
-        &self,
-        request: Request<RunWorkspaceAddonCommandRequest>,
-    ) -> Result<Response<RunWorkspaceAddonCommandResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-
-        let workspace = db
-            .get_workspace(req.workspace_id)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("workspace not found"))?;
-
-        let panes = db
-            .list_panes(req.workspace_id)
-            .await
-            .map_err(internal_err)?;
-
-        let params: serde_json::Value = serde_json::from_str(&req.params)
-            .map_err(|e| Status::invalid_argument(format!("invalid params JSON: {}", e)))?;
-
-        let mut ws_addon_mgr = self.workspace_addon_manager.lock().await;
-        let result = ws_addon_mgr
-            .execute_command(&workspace, &panes, &req.command, params)
-            .map_err(internal_err)?;
-
-        Ok(Response::new(RunWorkspaceAddonCommandResponse {
-            success: result.success,
-            data: serde_json::to_string(&result.data).unwrap_or_default(),
-            error: result.error,
-        }))
-    }
-
-    async fn list_workspace_addons(
-        &self,
-        _request: Request<ListWorkspaceAddonsRequest>,
-    ) -> Result<Response<ListWorkspaceAddonsResponse>, Status> {
-        let ws_addon_mgr = self.workspace_addon_manager.lock().await;
-        let addons = ws_addon_mgr.list_addons();
-
-        let proto_addons: Vec<ProtoWorkspaceAddonInfo> = addons
-            .into_iter()
-            .map(|a| ProtoWorkspaceAddonInfo {
-                name: a.manifest.name,
-                version: a.manifest.version,
-                description: a.manifest.description,
-                author: a.manifest.author,
-                loaded: a.loaded,
-                error: a.error,
-            })
-            .collect();
-
-        Ok(Response::new(ListWorkspaceAddonsResponse {
-            addons: proto_addons,
-        }))
     }
 
     // ── Notifications ─────────────────────────────────────────────────────
@@ -1206,13 +1003,65 @@ impl MaalService for MaalServiceImpl {
             .await.map_err(internal_err)?.unwrap_or_default();
         Ok(Response::new(LoadPaneScrollbackResponse { content }))
     }
+
+    // ── Command Addon ─────────────────────────────────────────────────────
+
+    async fn execute_addon_command(
+        &self,
+        request: Request<ExecuteAddonCommandRequest>,
+    ) -> Result<Response<ExecuteAddonCommandResponse>, Status> {
+        let req = request.into_inner();
+        let params: serde_json::Value = if req.params.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(&req.params).map_err(|e| Status::invalid_argument(e.to_string()))?
+        };
+
+        let result = self.pane_gateway.execute_command(
+            &req.pane_kind,
+            &req.command,
+            params,
+            req.pane_id,
+        ).await.map_err(internal_err)?;
+
+        Ok(Response::new(ExecuteAddonCommandResponse {
+            result: result.to_string(),
+        }))
+    }
+
+    async fn list_addons(
+        &self,
+        _request: Request<ListAddonsRequest>,
+    ) -> Result<Response<ListAddonsResponse>, Status> {
+        let mut addons = Vec::new();
+
+        // Pane addons (stream-based)
+        for name in self.pane_gateway.list_addon_names() {
+            addons.push(AddonInfo {
+                name: name.to_string(),
+                kind: "pane".to_string(),
+                commands: vec![],
+            });
+        }
+
+        // Command addons with their commands
+        for (name, commands) in self.pane_gateway.get_command_addon_info() {
+            addons.push(AddonInfo {
+                name: name.to_string(),
+                kind: "command".to_string(),
+                commands,
+            });
+        }
+
+        Ok(Response::new(ListAddonsResponse { addons }))
+    }
 }
 
 // ── Async broadcast read helper ────────────────────────────────────────────
 
 async fn async_broadcast_read(
-    rx: &mut Option<tokio::sync::broadcast::Receiver<Vec<u8>>>,
-) -> Option<Result<Vec<u8>, tokio::sync::broadcast::error::RecvError>> {
+    rx: &mut Option<tokio::sync::broadcast::Receiver<PaneOutputEvent>>,
+) -> Option<Result<PaneOutputEvent, tokio::sync::broadcast::error::RecvError>> {
     match rx {
         Some(rx) => Some(rx.recv().await),
         None => None,
@@ -1267,15 +1116,14 @@ async fn flush_scrollback(
 pub async fn serve(
     db: Arc<Mutex<Database>>,
     pty_mux: Arc<Mutex<PtyMux>>,
-    addon_manager: Arc<Mutex<AddonManager>>,
-    workspace_addon_manager: Arc<Mutex<WorkspaceAddonManager>>,
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
+    pane_gateway: Arc<PaneGateway>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
     let svc = MaalServiceServer::new(MaalServiceImpl::new(
-        db.clone(), pty_mux, addon_manager,
-        workspace_addon_manager, scrollback_manager.clone(),
+        db.clone(), pty_mux, scrollback_manager.clone(),
+        pane_gateway,
     ));
     tracing::info!("gRPC server listening on {}", addr);
 

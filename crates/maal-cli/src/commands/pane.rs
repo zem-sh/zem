@@ -120,25 +120,26 @@ pub enum PaneCommand {
         pane: i32,
     },
 
-    /// List available addon commands for a pane
+    /// List available commands for a pane's addon
     GetCommands {
         /// Pane ID
         #[arg(value_name = "PID")]
         pane: i32,
     },
 
-    /// Execute an addon command on a pane
+    /// Run a command on a pane's addon
     RunCommand {
         /// Pane ID
         #[arg(value_name = "PID")]
         pane: i32,
 
-        /// Command name to execute
+        /// Command name
+        #[arg(value_name = "COMMAND")]
         command: String,
 
         /// Parameters as JSON string
-        #[arg(long, default_value = "{}")]
-        params: String,
+        #[arg(long)]
+        params: Option<String>,
     },
 }
 
@@ -376,96 +377,60 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         }
 
         PaneCommand::GetCommands { pane } => {
-            let commands = client.pane_addon_commands(pane).await?;
-
-            if json {
-                let items: Vec<serde_json::Value> = commands
-                    .iter()
-                    .map(|c| {
-                        let params: serde_json::Value = c
-                            .parameters
-                            .iter()
-                            .map(|p| {
-                                serde_json::json!({
-                                    "name": p.name,
-                                    "type": p.r#type,
-                                    "description": p.description,
-                                    "optional": p.optional,
-                                })
-                            })
-                            .collect();
-                        serde_json::json!({
-                            "name": c.name,
-                            "description": c.description,
-                            "addon_name": c.addon_name,
-                            "parameters": params,
-                        })
-                    })
-                    .collect();
-                println!("{}", serde_json::to_string_pretty(&items)?);
-                return Ok(());
-            }
-
-            if commands.is_empty() {
-                println!("{}", "No addon commands available for this pane.".dimmed());
-                return Ok(());
-            }
-
-            println!("{}", "Available addon commands:".bold());
-            for cmd in &commands {
-                println!(
-                    "  {} ({}) - {}",
-                    cmd.name.cyan(),
-                    cmd.addon_name.yellow(),
-                    cmd.description
-                );
-                if !cmd.parameters.is_empty() {
-                    for p in &cmd.parameters {
-                        let optional = if p.optional { " (optional)" } else { "" };
-                        println!(
-                            "    {} {}{} - {}",
-                            p.name.dimmed(),
-                            p.r#type.dimmed(),
-                            optional,
-                            p.description
-                        );
+            let p = client.get_pane(pane).await?;
+            let addons = client.list_addons().await?;
+            let addon = addons.iter().find(|a| a.kind == p.kind);
+            match addon {
+                Some(a) => {
+                    if json {
+                        println!("{}", serde_json::to_string(&serde_json::json!({
+                            "pane_id": pane,
+                            "pane_kind": p.kind,
+                            "addon": a.name,
+                            "commands": a.commands,
+                        }))?);
+                        return Ok(());
                     }
+                    println!("Addon: {}", a.name.cyan());
+                    println!("Pane kind: {}", p.kind.yellow());
+                    println!("Commands:");
+                    for cmd in &a.commands {
+                        println!("  - {}", cmd);
+                    }
+                }
+                None => {
+                    if json {
+                        println!("{}", serde_json::to_string(&serde_json::json!({
+                            "pane_id": pane,
+                            "pane_kind": p.kind,
+                            "addon": null,
+                            "commands": [],
+                        }))?);
+                        return Ok(());
+                    }
+                    println!("{}", format!("No addon found for pane kind '{}'", p.kind).dimmed());
                 }
             }
         }
 
-        PaneCommand::RunCommand {
-            pane,
-            command,
-            params,
-        } => {
-            let (success, data, error) = client.run_addon_command(pane, &command, &params).await?;
-
+        PaneCommand::RunCommand { pane, command, params } => {
+            let p = client.get_pane(pane).await?;
+            let raw = client
+                .execute_addon_command(
+                    &p.kind,
+                    &command,
+                    params.as_deref().unwrap_or("{}"),
+                    Some(pane),
+                )
+                .await?;
+            let result: serde_json::Value = serde_json::from_str(&raw)
+                .unwrap_or(serde_json::Value::String(raw.clone()));
             if json {
-                let output = serde_json::json!({
-                    "success": success,
-                    "data": serde_json::from_str::<serde_json::Value>(&data).unwrap_or(serde_json::Value::String(data.clone())),
-                    "error": error,
-                });
-                println!("{}", serde_json::to_string_pretty(&output)?);
+                println!("{}", serde_json::to_string(&result)?);
                 return Ok(());
             }
-
-            if success {
-                println!("{} Command '{}' executed successfully", "✓".green().bold(), command.cyan());
-                if !data.is_empty() && data != "{}" {
-                    let parsed: serde_json::Value = serde_json::from_str(&data)?;
-                    println!("{}", serde_json::to_string_pretty(&parsed)?);
-                }
-            } else {
-                eprintln!(
-                    "{} Command '{}' failed: {}",
-                    "✗".red().bold(),
-                    command.cyan(),
-                    error.unwrap_or_else(|| "unknown error".to_string()).red()
-                );
-                std::process::exit(1);
-            }
+            println!("{} Command '{}' executed", "✓".green().bold(), command.cyan());
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
     }
 

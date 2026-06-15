@@ -379,109 +379,6 @@ message LoadSessionResponse {
   optional int32 focused_pane_id = 3;
 }
 
-// ─── Addon ────────────────────────────────────────────────────────────────
-
-message AddonCommandParam {
-  string name = 1;
-  string type = 2;
-  string description = 3;
-  bool optional = 4;
-}
-
-message AddonCommandDef {
-  string name = 1;
-  string description = 2;
-  repeated AddonCommandParam parameters = 3;
-  string addon_name = 4;
-}
-
-message PaneAddonCommandsRequest {
-  int32 pane_id = 1;
-}
-
-message PaneAddonCommandsResponse {
-  repeated AddonCommandDef commands = 1;
-}
-
-message RunAddonCommandRequest {
-  int32 pane_id = 1;
-  string command = 2;
-  string params = 3;
-}
-
-message RunAddonCommandResponse {
-  bool success = 1;
-  string data = 2;
-  optional string error = 3;
-}
-
-message ListAddonsRequest {}
-
-message AddonInfo {
-  string name = 1;
-  string version = 2;
-  string description = 3;
-  string author = 4;
-  repeated string pane_kinds = 5;
-  bool loaded = 6;
-  optional string error = 7;
-}
-
-message ListAddonsResponse {
-  repeated AddonInfo addons = 1;
-}
-
-// ─── Workspace Addon ──────────────────────────────────────────────────────
-
-message WorkspaceAddonCommandParam {
-  string name = 1;
-  string type = 2;
-  string description = 3;
-  bool optional = 4;
-}
-
-message WorkspaceAddonCommandDef {
-  string name = 1;
-  string description = 2;
-  repeated WorkspaceAddonCommandParam parameters = 3;
-  string addon_name = 4;
-}
-
-message WorkspaceAddonCommandsRequest {
-  int32 workspace_id = 1;
-}
-
-message WorkspaceAddonCommandsResponse {
-  repeated WorkspaceAddonCommandDef commands = 1;
-}
-
-message RunWorkspaceAddonCommandRequest {
-  int32 workspace_id = 1;
-  string command = 2;
-  string params = 3;
-}
-
-message RunWorkspaceAddonCommandResponse {
-  bool success = 1;
-  string data = 2;
-  optional string error = 3;
-}
-
-message ListWorkspaceAddonsRequest {}
-
-message WorkspaceAddonInfo {
-  string name = 1;
-  string version = 2;
-  string description = 3;
-  string author = 4;
-  bool loaded = 5;
-  optional string error = 6;
-}
-
-message ListWorkspaceAddonsResponse {
-  repeated WorkspaceAddonInfo addons = 1;
-}
-
 // ─── Service ──────────────────────────────────────────────────────────────
 
 service MaalService {
@@ -501,14 +398,6 @@ service MaalService {
 
   rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
   rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
-
-  rpc PaneAddonCommands(PaneAddonCommandsRequest) returns (PaneAddonCommandsResponse);
-  rpc RunAddonCommand(RunAddonCommandRequest) returns (RunAddonCommandResponse);
-  rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
-
-  rpc WorkspaceAddonCommands(WorkspaceAddonCommandsRequest) returns (WorkspaceAddonCommandsResponse);
-  rpc RunWorkspaceAddonCommand(RunWorkspaceAddonCommandRequest) returns (RunWorkspaceAddonCommandResponse);
-  rpc ListWorkspaceAddons(ListWorkspaceAddonsRequest) returns (ListWorkspaceAddonsResponse);
 
   rpc ListDevTools(ListDevToolsRequest) returns (ListDevToolsResponse);
   rpc AddDevTool(AddDevToolRequest) returns (AddDevToolResponse);
@@ -540,6 +429,9 @@ service MaalService {
 
   rpc SavePaneScrollback(SavePaneScrollbackRequest) returns (SavePaneScrollbackResponse);
   rpc LoadPaneScrollback(LoadPaneScrollbackRequest) returns (LoadPaneScrollbackResponse);
+
+  rpc ExecuteAddonCommand(ExecuteAddonCommandRequest) returns (ExecuteAddonCommandResponse);
+  rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
 }
 
 // ─── Notifications ─────────────────────────────────────────────────────────
@@ -625,4 +517,31 @@ message LoadPaneScrollbackRequest {
 
 message LoadPaneScrollbackResponse {
   bytes content = 1;
+}
+
+// ─── Command Addon ──────────────────────────────────────────────────────
+
+message ExecuteAddonCommandRequest {
+  string pane_kind = 1;
+  string command = 2;
+  string params = 3; // JSON string
+  optional int32 pane_id = 4;
+}
+
+message ExecuteAddonCommandResponse {
+  string result = 1; // JSON string
+}
+
+// ─── Addon List ─────────────────────────────────────────────────────────
+
+message ListAddonsRequest {}
+
+message AddonInfo {
+  string name = 1;
+  string kind = 2; // pane, workspace
+  repeated string commands = 3;
+}
+
+message ListAddonsResponse {
+  repeated AddonInfo addons = 1;
 }

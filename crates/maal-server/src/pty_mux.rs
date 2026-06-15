@@ -7,6 +7,7 @@ use tokio::io::unix::AsyncFd;
 use tokio::sync::broadcast;
 
 use crate::scrollback::ScrollbackManager;
+use maal_common::pane_addon::PaneOutputEvent;
 
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const MAX_PTY_LIMIT: usize = 256;
@@ -27,9 +28,8 @@ struct PaneNode {
     cols: u16,
     rows: u16,
     alive: Arc<AtomicBool>,
-    output_tx: broadcast::Sender<Vec<u8>>,
+    output_tx: broadcast::Sender<PaneOutputEvent>,
     attached_count: u32,
-    /// Handle to the background reader task
     reader_handle: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -93,8 +93,9 @@ impl PtyMux {
                     result = pty.read(&mut buf) => {
                         match result {
                             Ok(0) => {
-                                // Send EOF signal to stream task so it can clean up
-                                let _ = bg_output_tx.send(Vec::new());
+                                // EOF - process exited, reap and send exit event
+                                let exit_code = reap_child_nonblocking(bg_child_pid).unwrap_or(0);
+                                let _ = bg_output_tx.send(PaneOutputEvent::Exit { code: exit_code });
                                 break;
                             }
                             Ok(n) => {
@@ -134,12 +135,12 @@ impl PtyMux {
                                         tracing::warn!("Failed to persist running_process for {}: {}", bg_pane_id, e);
                                     }
                                 }
-                                let _ = bg_output_tx.send(data);
+                                let _ = bg_output_tx.send(PaneOutputEvent::Data(data));
                             }
                             Err(e) => {
                                 if e.kind() == std::io::ErrorKind::Interrupted { continue; }
                                 tracing::warn!("Background PTY read error: {e}");
-                                let _ = bg_output_tx.send(Vec::new());
+                                let _ = bg_output_tx.send(PaneOutputEvent::Exit { code: 1 });
                                 break;
                             }
                         }
@@ -288,6 +289,21 @@ impl PtyMux {
         }
     }
 
+    /// Write input to a pane's PTY
+    pub fn write_input(&self, session_id: i32, pane_id: i32, data: &[u8]) -> Result<(), String> {
+        let session = self
+            .sessions
+            .get(&session_id)
+            .ok_or_else(|| format!("session not found: {session_id}"))?;
+
+        let pane = session
+            .panes
+            .get(&pane_id)
+            .ok_or_else(|| format!("pane not found: {pane_id}"))?;
+
+        write_all_fd(pane.master_fd, data).map_err(|e| format!("write failed: {e}"))
+    }
+
     pub fn pty_count(&self) -> usize {
         self.pty_count
     }
@@ -312,7 +328,7 @@ pub struct PtyHandle {
     pub master_fd: RawFd,
     pub child_pid: libc::pid_t,
     pub alive: Arc<AtomicBool>,
-    pub output_tx: broadcast::Sender<Vec<u8>>,
+    pub output_tx: broadcast::Sender<PaneOutputEvent>,
 }
 
 impl PtyHandle {
