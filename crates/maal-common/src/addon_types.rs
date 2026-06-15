@@ -55,7 +55,6 @@ pub struct AddonPaneContext {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddonWorkspaceContext {
     pub id: i32,
-    pub server_id: i32,
     pub name: String,
     pub cwd: Option<String>,
     pub icon: Option<String>,

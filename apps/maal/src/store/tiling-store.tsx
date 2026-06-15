@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { updateConfig } from '@/lib/config'
-import { paneApi, workspaceApi } from '@/lib/api'
+import { paneApi } from '@/lib/api'
 import { invalidateQueries } from '@/lib/queries'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -115,14 +115,6 @@ function persistPanes(ws: Workspace, paneIds: number[]) {
       }).then(() => invalidateQueries({ queryKey: ['panes'] })).catch(() => { })
     })
   }
-}
-
-function persistFocusedPane(wsId: number, paneId: number | null) {
-  debouncePersist(`focused:${wsId}`, () => {
-    workspaceApi.update(wsId, undefined, undefined, undefined, paneId)
-      .then(() => invalidateQueries({ queryKey: ['workspaces'] }))
-      .catch(() => { })
-  })
 }
 
 function flushPersists() {
@@ -261,7 +253,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (!ws) return s
       const pane = ws.panes[0]
       const focusedPaneId = pane?.id ?? null
-      setTimeout(() => persistFocusedPane(ws.id, focusedPaneId), 0)
       return { focusedWs: wsIdx, focusedPaneId }
     }),
 
@@ -275,7 +266,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         if (!w) continue
         const pi = w.panes.findIndex(p => p.id === paneId)
         if (pi !== -1) {
-          setTimeout(() => persistFocusedPane(w.id, paneId), 0)
           return { focusedWs: wi, focusedPaneId: paneId }
         }
       }
@@ -439,7 +429,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const newWs = { ...ws, panes }
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
-        persistFocusedPane(newWs.id, paneId)
       }, 0)
       set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
       return
@@ -480,7 +469,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const newWs = { ...ws, columns: newColumns, panes }
     setTimeout(() => {
       persistPanes(newWs, affectedIds)
-      persistFocusedPane(newWs.id, paneId)
     }, 0)
     set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
   },
@@ -510,7 +498,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const newWs = { ...ws, panes }
       setTimeout(() => {
         persistPanes(newWs, [paneId, above.id])
-        persistFocusedPane(newWs.id, paneId)
       }, 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
@@ -538,7 +525,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const newWs = { ...ws, panes }
       setTimeout(() => {
         persistPanes(newWs, [paneId, below.id])
-        persistFocusedPane(newWs.id, paneId)
       }, 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
@@ -568,7 +554,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => {
           persistPanes(newWs, affectedIds)
-          persistFocusedPane(newWs.id, paneId)
         }, 0)
         return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
@@ -586,7 +571,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
-        persistFocusedPane(newWs.id, paneId)
       }, 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
@@ -616,7 +600,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => {
           persistPanes(newWs, affectedIds)
-          persistFocusedPane(newWs.id, paneId)
         }, 0)
         return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
@@ -634,7 +617,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
-        persistFocusedPane(newWs.id, paneId)
       }, 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
@@ -713,7 +695,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         set({ overviewOpen: false, overviewSelection: null })
         return
       }
-      setTimeout(() => persistFocusedPane(ws!.id, pane.id), 0)
       set({ focusedWs: wsIdx, focusedPaneId: pane.id, overviewOpen: false, overviewSelection: null })
     } else {
       set({ overviewOpen: false, overviewSelection: null })
@@ -757,7 +738,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const ws = workspaces[focusedWs - 1]!
     const pane = ws.panes[0]
     const focusedPaneId = pane?.id ?? null
-    setTimeout(() => persistFocusedPane(ws.id, focusedPaneId), 0)
     set({ focusedWs: focusedWs - 1, focusedPaneId })
   },
 
@@ -767,7 +747,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const ws = workspaces[focusedWs + 1]!
     const pane = ws.panes[0]
     const focusedPaneId = pane?.id ?? null
-    setTimeout(() => persistFocusedPane(ws.id, focusedPaneId), 0)
     set({ focusedWs: focusedWs + 1, focusedPaneId })
   },
 
@@ -777,7 +756,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const ws = workspaces[idx]!
     const pane = ws.panes[0]
     const focusedPaneId = pane?.id ?? null
-    setTimeout(() => persistFocusedPane(ws.id, focusedPaneId), 0)
     set({ focusedWs: idx, focusedPaneId })
   },
 

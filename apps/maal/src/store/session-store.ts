@@ -1,5 +1,5 @@
 import { useTilingStore } from './tiling-store'
-import { serverApi, sessionStateApi } from '@/lib/api'
+import { serverApi, sessionApi } from '@/lib/api'
 import { invoke } from '@tauri-apps/api/core'
 
 const SESSION_ID = 'local'
@@ -117,10 +117,7 @@ export async function saveSession(): Promise<void> {
     }
 
     const json = JSON.stringify(data)
-    await runCliVoid(['session', 'save', '--server', SESSION_ID, '--data', json])
-
-    // Also save session state to server
-    await sessionStateApi.save(SESSION_ID, s.focusedWs, s.focusedPaneId ?? undefined)
+    await sessionApi.save(SESSION_ID, json, s.focusedWs, s.focusedPaneId ?? undefined)
   } catch (e) {
     console.warn('[session] save failed:', e)
   }
@@ -130,9 +127,9 @@ export async function saveSession(): Promise<void> {
 
 export async function loadSession(): Promise<SessionData | null> {
   try {
-    const json: string = await runCli(['session', 'load', '--server', SESSION_ID, '--json'])
-    if (!json || json === 'null' || json === '{}') return null
-    const data = JSON.parse(json) as SessionData
+    const result: { data: string; focused_ws: number; focused_pane_id?: number } = await runCli(['session', 'load', '--server', SESSION_ID, '--json'])
+    if (!result || !result.data || result.data === 'null' || result.data === '{}') return null
+    const data = JSON.parse(result.data) as SessionData
     if (data.version === 4) return data
     // Migrate older versions — return null, will re-fetch from server
     return null
@@ -144,25 +141,10 @@ export async function loadSession(): Promise<SessionData | null> {
 export async function loadSessionIntoStore(data: SessionData): Promise<void> {
   const focusedPaneId = data.focusedPaneId ?? null
 
-  // Scrollback is now handled server-side via Postgres, no need to restore here
-
   useTilingStore.setState({
     focusedWs: data.focusedWs,
     focusedPaneId,
   })
-
-  // Also load session state from server (to get latest focused state)
-  try {
-    const state = await sessionStateApi.load(SESSION_ID)
-    if (state) {
-      useTilingStore.setState({
-        focusedWs: state.focused_ws,
-        focusedPaneId: state.focused_pane_id ?? null,
-      })
-    }
-  } catch {
-    // ignore, use local state
-  }
 
   // Load appearance from config.toml
   await loadAppearanceFromConfig()

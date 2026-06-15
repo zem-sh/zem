@@ -1,85 +1,28 @@
 syntax = "proto3";
 package maal;
 
-// ─── Server ───────────────────────────────────────────────────────────────
-
-message Server {
-  int32 id = 1;
-  string name = 2;
-  string host = 3;
-  uint32 port = 4;
-  bool is_local = 5;
-  string status = 6; // connected, disconnected, error
-  string created_at = 7;
-  string updated_at = 8;
-}
-
-message ListServersRequest {}
-
-message ListServersResponse {
-  repeated Server servers = 1;
-}
-
-message AddServerRequest {
-  string name = 1;
-  string host = 2;
-  uint32 port = 3;
-  bool is_local = 4;
-}
-
-message AddServerResponse {
-  Server server = 1;
-}
-
-message GetServerRequest {
-  int32 id = 1;
-}
-
-message GetServerResponse {
-  Server server = 1;
-}
-
-message RemoveServerRequest {
-  int32 id = 1;
-}
-
-message RemoveServerResponse {}
-
-message ConnectServerRequest {
-  int32 id = 1;
-}
-
-message ConnectServerResponse {
-  Server server = 1;
-}
-
 // ─── Workspace ────────────────────────────────────────────────────────────
 
 message Workspace {
   int32 id = 1;
-  int32 server_id = 2;
-  string name = 3;
-  optional string cwd = 4;
-  optional string icon = 5;
-  uint32 position = 6;
-  string created_at = 7;
-  string updated_at = 8;
-  optional int32 focused_pane_id = 9;
+  string name = 2;
+  optional string cwd = 3;
+  optional string icon = 4;
+  uint32 position = 5;
+  string created_at = 6;
+  string updated_at = 7;
 }
 
-message ListWorkspacesRequest {
-  int32 server_id = 1;
-}
+message ListWorkspacesRequest {}
 
 message ListWorkspacesResponse {
   repeated Workspace workspaces = 1;
 }
 
 message CreateWorkspaceRequest {
-  int32 server_id = 1;
-  string name = 2;
-  optional string cwd = 3;
-  optional string icon = 4;
+  string name = 1;
+  optional string cwd = 2;
+  optional string icon = 3;
 }
 
 message CreateWorkspaceResponse {
@@ -99,7 +42,6 @@ message UpdateWorkspaceRequest {
   optional string name = 2;
   optional string cwd = 3;
   optional string icon = 4;
-  optional int32 focused_pane_id = 5;
 }
 
 message UpdateWorkspaceResponse {
@@ -422,18 +364,19 @@ message PaneError {
 // ─── Session ──────────────────────────────────────────────────────────────
 
 message SaveSessionRequest {
-  int32 server_id = 1;
-  string data = 2; // JSON string of full session state
+  string data = 1; // JSON string of full session state
+  optional int32 focused_ws = 2;
+  optional int32 focused_pane_id = 3;
 }
 
 message SaveSessionResponse {}
 
-message LoadSessionRequest {
-  int32 server_id = 1;
-}
+message LoadSessionRequest {}
 
 message LoadSessionResponse {
   string data = 1; // JSON string of full session state
+  int32 focused_ws = 2;
+  optional int32 focused_pane_id = 3;
 }
 
 // ─── Addon ────────────────────────────────────────────────────────────────
@@ -542,12 +485,6 @@ message ListWorkspaceAddonsResponse {
 // ─── Service ──────────────────────────────────────────────────────────────
 
 service MaalService {
-  rpc ListServers(ListServersRequest) returns (ListServersResponse);
-  rpc AddServer(AddServerRequest) returns (AddServerResponse);
-  rpc GetServer(GetServerRequest) returns (GetServerResponse);
-  rpc RemoveServer(RemoveServerRequest) returns (RemoveServerResponse);
-  rpc ConnectServer(ConnectServerRequest) returns (ConnectServerResponse);
-
   rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse);
   rpc CreateWorkspace(CreateWorkspaceRequest) returns (CreateWorkspaceResponse);
   rpc GetWorkspace(GetWorkspaceRequest) returns (GetWorkspaceResponse);
@@ -603,10 +540,6 @@ service MaalService {
 
   rpc SavePaneScrollback(SavePaneScrollbackRequest) returns (SavePaneScrollbackResponse);
   rpc LoadPaneScrollback(LoadPaneScrollbackRequest) returns (LoadPaneScrollbackResponse);
-  rpc SaveSessionState(SaveSessionStateRequest) returns (SaveSessionStateResponse);
-  rpc LoadSessionState(LoadSessionStateRequest) returns (LoadSessionStateResponse);
-  rpc SaveWorkspaceOrder(SaveWorkspaceOrderRequest) returns (SaveWorkspaceOrderResponse);
-  rpc LoadWorkspaceOrder(LoadWorkspaceOrderRequest) returns (LoadWorkspaceOrderResponse);
 }
 
 // ─── Notifications ─────────────────────────────────────────────────────────
@@ -692,45 +625,4 @@ message LoadPaneScrollbackRequest {
 
 message LoadPaneScrollbackResponse {
   bytes content = 1;
-}
-
-// ─── Session State ─────────────────────────────────────────────────────────
-
-message SaveSessionStateRequest {
-  int32 server_id = 1;
-  int32 focused_ws = 2;
-  optional int32 focused_pane_id = 3;
-}
-
-message SaveSessionStateResponse {}
-
-message LoadSessionStateRequest {
-  int32 server_id = 1;
-}
-
-message LoadSessionStateResponse {
-  int32 focused_ws = 1;
-  optional int32 focused_pane_id = 2;
-}
-
-// ─── Workspace Order ───────────────────────────────────────────────────────
-
-message WorkspaceOrderEntry {
-  int32 workspace_id = 1;
-  int32 position = 2;
-}
-
-message SaveWorkspaceOrderRequest {
-  int32 server_id = 1;
-  repeated WorkspaceOrderEntry entries = 2;
-}
-
-message SaveWorkspaceOrderResponse {}
-
-message LoadWorkspaceOrderRequest {
-  int32 server_id = 1;
-}
-
-message LoadWorkspaceOrderResponse {
-  repeated WorkspaceOrderEntry entries = 1;
 }

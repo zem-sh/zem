@@ -42,68 +42,18 @@ impl GrpcClient {
         self.require_client()
     }
 
-    // ── Servers ──────────────────────────────────────────────────────────
-
-    pub async fn list_servers(&mut self) -> anyhow::Result<Vec<crate::proto::Server>> {
-        let client = self.require_client()?;
-        let resp = client.list_servers(crate::proto::ListServersRequest {}).await?;
-        Ok(resp.into_inner().servers)
-    }
-
-    pub async fn add_server(
-        &mut self,
-        name: &str,
-        host: &str,
-        port: u32,
-        is_local: bool,
-    ) -> anyhow::Result<crate::proto::Server> {
-        let client = self.require_client()?;
-        let resp = client
-            .add_server(crate::proto::AddServerRequest {
-                name: name.to_string(),
-                host: host.to_string(),
-                port,
-                is_local,
-            })
-            .await?;
-        Ok(resp.into_inner().server.unwrap())
-    }
-
-    pub async fn get_server(&mut self, id: i32) -> anyhow::Result<crate::proto::Server> {
-        let client = self.require_client()?;
-        let resp = client
-            .get_server(crate::proto::GetServerRequest { id })
-            .await?;
-        Ok(resp.into_inner().server.ok_or_else(|| anyhow::anyhow!("server not found"))?)
-    }
-
-    pub async fn remove_server(&mut self, id: i32) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        client.remove_server(crate::proto::RemoveServerRequest { id }).await?;
-        Ok(())
-    }
-
-    pub async fn connect_server(&mut self, id: i32) -> anyhow::Result<crate::proto::Server> {
-        let client = self.require_client()?;
-        let resp = client
-            .connect_server(crate::proto::ConnectServerRequest { id })
-            .await?;
-        Ok(resp.into_inner().server.unwrap())
-    }
-
     // ── Workspaces ───────────────────────────────────────────────────────
 
-    pub async fn list_workspaces(&mut self, server_id: i32) -> anyhow::Result<Vec<crate::proto::Workspace>> {
+    pub async fn list_workspaces(&mut self) -> anyhow::Result<Vec<crate::proto::Workspace>> {
         let client = self.require_client()?;
         let resp = client
-            .list_workspaces(crate::proto::ListWorkspacesRequest { server_id })
+            .list_workspaces(crate::proto::ListWorkspacesRequest {})
             .await?;
         Ok(resp.into_inner().workspaces)
     }
 
     pub async fn create_workspace(
         &mut self,
-        server_id: i32,
         name: &str,
         cwd: Option<&str>,
         icon: Option<&str>,
@@ -111,7 +61,6 @@ impl GrpcClient {
         let client = self.require_client()?;
         let resp = client
             .create_workspace(crate::proto::CreateWorkspaceRequest {
-                server_id,
                 name: name.to_string(),
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
@@ -134,7 +83,6 @@ impl GrpcClient {
         name: Option<&str>,
         cwd: Option<&str>,
         icon: Option<&str>,
-        focused_pane_id: Option<i32>,
     ) -> anyhow::Result<crate::proto::Workspace> {
         let client = self.require_client()?;
         let resp = client
@@ -143,7 +91,6 @@ impl GrpcClient {
                 name: name.map(|s| s.to_string()),
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
-                focused_pane_id,
             })
             .await?;
         Ok(resp.into_inner().workspace.unwrap())
@@ -248,20 +195,25 @@ impl GrpcClient {
 
     // ── Session ──────────────────────────────────────────────────────────
 
-    pub async fn save_session(&mut self, server_id: i32, data: &str) -> anyhow::Result<()> {
+    pub async fn save_session(&mut self, data: &str, focused_ws: Option<i32>, focused_pane_id: Option<i32>) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .save_session(crate::proto::SaveSessionRequest { server_id, data: data.to_string() })
+            .save_session(crate::proto::SaveSessionRequest {
+                data: data.to_string(),
+                focused_ws,
+                focused_pane_id,
+            })
             .await?;
         Ok(())
     }
 
-    pub async fn load_session(&mut self, server_id: i32) -> anyhow::Result<String> {
+    pub async fn load_session(&mut self) -> anyhow::Result<(String, i32, Option<i32>)> {
         let client = self.require_client()?;
         let resp = client
-            .load_session(crate::proto::LoadSessionRequest { server_id })
+            .load_session(crate::proto::LoadSessionRequest {})
             .await?;
-        Ok(resp.into_inner().data)
+        let r = resp.into_inner();
+        Ok((r.data, r.focused_ws, r.focused_pane_id))
     }
 
     // ── Addons ────────────────────────────────────────────────────────────
@@ -624,71 +576,5 @@ impl GrpcClient {
             .load_pane_scrollback(crate::proto::LoadPaneScrollbackRequest { pane_id })
             .await?;
         Ok(resp.into_inner().content)
-    }
-
-    // ── Session State ──────────────────────────────────────────────────
-
-    pub async fn save_session_state(
-        &mut self,
-        server_id: i32,
-        focused_ws: i32,
-        focused_pane_id: Option<i32>,
-    ) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        client
-            .save_session_state(crate::proto::SaveSessionStateRequest {
-                server_id,
-                focused_ws,
-                focused_pane_id,
-            })
-            .await?;
-        Ok(())
-    }
-
-    pub async fn load_session_state(&mut self, server_id: i32) -> anyhow::Result<(i32, Option<i32>)> {
-        let client = self.require_client()?;
-        let resp = client
-            .load_session_state(crate::proto::LoadSessionStateRequest { server_id })
-            .await?;
-        let r = resp.into_inner();
-        Ok((r.focused_ws, r.focused_pane_id))
-    }
-
-    // ── Workspace Order ────────────────────────────────────────────────
-
-    pub async fn save_workspace_order(
-        &mut self,
-        server_id: i32,
-        positions: &[(i32, i32)],
-    ) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        let entries = positions
-            .iter()
-            .map(|(id, pos)| crate::proto::WorkspaceOrderEntry {
-                workspace_id: *id,
-                position: *pos,
-            })
-            .collect();
-        client
-            .save_workspace_order(crate::proto::SaveWorkspaceOrderRequest {
-                server_id,
-                entries,
-            })
-            .await?;
-        Ok(())
-    }
-
-    pub async fn load_workspace_order(&mut self, server_id: i32) -> anyhow::Result<Vec<(i32, i32)>> {
-        let client = self.require_client()?;
-        let resp = client
-            .load_workspace_order(crate::proto::LoadWorkspaceOrderRequest { server_id })
-            .await?;
-        let entries = resp
-            .into_inner()
-            .entries
-            .into_iter()
-            .map(|e| (e.workspace_id, e.position))
-            .collect();
-        Ok(entries)
     }
 }

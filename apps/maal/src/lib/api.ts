@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 export interface ServerInfo {
   id: number
+  uuid: string
   name: string
   host: string
   port: number
@@ -13,10 +14,10 @@ export interface ServerInfo {
   updated_at: string
 }
 
-// Transform CLI output to match frontend interface
 function transformServerInfo(data: Record<string, unknown>): ServerInfo {
   return {
     id: (data.id ?? data.uuid ?? 0) as number,
+    uuid: (data.uuid ?? String(data.id ?? '')) as string,
     name: data.name as string,
     host: data.host as string,
     port: data.port as number,
@@ -34,7 +35,6 @@ export interface WorkspaceInfo {
   cwd: string | null
   icon: string | null
   position: number
-  focused_pane_id: number | null
   created_at: string
   updated_at: string
 }
@@ -47,7 +47,6 @@ function transformWorkspaceInfo(data: Record<string, unknown>): WorkspaceInfo {
     cwd: data.cwd as string | null,
     icon: data.icon as string | null,
     position: (data.position ?? 0) as number,
-    focused_pane_id: (data.focused_pane_id ?? null) as number | null,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
   }
@@ -123,7 +122,7 @@ async function runCliVoid(args: string[]): Promise<void> {
   await invoke<string>('run_maal_cli', { args })
 }
 
-// ─── Server API ───────────────────────────────────────────────────────────────
+// ─── Server API (queries servers.json) ───────────────────────────────────────
 
 export const serverApi = {
   list: async () => {
@@ -163,12 +162,11 @@ export const workspaceApi = {
     return transformWorkspaceInfo(data)
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string, focusedPaneId?: number | null) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string) => {
     const args = ['workspace', 'update', String(id)]
     if (name) args.push('--name', name)
     if (cwd) args.push('--cwd', cwd)
     if (icon) args.push('--icon', icon)
-    if (focusedPaneId !== undefined && focusedPaneId !== null) args.push('--focused-pane-id', String(focusedPaneId))
     const data = await runCli<Record<string, unknown>>(args)
     return transformWorkspaceInfo(data)
   },
@@ -230,11 +228,15 @@ export const paneApi = {
 // ─── Session API ──────────────────────────────────────────────────────────────
 
 export const sessionApi = {
-  save: (serverId: number, data: string) =>
-    runCliVoid(['session', 'save', '--server', String(serverId), '--data', data]),
+  save: (serverId: string | number, data: string, focusedWs?: number, focusedPaneId?: number) => {
+    const args = ['session', 'save', '--server', String(serverId), '--data', data]
+    if (focusedWs !== undefined) args.push('--focused-ws', String(focusedWs))
+    if (focusedPaneId !== undefined) args.push('--focused-pane', String(focusedPaneId))
+    return runCliVoid(args)
+  },
 
-  load: (serverId: number) =>
-    runCli<string>(['session', 'load', '--server', String(serverId), '--json']),
+  load: (serverId: string | number) =>
+    runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--server', String(serverId), '--json']),
 }
 
 // ─── Scrollback API ─────────────────────────────────────────────────────────
@@ -245,19 +247,6 @@ export const scrollbackApi = {
 
   load: (paneId: number) =>
     runCli<string>(['scrollback', 'load', '--pane', String(paneId), '--json']),
-}
-
-// ─── Session State API ──────────────────────────────────────────────────────
-
-export const sessionStateApi = {
-  save: (serverId: number, focusedWs: number, focusedPaneId?: number) => {
-    const args = ['session-state', 'save', '--server', String(serverId), '--focused-ws', String(focusedWs)]
-    if (focusedPaneId !== undefined) args.push('--focused-pane', String(focusedPaneId))
-    return runCliVoid(args)
-  },
-
-  load: (serverId: number) =>
-    runCli<{ focused_ws: number; focused_pane_id?: number }>(['session-state', 'load', '--server', String(serverId), '--json']),
 }
 
 // ─── Mise API ─────────────────────────────────────────────────────────────────

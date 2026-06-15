@@ -167,7 +167,6 @@ impl AddonManager {
             },
             workspace: AddonWorkspaceContext {
                 id: workspace.id,
-                server_id: workspace.server_id,
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.clone(),
                 icon: workspace.icon.clone(),

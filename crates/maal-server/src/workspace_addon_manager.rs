@@ -136,7 +136,6 @@ impl WorkspaceAddonManager {
             params,
             workspace: WorkspaceAddonWorkspaceContext {
                 id: workspace.id,
-                server_id: workspace.server_id,
                 name: workspace.name.clone(),
                 cwd: workspace.cwd.clone(),
                 icon: workspace.icon.clone(),

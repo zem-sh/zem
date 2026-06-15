@@ -16,7 +16,6 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing_subscriber::EnvFilter;
 
-use maal_common::Server;
 use pty_mux::PtyMux;
 
 #[derive(Parser)]
@@ -42,9 +41,9 @@ enum Commands {
         #[arg(long, default_value_t = 50051)]
         port: u16,
 
-        /// Postgres connection URL (or set DATABASE_URL env var)
+        /// Database file path (default: ~/.maal/maal.db)
         #[arg(long)]
-        database_url: Option<String>,
+        database_path: Option<String>,
 
         /// Addons directory
         #[arg(long)]
@@ -78,13 +77,13 @@ enum UserCommand {
         /// Username
         username: String,
     },
-    /// Remove a user
-    Remove {
-        /// User UUID
-        uuid: String,
+    /// Remove a user by UUID or username
+    Rm {
+        /// UUID or username
+        user: String,
     },
     /// List all users
-    List,
+    Ls,
 }
 
 fn get_home_dir() -> PathBuf {
@@ -261,31 +260,35 @@ fn printf_cmd_text_bash() {
     println!("    printf '\\033]1337;CmdText;%s\\007' \"$BASH_COMMAND\"");
 }
 
-fn handle_user_command(cmd: &UserCommand) -> Result<()> {
+async fn handle_user_command(cmd: &UserCommand) -> Result<()> {
     let home = get_home_dir();
     fs::create_dir_all(&home).context("failed to create .maal directory")?;
+    let db_path = home.join("maal.db");
+    let db = crate::db::Database::new(db_path.to_str().unwrap()).await?;
+    db.migrate().await?;
 
     match cmd {
         UserCommand::Add { username } => {
-            let mut manager = users::UserManager::new(&home)?;
-            let user = manager.add_user(username)?;
+            let user = db.add_user(username).await?;
             println!("Created user:");
             println!("  Username: {}", user.username);
             println!("  UUID:     {}", user.uuid);
         }
-        UserCommand::Remove { uuid } => {
-            let mut manager = users::UserManager::new(&home)?;
-            let user = manager.remove_user(uuid)?;
+        UserCommand::Rm { user: identifier } => {
+            let user = if identifier.contains('-') {
+                db.remove_user(identifier).await?
+            } else {
+                db.remove_user_by_username(identifier).await?
+            };
             println!("Removed user: {} ({})", user.username, user.uuid);
         }
-        UserCommand::List => {
-            let manager = users::UserManager::new(&home)?;
-            let users = manager.list_users();
+        UserCommand::Ls => {
+            let users = db.list_users().await?;
             if users.is_empty() {
                 println!("No users configured");
             } else {
                 println!("Users:");
-                for user in users {
+                for user in &users {
                     println!("  {} ({})", user.username, user.uuid);
                 }
             }
@@ -297,62 +300,11 @@ fn handle_user_command(cmd: &UserCommand) -> Result<()> {
 async fn handle_start(
     host: &str,
     port: u16,
-    database_url: Option<&str>,
+    database_path: Option<&str>,
     addons_dir: Option<&str>,
-    foreground: bool,
+    _foreground: bool,
 ) -> Result<()> {
-    // Check if server is already running
     let pid_file = get_pid_file();
-    if pid_file.exists() {
-        let pid = read_pid_file()?;
-        if is_process_running(pid) {
-            anyhow::bail!(
-                "Server is already running (PID: {}). Use 'maal-server stop' to stop it first.",
-                pid
-            );
-        }
-        let _ = fs::remove_file(&pid_file);
-    }
-
-    // Ensure .maal directory exists
-    let home = get_home_dir();
-    fs::create_dir_all(&home).context("failed to create .maal directory")?;
-
-    // Daemonize unless --foreground is set
-    if !foreground {
-        let log_path = get_log_file();
-        let log_file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_path)
-            .context("failed to open log file")?;
-
-        let daemonize = daemonize::Daemonize::new()
-            .working_directory(std::env::current_dir().context("failed to get cwd")?)
-            .stdout(
-                log_file
-                    .try_clone()
-                    .context("failed to clone log file handle")?,
-            )
-            .stderr(log_file)
-            .pid_file(get_pid_file())
-            .chown_pid_file(true);
-
-        match daemonize.start() {
-            Ok(_) => {
-                println!(
-                    "Server started in background (log: {})",
-                    get_log_file().display()
-                );
-                return Ok(());
-            }
-            Err(e) => {
-                anyhow::bail!("Failed to daemonize: {}", e);
-            }
-        }
-    }
-
-    // Write PID file for foreground mode
     write_pid_file(std::process::id())?;
     write_server_info(port)?;
 
@@ -362,29 +314,23 @@ async fn handle_start(
         )
         .init();
 
-    tracing::info!("Starting maal-server (foreground mode)");
+    tracing::info!("Starting maal-server");
 
-    // Resolve database URL: CLI flag > env var > default
-    let db_url = database_url
+    // Resolve database path: CLI flag > default ~/.maal/maal.db
+    let db_path = database_path
         .map(|s| s.to_string())
-        .or_else(|| std::env::var("DATABASE_URL").ok())
-        .unwrap_or_else(|| "postgres://localhost/maal".to_string());
+        .unwrap_or_else(|| {
+            get_home_dir()
+                .join("maal.db")
+                .to_string_lossy()
+                .into_owned()
+        });
 
-    let database = db::Database::new(&db_url).await?;
+    let database = db::Database::new(&db_path).await?;
     database.migrate().await?;
 
     let db = Arc::new(Mutex::new(database));
     let pty_mux = Arc::new(Mutex::new(PtyMux::new()));
-
-    // Ensure local server exists
-    {
-        let db_lock = db.lock().await;
-        if db_lock.get_server_by_name("local").await?.is_none() {
-            let local_server = Server::new_local();
-            db_lock.upsert_server(&local_server).await?;
-            tracing::info!("Created default local server");
-        }
-    }
 
     // Initialize addon manager
     let addons_path = addons_dir.map(std::path::PathBuf::from).unwrap_or_else(|| {
@@ -423,39 +369,6 @@ async fn handle_start(
         // Persister runs in background until server shuts down
     }
 
-    // Spawn Postgres NOTIFY listener for cross-process notification streaming
-    {
-        let db_url_clone = db_url.clone();
-        tokio::spawn(async move {
-            match sqlx::postgres::PgListener::connect(&db_url_clone).await {
-                Ok(mut listener) => {
-                    if let Err(e) = listener.listen("new_notification").await {
-                        tracing::warn!("Failed to listen for notifications: {}", e);
-                        return;
-                    }
-                    tracing::info!("Listening for Postgres notifications");
-                    loop {
-                        match listener.recv().await {
-                            Ok(notification) => {
-                                tracing::debug!(
-                                    "New notification: {:?}",
-                                    notification.payload()
-                                );
-                            }
-                            Err(e) => {
-                                tracing::warn!("Notification listener error: {}", e);
-                                break;
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!("Failed to connect notification listener: {}", e);
-                }
-            }
-        });
-    }
-
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
 
@@ -476,30 +389,93 @@ async fn handle_start(
     Ok(())
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     let args = Args::parse();
 
     match &args.command {
         Commands::Start {
             host,
             port,
-            database_url,
+            database_path,
             addons_dir,
             foreground,
         } => {
-            handle_start(
+            // Daemonize BEFORE creating the Tokio runtime.
+            // fork() invalidates inherited epoll/kqueue FDs, so the runtime
+            // must only be created in the child process.
+            let pid_file = get_pid_file();
+            if pid_file.exists() {
+                let pid = read_pid_file()?;
+                if is_process_running(pid) {
+                    anyhow::bail!(
+                        "Server is already running (PID: {}). Use 'maal-server stop' to stop it first.",
+                        pid
+                    );
+                }
+                let _ = fs::remove_file(&pid_file);
+            }
+
+            let home = get_home_dir();
+            fs::create_dir_all(&home).context("failed to create .maal directory")?;
+
+            if !foreground {
+                let log_path = get_log_file();
+                let log_file = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&log_path)
+                    .context("failed to open log file")?;
+
+                let my_pid = std::process::id();
+                let daemonize = daemonize::Daemonize::new()
+                    .working_directory(std::env::current_dir().context("failed to get cwd")?)
+                    .stdout(
+                        log_file
+                            .try_clone()
+                            .context("failed to clone log file handle")?,
+                    )
+                    .stderr(log_file)
+                    .pid_file(get_pid_file())
+                    .chown_pid_file(true);
+
+                match daemonize.start() {
+                    Ok(_) => {
+                        // After double-fork, both parent and grandchild get Ok(()).
+                        // Parent's PID stays the same; grandchild gets a new PID.
+                        // If PID changed, we're the grandchild — continue.
+                        // If PID unchanged, we're the parent — exit cleanly.
+                        if std::process::id() == my_pid {
+                            println!(
+                                "Server started in background (log: {})",
+                                get_log_file().display()
+                            );
+                            return Ok(());
+                        }
+                        // Grandchild continues below
+                    }
+                    Err(e) => {
+                        anyhow::bail!("Failed to daemonize: {}", e);
+                    }
+                }
+            }
+
+            // Now safe to create the Tokio runtime (we're in the child process
+            // or running in foreground mode)
+            let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+            rt.block_on(handle_start(
                 host,
                 *port,
-                database_url.as_deref(),
+                database_path.as_deref(),
                 addons_dir.as_deref(),
                 *foreground,
-            )
-            .await
+            ))
         }
         Commands::Status => handle_status(),
         Commands::Stop => handle_stop(),
         Commands::Integration => handle_integration(),
-        Commands::User { command } => handle_user_command(command),
+        Commands::User { command } => {
+            let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+            rt.block_on(handle_user_command(command))
+        }
     }
 }

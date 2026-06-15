@@ -43,7 +43,6 @@ pub struct WorkspaceAddonCommandInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceAddonWorkspaceContext {
     pub id: i32,
-    pub server_id: i32,
     pub name: String,
     pub cwd: Option<String>,
     pub icon: Option<String>,

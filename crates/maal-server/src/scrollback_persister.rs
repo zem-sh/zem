@@ -61,7 +61,7 @@ async fn save_pending(
 
         if !data.is_empty() {
             let db_lock = db.lock().await;
-            if let Err(e) = db_lock.append_scrollback_chunk(*pane_id, &data).await {
+            if let Err(e) = db_lock.append_pane_data(*pane_id, "scrollback", &data).await {
                 tracing::warn!("Failed to save scrollback for {}: {}", pane_id, e);
             }
         }

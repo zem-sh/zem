@@ -1,16 +1,1 @@
-services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: maal-postgres
-    restart: unless-stopped
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_DB: maal
-      POSTGRES_USER: maal
-      POSTGRES_PASSWORD: maal
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-
-volumes:
-  pgdata:
+services: {}

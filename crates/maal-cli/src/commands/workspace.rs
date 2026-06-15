@@ -49,10 +49,6 @@ pub enum WorkspaceCommand {
         /// New icon
         #[arg(long)]
         icon: Option<String>,
-
-        /// Focused pane ID
-        #[arg(long)]
-        focused_pane_id: Option<i32>,
     },
 
     /// Delete a workspace
@@ -81,18 +77,10 @@ pub enum WorkspaceCommand {
     },
 }
 
-pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &str, json: bool) -> anyhow::Result<()> {
-    // Resolve server name to server_id
-    let servers = client.list_servers().await?;
-    let server_id = servers
-        .iter()
-        .find(|s| s.name == server_name)
-        .map(|s| s.id)
-        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", server_name))?;
-
+pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         WorkspaceCommand::Ls => {
-            let workspaces = client.list_workspaces(server_id).await?;
+            let workspaces = client.list_workspaces().await?;
 
             if json {
                 let items: Vec<serde_json::Value> = workspaces
@@ -135,7 +123,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
         } => {
             let ws = client
                 .create_workspace(
-                    server_id,
                     &name,
                     cwd.as_deref(),
                     icon.as_deref(),
@@ -144,7 +131,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": ws.id,
-                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
@@ -167,7 +153,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": ws.id,
-                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
@@ -179,7 +164,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
             }
             println!("ID:        {}", ws.id);
             println!("Name:      {}", ws.name.cyan());
-            println!("Server:    {}", ws.server_id);
             println!("CWD:       {}", ws.cwd.unwrap_or_default());
             println!("Icon:      {}", ws.icon.unwrap_or_default());
             println!("Position:  {}", ws.position);
@@ -192,7 +176,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
             name,
             cwd,
             icon,
-            focused_pane_id,
         } => {
             let ws = client
                 .update_workspace(
@@ -200,18 +183,15 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, server_name: &s
                     name.as_deref(),
                     cwd.as_deref(),
                     icon.as_deref(),
-                    focused_pane_id,
                 )
                 .await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": ws.id,
-                    "server_id": ws.server_id,
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
                     "position": ws.position,
-                    "focused_pane_id": ws.focused_pane_id,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
                 }))?);

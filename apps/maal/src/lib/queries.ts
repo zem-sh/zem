@@ -68,8 +68,8 @@ export async function deleteWorkspace(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string, focusedPaneId?: number | null) {
-  const result = await workspaceApi.update(id, name, cwd, icon, focusedPaneId)
+export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string) {
+  const result = await workspaceApi.update(id, name, cwd, icon)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
@@ -204,7 +204,6 @@ export interface TreeWorkspace {
   tiles: TreeTile[]
   tileWidths: number[]
   focusedTile: number
-  focusedPaneId: number | null
 }
 
 export function useWorkspacesTree() {
@@ -288,7 +287,6 @@ export function useWorkspacesTree() {
       tiles,
       tileWidths,
       focusedTile: 0,
-      focusedPaneId: ws.focused_pane_id,
     }
   })
 
@@ -313,8 +311,8 @@ export function useCreateWorkspace() {
 export function useUpdateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; focusedPaneId?: number | null }) =>
-      workspaceApi.update(params.id, params.name, params.cwd, params.icon, params.focusedPaneId),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string }) =>
+      workspaceApi.update(params.id, params.name, params.cwd, params.icon),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
@@ -397,11 +395,11 @@ export function useDeletePane() {
 
 // ─── Session Queries ──────────────────────────────────────────────────────────
 
-export function useSession(serverId: number | undefined) {
+export function useSession(serverId: string | number | undefined) {
   return useQuery({
-    queryKey: queryKeys.session(serverId ?? 0),
+    queryKey: queryKeys.session(typeof serverId === 'number' ? serverId : 0),
     queryFn: () => sessionApi.load(serverId!),
-    enabled: !!serverId,
+    enabled: serverId != null,
     staleTime: Infinity,
   })
 }
@@ -409,10 +407,10 @@ export function useSession(serverId: number | undefined) {
 export function useSaveSession() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { serverId: number; data: string }) =>
+    mutationFn: (params: { serverId: string | number; data: string }) =>
       sessionApi.save(params.serverId, params.data),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.session(variables.serverId) })
+      qc.invalidateQueries({ queryKey: queryKeys.session(typeof variables.serverId === 'number' ? variables.serverId : 0) })
     },
   })
 }

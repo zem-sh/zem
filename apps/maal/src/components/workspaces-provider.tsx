@@ -78,7 +78,7 @@ function treeToStore(
       }
     })
 
-    return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes, focusedPaneId: ws.focusedPaneId }
+    return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes, focusedPaneId: null }
   })
 }
 
@@ -102,11 +102,7 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
         if (focusedWs >= next.length) focusedWs = 0
         const ws = next[focusedWs]
         if (ws) {
-          const serverFocused = ws.focusedPaneId ?? null
-          const paneExists = serverFocused != null
-            ? ws.panes.some(p => p.id === serverFocused)
-            : false
-          focusedPaneId = paneExists ? serverFocused : currentFocused != null && ws.panes.some(p => p.id === currentFocused)
+          focusedPaneId = currentFocused != null && ws.panes.some(p => p.id === currentFocused)
             ? currentFocused
             : ws.panes[0]?.id ?? null
         }
