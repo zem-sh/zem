@@ -99,10 +99,10 @@ function PaneItem({
       data-column-id={pane.columnId}
       className="absolute overflow-hidden rounded-lg"
       style={{
-        left: `calc(${pos.left}%)`,
-        top: `calc(${pos.top}%)`,
-        width: `calc(${pos.width}% - ${pad * 2}px)`,
-        height: `calc(${pos.height}% - ${pad * 2}px)`,
+        left: `${pos.left}%`,
+        top: `${pos.top}%`,
+        width: `${pos.width}%`,
+        height: `${pos.height}%`,
         transition: isResizing ? 'none' : 'all 0.25s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
     >
@@ -127,15 +127,11 @@ function PaneItem({
 
       <div
         className={cn(
-          'w-full h-full bg-card overflow-hidden relative rounded-lg',
+          'w-full h-full overflow-hidden  relative',
           isFocused ? 'shadow-xl' : 'shadow-none',
         )}
         style={{
-          opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
-          borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
-          borderStyle: 'solid',
-          borderColor: isFocused ? theme.activeBorderColor : theme.inactiveBorderColor,
-          ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
+          padding: pad
         }}
         onClick={() => onFocus(pane.id)}
         onContextMenu={e => {
@@ -146,12 +142,24 @@ function PaneItem({
           onContextMenu(e, pane, row ? { targetPath: row.dataset.path } : undefined)
         }}
       >
-        <PaneViewRenderer
-          kind={pane.kind}
-          paneId={pane.id}
-          isFocused={isFocused}
-          sessionId={String(wsId)}
-        />
+        <div
+          className='w-full h-full rounded-lg'
+          style={{
+            opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
+            borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            borderStyle: 'solid',
+            borderColor: isFocused ? theme.activeBorderColor : theme.inactiveBorderColor,
+            ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
+          }}
+
+        >
+          <PaneViewRenderer
+            kind={pane.kind}
+            paneId={pane.id}
+            isFocused={isFocused}
+            sessionId={String(wsId)}
+          />
+        </div>
       </div>
 
       {/* Drag handle (top-left corner) */}
@@ -527,7 +535,7 @@ export default function TilingLayout() {
   const pad = padding * 2
 
   return (
-    <div className="relative bg-background h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
+    <div className="relative p-1 bg-background h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
       <AnimatePresence mode="sync">
         {workspaces.map((w, wsIdx) => {
           const isActive = wsIdx === focusedWs
