@@ -14,11 +14,11 @@ use maal_common::proto::{
     ListPanesRequest, ListPanesResponse,
     ListWorkspacesRequest, ListWorkspacesResponse,
     LoadSessionRequest, LoadSessionResponse,
-    Pane as ProtoPane, PaneExit,
-    PaneInput, PaneOutput, PaneStatus as ProtoPaneStatus,
+    Pane as ProtoPane,
+    PaneInput, PaneOutput,
     SaveSessionRequest, SaveSessionResponse,
     UpdatePaneRequest, UpdatePaneResponse,
-    UpdateWorkspaceRequest, UpdateWorkspaceResponse, Workspace as ProtoWorkspace, pane_output,
+    UpdateWorkspaceRequest, UpdateWorkspaceResponse, Workspace as ProtoWorkspace,
     ListDevToolsRequest, ListDevToolsResponse,
     AddDevToolRequest, AddDevToolResponse,
     RemoveDevToolRequest, RemoveDevToolResponse,
@@ -46,41 +46,26 @@ use maal_common::proto::{
     RemoveNotificationRequest, RemoveNotificationResponse,
     Notification as ProtoNotification,
     GetUserInfoRequest, GetUserInfoResponse,
-    SavePaneScrollbackRequest, SavePaneScrollbackResponse,
-    LoadPaneScrollbackRequest, LoadPaneScrollbackResponse,
     ExecuteAddonCommandRequest, ExecuteAddonCommandResponse,
     ListAddonsRequest, ListAddonsResponse, AddonInfo,
 };
 use maal_common::types::{self, Pane, Workspace};
-
 use maal_common::pane_addon::{PaneHandle, PaneOutputEvent};
 
 use crate::db::Database;
 use crate::pane_gateway::PaneGateway;
-use crate::pty_mux::PtyMux;
-use crate::scrollback::ScrollbackManager;
-use crate::scrollback_persister;
 
 pub struct MaalServiceImpl {
     db: Arc<Mutex<Database>>,
-    pty_mux: Arc<Mutex<PtyMux>>,
-    scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     pane_gateway: Arc<PaneGateway>,
 }
 
 impl MaalServiceImpl {
     pub fn new(
         db: Arc<Mutex<Database>>,
-        pty_mux: Arc<Mutex<PtyMux>>,
-        scrollback_manager: Arc<Mutex<ScrollbackManager>>,
         pane_gateway: Arc<PaneGateway>,
     ) -> Self {
-        Self {
-            db,
-            pty_mux,
-            scrollback_manager,
-            pane_gateway,
-        }
+        Self { db, pane_gateway }
     }
 }
 
@@ -93,14 +78,9 @@ impl MaalService for MaalServiceImpl {
         _request: Request<ListWorkspacesRequest>,
     ) -> Result<Response<ListWorkspacesResponse>, Status> {
         let db = self.db.lock().await;
-        let workspaces = db
-            .list_workspaces()
-            .await
-            .map_err(internal_err)?;
+        let workspaces = db.list_workspaces().await.map_err(internal_err)?;
         let proto_workspaces = workspaces.into_iter().map(workspace_to_proto).collect();
-        Ok(Response::new(ListWorkspacesResponse {
-            workspaces: proto_workspaces,
-        }))
+        Ok(Response::new(ListWorkspacesResponse { workspaces: proto_workspaces }))
     }
 
     async fn create_workspace(
@@ -117,9 +97,7 @@ impl MaalService for MaalServiceImpl {
         ws.position = existing.len() as u32;
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;
-        Ok(Response::new(CreateWorkspaceResponse {
-            workspace: Some(workspace_to_proto(ws)),
-        }))
+        Ok(Response::new(CreateWorkspaceResponse { workspace: Some(workspace_to_proto(ws)) }))
     }
 
     async fn get_workspace(
@@ -128,14 +106,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<GetWorkspaceResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let ws = db
-            .get_workspace(req.id)
-            .await
-            .map_err(internal_err)?
+        let ws = db.get_workspace(req.id).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("workspace not found"))?;
-        Ok(Response::new(GetWorkspaceResponse {
-            workspace: Some(workspace_to_proto(ws)),
-        }))
+        Ok(Response::new(GetWorkspaceResponse { workspace: Some(workspace_to_proto(ws)) }))
     }
 
     async fn update_workspace(
@@ -144,27 +117,16 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<UpdateWorkspaceResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let mut ws = db
-            .get_workspace(req.id)
-            .await
-            .map_err(internal_err)?
+        let mut ws = db.get_workspace(req.id).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("workspace not found"))?;
 
-        if let Some(name) = req.name {
-            ws.name = name;
-        }
-        if req.cwd.is_some() {
-            ws.cwd = req.cwd;
-        }
-        if req.icon.is_some() {
-            ws.icon = req.icon;
-        }
+        if let Some(name) = req.name { ws.name = name; }
+        if req.cwd.is_some() { ws.cwd = req.cwd; }
+        if req.icon.is_some() { ws.icon = req.icon; }
         ws.updated_at = chrono::Utc::now().to_rfc3339();
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;
-        Ok(Response::new(UpdateWorkspaceResponse {
-            workspace: Some(workspace_to_proto(ws)),
-        }))
+        Ok(Response::new(UpdateWorkspaceResponse { workspace: Some(workspace_to_proto(ws)) }))
     }
 
     async fn delete_workspace(
@@ -185,14 +147,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListPanesResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let panes = db
-            .list_panes(req.workspace_id)
-            .await
-            .map_err(internal_err)?;
+        let panes = db.list_panes(req.workspace_id).await.map_err(internal_err)?;
         let proto_panes = panes.into_iter().map(pane_to_proto).collect();
-        Ok(Response::new(ListPanesResponse {
-            panes: proto_panes,
-        }))
+        Ok(Response::new(ListPanesResponse { panes: proto_panes }))
     }
 
     async fn create_pane(
@@ -210,16 +167,12 @@ impl MaalService for MaalServiceImpl {
         pane.row_idx = req.row_idx.unwrap_or(0);
         pane.position = req.position.unwrap_or(0);
         if let Some(extra_str) = req.extra {
-            if let Ok(extra_val) = serde_json::from_str(&extra_str) {
-                pane.extra = extra_val;
-            }
+            if let Ok(extra_val) = serde_json::from_str(&extra_str) { pane.extra = extra_val; }
         }
 
         let db = self.db.lock().await;
         let pane = db.upsert_pane(&pane).await.map_err(internal_err)?;
-        Ok(Response::new(CreatePaneResponse {
-            pane: Some(pane_to_proto(pane)),
-        }))
+        Ok(Response::new(CreatePaneResponse { pane: Some(pane_to_proto(pane)) }))
     }
 
     async fn get_pane(
@@ -228,14 +181,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<GetPaneResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let pane = db
-            .get_pane(req.id)
-            .await
-            .map_err(internal_err)?
+        let pane = db.get_pane(req.id).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("pane not found"))?;
-        Ok(Response::new(GetPaneResponse {
-            pane: Some(pane_to_proto(pane)),
-        }))
+        Ok(Response::new(GetPaneResponse { pane: Some(pane_to_proto(pane)) }))
     }
 
     async fn update_pane(
@@ -244,24 +192,13 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<UpdatePaneResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let mut pane = db
-            .get_pane(req.id)
-            .await
-            .map_err(internal_err)?
+        let mut pane = db.get_pane(req.id).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("pane not found"))?;
 
-        if let Some(name) = req.name {
-            pane.name = name;
-        }
-        if req.icon.is_some() {
-            pane.icon = req.icon;
-        }
-        if req.description.is_some() {
-            pane.description = req.description;
-        }
-        if req.cwd.is_some() {
-            pane.cwd = req.cwd;
-        }
+        if let Some(name) = req.name { pane.name = name; }
+        if req.icon.is_some() { pane.icon = req.icon; }
+        if req.description.is_some() { pane.description = req.description; }
+        if req.cwd.is_some() { pane.cwd = req.cwd; }
         if let Some(status) = req.status {
             pane.status = match status.as_str() {
                 "running" => types::PaneStatus::Running,
@@ -270,32 +207,18 @@ impl MaalService for MaalServiceImpl {
                 _ => types::PaneStatus::Idle,
             };
         }
-        if let Some(w) = req.width {
-            pane.width = Some(w);
-        }
-        if let Some(h) = req.height {
-            pane.height = Some(h);
-        }
-        if let Some(p) = req.position {
-            pane.position = p;
-        }
-        if let Some(t) = req.column_idx {
-            pane.column_idx = t;
-        }
-        if let Some(p) = req.row_idx {
-            pane.row_idx = p;
-        }
+        if let Some(w) = req.width { pane.width = Some(w); }
+        if let Some(h) = req.height { pane.height = Some(h); }
+        if let Some(p) = req.position { pane.position = p; }
+        if let Some(t) = req.column_idx { pane.column_idx = t; }
+        if let Some(p) = req.row_idx { pane.row_idx = p; }
         if let Some(extra_str) = req.extra {
-            if let Ok(extra) = serde_json::from_str(&extra_str) {
-                pane.extra = extra;
-            }
+            if let Ok(extra) = serde_json::from_str(&extra_str) { pane.extra = extra; }
         }
         pane.updated_at = chrono::Utc::now().to_rfc3339();
 
         let pane = db.upsert_pane(&pane).await.map_err(internal_err)?;
-        Ok(Response::new(UpdatePaneResponse {
-            pane: Some(pane_to_proto(pane)),
-        }))
+        Ok(Response::new(UpdatePaneResponse { pane: Some(pane_to_proto(pane)) }))
     }
 
     async fn delete_pane(
@@ -306,14 +229,8 @@ impl MaalService for MaalServiceImpl {
         let pane_id = req.id;
 
         {
-            let mut mgr = self.scrollback_manager.lock().await;
-            mgr.remove_buffer(pane_id);
-        }
-        {
             let db_lock = self.db.lock().await;
-            if let Err(e) = db_lock.clear_pane_data(pane_id, "scrollback").await {
-                tracing::warn!("Failed to clear scrollback for {}: {}", pane_id, e);
-            }
+            self.pane_gateway.delete_pane(pane_id, &*db_lock).await;
             db_lock.delete_pane(pane_id).await.map_err(internal_err)?;
         }
 
@@ -322,9 +239,7 @@ impl MaalService for MaalServiceImpl {
 
     // ── PTY Stream (bidirectional) ───────────────────────────────────────
 
-    type StreamPaneStream = Pin<
-        Box<dyn Stream<Item = Result<PaneOutput, Status>> + Send>,
-    >;
+    type StreamPaneStream = Pin<Box<dyn Stream<Item = Result<PaneOutput, Status>> + Send>>;
 
     async fn stream_pane(
         &self,
@@ -334,7 +249,6 @@ impl MaalService for MaalServiceImpl {
         let (output_tx, output_rx) = mpsc::channel::<Result<PaneOutput, Status>>(64);
 
         let pane_gateway = self.pane_gateway.clone();
-        let scrollback_manager = self.scrollback_manager.clone();
         let db = self.db.clone();
 
         tokio::spawn(async move {
@@ -347,179 +261,86 @@ impl MaalService for MaalServiceImpl {
                     msg = input_stream.message() => {
                         match msg {
                             Ok(Some(input)) => {
-                                if let Some(pane_init) = input.data {
-                                    match pane_init {
-                                        maal_common::proto::pane_input::Data::Init(_init) => {
-                                            let pane_id: i32 = input.pane_id;
-                                            let cols = 80u16;
-                                            let rows = 24u16;
+                                let kind = input.kind.as_str();
+                                let data = &input.data;
 
-                                            // Look up pane kind from DB
-                                            let kind = {
-                                                let db_lock = db.lock().await;
-                                                match db_lock.get_pane(pane_id).await {
-                                                    Ok(Some(pane)) => pane.kind,
-                                                    _ => "terminal".to_string(),
-                                                }
-                                            };
-                                            pane_kind = Some(kind.clone());
+                                match kind {
+                                    "init" => {
+                                        let pane_id: i32 = input.pane_id;
 
-                                            let existing = pane_gateway.has_pane(&kind, 0, pane_id).await;
+                                        // Parse addon-specific init data
+                                        let _init: serde_json::Value = if !data.is_empty() {
+                                            serde_json::from_slice(data).unwrap_or(serde_json::Value::Null)
+                                        } else {
+                                            serde_json::Value::Null
+                                        };
 
-                                            if existing {
-                                                tracing::info!("Reattaching to existing pane {}", pane_id);
+                                        // Look up pane kind from DB
+                                        let pane_kind_str = {
+                                            let db_lock = db.lock().await;
+                                            match db_lock.get_pane(pane_id).await {
+                                                Ok(Some(pane)) => pane.kind,
+                                                _ => "terminal".to_string(),
+                                            }
+                                        };
+                                        pane_kind = Some(pane_kind_str.clone());
 
-                                                match pane_gateway.attach_pane(&kind, 0, pane_id).await {
-                                                    Ok(h) => {
-                                                        let shell = std::env::var("SHELL")
-                                                            .unwrap_or_else(|_| "/bin/zsh".to_string());
-                                                        let shell_name = std::path::Path::new(&shell)
-                                                            .file_name()
-                                                            .and_then(|n| n.to_str())
-                                                            .unwrap_or("sh")
-                                                            .to_string();
-
-                                                        let _ = output_tx.send(Ok(PaneOutput {
-                                                            pane_id,
-                                                            data: Some(pane_output::Data::Status(
-                                                                ProtoPaneStatus {
-                                                                    shell: shell_name,
-                                                                },
-                                                            )),
-                                                        })).await;
-
-                                                        {
-                                                            let mgr = scrollback_manager.lock().await;
-                                                            let scrollback = mgr.get_history(pane_id);
-                                                            drop(mgr);
-                                                            if !scrollback.is_empty() {
-                                                                let _ = output_tx.send(Ok(PaneOutput {
-                                                                    pane_id,
-                                                                    data: Some(pane_output::Data::Output(scrollback)),
-                                                                })).await;
-                                                            }
-                                                        }
-
-                                                        let rx = h.output_tx.subscribe();
-                                                        broadcast_rx = Some(rx);
-                                                        handle = Some(h);
-                                                    }
-                                                    Err(e) => {
-                                                        let _ = output_tx.send(Err(
-                                                            Status::internal(e)
-                                                        )).await;
-                                                        break;
-                                                    }
-                                                }
-                                            } else {
-                                                tracing::info!("Spawning new pane {}", pane_id);
-
-                                                let env_vars = std::collections::HashMap::new();
-
-                                                {
-                                                    let mut mgr = scrollback_manager.lock().await;
-                                                    mgr.create_buffer(pane_id);
+                                        // Delegate init to pane gateway
+                                        let db_lock = db.lock().await;
+                                        match pane_gateway.init_pane(pane_id, &pane_kind_str, &*db_lock).await {
+                                            Ok((h, scrollback)) => {
+                                                // Send scrollback directly to gRPC output (before broadcast)
+                                                if !scrollback.is_empty() {
+                                                    let _ = output_tx.send(Ok(PaneOutput {
+                                                        pane_id,
+                                                        data: scrollback,
+                                                        kind: "output".to_string(),
+                                                    })).await;
                                                 }
 
-                                                {
-                                                    let db_lock = db.lock().await;
-                                                    if let Ok(Some(saved)) = db_lock.load_pane_data(pane_id, "scrollback").await {
-                                                        tracing::info!(
-                                                            "Reattach: loaded {} bytes of scrollback for pane {}",
-                                                            saved.len(),
-                                                            pane_id
-                                                        );
-                                                        if !saved.is_empty() {
-                                                            let _ = output_tx.send(Ok(PaneOutput {
-                                                                pane_id,
-                                                                data: Some(pane_output::Data::Output(saved)),
-                                                            })).await;
-                                                        }
-                                                    }
-                                                }
-
-                                                let effective_cwd = {
-                                                    let db_lock = db.lock().await;
-                                                    db_lock.get_pane_cwd(pane_id).await.unwrap_or(None)
-                                                }.or_else(|| dirs::home_dir().map(|p| p.to_string_lossy().into_owned()));
-
-                                                if let Some(ref c) = effective_cwd {
-                                                    let mut mgr = scrollback_manager.lock().await;
-                                                    mgr.set_cwd(pane_id, c);
-                                                }
-                                                let effective_cwd_ref = effective_cwd.as_deref();
-
-                                                match pane_gateway.spawn_pane(
-                                                    &kind,
-                                                    pane_id,
-                                                    effective_cwd_ref,
-                                                    cols,
-                                                    rows,
-                                                    &env_vars,
-                                                ).await {
-                                                    Ok(h) => {
-                                                        let shell = std::env::var("SHELL")
-                                                            .unwrap_or_else(|_| "/bin/zsh".to_string());
-                                                        let shell_name = std::path::Path::new(&shell)
-                                                            .file_name()
-                                                            .and_then(|n| n.to_str())
-                                                            .unwrap_or("sh")
-                                                            .to_string();
-
-                                                        let _ = output_tx.send(Ok(PaneOutput {
-                                                            pane_id,
-                                                            data: Some(pane_output::Data::Status(
-                                                                ProtoPaneStatus {
-                                                                    shell: shell_name,
-                                                                },
-                                                            )),
-                                                        })).await;
-
-                                                        let rx = h.output_tx.subscribe();
-                                                        broadcast_rx = Some(rx);
-                                                        handle = Some(h);
-                                                    }
-                                                    Err(e) => {
-                                                        let _ = output_tx.send(Err(
-                                                            Status::internal(e)
-                                                        )).await;
-                                                        break;
-                                                    }
-                                                }
+                                                // Now subscribe to broadcast for PTY output
+                                                let rx = h.output_tx.subscribe();
+                                                broadcast_rx = Some(rx);
+                                                handle = Some(h);
+                                            }
+                                            Err(e) => {
+                                                let _ = output_tx.send(Err(Status::internal(e))).await;
+                                                break;
                                             }
                                         }
-                                        maal_common::proto::pane_input::Data::Input(data) => {
-                                            if let Some(ref h) = handle {
-                                                let kind = pane_kind.as_deref().unwrap_or("terminal");
-                                                if let Err(e) = pane_gateway.write_input(kind, h.pane_id, &data).await {
-                                                    let _ = output_tx.send(Err(
-                                                        Status::internal(format!("write failed: {e}"))
-                                                    )).await;
-                                                    break;
-                                                }
+                                    }
+                                    "input" => {
+                                        if let Some(ref h) = handle {
+                                            let kind_str = pane_kind.as_deref().unwrap_or("terminal");
+                                            if let Err(e) = pane_gateway.write_input(kind_str, h.pane_id, data).await {
+                                                let _ = output_tx.send(Err(
+                                                    Status::internal(format!("write failed: {e}"))
+                                                )).await;
+                                                break;
                                             }
                                         }
-                                        maal_common::proto::pane_input::Data::Resize(resize) => {
-                                            if let Some(ref h) = handle {
-                                                let kind = pane_kind.as_deref().unwrap_or("terminal");
+                                    }
+                                    "resize" => {
+                                        if let Some(ref h) = handle {
+                                            let kind_str = pane_kind.as_deref().unwrap_or("terminal");
+                                            // Parse addon-specific resize data
+                                            if let Ok(resize) = serde_json::from_slice::<serde_json::Value>(data) {
+                                                let cols = resize.get("cols").and_then(|v| v.as_u64()).unwrap_or(80) as u16;
+                                                let rows = resize.get("rows").and_then(|v| v.as_u64()).unwrap_or(24) as u16;
+                                                let width_px = resize.get("width_px").and_then(|v| v.as_u64()).unwrap_or(640) as u16;
+                                                let height_px = resize.get("height_px").and_then(|v| v.as_u64()).unwrap_or(384) as u16;
                                                 let _ = pane_gateway.resize_pane(
-                                                    kind,
-                                                    0,
-                                                    h.pane_id,
-                                                    resize.cols as u16,
-                                                    resize.rows as u16,
-                                                    resize.width_px as u16,
-                                                    resize.height_px as u16,
+                                                    kind_str, 0, h.pane_id,
+                                                    cols, rows, width_px, height_px,
                                                 ).await;
                                             }
                                         }
-                                        maal_common::proto::pane_input::Data::Focus(_) => {}
                                     }
+                                    "focus" => {}
+                                    _ => {}
                                 }
                             }
-                            Ok(None) => {
-                                break;
-                            }
+                            Ok(None) => break,
                             Err(e) => {
                                 tracing::warn!("PTY input stream error: {e}");
                                 break;
@@ -530,47 +351,30 @@ impl MaalService for MaalServiceImpl {
                     result = async_broadcast_read(&mut broadcast_rx) => {
                         match result {
                             Some(Ok(event)) => {
+                                let pane_id = handle.as_ref().map(|h| h.pane_id).unwrap_or(0);
                                 match event {
                                     PaneOutputEvent::Data(data) => {
                                         let _ = output_tx.send(Ok(PaneOutput {
-                                            pane_id: handle.as_ref().map(|h| h.pane_id).unwrap_or(0),
-                                            data: Some(pane_output::Data::Output(data)),
+                                            pane_id,
+                                            data,
+                                            kind: "output".to_string(),
                                         })).await;
                                     }
-                                    PaneOutputEvent::Exit { code } => {
-                                        if let Some(ref h) = handle {
-                                            tracing::info!("Pane {} exited (code={}), cleaning up", h.pane_id, code);
+                                    PaneOutputEvent::Exit(data) => {
+                                        let _ = output_tx.send(Ok(PaneOutput {
+                                            pane_id,
+                                            data,
+                                            kind: "exit".to_string(),
+                                        })).await;
 
-                                            {
-                                                let mut mgr = scrollback_manager.lock().await;
-                                                mgr.remove_buffer(h.pane_id);
-
-                                                let db_lock = db.lock().await;
-                                                if let Err(e) = db_lock.clear_pane_data(h.pane_id, "scrollback").await {
-                                                    tracing::warn!("Failed to clear scrollback for {}: {}", h.pane_id, e);
-                                                } else {
-                                                    tracing::info!("Cleared scrollback chunks for pane {}", h.pane_id);
-                                                }
-                                            }
-
-                                            let _ = output_tx.send(Ok(PaneOutput {
-                                                pane_id: h.pane_id,
-                                                data: Some(pane_output::Data::Exit(PaneExit {
-                                                    code,
-                                                })),
-                                            })).await;
-
-                                            let kind = pane_kind.as_deref().unwrap_or("terminal");
-                                            pane_gateway.kill_pane(kind, 0, h.pane_id).await;
-                                        }
+                                        let kind_str = pane_kind.as_deref().unwrap_or("terminal");
+                                        pane_gateway.kill_pane(kind_str, 0, pane_id).await;
                                         break;
                                     }
                                 }
                             }
                             Some(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => {}
-                            Some(Err(tokio::sync::broadcast::error::RecvError::Closed)) => {
-                                break;
-                            }
+                            Some(Err(tokio::sync::broadcast::error::RecvError::Closed)) => break,
                             None => {
                                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                             }
@@ -580,8 +384,8 @@ impl MaalService for MaalServiceImpl {
             }
 
             if let Some(h) = handle {
-                let kind = pane_kind.as_deref().unwrap_or("terminal");
-                pane_gateway.detach_pane(kind, 0, h.pane_id).await;
+                let kind_str = pane_kind.as_deref().unwrap_or("terminal");
+                pane_gateway.detach_pane(kind_str, 0, h.pane_id).await;
             }
         });
 
@@ -599,9 +403,7 @@ impl MaalService for MaalServiceImpl {
         let focused_ws = req.focused_ws.unwrap_or(0);
         let focused_pane_id = req.focused_pane_id;
         let db = self.db.lock().await;
-        db.save_session(&req.data, focused_ws, focused_pane_id)
-            .await
-            .map_err(internal_err)?;
+        db.save_session(&req.data, focused_ws, focused_pane_id).await.map_err(internal_err)?;
         Ok(Response::new(SaveSessionResponse {}))
     }
 
@@ -610,18 +412,13 @@ impl MaalService for MaalServiceImpl {
         _request: Request<LoadSessionRequest>,
     ) -> Result<Response<LoadSessionResponse>, Status> {
         let db = self.db.lock().await;
-        let result = db
-            .load_session()
-            .await
-            .map_err(internal_err)?;
+        let result = db.load_session().await.map_err(internal_err)?;
         match result {
             Some((data, focused_ws, focused_pane_id)) => {
                 Ok(Response::new(LoadSessionResponse { data, focused_ws, focused_pane_id }))
             }
             None => Ok(Response::new(LoadSessionResponse {
-                data: "{}".to_string(),
-                focused_ws: 0,
-                focused_pane_id: None,
+                data: "{}".to_string(), focused_ws: 0, focused_pane_id: None,
             })),
         }
     }
@@ -638,9 +435,7 @@ impl MaalService for MaalServiceImpl {
             &req.title, &req.body, &req.level, &req.source,
             &req.scope_type, req.scope_id,
         ).await.map_err(internal_err)?;
-        Ok(Response::new(PushNotificationResponse {
-            notification: Some(notification_to_proto(notification)),
-        }))
+        Ok(Response::new(PushNotificationResponse { notification: Some(notification_to_proto(notification)) }))
     }
 
     async fn list_notifications(
@@ -650,11 +445,9 @@ impl MaalService for MaalServiceImpl {
         let req = request.into_inner();
         let db = self.db.lock().await;
         let notifications = db.list_notifications(
-            req.scope_type.as_deref(),
-            req.scope_id,
-            req.unread_only,
+            req.scope_type.as_deref(), req.scope_id, req.unread_only,
         ).await.map_err(internal_err)?;
-        let items = notifications.into_iter().map(|n| notification_to_proto(n)).collect();
+        let items = notifications.into_iter().map(notification_to_proto).collect();
         Ok(Response::new(ListNotificationsResponse { notifications: items }))
     }
 
@@ -664,12 +457,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ReadNotificationResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let notification = db.get_notification(req.id)
-            .await.map_err(internal_err)?
+        let notification = db.get_notification(req.id).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("notification not found"))?;
-        Ok(Response::new(ReadNotificationResponse {
-            notification: Some(notification_to_proto(notification)),
-        }))
+        Ok(Response::new(ReadNotificationResponse { notification: Some(notification_to_proto(notification)) }))
     }
 
     async fn mark_notification_read(
@@ -700,16 +490,10 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListDevToolsResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let tools = db.list_dev_tools(req.workspace_id)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
-
-        let proto_tools: Vec<ProtoDevTool> = tools
-            .into_iter()
-            .map(|t| ProtoDevTool {
-                name: t.name, version: t.version,
-                installed: t.installed, latest: None, source: t.source,
-            })
-            .collect();
+        let tools = db.list_dev_tools(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
+        let proto_tools: Vec<ProtoDevTool> = tools.into_iter().map(|t| ProtoDevTool {
+            name: t.name, version: t.version, installed: t.installed, latest: None, source: t.source,
+        }).collect();
         Ok(Response::new(ListDevToolsResponse { tools: proto_tools }))
     }
 
@@ -724,13 +508,9 @@ impl MaalService for MaalServiceImpl {
             req.version.as_deref().unwrap_or("latest"),
             false, "mise",
         ).await.map_err(|e| Status::internal(e.to_string()))?;
-
-        Ok(Response::new(AddDevToolResponse {
-            tool: Some(ProtoDevTool {
-                name: tool.name, version: tool.version,
-                installed: tool.installed, latest: None, source: tool.source,
-            }),
-        }))
+        Ok(Response::new(AddDevToolResponse { tool: Some(ProtoDevTool {
+            name: tool.name, version: tool.version, installed: tool.installed, latest: None, source: tool.source,
+        }) }))
     }
 
     async fn remove_dev_tool(
@@ -739,8 +519,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<RemoveDevToolResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.remove_dev_tool(req.workspace_id, &req.name)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        db.remove_dev_tool(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(RemoveDevToolResponse {}))
     }
 
@@ -750,8 +529,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<InstallDevToolResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.update_dev_tool(req.workspace_id, &req.name, None, Some(true))
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        db.update_dev_tool(req.workspace_id, &req.name, None, Some(true)).await.map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(InstallDevToolResponse {}))
     }
 
@@ -761,8 +539,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<UninstallDevToolResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.update_dev_tool(req.workspace_id, &req.name, None, Some(false))
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        db.update_dev_tool(req.workspace_id, &req.name, None, Some(false)).await.map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(UninstallDevToolResponse {}))
     }
 
@@ -770,9 +547,7 @@ impl MaalService for MaalServiceImpl {
         &self,
         _request: Request<ListDevToolVersionsRequest>,
     ) -> Result<Response<ListDevToolVersionsResponse>, Status> {
-        Ok(Response::new(ListDevToolVersionsResponse {
-            versions: vec!["latest".to_string()],
-        }))
+        Ok(Response::new(ListDevToolVersionsResponse { versions: vec!["latest".to_string()] }))
     }
 
     // ── Environment Variables ────────────────────────────────────────────
@@ -783,10 +558,8 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListEnvVarsResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let vars = db.list_env_vars(req.workspace_id)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
-        let proto_vars: Vec<ProtoEnvVar> = vars
-            .into_iter().map(|v| ProtoEnvVar { key: v.key, value: v.value }).collect();
+        let vars = db.list_env_vars(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
+        let proto_vars: Vec<ProtoEnvVar> = vars.into_iter().map(|v| ProtoEnvVar { key: v.key, value: v.value }).collect();
         Ok(Response::new(ListEnvVarsResponse { vars: proto_vars }))
     }
 
@@ -796,12 +569,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<GetEnvVarResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let var = db.get_env_var(req.workspace_id, &req.key)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        let var = db.get_env_var(req.workspace_id, &req.key).await.map_err(|e| Status::internal(e.to_string()))?;
         match var {
-            Some(v) => Ok(Response::new(GetEnvVarResponse {
-                var: Some(ProtoEnvVar { key: v.key, value: v.value }),
-            })),
+            Some(v) => Ok(Response::new(GetEnvVarResponse { var: Some(ProtoEnvVar { key: v.key, value: v.value }) })),
             None => Err(Status::not_found("env var not found")),
         }
     }
@@ -812,11 +582,8 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<SetEnvVarResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let var = db.set_env_var(req.workspace_id, &req.key, &req.value)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(SetEnvVarResponse {
-            var: Some(ProtoEnvVar { key: var.key, value: var.value }),
-        }))
+        let var = db.set_env_var(req.workspace_id, &req.key, &req.value).await.map_err(|e| Status::internal(e.to_string()))?;
+        Ok(Response::new(SetEnvVarResponse { var: Some(ProtoEnvVar { key: var.key, value: var.value }) }))
     }
 
     async fn remove_env_var(
@@ -825,8 +592,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<RemoveEnvVarResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.remove_env_var(req.workspace_id, &req.key)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        db.remove_env_var(req.workspace_id, &req.key).await.map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(RemoveEnvVarResponse {}))
     }
 
@@ -836,10 +602,8 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ResolveEnvResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let vars = db.list_env_vars(req.workspace_id)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
-        let env_map: std::collections::HashMap<String, String> = vars
-            .into_iter().map(|v| (v.key, v.value)).collect();
+        let vars = db.list_env_vars(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
+        let env_map: std::collections::HashMap<String, String> = vars.into_iter().map(|v| (v.key, v.value)).collect();
         Ok(Response::new(ResolveEnvResponse { vars: env_map }))
     }
 
@@ -851,13 +615,10 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListTasksResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let tasks = db.list_tasks(req.workspace_id)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
-        let proto_tasks: Vec<ProtoTask> = tasks
-            .into_iter().map(|t| ProtoTask {
-                name: t.name, command: t.command,
-                description: Some(t.description), depends: t.depends, cwd: t.cwd,
-            }).collect();
+        let tasks = db.list_tasks(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
+        let proto_tasks: Vec<ProtoTask> = tasks.into_iter().map(|t| ProtoTask {
+            name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
+        }).collect();
         Ok(Response::new(ListTasksResponse { tasks: proto_tasks }))
     }
 
@@ -867,15 +628,11 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<GetTaskResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let task = db.get_task(req.workspace_id, &req.name)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
         match task {
-            Some(t) => Ok(Response::new(GetTaskResponse {
-                task: Some(ProtoTask {
-                    name: t.name, command: t.command,
-                    description: Some(t.description), depends: t.depends, cwd: t.cwd,
-                }),
-            })),
+            Some(t) => Ok(Response::new(GetTaskResponse { task: Some(ProtoTask {
+                name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
+            }) })),
             None => Err(Status::not_found("task not found")),
         }
     }
@@ -891,12 +648,9 @@ impl MaalService for MaalServiceImpl {
             req.description.as_deref().unwrap_or(""),
             &req.depends, req.cwd.as_deref(),
         ).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(AddTaskResponse {
-            task: Some(ProtoTask {
-                name: task.name, command: task.command,
-                description: Some(task.description), depends: task.depends, cwd: task.cwd,
-            }),
-        }))
+        Ok(Response::new(AddTaskResponse { task: Some(ProtoTask {
+            name: task.name, command: task.command, description: Some(task.description), depends: task.depends, cwd: task.cwd,
+        }) }))
     }
 
     async fn update_task(
@@ -912,15 +666,11 @@ impl MaalService for MaalServiceImpl {
             depends, req.cwd.as_deref(),
         ).await.map_err(|e| Status::internal(e.to_string()))?;
 
-        let task = db.get_task(req.workspace_id, &req.name)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
         match task {
-            Some(t) => Ok(Response::new(UpdateTaskResponse {
-                task: Some(ProtoTask {
-                    name: t.name, command: t.command,
-                    description: Some(t.description), depends: t.depends, cwd: t.cwd,
-                }),
-            })),
+            Some(t) => Ok(Response::new(UpdateTaskResponse { task: Some(ProtoTask {
+                name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
+            }) })),
             None => Err(Status::not_found("task not found")),
         }
     }
@@ -931,8 +681,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<RemoveTaskResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        db.remove_task(req.workspace_id, &req.name)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        db.remove_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(RemoveTaskResponse {}))
     }
 
@@ -942,8 +691,7 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<RunTaskResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let task = db.get_task(req.workspace_id, &req.name)
-            .await.map_err(|e| Status::internal(e.to_string()))?;
+        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
 
         match task {
             Some(t) => {
@@ -971,37 +719,9 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<GetUserInfoResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let user = db.get_user(&req.uuid).await
-            .map_err(internal_err)?
+        let user = db.get_user(&req.uuid).await.map_err(internal_err)?
             .ok_or_else(|| Status::not_found("user not found"))?;
-        Ok(Response::new(GetUserInfoResponse {
-            uuid: user.uuid,
-            username: user.username,
-        }))
-    }
-
-    // ── Scrollback ─────────────────────────────────────────────────────────
-
-    async fn save_pane_scrollback(
-        &self,
-        request: Request<SavePaneScrollbackRequest>,
-    ) -> Result<Response<SavePaneScrollbackResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.save_pane_data(req.pane_id, "scrollback", &req.content)
-            .await.map_err(internal_err)?;
-        Ok(Response::new(SavePaneScrollbackResponse {}))
-    }
-
-    async fn load_pane_scrollback(
-        &self,
-        request: Request<LoadPaneScrollbackRequest>,
-    ) -> Result<Response<LoadPaneScrollbackResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let content = db.load_pane_data(req.pane_id, "scrollback")
-            .await.map_err(internal_err)?.unwrap_or_default();
-        Ok(Response::new(LoadPaneScrollbackResponse { content }))
+        Ok(Response::new(GetUserInfoResponse { uuid: user.uuid, username: user.username }))
     }
 
     // ── Command Addon ─────────────────────────────────────────────────────
@@ -1018,15 +738,10 @@ impl MaalService for MaalServiceImpl {
         };
 
         let result = self.pane_gateway.execute_command(
-            &req.pane_kind,
-            &req.command,
-            params,
-            req.pane_id,
+            &req.pane_kind, &req.command, params, req.pane_id,
         ).await.map_err(internal_err)?;
 
-        Ok(Response::new(ExecuteAddonCommandResponse {
-            result: result.to_string(),
-        }))
+        Ok(Response::new(ExecuteAddonCommandResponse { result: result.to_string() }))
     }
 
     async fn list_addons(
@@ -1035,22 +750,12 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListAddonsResponse>, Status> {
         let mut addons = Vec::new();
 
-        // Pane addons (stream-based)
         for name in self.pane_gateway.list_addon_names() {
-            addons.push(AddonInfo {
-                name: name.to_string(),
-                kind: "pane".to_string(),
-                commands: vec![],
-            });
+            addons.push(AddonInfo { name: name.to_string(), kind: "pane".to_string(), commands: vec![] });
         }
 
-        // Command addons with their commands
         for (name, commands) in self.pane_gateway.get_command_addon_info() {
-            addons.push(AddonInfo {
-                name: name.to_string(),
-                kind: "command".to_string(),
-                commands,
-            });
+            addons.push(AddonInfo { name: name.to_string(), kind: "command".to_string(), commands });
         }
 
         Ok(Response::new(ListAddonsResponse { addons }))
@@ -1104,27 +809,15 @@ fn internal_err(e: impl std::fmt::Display) -> Status {
     Status::internal(e.to_string())
 }
 
-async fn flush_scrollback(
-    scrollback_manager: &Arc<Mutex<ScrollbackManager>>,
-    db: &Arc<Mutex<Database>>,
-) {
-    scrollback_persister::flush_now(scrollback_manager, db).await;
-}
-
 // ── Server startup ──────────────────────────────────────────────────────────
 
 pub async fn serve(
     db: Arc<Mutex<Database>>,
-    pty_mux: Arc<Mutex<PtyMux>>,
-    scrollback_manager: Arc<Mutex<ScrollbackManager>>,
     pane_gateway: Arc<PaneGateway>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
-    let svc = MaalServiceServer::new(MaalServiceImpl::new(
-        db.clone(), pty_mux, scrollback_manager.clone(),
-        pane_gateway,
-    ));
+    let svc = MaalServiceServer::new(MaalServiceImpl::new(db.clone(), pane_gateway.clone()));
     tracing::info!("gRPC server listening on {}", addr);
 
     let server = transport::Server::builder().add_service(svc).serve(addr);
@@ -1133,12 +826,12 @@ pub async fn serve(
     tokio::select! {
         result = server => { result?; }
         _ = tokio::signal::ctrl_c() => {
-            tracing::info!("Shutting down (SIGINT), saving scrollback...");
-            flush_scrollback(&scrollback_manager, &db).await;
+            tracing::info!("Shutting down (SIGINT)...");
+            pane_gateway.on_shutdown().await;
         }
         _ = sigterm.recv() => {
-            tracing::info!("Shutting down (SIGTERM), saving scrollback...");
-            flush_scrollback(&scrollback_manager, &db).await;
+            tracing::info!("Shutting down (SIGTERM)...");
+            pane_gateway.on_shutdown().await;
         }
     }
     Ok(())

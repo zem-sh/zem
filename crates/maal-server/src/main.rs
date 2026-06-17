@@ -1,12 +1,6 @@
 mod db;
 mod grpc_service;
 mod pane_gateway;
-mod pty_mux;
-mod scrollback;
-mod scrollback_persister;
-mod terminal_addon;
-mod general_addon;
-mod stats_addon;
 mod users;
 
 use anyhow::{Context, Result};
@@ -16,8 +10,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing_subscriber::EnvFilter;
-
-use pty_mux::PtyMux;
 
 #[derive(Parser)]
 #[command(
@@ -74,10 +66,7 @@ enum Commands {
 #[derive(Subcommand)]
 enum UserCommand {
     /// Add a new user
-    Add {
-        /// Username
-        username: String,
-    },
+    Add { username: String },
     /// Remove a user by UUID or username
     Rm {
         /// UUID or username
@@ -318,57 +307,39 @@ async fn handle_start(
     tracing::info!("Starting maal-server");
 
     // Resolve database path: CLI flag > default ~/.maal/maal.db
-    let db_path = database_path
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| {
-            get_home_dir()
-                .join("maal.db")
-                .to_string_lossy()
-                .into_owned()
-        });
+    let db_path = database_path.map(|s| s.to_string()).unwrap_or_else(|| {
+        get_home_dir()
+            .join("maal.db")
+            .to_string_lossy()
+            .into_owned()
+    });
 
     let database = db::Database::new(&db_path).await?;
     database.migrate().await?;
 
     let db = Arc::new(Mutex::new(database));
-    let pty_mux = Arc::new(Mutex::new(PtyMux::new()));
+    let db_arc = db::new_db_arc(db.clone());
 
-    // Initialize scrollback manager
-    let scrollback_manager = Arc::new(Mutex::new(scrollback::ScrollbackManager::new()));
+    // Initialize PaneGateway (generic addon router, no terminal knowledge)
+    let (mut pane_gateway, shutdown_rx) = pane_gateway::PaneGateway::new();
 
-    // Spawn scrollback persister (saves dirty panes every 5 seconds)
-    {
-        let persister_handle = scrollback_persister::spawn_persister(
-            scrollback_manager.clone(),
-            db.clone(),
-        ).await;
-        // Persister runs in background until server shuts down
-    }
+    // Create TerminalAddon — owns ScrollbackManager, PtyMux, persister, and shutdown listener
+    let (terminal_pane, terminal_cmd) = terminal_pane::TerminalPaneAddon::new(db_arc.clone(), shutdown_rx).await;
 
-    // Initialize PaneGateway with terminal addon + command addons
-    let mut pane_gateway = pane_gateway::PaneGateway::new();
-    let terminal = terminal_addon::TerminalAddon::new(
-        pty_mux.clone(),
-        scrollback_manager.clone(),
-        db.clone(),
-    );
-    pane_gateway.register(Box::new(terminal));
-    pane_gateway.register_command(Arc::new(general_addon::GeneralAddon::new()));
-    pane_gateway.register_command(Arc::new(stats_addon::StatsAddon::new()));
+    // Register addons
+    pane_gateway.register(Box::new(terminal_pane));
+    pane_gateway.register_command(Arc::new(terminal_cmd));
+    pane_gateway.register_command(Arc::new(general_pane::GeneralAddon::new()));
+    pane_gateway.register_command(Arc::new(stats_pane::StatsAddon::new()));
+
     let pane_gateway = Arc::new(pane_gateway);
 
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
 
-    grpc_service::serve(
-        db,
-        pty_mux,
-        scrollback_manager,
-        pane_gateway,
-        &addr,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!(e))?;
+    grpc_service::serve(db, pane_gateway, &addr)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
 
     // Clean up PID file on exit
     let _ = fs::remove_file(&pid_file);

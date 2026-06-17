@@ -40,7 +40,6 @@ pub async fn stream_pty_init(
 
     // Create input channel
     let (input_tx, input_rx) = mpsc::channel::<PaneInput>(64);
-    let (output_tx, mut output_rx) = mpsc::channel::<PaneOutput>(64);
 
     // Store the stream handle first
     let handle = PtyStreamHandle {
@@ -63,10 +62,12 @@ pub async fn stream_pty_init(
         .map_err(|e| format!("Failed to create stream: {e}"))?;
     let mut grpc_rx = resp.into_inner();
 
-    // Send init message through the stream
+    // Send init message through the stream (addon-specific JSON)
+    let init_data = serde_json::json!({ "cwd": cwd });
     let init_input = PaneInput {
         pane_id,
-        data: Some(pane_input::Data::Init(PaneInit { cwd })),
+        data: serde_json::to_vec(&init_data).unwrap_or_default(),
+        kind: "init".to_string(),
     };
     input_tx
         .send(init_input)
@@ -77,30 +78,40 @@ pub async fn stream_pty_init(
     let event_pane_id = pane_id;
     tokio::spawn(async move {
         while let Some(output) = grpc_rx.message().await.unwrap_or(None) {
-            if let Some(data) = output.data {
-                match data {
-                    pane_output::Data::Output(bytes) => {
-                        let _ = app.emit("pty-output", serde_json::json!({
-                            "pane_id": event_pane_id,
-                            "data": bytes,
-                        }));
-                    }
-                    pane_output::Data::Exit(exit) => {
-                        let _ = app.emit("pty-exit", serde_json::json!({
-                            "pane_id": event_pane_id,
-                            "code": exit.code,
-                        }));
-                        break;
-                    }
-                    pane_output::Data::Error(err) => {
-                        let _ = app.emit("pty-error", serde_json::json!({
-                            "pane_id": event_pane_id,
-                            "message": err.message,
-                        }));
-                        break;
-                    }
-                    _ => {}
+            let kind = output.kind.as_str();
+            let data = &output.data;
+
+            match kind {
+                "output" => {
+                    let _ = app.emit("pty-output", serde_json::json!({
+                        "pane_id": event_pane_id,
+                        "data": data,
+                    }));
                 }
+                "exit" => {
+                    // Parse addon-specific exit data
+                    let code = serde_json::from_slice::<serde_json::Value>(data)
+                        .ok()
+                        .and_then(|v| v.get("code").and_then(|c| c.as_i64()))
+                        .unwrap_or(0) as i32;
+                    let _ = app.emit("pty-exit", serde_json::json!({
+                        "pane_id": event_pane_id,
+                        "code": code,
+                    }));
+                    break;
+                }
+                "error" => {
+                    let message = serde_json::from_slice::<serde_json::Value>(data)
+                        .ok()
+                        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(|s| s.to_string()))
+                        .unwrap_or_else(|| "unknown error".to_string());
+                    let _ = app.emit("pty-error", serde_json::json!({
+                        "pane_id": event_pane_id,
+                        "message": message,
+                    }));
+                    break;
+                }
+                _ => {}
             }
         }
     });
@@ -120,7 +131,8 @@ pub async fn stream_pty_input(
 
     let input = PaneInput {
         pane_id,
-        data: Some(pane_input::Data::Input(data)),
+        data,
+        kind: "input".to_string(),
     };
 
     handle.input_tx.send(input).await.map_err(|e| e.to_string())
@@ -139,14 +151,17 @@ pub async fn stream_pty_resize(
     let streams = state.streams.lock().await;
     let handle = streams.get(&pane_id).ok_or("Stream not found")?;
 
+    let resize_data = serde_json::json!({
+        "cols": cols,
+        "rows": rows,
+        "width_px": width_px,
+        "height_px": height_px,
+    });
+
     let input = PaneInput {
         pane_id,
-        data: Some(pane_input::Data::Resize(PaneResize {
-            cols,
-            rows,
-            width_px,
-            height_px,
-        })),
+        data: serde_json::to_vec(&resize_data).unwrap_or_default(),
+        kind: "resize".to_string(),
     };
 
     handle.input_tx.send(input).await.map_err(|e| e.to_string())

@@ -314,51 +314,21 @@ message DeletePaneRequest {
 
 message DeletePaneResponse {}
 
-// ─── PTY Stream ───────────────────────────────────────────────────────────
+// ─── Pane Stream (generic) ───────────────────────────────────────────────
+// Messages are generic bytes+kind. Addons define their own serialization.
+// The `kind` field identifies the message type within the addon.
+// The `data` field carries addon-specific serialized payload (JSON).
 
 message PaneInput {
   int32 pane_id = 1;
-  oneof data {
-    bytes input = 2;
-    PaneResize resize = 3;
-    PaneFocus focus = 4;
-    PaneInit init = 5;
-  }
-}
-
-message PaneResize {
-  uint32 cols = 1;
-  uint32 rows = 2;
-  uint32 width_px = 3;
-  uint32 height_px = 4;
-}
-
-message PaneFocus {}
-
-message PaneInit {
-  optional string cwd = 1;
+  bytes data = 2;      // addon-specific serialized input
+  string kind = 3;     // message type: "init", "input", "resize", "focus", etc.
 }
 
 message PaneOutput {
   int32 pane_id = 1;
-  oneof data {
-    bytes output = 2;
-    PaneStatus status = 3;
-    PaneExit exit = 4;
-    PaneError error = 5;
-  }
-}
-
-message PaneStatus {
-  string shell = 1;
-}
-
-message PaneExit {
-  int32 code = 1;
-}
-
-message PaneError {
-  string message = 1;
+  bytes data = 2;      // addon-specific serialized output
+  string kind = 3;     // message type: "output", "status", "exit", "error", etc.
 }
 
 // ─── Session ──────────────────────────────────────────────────────────────
@@ -426,9 +396,6 @@ service MaalService {
   rpc RemoveNotification(RemoveNotificationRequest) returns (RemoveNotificationResponse);
 
   rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
-
-  rpc SavePaneScrollback(SavePaneScrollbackRequest) returns (SavePaneScrollbackResponse);
-  rpc LoadPaneScrollback(LoadPaneScrollbackRequest) returns (LoadPaneScrollbackResponse);
 
   rpc ExecuteAddonCommand(ExecuteAddonCommandRequest) returns (ExecuteAddonCommandResponse);
   rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
@@ -500,23 +467,6 @@ message GetUserInfoRequest {
 message GetUserInfoResponse {
   string uuid = 1;
   string username = 2;
-}
-
-// ─── Scrollback ────────────────────────────────────────────────────────────
-
-message SavePaneScrollbackRequest {
-  int32 pane_id = 1;
-  bytes content = 2;
-}
-
-message SavePaneScrollbackResponse {}
-
-message LoadPaneScrollbackRequest {
-  int32 pane_id = 1;
-}
-
-message LoadPaneScrollbackResponse {
-  bytes content = 1;
 }
 
 // ─── Command Addon ──────────────────────────────────────────────────────

@@ -239,16 +239,6 @@ export const sessionApi = {
     runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--server', String(serverId), '--json']),
 }
 
-// ─── Scrollback API ─────────────────────────────────────────────────────────
-
-export const scrollbackApi = {
-  save: (paneId: number, content: Uint8Array) =>
-    runCliVoid(['scrollback', 'save', '--pane', String(paneId), '--content', btoa(String.fromCharCode(...content))]),
-
-  load: (paneId: number) =>
-    runCli<string>(['scrollback', 'load', '--pane', String(paneId), '--json']),
-}
-
 // ─── Mise API ─────────────────────────────────────────────────────────────────
 
 export const miseApi = {

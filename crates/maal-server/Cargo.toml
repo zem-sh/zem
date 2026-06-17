@@ -9,6 +9,9 @@ path = "src/main.rs"
 
 [dependencies]
 maal-common = { workspace = true }
+terminal-pane = { path = "../terminal-pane-addon" }
+stats-pane = { path = "../stats-pane-addon" }
+general-pane = { path = "../general-pane-addon" }
 tokio = { workspace = true }
 tonic = { workspace = true }
 prost = { workspace = true }
@@ -21,7 +24,6 @@ tracing-subscriber = { workspace = true }
 turso = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
-ringbuf = { workspace = true }
 async-trait = { workspace = true }
 libc = "0.2"
 futures-util = { version = "0.3", features = ["sink"] }
@@ -29,4 +31,4 @@ tokio-stream = "0.1"
 dirs = "6"
 daemonize = "0.5"
 zstd = "0.13"
-
+base64 = { workspace = true }

@@ -58,12 +58,6 @@ enum Commands {
         command: commands::session::SessionCommand,
     },
 
-    /// Scrollback management
-    Scrollback {
-        #[command(subcommand)]
-        command: commands::scrollback::ScrollbackCommand,
-    },
-
     /// Notification management
     Notification {
         #[command(subcommand)]
@@ -119,7 +113,6 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
-        Commands::Scrollback { command } => commands::scrollback::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {
             commands::notification::run(command, &mut conn, cli.json).await
         }

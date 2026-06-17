@@ -2,20 +2,20 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::time::{interval, Duration};
 
-use crate::db::Database;
+use maal_common::pane_addon::PaneDb;
 use crate::scrollback::ScrollbackManager;
 
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct ScrollbackPersister {
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
-    db: Arc<Mutex<Database>>,
+    db: Arc<dyn PaneDb>,
 }
 
 impl ScrollbackPersister {
     pub fn new(
         scrollback_manager: Arc<Mutex<ScrollbackManager>>,
-        db: Arc<Mutex<Database>>,
+        db: Arc<dyn PaneDb>,
     ) -> Self {
         Self {
             scrollback_manager,
@@ -29,14 +29,14 @@ impl ScrollbackPersister {
 
         loop {
             tick.tick().await;
-            save_pending(&self.scrollback_manager, &self.db).await;
+            save_pending(&self.scrollback_manager, &*self.db).await;
         }
     }
 }
 
 async fn save_pending(
     scrollback_manager: &Arc<Mutex<ScrollbackManager>>,
-    db: &Arc<Mutex<Database>>,
+    db: &(dyn PaneDb + Send + Sync),
 ) {
     let dirty_panes = {
         let mgr = scrollback_manager.lock().await;
@@ -60,15 +60,13 @@ async fn save_pending(
         tracing::info!("Persister: pane={}, data_len={}", pane_id, data.len());
 
         if !data.is_empty() {
-            let db_lock = db.lock().await;
-            if let Err(e) = db_lock.append_pane_data(*pane_id, "scrollback", &data).await {
+            if let Err(e) = db.append_pane_data(*pane_id, "scrollback", &data).await {
                 tracing::warn!("Failed to save scrollback for {}: {}", pane_id, e);
             }
         }
 
         if let Some(ref c) = cwd {
-            let db_lock = db.lock().await;
-            if let Err(e) = db_lock.set_pane_cwd(*pane_id, c).await {
+            if let Err(e) = db.set_pane_cwd(*pane_id, c).await {
                 tracing::warn!("Failed to save CWD for {}: {}", pane_id, e);
             }
         }
@@ -77,7 +75,7 @@ async fn save_pending(
 
 pub async fn spawn_persister(
     scrollback_manager: Arc<Mutex<ScrollbackManager>>,
-    db: Arc<Mutex<Database>>,
+    db: Arc<dyn PaneDb>,
 ) -> tokio::task::JoinHandle<()> {
     let persister = ScrollbackPersister::new(scrollback_manager, db);
     tokio::spawn(async move {
@@ -87,7 +85,7 @@ pub async fn spawn_persister(
 
 pub async fn flush_now(
     scrollback_manager: &Arc<Mutex<ScrollbackManager>>,
-    db: &Arc<Mutex<Database>>,
+    db: &(dyn PaneDb + Send + Sync),
 ) {
     save_pending(scrollback_manager, db).await;
 }

@@ -3,10 +3,7 @@ name = "stats-pane"
 version = "1.0.0"
 edition = "2021"
 
-[lib]
-crate-type = ["cdylib"]
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
+[dependencies]
+maal-common = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }

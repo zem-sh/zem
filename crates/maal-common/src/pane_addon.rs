@@ -8,7 +8,7 @@ use tokio::sync::broadcast;
 #[derive(Debug, Clone)]
 pub enum PaneOutputEvent {
     Data(Vec<u8>),
-    Exit { code: i32 },
+    Exit(Vec<u8>),
 }
 
 // ── Handle returned by spawn_pane ────────────────────────────────────────
@@ -77,9 +77,6 @@ pub trait PaneAddon: Send + Sync {
 
     /// Write raw input to a pane (keyboard input, etc.).
     async fn write_input(&self, pane_id: i32, data: &[u8]) -> Result<(), String>;
-
-    /// Get the current in-memory scrollback for a pane.
-    fn get_scrollback(&self, pane_id: i32) -> Vec<u8>;
 
     /// Check if a pane exists in this addon.
     async fn has_pane(&self, session_id: i32, pane_id: i32) -> bool;

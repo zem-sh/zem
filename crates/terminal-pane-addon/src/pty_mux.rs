@@ -7,7 +7,7 @@ use tokio::io::unix::AsyncFd;
 use tokio::sync::broadcast;
 
 use crate::scrollback::ScrollbackManager;
-use maal_common::pane_addon::PaneOutputEvent;
+use maal_common::pane_addon::{PaneDb, PaneOutputEvent};
 
 const DEFAULT_SHELL: &str = "/bin/zsh";
 const MAX_PTY_LIMIT: usize = 256;
@@ -50,7 +50,7 @@ impl PtyMux {
         rows: u16,
         env_vars: &HashMap<String, String>,
         scrollback: Arc<tokio::sync::Mutex<ScrollbackManager>>,
-        db: Arc<tokio::sync::Mutex<crate::db::Database>>,
+        db: Arc<dyn PaneDb>,
     ) -> Result<PtyHandle, String> {
         if self.pty_count >= MAX_PTY_LIMIT {
             return Err(format!(
@@ -71,8 +71,6 @@ impl PtyMux {
         let alive = Arc::new(AtomicBool::new(true));
         let (output_tx, _) = broadcast::channel(BROADCAST_CAPACITY);
 
-        // Spawn background reader task that reads from PTY and broadcasts to all clients
-        let bg_alive = alive.clone();
         let bg_output_tx = output_tx.clone();
         let bg_pane_id = pane_id;
         let bg_child_pid = child_pid;
@@ -87,15 +85,15 @@ impl PtyMux {
             };
             let mut buf = [0u8; 8192];
             let mut cwd_check_interval = tokio::time::interval(std::time::Duration::from_secs(2));
-            cwd_check_interval.tick().await; // skip first immediate tick
+            cwd_check_interval.tick().await;
             loop {
                 tokio::select! {
                     result = pty.read(&mut buf) => {
                         match result {
                             Ok(0) => {
-                                // EOF - process exited, reap and send exit event
                                 let exit_code = reap_child_nonblocking(bg_child_pid).unwrap_or(0);
-                                let _ = bg_output_tx.send(PaneOutputEvent::Exit { code: exit_code });
+                                let exit_data = serde_json::json!({ "code": exit_code });
+                                let _ = bg_output_tx.send(PaneOutputEvent::Exit(exit_data.to_string().into_bytes()));
                                 break;
                             }
                             Ok(n) => {
@@ -105,33 +103,27 @@ impl PtyMux {
                                     let mut mgr = scrollback.lock().await;
                                     mgr.write_output(bg_pane_id, &data)
                                 };
-                                let db_lock = bg_db.lock().await;
-                                // Persist CWD to DB if OSC 7 detected a directory change
                                 if let Some(cwd) = detected_cwd {
-                                    if let Err(e) = db_lock.set_pane_cwd(bg_pane_id, &cwd).await {
+                                    if let Err(e) = bg_db.set_pane_cwd(bg_pane_id, &cwd).await {
                                         tracing::warn!("Failed to persist CWD for {}: {}", bg_pane_id, e);
                                     }
                                 }
-                                // Persist status to DB if OSC 1337 detected a command status change
                                 if let Some(status) = detected_status {
-                                    if let Err(e) = db_lock.set_pane_status(bg_pane_id, &status).await {
+                                    if let Err(e) = bg_db.set_pane_status(bg_pane_id, &status).await {
                                         tracing::warn!("Failed to persist status for {}: {}", bg_pane_id, e);
                                     }
                                 }
-                                // Persist last_command to DB extra column if OSC 1337 CmdText detected
                                 if let Some(cmd) = detected_last_cmd {
-                                    if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "last_command", &cmd).await {
+                                    if let Err(e) = bg_db.set_pane_extra_field(bg_pane_id, "last_command", &cmd).await {
                                         tracing::warn!("Failed to persist last_command for {}: {}", bg_pane_id, e);
                                     }
                                 }
-                                // Persist running_process to DB extra column
                                 if let Some(proc_name) = detected_running_proc {
                                     if proc_name.is_empty() {
-                                        // Clear running_process on CmdEnd
-                                        if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "running_process", "").await {
+                                        if let Err(e) = bg_db.set_pane_extra_field(bg_pane_id, "running_process", "").await {
                                             tracing::warn!("Failed to clear running_process for {}: {}", bg_pane_id, e);
                                         }
-                                    } else if let Err(e) = db_lock.set_pane_extra_field(bg_pane_id, "running_process", &proc_name).await {
+                                    } else if let Err(e) = bg_db.set_pane_extra_field(bg_pane_id, "running_process", &proc_name).await {
                                         tracing::warn!("Failed to persist running_process for {}: {}", bg_pane_id, e);
                                     }
                                 }
@@ -140,7 +132,8 @@ impl PtyMux {
                             Err(e) => {
                                 if e.kind() == std::io::ErrorKind::Interrupted { continue; }
                                 tracing::warn!("Background PTY read error: {e}");
-                                let _ = bg_output_tx.send(PaneOutputEvent::Exit { code: 1 });
+                                let exit_data = serde_json::json!({ "code": 1 });
+                                let _ = bg_output_tx.send(PaneOutputEvent::Exit(exit_data.to_string().into_bytes()));
                                 break;
                             }
                         }
@@ -153,7 +146,6 @@ impl PtyMux {
                     }
                 }
             }
-            // On exit, save final CWD
             if let Some(cwd) = get_process_cwd(bg_child_pid) {
                 let mut mgr = scrollback.lock().await;
                 mgr.set_cwd(bg_pane_id, &cwd);
@@ -167,7 +159,6 @@ impl PtyMux {
                 panes: HashMap::new(),
             });
 
-        // Clean up existing pane if any
         if let Some(mut existing) = session.panes.remove(&pane_id) {
             self.pty_count = self.pty_count.saturating_sub(1);
             existing.alive.store(false, Ordering::Release);
@@ -202,7 +193,6 @@ impl PtyMux {
         })
     }
 
-    /// Attach to an existing PTY without creating a new one
     pub fn attach_pane(
         &mut self,
         session_id: i32,
@@ -230,7 +220,6 @@ impl PtyMux {
         })
     }
 
-    /// Check if a PTY exists for the given pane
     pub fn has_pane(&self, session_id: i32, pane_id: i32) -> bool {
         self.sessions
             .get(&session_id)
@@ -263,7 +252,6 @@ impl PtyMux {
             .map_err(|e| format!("resize failed: {e}"))
     }
 
-    /// Detach a client from a PTY - keeps the PTY alive
     pub fn detach_pane(&mut self, session_id: i32, pane_id: i32) {
         if let Some(session) = self.sessions.get_mut(&session_id) {
             if let Some(pane) = session.panes.get_mut(&pane_id) {
@@ -272,7 +260,6 @@ impl PtyMux {
         }
     }
 
-    /// Kill a PTY - called when the process exits or server shuts down
     pub fn kill_pane(&mut self, session_id: i32, pane_id: i32) {
         if let Some(session) = self.sessions.get_mut(&session_id) {
             if let Some(mut pane) = session.panes.remove(&pane_id) {
@@ -289,7 +276,6 @@ impl PtyMux {
         }
     }
 
-    /// Write input to a pane's PTY
     pub fn write_input(&self, session_id: i32, pane_id: i32, data: &[u8]) -> Result<(), String> {
         let session = self
             .sessions
@@ -337,7 +323,6 @@ impl PtyHandle {
     }
 }
 
-/// Async wrapper around a PTY master fd for tokio integration.
 pub struct AsyncPty {
     inner: AsyncFd<RawFd>,
 }
@@ -349,7 +334,6 @@ impl AsyncPty {
         })
     }
 
-    /// Wait for the fd to be readable, then read available data.
     pub async fn read(&self, buf: &mut [u8]) -> std::io::Result<usize> {
         loop {
             let mut guard = self.inner.readable().await?;
@@ -364,8 +348,6 @@ impl AsyncPty {
         *self.inner.get_ref()
     }
 }
-
-// ── PTY helpers ─────────────────────────────────────────────────────────────
 
 fn normalize_cwd(raw: Option<&str>) -> Option<String> {
     let cwd = raw?;
@@ -482,7 +464,6 @@ fn spawn_pty_shell(
     }
 
     if pid == 0 {
-        // Child process
         unsafe {
             libc::close(master_fd);
             libc::setsid();

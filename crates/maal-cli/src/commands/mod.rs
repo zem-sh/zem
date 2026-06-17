@@ -2,7 +2,6 @@ pub mod addon;
 pub mod env;
 pub mod notification;
 pub mod pane;
-pub mod scrollback;
 pub mod server;
 pub mod session;
 pub mod tasks;

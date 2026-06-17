@@ -1908,6 +1908,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b32dfe1fdfc0bbde1f22a5da25355514b5e450c33a6af6770884c8750aedfbc"
 
 [[package]]
+name = "general-pane"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "maal-common",
+ "serde_json",
+]
+
+[[package]]
 name = "generator"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3043,17 +3052,20 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "daemonize",
  "dirs",
  "futures-util",
+ "general-pane",
  "libc",
  "maal-common",
  "prost 0.13.5",
- "ringbuf",
  "serde",
  "serde_json",
+ "stats-pane",
+ "terminal-pane",
  "tokio",
  "tokio-stream",
  "tonic",
@@ -5163,6 +5175,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
+name = "stats-pane"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "maal-common",
+ "serde_json",
+]
+
+[[package]]
 name = "string_cache"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5816,6 +5837,22 @@ checksum = "c4790fc369d5a530f4b544b094e31388b9b3a37c0f4652ade4505945f5660d24"
 dependencies = [
  "new_debug_unreachable",
  "utf-8",
+]
+
+[[package]]
+name = "terminal-pane"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64 0.22.1",
+ "libc",
+ "maal-common",
+ "ringbuf",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

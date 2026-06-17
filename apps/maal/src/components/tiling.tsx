@@ -97,7 +97,7 @@ function PaneItem({
     <div
       data-pane-id={pane.id}
       data-column-id={pane.columnId}
-      className="absolute overflow-hidden rounded-[var(--radius-lg)]"
+      className="absolute overflow-hidden rounded-lg"
       style={{
         left: `calc(${pos.left}%)`,
         top: `calc(${pos.top}%)`,
@@ -106,9 +106,10 @@ function PaneItem({
         transition: isResizing ? 'none' : 'all 0.25s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
     >
+
       {/* Drop zone indicators */}
       {dragState && (
-        <div className="absolute inset-0 z-30 pointer-events-none rounded-[var(--radius-lg)] overflow-hidden">
+        <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
           {(['top', 'bottom'] as const).map(zone => (
             <div
               key={zone}
@@ -126,7 +127,7 @@ function PaneItem({
 
       <div
         className={cn(
-          'w-full h-full bg-card overflow-hidden relative rounded-[var(--radius-lg)]',
+          'w-full h-full bg-card overflow-hidden relative rounded-lg',
           isFocused ? 'shadow-xl' : 'shadow-none',
         )}
         style={{
@@ -546,46 +547,44 @@ export default function TilingLayout() {
                   </div>
                 )}
 
-                <div className='absolute inset-2'>
 
-                  {w.panes.map(pane => {
-                    const pos = layout.get(pane.id)
-                    if (!pos) return null
+                {w.panes.map(pane => {
+                  const pos = layout.get(pane.id)
+                  if (!pos) return null
 
-                    return (
-                      <PaneItem
-                        key={pane.id}
-                        pane={pane}
-                        pos={pos}
-                        wsId={w.id}
-                        isActive={isActive}
-                        isFocused={pane.id === focusedPaneId}
-                        pad={pad}
-                        theme={theme}
-                        drag={drag}
-                        onContextMenu={handleContextMenu}
-                        onPaneResizeStart={handlePaneResizeStart}
-                        onFocus={focusPaneById}
-                      />
-                    )
-                  })}
+                  return (
+                    <PaneItem
+                      key={pane.id}
+                      pane={pane}
+                      pos={pos}
+                      wsId={w.id}
+                      isActive={isActive}
+                      isFocused={pane.id === focusedPaneId}
+                      pad={pad}
+                      theme={theme}
+                      drag={drag}
+                      onContextMenu={handleContextMenu}
+                      onPaneResizeStart={handlePaneResizeStart}
+                      onFocus={focusPaneById}
+                    />
+                  )
+                })}
 
-                  {/* Column resize handles */}
-                  {w.columns.slice(0, -1).map((col, i) => {
-                    const x = w.columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
-                    return (
-                      <ColumnResizeHandle
-                        key={`resize-${col.id}`}
-                        leftPct={x}
-                        wsIdx={wsIdx}
-                        columnId={col.id}
-                        startWidth={col.width}
-                        onResizeStart={handleColumnResizeStart}
-                      />
-                    )
-                  })}
+                {/* Column resize handles */}
+                {w.columns.slice(0, -1).map((col, i) => {
+                  const x = w.columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+                  return (
+                    <ColumnResizeHandle
+                      key={`resize-${col.id}`}
+                      leftPct={x}
+                      wsIdx={wsIdx}
+                      columnId={col.id}
+                      startWidth={col.width}
+                      onResizeStart={handleColumnResizeStart}
+                    />
+                  )
+                })}
 
-                </div>
 
               </div>
             </motion.div>

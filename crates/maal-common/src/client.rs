@@ -499,27 +499,6 @@ impl GrpcClient {
         Ok((r.uuid, r.username))
     }
 
-    // ── Scrollback ──────────────────────────────────────────────────────
-
-    pub async fn save_pane_scrollback(&mut self, pane_id: i32, content: &[u8]) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        client
-            .save_pane_scrollback(crate::proto::SavePaneScrollbackRequest {
-                pane_id,
-                content: content.to_vec(),
-            })
-            .await?;
-        Ok(())
-    }
-
-    pub async fn load_pane_scrollback(&mut self, pane_id: i32) -> anyhow::Result<Vec<u8>> {
-        let client = self.require_client()?;
-        let resp = client
-            .load_pane_scrollback(crate::proto::LoadPaneScrollbackRequest { pane_id })
-            .await?;
-        Ok(resp.into_inner().content)
-    }
-
     // ── Addons ────────────────────────────────────────────────────────────
 
     pub async fn execute_addon_command(
