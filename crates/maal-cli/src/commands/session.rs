@@ -18,6 +18,10 @@ pub enum SessionCommand {
         /// Focused pane ID
         #[arg(long)]
         focused_pane: Option<i32>,
+
+        /// Focused tab ID
+        #[arg(long)]
+        focused_tab: Option<i32>,
     },
 
     /// Load saved session state
@@ -33,7 +37,7 @@ pub enum SessionCommand {
 
 pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        SessionCommand::Save { data, focused_ws, focused_pane } => {
+        SessionCommand::Save { data, focused_ws, focused_pane, focused_tab } => {
             let session_data = if let Some(path) = data.strip_prefix('@') {
                 tokio::fs::read_to_string(path).await?
             } else {
@@ -44,7 +48,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
                 anyhow::bail!("Invalid JSON data");
             }
 
-            client.save_session(&session_data, focused_ws, focused_pane).await?;
+            client.save_session(&session_data, focused_ws, focused_pane, focused_tab).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());
@@ -56,7 +60,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
         }
 
         SessionCommand::Load { json: json_flag } => {
-            let (data, focused_ws, focused_pane_id) = client.load_session().await?;
+            let (data, focused_ws, focused_pane_id, focused_tab_id) = client.load_session().await?;
 
             if data == "{}" || data.is_empty() {
                 if json {
@@ -76,6 +80,9 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
                     println!("{data}");
                 }
                 println!("  Focused workspace: {focused_ws}");
+                if let Some(tab) = &focused_tab_id {
+                    println!("  Focused tab:       {tab}");
+                }
                 if let Some(pane) = &focused_pane_id {
                     println!("  Focused pane:      {pane}");
                 }
@@ -83,7 +90,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
         }
 
         SessionCommand::Status => {
-            let (data, _focused_ws, _focused_pane_id) = client.load_session().await?;
+            let (data, _focused_ws, _focused_pane_id, _focused_tab_id) = client.load_session().await?;
 
             if data == "{}" || data.is_empty() {
                 if json {

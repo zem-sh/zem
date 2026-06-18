@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use maal_common::pane_addon::PaneDb;
-use maal_common::{Pane, PaneStatus, Workspace};
+use maal_common::{Env, Pane, PaneStatus, Task, Workspace};
+use maal_common::types::Tab;
 use tokio::sync::broadcast;
 
 pub struct Database {
@@ -34,10 +35,6 @@ impl Database {
         Ok(())
     }
 
-    // pub fn notification_tx(&self) -> &broadcast::Sender<Notification> {
-    //     &self.notification_tx
-    // }
-
     // ── Workspaces ───────────────────────────────────────────────────────
 
     pub async fn upsert_workspace(&self, ws: &Workspace) -> Result<Workspace> {
@@ -45,26 +42,27 @@ impl Database {
         if ws.id == 0 {
             conn.execute(
                 "INSERT INTO workspaces (name, cwd, icon, position) VALUES (?1, ?2, ?3, ?4)",
-                (
-                    ws.name.as_str(),
-                    ws.cwd.as_deref(),
-                    ws.icon.as_deref(),
-                    ws.position as i32,
-                ),
+                (ws.name.as_str(), ws.cwd.as_deref(), ws.icon.as_deref(), ws.position as i32),
             )
             .await?;
             let id = conn.last_insert_rowid() as i32;
+            // Create default "development" environment
+            conn.execute(
+                "INSERT INTO environments (workspace_id, name) VALUES (?1, 'development')",
+                [id],
+            )
+            .await?;
+            // Create default "Terminal" tab
+            conn.execute(
+                "INSERT INTO tabs (workspace_id, name, position) VALUES (?1, 'Terminal', 0)",
+                [id],
+            )
+            .await?;
             Ok(self.get_workspace(id).await?.unwrap())
         } else {
             conn.execute(
                 "UPDATE workspaces SET name = ?1, cwd = ?2, icon = ?3, position = ?4 WHERE id = ?5",
-                (
-                    ws.name.as_str(),
-                    ws.cwd.as_deref(),
-                    ws.icon.as_deref(),
-                    ws.position as i32,
-                    ws.id,
-                ),
+                (ws.name.as_str(), ws.cwd.as_deref(), ws.icon.as_deref(), ws.position as i32, ws.id),
             )
             .await?;
             Ok(self.get_workspace(ws.id).await?.unwrap())
@@ -97,6 +95,280 @@ impl Database {
         Ok(())
     }
 
+    // ── Environments ─────────────────────────────────────────────────────
+
+    pub async fn list_environments(&self, workspace_id: i32) -> Result<Vec<Environment>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, created_at, updated_at FROM environments WHERE workspace_id = ?1 ORDER BY name",
+            [workspace_id],
+        ).await?;
+        let mut envs = Vec::new();
+        while let Some(row) = rows.next().await? {
+            envs.push(environment_from_row(row)?);
+        }
+        Ok(envs)
+    }
+
+    pub async fn create_environment(&self, workspace_id: i32, name: &str) -> Result<Environment> {
+        let conn = self.db.connect()?;
+        conn.execute(
+            "INSERT INTO environments (workspace_id, name) VALUES (?1, ?2)",
+            (workspace_id, name),
+        )
+        .await?;
+        let id = conn.last_insert_rowid() as i32;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, created_at, updated_at FROM environments WHERE id = ?1",
+            [id],
+        ).await?;
+        let row = rows.next().await?.context("failed to fetch created environment")?;
+        Ok(environment_from_row(row)?)
+    }
+
+    pub async fn delete_environment(&self, id: i32) -> Result<()> {
+        let conn = self.db.connect()?;
+        conn.execute("DELETE FROM environments WHERE id = ?1", [id])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn get_or_create_default_env(&self, workspace_id: i32) -> Result<Environment> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, created_at, updated_at FROM environments WHERE workspace_id = ?1 AND name = 'development'",
+            [workspace_id],
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(environment_from_row(row)?),
+            None => {
+                self.create_environment(workspace_id, "development").await
+            }
+        }
+    }
+
+    pub async fn get_environment_by_name(&self, workspace_id: i32, name: &str) -> Result<Option<Environment>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, created_at, updated_at FROM environments WHERE workspace_id = ?1 AND name = ?2",
+            (workspace_id, name),
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(Some(environment_from_row(row)?)),
+            None => Ok(None),
+        }
+    }
+
+    // ── Tabs ─────────────────────────────────────────────────────────────
+
+    pub async fn list_tabs(&self, workspace_id: i32) -> Result<Vec<Tab>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, icon, position, created_at, updated_at FROM tabs WHERE workspace_id = ?1 ORDER BY position",
+            [workspace_id],
+        ).await?;
+        let mut tabs = Vec::new();
+        while let Some(row) = rows.next().await? {
+            tabs.push(tab_from_row(row)?);
+        }
+        Ok(tabs)
+    }
+
+    pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, icon, position, created_at, updated_at FROM tabs WHERE id = ?1",
+            [id],
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(Some(tab_from_row(row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn create_tab(&self, workspace_id: i32, name: &str, icon: Option<&str>) -> Result<Tab> {
+        let conn = self.db.connect()?;
+        let max_pos: i32 = {
+            let mut rows = conn.query(
+                "SELECT COALESCE(MAX(position), 0) FROM tabs WHERE workspace_id = ?1",
+                [workspace_id],
+            ).await?;
+            if let Some(row) = rows.next().await? {
+                row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32
+            } else {
+                0
+            }
+        };
+        conn.execute(
+            "INSERT INTO tabs (workspace_id, name, icon, position) VALUES (?1, ?2, ?3, ?4)",
+            (workspace_id, name, icon, max_pos + 1),
+        ).await?;
+        let id = conn.last_insert_rowid() as i32;
+        Ok(self.get_tab(id).await?.unwrap())
+    }
+
+    pub async fn update_tab(&self, id: i32, name: Option<&str>, icon: Option<&str>, position: Option<u32>) -> Result<Tab> {
+        let existing = self.get_tab(id).await?.ok_or_else(|| anyhow::anyhow!("tab not found"))?;
+        let conn = self.db.connect()?;
+        let new_name = name.unwrap_or(&existing.name);
+        let new_icon = if icon.is_some() { icon } else { existing.icon.as_deref() };
+        let new_position = position.unwrap_or(existing.position);
+        conn.execute(
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3 WHERE id = ?4",
+            (new_name, new_icon, new_position as i32, id),
+        ).await?;
+        Ok(self.get_tab(id).await?.unwrap())
+    }
+
+    pub async fn delete_tab(&self, id: i32) -> Result<()> {
+        let conn = self.db.connect()?;
+        conn.execute("DELETE FROM tabs WHERE id = ?1", [id])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn get_or_create_default_tab(&self, workspace_id: i32) -> Result<Tab> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT id, workspace_id, name, icon, position, created_at, updated_at FROM tabs WHERE workspace_id = ?1 ORDER BY position LIMIT 1",
+            [workspace_id],
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(tab_from_row(row)?),
+            None => self.create_tab(workspace_id, "Terminal", None).await,
+        }
+    }
+
+    // ── Env ──────────────────────────────────────────────────────────────
+
+    pub async fn list_env(&self, workspace_id: i32, environment: &str) -> Result<Vec<Env>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT e.key, e.value, en.name, e.created_at, e.updated_at FROM env e JOIN environments en ON e.environment_id = en.id WHERE en.workspace_id = ?1 AND en.name = ?2 ORDER BY e.key",
+            (workspace_id, environment),
+        ).await?;
+        let mut vars = Vec::new();
+        while let Some(row) = rows.next().await? {
+            vars.push(env_from_row(row)?);
+        }
+        Ok(vars)
+    }
+
+    pub async fn get_env(&self, workspace_id: i32, environment: &str, key: &str) -> Result<Option<Env>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT e.key, e.value, en.name, e.created_at, e.updated_at FROM env e JOIN environments en ON e.environment_id = en.id WHERE en.workspace_id = ?1 AND en.name = ?2 AND e.key = ?3",
+            (workspace_id, environment, key),
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(Some(env_from_row(row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn set_env(&self, workspace_id: i32, environment: &str, key: &str, value: &str) -> Result<Env> {
+        let env_record = self.get_or_create_default_env(workspace_id).await?;
+        let env_id = if environment == "development" {
+            env_record.id
+        } else {
+            match self.get_environment_by_name(workspace_id, environment).await? {
+                Some(e) => e.id,
+                None => self.create_environment(workspace_id, environment).await?.id,
+            }
+        };
+        let conn = self.db.connect()?;
+        conn.execute(
+            "INSERT INTO env (environment_id, key, value) VALUES (?1, ?2, ?3) ON CONFLICT(environment_id, key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            (env_id, key, value),
+        )
+        .await?;
+        // Fetch the actual row to get correct timestamps
+        let result = self.get_env(workspace_id, environment, key).await?;
+        Ok(result.unwrap_or(Env {
+            key: key.to_string(),
+            value: value.to_string(),
+            environment: environment.to_string(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            updated_at: chrono::Utc::now().to_rfc3339(),
+        }))
+    }
+
+    pub async fn remove_env(&self, workspace_id: i32, environment: &str, key: &str) -> Result<()> {
+        let conn = self.db.connect()?;
+        conn.execute(
+            "DELETE FROM env WHERE environment_id = (SELECT id FROM environments WHERE workspace_id = ?1 AND name = ?2) AND key = ?3",
+            (workspace_id, environment, key),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn resolve_env(&self, workspace_id: i32, environment: &str) -> Result<std::collections::HashMap<String, String>> {
+        let vars = self.list_env(workspace_id, environment).await?;
+        let map = vars.into_iter().map(|v| (v.key, v.value)).collect();
+        Ok(map)
+    }
+
+    // ── Tasks ────────────────────────────────────────────────────────────
+
+    pub async fn list_tasks(&self, workspace_id: i32) -> Result<Vec<Task>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT name, command, description, depends FROM tasks WHERE workspace_id = ?1 ORDER BY name",
+            [workspace_id],
+        ).await?;
+        let mut tasks = Vec::new();
+        while let Some(row) = rows.next().await? {
+            tasks.push(task_from_row(row)?);
+        }
+        Ok(tasks)
+    }
+
+    pub async fn get_task(&self, workspace_id: i32, name: &str) -> Result<Option<Task>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query(
+            "SELECT name, command, description, depends FROM tasks WHERE workspace_id = ?1 AND name = ?2",
+            (workspace_id, name),
+        ).await?;
+        match rows.next().await? {
+            Some(row) => Ok(Some(task_from_row(row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn upsert_task(
+        &self,
+        workspace_id: i32,
+        name: &str,
+        command: &str,
+        description: &str,
+        depends: &[String],
+    ) -> Result<Task> {
+        let depends_json = serde_json::to_string(depends)?;
+        let conn = self.db.connect()?;
+        conn.execute(
+            "INSERT INTO tasks (workspace_id, name, command, description, depends) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(workspace_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends",
+            (workspace_id, name, command, description, depends_json.as_str()),
+        )
+        .await?;
+        self.get_task(workspace_id, name).await?.context("task not found after upsert")
+    }
+
+    pub async fn remove_task(&self, workspace_id: i32, name: &str) -> Result<()> {
+        let conn = self.db.connect()?;
+        conn.execute(
+            "DELETE FROM tasks WHERE workspace_id = ?1 AND name = ?2",
+            (workspace_id, name),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_task_cwd(&self, workspace_id: i32) -> Result<Option<String>> {
+        let ws = self.get_workspace(workspace_id).await?;
+        Ok(ws.and_then(|w| w.cwd))
+    }
+
     // ── Panes ────────────────────────────────────────────────────────────
 
     pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
@@ -104,15 +376,15 @@ impl Database {
         let extra_str = pane.extra.to_string();
         if pane.id == 0 {
             conn.execute(
-                "INSERT INTO panes (workspace_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                (pane.workspace_id, pane.kind.as_str(), pane.name.as_str(), pane.icon.as_deref(), pane.description.as_deref(), pane.cwd.as_deref(), pane.status.to_string().as_str(), pane.width, pane.height, pane.position as i32, pane.column_idx as i32, pane.row_idx as i32, extra_str.as_str()),
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                (pane.tab_id, pane.kind.as_str(), pane.name.as_str(), pane.icon.as_deref(), pane.description.as_deref(), pane.cwd.as_deref(), pane.status.to_string().as_str(), pane.width, pane.height, pane.position as i32, pane.column_idx as i32, pane.row_idx as i32, extra_str.as_str()),
             ).await?;
             let id = conn.last_insert_rowid() as i32;
             Ok(self.get_pane(id).await?.unwrap())
         } else {
             conn.execute(
-                "UPDATE panes SET workspace_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13 WHERE id = ?14",
-                (pane.workspace_id, pane.kind.as_str(), pane.name.as_str(), pane.icon.as_deref(), pane.description.as_deref(), pane.cwd.as_deref(), pane.status.to_string().as_str(), pane.width, pane.height, pane.position as i32, pane.column_idx as i32, pane.row_idx as i32, extra_str.as_str(), pane.id),
+                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13 WHERE id = ?14",
+                (pane.tab_id, pane.kind.as_str(), pane.name.as_str(), pane.icon.as_deref(), pane.description.as_deref(), pane.cwd.as_deref(), pane.status.to_string().as_str(), pane.width, pane.height, pane.position as i32, pane.column_idx as i32, pane.row_idx as i32, extra_str.as_str(), pane.id),
             ).await?;
             Ok(self.get_pane(pane.id).await?.unwrap())
         }
@@ -120,7 +392,7 @@ impl Database {
 
     pub async fn get_pane(&self, id: i32) -> Result<Option<Pane>> {
         let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, workspace_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, created_at, updated_at FROM panes WHERE id = ?1", [id]).await?;
+        let mut rows = conn.query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, created_at, updated_at FROM panes WHERE id = ?1", [id]).await?;
         match rows.next().await? {
             Some(row) => Ok(Some(pane_from_row(row)?)),
             None => Ok(None),
@@ -129,7 +401,17 @@ impl Database {
 
     pub async fn list_panes(&self, workspace_id: i32) -> Result<Vec<Pane>> {
         let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, workspace_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, created_at, updated_at FROM panes WHERE workspace_id = ?1 ORDER BY column_idx, row_idx", [workspace_id]).await?;
+        let mut rows = conn.query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.workspace_id = ?1 ORDER BY p.column_idx, p.row_idx", [workspace_id]).await?;
+        let mut panes = Vec::new();
+        while let Some(row) = rows.next().await? {
+            panes.push(pane_from_row(row)?);
+        }
+        Ok(panes)
+    }
+
+    pub async fn list_panes_by_tab(&self, tab_id: i32) -> Result<Vec<Pane>> {
+        let conn = self.db.connect()?;
+        let mut rows = conn.query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, created_at, updated_at FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx", [tab_id]).await?;
         let mut panes = Vec::new();
         while let Some(row) = rows.next().await? {
             panes.push(pane_from_row(row)?);
@@ -150,12 +432,6 @@ impl Database {
         if data.is_empty() {
             return Ok(());
         }
-        tracing::info!(
-            "append_pane_data: pane={}, kind={}, bytes={}",
-            pane_id,
-            kind,
-            data.len()
-        );
         let conn = self.db.connect()?;
         conn.execute(
             "INSERT INTO pane_data (pane_id, kind, data) VALUES (?1, ?2, ?3)",
@@ -178,13 +454,6 @@ impl Database {
             let data = row.get_value(0)?.as_blob().cloned().unwrap_or_default();
             chunks.push(data);
         }
-        tracing::info!(
-            "load_pane_data: pane={}, kind={}, chunks={}, total_bytes={}",
-            pane_id,
-            kind,
-            chunks.len(),
-            chunks.iter().map(|c| c.len()).sum::<usize>()
-        );
         if chunks.is_empty() {
             return Ok(None);
         }
@@ -273,6 +542,7 @@ impl Database {
         data: &str,
         focused_ws: i32,
         focused_pane_id: Option<i32>,
+        focused_tab_id: Option<i32>,
     ) -> Result<()> {
         let json_data: serde_json::Value =
             serde_json::from_str(data).unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
@@ -286,21 +556,21 @@ impl Database {
         };
         if exists {
             conn.execute(
-                "UPDATE sessions SET data = ?1, focused_ws = ?2, focused_pane_id = ?3 WHERE id = 1",
-                (data_str.as_str(), focused_ws, focused_pane_id),
+                "UPDATE sessions SET data = ?1, focused_ws = ?2, focused_pane_id = ?3, focused_tab_id = ?4 WHERE id = 1",
+                (data_str.as_str(), focused_ws, focused_pane_id, focused_tab_id),
             )
             .await?;
         } else {
-            conn.execute("INSERT INTO sessions (id, data, focused_ws, focused_pane_id) VALUES (1, ?1, ?2, ?3)", (data_str.as_str(), focused_ws, focused_pane_id)).await?;
+            conn.execute("INSERT INTO sessions (id, data, focused_ws, focused_pane_id, focused_tab_id) VALUES (1, ?1, ?2, ?3, ?4)", (data_str.as_str(), focused_ws, focused_pane_id, focused_tab_id)).await?;
         }
         Ok(())
     }
 
-    pub async fn load_session(&self) -> Result<Option<(String, i32, Option<i32>)>> {
+    pub async fn load_session(&self) -> Result<Option<(String, i32, Option<i32>, Option<i32>)>> {
         let conn = self.db.connect()?;
         let mut rows = conn
             .query(
-                "SELECT data, focused_ws, focused_pane_id FROM sessions WHERE id = 1",
+                "SELECT data, focused_ws, focused_pane_id, focused_tab_id FROM sessions WHERE id = 1",
                 (),
             )
             .await?;
@@ -313,312 +583,11 @@ impl Database {
                     .unwrap_or_else(|| "{}".to_string());
                 let focused_ws = row.get_value(1)?.as_integer().copied().unwrap_or(0) as i32;
                 let focused_pane_id = row.get_value(2)?.as_integer().map(|v| *v as i32);
-                Ok(Some((data, focused_ws, focused_pane_id)))
+                let focused_tab_id = row.get_value(3)?.as_integer().map(|v| *v as i32);
+                Ok(Some((data, focused_ws, focused_pane_id, focused_tab_id)))
             }
             None => Ok(None),
         }
-    }
-
-    // ── Dev Tools ────────────────────────────────────────────────────────
-
-    pub async fn list_dev_tools(&self, workspace_id: i32) -> Result<Vec<DevTool>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, name, version, installed, source FROM dev_tools WHERE workspace_id = ?1 ORDER BY name", [workspace_id]).await?;
-        let mut tools = Vec::new();
-        while let Some(row) = rows.next().await? {
-            tools.push(DevTool {
-                id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-                workspace_id,
-                name: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-                version: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-                installed: row
-                    .get_value(3)?
-                    .as_integer()
-                    .map(|v| *v != 0)
-                    .unwrap_or(false),
-                source: row.get_value(4)?.as_text().cloned().unwrap_or_default(),
-            });
-        }
-        Ok(tools)
-    }
-
-    pub async fn get_dev_tool(&self, workspace_id: i32, name: &str) -> Result<Option<DevTool>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, name, version, installed, source FROM dev_tools WHERE workspace_id = ?1 AND name = ?2", (workspace_id, name)).await?;
-        match rows.next().await? {
-            Some(row) => Ok(Some(DevTool {
-                id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-                workspace_id,
-                name: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-                version: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-                installed: row
-                    .get_value(3)?
-                    .as_integer()
-                    .map(|v| *v != 0)
-                    .unwrap_or(false),
-                source: row.get_value(4)?.as_text().cloned().unwrap_or_default(),
-            })),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn add_dev_tool(
-        &self,
-        workspace_id: i32,
-        name: &str,
-        version: &str,
-        installed: bool,
-        source: &str,
-    ) -> Result<DevTool> {
-        let conn = self.db.connect()?;
-        conn.execute("INSERT INTO dev_tools (workspace_id, name, version, installed, source) VALUES (?1, ?2, ?3, ?4, ?5)", (workspace_id, name, version, installed, source)).await?;
-        let id = conn.last_insert_rowid() as i32;
-        let mut rows = conn
-            .query(
-                "SELECT id, name, version, installed, source FROM dev_tools WHERE id = ?1",
-                [id],
-            )
-            .await?;
-        let row = rows
-            .next()
-            .await?
-            .context("failed to fetch inserted dev tool")?;
-        Ok(DevTool {
-            id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-            workspace_id,
-            name: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-            version: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-            installed: row
-                .get_value(3)?
-                .as_integer()
-                .map(|v| *v != 0)
-                .unwrap_or(false),
-            source: row.get_value(4)?.as_text().cloned().unwrap_or_default(),
-        })
-    }
-
-    pub async fn update_dev_tool(
-        &self,
-        workspace_id: i32,
-        name: &str,
-        version: Option<&str>,
-        installed: Option<bool>,
-    ) -> Result<()> {
-        let conn = self.db.connect()?;
-        if let Some(v) = version {
-            conn.execute(
-                "UPDATE dev_tools SET version = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (v, workspace_id, name),
-            )
-            .await?;
-        }
-        if let Some(i) = installed {
-            conn.execute(
-                "UPDATE dev_tools SET installed = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (i, workspace_id, name),
-            )
-            .await?;
-        }
-        Ok(())
-    }
-
-    pub async fn remove_dev_tool(&self, workspace_id: i32, name: &str) -> Result<()> {
-        let conn = self.db.connect()?;
-        conn.execute(
-            "DELETE FROM dev_tools WHERE workspace_id = ?1 AND name = ?2",
-            (workspace_id, name),
-        )
-        .await?;
-        Ok(())
-    }
-
-    // ── Environment Variables ────────────────────────────────────────────
-
-    pub async fn list_env_vars(&self, workspace_id: i32) -> Result<Vec<EnvVar>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn
-            .query(
-                "SELECT id, key, value FROM env_vars WHERE workspace_id = ?1 ORDER BY key",
-                [workspace_id],
-            )
-            .await?;
-        let mut vars = Vec::new();
-        while let Some(row) = rows.next().await? {
-            vars.push(EnvVar {
-                id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-                workspace_id,
-                key: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-                value: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-            });
-        }
-        Ok(vars)
-    }
-
-    pub async fn get_env_var(&self, workspace_id: i32, key: &str) -> Result<Option<EnvVar>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn
-            .query(
-                "SELECT id, key, value FROM env_vars WHERE workspace_id = ?1 AND key = ?2",
-                (workspace_id, key),
-            )
-            .await?;
-        match rows.next().await? {
-            Some(row) => Ok(Some(EnvVar {
-                id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-                workspace_id,
-                key: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-                value: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-            })),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn set_env_var(&self, workspace_id: i32, key: &str, value: &str) -> Result<EnvVar> {
-        let conn = self.db.connect()?;
-        let exists = {
-            let mut rows = conn
-                .query(
-                    "SELECT 1 FROM env_vars WHERE workspace_id = ?1 AND key = ?2",
-                    (workspace_id, key),
-                )
-                .await?;
-            rows.next().await?.is_some()
-        };
-        if exists {
-            conn.execute(
-                "UPDATE env_vars SET value = ?1 WHERE workspace_id = ?2 AND key = ?3",
-                (value, workspace_id, key),
-            )
-            .await?;
-        } else {
-            conn.execute(
-                "INSERT INTO env_vars (workspace_id, key, value) VALUES (?1, ?2, ?3)",
-                (workspace_id, key, value),
-            )
-            .await?;
-        }
-        let mut rows = conn
-            .query(
-                "SELECT id, key, value FROM env_vars WHERE workspace_id = ?1 AND key = ?2",
-                (workspace_id, key),
-            )
-            .await?;
-        let row = rows.next().await?.context("failed to fetch env var")?;
-        Ok(EnvVar {
-            id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-            workspace_id,
-            key: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-            value: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-        })
-    }
-
-    pub async fn remove_env_var(&self, workspace_id: i32, key: &str) -> Result<()> {
-        let conn = self.db.connect()?;
-        conn.execute(
-            "DELETE FROM env_vars WHERE workspace_id = ?1 AND key = ?2",
-            (workspace_id, key),
-        )
-        .await?;
-        Ok(())
-    }
-
-    // ── Tasks ────────────────────────────────────────────────────────────
-
-    pub async fn list_tasks(&self, workspace_id: i32) -> Result<Vec<Task>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, name, command, description, depends, cwd FROM tasks WHERE workspace_id = ?1 ORDER BY name", [workspace_id]).await?;
-        let mut tasks = Vec::new();
-        while let Some(row) = rows.next().await? {
-            tasks.push(task_from_row(row, workspace_id)?);
-        }
-        Ok(tasks)
-    }
-
-    pub async fn get_task(&self, workspace_id: i32, name: &str) -> Result<Option<Task>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn.query("SELECT id, name, command, description, depends, cwd FROM tasks WHERE workspace_id = ?1 AND name = ?2", (workspace_id, name)).await?;
-        match rows.next().await? {
-            Some(row) => Ok(Some(task_from_row(row, workspace_id)?)),
-            None => Ok(None),
-        }
-    }
-
-    pub async fn add_task(
-        &self,
-        workspace_id: i32,
-        name: &str,
-        command: &str,
-        description: &str,
-        depends: &[String],
-        cwd: Option<&str>,
-    ) -> Result<Task> {
-        let depends_json = serde_json::to_string(depends)?;
-        let conn = self.db.connect()?;
-        conn.execute("INSERT INTO tasks (workspace_id, name, command, description, depends, cwd) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", (workspace_id, name, command, description, depends_json.as_str(), cwd)).await?;
-        let id = conn.last_insert_rowid() as i32;
-        let mut rows = conn
-            .query(
-                "SELECT id, name, command, description, depends, cwd FROM tasks WHERE id = ?1",
-                [id],
-            )
-            .await?;
-        let row = rows
-            .next()
-            .await?
-            .context("failed to fetch inserted task")?;
-        task_from_row(row, workspace_id)
-    }
-
-    pub async fn update_task(
-        &self,
-        workspace_id: i32,
-        name: &str,
-        command: Option<&str>,
-        description: Option<&str>,
-        depends: Option<&[String]>,
-        cwd: Option<&str>,
-    ) -> Result<()> {
-        let conn = self.db.connect()?;
-        if let Some(cmd) = command {
-            conn.execute(
-                "UPDATE tasks SET command = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (cmd, workspace_id, name),
-            )
-            .await?;
-        }
-        if let Some(desc) = description {
-            conn.execute(
-                "UPDATE tasks SET description = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (desc, workspace_id, name),
-            )
-            .await?;
-        }
-        if let Some(deps) = depends {
-            let deps_json = serde_json::to_string(deps)?;
-            conn.execute(
-                "UPDATE tasks SET depends = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (deps_json.as_str(), workspace_id, name),
-            )
-            .await?;
-        }
-        if let Some(c) = cwd {
-            conn.execute(
-                "UPDATE tasks SET cwd = ?1 WHERE workspace_id = ?2 AND name = ?3",
-                (c, workspace_id, name),
-            )
-            .await?;
-        }
-        Ok(())
-    }
-
-    pub async fn remove_task(&self, workspace_id: i32, name: &str) -> Result<()> {
-        let conn = self.db.connect()?;
-        conn.execute(
-            "DELETE FROM tasks WHERE workspace_id = ?1 AND name = ?2",
-            (workspace_id, name),
-        )
-        .await?;
-        Ok(())
     }
 
     // ── Notifications ────────────────────────────────────────────────────
@@ -877,32 +846,12 @@ impl PaneDb for DbArcInner {
 // ── Domain Types ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
-pub struct DevTool {
+pub struct Environment {
     pub id: i32,
     pub workspace_id: i32,
     pub name: String,
-    pub version: String,
-    pub installed: bool,
-    pub source: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct EnvVar {
-    pub id: i32,
-    pub workspace_id: i32,
-    pub key: String,
-    pub value: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct Task {
-    pub id: i32,
-    pub workspace_id: i32,
-    pub name: String,
-    pub command: String,
-    pub description: String,
-    pub depends: Vec<String>,
-    pub cwd: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone)]
@@ -932,6 +881,49 @@ fn workspace_from_row(row: turso::Row) -> Result<Workspace> {
     })
 }
 
+fn environment_from_row(row: turso::Row) -> Result<Environment> {
+    Ok(Environment {
+        id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
+        workspace_id: row.get_value(1)?.as_integer().copied().unwrap_or(0) as i32,
+        name: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
+        created_at: row.get_value(3)?.as_text().cloned().unwrap_or_default(),
+        updated_at: row.get_value(4)?.as_text().cloned().unwrap_or_default(),
+    })
+}
+
+fn env_from_row(row: turso::Row) -> Result<Env> {
+    Ok(Env {
+        key: row.get_value(0)?.as_text().cloned().unwrap_or_default(),
+        value: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
+        environment: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
+        created_at: row.get_value(3)?.as_text().cloned().unwrap_or_default(),
+        updated_at: row.get_value(4)?.as_text().cloned().unwrap_or_default(),
+    })
+}
+
+fn task_from_row(row: turso::Row) -> Result<Task> {
+    let depends_str = row.get_value(3)?.as_text().cloned().unwrap_or_else(|| "[]".to_string());
+    let depends: Vec<String> = serde_json::from_str(&depends_str).unwrap_or_default();
+    Ok(Task {
+        name: row.get_value(0)?.as_text().cloned().unwrap_or_default(),
+        command: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
+        description: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
+        depends,
+    })
+}
+
+fn tab_from_row(row: turso::Row) -> Result<Tab> {
+    Ok(Tab {
+        id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
+        workspace_id: row.get_value(1)?.as_integer().copied().unwrap_or(0) as i32,
+        name: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
+        icon: row.get_value(3)?.as_text().cloned(),
+        position: row.get_value(4)?.as_integer().copied().unwrap_or(0) as u32,
+        created_at: row.get_value(5)?.as_text().cloned().unwrap_or_default(),
+        updated_at: row.get_value(6)?.as_text().cloned().unwrap_or_default(),
+    })
+}
+
 fn pane_from_row(row: turso::Row) -> Result<Pane> {
     let status_str = row.get_value(7)?.as_text().cloned().unwrap_or_default();
     let status = match status_str.as_str() {
@@ -949,7 +941,7 @@ fn pane_from_row(row: turso::Row) -> Result<Pane> {
         serde_json::from_str(&extra_str).unwrap_or(serde_json::json!({}));
     Ok(Pane {
         id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-        workspace_id: row.get_value(1)?.as_integer().copied().unwrap_or(0) as i32,
+        tab_id: row.get_value(1)?.as_integer().copied().unwrap_or(0) as i32,
         kind: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
         name: row.get_value(3)?.as_text().cloned().unwrap_or_default(),
         icon: row.get_value(4)?.as_text().cloned(),
@@ -972,24 +964,6 @@ fn pane_from_row(row: turso::Row) -> Result<Pane> {
         extra,
         created_at: row.get_value(14)?.as_text().cloned().unwrap_or_default(),
         updated_at: row.get_value(15)?.as_text().cloned().unwrap_or_default(),
-    })
-}
-
-fn task_from_row(row: turso::Row, workspace_id: i32) -> Result<Task> {
-    let depends_str = row
-        .get_value(4)?
-        .as_text()
-        .cloned()
-        .unwrap_or_else(|| "[]".to_string());
-    let depends: Vec<String> = serde_json::from_str(&depends_str).unwrap_or_default();
-    Ok(Task {
-        id: row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32,
-        workspace_id,
-        name: row.get_value(1)?.as_text().cloned().unwrap_or_default(),
-        command: row.get_value(2)?.as_text().cloned().unwrap_or_default(),
-        description: row.get_value(3)?.as_text().cloned().unwrap_or_default(),
-        depends,
-        cwd: row.get_value(5)?.as_text().cloned(),
     })
 }
 

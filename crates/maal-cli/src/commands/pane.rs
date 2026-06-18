@@ -6,18 +6,22 @@ use crate::table::DockerTable;
 
 #[derive(Subcommand)]
 pub enum PaneCommand {
-    /// List panes in a workspace
+    /// List panes in a workspace or tab
     Ls {
-        /// Workspace ID
+        /// Workspace ID (lists all panes across all tabs)
         #[arg(long)]
-        workspace: i32,
+        workspace: Option<i32>,
+
+        /// Tab ID (lists panes in this tab only)
+        #[arg(long)]
+        tab: Option<i32>,
     },
 
     /// Create a new pane
     Create {
-        /// Workspace ID
+        /// Tab ID
         #[arg(long)]
-        workspace: i32,
+        tab: i32,
 
         /// Pane kind (terminal, explorer, empty)
         #[arg(long, default_value = "terminal")]
@@ -145,14 +149,21 @@ pub enum PaneCommand {
 
 pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        PaneCommand::Ls { workspace } => {
-            let panes = client.list_panes(workspace).await?;
+        PaneCommand::Ls { workspace, tab } => {
+            let panes = if let Some(tab_id) = tab {
+                client.list_panes_by_tab(tab_id).await?
+            } else if let Some(ws_id) = workspace {
+                client.list_panes(ws_id).await?
+            } else {
+                anyhow::bail!("either --workspace or --tab must be specified");
+            };
 
             if json {
                 let items: Vec<serde_json::Value> = panes
                     .iter()
                     .map(|p| serde_json::json!({
                         "id": p.id,
+                        "tab_id": p.tab_id,
                         "kind": p.kind,
                         "name": p.name,
                         "icon": p.icon,
@@ -174,7 +185,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             }
 
             if panes.is_empty() {
-                println!("{}", "No panes in this workspace.".dimmed());
+                println!("{}", "No panes.".dimmed());
                 return Ok(());
             }
 
@@ -197,7 +208,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         }
 
         PaneCommand::Create {
-            workspace,
+            tab,
             kind,
             name,
             cwd,
@@ -212,7 +223,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         } => {
             let pane = client
                 .create_pane(
-                    workspace,
+                    tab,
                     &kind,
                     &name,
                     cwd.as_deref(),
@@ -229,7 +240,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": pane.id,
-                    "workspace_id": pane.workspace_id,
+                    "tab_id": pane.tab_id,
                     "kind": pane.kind,
                     "name": pane.name,
                     "icon": pane.icon,
@@ -261,7 +272,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": p.id,
-                    "workspace_id": p.workspace_id,
+                    "tab_id": p.tab_id,
                     "kind": p.kind,
                     "name": p.name,
                     "icon": p.icon,
@@ -280,7 +291,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 return Ok(());
             }
             println!("ID:          {}", p.id);
-            println!("Workspace:   {}", p.workspace_id);
+            println!("Tab:         {}", p.tab_id);
             println!("Kind:        {}", p.kind.yellow());
             println!("Name:        {}", p.name.cyan());
             println!("Icon:        {}", p.icon.unwrap_or_default());
@@ -339,7 +350,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": p.id,
-                    "workspace_id": p.workspace_id,
+                    "tab_id": p.tab_id,
                     "kind": p.kind,
                     "name": p.name,
                     "icon": p.icon,

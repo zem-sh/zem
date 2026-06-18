@@ -19,19 +19,16 @@ use maal_common::proto::{
     SaveSessionRequest, SaveSessionResponse,
     UpdatePaneRequest, UpdatePaneResponse,
     UpdateWorkspaceRequest, UpdateWorkspaceResponse, Workspace as ProtoWorkspace,
-    ListDevToolsRequest, ListDevToolsResponse,
-    AddDevToolRequest, AddDevToolResponse,
-    RemoveDevToolRequest, RemoveDevToolResponse,
-    InstallDevToolRequest, InstallDevToolResponse,
-    UninstallDevToolRequest, UninstallDevToolResponse,
-    ListDevToolVersionsRequest, ListDevToolVersionsResponse,
-    DevTool as ProtoDevTool,
-    ListEnvVarsRequest, ListEnvVarsResponse,
-    GetEnvVarRequest, GetEnvVarResponse,
-    SetEnvVarRequest, SetEnvVarResponse,
-    RemoveEnvVarRequest, RemoveEnvVarResponse,
+    ListEnvironmentsRequest, ListEnvironmentsResponse,
+    CreateEnvironmentRequest, CreateEnvironmentResponse,
+    DeleteEnvironmentRequest, DeleteEnvironmentResponse,
+    Environment as ProtoEnvironment,
+    ListEnvRequest, ListEnvResponse,
+    GetEnvRequest, GetEnvResponse,
+    SetEnvRequest, SetEnvResponse,
+    RemoveEnvRequest, RemoveEnvResponse,
     ResolveEnvRequest, ResolveEnvResponse,
-    EnvVar as ProtoEnvVar,
+    Env as ProtoEnv,
     ListTasksRequest, ListTasksResponse,
     GetTaskRequest, GetTaskResponse,
     AddTaskRequest, AddTaskResponse,
@@ -39,6 +36,11 @@ use maal_common::proto::{
     RemoveTaskRequest, RemoveTaskResponse,
     RunTaskRequest, RunTaskResponse,
     Task as ProtoTask,
+    ListTabsRequest, ListTabsResponse,
+    CreateTabRequest, CreateTabResponse,
+    UpdateTabRequest, UpdateTabResponse,
+    DeleteTabRequest, DeleteTabResponse,
+    Tab as ProtoTab,
     PushNotificationRequest, PushNotificationResponse,
     ListNotificationsRequest, ListNotificationsResponse,
     ReadNotificationRequest, ReadNotificationResponse,
@@ -139,6 +141,186 @@ impl MaalService for MaalServiceImpl {
         Ok(Response::new(DeleteWorkspaceResponse {}))
     }
 
+    // ── Environments ─────────────────────────────────────────────────────
+
+    async fn list_environments(
+        &self,
+        request: Request<ListEnvironmentsRequest>,
+    ) -> Result<Response<ListEnvironmentsResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let envs = db.list_environments(req.workspace_id).await.map_err(internal_err)?;
+        let proto_envs = envs.into_iter().map(environment_to_proto).collect();
+        Ok(Response::new(ListEnvironmentsResponse { environments: proto_envs }))
+    }
+
+    async fn create_environment(
+        &self,
+        request: Request<CreateEnvironmentRequest>,
+    ) -> Result<Response<CreateEnvironmentResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let env = db.create_environment(req.workspace_id, &req.name).await.map_err(internal_err)?;
+        Ok(Response::new(CreateEnvironmentResponse { environment: Some(environment_to_proto(env)) }))
+    }
+
+    async fn delete_environment(
+        &self,
+        request: Request<DeleteEnvironmentRequest>,
+    ) -> Result<Response<DeleteEnvironmentResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.delete_environment(req.id).await.map_err(internal_err)?;
+        Ok(Response::new(DeleteEnvironmentResponse {}))
+    }
+
+    // ── Env ──────────────────────────────────────────────────────────────
+
+    async fn list_env(
+        &self,
+        request: Request<ListEnvRequest>,
+    ) -> Result<Response<ListEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let vars = db.list_env(req.workspace_id, &req.environment).await.map_err(internal_err)?;
+        let proto_vars: Vec<ProtoEnv> = vars.into_iter().map(env_to_proto).collect();
+        Ok(Response::new(ListEnvResponse { vars: proto_vars }))
+    }
+
+    async fn get_env(
+        &self,
+        request: Request<GetEnvRequest>,
+    ) -> Result<Response<GetEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        match db.get_env(req.workspace_id, &req.environment, &req.key).await.map_err(internal_err)? {
+            Some(v) => Ok(Response::new(GetEnvResponse { var: Some(env_to_proto(v)) })),
+            None => Err(Status::not_found("env var not found")),
+        }
+    }
+
+    async fn set_env(
+        &self,
+        request: Request<SetEnvRequest>,
+    ) -> Result<Response<SetEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let var = db.set_env(req.workspace_id, &req.environment, &req.key, &req.value).await.map_err(internal_err)?;
+        Ok(Response::new(SetEnvResponse { var: Some(env_to_proto(var)) }))
+    }
+
+    async fn remove_env(
+        &self,
+        request: Request<RemoveEnvRequest>,
+    ) -> Result<Response<RemoveEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.remove_env(req.workspace_id, &req.environment, &req.key).await.map_err(internal_err)?;
+        Ok(Response::new(RemoveEnvResponse {}))
+    }
+
+    async fn resolve_env(
+        &self,
+        request: Request<ResolveEnvRequest>,
+    ) -> Result<Response<ResolveEnvResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let env_map = db.resolve_env(req.workspace_id, &req.environment).await.map_err(internal_err)?;
+        Ok(Response::new(ResolveEnvResponse { vars: env_map }))
+    }
+
+    // ── Tasks ────────────────────────────────────────────────────────────
+
+    async fn list_tasks(
+        &self,
+        request: Request<ListTasksRequest>,
+    ) -> Result<Response<ListTasksResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tasks = db.list_tasks(req.workspace_id).await.map_err(internal_err)?;
+        let proto_tasks: Vec<ProtoTask> = tasks.into_iter().map(task_to_proto).collect();
+        Ok(Response::new(ListTasksResponse { tasks: proto_tasks }))
+    }
+
+    async fn get_task(
+        &self,
+        request: Request<GetTaskRequest>,
+    ) -> Result<Response<GetTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        match db.get_task(req.workspace_id, &req.name).await.map_err(internal_err)? {
+            Some(t) => Ok(Response::new(GetTaskResponse { task: Some(task_to_proto(t)) })),
+            None => Err(Status::not_found("task not found")),
+        }
+    }
+
+    async fn add_task(
+        &self,
+        request: Request<AddTaskRequest>,
+    ) -> Result<Response<AddTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let task = db.upsert_task(
+            req.workspace_id,
+            &req.name,
+            &req.command,
+            req.description.as_deref().unwrap_or(""),
+            &req.depends,
+        ).await.map_err(internal_err)?;
+        Ok(Response::new(AddTaskResponse { task: Some(task_to_proto(task)) }))
+    }
+
+    async fn update_task(
+        &self,
+        request: Request<UpdateTaskRequest>,
+    ) -> Result<Response<UpdateTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        // For update, we need to merge with existing task data
+        let existing = db.get_task(req.workspace_id, &req.name).await.map_err(internal_err)?
+            .ok_or_else(|| Status::not_found("task not found"))?;
+        let command = req.command.as_deref().unwrap_or(&existing.command);
+        let description = req.description.as_deref().unwrap_or(&existing.description);
+        let depends = if req.depends.is_empty() { &existing.depends } else { &req.depends };
+        let task = db.upsert_task(
+            req.workspace_id,
+            &req.name,
+            command,
+            description,
+            depends,
+        ).await.map_err(internal_err)?;
+        Ok(Response::new(UpdateTaskResponse { task: Some(task_to_proto(task)) }))
+    }
+
+    async fn remove_task(
+        &self,
+        request: Request<RemoveTaskRequest>,
+    ) -> Result<Response<RemoveTaskResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.remove_task(req.workspace_id, &req.name).await.map_err(internal_err)?;
+        Ok(Response::new(RemoveTaskResponse {}))
+    }
+
+    async fn run_task(
+        &self,
+        request: Request<RunTaskRequest>,
+    ) -> Result<Response<RunTaskResponse>, Status> {
+        let req = request.into_inner();
+        let task_cwd = {
+            let db = self.db.lock().await;
+            db.get_task_cwd(req.workspace_id).await.map_err(internal_err)?
+                .ok_or_else(|| Status::invalid_argument("workspace has no cwd set"))?
+        };
+        let task = {
+            let db = self.db.lock().await;
+            db.get_task(req.workspace_id, &req.name).await.map_err(internal_err)?
+                .ok_or_else(|| Status::not_found("task not found"))?
+        };
+        let (exit_code, output) = run_command(&task_cwd, &task.command).await;
+        Ok(Response::new(RunTaskResponse { exit_code, output }))
+    }
+
     // ── Panes ────────────────────────────────────────────────────────────
 
     async fn list_panes(
@@ -147,7 +329,11 @@ impl MaalService for MaalServiceImpl {
     ) -> Result<Response<ListPanesResponse>, Status> {
         let req = request.into_inner();
         let db = self.db.lock().await;
-        let panes = db.list_panes(req.workspace_id).await.map_err(internal_err)?;
+        let panes = if let Some(tab_id) = req.tab_id {
+            db.list_panes_by_tab(tab_id).await.map_err(internal_err)?
+        } else {
+            db.list_panes(req.workspace_id).await.map_err(internal_err)?
+        };
         let proto_panes = panes.into_iter().map(pane_to_proto).collect();
         Ok(Response::new(ListPanesResponse { panes: proto_panes }))
     }
@@ -157,7 +343,7 @@ impl MaalService for MaalServiceImpl {
         request: Request<CreatePaneRequest>,
     ) -> Result<Response<CreatePaneResponse>, Status> {
         let req = request.into_inner();
-        let mut pane = Pane::new(req.workspace_id, req.kind, req.name);
+        let mut pane = Pane::new(req.tab_id, req.kind, req.name);
         pane.icon = req.icon;
         pane.description = req.description;
         pane.cwd = req.cwd;
@@ -237,6 +423,49 @@ impl MaalService for MaalServiceImpl {
         Ok(Response::new(DeletePaneResponse {}))
     }
 
+    // ── Tabs ────────────────────────────────────────────────────────────
+
+    async fn list_tabs(
+        &self,
+        request: Request<ListTabsRequest>,
+    ) -> Result<Response<ListTabsResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tabs = db.list_tabs(req.workspace_id).await.map_err(internal_err)?;
+        let proto_tabs = tabs.into_iter().map(tab_to_proto).collect();
+        Ok(Response::new(ListTabsResponse { tabs: proto_tabs }))
+    }
+
+    async fn create_tab(
+        &self,
+        request: Request<CreateTabRequest>,
+    ) -> Result<Response<CreateTabResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tab = db.create_tab(req.workspace_id, &req.name, req.icon.as_deref()).await.map_err(internal_err)?;
+        Ok(Response::new(CreateTabResponse { tab: Some(tab_to_proto(tab)) }))
+    }
+
+    async fn update_tab(
+        &self,
+        request: Request<UpdateTabRequest>,
+    ) -> Result<Response<UpdateTabResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        let tab = db.update_tab(req.id, req.name.as_deref(), req.icon.as_deref(), req.position).await.map_err(internal_err)?;
+        Ok(Response::new(UpdateTabResponse { tab: Some(tab_to_proto(tab)) }))
+    }
+
+    async fn delete_tab(
+        &self,
+        request: Request<DeleteTabRequest>,
+    ) -> Result<Response<DeleteTabResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        db.delete_tab(req.id).await.map_err(internal_err)?;
+        Ok(Response::new(DeleteTabResponse {}))
+    }
+
     // ── PTY Stream (bidirectional) ───────────────────────────────────────
 
     type StreamPaneStream = Pin<Box<dyn Stream<Item = Result<PaneOutput, Status>> + Send>>;
@@ -268,14 +497,12 @@ impl MaalService for MaalServiceImpl {
                                     "init" => {
                                         let pane_id: i32 = input.pane_id;
 
-                                        // Parse addon-specific init data
                                         let _init: serde_json::Value = if !data.is_empty() {
                                             serde_json::from_slice(data).unwrap_or(serde_json::Value::Null)
                                         } else {
                                             serde_json::Value::Null
                                         };
 
-                                        // Look up pane kind from DB
                                         let pane_kind_str = {
                                             let db_lock = db.lock().await;
                                             match db_lock.get_pane(pane_id).await {
@@ -285,11 +512,9 @@ impl MaalService for MaalServiceImpl {
                                         };
                                         pane_kind = Some(pane_kind_str.clone());
 
-                                        // Delegate init to pane gateway
                                         let db_lock = db.lock().await;
                                         match pane_gateway.init_pane(pane_id, &pane_kind_str, &*db_lock).await {
                                             Ok((h, scrollback)) => {
-                                                // Send scrollback directly to gRPC output (before broadcast)
                                                 if !scrollback.is_empty() {
                                                     let _ = output_tx.send(Ok(PaneOutput {
                                                         pane_id,
@@ -298,7 +523,6 @@ impl MaalService for MaalServiceImpl {
                                                     })).await;
                                                 }
 
-                                                // Now subscribe to broadcast for PTY output
                                                 let rx = h.output_tx.subscribe();
                                                 broadcast_rx = Some(rx);
                                                 handle = Some(h);
@@ -323,7 +547,6 @@ impl MaalService for MaalServiceImpl {
                                     "resize" => {
                                         if let Some(ref h) = handle {
                                             let kind_str = pane_kind.as_deref().unwrap_or("terminal");
-                                            // Parse addon-specific resize data
                                             if let Ok(resize) = serde_json::from_slice::<serde_json::Value>(data) {
                                                 let cols = resize.get("cols").and_then(|v| v.as_u64()).unwrap_or(80) as u16;
                                                 let rows = resize.get("rows").and_then(|v| v.as_u64()).unwrap_or(24) as u16;
@@ -402,8 +625,9 @@ impl MaalService for MaalServiceImpl {
         let req = request.into_inner();
         let focused_ws = req.focused_ws.unwrap_or(0);
         let focused_pane_id = req.focused_pane_id;
+        let focused_tab_id = req.focused_tab_id;
         let db = self.db.lock().await;
-        db.save_session(&req.data, focused_ws, focused_pane_id).await.map_err(internal_err)?;
+        db.save_session(&req.data, focused_ws, focused_pane_id, focused_tab_id).await.map_err(internal_err)?;
         Ok(Response::new(SaveSessionResponse {}))
     }
 
@@ -414,11 +638,11 @@ impl MaalService for MaalServiceImpl {
         let db = self.db.lock().await;
         let result = db.load_session().await.map_err(internal_err)?;
         match result {
-            Some((data, focused_ws, focused_pane_id)) => {
-                Ok(Response::new(LoadSessionResponse { data, focused_ws, focused_pane_id }))
+            Some((data, focused_ws, focused_pane_id, focused_tab_id)) => {
+                Ok(Response::new(LoadSessionResponse { data, focused_ws, focused_pane_id, focused_tab_id }))
             }
             None => Ok(Response::new(LoadSessionResponse {
-                data: "{}".to_string(), focused_ws: 0, focused_pane_id: None,
+                data: "{}".to_string(), focused_ws: 0, focused_pane_id: None, focused_tab_id: None,
             })),
         }
     }
@@ -480,235 +704,6 @@ impl MaalService for MaalServiceImpl {
         let db = self.db.lock().await;
         db.remove_notification(req.id).await.map_err(internal_err)?;
         Ok(Response::new(RemoveNotificationResponse {}))
-    }
-
-    // ── Dev Tools ────────────────────────────────────────────────────────
-
-    async fn list_dev_tools(
-        &self,
-        request: Request<ListDevToolsRequest>,
-    ) -> Result<Response<ListDevToolsResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let tools = db.list_dev_tools(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
-        let proto_tools: Vec<ProtoDevTool> = tools.into_iter().map(|t| ProtoDevTool {
-            name: t.name, version: t.version, installed: t.installed, latest: None, source: t.source,
-        }).collect();
-        Ok(Response::new(ListDevToolsResponse { tools: proto_tools }))
-    }
-
-    async fn add_dev_tool(
-        &self,
-        request: Request<AddDevToolRequest>,
-    ) -> Result<Response<AddDevToolResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let tool = db.add_dev_tool(
-            req.workspace_id, &req.name,
-            req.version.as_deref().unwrap_or("latest"),
-            false, "mise",
-        ).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(AddDevToolResponse { tool: Some(ProtoDevTool {
-            name: tool.name, version: tool.version, installed: tool.installed, latest: None, source: tool.source,
-        }) }))
-    }
-
-    async fn remove_dev_tool(
-        &self,
-        request: Request<RemoveDevToolRequest>,
-    ) -> Result<Response<RemoveDevToolResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.remove_dev_tool(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(RemoveDevToolResponse {}))
-    }
-
-    async fn install_dev_tool(
-        &self,
-        request: Request<InstallDevToolRequest>,
-    ) -> Result<Response<InstallDevToolResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.update_dev_tool(req.workspace_id, &req.name, None, Some(true)).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(InstallDevToolResponse {}))
-    }
-
-    async fn uninstall_dev_tool(
-        &self,
-        request: Request<UninstallDevToolRequest>,
-    ) -> Result<Response<UninstallDevToolResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.update_dev_tool(req.workspace_id, &req.name, None, Some(false)).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(UninstallDevToolResponse {}))
-    }
-
-    async fn list_dev_tool_versions(
-        &self,
-        _request: Request<ListDevToolVersionsRequest>,
-    ) -> Result<Response<ListDevToolVersionsResponse>, Status> {
-        Ok(Response::new(ListDevToolVersionsResponse { versions: vec!["latest".to_string()] }))
-    }
-
-    // ── Environment Variables ────────────────────────────────────────────
-
-    async fn list_env_vars(
-        &self,
-        request: Request<ListEnvVarsRequest>,
-    ) -> Result<Response<ListEnvVarsResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let vars = db.list_env_vars(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
-        let proto_vars: Vec<ProtoEnvVar> = vars.into_iter().map(|v| ProtoEnvVar { key: v.key, value: v.value }).collect();
-        Ok(Response::new(ListEnvVarsResponse { vars: proto_vars }))
-    }
-
-    async fn get_env_var(
-        &self,
-        request: Request<GetEnvVarRequest>,
-    ) -> Result<Response<GetEnvVarResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let var = db.get_env_var(req.workspace_id, &req.key).await.map_err(|e| Status::internal(e.to_string()))?;
-        match var {
-            Some(v) => Ok(Response::new(GetEnvVarResponse { var: Some(ProtoEnvVar { key: v.key, value: v.value }) })),
-            None => Err(Status::not_found("env var not found")),
-        }
-    }
-
-    async fn set_env_var(
-        &self,
-        request: Request<SetEnvVarRequest>,
-    ) -> Result<Response<SetEnvVarResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let var = db.set_env_var(req.workspace_id, &req.key, &req.value).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(SetEnvVarResponse { var: Some(ProtoEnvVar { key: var.key, value: var.value }) }))
-    }
-
-    async fn remove_env_var(
-        &self,
-        request: Request<RemoveEnvVarRequest>,
-    ) -> Result<Response<RemoveEnvVarResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.remove_env_var(req.workspace_id, &req.key).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(RemoveEnvVarResponse {}))
-    }
-
-    async fn resolve_env(
-        &self,
-        request: Request<ResolveEnvRequest>,
-    ) -> Result<Response<ResolveEnvResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let vars = db.list_env_vars(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
-        let env_map: std::collections::HashMap<String, String> = vars.into_iter().map(|v| (v.key, v.value)).collect();
-        Ok(Response::new(ResolveEnvResponse { vars: env_map }))
-    }
-
-    // ── Tasks ────────────────────────────────────────────────────────────
-
-    async fn list_tasks(
-        &self,
-        request: Request<ListTasksRequest>,
-    ) -> Result<Response<ListTasksResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let tasks = db.list_tasks(req.workspace_id).await.map_err(|e| Status::internal(e.to_string()))?;
-        let proto_tasks: Vec<ProtoTask> = tasks.into_iter().map(|t| ProtoTask {
-            name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
-        }).collect();
-        Ok(Response::new(ListTasksResponse { tasks: proto_tasks }))
-    }
-
-    async fn get_task(
-        &self,
-        request: Request<GetTaskRequest>,
-    ) -> Result<Response<GetTaskResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
-        match task {
-            Some(t) => Ok(Response::new(GetTaskResponse { task: Some(ProtoTask {
-                name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
-            }) })),
-            None => Err(Status::not_found("task not found")),
-        }
-    }
-
-    async fn add_task(
-        &self,
-        request: Request<AddTaskRequest>,
-    ) -> Result<Response<AddTaskResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let task = db.add_task(
-            req.workspace_id, &req.name, &req.command,
-            req.description.as_deref().unwrap_or(""),
-            &req.depends, req.cwd.as_deref(),
-        ).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(AddTaskResponse { task: Some(ProtoTask {
-            name: task.name, command: task.command, description: Some(task.description), depends: task.depends, cwd: task.cwd,
-        }) }))
-    }
-
-    async fn update_task(
-        &self,
-        request: Request<UpdateTaskRequest>,
-    ) -> Result<Response<UpdateTaskResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let depends = if req.depends.is_empty() { None } else { Some(req.depends.as_slice()) };
-        db.update_task(
-            req.workspace_id, &req.name,
-            req.command.as_deref(), req.description.as_deref(),
-            depends, req.cwd.as_deref(),
-        ).await.map_err(|e| Status::internal(e.to_string()))?;
-
-        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
-        match task {
-            Some(t) => Ok(Response::new(UpdateTaskResponse { task: Some(ProtoTask {
-                name: t.name, command: t.command, description: Some(t.description), depends: t.depends, cwd: t.cwd,
-            }) })),
-            None => Err(Status::not_found("task not found")),
-        }
-    }
-
-    async fn remove_task(
-        &self,
-        request: Request<RemoveTaskRequest>,
-    ) -> Result<Response<RemoveTaskResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.remove_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
-        Ok(Response::new(RemoveTaskResponse {}))
-    }
-
-    async fn run_task(
-        &self,
-        request: Request<RunTaskRequest>,
-    ) -> Result<Response<RunTaskResponse>, Status> {
-        let req = request.into_inner();
-        let db = self.db.lock().await;
-        let task = db.get_task(req.workspace_id, &req.name).await.map_err(|e| Status::internal(e.to_string()))?;
-
-        match task {
-            Some(t) => {
-                drop(db);
-                let cwd = req.cwd.or(t.cwd)
-                    .unwrap_or_else(|| std::env::current_dir().unwrap().to_string_lossy().to_string());
-                let output = std::process::Command::new("sh")
-                    .arg("-c").arg(&t.command).current_dir(&cwd).output()
-                    .map_err(|e| Status::internal(e.to_string()))?;
-                Ok(Response::new(RunTaskResponse {
-                    exit_code: output.status.code().unwrap_or(-1),
-                    output: String::from_utf8_lossy(&output.stdout).to_string()
-                        + &String::from_utf8_lossy(&output.stderr),
-                }))
-            }
-            None => Err(Status::not_found("task not found")),
-        }
     }
 
     // ── User Info ─────────────────────────────────────────────────────────
@@ -773,6 +768,32 @@ async fn async_broadcast_read(
     }
 }
 
+// ── Run a shell command ────────────────────────────────────────────────────
+
+async fn run_command(cwd: &str, command: &str) -> (i32, String) {
+    let output = tokio::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .current_dir(cwd)
+        .output()
+        .await;
+    match output {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let mut result = stdout;
+            if !stderr.is_empty() {
+                if !result.is_empty() {
+                    result.push('\n');
+                }
+                result.push_str(&stderr);
+            }
+            (output.status.code().unwrap_or(-1), result)
+        }
+        Err(e) => (-1, format!("failed to run command: {e}")),
+    }
+}
+
 // ── Proto conversion helpers ────────────────────────────────────────────────
 
 fn notification_to_proto(n: crate::db::Notification) -> ProtoNotification {
@@ -793,15 +814,56 @@ fn workspace_to_proto(ws: Workspace) -> ProtoWorkspace {
     }
 }
 
+fn environment_to_proto(env: crate::db::Environment) -> ProtoEnvironment {
+    ProtoEnvironment {
+        id: env.id,
+        workspace_id: env.workspace_id,
+        name: env.name,
+        created_at: env.created_at,
+        updated_at: env.updated_at,
+    }
+}
+
+fn env_to_proto(e: maal_common::Env) -> ProtoEnv {
+    ProtoEnv {
+        key: e.key,
+        value: e.value,
+        environment: e.environment,
+        created_at: e.created_at,
+        updated_at: e.updated_at,
+    }
+}
+
+fn task_to_proto(t: maal_common::Task) -> ProtoTask {
+    ProtoTask {
+        name: t.name,
+        command: t.command,
+        description: Some(t.description),
+        depends: t.depends,
+    }
+}
+
 fn pane_to_proto(p: Pane) -> ProtoPane {
     ProtoPane {
-        id: p.id, workspace_id: p.workspace_id, kind: p.kind,
+        id: p.id, tab_id: p.tab_id, kind: p.kind,
         name: p.name, icon: p.icon, description: p.description,
         cwd: p.cwd, status: p.status.to_string(),
         width: p.width, height: p.height, position: p.position,
         column_idx: p.column_idx, row_idx: p.row_idx,
         extra: serde_json::to_string(&p.extra).unwrap_or_default(),
         created_at: p.created_at, updated_at: p.updated_at,
+    }
+}
+
+fn tab_to_proto(t: maal_common::types::Tab) -> ProtoTab {
+    ProtoTab {
+        id: t.id,
+        workspace_id: t.workspace_id,
+        name: t.name,
+        icon: t.icon,
+        position: t.position,
+        created_at: t.created_at,
+        updated_at: t.updated_at,
     }
 }
 

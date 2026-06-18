@@ -40,10 +40,6 @@ pub enum TasksCommand {
         /// Dependencies (other task names)
         #[arg(long, value_delimiter = ',')]
         depends: Option<Vec<String>>,
-
-        /// Working directory
-        #[arg(long)]
-        cwd: Option<String>,
     },
 
     /// Update a task
@@ -65,10 +61,6 @@ pub enum TasksCommand {
         /// New dependencies
         #[arg(long, value_delimiter = ',')]
         depends: Option<Vec<String>>,
-
-        /// New working directory
-        #[arg(long)]
-        cwd: Option<String>,
     },
 
     /// Remove a task
@@ -87,10 +79,6 @@ pub enum TasksCommand {
 
         /// Task name
         name: String,
-
-        /// Override working directory
-        #[arg(long)]
-        cwd: Option<String>,
     },
 }
 
@@ -107,7 +95,6 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
                         "command": t.command,
                         "description": t.description,
                         "depends": t.depends,
-                        "cwd": t.cwd,
                     }))
                     .collect();
                 println!("{}", serde_json::to_string(&items)?);
@@ -140,7 +127,6 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
                     "command": task.command,
                     "description": task.description,
                     "depends": task.depends,
-                    "cwd": task.cwd,
                 }))?);
                 return Ok(());
             }
@@ -153,14 +139,11 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
             if !task.depends.is_empty() {
                 println!("{}: {}", "Dependencies".bold(), task.depends.join(", "));
             }
-            if let Some(cwd) = &task.cwd {
-                println!("{}: {}", "Working Directory".bold(), cwd);
-            }
         }
 
-        TasksCommand::Add { workspace, name, command, description, depends, cwd } => {
+        TasksCommand::Add { workspace, name, command, description, depends } => {
             let deps = depends.unwrap_or_default();
-            let task = client.add_task(workspace, &name, &command, description.as_deref(), &deps, cwd.as_deref()).await?;
+            let task = client.add_task(workspace, &name, &command, description.as_deref(), &deps).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -180,9 +163,9 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
             );
         }
 
-        TasksCommand::Update { workspace, name, command, description, depends, cwd } => {
+        TasksCommand::Update { workspace, name, command, description, depends } => {
             let deps = depends.as_deref();
-            let task = client.update_task(workspace, &name, command.as_deref(), description.as_deref(), deps, cwd.as_deref()).await?;
+            let task = client.update_task(workspace, &name, command.as_deref(), description.as_deref(), deps).await?;
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
@@ -213,10 +196,10 @@ pub async fn run(cmd: TasksCommand, client: &mut GrpcClient, json: bool) -> anyh
             println!("{} Removed task '{}'", "✓".green().bold(), name.cyan());
         }
 
-        TasksCommand::Run { workspace, name, cwd } => {
+        TasksCommand::Run { workspace, name } => {
             println!("Running task '{}'...", name.cyan());
 
-            let (exit_code, output) = client.run_task(workspace, &name, cwd.as_deref()).await?;
+            let (exit_code, output) = client.run_task(workspace, &name).await?;
 
             if !output.is_empty() {
                 println!("{}", output);

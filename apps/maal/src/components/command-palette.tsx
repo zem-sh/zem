@@ -13,7 +13,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
-import { useTilingStore } from "@/store/tiling-store"
+import { useTilingStore, getActiveColumns, getActivePanes } from "@/store/tiling-store"
 import { paneRegistry } from "@maal/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
@@ -21,6 +21,7 @@ import { addonCache } from "@/store/addon-cache"
 import { addonApi } from "@/lib/api"
 import { createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from "@/lib/queries"
 import { WorkspaceToolsDialog } from "@/components/workspace-tools-dialog"
+import { WorkspaceSettingsDialog } from "@/components/workspace-settings-dialog"
 import {
   ArrowUpFromLine,
   ArrowUp,
@@ -41,7 +42,6 @@ import {
   Trash2,
   Play,
   Terminal,
-  Package,
   Zap,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -89,21 +89,43 @@ export function CommandPalette() {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
   const [toolsOpen, setToolsOpen] = useState(false)
-  const [toolsTab, setToolsTab] = useState<'tasks' | 'env' | 'tools'>('tasks')
+  const [toolsTab, setToolsTab] = useState<'tasks' | 'env'>('tasks')
+  const [wsSettingsOpen, setWsSettingsOpen] = useState(false)
+  const [wsSettingsData, setWsSettingsData] = useState<{ wsId: number; wsName: string }>({
+    wsId: 0, wsName: '',
+  })
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
   return (
     <>
       <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandPaletteDialog onOpenTools={(tab) => { setToolsTab(tab); setToolsOpen(true) }} />
+        <CommandPaletteDialog
+          onOpenTools={(tab) => { setToolsTab(tab); setToolsOpen(true) }}
+          onOpenWsSettings={(wsId, wsName) => {
+            setWsSettingsData({ wsId, wsName })
+            setWsSettingsOpen(true)
+          }}
+        />
       </CommandDialog>
       <WorkspaceToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
+      <WorkspaceSettingsDialog
+        open={wsSettingsOpen}
+        onOpenChange={setWsSettingsOpen}
+        workspaceId={wsSettingsData.wsId}
+        workspaceName={wsSettingsData.wsName}
+      />
     </>
   )
 }
 
-function CommandPaletteDialog({ onOpenTools }: { onOpenTools: (tab: 'tasks' | 'env' | 'tools') => void }) {
+function CommandPaletteDialog({
+  onOpenTools,
+  onOpenWsSettings,
+}: {
+  onOpenTools: (tab: 'tasks' | 'env') => void
+  onOpenWsSettings: (wsId: number, wsName: string) => void
+}) {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
 
@@ -115,10 +137,16 @@ function CommandPaletteDialog({ onOpenTools }: { onOpenTools: (tab: 'tasks' | 'e
 
   if (!open) return null
 
-  return <CommandPaletteContent onOpenTools={onOpenTools} />
+  return <CommandPaletteContent onOpenTools={onOpenTools} onOpenWsSettings={onOpenWsSettings} />
 }
 
-function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | 'env' | 'tools') => void }) {
+function CommandPaletteContent({
+  onOpenTools,
+  onOpenWsSettings,
+}: {
+  onOpenTools: (tab: 'tasks' | 'env') => void
+  onOpenWsSettings: (wsId: number, wsName: string) => void
+}) {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
@@ -146,7 +174,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
     const currentWs = workspaces[focusedWs]
     if (!currentWs) return
 
-    const activePane = currentWs.panes.find(p => p.id === focusedPaneId)
+    const activePane = getActivePanes(currentWs).find(p => p.id === focusedPaneId)
     if (!activePane) return
 
     addonCache.getCommandsForPane(activePane.id, activePane.kind).then(cmds => {
@@ -171,10 +199,10 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         const state = useTilingStore.getState()
         const ws = state.workspaces[state.focusedWs]
         if (!ws) return
-        const colCount = ws.columns.length
+        const colCount = getActiveColumns(ws).length
         const newColId = Math.random().toString(36).slice(2, 10)
         createPane({
-          workspace_id: ws.id,
+          tab_id: ws.id,
           kind: p.kind,
           name: "",
           width: 0.5,
@@ -250,12 +278,12 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const state = useTilingStore.getState()
           const ws = state.workspaces[state.focusedWs]
           if (!ws) return
-          const pane = ws.panes.find(p => p.id === state.focusedPaneId)
+          const pane = getActivePanes(ws).find(p => p.id === state.focusedPaneId)
           if (!pane) return
-          const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
-          const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
+          const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
+          const colIdx = getActiveColumns(ws).findIndex(c => c.id === pane.columnId)
           createPane({
-            workspace_id: ws.id,
+            tab_id: ws.id,
             kind: pane.kind,
             name: "",
             width: 1,
@@ -295,9 +323,9 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           const state = useTilingStore.getState()
           const ws = state.workspaces[state.focusedWs]
           if (!ws) return
-          const pane = ws.panes.find(p => p.id === state.focusedPaneId)
+          const pane = getActivePanes(ws).find(p => p.id === state.focusedPaneId)
           if (!pane) return
-          const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
+          const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
           for (const p of colPanes) {
             deletePane(p.id).catch(() => { })
           }
@@ -402,7 +430,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         run: async () => {
           const state = useTilingStore.getState()
           const w = state.workspaces[state.focusedWs]
-          const activePane = w?.panes.find(p => p.id === state.focusedPaneId)
+          const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
           if (activePane) {
             try {
               await addonApi.runPaneCommand(activePane.id, cmd.name)
@@ -439,18 +467,6 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         icon: <Terminal className="size-4 text-muted-foreground/80" />,
         run: () => {
           onOpenTools('env')
-          setOpen(false)
-        },
-      },
-      {
-        kind: "action",
-        value: "open-devtools",
-        searchTerms: ["dev tools", "development tools", "packages", "install"],
-        title: "Dev tools",
-        description: "Open development tools manager",
-        icon: <Package className="size-4 text-muted-foreground/80" />,
-        run: () => {
-          onOpenTools('tools')
           setOpen(false)
         },
       },
@@ -497,6 +513,22 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
           setSettingsTab("about")
         },
       },
+      {
+        kind: "action",
+        value: "workspace-settings",
+        searchTerms: ["workspace settings", "workspace config", "workspace configuration"],
+        title: "Workspace Settings",
+        description: "Configure current workspace",
+        icon: <Settings className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const state = useTilingStore.getState()
+          const ws = state.workspaces[state.focusedWs]
+          if (ws) {
+            onOpenWsSettings(ws.id, ws.name)
+          }
+          setOpen(false)
+        },
+      },
     ]
 
     result.push({ value: "navigation", label: "Navigation", items: nav })
@@ -508,7 +540,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
         value: `workspace:${ws.id}`,
         searchTerms: [ws.name, `workspace ${i + 1}`, `ws ${i + 1}`],
         title: ws.name,
-        description: `${ws.columns.length} column${ws.columns.length !== 1 ? "s" : ""}`,
+        description: `${getActiveColumns(ws).length} column${getActiveColumns(ws).length !== 1 ? "s" : ""}`,
         icon: <FolderKanban className="size-4 text-muted-foreground/80" />,
         run: () => {
           selectWorkspace(i)
@@ -521,10 +553,10 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
     // ── Panes in current workspace ──────────────────────────────────────
     const currentWs = workspaces[focusedWs]
     if (currentWs) {
-      const paneItems: CommandItemData[] = currentWs.panes.map((pane) => {
+      const paneItems: CommandItemData[] = getActivePanes(currentWs).map((pane) => {
         const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
         const isFocused = pane.id === focusedPaneId
-        const colIdx = currentWs.columns.findIndex(c => c.id === pane.columnId) + 1
+        const colIdx = getActiveColumns(currentWs).findIndex(c => c.id === pane.columnId) + 1
         return {
           kind: "action",
           value: `pane:${pane.id}`,
@@ -568,6 +600,7 @@ function CommandPaletteContent({ onOpenTools }: { onOpenTools: (tab: 'tasks' | '
     toggleOverview,
     toggleSidebar,
     onOpenTools,
+    onOpenWsSettings,
     setOpen,
     setSettingsOpen,
     setSettingsTab,

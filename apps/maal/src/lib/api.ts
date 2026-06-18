@@ -54,7 +54,7 @@ function transformWorkspaceInfo(data: Record<string, unknown>): WorkspaceInfo {
 
 export interface PaneInfo {
   id: number
-  workspace_id: number
+  tab_id: number
   kind: string
   name: string
   icon: string | null
@@ -78,7 +78,7 @@ function transformPaneInfo(data: Record<string, unknown>): PaneInfo {
   } catch { /* ignore */ }
   return {
     id: (data.id ?? data.uuid ?? 0) as number,
-    workspace_id: (data.workspace_id ?? data.workspace_uuid ?? 0) as number,
+    tab_id: (data.tab_id ?? 0) as number,
     kind: data.kind as string,
     name: data.name as string,
     icon: data.icon as string | null,
@@ -97,7 +97,7 @@ function transformPaneInfo(data: Record<string, unknown>): PaneInfo {
 }
 
 export interface CreatePaneArgs {
-  workspace_id: number
+  tab_id: number
   kind: string
   name: string
   cwd?: string
@@ -175,22 +175,73 @@ export const workspaceApi = {
     runCliVoid(['workspace', 'delete', String(id)]),
 }
 
-// ─── Pane API ─────────────────────────────────────────────────────────────────
+// ─── Tab API ────────────────────────────────────────────────────────────────
+
+export interface TabInfo {
+  id: number
+  workspace_id: number
+  name: string
+  icon: string | null
+  position: number
+  created_at: string
+  updated_at: string
+}
+
+function transformTabInfo(data: Record<string, unknown>): TabInfo {
+  return {
+    id: (data.id ?? 0) as number,
+    workspace_id: (data.workspace_id ?? 0) as number,
+    name: data.name as string,
+    icon: data.icon as string | null,
+    position: (data.position ?? 0) as number,
+    created_at: (data.created_at ?? '') as string,
+    updated_at: (data.updated_at ?? '') as string,
+  }
+}
+
+export const tabApi = {
+  list: async (workspaceId: number) => {
+    const data = await runCli<Record<string, unknown>[]>(['tab', 'ls', '--workspace', String(workspaceId)])
+    return data.map(transformTabInfo)
+  },
+
+  create: async (workspaceId: number, name: string, icon?: string) => {
+    const args = ['tab', 'create', '--workspace', String(workspaceId), '--name', name]
+    if (icon) args.push('--icon', icon)
+    const data = await runCli<Record<string, unknown>>(args)
+    return transformTabInfo(data)
+  },
+
+  update: async (id: number, name?: string, icon?: string, position?: number) => {
+    const args = ['tab', 'update', String(id)]
+    if (name) args.push('--name', name)
+    if (icon) args.push('--icon', icon)
+    if (position !== undefined) args.push('--position', String(position))
+    const data = await runCli<Record<string, unknown>>(args)
+    return transformTabInfo(data)
+  },
+
+  delete: (id: number) =>
+    runCliVoid(['tab', 'delete', String(id)]),
+}
+
+// ─── Pane API ─────────────────────────────────────────────────────────────
 
 export const paneApi = {
-  list: async (workspaceId: number) => {
+  listByTab: async (tabId: number) => {
+    const data = await runCli<Record<string, unknown>[]>(['pane', 'ls', '--tab', String(tabId)])
+    return data.map(transformPaneInfo)
+  },
+
+  listByWorkspace: async (workspaceId: number) => {
     const data = await runCli<Record<string, unknown>[]>(['pane', 'ls', '--workspace', String(workspaceId)])
-    return data.map(d => {
-      const info = transformPaneInfo(d)
-      if (!info.workspace_id) info.workspace_id = workspaceId
-      return info
-    })
+    return data.map(transformPaneInfo)
   },
 
   create: async (args: CreatePaneArgs) => {
     const cliArgs = [
       'pane', 'create',
-      '--workspace', String(args.workspace_id),
+      '--tab', String(args.tab_id),
       '--kind', args.kind,
       '--name', args.name,
       '--width', String(args.width),
@@ -239,38 +290,91 @@ export const sessionApi = {
     runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--server', String(serverId), '--json']),
 }
 
-// ─── Mise API ─────────────────────────────────────────────────────────────────
+// ─── Env API ──────────────────────────────────────────────────────────────────
 
-export const miseApi = {
-  resolveEnv: (cwd?: string) => {
-    const args = ['mise', 'env']
-    if (cwd) args.push('--cwd', cwd)
-    return runCli<Record<string, string>>(args)
+export interface EnvVar {
+  key: string
+  value: string
+  environment: string
+  created_at: string
+  updated_at: string
+}
+
+export function timeAgo(dateStr: string): string {
+  if (!dateStr) return '-'
+  try {
+    const date = new Date(dateStr)
+    if (isNaN(date.getTime())) return '-'
+    const now = new Date()
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+
+    if (seconds < 0) return 'just now'
+    if (seconds < 60) return 'just now'
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
+    if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`
+    return `${Math.floor(seconds / 604800)}w ago`
+  } catch {
+    return '-'
+  }
+}
+
+export const envApi = {
+  list: (workspaceId: number, environment?: string) => {
+    const args = ['workspace', 'env', 'ls', String(workspaceId)]
+    if (environment) args.push('--environment', environment)
+    return runCli<EnvVar[]>(args)
   },
 
-  tools: (cwd?: string) => {
-    const args = ['mise', 'tools']
-    if (cwd) args.push('--cwd', cwd)
-    return runCli<Array<{ name: string; version: string; installed: boolean }>>(args)
+  get: (workspaceId: number, key: string, environment?: string) => {
+    const args = ['workspace', 'env', 'get', String(workspaceId), key]
+    if (environment) args.push('--environment', environment)
+    return runCli<EnvVar>(args)
   },
 
-  install: (name: string, version?: string) => {
-    const args = ['mise', 'install', name]
-    if (version) args.push('--version', version)
+  set: (workspaceId: number, key: string, value: string, environment: string = 'development') =>
+    runCli<EnvVar>(['workspace', 'env', 'set', String(workspaceId), key, value, '--environment', environment]),
+
+  remove: (workspaceId: number, key: string, environment?: string) => {
+    const args = ['workspace', 'env', 'remove', String(workspaceId), key]
+    if (environment) args.push('--environment', environment)
     return runCliVoid(args)
   },
+}
 
-  uninstall: (name: string, version: string) =>
-    runCliVoid(['mise', 'uninstall', name, version]),
+// ─── Tasks API ────────────────────────────────────────────────────────────────
 
-  installAll: (cwd?: string) => {
-    const args = ['mise', 'install-all']
-    if (cwd) args.push('--cwd', cwd)
-    return runCliVoid(args)
+export interface Task {
+  name: string
+  command: string
+  description: string
+  depends: string[]
+}
+
+export interface TaskResult {
+  exit_code: number
+  output: string
+}
+
+export const tasksApi = {
+  list: (workspaceId: number) =>
+    runCli<Task[]>(['workspace', 'tasks', 'ls', String(workspaceId)]),
+
+  get: (workspaceId: number, name: string) =>
+    runCli<Task>(['workspace', 'tasks', 'get', String(workspaceId), name]),
+
+  add: (workspaceId: number, name: string, command: string, description?: string, depends?: string[]) => {
+    const args = ['workspace', 'tasks', 'add', String(workspaceId), '--name', name, '--command', command]
+    if (description) args.push('--description', description)
+    if (depends?.length) args.push('--depends', depends.join(','))
+    return runCli<Task>(args)
   },
 
-  trust: (path: string) =>
-    runCliVoid(['mise', 'trust', path]),
+  run: (workspaceId: number, name: string) =>
+    runCli<TaskResult>(['workspace', 'tasks', 'run', String(workspaceId), name]),
+
+  remove: (workspaceId: number, name: string) =>
+    runCliVoid(['workspace', 'tasks', 'remove', String(workspaceId), name]),
 }
 
 // ─── Addon API ────────────────────────────────────────────────────────────────
@@ -316,91 +420,4 @@ export const workspaceAddonApi = {
 
   listInstalled: () =>
     runCli<Array<{ name: string; version: string; loaded: boolean }>>(['addon', 'workspace', 'ls']),
-}
-
-// ─── Tasks API ────────────────────────────────────────────────────────────────
-
-export interface Task {
-  name: string
-  command: string
-  description: string
-  depends: string[]
-  cwd: string | null
-}
-
-export interface TaskResult {
-  exit_code: number
-  output: string
-}
-
-export const tasksApi = {
-  list: (workspaceId: number) =>
-    runCli<Task[]>(['workspace', 'tasks', 'ls', String(workspaceId)]),
-
-  get: (workspaceId: number, name: string) =>
-    runCli<Task>(['workspace', 'tasks', 'get', String(workspaceId), name]),
-
-  add: (workspaceId: number, name: string, command: string, description?: string, depends?: string[], cwd?: string) => {
-    const args = ['workspace', 'tasks', 'add', String(workspaceId), '--name', name, '--command', command]
-    if (description) args.push('--description', description)
-    if (depends?.length) args.push('--depends', depends.join(','))
-    if (cwd) args.push('--cwd', cwd)
-    return runCli<Task>(args)
-  },
-
-  run: (workspaceId: number, name: string, cwd?: string) => {
-    const args = ['workspace', 'tasks', 'run', String(workspaceId), name]
-    if (cwd) args.push('--cwd', cwd)
-    return runCli<TaskResult>(args)
-  },
-
-  remove: (workspaceId: number, name: string) =>
-    runCliVoid(['workspace', 'tasks', 'remove', String(workspaceId), name]),
-}
-
-// ─── Environment Variables API ────────────────────────────────────────────────
-
-export interface EnvVar {
-  key: string
-  value: string
-}
-
-export const envApi = {
-  list: (workspaceId: number) =>
-    runCli<EnvVar[]>(['workspace', 'env', 'ls', String(workspaceId)]),
-
-  get: (workspaceId: number, key: string) =>
-    runCli<EnvVar>(['workspace', 'env', 'get', String(workspaceId), key]),
-
-  set: (workspaceId: number, key: string, value: string) =>
-    runCli<EnvVar>(['workspace', 'env', 'set', String(workspaceId), '--key', key, '--value', value]),
-
-  remove: (workspaceId: number, key: string) =>
-    runCliVoid(['workspace', 'env', 'remove', String(workspaceId), key]),
-}
-
-// ─── Dev Tools API ────────────────────────────────────────────────────────────
-
-export interface DevTool {
-  name: string
-  version: string
-  installed: boolean
-  source: string
-}
-
-export const devToolsApi = {
-  list: (workspaceId: number) =>
-    runCli<DevTool[]>(['workspace', 'tools', 'ls', String(workspaceId)]),
-
-  add: (workspaceId: number, name: string, version?: string) => {
-    const args = ['workspace', 'tools', 'add', String(workspaceId), '--name', name]
-    if (version) args.push('--version', version)
-    return runCli<DevTool>(args)
-  },
-
-  install: (workspaceId: number, name: string) =>
-    runCliVoid(['workspace', 'tools', 'install', String(workspaceId), name]),
-
-  uninstall: (workspaceId: number, name: string) =>
-    runCliVoid(['workspace', 'tools', 'uninstall', String(workspaceId), name]),
 }

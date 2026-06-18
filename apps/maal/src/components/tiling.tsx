@@ -1,11 +1,13 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { cn } from '@/lib/utils'
-import { useTilingStore, type DropZone, type Pane } from '@/store/tiling-store'
+import { useTilingStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
 import { createPane } from '@/lib/queries'
 import { PaneViewRenderer } from './pane-views'
 import { PaneContextMenu } from './pane-context-menu'
+import { TabBar } from './tab-bar'
+import { StatusBar } from './status-bar'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -229,11 +231,14 @@ export default function TilingLayout() {
     activePaneOpacity, inactivePaneOpacity, paneBackgroundColor,
     paneResizeDrag, columnResizeDrag,
     focusPaneById,
+    tabBarMode, statusBarMode,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize,
     dragState, dragTarget,
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const [hoveredWs, setHoveredWs] = useState<number | null>(null)
+  const [hoveredStatusBar, setHoveredStatusBar] = useState<boolean>(false)
 
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
@@ -264,7 +269,7 @@ export default function TilingLayout() {
         const state = useTilingStore.getState()
         const ws = state.workspaces[wsIdx]
         if (!ws) return
-        const colPanes = getColumnPanes(ws.panes, columnId)
+        const colPanes = getColumnPanes(getActivePanes(ws), columnId)
         const pi = colPanes.findIndex(p => p.id === paneId)
         if (pi === -1 || pi >= colPanes.length - 1) return
         const containerH = containerRef.current?.clientHeight ?? 600
@@ -321,13 +326,13 @@ export default function TilingLayout() {
       if (!ws) return
       const newColId = Math.random().toString(36).slice(2, 10)
       createPane({
-        workspace_id: ws.id,
+        tab_id: ws.id,
         kind,
         name: "",
         width: 0.5,
         height: 1,
-        position: ws.columns.length,
-        column_idx: ws.columns.length,
+        position: getActiveColumns(ws).length,
+        column_idx: getActiveColumns(ws).length,
         row_idx: 0,
       }).then(created => {
         useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
@@ -384,7 +389,7 @@ export default function TilingLayout() {
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w) return
-      const ids = w.panes.map(p => p.id)
+      const ids = getActivePanes(w).map(p => p.id)
       if (!ids.length) return
       const cur = ids.indexOf(s.focusedPaneId ?? -1)
       if (cur === -1) return
@@ -454,7 +459,7 @@ export default function TilingLayout() {
 
       const ws = s.workspaces[s.focusedWs]
       const targetPaneId = parseInt(paneEl.dataset.paneId!)
-      const targetPane = ws?.panes.find(p => p.id === targetPaneId)
+      const targetPane = ws ? getActivePanes(ws).find(p => p.id === targetPaneId) : undefined
 
       if (targetPane) {
         s.setDragTarget({
@@ -492,7 +497,7 @@ export default function TilingLayout() {
     const state = useTilingStore.getState()
     const ws = state.workspaces[state.focusedWs]
     if (!ws) return
-    const colPanes = getColumnPanes(ws.panes, columnId)
+    const colPanes = getColumnPanes(getActivePanes(ws), columnId)
     setPaneResizeDrag({
       wsIdx: state.focusedWs,
       paneId,
@@ -535,28 +540,45 @@ export default function TilingLayout() {
   const pad = padding * 2
 
   return (
-    <div className="relative p-1 bg-background h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
+    <div className="relative p-1 bg-playground h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
       <AnimatePresence mode="sync">
         {workspaces.map((w, wsIdx) => {
           const isActive = wsIdx === focusedWs
-          const layout = computePaneLayout(w.columns, w.panes)
+          const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
 
           return (
             <motion.div
               key={w.id}
               data-ws-idx={wsIdx}
               layout
-              className={cn('w-full h-full snap-start', !isActive && 'pointer-events-none')}
+              className={cn(
+                'w-full h-full snap-start',
+                tabBarMode === 'normal' ? 'flex flex-col' : 'relative',
+                !isActive && 'pointer-events-none',
+              )}
             >
-              <div className="relative h-full w-full rounded-lg overflow-hidden">
-                {w.columns.length < 1 && w.panes.length === 0 && (
+              {/* Tab bar */}
+              <TabBar
+                workspaceId={w.id}
+                tabs={w.tabs}
+                focusedTabId={w.focusedTabId}
+                mode={tabBarMode}
+                hovered={hoveredWs === w.id}
+                onHoverChange={(h) => setHoveredWs(h ? w.id : null)}
+              />
+
+              {/* Panes */}
+              <div className={cn(
+                'relative rounded-lg overflow-hidden',
+                tabBarMode === 'normal' ? 'flex-1 min-h-0' : 'absolute inset-0',
+              )}>
+                {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                   <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                     <span>no panes in this workspace.</span>
                   </div>
                 )}
 
-
-                {w.panes.map(pane => {
+                {getActivePanes(w).map(pane => {
                   const pos = layout.get(pane.id)
                   if (!pos) return null
 
@@ -579,8 +601,8 @@ export default function TilingLayout() {
                 })}
 
                 {/* Column resize handles */}
-                {w.columns.slice(0, -1).map((col, i) => {
-                  const x = w.columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+                {getActiveColumns(w).slice(0, -1).map((col, i) => {
+                  const x = getActiveColumns(w).slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
                   return (
                     <ColumnResizeHandle
                       key={`resize-${col.id}`}
@@ -592,9 +614,14 @@ export default function TilingLayout() {
                     />
                   )
                 })}
-
-
               </div>
+
+              {/* Status bar */}
+              <StatusBar
+                mode={statusBarMode}
+                hovered={hoveredStatusBar}
+                onHoverChange={setHoveredStatusBar}
+              />
             </motion.div>
           )
         })}

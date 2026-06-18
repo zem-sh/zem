@@ -2,13 +2,30 @@ import { useState, useEffect, useCallback } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useTilingStore } from '@/store/tiling-store'
-import { tasksApi, envApi, devToolsApi, type Task, type EnvVar, type DevTool } from '@/lib/api'
-import { Play, Plus, Trash2, RefreshCw, Wrench, Terminal, Package } from 'lucide-react'
+import { tasksApi, envApi, type Task, type EnvVar } from '@/lib/api'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Play, Plus, MoreHorizontal } from 'lucide-react'
+import { timeAgo } from '@/lib/api'
 
 interface WorkspaceToolsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  tab?: 'tasks' | 'env' | 'tools'
+  tab?: 'tasks' | 'env'
 }
 
 export function WorkspaceToolsDialog({ open, onOpenChange, tab: initialTab = 'tasks' }: WorkspaceToolsDialogProps) {
@@ -30,12 +47,8 @@ export function WorkspaceToolsDialog({ open, onOpenChange, tab: initialTab = 'ta
                 Tasks
               </TabsTrigger>
               <TabsTrigger value="env" className="gap-1.5">
-                <Terminal className="size-3.5" />
+                <Plus className="size-3.5" />
                 Env Vars
-              </TabsTrigger>
-              <TabsTrigger value="tools" className="gap-1.5">
-                <Package className="size-3.5" />
-                Dev Tools
               </TabsTrigger>
             </TabsList>
           </div>
@@ -45,9 +58,6 @@ export function WorkspaceToolsDialog({ open, onOpenChange, tab: initialTab = 'ta
             </TabsContent>
             <TabsContent value="env">
               <EnvVarsTab />
-            </TabsContent>
-            <TabsContent value="tools">
-              <DevToolsTab />
             </TabsContent>
           </div>
         </Tabs>
@@ -144,8 +154,10 @@ function TasksTab() {
 function EnvVarsTab() {
   const [vars, setVars] = useState<EnvVar[]>([])
   const [loading, setLoading] = useState(true)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [newKey, setNewKey] = useState('')
   const [newValue, setNewValue] = useState('')
+  const [newEnv, setNewEnv] = useState('development')
   const focusedWs = useTilingStore(s => s.focusedWs)
   const workspaces = useTilingStore(s => s.workspaces)
   const workspaceId = workspaces[focusedWs]?.id
@@ -170,19 +182,21 @@ function EnvVarsTab() {
   const addVar = async () => {
     if (!workspaceId || !newKey.trim()) return
     try {
-      await envApi.set(workspaceId, newKey.trim(), newValue)
+      await envApi.set(workspaceId, newKey.trim(), newValue, newEnv)
       setNewKey('')
       setNewValue('')
+      setNewEnv('development')
+      setDialogOpen(false)
       loadVars()
     } catch (e) {
       console.error('Failed to add env var:', e)
     }
   }
 
-  const removeVar = async (key: string) => {
+  const removeVar = async (v: EnvVar) => {
     if (!workspaceId) return
     try {
-      await envApi.remove(workspaceId, key)
+      await envApi.remove(workspaceId, v.key, v.environment)
       loadVars()
     } catch (e) {
       console.error('Failed to remove env var:', e)
@@ -195,132 +209,93 @@ function EnvVarsTab() {
 
   return (
     <div className="space-y-3 p-2">
-      <div className="flex gap-2">
-        <input
-          type="text"
-          placeholder="KEY"
-          value={newKey}
-          onChange={e => setNewKey(e.target.value)}
-          className="flex-1 px-2 py-1 text-sm rounded-md border border-border bg-background"
-        />
-        <input
-          type="text"
-          placeholder="value"
-          value={newValue}
-          onChange={e => setNewValue(e.target.value)}
-          className="flex-1 px-2 py-1 text-sm rounded-md border border-border bg-background"
-        />
-        <button
-          onClick={addVar}
-          disabled={!newKey.trim()}
-          className="p-1.5 rounded-md hover:bg-accent disabled:opacity-50"
-        >
-          <Plus className="size-4" />
-        </button>
+      <div className="flex justify-end">
+        <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
+          <Plus className="size-3.5" /> Add Variable
+        </Button>
       </div>
       {vars.length === 0 ? (
         <div className="text-center text-muted-foreground py-8">
           No environment variables defined.
         </div>
       ) : (
-        <div className="space-y-1">
-          {vars.map(v => (
-            <div
-              key={v.key}
-              className="flex items-center gap-2 p-2 rounded-lg hover:bg-accent/50 group font-mono text-xs"
-            >
-              <span className="text-primary font-semibold">{v.key}</span>
-              <span className="text-muted-foreground">=</span>
-              <span className="flex-1 truncate text-muted-foreground">{v.value}</span>
-              <button
-                onClick={() => removeVar(v.key)}
-                className="opacity-0 group-hover:opacity-10 p-1.5 rounded-md hover:bg-destructive/10 hover:text-destructive transition-opacity"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </div>
-          ))}
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[150px]">Key</TableHead>
+                <TableHead>Value</TableHead>
+                <TableHead className="w-[120px]">Environment</TableHead>
+                <TableHead className="w-[100px]">Updated</TableHead>
+                <TableHead className="w-[50px]"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {vars.map((v, i) => (
+                <TableRow key={i}>
+                  <TableCell className="font-mono text-xs">{v.key}</TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">{v.value}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{v.environment}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger>
+                        <Button variant="ghost" size="icon" className="size-6">
+                          <MoreHorizontal className="size-3" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => removeVar(v)} className="text-destructive">
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
-    </div>
-  )
-}
 
-function DevToolsTab() {
-  const [tools, setTools] = useState<DevTool[]>([])
-  const [loading, setLoading] = useState(true)
-  const focusedWs = useTilingStore(s => s.focusedWs)
-  const workspaces = useTilingStore(s => s.workspaces)
-  const workspaceId = workspaces[focusedWs]?.id
-
-  const loadTools = useCallback(async () => {
-    if (!workspaceId) return
-    setLoading(true)
-    try {
-      const items = await devToolsApi.list(workspaceId)
-      setTools(items)
-    } catch {
-      setTools([])
-    } finally {
-      setLoading(false)
-    }
-  }, [workspaceId])
-
-  useEffect(() => {
-    if (workspaceId) loadTools()
-  }, [workspaceId, loadTools])
-
-  const toggleInstall = async (tool: DevTool) => {
-    if (!workspaceId) return
-    try {
-      if (tool.installed) {
-        await devToolsApi.uninstall(workspaceId, tool.name)
-      } else {
-        await devToolsApi.install(workspaceId, tool.name)
-      }
-      loadTools()
-    } catch (e) {
-      console.error('Failed to toggle install:', e)
-    }
-  }
-
-  if (loading) {
-    return <div className="p-4 text-center text-muted-foreground">Loading dev tools...</div>
-  }
-
-  return (
-    <div className="space-y-3 p-2">
-      {tools.length === 0 ? (
-        <div className="text-center text-muted-foreground py-8">
-          No dev tools configured.
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {tools.map(tool => (
-            <div
-              key={tool.name}
-              className="flex items-center gap-2 p-2 rounded-lg hover:bg-accent/50 group"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium">{tool.name}</div>
-                <div className="text-xs text-muted-foreground">
-                  {tool.version} • {tool.source}
-                </div>
-              </div>
-              <button
-                onClick={() => toggleInstall(tool)}
-                className={`px-2 py-1 text-xs rounded-md transition-colors ${
-                  tool.installed
-                    ? 'bg-destructive/10 text-destructive hover:bg-destructive/20'
-                    : 'bg-primary/10 text-primary hover:bg-primary/20'
-                }`}
-              >
-                {tool.installed ? 'Uninstall' : 'Install'}
-              </button>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogTitle>Add Variable</DialogTitle>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Key</label>
+              <Input
+                value={newKey}
+                onChange={e => setNewKey(e.target.value)}
+                placeholder="e.g. DATABASE_URL"
+                className="font-mono text-sm"
+              />
             </div>
-          ))}
-        </div>
-      )}
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Value</label>
+              <Input
+                value={newValue}
+                onChange={e => setNewValue(e.target.value)}
+                placeholder="e.g. postgres://localhost:5432/mydb"
+                className="font-mono text-sm"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Environment</label>
+              <Input
+                value={newEnv}
+                onChange={e => setNewEnv(e.target.value)}
+                placeholder="e.g. development"
+                className="text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+            <Button onClick={addVar} disabled={!newKey.trim()}>Save</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

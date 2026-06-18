@@ -14,9 +14,48 @@ CREATE TABLE IF NOT EXISTS workspaces (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE TABLE IF NOT EXISTS panes (
+CREATE TABLE IF NOT EXISTS environments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    UNIQUE(workspace_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS env (
+    environment_id INTEGER NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (environment_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    depends TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (workspace_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS tabs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT 'Tab',
+    icon TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS panes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tab_id INTEGER NOT NULL REFERENCES tabs(id) ON DELETE CASCADE,
     kind TEXT NOT NULL DEFAULT 'terminal',
     name TEXT NOT NULL DEFAULT '',
     icon TEXT,
@@ -41,49 +80,14 @@ CREATE TABLE IF NOT EXISTS pane_data (
     data BLOB NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
-CREATE INDEX IF NOT EXISTS idx_pane_data_pane_kind ON pane_data(pane_id, kind);
 
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL DEFAULT '{}',
     focused_ws INTEGER NOT NULL DEFAULT 0,
+    focused_tab_id INTEGER,
     focused_pane_id INTEGER,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-);
-
-CREATE TABLE IF NOT EXISTS dev_tools (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    version TEXT NOT NULL DEFAULT '',
-    installed BOOLEAN NOT NULL DEFAULT FALSE,
-    source TEXT NOT NULL DEFAULT 'mise',
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    UNIQUE(workspace_id, name)
-);
-
-CREATE TABLE IF NOT EXISTS env_vars (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    key TEXT NOT NULL,
-    value TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    UNIQUE(workspace_id, key)
-);
-
-CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    command TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    depends TEXT NOT NULL DEFAULT '[]',
-    cwd TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    UNIQUE(workspace_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
@@ -101,11 +105,12 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_workspaces_position ON workspaces(position);
-CREATE INDEX IF NOT EXISTS idx_panes_workspace_position ON panes(workspace_id, position);
-CREATE INDEX IF NOT EXISTS idx_panes_workspace_column ON panes(workspace_id, column_idx);
-CREATE INDEX IF NOT EXISTS idx_dev_tools_workspace ON dev_tools(workspace_id);
-CREATE INDEX IF NOT EXISTS idx_env_vars_workspace ON env_vars(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_environments_workspace ON environments(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_env_environment ON env(environment_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_tabs_workspace_position ON tabs(workspace_id, position);
+CREATE INDEX IF NOT EXISTS idx_panes_tab_position ON panes(tab_id, position);
+CREATE INDEX IF NOT EXISTS idx_panes_tab_column ON panes(tab_id, column_idx);
 CREATE INDEX IF NOT EXISTS idx_notifications_scope ON notifications(scope_type, scope_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(created_at DESC) WHERE read = FALSE;
 
@@ -114,6 +119,32 @@ CREATE TRIGGER IF NOT EXISTS workspaces_updated_at
 AFTER UPDATE ON workspaces FOR EACH ROW
 BEGIN
     UPDATE workspaces SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tabs_updated_at
+AFTER UPDATE ON tabs FOR EACH ROW
+BEGIN
+    UPDATE tabs SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS environments_updated_at
+AFTER UPDATE ON environments FOR EACH ROW
+BEGIN
+    UPDATE environments SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS env_updated_at
+AFTER UPDATE ON env FOR EACH ROW
+BEGIN
+    UPDATE env SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+    WHERE environment_id = OLD.environment_id AND key = OLD.key;
+END;
+
+CREATE TRIGGER IF NOT EXISTS tasks_updated_at
+AFTER UPDATE ON tasks FOR EACH ROW
+BEGIN
+    UPDATE tasks SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+    WHERE workspace_id = OLD.workspace_id AND name = OLD.name;
 END;
 
 CREATE TRIGGER IF NOT EXISTS panes_updated_at
@@ -126,22 +157,4 @@ CREATE TRIGGER IF NOT EXISTS sessions_updated_at
 AFTER UPDATE ON sessions FOR EACH ROW
 BEGIN
     UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS dev_tools_updated_at
-AFTER UPDATE ON dev_tools FOR EACH ROW
-BEGIN
-    UPDATE dev_tools SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS env_vars_updated_at
-AFTER UPDATE ON env_vars FOR EACH ROW
-BEGIN
-    UPDATE env_vars SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS tasks_updated_at
-AFTER UPDATE ON tasks FOR EACH ROW
-BEGIN
-    UPDATE tasks SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
 END;

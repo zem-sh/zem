@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useTilingStore } from '@/store/tiling-store'
+import { useTilingStore, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { paneRegistry } from '@maal/pane'
 import { paneApi } from '@/lib/api'
 import { invalidateQueries, createPane, deletePane } from '@/lib/queries'
@@ -129,9 +129,9 @@ export function PaneContextMenu({
 
   const s = useTilingStore.getState()
   const ws = s.workspaces[wsIdx]
-  const colPanes = ws?.panes.filter(p => p.columnId === columnId) ?? []
+  const colPanes = ws ? getActivePanes(ws).filter(p => p.columnId === columnId) : []
   const totalPanesInColumn = colPanes.length
-  const totalColumns = ws?.columns.length ?? 1
+  const totalColumns = ws ? getActiveColumns(ws).length : 1
 
   const run = (fn: () => void) => {
     fn()
@@ -143,10 +143,10 @@ export function PaneContextMenu({
   const newItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const colCount = ws?.columns.length ?? 0
+      const colCount = ws ? getActiveColumns(ws).length : 0
       const newColId = Math.random().toString(36).slice(2, 10)
       createPane({
-        workspace_id: ws!.id,
+        tab_id: ws!.id,
         kind: p.kind,
         name: "",
         width: 0.5,
@@ -164,9 +164,9 @@ export function PaneContextMenu({
     label: p.title,
     action: () => {
       const paneCount = totalPanesInColumn
-      const colIdx = ws?.columns.findIndex(c => c.id === columnId) ?? 0
+      const colIdx = ws ? getActiveColumns(ws).findIndex(c => c.id === columnId) : 0
       createPane({
-        workspace_id: ws!.id,
+        tab_id: ws!.id,
         kind: p.kind,
         name: "",
         width: 1,
@@ -198,7 +198,7 @@ export function PaneContextMenu({
       label: 'Rename',
       shortcut: '\u2318I',
       action: () => {
-        const currentName = ws?.panes.find(p => p.id === paneId)?.title ?? ''
+        const currentName = ws ? getActivePanes(ws).find(p => p.id === paneId)?.title ?? '' : ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
           paneApi.update(paneId, { name: newName }).then(() => {
@@ -231,13 +231,13 @@ export function PaneContextMenu({
     {
       label: 'Move Left',
       shortcut: '\u21E7H',
-      disabled: ws?.columns.findIndex(c => c.id === columnId) === 0,
+      disabled: ws ? getActiveColumns(ws).findIndex(c => c.id === columnId) === 0 : true,
       action: () => s.movePaneLeft(wsIdx, paneId),
     },
     {
       label: 'Move Right',
       shortcut: '\u21E7L',
-      disabled: ws?.columns.findIndex(c => c.id === columnId) === totalColumns - 1,
+      disabled: ws ? getActiveColumns(ws).findIndex(c => c.id === columnId) === totalColumns - 1 : true,
       action: () => s.movePaneRight(wsIdx, paneId),
     },
   ]

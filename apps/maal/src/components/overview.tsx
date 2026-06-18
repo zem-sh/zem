@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
-import { useTilingStore, type Pane } from '@/store/tiling-store'
+import { useTilingStore, type Pane, getActiveColumns, getActivePanes } from '@/store/tiling-store'
 import { paneRegistry } from '@maal/pane'
 import { Search, X, CornerDownLeft } from 'lucide-react'
 import { Button } from './ui/button'
@@ -42,7 +42,7 @@ export function Overview() {
     const { wsIdx, columnId, rowIdx } = overviewSelection
     if (visibleWsIndices.includes(wsIdx)) {
       const ws = workspaces[wsIdx]!
-      const columnPanes = ws.panes.filter(p => p.columnId === columnId)
+      const columnPanes = getActivePanes(ws).filter(p => p.columnId === columnId)
       const newRow = Math.min(rowIdx, columnPanes.length - 1)
       if (newRow !== rowIdx) {
         useTilingStore.getState().setOverviewSelection({ wsIdx, columnId, rowIdx: newRow })
@@ -50,7 +50,7 @@ export function Overview() {
     } else {
       const newWsIdx = visibleWsIndices[0]!
       const ws = workspaces[newWsIdx]!
-      const firstColId = ws.columns[0]?.id
+      const firstColId = getActiveColumns(ws)[0]?.id
       useTilingStore.getState().setOverviewSelection({
         wsIdx: newWsIdx,
         columnId: firstColId ?? '',
@@ -101,7 +101,7 @@ export function Overview() {
         if (next < 0 || next >= visibleWsIndices.length) return
         const targetWs = visibleWsIndices[next]!
         const ws = workspaces[targetWs]
-        const firstColId = ws?.columns[0]?.id ?? ''
+        const firstColId = getActiveColumns(ws)[0]?.id ?? ''
         s.setOverviewSelection({ wsIdx: targetWs, columnId: firstColId, rowIdx: 0 })
         return
       }
@@ -118,7 +118,7 @@ export function Overview() {
         const first = visibleWsIndices[0]
         if (first !== undefined) {
           const ws = workspaces[first]
-          const firstColId = ws?.columns[0]?.id ?? ''
+          const firstColId = getActiveColumns(ws)[0]?.id ?? ''
           s.setOverviewSelection({ wsIdx: first, columnId: firstColId, rowIdx: 0 })
         }
         return
@@ -128,7 +128,7 @@ export function Overview() {
         const last = visibleWsIndices[visibleWsIndices.length - 1]
         if (last !== undefined) {
           const ws = workspaces[last]
-          const firstColId = ws?.columns[0]?.id ?? ''
+          const firstColId = getActiveColumns(ws)[0]?.id ?? ''
           s.setOverviewSelection({ wsIdx: last, columnId: firstColId, rowIdx: 0 })
         }
         return
@@ -141,7 +141,7 @@ export function Overview() {
         const target = visibleWsIndices[num - 1]
         if (target !== undefined) {
           const ws = workspaces[target]
-          const firstColId = ws?.columns[0]?.id ?? ''
+          const firstColId = getActiveColumns(ws)[0]?.id ?? ''
           s.setOverviewSelection({ wsIdx: target, columnId: firstColId, rowIdx: 0 })
           s.closeOverview(true)
         }
@@ -254,7 +254,7 @@ function WorkspaceColumn({
 }) {
   const ws = useTilingStore(s => s.workspaces[wsIdx])
   if (!ws) return null
-  const totalPanes = ws.panes.length
+  const totalPanes = getActivePanes(ws).length
 
   return (
     <div
@@ -273,16 +273,16 @@ function WorkspaceColumn({
           <span className="text-[10px] text-muted-foreground/60 tabular-nums">#{wsIdx + 1}</span>
         </div>
         <span className="text-[10px] text-muted-foreground/60">
-          {ws.columns.length} column{ws.columns.length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
+          {getActiveColumns(ws).length} column{getActiveColumns(ws).length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
         </span>
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-auto">
-        {ws.columns.map((col) => {
-          const colPanes = ws.panes.filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        {getActiveColumns(ws).map((col) => {
+          const colPanes = getActivePanes(ws).filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
           return (
             <div key={col.id} className="space-y-1">
               <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">
-                {col.name ?? `column ${col.id}`}
+                {`column ${col.id}`}
               </div>
               <div className="grid grid-cols-1 gap-1">
                 {colPanes.map((pane, ri) => {

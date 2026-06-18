@@ -131,23 +131,27 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col text-sm flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.map((ws) => (
-                      <div key={ws.id}>
-                        {ws.tiles.map((_, ti) => (
-                          <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
-                            <div className='flex items-center'>
-                              <div className='flex items-center text-foreground gap-2'>
-                                <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                <BotIcon className='size-5' strokeWidth={2} />
-                                <span>opencode</span>
-                                <span className='text-muted-foreground text-xs'>(ws 1)</span>
+                    {workspaces.map((ws) => {
+                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+                      if (!focusedTab) return null
+                      return (
+                        <div key={ws.id}>
+                          {focusedTab.tiles.map((_, ti) => (
+                            <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
+                              <div className='flex items-center'>
+                                <div className='flex items-center text-foreground gap-2'>
+                                  <div className='size-2 bg-green-400/80 rounded-full'></div>
+                                  <BotIcon className='size-5' strokeWidth={2} />
+                                  <span>opencode</span>
+                                  <span className='text-muted-foreground text-xs'>(ws 1)</span>
+                                </div>
                               </div>
+                              <div className='text-muted-foreground'>1h ago</div>
                             </div>
-                            <div className='text-muted-foreground'>1h ago</div>
-                          </div>
-                        ))}
-                      </div>
-                    ))}
+                          ))}
+                        </div>
+                      )
+                    })}
                   </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>
@@ -169,29 +173,33 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.map((ws) => (
-                      <div key={ws.id}>
-                        {ws.tiles.flatMap((tile) =>
-                          tile.panes
-                            .filter(p => p.kind === 'explorer')
-                            .map((pane) => (
-                              <div
-                                key={pane.id}
-                                onClick={() => focusPaneById(pane.id)}
-                                className={cn(
-                                  'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                  focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                                )}
-                              >
-                                <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                <FolderOne className="shrink-0 size-3.5" />
-                                <span className="truncate">{pane.title}</span>
-                                <span className='text-muted-foreground text-xs'>({ws.name})</span>
-                              </div>
-                            ))
-                        )}
-                      </div>
-                    ))}
+                    {workspaces.map((ws) => {
+                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+                      if (!focusedTab) return null
+                      return (
+                        <div key={ws.id}>
+                          {focusedTab.tiles.flatMap((tile) =>
+                            tile.panes
+                              .filter(p => p.kind === 'explorer')
+                              .map((pane) => (
+                                <div
+                                  key={pane.id}
+                                  onClick={() => focusPaneById(pane.id)}
+                                  className={cn(
+                                    'p-2 flex items-center gap-2 cursor-pointer text-sm',
+                                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                                  )}
+                                >
+                                  <div className='size-2 bg-green-400/80 rounded-full'></div>
+                                  <FolderOne className="shrink-0 size-3.5" />
+                                  <span className="truncate">{pane.title}</span>
+                                  <span className='text-muted-foreground text-xs'>({ws.name})</span>
+                                </div>
+                              ))
+                          )}
+                        </div>
+                      )
+                    })}
                   </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>
@@ -213,8 +221,10 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.flatMap((ws) =>
-                      ws.tiles.flatMap(tile =>
+                    {workspaces.flatMap((ws) => {
+                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+                      if (!focusedTab) return []
+                      return focusedTab.tiles.flatMap(tile =>
                         tile.panes
                           .filter(p => p.kind === 'db')
                           .map(pane => (
@@ -233,7 +243,7 @@ export function AppSidebar() {
                             </div>
                           ))
                       )
-                    )}
+                    })}
                   </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>
@@ -255,8 +265,10 @@ export function AppSidebar() {
                 </SidebarGroupAction>
                 <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
                   <ScrollFade>
-                    {workspaces.flatMap((ws) =>
-                      ws.tiles.flatMap(tile =>
+                    {workspaces.flatMap((ws) => {
+                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+                      if (!focusedTab) return []
+                      return focusedTab.tiles.flatMap(tile =>
                         tile.panes
                           .filter(p => p.kind === 'ssh')
                           .map(pane => (
@@ -275,7 +287,7 @@ export function AppSidebar() {
                             </div>
                           ))
                       )
-                    )}
+                    })}
                   </ScrollFade>
                 </CollapsibleContent>
               </Collapsible>

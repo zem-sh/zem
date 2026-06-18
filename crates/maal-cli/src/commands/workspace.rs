@@ -3,7 +3,7 @@ use colored::Colorize;
 
 use crate::client::GrpcClient;
 use crate::table::DockerTable;
-use super::{tools, env, tasks};
+use super::{env, tasks};
 
 #[derive(Subcommand)]
 pub enum WorkspaceCommand {
@@ -56,12 +56,6 @@ pub enum WorkspaceCommand {
         /// Workspace ID
         #[arg(value_name = "WSID")]
         workspace: i32,
-    },
-
-    /// Dev tools management
-    Tools {
-        #[command(subcommand)]
-        command: tools::ToolsCommand,
     },
 
     /// Environment variables management
@@ -214,10 +208,6 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 "{} Workspace deleted",
                 "✓".green().bold()
             );
-        }
-
-        WorkspaceCommand::Tools { command } => {
-            return tools::run(command, client, json).await;
         }
 
         WorkspaceCommand::Env { command } => {

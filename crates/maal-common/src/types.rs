@@ -28,12 +28,57 @@ impl Workspace {
     }
 }
 
+// ─── Environment ──────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Environment {
+    pub id: i32,
+    pub workspace_id: i32,
+    pub name: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+// ─── Env ──────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Env {
+    pub key: String,
+    pub value: String,
+    pub environment: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+// ─── Task ─────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub name: String,
+    pub command: String,
+    pub description: String,
+    pub depends: Vec<String>,
+}
+
+// ─── Tab ─────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Tab {
+    pub id: i32,
+    pub workspace_id: i32,
+    pub name: String,
+    pub icon: Option<String>,
+    pub position: u32,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 // ─── Pane ─────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pane {
     pub id: i32,
-    pub workspace_id: i32,
+    pub tab_id: i32,
     pub kind: String,
     pub name: String,
     pub icon: Option<String>,
@@ -71,11 +116,11 @@ impl std::fmt::Display for PaneStatus {
 }
 
 impl Pane {
-    pub fn new(workspace_id: i32, kind: String, name: String) -> Self {
+    pub fn new(tab_id: i32, kind: String, name: String) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
             id: 0,
-            workspace_id,
+            tab_id,
             kind,
             name,
             icon: None,

@@ -54,122 +54,103 @@ message DeleteWorkspaceRequest {
 
 message DeleteWorkspaceResponse {}
 
-// ─── Dev Tools ─────────────────────────────────────────────────────────────
+// ─── Environments ────────────────────────────────────────────────────────
 
-message DevTool {
-  string name = 1;
-  string version = 2;
-  bool installed = 3;
-  optional string latest = 4;
-  string source = 5; // mise, manual
+message Environment {
+  int32 id = 1;
+  int32 workspace_id = 2;
+  string name = 3;
+  string created_at = 4;
+  string updated_at = 5;
 }
 
-message ListDevToolsRequest {
+message ListEnvironmentsRequest {
   int32 workspace_id = 1;
 }
 
-message ListDevToolsResponse {
-  repeated DevTool tools = 1;
+message ListEnvironmentsResponse {
+  repeated Environment environments = 1;
 }
 
-message AddDevToolRequest {
-  int32 workspace_id = 1;
-  string name = 2;
-  optional string version = 3;
-}
-
-message AddDevToolResponse {
-  DevTool tool = 1;
-}
-
-message RemoveDevToolRequest {
+message CreateEnvironmentRequest {
   int32 workspace_id = 1;
   string name = 2;
 }
 
-message RemoveDevToolResponse {}
-
-message InstallDevToolRequest {
-  int32 workspace_id = 1;
-  string name = 2;
+message CreateEnvironmentResponse {
+  Environment environment = 1;
 }
 
-message InstallDevToolResponse {}
-
-message UninstallDevToolRequest {
-  int32 workspace_id = 1;
-  string name = 2;
+message DeleteEnvironmentRequest {
+  int32 id = 1;
 }
 
-message UninstallDevToolResponse {}
+message DeleteEnvironmentResponse {}
 
-message ListDevToolVersionsRequest {
-  int32 workspace_id = 1;
-  string tool_name = 2;
-}
+// ─── Environment Variables ───────────────────────────────────────────────
 
-message ListDevToolVersionsResponse {
-  repeated string versions = 1;
-}
-
-// ─── Environment Variables ─────────────────────────────────────────────────
-
-message EnvVar {
+message Env {
   string key = 1;
   string value = 2;
+  string environment = 3;
+  string created_at = 4;
+  string updated_at = 5;
 }
 
-message ListEnvVarsRequest {
+message ListEnvRequest {
   int32 workspace_id = 1;
+  string environment = 2;
 }
 
-message ListEnvVarsResponse {
-  repeated EnvVar vars = 1;
+message ListEnvResponse {
+  repeated Env vars = 1;
 }
 
-message GetEnvVarRequest {
+message GetEnvRequest {
   int32 workspace_id = 1;
-  string key = 2;
+  string environment = 2;
+  string key = 3;
 }
 
-message GetEnvVarResponse {
-  EnvVar var = 1;
+message GetEnvResponse {
+  Env var = 1;
 }
 
-message SetEnvVarRequest {
+message SetEnvRequest {
   int32 workspace_id = 1;
-  string key = 2;
-  string value = 3;
+  string environment = 2;
+  string key = 3;
+  string value = 4;
 }
 
-message SetEnvVarResponse {
-  EnvVar var = 1;
+message SetEnvResponse {
+  Env var = 1;
 }
 
-message RemoveEnvVarRequest {
+message RemoveEnvRequest {
   int32 workspace_id = 1;
-  string key = 2;
+  string environment = 2;
+  string key = 3;
 }
 
-message RemoveEnvVarResponse {}
+message RemoveEnvResponse {}
 
 message ResolveEnvRequest {
   int32 workspace_id = 1;
-  optional string cwd = 2;
+  string environment = 2;
 }
 
 message ResolveEnvResponse {
   map<string, string> vars = 1;
 }
 
-// ─── Tasks ─────────────────────────────────────────────────────────────────
+// ─── Tasks ───────────────────────────────────────────────────────────────
 
 message Task {
   string name = 1;
   string command = 2;
   optional string description = 3;
   repeated string depends = 4;
-  optional string cwd = 5;
 }
 
 message ListTasksRequest {
@@ -195,7 +176,6 @@ message AddTaskRequest {
   string command = 3;
   optional string description = 4;
   repeated string depends = 5;
-  optional string cwd = 6;
 }
 
 message AddTaskResponse {
@@ -208,7 +188,6 @@ message UpdateTaskRequest {
   optional string command = 3;
   optional string description = 4;
   repeated string depends = 5;
-  optional string cwd = 6;
 }
 
 message UpdateTaskResponse {
@@ -225,7 +204,6 @@ message RemoveTaskResponse {}
 message RunTaskRequest {
   int32 workspace_id = 1;
   string name = 2;
-  optional string cwd = 3;
 }
 
 message RunTaskResponse {
@@ -233,29 +211,30 @@ message RunTaskResponse {
   string output = 2;
 }
 
-// ─── Pane ─────────────────────────────────────────────────────────────────
+// ─── Pane ────────────────────────────────────────────────────────────────
 
 message Pane {
   int32 id = 1;
-  int32 workspace_id = 2;
+  int32 tab_id = 17;
   string kind = 3;
   string name = 4;
   optional string icon = 5;
   optional string description = 6;
   optional string cwd = 7;
-  string status = 8; // idle, running, error, exited
+  string status = 8;
   optional double width = 9;
   optional double height = 10;
   uint32 position = 11;
   uint32 column_idx = 12;
   uint32 row_idx = 13;
-  string extra = 14; // JSON string for dynamic metadata
+  string extra = 14;
   string created_at = 15;
   string updated_at = 16;
 }
 
 message ListPanesRequest {
   int32 workspace_id = 1;
+  optional int32 tab_id = 2;
 }
 
 message ListPanesResponse {
@@ -263,7 +242,7 @@ message ListPanesResponse {
 }
 
 message CreatePaneRequest {
-  int32 workspace_id = 1;
+  int32 tab_id = 1;
   string kind = 2;
   string name = 3;
   optional string icon = 4;
@@ -314,29 +293,74 @@ message DeletePaneRequest {
 
 message DeletePaneResponse {}
 
-// ─── Pane Stream (generic) ───────────────────────────────────────────────
-// Messages are generic bytes+kind. Addons define their own serialization.
-// The `kind` field identifies the message type within the addon.
-// The `data` field carries addon-specific serialized payload (JSON).
+// ─── Tab ────────────────────────────────────────────────────────────────
+
+message Tab {
+  int32 id = 1;
+  int32 workspace_id = 2;
+  string name = 3;
+  optional string icon = 4;
+  uint32 position = 5;
+  string created_at = 6;
+  string updated_at = 7;
+}
+
+message ListTabsRequest {
+  int32 workspace_id = 1;
+}
+
+message ListTabsResponse {
+  repeated Tab tabs = 1;
+}
+
+message CreateTabRequest {
+  int32 workspace_id = 1;
+  string name = 2;
+  optional string icon = 3;
+}
+
+message CreateTabResponse {
+  Tab tab = 1;
+}
+
+message UpdateTabRequest {
+  int32 id = 1;
+  optional string name = 2;
+  optional string icon = 3;
+  optional uint32 position = 4;
+}
+
+message UpdateTabResponse {
+  Tab tab = 1;
+}
+
+message DeleteTabRequest {
+  int32 id = 1;
+}
+
+message DeleteTabResponse {}
+
+// ─── Pane Stream (generic) ─────────────────────────────────────────────
 
 message PaneInput {
   int32 pane_id = 1;
-  bytes data = 2;      // addon-specific serialized input
-  string kind = 3;     // message type: "init", "input", "resize", "focus", etc.
+  bytes data = 2;
+  string kind = 3;
 }
 
 message PaneOutput {
   int32 pane_id = 1;
-  bytes data = 2;      // addon-specific serialized output
-  string kind = 3;     // message type: "output", "status", "exit", "error", etc.
+  bytes data = 2;
+  string kind = 3;
 }
 
-// ─── Session ──────────────────────────────────────────────────────────────
+// ─── Session ────────────────────────────────────────────────────────────
 
 message SaveSessionRequest {
-  string data = 1; // JSON string of full session state
+  string data = 1;
   optional int32 focused_ws = 2;
   optional int32 focused_pane_id = 3;
+  optional int32 focused_tab_id = 4;
 }
 
 message SaveSessionResponse {}
@@ -344,12 +368,13 @@ message SaveSessionResponse {}
 message LoadSessionRequest {}
 
 message LoadSessionResponse {
-  string data = 1; // JSON string of full session state
+  string data = 1;
   int32 focused_ws = 2;
   optional int32 focused_pane_id = 3;
+  optional int32 focused_tab_id = 4;
 }
 
-// ─── Service ──────────────────────────────────────────────────────────────
+// ─── Service ────────────────────────────────────────────────────────────
 
 service MaalService {
   rpc ListWorkspaces(ListWorkspacesRequest) returns (ListWorkspacesResponse);
@@ -358,28 +383,14 @@ service MaalService {
   rpc UpdateWorkspace(UpdateWorkspaceRequest) returns (UpdateWorkspaceResponse);
   rpc DeleteWorkspace(DeleteWorkspaceRequest) returns (DeleteWorkspaceResponse);
 
-  rpc ListPanes(ListPanesRequest) returns (ListPanesResponse);
-  rpc CreatePane(CreatePaneRequest) returns (CreatePaneResponse);
-  rpc GetPane(GetPaneRequest) returns (GetPaneResponse);
-  rpc UpdatePane(UpdatePaneRequest) returns (UpdatePaneResponse);
-  rpc DeletePane(DeletePaneRequest) returns (DeletePaneResponse);
+  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
+  rpc CreateEnvironment(CreateEnvironmentRequest) returns (CreateEnvironmentResponse);
+  rpc DeleteEnvironment(DeleteEnvironmentRequest) returns (DeleteEnvironmentResponse);
 
-  rpc StreamPane(stream PaneInput) returns (stream PaneOutput);
-
-  rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
-  rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
-
-  rpc ListDevTools(ListDevToolsRequest) returns (ListDevToolsResponse);
-  rpc AddDevTool(AddDevToolRequest) returns (AddDevToolResponse);
-  rpc RemoveDevTool(RemoveDevToolRequest) returns (RemoveDevToolResponse);
-  rpc InstallDevTool(InstallDevToolRequest) returns (InstallDevToolResponse);
-  rpc UninstallDevTool(UninstallDevToolRequest) returns (UninstallDevToolResponse);
-  rpc ListDevToolVersions(ListDevToolVersionsRequest) returns (ListDevToolVersionsResponse);
-
-  rpc ListEnvVars(ListEnvVarsRequest) returns (ListEnvVarsResponse);
-  rpc GetEnvVar(GetEnvVarRequest) returns (GetEnvVarResponse);
-  rpc SetEnvVar(SetEnvVarRequest) returns (SetEnvVarResponse);
-  rpc RemoveEnvVar(RemoveEnvVarRequest) returns (RemoveEnvVarResponse);
+  rpc ListEnv(ListEnvRequest) returns (ListEnvResponse);
+  rpc GetEnv(GetEnvRequest) returns (GetEnvResponse);
+  rpc SetEnv(SetEnvRequest) returns (SetEnvResponse);
+  rpc RemoveEnv(RemoveEnvRequest) returns (RemoveEnvResponse);
   rpc ResolveEnv(ResolveEnvRequest) returns (ResolveEnvResponse);
 
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
@@ -388,6 +399,22 @@ service MaalService {
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
   rpc RemoveTask(RemoveTaskRequest) returns (RemoveTaskResponse);
   rpc RunTask(RunTaskRequest) returns (RunTaskResponse);
+
+  rpc ListPanes(ListPanesRequest) returns (ListPanesResponse);
+  rpc CreatePane(CreatePaneRequest) returns (CreatePaneResponse);
+  rpc GetPane(GetPaneRequest) returns (GetPaneResponse);
+  rpc UpdatePane(UpdatePaneRequest) returns (UpdatePaneResponse);
+  rpc DeletePane(DeletePaneRequest) returns (DeletePaneResponse);
+
+  rpc ListTabs(ListTabsRequest) returns (ListTabsResponse);
+  rpc CreateTab(CreateTabRequest) returns (CreateTabResponse);
+  rpc UpdateTab(UpdateTabRequest) returns (UpdateTabResponse);
+  rpc DeleteTab(DeleteTabRequest) returns (DeleteTabResponse);
+
+  rpc StreamPane(stream PaneInput) returns (stream PaneOutput);
+
+  rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
+  rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
 
   rpc PushNotification(PushNotificationRequest) returns (PushNotificationResponse);
   rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
@@ -401,27 +428,27 @@ service MaalService {
   rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
 }
 
-// ─── Notifications ─────────────────────────────────────────────────────────
+// ─── Notifications ─────────────────────────────────────────────────────
 
 message Notification {
   int32 id = 1;
   string title = 2;
   string body = 3;
-  string level = 4; // info, warning, error
-  string source = 5; // system, user, addon name
-  string scope_type = 6; // global, workspace, pane
-  optional int32 scope_id = 7; // workspace or pane ID if scoped
+  string level = 4;
+  string source = 5;
+  string scope_type = 6;
+  optional int32 scope_id = 7;
   bool read = 8;
-  int64 created_at = 9; // unix timestamp
+  int64 created_at = 9;
 }
 
 message PushNotificationRequest {
   string title = 1;
   string body = 2;
-  string level = 3; // info, warning, error
-  string source = 4; // who/what created it
-  string scope_type = 5; // global, workspace, pane
-  optional int32 scope_id = 6; // workspace or pane ID
+  string level = 3;
+  string source = 4;
+  string scope_type = 5;
+  optional int32 scope_id = 6;
 }
 
 message PushNotificationResponse {
@@ -429,9 +456,9 @@ message PushNotificationResponse {
 }
 
 message ListNotificationsRequest {
-  optional string scope_type = 1; // filter by scope: global, workspace, pane
-  optional int32 scope_id = 2; // filter by specific workspace/pane ID
-  optional bool unread_only = 3; // only unread notifications
+  optional string scope_type = 1;
+  optional int32 scope_id = 2;
+  optional bool unread_only = 3;
 }
 
 message ListNotificationsResponse {
@@ -458,7 +485,7 @@ message RemoveNotificationRequest {
 
 message RemoveNotificationResponse {}
 
-// ─── User Info ──────────────────────────────────────────────────────────────
+// ─── User Info ──────────────────────────────────────────────────────────
 
 message GetUserInfoRequest {
   string uuid = 1;
@@ -469,26 +496,26 @@ message GetUserInfoResponse {
   string username = 2;
 }
 
-// ─── Command Addon ──────────────────────────────────────────────────────
+// ─── Command Addon ─────────────────────────────────────────────────────
 
 message ExecuteAddonCommandRequest {
   string pane_kind = 1;
   string command = 2;
-  string params = 3; // JSON string
+  string params = 3;
   optional int32 pane_id = 4;
 }
 
 message ExecuteAddonCommandResponse {
-  string result = 1; // JSON string
+  string result = 1;
 }
 
-// ─── Addon List ─────────────────────────────────────────────────────────
+// ─── Addon List ───────────────────────────────────────────────────────
 
 message ListAddonsRequest {}
 
 message AddonInfo {
   string name = 1;
-  string kind = 2; // pane, workspace
+  string kind = 2;
   repeated string commands = 3;
 }
 

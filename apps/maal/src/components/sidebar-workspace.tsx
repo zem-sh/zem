@@ -8,10 +8,12 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import { paneRegistry } from "@maal/pane"
 import { useTilingStore } from "@/store/tiling-store"
+import type { TreeWorkspace } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { ChevronRight, FolderOne, Plus } from '@mynaui/icons-react'
+import { ChevronRight, FolderOne, Plus, Dots } from '@mynaui/icons-react'
 import { useWorkspacesTree, createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
+import { WorkspaceSettingsDialog } from '@/components/workspace-settings-dialog'
 
 type WsMenuItem = {
   label: string
@@ -27,6 +29,7 @@ function WorkspaceContextMenu({
   x,
   y,
   wsIdx,
+  tabId,
   columnId,
   rowIdx,
   paneId,
@@ -37,6 +40,7 @@ function WorkspaceContextMenu({
   x: number
   y: number
   wsIdx: number
+  tabId: number
   columnId?: string
   rowIdx?: number
   paneId?: number
@@ -93,9 +97,10 @@ function WorkspaceContextMenu({
   const newItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const tileCount = ws.columns.length
+      const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+      const tileCount = activeTab?.columns.length ?? 0
       createPane({
-        workspace_id: ws.id,
+        tab_id: tabId,
         kind: p.kind,
         name: "",
         width: 0.5,
@@ -112,10 +117,10 @@ function WorkspaceContextMenu({
   const splitDownItems = allPanes.map(p => ({
     label: p.title,
     action: () => {
-      const column = ws.columns.find(c => c.id === columnId)
-      const paneCount = column?.panes.length ?? 0
+      const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+      const paneCount = activeTab ? activeTab.panes.filter(pn => pn.columnId === columnId).length : 0
       createPane({
-        workspace_id: ws.id,
+        tab_id: tabId,
         kind: p.kind,
         name: "",
         width: 1,
@@ -151,6 +156,17 @@ function WorkspaceContextMenu({
       },
     },
     { label: 'Focus', action: () => s.selectWorkspace(wsIdx) },
+    {
+      label: 'Settings',
+      action: () => {
+        onClose()
+        const ws = s.workspaces[wsIdx]
+        if (ws) {
+          const event = new CustomEvent('workspace:open-settings', { detail: { wsId: ws.id, wsName: ws.name } })
+          window.dispatchEvent(event)
+        }
+      },
+    },
     'separator',
     {
       label: 'Close Workspace',
@@ -240,20 +256,29 @@ function WorkspaceItem({
   onSelectWorkspace,
   onFocusPane,
   onContextMenu,
+  onOpenSettings,
 }: {
-  ws: { id: number; name: string; tiles: { id: string; panes: { id: number; kind: string; title: string; cwd: string | null }[] }[] }
+  ws: TreeWorkspace
   origIdx: number
   isFocused: boolean
   renaming: number | null
   renameValue: string
-  inputRef: React.RefObject<HTMLInputElement | null>
+  inputRef: React.RefObject<HTMLInputElement>
   focusedPaneId: number | null
-  onRename: (idx: number, name: string) => void
+  onRename: (i: number, current: string) => void
   onCommitRename: () => void
   onSetRenameValue: (v: string) => void
-  onSelectWorkspace: (idx: number) => void
+  onSelectWorkspace: (i: number) => void
   onFocusPane: (paneId: number) => void
-  onContextMenu: (e: React.MouseEvent, wsIdx: number, columnId?: string, rowIdx?: number, paneId?: number, paneKind?: string) => void
+  onContextMenu: (
+    e: React.MouseEvent,
+    wsIdx: number,
+    columnId?: string,
+    rowIdx?: number,
+    paneId?: number,
+    paneKind?: string,
+  ) => void
+  onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const controls = useDragControls()
 
@@ -317,31 +342,44 @@ function WorkspaceItem({
               )}
             </span>
           </div>
+          <button
+            onClick={e => {
+              e.stopPropagation()
+              onOpenSettings(ws.id, ws.name)
+            }}
+            className="opacity-0 group-hover/collapsible:opacity-100 ml-auto shrink-0 p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Dots strokeWidth={2.5} className="size-3.5" />
+          </button>
         </div>
         <CollapsibleContent>
-          {ws.tiles.map((tile, ti) => (
-            tile.panes.map((pane, pi) => (
-              <div
-                key={pane.id}
-                onClick={() => onFocusPane(pane.id)}
-                onContextMenu={e => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onContextMenu(e, origIdx, tile.id, pi, pane.id, pane.kind)
-                }}
-                className={cn(
-                  'p-2.5 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-1 cursor-pointer',
-                  focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                )}
-              >
-                {(() => {
-                  const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
-                  return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
-                })()}
-                <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
-              </div>
-            ))
-          ))}
+          {(() => {
+            const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+            if (!focusedTab) return null
+            return focusedTab.tiles.flatMap((tile) =>
+              tile.panes.map((pane, pi) => (
+                <div
+                  key={pane.id}
+                  onClick={() => onFocusPane(pane.id)}
+                  onContextMenu={e => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onContextMenu(e, origIdx, tile.id, pi, pane.id, pane.kind)
+                  }}
+                  className={cn(
+                    'p-2.5 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-1 cursor-pointer',
+                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {(() => {
+                    const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
+                    return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
+                  })()}
+                  <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
+                </div>
+              ))
+            )
+          })()}
         </CollapsibleContent>
       </Collapsible>
     </Reorder.Item>
@@ -356,7 +394,7 @@ export function SidebarWorkspace({
   style?: React.CSSProperties
 }) {
   const { tree: workspaces } = useWorkspacesTree()
-  const { focusedWs, focusedPaneId, selectWorkspace, focusPaneById } = useTilingStore()
+  const { focusedWs, focusedPaneId, selectWorkspace, focusPaneById, workspaces: tilingWorkspaces } = useTilingStore()
 
   const [renaming, setRenaming] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -370,6 +408,12 @@ export function SidebarWorkspace({
   })
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
+
+  const [settingsDialog, setSettingsDialog] = useState<{
+    open: boolean
+    wsId: number
+    wsName: string
+  }>({ open: false, wsId: 0, wsName: '' })
 
   useEffect(() => {
     if (workspaces.length > 0) {
@@ -415,6 +459,17 @@ export function SidebarWorkspace({
     setRenaming(null)
   }
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail?.wsId != null) {
+        setSettingsDialog({ open: true, wsId: detail.wsId, wsName: detail.wsName })
+      }
+    }
+    window.addEventListener('workspace:open-settings', handler)
+    return () => window.removeEventListener('workspace:open-settings', handler)
+  }, [])
+
   return (
     <>
       <SidebarGroup className={cn("min-h-0 overflow-hidden text-sm t-resize", className)} style={style}>
@@ -431,10 +486,12 @@ export function SidebarWorkspace({
           >
             {orderedWorkspaces.map((ws) => {
               const origIdx = workspaces.findIndex(w => w.id === ws.id)
+              const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
+              const focusedTabId = tilingWs?.focusedTabId ?? ws.focusedTabId
               return (
                 <WorkspaceItem
                   key={ws.id}
-                  ws={ws}
+                  ws={{ ...ws, focusedTabId }}
                   origIdx={origIdx}
                   isFocused={origIdx === focusedWs}
                   renaming={renaming}
@@ -452,6 +509,9 @@ export function SidebarWorkspace({
                       columnId, rowIdx, paneId, paneKind,
                     })
                   }}
+                  onOpenSettings={(wsId, wsName) => {
+                    setSettingsDialog({ open: true, wsId, wsName })
+                  }}
                 />
               )
             })}
@@ -463,11 +523,23 @@ export function SidebarWorkspace({
         x={ctxMenu.x}
         y={ctxMenu.y}
         wsIdx={ctxMenu.wsIdx}
+        tabId={(() => {
+          const ws = workspaces[ctxMenu.wsIdx]
+          if (!ws) return 0
+          const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
+          return tilingWs?.focusedTabId ?? ws.focusedTabId
+        })()}
         columnId={ctxMenu.columnId}
         rowIdx={ctxMenu.rowIdx}
         paneId={ctxMenu.paneId}
         paneKind={ctxMenu.paneKind}
         onClose={() => setCtxMenu(prev => ({ ...prev, open: false }))}
+      />
+      <WorkspaceSettingsDialog
+        open={settingsDialog.open}
+        onOpenChange={open => setSettingsDialog(prev => ({ ...prev, open }))}
+        workspaceId={settingsDialog.wsId}
+        workspaceName={settingsDialog.wsName}
       />
     </>
   )

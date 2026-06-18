@@ -22,12 +22,19 @@ export interface Pane {
   height: number
 }
 
+export interface Tab {
+  id: number
+  name: string
+  columns: Column[]
+  panes: Pane[]
+}
+
 export interface Workspace {
   id: number
   name: string
   customName: boolean
-  columns: Column[]
-  panes: Pane[]
+  tabs: Tab[]
+  focusedTabId?: number | null
   focusedPaneId?: number | null
 }
 
@@ -90,6 +97,25 @@ function findPaneIndex(panes: Pane[], paneId: number): number {
   return panes.findIndex(p => p.id === paneId)
 }
 
+function getActiveTab(ws: Workspace): Tab | undefined {
+  if (ws.tabs.length === 0) return undefined
+  const tabId = ws.focusedTabId
+  if (tabId != null) {
+    return ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+  }
+  return ws.tabs[0]
+}
+
+/** Get the active tab's columns. For backward compatibility in components. */
+export function getActiveColumns(ws: Workspace): Column[] {
+  return getActiveTab(ws)?.columns ?? []
+}
+
+/** Get the active tab's panes. For backward compatibility in components. */
+export function getActivePanes(ws: Workspace): Pane[] {
+  return getActiveTab(ws)?.panes ?? []
+}
+
 const _pendingPersists = new Map<string, ReturnType<typeof setTimeout>>()
 
 function debouncePersist(key: string, fn: () => void, ms = 300) {
@@ -102,10 +128,12 @@ function debouncePersist(key: string, fn: () => void, ms = 300) {
 }
 
 function persistPanes(ws: Workspace, paneIds: number[]) {
+  const tab = getActiveTab(ws)
+  if (!tab) return
   for (const pid of paneIds) {
-    const pane = ws.panes.find(p => p.id === pid)
+    const pane = tab.panes.find(p => p.id === pid)
     if (!pane) continue
-    const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
+    const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
     if (colIdx === -1) continue
     debouncePersist(`pane:${pane.id}`, () => {
       paneApi.update(pane.id, {
@@ -166,6 +194,9 @@ interface TilingState {
   // ── Workspace actions
   selectWorkspace: (wsIdx: number) => void
 
+  // ── Tab actions
+  selectTab: (tabId: number) => void
+
   // ── Pane actions
   focusPaneById: (paneId: number) => void
   focusNewPane: (workspaceId: number, columnId: string, rowIndex: number, paneId: number) => void
@@ -211,6 +242,16 @@ interface TilingState {
   // ── Overview
   overviewOpen: boolean
   overviewSelection: { wsIdx: number; columnId: string; rowIdx: number } | null
+
+  // Tab bar mode
+  tabBarMode: 'normal' | 'floating'
+  setTabBarMode: (mode: 'normal' | 'floating') => void
+  toggleTabBarMode: () => void
+
+  // Status bar mode
+  statusBarMode: 'normal' | 'floating'
+  setStatusBarMode: (mode: 'normal' | 'floating') => void
+  toggleStatusBarMode: () => void
   toggleOverview: () => void
   openOverview: () => void
   closeOverview: (commit?: boolean) => void
@@ -244,6 +285,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   columnResizeDrag: null,
   overviewOpen: false,
   overviewSelection: null,
+  tabBarMode: 'normal',
+  setTabBarMode: (mode) => set({ tabBarMode: mode }),
+  toggleTabBarMode: () => set(s => ({ tabBarMode: s.tabBarMode === 'normal' ? 'floating' : 'normal' })),
+  statusBarMode: 'normal',
+  setStatusBarMode: (mode) => set({ statusBarMode: mode }),
+  toggleStatusBarMode: () => set(s => ({ statusBarMode: s.statusBarMode === 'normal' ? 'floating' : 'normal' })),
 
   // ── Workspace ─────────────────────────────────────────────────────────────
 
@@ -251,9 +298,26 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pane = ws.panes[0]
+      const tab = getActiveTab(ws)
+      const pane = tab?.panes[0]
       const focusedPaneId = pane?.id ?? null
       return { focusedWs: wsIdx, focusedPaneId }
+    }),
+
+  selectTab: (tabId) =>
+    set(s => {
+      const ws = s.workspaces[s.focusedWs]
+      if (!ws) return s
+      const tab = ws.tabs.find(t => t.id === tabId)
+      if (!tab) return s
+      const pane = tab.panes[0]
+      const focusedPaneId = pane?.id ?? null
+      return {
+        workspaces: s.workspaces.map((w, wi) =>
+          wi === s.focusedWs ? { ...w, focusedTabId: tabId } : w
+        ),
+        focusedPaneId,
+      }
     }),
 
   // ── Pane ──────────────────────────────────────────────────────────────────
@@ -264,9 +328,11 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       for (let wi = 0; wi < s.workspaces.length; wi++) {
         const w = s.workspaces[wi]
         if (!w) continue
-        const pi = w.panes.findIndex(p => p.id === paneId)
-        if (pi !== -1) {
-          return { focusedWs: wi, focusedPaneId: paneId }
+        for (const tab of w.tabs) {
+          const pi = tab.panes.findIndex(p => p.id === paneId)
+          if (pi !== -1) {
+            return { focusedWs: wi, focusedPaneId: paneId, workspaces: s.workspaces.map((ww, wii) => wii === wi ? { ...ww, focusedTabId: tab.id } : ww) }
+          }
         }
       }
       return s
@@ -287,14 +353,16 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   flushResizePersists: () => {
     const { workspaces } = get()
     for (const ws of workspaces) {
-      for (const pane of ws.panes) {
-        const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
+      const tab = getActiveTab(ws)
+      if (!tab) continue
+      for (const pane of tab.panes) {
+        const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
         if (colIdx === -1) continue
         paneApi.update(pane.id, {
           column_idx: colIdx,
           row_idx: pane.rowIndex,
           height: pane.height,
-          width: ws.columns.find(c => c.id === pane.columnId)?.width,
+          width: tab.columns.find(c => c.id === pane.columnId)?.width,
         }).catch(() => { })
       }
     }
@@ -306,11 +374,14 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => ({
       workspaces: s.workspaces.map((w, wi) => {
         if (wi !== wsIdx) return w
-        const pi = w.panes.findIndex(p => p.id === paneId)
+        const tab = getActiveTab(w)
+        if (!tab) return w
+        const pi = tab.panes.findIndex(p => p.id === paneId)
         if (pi === -1) return w
-        const panes = [...w.panes]
+        const panes = [...tab.panes]
         panes[pi] = { ...panes[pi]!, height: Math.max(0.1, newHeight) }
-        return { ...w, panes }
+        const newTab = { ...tab, panes }
+        return { ...w, tabs: w.tabs.map(t => t.id === tab.id ? newTab : t) }
       }),
     }))
   },
@@ -319,11 +390,14 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => ({
       workspaces: s.workspaces.map((w, wi) => {
         if (wi !== wsIdx) return w
-        const ci = w.columns.findIndex(c => c.id === columnId)
+        const tab = getActiveTab(w)
+        if (!tab) return w
+        const ci = tab.columns.findIndex(c => c.id === columnId)
         if (ci === -1) return w
-        const columns = [...w.columns]
+        const columns = [...tab.columns]
         columns[ci] = { ...columns[ci]!, width: Math.max(0.05, Math.min(1, newWidth)) }
-        return { ...w, columns }
+        const newTab = { ...tab, columns }
+        return { ...w, tabs: w.tabs.map(t => t.id === tab.id ? newTab : t) }
       }),
     }))
   },
@@ -332,10 +406,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pi = ws.panes.findIndex(p => p.id === paneId)
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
-      const pane = ws.panes[pi]!
-      const colPanes = getColumnPanes(ws.panes, pane.columnId)
+      const pane = tab.panes[pi]!
+      const colPanes = getColumnPanes(tab.panes, pane.columnId)
       if (colPanes.length < 2) return s
       const rowIdx = colPanes.findIndex(p => p.id === paneId)
       const adjPane = rowIdx < colPanes.length - 1 ? colPanes[rowIdx + 1] : colPanes[rowIdx - 1]
@@ -344,11 +420,12 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const total = colPanes.reduce((s, p) => s + p.height, 0)
       const min = total * 0.1
       if (newVal < min || adjPane.height - delta < min) return s
-      const panes = [...ws.panes]
+      const panes = [...tab.panes]
       const pi2 = panes.findIndex(p => p.id === adjPane.id)
       panes[pi] = { ...pane, height: newVal }
       panes[pi2] = { ...adjPane, height: adjPane.height - delta }
-      const newWs = { ...ws, panes }
+      const newTab = { ...tab, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => persistPanes(newWs, [paneId, adjPane.id]), 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs) }
     }),
@@ -390,11 +467,13 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
     const ws = workspaces[sWs]
     if (!ws) { set({ dragState: null, dragTarget: null }); return }
+    const tab = getActiveTab(ws)
+    if (!tab) { set({ dragState: null, dragTarget: null }); return }
 
-    const srcPi = ws.panes.findIndex(p => p.id === paneId)
+    const srcPi = tab.panes.findIndex(p => p.id === paneId)
     if (srcPi === -1) { set({ dragState: null, dragTarget: null }); return }
 
-    const srcPane = ws.panes[srcPi]!
+    const srcPane = tab.panes[srcPi]!
     const srcCol = srcPane.columnId
 
     if (srcCol === tCol) {
@@ -404,7 +483,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return
       }
 
-      const panes = [...ws.panes]
+      const panes = [...tab.panes]
       const srcIdx = panes.findIndex(p => p.id === paneId)
       panes[srcIdx] = { ...panes[srcIdx]!, rowIndex: tRow + (zone === 'bottom' ? 1 : 0) }
 
@@ -426,7 +505,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         affectedIds.push(reindexed[i]!.id)
       }
 
-      const newWs = { ...ws, panes }
+      const newTab = { ...tab, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
       }, 0)
@@ -434,7 +514,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       return
     }
 
-    const panes = [...ws.panes]
+    const panes = [...tab.panes]
     const srcIdx = panes.findIndex(p => p.id === paneId)
     const targetColPanes = getColumnPanes(panes, tCol)
     const insertRow = zone === 'top' ? tRow : tRow + 1
@@ -461,12 +541,13 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const idx = panes.findIndex(p => p.id === cp.id)
       if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
     }
-    let newColumns = ws.columns
-    if (srcColPanes.length === 0 && ws.columns.length > 1) {
-      newColumns = ws.columns.filter(c => c.id !== srcCol)
+    let newColumns = tab.columns
+    if (srcColPanes.length === 0 && tab.columns.length > 1) {
+      newColumns = tab.columns.filter(c => c.id !== srcCol)
     }
 
-    const newWs = { ...ws, columns: newColumns, panes }
+    const newTab = { ...tab, columns: newColumns, panes }
+    const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
     setTimeout(() => {
       persistPanes(newWs, affectedIds)
     }, 0)
@@ -479,14 +560,16 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pi = ws.panes.findIndex(p => p.id === paneId)
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
-      const pane = ws.panes[pi]!
-      const colPanes = getColumnPanes(ws.panes, pane.columnId)
+      const pane = tab.panes[pi]!
+      const colPanes = getColumnPanes(tab.panes, pane.columnId)
       const rowIdx = colPanes.findIndex(p => p.id === paneId)
       if (rowIdx <= 0) return s
       const above = colPanes[rowIdx - 1]!
-      const panes = [...ws.panes]
+      const panes = [...tab.panes]
       panes[pi] = { ...pane, rowIndex: rowIdx - 1 }
       const ai = panes.findIndex(p => p.id === above.id)
       panes[ai] = { ...above, rowIndex: rowIdx }
@@ -495,7 +578,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const idx = panes.findIndex(p => p.id === cp.id)
         if (idx !== -1) panes[idx] = { ...panes[idx]!, height: eq }
       }
-      const newWs = { ...ws, panes }
+      const newTab = { ...tab, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => {
         persistPanes(newWs, [paneId, above.id])
       }, 0)
@@ -506,14 +590,16 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pi = ws.panes.findIndex(p => p.id === paneId)
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
-      const pane = ws.panes[pi]!
-      const colPanes = getColumnPanes(ws.panes, pane.columnId)
+      const pane = tab.panes[pi]!
+      const colPanes = getColumnPanes(tab.panes, pane.columnId)
       const rowIdx = colPanes.findIndex(p => p.id === paneId)
       if (rowIdx >= colPanes.length - 1) return s
       const below = colPanes[rowIdx + 1]!
-      const panes = [...ws.panes]
+      const panes = [...tab.panes]
       panes[pi] = { ...pane, rowIndex: rowIdx + 1 }
       const bi = panes.findIndex(p => p.id === below.id)
       panes[bi] = { ...below, rowIndex: rowIdx }
@@ -522,7 +608,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const idx = panes.findIndex(p => p.id === cp.id)
         if (idx !== -1) panes[idx] = { ...panes[idx]!, height: eq }
       }
-      const newWs = { ...ws, panes }
+      const newTab = { ...tab, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => {
         persistPanes(newWs, [paneId, below.id])
       }, 0)
@@ -533,24 +620,27 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pi = ws.panes.findIndex(p => p.id === paneId)
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
-      const pane = ws.panes[pi]!
-      const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
-      const srcColPanes = getColumnPanes(ws.panes, pane.columnId)
-      const panes = [...ws.panes]
+      const pane = tab.panes[pi]!
+      const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
+      const srcColPanes = getColumnPanes(tab.panes, pane.columnId)
+      const panes = [...tab.panes]
       if (srcColPanes.length > 1) {
         const newColId = newColumnId()
         const newCol: Column = { id: newColId, width: 0.5 }
         const insertIdx = colIdx
-        const newColumns = [...ws.columns.slice(0, insertIdx), newCol, ...ws.columns.slice(insertIdx)]
+        const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
         panes[pi] = { ...pane, columnId: newColId, rowIndex: 0 }
         const remaining = getColumnPanes(panes, pane.columnId)
         for (let i = 0; i < remaining.length; i++) {
           const idx = panes.findIndex(p => p.id === remaining[i]!.id)
           panes[idx] = { ...remaining[i]!, rowIndex: i, height: 1 }
         }
-        const newWs = { ...ws, columns: newColumns, panes }
+        const newTab = { ...tab, columns: newColumns, panes }
+        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => {
           persistPanes(newWs, affectedIds)
@@ -558,7 +648,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
       if (colIdx <= 0) return s
-      const targetCol = ws.columns[colIdx - 1]!
+      const targetCol = tab.columns[colIdx - 1]!
       const targetColPanes = getColumnPanes(panes, targetCol.id)
       const newRow = targetColPanes.length
       panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
@@ -566,8 +656,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const idx = panes.findIndex(p => p.id === cp.id)
         if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
       }
-      const columns = ws.columns.filter(c => c.id !== pane.columnId)
-      const newWs = { ...ws, columns, panes }
+      const columns = tab.columns.filter(c => c.id !== pane.columnId)
+      const newTab = { ...tab, columns, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
@@ -579,32 +670,35 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const pi = ws.panes.findIndex(p => p.id === paneId)
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
-      const pane = ws.panes[pi]!
-      const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
-      const srcColPanes = getColumnPanes(ws.panes, pane.columnId)
-      const panes = [...ws.panes]
+      const pane = tab.panes[pi]!
+      const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
+      const srcColPanes = getColumnPanes(tab.panes, pane.columnId)
+      const panes = [...tab.panes]
       if (srcColPanes.length > 1) {
         const newColId = newColumnId()
         const newCol: Column = { id: newColId, width: 0.5 }
         const insertIdx = colIdx + 1
-        const newColumns = [...ws.columns.slice(0, insertIdx), newCol, ...ws.columns.slice(insertIdx)]
+        const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
         panes[pi] = { ...pane, columnId: newColId, rowIndex: 0 }
         const remaining = getColumnPanes(panes, pane.columnId)
         for (let i = 0; i < remaining.length; i++) {
           const idx = panes.findIndex(p => p.id === remaining[i]!.id)
           panes[idx] = { ...remaining[i]!, rowIndex: i, height: 1 }
         }
-        const newWs = { ...ws, columns: newColumns, panes }
+        const newTab = { ...tab, columns: newColumns, panes }
+        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => {
           persistPanes(newWs, affectedIds)
         }, 0)
         return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
-      if (colIdx >= ws.columns.length - 1) return s
-      const targetCol = ws.columns[colIdx + 1]!
+      if (colIdx >= tab.columns.length - 1) return s
+      const targetCol = tab.columns[colIdx + 1]!
       const targetColPanes = getColumnPanes(panes, targetCol.id)
       const newRow = targetColPanes.length
       panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
@@ -612,8 +706,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const idx = panes.findIndex(p => p.id === cp.id)
         if (idx !== -1) panes[idx] = { ...panes[idx]!, height: 1 }
       }
-      const columns = ws.columns.filter(c => c.id !== pane.columnId)
-      const newWs = { ...ws, columns, panes }
+      const columns = tab.columns.filter(c => c.id !== pane.columnId)
+      const newTab = { ...tab, columns, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => {
         persistPanes(newWs, affectedIds)
@@ -642,7 +737,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       const ws = s.workspaces[wsIdx]
       if (!ws) return s
-      const panes = [...ws.panes]
+      const tab = getActiveTab(ws)
+      if (!tab) return s
+      const panes = [...tab.panes]
       const colPanes = getColumnPanes(panes, columnId)
       if (fromRow < 0 || fromRow >= colPanes.length || toRow < 0 || toRow >= colPanes.length) return s
       const movedPane = colPanes[fromRow]!
@@ -656,7 +753,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
         const idx = panes.findIndex(p => p.id === reordered[i]!.id)
         panes[idx] = { ...panes[idx]!, rowIndex: i, height: 1 }
       }
-      const newWs = { ...ws, panes }
+      const newTab = { ...tab, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => persistPanes(newWs, [movedPane.id, displacedPane.id]), 0)
       return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs) }
     }),
@@ -668,8 +766,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       if (s.overviewOpen) return { overviewOpen: false, overviewSelection: null }
       if (s.workspaces.length === 0) return s
       const ws = s.workspaces[s.focusedWs]!
-      const focusedPane = ws.panes.find(p => p.id === s.focusedPaneId)
-      const columnId = focusedPane?.columnId ?? ws.columns[0]?.id ?? ''
+      const tab = getActiveTab(ws)
+      const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
+      const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
       const rowIdx = focusedPane?.rowIndex ?? 0
       return { overviewOpen: true, overviewSelection: { wsIdx: s.focusedWs, columnId, rowIdx } }
     }),
@@ -678,8 +777,9 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     set(s => {
       if (s.overviewOpen || s.workspaces.length === 0) return s
       const ws = s.workspaces[s.focusedWs]!
-      const focusedPane = ws.panes.find(p => p.id === s.focusedPaneId)
-      const columnId = focusedPane?.columnId ?? ws.columns[0]?.id ?? ''
+      const tab = getActiveTab(ws)
+      const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
+      const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
       const rowIdx = focusedPane?.rowIndex ?? 0
       return { overviewOpen: true, overviewSelection: { wsIdx: s.focusedWs, columnId, rowIdx } }
     }),
@@ -690,7 +790,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     if (commit && overviewSelection) {
       const { wsIdx, columnId, rowIdx } = overviewSelection
       const ws = get().workspaces[wsIdx]
-      const pane = ws?.panes.find(p => p.columnId === columnId && p.rowIndex === rowIdx)
+      const tab = ws ? getActiveTab(ws) : undefined
+      const pane = tab?.panes.find(p => p.columnId === columnId && p.rowIndex === rowIdx)
       if (!pane) {
         set({ overviewOpen: false, overviewSelection: null })
         return
@@ -709,22 +810,25 @@ export const useTilingStore = create<TilingState>((set, get) => ({
       const sel = { ...s.overviewSelection }
       const ws = s.workspaces[sel.wsIdx]
       if (!ws) return s
+      const tab = getActiveTab(ws)
+      if (!tab) return s
 
       if (axis === 'ws') {
         const next = sel.wsIdx + dir
         if (next < 0 || next >= s.workspaces.length) return s
         const newWs = s.workspaces[next]!
+        const newTab = getActiveTab(newWs)
         sel.wsIdx = next
-        sel.columnId = newWs.columns[0]?.id ?? ''
+        sel.columnId = newTab?.columns[0]?.id ?? ''
         sel.rowIdx = 0
       } else if (axis === 'column') {
-        const ci = ws.columns.findIndex(c => c.id === sel.columnId)
+        const ci = tab.columns.findIndex(c => c.id === sel.columnId)
         const nextCi = ci + dir
-        if (nextCi < 0 || nextCi >= ws.columns.length) return s
-        sel.columnId = ws.columns[nextCi]!.id
+        if (nextCi < 0 || nextCi >= tab.columns.length) return s
+        sel.columnId = tab.columns[nextCi]!.id
         sel.rowIdx = 0
       } else {
-        const colPanes = getColumnPanes(ws.panes, sel.columnId)
+        const colPanes = getColumnPanes(tab.panes, sel.columnId)
         const next = sel.rowIdx + dir
         if (next < 0 || next >= colPanes.length) return s
         sel.rowIdx = next
@@ -736,7 +840,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const { focusedWs, workspaces } = get()
     if (focusedWs <= 0) return
     const ws = workspaces[focusedWs - 1]!
-    const pane = ws.panes[0]
+    const tab = getActiveTab(ws)
+    const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: focusedWs - 1, focusedPaneId })
   },
@@ -745,7 +850,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const { focusedWs, workspaces } = get()
     if (focusedWs >= workspaces.length - 1) return
     const ws = workspaces[focusedWs + 1]!
-    const pane = ws.panes[0]
+    const tab = getActiveTab(ws)
+    const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: focusedWs + 1, focusedPaneId })
   },
@@ -754,7 +860,8 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const { workspaces } = get()
     if (idx < 0 || idx >= workspaces.length) return
     const ws = workspaces[idx]!
-    const pane = ws.panes[0]
+    const tab = getActiveTab(ws)
+    const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: idx, focusedPaneId })
   },

@@ -4,7 +4,7 @@ pub mod notification;
 pub mod pane;
 pub mod server;
 pub mod session;
+pub mod tab;
 pub mod tasks;
 pub mod terminal;
-pub mod tools;
 pub mod workspace;

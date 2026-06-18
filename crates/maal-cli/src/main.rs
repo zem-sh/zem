@@ -46,6 +46,12 @@ enum Commands {
         command: commands::workspace::WorkspaceCommand,
     },
 
+    /// Tab management
+    Tab {
+        #[command(subcommand)]
+        command: commands::tab::TabCommand,
+    },
+
     /// Pane management
     Pane {
         #[command(subcommand)]
@@ -111,6 +117,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::Workspace { command } => {
             commands::workspace::run(command, &mut conn, cli.json).await
         }
+        Commands::Tab { command } => commands::tab::run(command, &mut conn, cli.json).await,
         Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {

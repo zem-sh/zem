@@ -3,10 +3,11 @@ import {
   serverApi,
   workspaceApi,
   paneApi,
+  tabApi,
   sessionApi,
-  miseApi,
   type WorkspaceInfo,
   type PaneInfo,
+  type TabInfo,
   type CreatePaneArgs,
 } from './api'
 
@@ -91,10 +92,11 @@ export const queryKeys = {
   servers: ['servers'] as const,
   serverStatus: () => [...queryKeys.servers, 'status'] as const,
   workspaces: (serverId: number) => ['workspaces', serverId] as const,
-  panes: (workspaceId: number) => ['panes', workspaceId] as const,
+  tabs: (workspaceId: number) => ['tabs', workspaceId] as const,
+  panes: (tabId: number) => ['panes', tabId] as const,
   session: (serverId: number) => ['session', serverId] as const,
-  miseEnv: (cwd?: string) => ['mise', 'env', cwd] as const,
-  miseTools: (cwd?: string) => ['mise', 'tools', cwd] as const,
+  env: (workspaceId: number) => ['env', workspaceId] as const,
+  tasks: (workspaceId: number) => ['tasks', workspaceId] as const,
 } as const
 
 // ─── Server Queries ───────────────────────────────────────────────────────────
@@ -197,13 +199,20 @@ export interface TreeTile {
   paneHeights: number[]
 }
 
+export interface TreeTab {
+  id: number
+  name: string
+  tiles: TreeTile[]
+  tileWidths: number[]
+  focusedTile: number
+}
+
 export interface TreeWorkspace {
   id: number
   name: string
   customName: boolean
-  tiles: TreeTile[]
-  tileWidths: number[]
-  focusedTile: number
+  tabs: TreeTab[]
+  focusedTabId: number
 }
 
 export function useWorkspacesTree() {
@@ -227,66 +236,100 @@ export function useWorkspacesTree() {
 
   const wsIds = allWorkspaces.map(w => w.id)
 
-  const paneQueries = useQueries({
+  // Fetch tabs for each workspace
+  const tabQueries = useQueries({
     queries: wsIds.map(wId => ({
-      queryKey: queryKeys.panes(wId),
-      queryFn: () => paneApi.list(wId),
+      queryKey: queryKeys.tabs(wId),
+      queryFn: () => tabApi.list(wId),
       enabled: true,
       staleTime: 10_000,
     })),
   })
 
-  const allPanes: PaneInfo[] = paneQueries.flatMap(q => q.data ?? [])
-
-  const isReady = !serversLoading && workspaceQueries.every(q => !q.isLoading) && paneQueries.every(q => !q.isLoading)
-
-  // Build tree: group panes by workspace → column_idx
-  const panesByWs = new Map<number, PaneInfo[]>()
-  for (const p of allPanes) {
-    const list = panesByWs.get(p.workspace_id) ?? []
-    list.push(p)
-    panesByWs.set(p.workspace_id, list)
+  // Build a map of workspace_id -> tabs
+  const tabsByWs = new Map<number, TabInfo[]>()
+  for (let i = 0; i < wsIds.length; i++) {
+    const tabs = tabQueries[i]?.data ?? []
+    tabsByWs.set(wsIds[i]!, tabs)
   }
 
+  // Collect all tab IDs
+  const allTabs = Array.from(tabsByWs.values()).flat()
+  const tabIds = allTabs.map(t => t.id)
+
+  // Fetch panes for each tab
+  const paneQueries = useQueries({
+    queries: tabIds.map(tId => ({
+      queryKey: queryKeys.panes(tId),
+      queryFn: () => paneApi.listByTab(tId),
+      enabled: true,
+      staleTime: 10_000,
+    })),
+  })
+
+  // Build a map of tab_id -> panes
+  const panesByTab = new Map<number, PaneInfo[]>()
+  for (let i = 0; i < tabIds.length; i++) {
+    const panes = paneQueries[i]?.data ?? []
+    panesByTab.set(tabIds[i]!, panes)
+  }
+
+  const isReady = !serversLoading
+    && workspaceQueries.every(q => !q.isLoading)
+    && tabQueries.every(q => !q.isLoading)
+    && paneQueries.every(q => !q.isLoading)
+
+  // Build tree: workspace → tabs → tiles (columns)
   const treeWorkspaces = allWorkspaces.map(ws => {
-    const wsPanes = panesByWs.get(ws.id) ?? []
+    const wsTabs = tabsByWs.get(ws.id) ?? []
 
-    const tileMap = new Map<number, PaneInfo[]>()
-    for (const p of wsPanes) {
-      const list = tileMap.get(p.column_idx) ?? []
-      list.push(p)
-      tileMap.set(p.column_idx, list)
-    }
+    const treeTabs: TreeTab[] = wsTabs.map(tab => {
+      const tabPanes = panesByTab.get(tab.id) ?? []
 
-    const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
-    const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
-      const panesInTile = tileMap.get(tileIdx)!
-      panesInTile.sort((a, b) => a.row_idx - b.row_idx)
-      return {
-        id: `${ws.id}-${tileIdx}`,
-        panes: panesInTile.map(p => ({
-          id: p.id,
-          kind: p.kind,
-          title: p.name,
-          cwd: p.cwd,
-        })),
-        focusedPane: 0,
-        paneHeights: panesInTile.map(p => p.height ?? 1),
+      const tileMap = new Map<number, PaneInfo[]>()
+      for (const p of tabPanes) {
+        const list = tileMap.get(p.column_idx) ?? []
+        list.push(p)
+        tileMap.set(p.column_idx, list)
       }
-    })
 
-    const tileWidths = sortedTileIndices.map(tileIdx => {
-      const panesInTile = tileMap.get(tileIdx)!
-      return panesInTile[0]?.width ?? 0.5
+      const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
+      const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
+        const panesInTile = tileMap.get(tileIdx)!
+        panesInTile.sort((a, b) => a.row_idx - b.row_idx)
+        return {
+          id: `${tab.id}-${tileIdx}`,
+          panes: panesInTile.map(p => ({
+            id: p.id,
+            kind: p.kind,
+            title: p.name,
+            cwd: p.cwd,
+          })),
+          focusedPane: 0,
+          paneHeights: panesInTile.map(p => p.height ?? 1),
+        }
+      })
+
+      const tileWidths = sortedTileIndices.map(tileIdx => {
+        const panesInTile = tileMap.get(tileIdx)!
+        return panesInTile[0]?.width ?? 0.5
+      })
+
+      return {
+        id: tab.id,
+        name: tab.name,
+        tiles,
+        tileWidths,
+        focusedTile: 0,
+      }
     })
 
     return {
       id: ws.id,
       name: ws.name,
       customName: true,
-      tiles,
-      tileWidths,
-      focusedTile: 0,
+      tabs: treeTabs,
+      focusedTabId: treeTabs[0]?.id ?? 0,
     }
   })
 
@@ -331,11 +374,11 @@ export function useDeleteWorkspace() {
 
 // ─── Pane Queries ─────────────────────────────────────────────────────────────
 
-export function usePanes(workspaceId: number | undefined) {
+export function usePanes(tabId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.panes(workspaceId ?? 0),
-    queryFn: () => paneApi.list(workspaceId!),
-    enabled: !!workspaceId,
+    queryKey: queryKeys.panes(tabId ?? 0),
+    queryFn: () => paneApi.listByTab(tabId!),
+    enabled: !!tabId,
     staleTime: 10_000,
   })
 }
@@ -344,7 +387,7 @@ export function useCreatePane() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (params: {
-      workspace_id: number
+      tab_id: number
       kind: string
       name: string
       cwd?: string
@@ -357,8 +400,8 @@ export function useCreatePane() {
       row_idx: number
       extra?: string
     }) => paneApi.create(params),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.panes(variables.workspace_id) })
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['panes'] })
     },
   })
 }
@@ -415,52 +458,109 @@ export function useSaveSession() {
   })
 }
 
-// ─── Mise Queries ─────────────────────────────────────────────────────────────
+// ─── Environment Queries ──────────────────────────────────────────────────────
 
-export function useMiseEnv(cwd?: string) {
+export function useEnv(workspaceId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.miseEnv(cwd),
-    queryFn: () => miseApi.resolveEnv(cwd),
-    staleTime: 60_000,
-  })
-}
-
-export function useMiseTools(cwd?: string) {
-  return useQuery({
-    queryKey: queryKeys.miseTools(cwd),
-    queryFn: () => miseApi.tools(cwd),
+    queryKey: queryKeys.env(workspaceId ?? 0),
+    queryFn: async () => {
+      const { envApi } = await import('./api')
+      return envApi.list(workspaceId!)
+    },
+    enabled: !!workspaceId,
     staleTime: 30_000,
   })
 }
 
-export function useInstallMiseTool() {
+export function useSetEnv() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { name: string; version?: string }) =>
-      miseApi.install(params.name, params.version),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['mise', 'tools'] })
+    mutationFn: async (params: { workspaceId: number; key: string; value: string; environment?: string }) => {
+      const { envApi } = await import('./api')
+      return envApi.set(params.workspaceId, params.key, params.value, params.environment)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.env(variables.workspaceId) })
     },
   })
 }
 
-export function useUninstallMiseTool() {
+export function useRemoveEnv() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { name: string; version: string }) =>
-      miseApi.uninstall(params.name, params.version),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['mise', 'tools'] })
+    mutationFn: async (params: { workspaceId: number; key: string; environment?: string }) => {
+      const { envApi } = await import('./api')
+      return envApi.remove(params.workspaceId, params.key, params.environment)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.env(variables.workspaceId) })
     },
   })
 }
 
-export function useInstallMiseAll() {
+// ─── Task Queries ─────────────────────────────────────────────────────────────
+
+export function useTasks(workspaceId: number | undefined) {
+  return useQuery({
+    queryKey: queryKeys.tasks(workspaceId ?? 0),
+    queryFn: async () => {
+      const { tasksApi } = await import('./api')
+      return tasksApi.list(workspaceId!)
+    },
+    enabled: !!workspaceId,
+    staleTime: 10_000,
+  })
+}
+
+export function useRunTask() {
+  return useMutation({
+    mutationFn: async (params: { workspaceId: number; name: string }) => {
+      const { tasksApi } = await import('./api')
+      return tasksApi.run(params.workspaceId, params.name)
+    },
+  })
+}
+
+// ─── Tab Queries ──────────────────────────────────────────────────────────
+
+export function useTabs(workspaceId: number | undefined) {
+  return useQuery({
+    queryKey: queryKeys.tabs(workspaceId ?? 0),
+    queryFn: () => tabApi.list(workspaceId!),
+    enabled: !!workspaceId,
+    staleTime: 10_000,
+  })
+}
+
+export function useCreateTab() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (cwd?: string) => miseApi.installAll(cwd),
+    mutationFn: (params: { workspaceId: number; name: string; icon?: string }) =>
+      tabApi.create(params.workspaceId, params.name, params.icon),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.tabs(variables.workspaceId) })
+    },
+  })
+}
+
+export function useUpdateTab() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (params: { id: number; name?: string; icon?: string; position?: number }) =>
+      tabApi.update(params.id, params.name, params.icon, params.position),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['mise', 'tools'] })
+      qc.invalidateQueries({ queryKey: ['tabs'] })
+    },
+  })
+}
+
+export function useDeleteTab() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => tabApi.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tabs'] })
+      qc.invalidateQueries({ queryKey: ['panes'] })
     },
   })
 }

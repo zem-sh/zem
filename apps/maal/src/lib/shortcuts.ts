@@ -1,5 +1,5 @@
 import { paneRegistry } from '@maal/pane'
-import { useTilingStore } from '@/store/tiling-store'
+import { useTilingStore, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { createPane, deletePane, deleteWorkspace } from '@/lib/queries'
 
 export interface Shortcut {
@@ -97,12 +97,12 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const ws = s.workspaces[s.focusedWs]
       if (!ws) return
-      const pane = ws.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(ws).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
-      const colIdx = ws.columns.findIndex(c => c.id === pane.columnId)
+      const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
+      const colIdx = getActiveColumns(ws).findIndex(c => c.id === pane.columnId)
       createPane({
-        workspace_id: ws.id,
+        tab_id: ws.id,
         kind: pane.kind,
         name: "",
         width: 1,
@@ -140,9 +140,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const ws = s.workspaces[s.focusedWs]
       if (!ws || !s.focusedPaneId) return
-      const pane = ws.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(ws).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = ws.panes.filter(p => p.columnId === pane.columnId)
+      const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
       for (const p of colPanes) {
         deletePane(p.id).catch(() => {})
       }
@@ -155,12 +155,12 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const ci = w.columns.findIndex(c => c.id === pane.columnId)
+      const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
       if (ci > 0) {
-        const prevCol = w.columns[ci - 1]!
-        const prevPanes = w.panes.filter(p => p.columnId === prevCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        const prevCol = getActiveColumns(w)[ci - 1]!
+        const prevPanes = getActivePanes(w).filter(p => p.columnId === prevCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
         if (prevPanes.length > 0) s.focusPaneById(prevPanes[0]!.id)
       }
     },
@@ -172,12 +172,12 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const ci = w.columns.findIndex(c => c.id === pane.columnId)
-      if (ci < w.columns.length - 1) {
-        const nextCol = w.columns[ci + 1]!
-        const nextPanes = w.panes.filter(p => p.columnId === nextCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+      const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
+      if (ci < getActiveColumns(w).length - 1) {
+        const nextCol = getActiveColumns(w)[ci + 1]!
+        const nextPanes = getActivePanes(w).filter(p => p.columnId === nextCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
         if (nextPanes.length > 0) s.focusPaneById(nextPanes[0]!.id)
       }
     },
@@ -189,9 +189,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = w.panes.filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
+      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
       const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
       if (ri > 0) {
         s.focusPaneById(colPanes[ri - 1]!.id)
@@ -208,9 +208,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = w.panes.filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
+      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
       const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
       if (ri < colPanes.length - 1) {
         s.focusPaneById(colPanes[ri + 1]!.id)
@@ -259,9 +259,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const col = w.columns.find(c => c.id === pane.columnId)
+      const col = getActiveColumns(w).find(c => c.id === pane.columnId)
       if (col) s.applyColumnResize(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
     },
   },
@@ -272,9 +272,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const col = w.columns.find(c => c.id === pane.columnId)
+      const col = getActiveColumns(w).find(c => c.id === pane.columnId)
       if (col) s.applyColumnResize(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
     },
   },
@@ -301,9 +301,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const col = w.columns.find(c => c.id === pane.columnId)
+      const col = getActiveColumns(w).find(c => c.id === pane.columnId)
       if (!col) return
       const saved = savedWidths[col.id]
       if (saved !== undefined) {
@@ -322,9 +322,9 @@ export const layoutShortcuts: Shortcut[] = [
       const s = useTilingStore.getState()
       const w = s.workspaces[s.focusedWs]
       if (!w || !s.focusedPaneId) return
-      const pane = w.panes.find(p => p.id === s.focusedPaneId)
+      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const col = w.columns.find(c => c.id === pane.columnId)
+      const col = getActiveColumns(w).find(c => c.id === pane.columnId)
       if (!col) return
       const presets = [0.33, 0.5, 0.66]
       const next = presets.find(p => p > col.width + 0.01) ?? presets[0]

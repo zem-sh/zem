@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useWorkspacesTree } from '@/lib/queries'
-import { useTilingStore, type Workspace, type Column } from '@/store/tiling-store'
+import { useTilingStore, type Workspace, type Column, type Tab, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 
 function findNearestPaneId(
   prevState: ReturnType<typeof useTilingStore.getState>,
@@ -11,12 +11,14 @@ function findNearestPaneId(
   const prevWs = prevState.workspaces[wsIdx]
   if (!prevWs) return null
 
-  const prevPane = prevWs.panes.find(p => p.id === removedId)
+  const prevPane = getActivePanes(prevWs).find(p => p.id === removedId)
   const ws = next[wsIdx]
   if (!ws) return null
+  const tabPanes = getActivePanes(ws)
+  const tabColumns = getActiveColumns(ws)
 
   if (prevPane) {
-    const colPanes = ws.panes
+    const colPanes = tabPanes
       .filter(p => p.columnId === prevPane.columnId)
       .sort((a, b) => a.rowIndex - b.rowIndex)
     if (colPanes.length > 0) {
@@ -24,20 +26,20 @@ function findNearestPaneId(
       return colPanes[idx]?.id ?? null
     }
 
-    const colIdx = ws.columns.findIndex(c => c.id === prevPane.columnId)
+    const colIdx = tabColumns.findIndex(c => c.id === prevPane.columnId)
     if (colIdx > 0) {
-      const leftCol = ws.columns[colIdx - 1]!
-      const leftPanes = ws.panes.filter(p => p.columnId === leftCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+      const leftCol = tabColumns[colIdx - 1]!
+      const leftPanes = tabPanes.filter(p => p.columnId === leftCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
       if (leftPanes.length > 0) return leftPanes[leftPanes.length - 1]!.id
     }
-    if (colIdx < ws.columns.length - 1) {
-      const rightCol = ws.columns[colIdx + 1]!
-      const rightPanes = ws.panes.filter(p => p.columnId === rightCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
+    if (colIdx < tabColumns.length - 1) {
+      const rightCol = tabColumns[colIdx + 1]!
+      const rightPanes = tabPanes.filter(p => p.columnId === rightCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
       if (rightPanes.length > 0) return rightPanes[0]!.id
     }
   }
 
-  if (ws.panes.length > 0) return ws.panes[0]!.id
+  if (tabPanes.length > 0) return tabPanes[0]!.id
   return null
 }
 
@@ -47,38 +49,44 @@ function treeToStore(
 ): Workspace[] {
   return tree.map(ws => {
     const prevWs = prevWorkspaces.find(w => w.id === ws.id)
-    const prevPanes = prevWs?.panes ?? []
-    const prevColumns = prevWs?.columns ?? []
+    const tabs: Tab[] = ws.tabs.map(treeTab => {
+      const prevTab = prevWs?.tabs.find(t => t.id === treeTab.id)
+      const prevPanes = prevTab?.panes ?? []
+      const prevColumns = prevTab?.columns ?? []
 
-    const panes: Workspace['panes'] = []
-    for (const tile of ws.tiles) {
-      tile.panes.forEach((p, ri) => {
-        const existing = prevPanes.find(ep => ep.id === p.id)
-        panes.push({
-          id: p.id,
-          title: p.title,
-          kind: p.kind,
-          cwd: p.cwd ?? undefined,
-          columnId: existing?.columnId ?? tile.id,
-          rowIndex: existing?.rowIndex ?? ri,
-          height: existing?.height ?? (tile.paneHeights[ri] ?? 1),
+      const panes: Tab['panes'] = []
+      for (const tile of treeTab.tiles) {
+        tile.panes.forEach((p, ri) => {
+          const existing = prevPanes.find(ep => ep.id === p.id)
+          panes.push({
+            id: p.id,
+            title: p.title,
+            kind: p.kind,
+            cwd: p.cwd ?? undefined,
+            columnId: existing?.columnId ?? tile.id,
+            rowIndex: existing?.rowIndex ?? ri,
+            height: existing?.height ?? (tile.paneHeights[ri] ?? 1),
+          })
         })
-      })
-    }
-
-    // Derive columns from actual panes, not tree tiles
-    const usedColumnIds = [...new Set(panes.map(p => p.columnId))]
-    const columns: Column[] = usedColumnIds.map(colId => {
-      const existing = prevColumns.find(c => c.id === colId)
-      const treeTile = ws.tiles.find(t => t.id === colId)
-      const treeIdx = treeTile ? ws.tiles.indexOf(treeTile) : -1
-      return {
-        id: colId,
-        width: existing?.width ?? (treeIdx >= 0 ? (ws.tileWidths[treeIdx] ?? 0.5) : 0.5),
       }
+
+      // Derive columns from actual panes, not tree tiles
+      const usedColumnIds = [...new Set(panes.map(p => p.columnId))]
+      const columns: Column[] = usedColumnIds.map(colId => {
+        const existing = prevColumns.find(c => c.id === colId)
+        const treeTile = treeTab.tiles.find(t => t.id === colId)
+        const treeIdx = treeTile ? treeTab.tiles.indexOf(treeTile) : -1
+        return {
+          id: colId,
+          width: existing?.width ?? (treeIdx >= 0 ? (treeTab.tileWidths[treeIdx] ?? 0.5) : 0.5),
+        }
+      })
+
+      return { id: treeTab.id, name: treeTab.name, columns, panes }
     })
 
-    return { id: ws.id, name: ws.name, customName: ws.customName, columns, panes, focusedPaneId: null }
+    const prevFocusedTabStillExists = prevWs?.focusedTabId != null && tabs.some(t => t.id === prevWs.focusedTabId)
+    return { id: ws.id, name: ws.name, customName: ws.customName, tabs, focusedTabId: prevFocusedTabStillExists ? prevWs.focusedTabId : tabs[0]?.id ?? null, focusedPaneId: null }
   })
 }
 
@@ -102,9 +110,9 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
         if (focusedWs >= next.length) focusedWs = 0
         const ws = next[focusedWs]
         if (ws) {
-          focusedPaneId = currentFocused != null && ws.panes.some(p => p.id === currentFocused)
+          focusedPaneId = currentFocused != null && getActivePanes(ws).some(p => p.id === currentFocused)
             ? currentFocused
-            : ws.panes[0]?.id ?? null
+            : getActivePanes(ws)[0]?.id ?? null
         }
       }
 
@@ -126,13 +134,13 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
       if (focusedWs >= next.length) focusedWs = 0
       const ws = next[focusedWs]
       if (ws) {
-        const paneExists = ws.panes.some(p => p.id === currentFocused)
+        const paneExists = getActivePanes(ws).some(p => p.id === currentFocused)
         if (paneExists) {
           focusedPaneId = currentFocused
         } else if (currentFocused != null) {
           focusedPaneId = findNearestPaneId(prevState, next, focusedWs, currentFocused)
         } else {
-          focusedPaneId = ws.panes[0]?.id ?? null
+          focusedPaneId = getActivePanes(ws)[0]?.id ?? null
         }
       }
     }
