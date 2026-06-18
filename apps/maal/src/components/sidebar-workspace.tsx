@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Reorder, useDragControls } from 'motion/react'
+import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -14,6 +14,7 @@ import { ScrollFade } from "./scroll-fade"
 import { ChevronRight, FolderOne, Plus, Dots } from '@mynaui/icons-react'
 import { useWorkspacesTree, createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
 import { WorkspaceSettingsDialog } from '@/components/workspace-settings-dialog'
+import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 
 type WsMenuItem = {
   label: string
@@ -280,18 +281,11 @@ function WorkspaceItem({
   ) => void
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
-  const controls = useDragControls()
-
   return (
-    <Reorder.Item
-      value={ws.id}
-      as="div"
-      dragListener={false}
-      dragControls={controls}
-    >
+    <SortableItem value={ws.id} asHandle className="mb-4 data-[dragging]:z-50 data-[dragging]:opacity-100">
       <Collapsible
         defaultOpen={isFocused}
-        className="group/collapsible mb-4"
+        className="group/collapsible"
         onContextMenu={e => {
           e.preventDefault()
           e.stopPropagation()
@@ -382,7 +376,7 @@ function WorkspaceItem({
           })()}
         </CollapsibleContent>
       </Collapsible>
-    </Reorder.Item>
+    </SortableItem>
   )
 }
 
@@ -470,6 +464,14 @@ export function SidebarWorkspace({
     return () => window.removeEventListener('workspace:open-settings', handler)
   }, [])
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    })
+  )
+
   return (
     <>
       <SidebarGroup className={cn("min-h-0 overflow-hidden text-sm t-resize", className)} style={style}>
@@ -478,44 +480,46 @@ export function SidebarWorkspace({
           <Plus strokeWidth={2.5} /> <span className="sr-only">Add Workspace</span>
         </SidebarGroupAction>
         <ScrollFade>
-          <Reorder.Group
-            axis="y"
-            values={wsOrder}
-            onReorder={setWsOrder}
-            as="div"
+          <Sortable
+            value={wsOrder}
+            orientation="vertical"
+            sensors={sensors}
+            onValueChange={setWsOrder}
           >
-            {orderedWorkspaces.map((ws) => {
-              const origIdx = workspaces.findIndex(w => w.id === ws.id)
-              const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
-              const focusedTabId = tilingWs?.focusedTabId ?? ws.focusedTabId
-              return (
-                <WorkspaceItem
-                  key={ws.id}
-                  ws={{ ...ws, focusedTabId }}
-                  origIdx={origIdx}
-                  isFocused={origIdx === focusedWs}
-                  renaming={renaming}
-                  renameValue={renameValue}
-                  inputRef={inputRef}
-                  focusedPaneId={focusedPaneId}
-                  onRename={startRename}
-                  onCommitRename={commitRename}
-                  onSetRenameValue={setRenameValue}
-                  onSelectWorkspace={selectWorkspace}
-                  onFocusPane={(paneId) => focusPaneById(paneId)}
-                  onContextMenu={(e, wsIdx, columnId, rowIdx, paneId, paneKind) => {
-                    setCtxMenu({
-                      open: true, x: e.clientX, y: e.clientY, wsIdx,
-                      columnId, rowIdx, paneId, paneKind,
-                    })
-                  }}
-                  onOpenSettings={(wsId, wsName) => {
-                    setSettingsDialog({ open: true, wsId, wsName })
-                  }}
-                />
-              )
-            })}
-          </Reorder.Group>
+            <SortableContent>
+              {orderedWorkspaces.map((ws) => {
+                const origIdx = workspaces.findIndex(w => w.id === ws.id)
+                const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
+                const focusedTabId = tilingWs?.focusedTabId ?? ws.focusedTabId
+                return (
+                  <WorkspaceItem
+                    key={ws.id}
+                    ws={{ ...ws, focusedTabId }}
+                    origIdx={origIdx}
+                    isFocused={origIdx === focusedWs}
+                    renaming={renaming}
+                    renameValue={renameValue}
+                    inputRef={inputRef}
+                    focusedPaneId={focusedPaneId}
+                    onRename={startRename}
+                    onCommitRename={commitRename}
+                    onSetRenameValue={setRenameValue}
+                    onSelectWorkspace={selectWorkspace}
+                    onFocusPane={(paneId) => focusPaneById(paneId)}
+                    onContextMenu={(e, wsIdx, columnId, rowIdx, paneId, paneKind) => {
+                      setCtxMenu({
+                        open: true, x: e.clientX, y: e.clientY, wsIdx,
+                        columnId, rowIdx, paneId, paneKind,
+                      })
+                    }}
+                    onOpenSettings={(wsId, wsName) => {
+                      setSettingsDialog({ open: true, wsId, wsName })
+                    }}
+                  />
+                )
+              })}
+            </SortableContent>
+          </Sortable>
         </ScrollFade>
       </SidebarGroup>
       <WorkspaceContextMenu

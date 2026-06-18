@@ -2,7 +2,6 @@
 
 import {
   type Announcements,
-  closestCenter,
   closestCorners,
   DndContext,
   type DndContextProps,
@@ -46,12 +45,12 @@ const orientationConfig = {
   vertical: {
     modifiers: [restrictToVerticalAxis, restrictToParentElement],
     strategy: verticalListSortingStrategy,
-    collisionDetection: closestCenter,
+    collisionDetection: closestCorners,
   },
   horizontal: {
     modifiers: [restrictToHorizontalAxis, restrictToParentElement],
     strategy: horizontalListSortingStrategy,
-    collisionDetection: closestCenter,
+    collisionDetection: closestCorners,
   },
   mixed: {
     modifiers: [restrictToParentElement],
