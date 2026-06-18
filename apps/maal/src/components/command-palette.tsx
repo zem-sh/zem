@@ -201,8 +201,10 @@ function CommandPaletteContent({
         if (!ws) return
         const colCount = getActiveColumns(ws).length
         const newColId = Math.random().toString(36).slice(2, 10)
+        const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+        if (!tabId) return
         createPane({
-          tab_id: ws.id,
+          tab_id: tabId,
           kind: p.kind,
           name: "",
           width: 0.5,
@@ -282,8 +284,10 @@ function CommandPaletteContent({
           if (!pane) return
           const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
           const colIdx = getActiveColumns(ws).findIndex(c => c.id === pane.columnId)
+          const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+          if (!tabId) return
           createPane({
-            tab_id: ws.id,
+            tab_id: tabId,
             kind: pane.kind,
             name: "",
             width: 1,

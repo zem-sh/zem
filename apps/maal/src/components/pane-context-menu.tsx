@@ -145,8 +145,10 @@ export function PaneContextMenu({
     action: () => {
       const colCount = ws ? getActiveColumns(ws).length : 0
       const newColId = Math.random().toString(36).slice(2, 10)
+      const tabId = ws?.focusedTabId ?? ws?.tabs[0]?.id
+      if (!tabId) return
       createPane({
-        tab_id: ws!.id,
+        tab_id: tabId,
         kind: p.kind,
         name: "",
         width: 0.5,
@@ -165,8 +167,10 @@ export function PaneContextMenu({
     action: () => {
       const paneCount = totalPanesInColumn
       const colIdx = ws ? getActiveColumns(ws).findIndex(c => c.id === columnId) : 0
+      const tabId = ws?.focusedTabId ?? ws?.tabs[0]?.id
+      if (!tabId) return
       createPane({
-        tab_id: ws!.id,
+        tab_id: tabId,
         kind: p.kind,
         name: "",
         width: 1,

@@ -324,8 +324,10 @@ export default function TilingLayout() {
       const ws = state.workspaces[state.focusedWs]
       if (!ws) return
       const newColId = Math.random().toString(36).slice(2, 10)
+      const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+      if (!tabId) return
       createPane({
-        tab_id: ws.id,
+        tab_id: tabId,
         kind,
         name: "",
         width: 0.5,

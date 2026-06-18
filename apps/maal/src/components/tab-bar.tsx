@@ -1,11 +1,12 @@
-import { Reorder } from 'motion/react'
 import { useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type Tab } from '@/store/tiling-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab } from '@/lib/queries'
 import { Button } from './ui/button'
+import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 
 interface TabBarProps {
   workspaceId: number
@@ -32,6 +33,14 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    })
+  )
+
   const startRename = (tab: Tab) => {
     setRenamingId(tab.id)
     setRenameValue(tab.name)
@@ -50,36 +59,29 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   return (
     <div className="flex bg-playground  justify-between items-center gap-0.5 px-1 pt-1">
       <div className='flex'>
-        <Reorder.Group
-          axis="x"
-          values={tabs.map(t => t.id)}
-          onReorder={(newOrder) => {
+        <Sortable
+          value={tabs}
+          getItemValue={(t) => t.id}
+          orientation="horizontal"
+          sensors={sensors}
+          onValueChange={(newTabs) => {
             useTilingStore.setState(s => ({
               workspaces: s.workspaces.map(ws =>
                 ws.id === workspaceId
-                  ? { ...ws, tabs: newOrder.map(id => ws.tabs.find(t => t.id === id)!).filter(Boolean) }
+                  ? { ...ws, tabs: newTabs }
                   : ws
               ),
             }))
             Promise.all(
-              newOrder.map((tabId, idx) => tabApi.update(tabId, undefined, undefined, idx))
+              newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
             ).then(() => {
               qc.invalidateQueries({ queryKey: ['tabs', workspaceId] })
             })
           }}
-          as="div"
-          className="flex items-center gap-2"
-          transition={{ type: 'tween', duration: 0.12 }}
         >
-          {tabs.map(tab => (
-            <Reorder.Item
-              key={tab.id}
-              value={tab.id}
-              as="div"
-              dragListener={true}
-              transition={{ type: 'tween', duration: 0.12 }}
-            >
-              <div className="relative group/tab">
+          <SortableContent className="flex items-center gap-2">
+            {tabs.map(tab => (
+              <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
                 <button
                   onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
                   className={cn(
@@ -118,10 +120,10 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
                     <path d="M18 6 6 18" /><path d="m6 6 12 12" />
                   </svg>
                 </button>
-              </div>
-            </Reorder.Item>
-          ))}
-        </Reorder.Group>
+              </SortableItem>
+            ))}
+          </SortableContent>
+        </Sortable>
         <Button
           onClick={(e) => { e.stopPropagation(); createTab.mutate({ workspaceId, name: 'New Tab' }) }}
           variant="ghost"
