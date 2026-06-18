@@ -1,5 +1,4 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
@@ -105,7 +104,7 @@ function PaneItem({
         top: `${pos.top}%`,
         width: `${pos.width}%`,
         height: `${pos.height}%`,
-        transition: isResizing ? 'none' : 'all 0.25s cubic-bezier(0.25, 1, 0.5, 1)',
+        transition: isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
     >
 
@@ -541,91 +540,89 @@ export default function TilingLayout() {
 
   return (
     <div className="relative p-1 bg-playground h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
-      <AnimatePresence mode="sync">
-        {workspaces.map((w, wsIdx) => {
-          const isActive = wsIdx === focusedWs
-          const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
+      {workspaces.map((w, wsIdx) => {
+        const isActive = wsIdx === focusedWs
+        const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
 
-          return (
-            <motion.div
-              key={w.id}
-              data-ws-idx={wsIdx}
-              layout
-              className={cn(
-                'w-full h-full snap-start',
-                tabBarMode === 'normal' ? 'flex flex-col' : 'relative',
-                !isActive && 'pointer-events-none',
+        return (
+          <div
+            key={w.id}
+            data-ws-idx={wsIdx}
+            className={cn(
+              'w-full h-full snap-start transition-all duration-200',
+              tabBarMode === 'normal' ? 'flex flex-col' : 'relative',
+              !isActive && 'pointer-events-none',
+            )}
+          >
+            {/* Tab bar */}
+            <TabBar
+              workspaceId={w.id}
+              tabs={w.tabs}
+              focusedTabId={w.focusedTabId}
+              mode={tabBarMode}
+              hovered={hoveredWs === w.id}
+              onHoverChange={(h) => setHoveredWs(h ? w.id : null)}
+            />
+
+            {/* Panes */}
+            <div className={cn(
+              'relative rounded-lg overflow-hidden',
+              tabBarMode === 'normal' ? 'flex-1 min-h-0' : 'absolute inset-0',
+            )}>
+              {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
+                <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+                  <span>no panes in this workspace.</span>
+                </div>
               )}
-            >
-              {/* Tab bar */}
-              <TabBar
-                workspaceId={w.id}
-                tabs={w.tabs}
-                focusedTabId={w.focusedTabId}
-                mode={tabBarMode}
-                hovered={hoveredWs === w.id}
-                onHoverChange={(h) => setHoveredWs(h ? w.id : null)}
-              />
 
-              {/* Panes */}
-              <div className={cn(
-                'relative rounded-lg overflow-hidden',
-                tabBarMode === 'normal' ? 'flex-1 min-h-0' : 'absolute inset-0',
-              )}>
-                {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                    <span>no panes in this workspace.</span>
-                  </div>
-                )}
+              {getActivePanes(w).map(pane => {
+                const pos = layout.get(pane.id)
+                if (!pos) return null
 
-                {getActivePanes(w).map(pane => {
-                  const pos = layout.get(pane.id)
-                  if (!pos) return null
+                return (
+                  <PaneItem
+                    key={pane.id}
+                    pane={pane}
+                    pos={pos}
+                    wsId={w.id}
+                    isActive={isActive}
+                    isFocused={pane.id === focusedPaneId}
+                    pad={pad}
+                    theme={theme}
+                    drag={drag}
+                    onContextMenu={handleContextMenu}
+                    onPaneResizeStart={handlePaneResizeStart}
+                    onFocus={focusPaneById}
+                  />
+                )
+              })}
 
-                  return (
-                    <PaneItem
-                      key={pane.id}
-                      pane={pane}
-                      pos={pos}
-                      wsId={w.id}
-                      isActive={isActive}
-                      isFocused={pane.id === focusedPaneId}
-                      pad={pad}
-                      theme={theme}
-                      drag={drag}
-                      onContextMenu={handleContextMenu}
-                      onPaneResizeStart={handlePaneResizeStart}
-                      onFocus={focusPaneById}
-                    />
-                  )
-                })}
+              {/* Column resize handles */}
+              {getActiveColumns(w).slice(0, -1).map((col, i) => {
+                const x = getActiveColumns(w).slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+                return (
+                  <ColumnResizeHandle
+                    key={`resize-${col.id}`}
+                    leftPct={x}
+                    wsIdx={wsIdx}
+                    columnId={col.id}
+                    startWidth={col.width}
+                    onResizeStart={handleColumnResizeStart}
+                  />
+                )
+              })}
+            </div>
 
-                {/* Column resize handles */}
-                {getActiveColumns(w).slice(0, -1).map((col, i) => {
-                  const x = getActiveColumns(w).slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
-                  return (
-                    <ColumnResizeHandle
-                      key={`resize-${col.id}`}
-                      leftPct={x}
-                      wsIdx={wsIdx}
-                      columnId={col.id}
-                      startWidth={col.width}
-                      onResizeStart={handleColumnResizeStart}
-                    />
-                  )
-                })}
-              </div>
-
-              {/* Status bar */}
-              <StatusBar
-                mode={statusBarMode}
-                hovered={hoveredStatusBar}
-                onHoverChange={setHoveredStatusBar}
-              />
-            </motion.div>
-          )
-        })}
-      </AnimatePresence>
+            {/* Status bar */}
+            <StatusBar
+              mode={statusBarMode}
+              hovered={hoveredStatusBar}
+              onHoverChange={setHoveredStatusBar}
+            />
+          </div>
+        )
+      })
+      }
 
       <PaneContextMenu
         open={ctxMenu !== null}
