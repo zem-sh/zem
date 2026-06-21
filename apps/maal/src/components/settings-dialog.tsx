@@ -9,8 +9,8 @@ import { TerminalSettings } from '@/components/terminal-settings'
 import { useSettingsStore } from '@/store/settings-store'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { GHOSTTY_VERSION } from '@maal/terminal-pane'
-import { HexColorPicker } from 'react-colorful'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ColorPicker, ColorPickerTrigger, ColorPickerContent, ColorPickerArea, ColorPickerHueSlider, ColorPickerAlphaSlider, ColorPickerSwatch, ColorPickerEyeDropper, ColorPickerFormatSelect, ColorPickerInput } from '@/components/ui/color-picker'
+import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingGroups } from '@/lib/keybindings'
 
@@ -32,7 +32,10 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-6xl h-[50vh] overflow-hidden flex p-0 gap-0 bg-playground">
         <DialogTitle className="sr-only">Settings</DialogTitle>
-        <nav className="w-60 shrink-0 border-r border-border p-2 flex flex-col gap-1 bg-background">
+        <nav className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background">
+          <div className="px-3 py-4 border-b border-border">
+            <h2 className="text-xs font-semibold text-foreground truncate">Settings</h2>
+          </div>
           {settingsNav.map(item => (
             <button
               key={item.value}
@@ -59,28 +62,46 @@ export function SettingsDialog() {
 const pctLabels: Record<string, string> = {
   '0': '0%', '25': '25%', '50': '50%', '75': '75%', '100': '100%',
 }
-const paddingLabels: Record<string, string> = { '0': 'Compact', '1': 'Normal', '2': 'Space' }
 const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
 
-function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+function ColorPickerField({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
   return (
-    <Popover>
-      <PopoverTrigger>
-        <button
-          className="size-7 rounded-lg border border-white/20 cursor-pointer transition-transform hover:scale-105"
-          style={{ background: value || 'transparent' }}
-        />
-      </PopoverTrigger>
-      <PopoverContent className="w-fit p-0" side="bottom" align="end" sideOffset={8}>
-        <HexColorPicker color={value || '#000000'} onChange={onChange} />
-      </PopoverContent>
-    </Popover>
+    <ColorPicker
+      value={value}
+      onValueChange={onChange}
+      defaultFormat="hex"
+    >
+      <div className="flex items-center gap-3">
+        <ColorPickerTrigger asChild>
+          <Button
+            variant="outline"
+            className="flex items-center gap-2 px-3"
+          >
+            <ColorPickerSwatch className="size-4" />
+            {value}
+          </Button>
+        </ColorPickerTrigger>
+      </div>
+      <ColorPickerContent>
+        <ColorPickerArea />
+        <div className="flex items-center gap-2">
+          <ColorPickerEyeDropper />
+          <div className="flex flex-1 flex-col gap-2">
+            <ColorPickerHueSlider />
+            <ColorPickerAlphaSlider />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <ColorPickerFormatSelect />
+          <ColorPickerInput />
+        </div>
+      </ColorPickerContent>
+    </ColorPicker>
   )
 }
 
 function GeneralSettings() {
   const { theme, setTheme } = useTheme()
-  const paddingValue = useTilingStore(s => s.padding)
   const borderSize = useTilingStore(s => s.borderSize)
   const backgroundTransparency = useTilingStore(s => s.backgroundTransparency)
   const noiseAmount = useTilingStore(s => s.noiseAmount)
@@ -127,7 +148,7 @@ function GeneralSettings() {
                 Custom app background color override
               </span>
             </div>
-            <ColorPicker value={backgroundColor} onChange={v => useTilingStore.getState().setBackgroundColor(v)} />
+            <ColorPickerField value={backgroundColor} onChange={v => useTilingStore.getState().setBackgroundColor(v)} />
           </div>
           <Separator className='my-2' />
           <div className='flex p-2 justify-between items-center'>
@@ -137,7 +158,7 @@ function GeneralSettings() {
                 Custom pane background color override
               </span>
             </div>
-            <ColorPicker value={paneBackgroundColor} onChange={v => useTilingStore.getState().setPaneBackgroundColor(v)} />
+            <ColorPickerField value={paneBackgroundColor} onChange={v => useTilingStore.getState().setPaneBackgroundColor(v)} />
           </div>
         </div>
       </div>
@@ -169,25 +190,6 @@ function GeneralSettings() {
         <div className="bg-card border border-border p-2 rounded-xl space-y-3">
           <div className="flex p-2 justify-between items-center">
             <div>
-              <h2 className="text-xs font-semibold">Layout</h2>
-              <span className="text-xs text-muted-foreground">Pane spacing density</span>
-            </div>
-            <Select value={String(paddingValue)} onValueChange={v => useTilingStore.getState().setPadding(Number(v))}>
-              <SelectTrigger className="w-45">
-                <SelectValue>{paddingLabels[String(paddingValue)]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="0">Compact</SelectItem>
-                  <SelectItem value="1">Normal</SelectItem>
-                  <SelectItem value="2">Space</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <Separator className="my-1" />
-          <div className="flex p-2 justify-between items-center">
-            <div>
               <h2 className="text-xs font-semibold">Border Size</h2>
               <span className="text-xs text-muted-foreground">Pane border width</span>
             </div>
@@ -211,7 +213,7 @@ function GeneralSettings() {
               <h2 className="text-xs font-semibold">Active Border Color</h2>
               <span className="text-xs text-muted-foreground">Border color of focused pane</span>
             </div>
-            <ColorPicker value={activeBorderColor} onChange={v => useTilingStore.getState().setActiveBorderColor(v)} />
+            <ColorPickerField value={activeBorderColor} onChange={v => useTilingStore.getState().setActiveBorderColor(v)} />
           </div>
           <Separator className="my-1" />
           <div className="flex p-2 justify-between items-center">
@@ -219,7 +221,7 @@ function GeneralSettings() {
               <h2 className="text-xs font-semibold">Inactive Border Color</h2>
               <span className="text-xs text-muted-foreground">Border color of unfocused panes</span>
             </div>
-            <ColorPicker value={inactiveBorderColor} onChange={v => useTilingStore.getState().setInactiveBorderColor(v)} />
+            <ColorPickerField value={inactiveBorderColor} onChange={v => useTilingStore.getState().setInactiveBorderColor(v)} />
           </div>
         </div>
       </div>

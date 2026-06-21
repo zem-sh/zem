@@ -105,13 +105,14 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/30 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1 py-2  text-muted-foreground">
+          <div className="bg-secondary/30 mx-2 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1 py-2  text-muted-foreground">
             <div className='flex items-center gap-2'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>
             </div>
             <Kbd>⌘ P</Kbd>
           </div>
+
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
             <SidebarWorkspace style={{ flex: groupFlex(0, ratios[0]) }} />
 

@@ -204,7 +204,7 @@ function Sidebar({
   }
   return (
     <div
-      className={cn("group px-2.5 text-sidebar-foreground"
+      className={cn("group text-sidebar-foreground"
       )}
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
@@ -327,7 +327,7 @@ function FloatingSidebar({
         <div
           className={cn(
             "relative ring ring-border z-40",
-            "shadow-2xl bg-background px-2 rounded-xl text-sidebar-foreground",
+            "shadow-2xl bg-background rounded-xl text-sidebar-foreground",
             "flex flex-col w-full h-full overflow-hidden",
             className
           )}
@@ -560,7 +560,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       tabIndex={-1}
       title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-4 border-r-[1px] border-border group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-2 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -605,7 +605,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex mb-2 p-1 flex-col gap-2", className)}
+      className={cn("flex mb-2 p-1 mx-2 flex-col gap-2", className)}
       {...props}
     />
   )
@@ -616,7 +616,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex border-t py-2 border-border flex-col mt-2 gap-2 ", className)}
+      className={cn("flex  px-2 mt-2 py-1 border-border flex-col gap-2 ", className)}
       {...props}
     />
   )
@@ -673,7 +673,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex h-8 shrink-0 mb-1 items-center text-xs tracking-widest  text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        "flex h-8 shrink-0 mb-1 px-2 items-center text-xs tracking-widest  text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         className
       )}
       {...props}
@@ -693,7 +693,7 @@ function SidebarGroupAction({
       data-slot="sidebar-group-action"
       data-sidebar="group-action"
       className={cn(
-        "absolute top-1.5 right-0 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-muted-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-5 [&>svg]:shrink-0",
+        "absolute top-1.5 right-2 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-muted-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-5 [&>svg]:shrink-0",
         className
       )}
       {...props}

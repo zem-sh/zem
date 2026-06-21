@@ -5,8 +5,6 @@ import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
 import { createPane } from '@/lib/queries'
 import { PaneViewRenderer } from './pane-views'
 import { PaneContextMenu } from './pane-context-menu'
-import { TabBar } from './tab-bar'
-import { StatusBar } from './status-bar'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -71,7 +69,6 @@ function PaneItem({
   wsId,
   isActive,
   isFocused,
-  pad,
   theme,
   drag,
   onContextMenu,
@@ -83,7 +80,6 @@ function PaneItem({
   wsId: number
   isActive: boolean
   isFocused: boolean
-  pad: number
   theme: PaneTheme
   drag: DragInfo
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
@@ -93,7 +89,6 @@ function PaneItem({
   const { dragState, dragTarget, paneResizeDrag } = drag
   const isResizing = paneResizeDrag !== null
   const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
-  console.log({ pos })
   return (
     <div
       data-pane-id={pane.id}
@@ -128,12 +123,9 @@ function PaneItem({
 
       <div
         className={cn(
-          'w-full h-full overflow-hidden  relative',
+          'w-full h-full pr-3 pb-3 overflow-hidden  relative',
           isFocused ? 'shadow-xl' : 'shadow-none',
         )}
-        style={{
-          padding: pad
-        }}
         onClick={() => onFocus(pane.id)}
         onContextMenu={e => {
           if (!isActive) return
@@ -225,19 +217,15 @@ function ColumnResizeHandle({
 export default function TilingLayout() {
   const {
     workspaces, focusedWs, focusedPaneId,
-    padding,
     borderSize, activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity, paneBackgroundColor,
     paneResizeDrag, columnResizeDrag,
     focusPaneById,
-    tabBarMode, statusBarMode,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize,
     dragState, dragTarget,
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const [hoveredWs, setHoveredWs] = useState<number | null>(null)
-  const [hoveredStatusBar, setHoveredStatusBar] = useState<boolean>(false)
 
   const [ctxMenu, setCtxMenu] = useState<{
     x: number; y: number;
@@ -538,10 +526,8 @@ export default function TilingLayout() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const pad = padding * 2
-
   return (
-    <div className="relative p-1 bg-playground h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
+    <div className="relative h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
       {workspaces.map((w, wsIdx) => {
         const isActive = wsIdx === focusedWs
         const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
@@ -551,26 +537,12 @@ export default function TilingLayout() {
             key={w.id}
             data-ws-idx={wsIdx}
             className={cn(
-              'w-full h-full snap-start transition-all duration-200',
-              tabBarMode === 'normal' ? 'flex flex-col' : 'relative',
+              'w-full h-full snap-start transition-all duration-200 relative',
               !isActive && 'pointer-events-none',
             )}
           >
-            {/* Tab bar */}
-            <TabBar
-              workspaceId={w.id}
-              tabs={w.tabs}
-              focusedTabId={w.focusedTabId}
-              mode={tabBarMode}
-              hovered={hoveredWs === w.id}
-              onHoverChange={(h) => setHoveredWs(h ? w.id : null)}
-            />
-
             {/* Panes */}
-            <div className={cn(
-              'relative rounded-lg overflow-hidden',
-              tabBarMode === 'normal' ? 'flex-1 min-h-0' : 'absolute inset-0',
-            )}>
+            <div className="absolute inset-0 rounded-lg overflow-hidden">
               {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                   <span>no panes in this workspace.</span>
@@ -589,7 +561,6 @@ export default function TilingLayout() {
                     wsId={w.id}
                     isActive={isActive}
                     isFocused={pane.id === focusedPaneId}
-                    pad={pad}
                     theme={theme}
                     drag={drag}
                     onContextMenu={handleContextMenu}
@@ -614,13 +585,6 @@ export default function TilingLayout() {
                 )
               })}
             </div>
-
-            {/* Status bar */}
-            <StatusBar
-              mode={statusBarMode}
-              hovered={hoveredStatusBar}
-              onHoverChange={setHoveredStatusBar}
-            />
           </div>
         )
       })

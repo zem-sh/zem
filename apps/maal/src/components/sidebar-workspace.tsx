@@ -11,8 +11,8 @@ import { useTilingStore } from "@/store/tiling-store"
 import type { TreeWorkspace } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { ChevronRight, FolderOne, Plus, Dots } from '@mynaui/icons-react'
-import { useWorkspacesTree, createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
+import { FolderOne, Plus, Dots, X, FolderOneSolid } from '@mynaui/icons-react'
+import { useWorkspacesTree, createWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
 import { WorkspaceSettingsDialog } from '@/components/workspace-settings-dialog'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 
@@ -85,7 +85,6 @@ function WorkspaceContextMenu({
   const ws = s.workspaces[wsIdx]
   if (!ws) return null
 
-  const totalWs = s.workspaces.length
   const isPaneContext = columnId != null && rowIdx != null && paneId != null && paneKind != null
 
   const run = (fn: () => void) => {
@@ -137,7 +136,7 @@ function WorkspaceContextMenu({
 
   const paneDescriptor = paneRegistry.get(paneKind ?? '')
   const paneActions = isPaneContext && paneId != null && paneKind
-    ? (paneDescriptor?.contextMenuActions?.(String(paneId)) ?? [])
+    ? (paneDescriptor?.contextMenuActions?.(paneId) ?? [])
     : []
 
   const wsItems: (WsMenuItem | 'separator')[] = [
@@ -247,13 +246,7 @@ function WorkspaceItem({
   ws,
   origIdx,
   isFocused,
-  renaming,
-  renameValue,
-  inputRef,
   focusedPaneId,
-  onRename,
-  onCommitRename,
-  onSetRenameValue,
   onSelectWorkspace,
   onFocusPane,
   onContextMenu,
@@ -262,13 +255,7 @@ function WorkspaceItem({
   ws: TreeWorkspace
   origIdx: number
   isFocused: boolean
-  renaming: number | null
-  renameValue: string
-  inputRef: React.RefObject<HTMLInputElement>
   focusedPaneId: number | null
-  onRename: (i: number, current: string) => void
-  onCommitRename: () => void
-  onSetRenameValue: (v: string) => void
   onSelectWorkspace: (i: number) => void
   onFocusPane: (paneId: number) => void
   onContextMenu: (
@@ -281,10 +268,12 @@ function WorkspaceItem({
   ) => void
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
+  const [collapseOpen, setCollapseOpen] = useState(isFocused)
   return (
-    <SortableItem value={ws.id} asHandle className="mb-4 data-[dragging]:z-50 data-[dragging]:opacity-100">
+    <SortableItem value={ws.id} asHandle className="mb-4 data-dragging:z-50 data-dragging:opacity-100">
       <Collapsible
-        defaultOpen={isFocused}
+        open={collapseOpen}
+        onOpenChange={setCollapseOpen}
         className="group/collapsible"
         onContextMenu={e => {
           e.preventDefault()
@@ -294,56 +283,33 @@ function WorkspaceItem({
       >
         <div
           className={cn(
-            "flex w-full py-1 gap-2 items-center",
+            "relative group/workspace flex w-full py-1 justify-between gap-2 items-center",
             "*:transform-none *:transition-none",
             isFocused && 'text-sidebar-accent-foreground'
           )}
         >
-          <CollapsibleTrigger>
-            <ChevronRight
-              strokeWidth={2.5}
-              className="size-3.5 shrink-0 text-muted-foreground group-data-[open]/collapsible:rotate-90"
-            />
-
-          </CollapsibleTrigger>
-
-          <div className='flex items-center text-foreground gap-2 min-w-0' onClick={() => onSelectWorkspace(origIdx)}>
-            <span>
-              <FolderOne strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" />
-            </span>
+          <div className='flex px-3 items-center text-foreground gap-2 min-w-0' onClick={() => onSelectWorkspace(origIdx)}>
+            <CollapsibleTrigger>
+              {collapseOpen ?
+                <FolderOne strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" /> :
+                <FolderOneSolid strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" />
+              }
+            </CollapsibleTrigger>
             <span
-              className="truncate min-w-0"
-              onDoubleClick={e => {
-                e.stopPropagation()
-                onRename(origIdx, ws.name)
-              }}
+              className="truncate min-w-0 "
             >
-              {renaming === origIdx ? (
-                <input
-                  ref={inputRef}
-                  value={renameValue}
-                  onChange={e => onSetRenameValue(e.target.value)}
-                  onBlur={onCommitRename}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') onCommitRename()
-                    if (e.key === 'Escape') onSetRenameValue('')
-                  }}
-                  onClick={e => e.stopPropagation()}
-                  className="w-full bg-transparent outline-none"
-                />
-              ) : (
-                ws.name
-              )}
+              {ws.name}
             </span>
           </div>
+
           <button
             onClick={e => {
               e.stopPropagation()
               onOpenSettings(ws.id, ws.name)
             }}
-            className="opacity-0 group-hover/collapsible:opacity-100 ml-auto shrink-0 p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+            className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/workspace:opacity-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-opacity"
           >
-            <Dots strokeWidth={2.5} className="size-3.5" />
+            <Dots className="size-10" />
           </button>
         </div>
         <CollapsibleContent>
@@ -361,15 +327,33 @@ function WorkspaceItem({
                     onContextMenu(e, origIdx, tile.id, pi, pane.id, pane.kind)
                   }}
                   className={cn(
-                    'p-2.5 mx-1.5 border-l-[0.1px] border-muted-foreground/40 flex items-center gap-1 cursor-pointer',
-                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
+                    'group/pane relative py-2 px-1 flex rounded-lg m-1 items-center justify-between gap-1 cursor-pointer',
+                    focusedPaneId === pane.id ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
                   )}
                 >
-                  {(() => {
-                    const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
-                    return <Icon className="size-4.5 mx-1" strokeWidth={2.5} />
-                  })()}
-                  <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
+                  <div className='flex gap-1'>
+                    {(() => {
+                      const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
+                      console.log({ Icon: !!Icon })
+                      return <div className='size-4.5 mx-1'>
+                        <Icon className="size-full stroke-2" />
+                      </div>
+                    })()}
+                    <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
+                  </div>
+                  <span className={cn(
+                    'px-2 text-xs group-hover/pane:opacity-0',
+                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground/20'
+                  )}>2h ago</span>
+                  <button
+                    onClick={e => {
+                      e.stopPropagation()
+                      onOpenSettings(ws.id, ws.name)
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover/pane:opacity-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-opacity"
+                  >
+                    <X className="size-4" />
+                  </button>
                 </div>
               ))
             )
@@ -389,10 +373,6 @@ export function SidebarWorkspace({
 }) {
   const { tree: workspaces } = useWorkspacesTree()
   const { focusedWs, focusedPaneId, selectWorkspace, focusPaneById, workspaces: tilingWorkspaces } = useTilingStore()
-
-  const [renaming, setRenaming] = useState<number | null>(null)
-  const [renameValue, setRenameValue] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
 
   const [ctxMenu, setCtxMenu] = useState<{
     open: boolean; x: number; y: number; wsIdx: number
@@ -428,30 +408,6 @@ export function SidebarWorkspace({
       .filter(Boolean) as typeof workspaces
     : workspaces
 
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail
-      if (detail?.wsIdx != null) {
-        startRename(detail.wsIdx, workspaces[detail.wsIdx]?.name ?? '')
-      }
-    }
-    window.addEventListener('workspace:start-rename', handler)
-    return () => window.removeEventListener('workspace:start-rename', handler)
-  }, [workspaces])
-
-  const startRename = (i: number, current: string) => {
-    setRenaming(i)
-    setRenameValue(current)
-    setTimeout(() => inputRef.current?.select(), 0)
-  }
-
-  const commitRename = () => {
-    if (renaming !== null && renameValue.trim()) {
-      const ws = workspaces[renaming]
-      if (ws) updateWorkspace(ws.id, renameValue.trim()).catch(() => { })
-    }
-    setRenaming(null)
-  }
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -497,13 +453,7 @@ export function SidebarWorkspace({
                     ws={{ ...ws, focusedTabId }}
                     origIdx={origIdx}
                     isFocused={origIdx === focusedWs}
-                    renaming={renaming}
-                    renameValue={renameValue}
-                    inputRef={inputRef}
                     focusedPaneId={focusedPaneId}
-                    onRename={startRename}
-                    onCommitRename={commitRename}
-                    onSetRenameValue={setRenameValue}
                     onSelectWorkspace={selectWorkspace}
                     onFocusPane={(paneId) => focusPaneById(paneId)}
                     onContextMenu={(e, wsIdx, columnId, rowIdx, paneId, paneKind) => {

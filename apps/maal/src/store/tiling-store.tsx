@@ -171,7 +171,6 @@ interface TilingState {
   focusedPaneId: number | null
 
   // Layout options
-  padding: number
   borderSize: number
 
   // Appearance options
@@ -220,7 +219,6 @@ interface TilingState {
   reorderInColumn: (wsIdx: number, columnId: string, fromRow: number, toRow: number) => void
 
   // ── Layout actions
-  setPadding: (v: number) => void
   setBorderSize: (v: number) => void
 
   // ── Appearance actions
@@ -268,7 +266,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   workspaces: [],
   focusedWs: 0,
   focusedPaneId: null,
-  padding: 1,
   borderSize: 1,
   backgroundTransparency: 100,
   backdropFilter: false,
@@ -432,7 +429,6 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
   // ── Layout ────────────────────────────────────────────────────────────────
 
-  setPadding: (v) => { updateConfig('layout', 'padding', v); set({ padding: v }) },
   setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
 
   setBackgroundTransparency: (v) => { updateConfig('appearance', 'background_transparency', v); set({ backgroundTransparency: v }) },

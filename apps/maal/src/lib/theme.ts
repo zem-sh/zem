@@ -48,7 +48,7 @@ export const themes: ThemeDefinition[] = [
         '--sidebar-ring': 'oklch(0.708 0 0)',
       },
       dark: {
-        '--background': 'lch(1.82 0 272)',
+        '--background': 'lch(3.02 0 0)',
         '--foreground': 'lch(100 0 272)',
         '--playground': 'lch(3.02 0 0)',
         '--card': 'lch(7.67 0.75 272)',
@@ -65,7 +65,7 @@ export const themes: ThemeDefinition[] = [
         '--accent-foreground': 'oklch(68.91% 0 119.02)',
         '--destructive': 'oklch(0.704 0.191 22.216)',
         '--destructive-foreground': 'oklch(0.985 0 0)',
-        '--border': 'lch(4.32 0 0)',
+        '--border': 'rgb(20, 20, 20)',
         '--input': 'oklch(1 0 0 / 15%)',
         '--ring': 'oklch(0.556 0 0)',
         '--chart-1': 'oklch(0.879 0.169 91.605)',

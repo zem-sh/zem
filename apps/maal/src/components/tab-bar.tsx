@@ -7,6 +7,7 @@ import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab } from '@/lib/queries'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
+import { ChevronDown, ChevronUp, Plus, X } from '@mynaui/icons-react'
 
 interface TabBarProps {
   workspaceId: number
@@ -31,6 +32,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const { paneBackgroundColor } = useTilingStore()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const sensors = useSensors(
@@ -57,7 +59,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   }
 
   return (
-    <div className="flex bg-playground  justify-between items-center gap-0.5 px-1 pt-1">
+    <div className="flex pr-2.5 pb-2 justify-between items-center gap-0.5">
       <div className='flex'>
         <Sortable
           value={tabs}
@@ -84,11 +86,14 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
               <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
                 <button
                   onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
+                  style={{
+                    backgroundColor: paneBackgroundColor
+                  }}
                   className={cn(
-                    'px-2.5 py-1 text-start border border-border shadow-lg w-52 text-sm rounded-sm transition-colors',
+                    'px-2.5 py-1 text-start border border-border shadow-lg w-52 text-sm rounded-md transition-colors',
                     tab.id === focusedTabId
-                      ? 'bg-card text-foreground'
-                      : 'text-muted-foreground hover:text-foreground bg-card/80',
+                      ? `text-foreground`
+                      : 'text-muted-foreground hover:text-foreground opacity-75',
                   )}
                 >
                   {renamingId === tab.id ? (
@@ -114,11 +119,9 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); deleteTab.mutate(tab.id) }}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:bg-destructive/20 hover:text-destructive text-muted-foreground transition-opacity"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
                 >
-                  <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-                  </svg>
+                  <X className='size-4' />
                 </button>
               </SortableItem>
             ))}
@@ -129,16 +132,16 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
           variant="ghost"
           size={"icon-sm"}
         >
-          +
+          <Plus />
         </Button>
       </div>
       <Button
         onClick={(e) => { e.stopPropagation(); onToggleMode() }}
         title={modeLabel}
         variant="ghost"
-        size={"icon-sm"}
+        size={"icon-xs"}
       >
-        {modeLabel === 'Float tab bar' ? '↘' : '↙'}
+        {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
       </Button>
     </div>
   )
@@ -166,7 +169,7 @@ export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHover
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform duration-200 ease-out"
+        className="transition-transform bg-background p-1 py-2 duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent
@@ -175,9 +178,6 @@ export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHover
           workspaceId={workspaceId}
           onToggleMode={toggleTabBarMode}
           modeLabel="Pin tab bar"
-        />
-        <div
-          className="h-12 w-full bg-linear-to-b from-playground to-transparent pointer-events-none"
         />
       </div>
     </div>

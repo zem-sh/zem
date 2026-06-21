@@ -78,7 +78,6 @@ registerConfigFallback('appearance.inactive_border_color', () => 'hsl(var(--bord
 
 registerStoreSync((config: MaalConfig) => {
   const tiling = useTilingStore.getState()
-  tiling.setPadding(config.layout.padding)
   tiling.setBorderSize(config.layout.border_size)
   tiling.setBackgroundTransparency(config.appearance.background_transparency)
   tiling.setBackdropFilter(config.appearance.backdrop_filter)

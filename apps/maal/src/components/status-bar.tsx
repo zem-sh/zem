@@ -1,5 +1,7 @@
 import { useTilingStore } from '@/store/tiling-store'
 import { Button } from './ui/button'
+import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
+import { GitBranch } from '@mynaui/icons-react'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -11,32 +13,41 @@ function StatusBarContent({ onToggleMode, modeLabel }: {
   onToggleMode: () => void
   modeLabel: string
 }) {
-  const focusedWs = useTilingStore(s => s.focusedWs)
-  const workspaces = useTilingStore(s => s.workspaces)
-  const ws = workspaces[focusedWs]
+  // const focusedWs = useTilingStore(s => s.focusedWs)
+  // const workspaces = useTilingStore(s => s.workspaces)
+  // const workspaces = useTilingStore(s => s.pane)
+  // const ws = workspaces[focusedWs]
 
-  const activeTab = ws?.tabs.find(t => t.id === ws.focusedTabId) ?? ws?.tabs[0]
-  const paneCount = activeTab?.panes.length ?? 0
-  const columnCount = activeTab?.columns.length ?? 0
 
   return (
-    <div className="flex bg-playground rounded-md mx-1 justify-between items-center gap-0.5 px-1 py-1 text-xs text-muted-foreground">
+    <div className="flex -mt-1.5 px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground">
       <div className="flex items-center gap-3">
-        <span>{ws?.name ?? '—'}</span>
+        <span className='text-foreground'>NORMAL</span>
+        <span className="text-border">-------</span>
+        <div className='flex items-center gap-1'>
+          <Globe className='size-3 stroke-3' />
+          <span className="text-foreground">production</span>
+          <span className="">.env</span>
+        </div>
         <span className="text-border">|</span>
-        <span>{activeTab?.name ?? '—'}</span>
-        <span className="text-border">|</span>
-        <span>{columnCount} col{columnCount !== 1 ? 's' : ''}</span>
-        <span>{paneCount} pane{paneCount !== 1 ? 's' : ''}</span>
+        <span>[{'—'}]</span>
       </div>
-      <Button
-        onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-        title={modeLabel}
-        variant="ghost"
-        size={"icon-sm"}
-      >
-        {modeLabel === 'Float status bar' ? '↗' : '↙'}
-      </Button>
+      <div className='flex items-center gap-4'>
+        <div className='flex items-center gap-1'>
+          <GitBranch className='size-3 stroke-3' />
+          <span>main</span>
+        </div>
+        <span className='text-green-500'>+24</span>
+        <span className='text-red-500'>+24</span>
+        <Button
+          onClick={(e) => { e.stopPropagation(); onToggleMode() }}
+          title={modeLabel}
+          variant="ghost"
+          size={"icon-xs"}
+        >
+          {modeLabel === 'Float status bar' ? <ChevronDown /> : <ChevronUp />}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -60,12 +71,9 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform duration-200 ease-out"
+        className="transition-transform bg-background py-2 duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(100%)' }}
       >
-        <div
-          className="h-12 w-full bg-linear-to-t from-playground to-transparent pointer-events-none"
-        />
         <StatusBarContent
           onToggleMode={toggleStatusBarMode}
           modeLabel="Pin status bar"

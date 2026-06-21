@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
-pub enum ServerCommand {
+pub enum ConnectionCommand {
     /// List all servers
     Ls,
 
@@ -157,9 +157,9 @@ pub fn is_server_running() -> (bool, Option<u32>) {
     (running, if running { Some(pid) } else { None })
 }
 
-pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        ServerCommand::Ls => {
+        ConnectionCommand::Ls => {
             let file = load_servers()?;
             if json {
                 let items: Vec<serde_json::Value> = file
@@ -215,7 +215,7 @@ pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
             }
         }
 
-        ServerCommand::Add {
+        ConnectionCommand::Add {
             name,
             host,
             port,
@@ -244,7 +244,7 @@ pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
             println!("  User UUID: {}", server.user_uuid.unwrap_or_default());
         }
 
-        ServerCommand::Remove { server } => {
+        ConnectionCommand::Remove { server } => {
             let removed = remove_server(&server)?;
             if json {
                 println!(
@@ -260,7 +260,7 @@ pub async fn run(cmd: ServerCommand, json: bool) -> anyhow::Result<()> {
             );
         }
 
-        ServerCommand::Status { server } => {
+        ConnectionCommand::Status { server } => {
             let (running, pid) = is_server_running();
 
             // Get server info from config

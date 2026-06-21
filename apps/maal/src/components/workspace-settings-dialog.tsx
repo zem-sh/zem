@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -48,7 +48,7 @@ interface WorkspaceSettingsDialogProps {
 
 const settingsNav = [
   { value: 'tasks', label: 'Tasks', icon: Play },
-  { value: 'env', label: 'Env Vars', icon: Plus },
+  { value: 'env', label: 'Environment variables', icon: Plus },
 ]
 
 // ─── Main Dialog ───────────────────────────────────────────────────────────
@@ -181,10 +181,10 @@ export function WorkspaceSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl h-[60vh] overflow-hidden flex p-0 gap-0 bg-playground">
+      <DialogContent className="sm:max-w-6xl h-[60vh] overflow-hidden flex p-0 gap-0">
         <DialogTitle className="sr-only">Workspace Settings — {workspaceName}</DialogTitle>
-        <nav className="w-60 shrink-0 border-r border-border p-2 flex flex-col gap-1 bg-background">
-          <div className="px-3 py-2 mb-2">
+        <nav className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background">
+          <div className="px-3 py-4 border-b border-border">
             <h2 className="text-xs font-semibold text-foreground truncate">{workspaceName}</h2>
             <span className="text-[10px] text-muted-foreground">Workspace Settings</span>
           </div>
@@ -192,12 +192,11 @@ export function WorkspaceSettingsDialog({
             <button
               key={item.value}
               onClick={() => setTab(item.value)}
-              className={`text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer flex items-center gap-2 ${tab === item.value
+              className={`text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer ${tab === item.value
                 ? 'text-foreground font-medium'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
-              <item.icon className="size-3.5" />
               {item.label}
             </button>
           ))}
@@ -255,7 +254,7 @@ function TasksTab({
   return (
     <div className="space-y-2">
       <h1 className="text-muted-foreground p-3 text-[11px]">TASKS</h1>
-      <div className="bg-card border border-border p-2 rounded-xl">
+      <div className="bg-card  p-2 rounded-xl">
         {tasks.length === 0 && (
           <p className="text-xs text-muted-foreground p-2">No tasks configured.</p>
         )}
@@ -347,9 +346,9 @@ function EnvVarsTab({
     if (!editKey.trim()) return
     if (editingIdx !== null) {
       const original = vars[editingIdx]
-      onUpdate(editingIdx, { 
-        key: editKey, 
-        value: editValue, 
+      onUpdate(editingIdx, {
+        key: editKey,
+        value: editValue,
         environment: editEnv,
         created_at: original.created_at,
         updated_at: original.updated_at
@@ -362,21 +361,16 @@ function EnvVarsTab({
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2 p-3">
-        <Button variant="ghost" size="sm" onClick={openAddDialog} className="ml-auto gap-1.5">
-          <Plus className="size-3.5" /> Add Variable
-        </Button>
-      </div>
-      <div className="bg-card border border-border rounded-xl overflow-hidden">
+    <div className="space-y-2 mt-14">
+      <div className="bg-card rounded-xl overflow-hidden">
         {loading ? (
           <p className="text-xs text-muted-foreground p-4 text-center">Loading env vars...</p>
         ) : vars.length === 0 ? (
           <p className="text-xs text-muted-foreground p-4 text-center">No environment variables configured.</p>
         ) : (
           <Table>
-            <TableHeader>
-              <TableRow>
+            <TableHeader className='bg-muted'>
+              <TableRow className='border-none'>
                 <TableHead className="w-[150px]">Key</TableHead>
                 <TableHead>Value</TableHead>
                 <TableHead className="w-[120px]">Environment</TableHead>
@@ -413,6 +407,12 @@ function EnvVarsTab({
             </TableBody>
           </Table>
         )}
+
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={openAddDialog} className="ml-auto gap-1.5">
+          <Plus className="size-3.5" /> Add Variable
+        </Button>
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -437,8 +437,8 @@ function EnvVarsTab({
                 className="font-mono text-sm"
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Environment</label>
+            <div>
+              <label className="text-xs pb-2 font-medium text-muted-foreground">Environment</label>
               <Input
                 value={editEnv}
                 onChange={e => setEditEnv(e.target.value)}
@@ -447,10 +447,10 @@ function EnvVarsTab({
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={!editKey.trim()}>Save</Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -2,27 +2,13 @@ mod client;
 mod commands;
 mod table;
 
-use anyhow::Context;
 use clap::{Parser, Subcommand};
-use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "maal", about = "Maal CLI", version)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
-
-    /// Server address to connect to
-    #[arg(long, global = true, default_value = "http://127.0.0.1:50051")]
-    server_addr: String,
-
-    /// Server name to use (for looking up stored user ID)
-    #[arg(long, global = true, default_value = "local")]
-    server: String,
-
-    /// User UUID for authentication (overrides stored UUID)
-    #[arg(long, global = true)]
-    user_uuid: Option<String>,
 
     /// Output as JSON (for programmatic consumption)
     #[arg(long, global = true)]
@@ -35,9 +21,21 @@ enum Commands {
     Version,
 
     /// Server management (local commands, no server connection needed)
-    Server {
+    Connection {
+        /// Server address to connect to
+        #[arg(long, default_value = "http://127.0.0.1:50051")]
+        server_addr: String,
+
+        /// Server name to use (for looking up stored user ID)
+        #[arg(long, default_value = "local")]
+        server: String,
+
+        /// User UUID for authentication (overrides stored UUID)
+        #[arg(long)]
+        user_uuid: Option<String>,
+
         #[command(subcommand)]
-        command: commands::server::ServerCommand,
+        command: commands::connection::ConnectionCommand,
     },
 
     /// Workspace management
@@ -94,26 +92,25 @@ async fn main() -> anyhow::Result<()> {
             println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
-        Commands::Server { command } => {
-            return commands::server::run(command.clone(), cli.json).await;
+        Commands::Connection { command, .. } => {
+            return commands::connection::run(command.clone(), cli.json).await;
         }
         _ => {}
     }
 
-    // For commands that need server connection, resolve user UUID
-    let user_uuid = cli.user_uuid
-        .or_else(|| commands::server::get_server_user_uuid(&cli.server))
+    // For commands that need server connection, resolve user UUID from stored config
+    let user_uuid = commands::connection::get_server_user_uuid("local")
         .unwrap_or_else(|| {
-            eprintln!("Error: --user-uuid is required (or add it with 'server add --user-uuid <UUID>')");
-            eprintln!("Usage: maal --server <name> --user-uuid <UUID> <command>");
+            eprintln!("Error: no connection configured. Run 'maal connection add' first.");
             std::process::exit(1);
         });
 
-    let mut conn = client::GrpcClient::connect(&cli.server_addr, &user_uuid).await?;
+    let server_addr = "http://127.0.0.1:50051".to_string();
+    let mut conn = client::GrpcClient::connect(&server_addr, &user_uuid).await?;
 
     match cli.command {
         Commands::Version => unreachable!(),
-        Commands::Server { .. } => unreachable!(),
+        Commands::Connection { .. } => unreachable!(),
         Commands::Workspace { command } => {
             commands::workspace::run(command, &mut conn, cli.json).await
         }
