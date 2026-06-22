@@ -12,7 +12,7 @@ pub enum EnvCommand {
         workspace: i32,
 
         /// Filter by environment name
-        #[arg(long)]
+        #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 
@@ -25,7 +25,7 @@ pub enum EnvCommand {
         key: String,
 
         /// Filter by environment name
-        #[arg(long)]
+        #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 
@@ -41,7 +41,7 @@ pub enum EnvCommand {
         value: String,
 
         /// Environment name (default: development)
-        #[arg(long, default_value = "development")]
+        #[arg(long, short = 'e', default_value = "development")]
         environment: String,
     },
 
@@ -54,7 +54,7 @@ pub enum EnvCommand {
         key: String,
 
         /// Filter by environment name
-        #[arg(long)]
+        #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 
@@ -64,7 +64,7 @@ pub enum EnvCommand {
         workspace: i32,
 
         /// Filter by environment name
-        #[arg(long)]
+        #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 }

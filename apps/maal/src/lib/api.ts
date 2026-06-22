@@ -2,29 +2,17 @@ import { invoke } from '@tauri-apps/api/core'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface ServerInfo {
-  id: number
-  uuid: string
+export interface ConnectionInfo {
   name: string
-  host: string
-  port: number
-  is_local: boolean
-  status: string
-  created_at: string
-  updated_at: string
+  address: string
+  user?: string
 }
 
-function transformServerInfo(data: Record<string, unknown>): ServerInfo {
+function transformConnectionInfo(data: Record<string, unknown>): ConnectionInfo {
   return {
-    id: (data.id ?? data.uuid ?? 0) as number,
-    uuid: (data.uuid ?? String(data.id ?? '')) as string,
     name: data.name as string,
-    host: data.host as string,
-    port: data.port as number,
-    is_local: data.is_local as boolean,
-    status: 'unknown',
-    created_at: '',
-    updated_at: '',
+    address: data.address as string,
+    user: data.user as string | undefined,
   }
 }
 
@@ -122,40 +110,36 @@ async function runCliVoid(args: string[]): Promise<void> {
   await invoke<string>('run_maal_cli', { args })
 }
 
-// ─── Server API (queries servers.json) ───────────────────────────────────────
+// ─── Connection API ──────────────────────────────────────────────────────────
 
-export const serverApi = {
+export const connectionApi = {
   list: async () => {
-    const data = await runCli<Record<string, unknown>[]>(['server', 'ls'])
-    return data.map(transformServerInfo)
+    const data = await runCli<Record<string, unknown>[]>(['connection', 'ls'])
+    return data.map(transformConnectionInfo)
   },
 
-  add: (name: string, host: string, port: number, isLocal: boolean) => {
-    const args = ['server', 'add', '--name', name, '--host', host, '--port', String(port)]
-    if (isLocal) args.push('--local')
-    return runCli<ServerInfo>(args)
+  add: (name: string, address: string, user: string) => {
+    const args = ['connection', 'add', '--name', name, '--address', address, '--user', user]
+    return runCli<ConnectionInfo>(args)
   },
 
-  remove: (id: number) =>
-    runCliVoid(['server', 'remove', String(id)]),
+  remove: (name: string) =>
+    runCliVoid(['connection', 'remove', name]),
 
-  connect: (id: number) =>
-    runCli<ServerInfo>(['server', 'connect', String(id)]),
-
-  status: (serverName: string = 'local') =>
-    runCli<{ running: boolean; server: string; user_uuid: string; username: string }>(['server', 'status', '--server', serverName]),
+  status: (connectionName: string = 'local') =>
+    runCli<{ connection: string; user: string; username: string }>(['connection', 'status', '--connection', connectionName]),
 }
 
 // ─── Workspace API ────────────────────────────────────────────────────────────
 
 export const workspaceApi = {
-  list: async (serverName: string) => {
-    const data = await runCli<Record<string, unknown>[]>(['workspace', 'ls', '--server', serverName])
+  list: async (connectionName: string) => {
+    const data = await runCli<Record<string, unknown>[]>(['workspace', 'ls', '--connection', connectionName])
     return data.map(transformWorkspaceInfo)
   },
 
-  create: async (serverName: string, name: string, cwd?: string, icon?: string) => {
-    const args = ['workspace', 'create', '--server', serverName, '--name', name]
+  create: async (connectionName: string, name: string, cwd?: string, icon?: string) => {
+    const args = ['workspace', 'create', '--connection', connectionName, '--name', name]
     if (cwd) args.push('--cwd', cwd)
     if (icon) args.push('--icon', icon)
     const data = await runCli<Record<string, unknown>>(args)
@@ -201,19 +185,19 @@ function transformTabInfo(data: Record<string, unknown>): TabInfo {
 
 export const tabApi = {
   list: async (workspaceId: number) => {
-    const data = await runCli<Record<string, unknown>[]>(['tab', 'ls', '--workspace', String(workspaceId)])
+    const data = await runCli<Record<string, unknown>[]>(['workspace', 'tab', 'ls', '--workspace', String(workspaceId)])
     return data.map(transformTabInfo)
   },
 
   create: async (workspaceId: number, name: string, icon?: string) => {
-    const args = ['tab', 'create', '--workspace', String(workspaceId), '--name', name]
+    const args = ['workspace', 'tab', 'create', '--workspace', String(workspaceId), '--name', name]
     if (icon) args.push('--icon', icon)
     const data = await runCli<Record<string, unknown>>(args)
     return transformTabInfo(data)
   },
 
   update: async (id: number, name?: string, icon?: string, position?: number) => {
-    const args = ['tab', 'update', String(id)]
+    const args = ['workspace', 'tab', 'update', String(id)]
     if (name) args.push('--name', name)
     if (icon) args.push('--icon', icon)
     if (position !== undefined) args.push('--position', String(position))
@@ -222,25 +206,25 @@ export const tabApi = {
   },
 
   delete: (id: number) =>
-    runCliVoid(['tab', 'delete', String(id)]),
+    runCliVoid(['workspace', 'tab', 'delete', String(id)]),
 }
 
 // ─── Pane API ─────────────────────────────────────────────────────────────
 
 export const paneApi = {
   listByTab: async (tabId: number) => {
-    const data = await runCli<Record<string, unknown>[]>(['pane', 'ls', '--tab', String(tabId)])
+    const data = await runCli<Record<string, unknown>[]>(['workspace', 'pane', 'ls', '--tab', String(tabId)])
     return data.map(transformPaneInfo)
   },
 
   listByWorkspace: async (workspaceId: number) => {
-    const data = await runCli<Record<string, unknown>[]>(['pane', 'ls', '--workspace', String(workspaceId)])
+    const data = await runCli<Record<string, unknown>[]>(['workspace', 'pane', 'ls', '--workspace', String(workspaceId)])
     return data.map(transformPaneInfo)
   },
 
   create: async (args: CreatePaneArgs) => {
     const cliArgs = [
-      'pane', 'create',
+      'workspace', 'pane', 'create',
       '--tab', String(args.tab_id),
       '--kind', args.kind,
       '--name', args.name,
@@ -259,7 +243,7 @@ export const paneApi = {
   },
 
   update: async (id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number }) => {
-    const cliArgs = ['pane', 'update', String(id)]
+    const cliArgs = ['workspace', 'pane', 'update', String(id)]
     if (args?.name) cliArgs.push('--name', args.name)
     if (args?.cwd) cliArgs.push('--cwd', args.cwd)
     if (args?.status) cliArgs.push('--status', args.status)
@@ -273,21 +257,21 @@ export const paneApi = {
   },
 
   delete: (id: number) =>
-    runCliVoid(['pane', 'delete', String(id)]),
+    runCliVoid(['workspace', 'pane', 'delete', String(id)]),
 }
 
 // ─── Session API ──────────────────────────────────────────────────────────────
 
 export const sessionApi = {
-  save: (serverId: string | number, data: string, focusedWs?: number, focusedPaneId?: number) => {
-    const args = ['session', 'save', '--server', String(serverId), '--data', data]
+  save: (connectionName: string, data: string, focusedWs?: number, focusedPaneId?: number) => {
+    const args = ['session', 'save', '--connection', connectionName, '--data', data]
     if (focusedWs !== undefined) args.push('--focused-ws', String(focusedWs))
     if (focusedPaneId !== undefined) args.push('--focused-pane', String(focusedPaneId))
     return runCliVoid(args)
   },
 
-  load: (serverId: string | number) =>
-    runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--server', String(serverId), '--json']),
+  load: (connectionName: string) =>
+    runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--connection', connectionName, '--json']),
 }
 
 // ─── Env API ──────────────────────────────────────────────────────────────────
@@ -401,10 +385,10 @@ export interface AddonResult {
 
 export const addonApi = {
   paneCommands: (paneId: number) =>
-    runCli<AddonCommandDef[]>(['pane', 'get-commands', String(paneId)]),
+    runCli<AddonCommandDef[]>(['workspace', 'pane', 'get-commands', String(paneId)]),
 
   runPaneCommand: (paneId: number, command: string, params: string = '{}') =>
-    runCli<AddonResult>(['pane', 'run-command', String(paneId), command, '--params', params]),
+    runCli<AddonResult>(['workspace', 'pane', 'run-command', String(paneId), command, '--params', params]),
   listInstalled: () =>
     runCli<Array<{ name: string; version: string; pane_kinds: string[]; loaded: boolean }>>(['addon', 'pane', 'ls']),
 }

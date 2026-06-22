@@ -35,7 +35,7 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
 
   if (status === 'loading') {
     return (
-      <div className="w-full h-full flex items-center justify-center text-primary rounded-lg border border-border text-sm">
+      <div className="w-full h-full flex items-center justify-center text-primary rounded-lg text-sm">
         <span className="text-muted-foreground">Loading...</span>
       </div>
     )
@@ -43,7 +43,7 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
 
   if (status === 'error') {
     return (
-      <div className="w-full h-full flex items-center justify-center text-primary rounded-lg border border-border text-sm">
+      <div className="w-full h-full flex items-center justify-center text-primary rounded-lg text-sm">
         <div className="flex flex-col items-center gap-2 text-destructive">
           <span>Error</span>
           <span className="text-xs text-muted-foreground">{error}</span>
@@ -53,7 +53,7 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
   }
 
   return (
-    <div className="w-full h-full flex items-center justify-center text-primary rounded-lg border border-border text-sm font-medium">
+    <div className="w-full h-full flex items-center justify-center text-primary rounded-lg text-sm font-medium">
       <div className="flex flex-col items-center gap-2">
         <span>Empty Pane</span>
         <span className="text-xs text-muted-foreground/50">#{paneId}</span>

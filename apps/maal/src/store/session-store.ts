@@ -1,5 +1,5 @@
 import { useTilingStore } from './tiling-store'
-import { serverApi, sessionApi } from '@/lib/api'
+import { connectionApi, sessionApi } from '@/lib/api'
 import { invoke } from '@tauri-apps/api/core'
 
 const SESSION_ID = 'local'
@@ -9,13 +9,10 @@ const SAVE_DEBOUNCE_MS = 500
 
 export interface SessionData {
   version: 4
-  servers: Array<{
-    id: number
-    uuid: string
+  connections: Array<{
     name: string
-    host: string
-    port: number
-    is_local: boolean
+    address: string
+    user?: string
   }>
   focusedWs: number
   focusedPaneId: number | null
@@ -100,18 +97,16 @@ export async function saveSession(): Promise<void> {
   try {
     const s = useTilingStore.getState()
 
-    // Scrollback is now saved server-side via Postgres, no need to save here
-
-    let servers: SessionData['servers'] = []
+    let connections: SessionData['connections'] = []
     try {
-      servers = await serverApi.list()
+      connections = await connectionApi.list()
     } catch {
-      // Server unreachable
+      // Connection unreachable
     }
 
     const data: SessionData = {
       version: 4,
-      servers,
+      connections,
       focusedWs: s.focusedWs,
       focusedPaneId: s.focusedPaneId,
     }
@@ -127,11 +122,11 @@ export async function saveSession(): Promise<void> {
 
 export async function loadSession(): Promise<SessionData | null> {
   try {
-    const result: { data: string; focused_ws: number; focused_pane_id?: number } = await runCli(['session', 'load', '--server', SESSION_ID, '--json'])
+    const result: { data: string; focused_ws: number; focused_pane_id?: number } = await runCli(['session', 'load', '--connection', SESSION_ID, '--json'])
     if (!result || !result.data || result.data === 'null' || result.data === '{}') return null
     const data = JSON.parse(result.data) as SessionData
     if (data.version === 4) return data
-    // Migrate older versions — return null, will re-fetch from server
+    // Migrate older versions — return null, will re-fetch from connection
     return null
   } catch {
     return null
@@ -154,7 +149,7 @@ export async function loadSessionIntoStore(data: SessionData): Promise<void> {
 
 export async function deleteSession(): Promise<void> {
   try {
-    await runCliVoid(['session', 'save', '--server', SESSION_ID, '--data', '{}'])
+    await runCliVoid(['session', 'save', '--connection', SESSION_ID, '--data', '{}'])
   } catch {
     // ignore
   }

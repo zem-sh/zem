@@ -9,50 +9,50 @@ pub enum PaneCommand {
     /// List panes in a workspace or tab
     Ls {
         /// Workspace ID (lists all panes across all tabs)
-        #[arg(long)]
+        #[arg(long, short = 'w')]
         workspace: Option<i32>,
 
         /// Tab ID (lists panes in this tab only)
-        #[arg(long)]
+        #[arg(long, short = 't')]
         tab: Option<i32>,
     },
 
     /// Create a new pane
     Create {
         /// Tab ID
-        #[arg(long)]
+        #[arg(long, short = 't')]
         tab: i32,
 
         /// Pane kind (terminal, explorer, empty)
-        #[arg(long, default_value = "terminal")]
+        #[arg(long, short = 'k', default_value = "terminal")]
         kind: String,
 
         /// Pane name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: String,
 
         /// Working directory
-        #[arg(long)]
+        #[arg(long, short = 'd')]
         cwd: Option<String>,
 
         /// Pane icon
-        #[arg(long)]
+        #[arg(long, short = 'i')]
         icon: Option<String>,
 
         /// Pane description
-        #[arg(long)]
+        #[arg(long, short = 'D')]
         description: Option<String>,
 
         /// Pane width
-        #[arg(long)]
+        #[arg(long, short = 'W')]
         width: f64,
 
         /// Pane height
-        #[arg(long)]
+        #[arg(long, short = 'H')]
         height: f64,
 
         /// Position in the pane list
-        #[arg(long)]
+        #[arg(long, short = 'p')]
         position: u32,
 
         /// Column index
@@ -64,7 +64,7 @@ pub enum PaneCommand {
         row_idx: u32,
 
         /// Extra metadata as JSON string
-        #[arg(long)]
+        #[arg(long, short = 'e')]
         extra: Option<String>,
     },
 
@@ -85,23 +85,23 @@ pub enum PaneCommand {
         pane: i32,
 
         /// New name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: Option<String>,
 
         /// New working directory
-        #[arg(long)]
+        #[arg(long, short = 'd')]
         cwd: Option<String>,
 
         /// New status
-        #[arg(long)]
+        #[arg(long, short = 's')]
         status: Option<String>,
 
         /// New width
-        #[arg(long)]
+        #[arg(long, short = 'W')]
         width: Option<f64>,
 
         /// New height
-        #[arg(long)]
+        #[arg(long, short = 'H')]
         height: Option<f64>,
 
         /// New column index
@@ -113,7 +113,7 @@ pub enum PaneCommand {
         row_idx: Option<u32>,
 
         /// New position
-        #[arg(long)]
+        #[arg(long, short = 'p')]
         position: Option<u32>,
     },
 
@@ -142,7 +142,7 @@ pub enum PaneCommand {
         command: String,
 
         /// Parameters as JSON string
-        #[arg(long)]
+        #[arg(long, short = 'P')]
         params: Option<String>,
     },
 }

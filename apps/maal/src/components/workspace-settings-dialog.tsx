@@ -449,7 +449,8 @@ function EnvVarsTab({
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave} disabled={!editKey.trim()}>Save</Button>
+            <Button
+              onClick={handleSave} disabled={!editKey.trim()}>Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

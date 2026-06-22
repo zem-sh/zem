@@ -7,8 +7,12 @@ use crate::client::GrpcClient;
 pub enum SessionCommand {
     /// Save current session state
     Save {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+
         /// Session data (JSON string, or @filename to read from file)
-        #[arg(long)]
+        #[arg(long, short = 'd')]
         data: String,
 
         /// Focused workspace index
@@ -26,6 +30,10 @@ pub enum SessionCommand {
 
     /// Load saved session state
     Load {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+
         /// Output as raw JSON
         #[arg(long)]
         json: bool,
@@ -37,7 +45,7 @@ pub enum SessionCommand {
 
 pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        SessionCommand::Save { data, focused_ws, focused_pane, focused_tab } => {
+        SessionCommand::Save { connection: _, data, focused_ws, focused_pane, focused_tab } => {
             let session_data = if let Some(path) = data.strip_prefix('@') {
                 tokio::fs::read_to_string(path).await?
             } else {
@@ -59,7 +67,7 @@ pub async fn run(cmd: SessionCommand, client: &mut GrpcClient, json: bool) -> an
             );
         }
 
-        SessionCommand::Load { json: json_flag } => {
+        SessionCommand::Load { connection: _, json: json_flag } => {
             let (data, focused_ws, focused_pane_id, focused_tab_id) = client.load_session().await?;
 
             if data == "{}" || data.is_empty() {

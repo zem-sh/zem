@@ -1,5 +1,11 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { LiveLineChart, type LiveLinePoint } from './components/charts/live-line-chart'
+import { LiveLine } from './components/charts/live-line'
+import { StatsCard } from './components/stats-card'
+import { BarChart, Bar } from './components/charts/bar-chart'
+import { LineChart, Line } from './components/charts/line-chart'
+import { Grid } from './components/charts/grid'
 import './styles.css'
 
 let addonApi: {
@@ -10,11 +16,13 @@ export function setAddonApi(api: typeof addonApi) {
   addonApi = api
 }
 
-interface CpuStats { usage: number; cores: number; model: string }
+interface CpuStats { usage: number; cores: number; per_core: number[]; temp?: number }
 interface MemoryStats { total: number; used: number; free: number; usage: number }
 interface DiskStats { total: number; used: number; free: number; usage: number; mount: string }
 interface NetworkStats { bytes_sent: number; bytes_recv: number }
 interface LoadStats { one: number; five: number; fifteen: number }
+interface GpuStats { model: string; vram: string; utilization?: number }
+interface BatteryStats { has_battery: boolean; percent?: number; state?: string; vendor?: string; model?: string; time_to_full?: number; time_to_empty?: number; cycle_count?: number; temperature?: number }
 
 interface SystemStats {
   cpu?: CpuStats
@@ -23,6 +31,8 @@ interface SystemStats {
   network?: NetworkStats
   uptime?: number
   load?: LoadStats
+  gpu?: GpuStats
+  battery?: BatteryStats
 }
 
 function formatBytes(bytes: number): string {
@@ -33,82 +43,201 @@ function formatBytes(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
 }
 
+function formatSpeed(bytesPerSec: number): string {
+  if (bytesPerSec === 0) return '0 B/s'
+  const k = 1024
+  const sizes = ['B/s', 'KB/s', 'MB/s', 'GB/s']
+  const i = Math.floor(Math.log(bytesPerSec) / Math.log(k))
+  return parseFloat((bytesPerSec / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+}
+
 function formatUptime(seconds: number): string {
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const mins = Math.floor((seconds % 3600) / 60)
-  if (days > 0) return `${days}d ${hours}h`
+  if (days > 0) return `${days}d ${hours}h ${mins}m`
   if (hours > 0) return `${hours}h ${mins}m`
   return `${mins}m`
 }
 
-function StatBar({ label, value, max, color = 'bg-primary' }: { label: string; value: number; max: number; color?: string }) {
+function UsageBar({ value, max, gradient }: { value: number; max: number; gradient?: string }) {
   const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-xs">
-        <span className="text-muted-foreground">{label}</span>
-        <span>{Math.round(pct)}%</span>
+    <div className="flex w-full h-3 mx-3 my-6 items-center bg-muted rounded-full overflow-hidden">
+      <div
+        className="h-full rounded-full transition-all duration-500"
+        style={{
+          width: `${pct}%`,
+          background: gradient || '#3b82f6',
+        }}
+      />
+    </div>
+  )
+}
+
+function RingGauge({ value, size = 56, strokeWidth = 5, strokeColor }: {
+  value: number; size?: number; strokeWidth?: number; strokeColor: string
+}) {
+  const radius = (size - strokeWidth) / 2
+  const circumference = radius * 2 * Math.PI
+  const offset = circumference - (value / 100) * circumference
+
+  return (
+    <svg width={size} height={size}>
+      <circle fill="none" stroke="currentColor" className="text-muted/30" strokeWidth={strokeWidth} r={radius} cx={size / 2} cy={size / 2} />
+      <circle fill="none" className={strokeColor} strokeWidth={strokeWidth} r={radius} cx={size / 2} cy={size / 2}
+        strokeDasharray={circumference} strokeDashoffset={offset} strokeLinecap="round"
+        style={{ transition: 'stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    </svg>
+  )
+}
+
+function StatCard({ title, children, icon, span = false }: { title: string; children: React.ReactNode; icon: React.ReactNode; span?: boolean }) {
+  return (
+    <div className={`border border-border rounded-md overflow-hidden bg-card ${span ? 'col-span-2 max-sm:col-span-1' : ''}`}>
+      <div className="flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground border-b border-border bg-muted/50 [&>svg]:opacity-60">
+        {icon}
+        <span>{title}</span>
       </div>
-      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-        <div className={`h-full ${color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+      <div className="p-2 flex flex-col gap-1.5">
+        {children}
       </div>
     </div>
   )
 }
 
+const CpuIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <rect x="9" y="9" width="6" height="6" />
+    <path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2" />
+  </svg>
+)
+
+const MemIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 19v-14h4l2 3h6v11" />
+    <path d="M6 19h12" />
+  </svg>
+)
+
+const DiskIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+)
+
+const NetIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 12h14M12 5l7 7-7 7" />
+  </svg>
+)
+
+const GpuIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <path d="M6 6V4M10 6V4M14 6V4M18 6V4M6 18v2M18 18v2" />
+  </svg>
+)
+
+const BatteryIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="1" y="6" width="18" height="12" rx="2" />
+    <path d="M23 10v4" />
+  </svg>
+)
+
 export function StatsPane({ paneId }: PaneComponentProps) {
   const [stats, setStats] = useState<SystemStats>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  console.log({ stats })
+  const cpuHistoryRef = useRef<LiveLinePoint[]>([])
+  const [cpuHistory, setCpuHistory] = useState<LiveLinePoint[]>([])
+  const gpuHistoryRef = useRef<LiveLinePoint[]>([])
+  const [gpuHistory, setGpuHistory] = useState<LiveLinePoint[]>([])
+  const memHistoryRef = useRef<LiveLinePoint[]>([])
+  const [memHistory, setMemHistory] = useState<LiveLinePoint[]>([])
+  const netHistoryRef = useRef<{ time: number; sent: number; recv: number }[]>([])
+  const [netHistory, setNetHistory] = useState<{ time: number; sent: number; recv: number }[]>([])
 
   const fetchStats = useCallback(async () => {
     try {
-      const [cpuResult, memResult, diskResult, netResult, uptimeResult, loadResult] = await Promise.allSettled([
-        addonApi.runPaneCommand(paneId, 'cpu'),
-        addonApi.runPaneCommand(paneId, 'memory'),
-        addonApi.runPaneCommand(paneId, 'disk'),
-        addonApi.runPaneCommand(paneId, 'network'),
-        addonApi.runPaneCommand(paneId, 'uptime'),
-        addonApi.runPaneCommand(paneId, 'load'),
-      ])
+      const result = await addonApi.runPaneCommand(paneId, 'get_stats')
 
-      const newStats: SystemStats = {}
+      if (result) {
+        const r = result as { success: boolean; data: {
+          cpu: CpuStats
+          memory: MemoryStats
+          disk: DiskStats
+          network: NetworkStats
+          uptime: { seconds: number }
+          load: LoadStats
+          gpu: GpuStats
+          battery: BatteryStats
+        }}
 
-      if (cpuResult.status === 'fulfilled' && cpuResult.value) {
-        const r = cpuResult.value as { success: boolean; data: CpuStats }
-        if (r.success && r.data) newStats.cpu = r.data
+        if (r.success && r.data) {
+          const newStats: SystemStats = {}
+
+          // CPU
+          if (r.data.cpu) {
+            newStats.cpu = r.data.cpu
+            const now = Date.now() / 1000
+            cpuHistoryRef.current.push({ time: now, value: r.data.cpu.usage })
+            if (cpuHistoryRef.current.length > 60) cpuHistoryRef.current.shift()
+            setCpuHistory([...cpuHistoryRef.current])
+          }
+
+          // Memory
+          if (r.data.memory) {
+            newStats.memory = r.data.memory
+            const now = Date.now() / 1000
+            memHistoryRef.current.push({ time: now, value: r.data.memory.usage })
+            if (memHistoryRef.current.length > 60) memHistoryRef.current.shift()
+            setMemHistory([...memHistoryRef.current])
+          }
+
+          // Disk
+          if (r.data.disk) newStats.disk = r.data.disk
+
+          // Network
+          if (r.data.network) {
+            newStats.network = r.data.network
+            const now = Date.now() / 1000
+            netHistoryRef.current.push({
+              time: now,
+              sent: r.data.network.bytes_sent,
+              recv: r.data.network.bytes_recv
+            })
+            if (netHistoryRef.current.length > 60) netHistoryRef.current.shift()
+            setNetHistory([...netHistoryRef.current])
+          }
+
+          // Uptime
+          if (r.data.uptime) newStats.uptime = r.data.uptime.seconds
+
+          // Load
+          if (r.data.load) newStats.load = r.data.load
+
+          // GPU
+          if (r.data.gpu) {
+            newStats.gpu = r.data.gpu
+            const now = Date.now() / 1000
+            gpuHistoryRef.current.push({ time: now, value: r.data.gpu.utilization ?? 0 })
+            if (gpuHistoryRef.current.length > 60) gpuHistoryRef.current.shift()
+            setGpuHistory([...gpuHistoryRef.current])
+          }
+
+          // Battery
+          if (r.data.battery) newStats.battery = r.data.battery
+
+          setStats(newStats)
+          setLoading(false)
+          setError(null)
+        }
       }
-
-      if (memResult.status === 'fulfilled' && memResult.value) {
-        const r = memResult.value as { success: boolean; data: MemoryStats }
-        if (r.success && r.data) newStats.memory = r.data
-      }
-
-      if (diskResult.status === 'fulfilled' && diskResult.value) {
-        const r = diskResult.value as { success: boolean; data: DiskStats }
-        if (r.success && r.data) newStats.disk = r.data
-      }
-
-      if (netResult.status === 'fulfilled' && netResult.value) {
-        const r = netResult.value as { success: boolean; data: NetworkStats }
-        if (r.success && r.data) newStats.network = r.data
-      }
-
-      if (uptimeResult.status === 'fulfilled' && uptimeResult.value) {
-        const r = uptimeResult.value as { success: boolean; data: { seconds: number } }
-        if (r.success && r.data) newStats.uptime = r.data.seconds
-      }
-
-      if (loadResult.status === 'fulfilled' && loadResult.value) {
-        const r = loadResult.value as { success: boolean; data: LoadStats }
-        if (r.success && r.data) newStats.load = r.data
-      }
-
-      setStats(newStats)
-      setLoading(false)
-      setError(null)
     } catch (e) {
       setError(String(e))
       setLoading(false)
@@ -117,99 +246,178 @@ export function StatsPane({ paneId }: PaneComponentProps) {
 
   useEffect(() => {
     fetchStats()
-    const interval = setInterval(fetchStats, 2000)
+    const interval = setInterval(fetchStats, 5000)
     return () => clearInterval(interval)
   }, [fetchStats])
 
+  const cpuPct = stats.cpu?.usage ?? 0
+  const memPct = stats.memory?.usage ?? 0
+  const diskPct = stats.disk?.usage ?? 0
+
   if (loading) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-card text-primary rounded-lg border border-border text-sm">
-        <span className="text-muted-foreground">Loading stats...</span>
+      <div className="w-full h-full flex items-center justify-center gap-2 text-muted-foreground text-sm font-mono">
+        <div className="w-4 h-4 border-2 border-border border-t-primary rounded-full animate-spin" />
+        <span>Loading system stats...</span>
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-card text-primary rounded-lg border border-border text-sm">
-        <div className="flex flex-col items-center gap-2 text-destructive">
-          <span>Error</span>
-          <span className="text-xs text-muted-foreground">{error}</span>
-        </div>
+      <div className="w-full h-full flex items-center justify-center gap-2 text-destructive text-sm font-mono">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="15" y1="9" x2="9" y2="15" />
+          <line x1="9" y1="9" x2="15" y2="15" />
+        </svg>
+        <span>{error}</span>
       </div>
     )
   }
 
   return (
-    <div className="w-full h-full flex flex-col bg-card text-primary rounded-lg border border-border p-3 overflow-auto text-sm">
-      <div className="flex items-center justify-between mb-3">
-        <span className="font-medium">System Stats</span>
-        <span className="text-xs text-muted-foreground">#{paneId}</span>
-      </div>
+    <div className="w-full h-full flex flex-col gap-3 p-2 overflow-y-auto text-[11px] font-mono text-foreground">
 
-      <div className="flex flex-col gap-4 flex-1">
-        {stats.cpu && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>CPU</span>
-              <span>{stats.cpu.cores} cores</span>
-            </div>
-            <StatBar label="Usage" value={stats.cpu.usage} max={100} color="bg-blue-500" />
-          </div>
+      {/* cards grid */}
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+        {/* CPU */}
+        {stats.cpu && cpuHistory.length > 1 && (
+          <StatsCard
+            title="CPU"
+            icon={<CpuIcon />}
+            badges={[
+              { text: stats.cpu.temp != null ? `${stats.cpu.temp.toFixed(1)}°C` : '0 °C', color: '#fdba74' }
+            ]}
+            number={stats.cpu.usage != null ? Math.round(stats.cpu.usage) : 0}
+            footer={[`${stats.load?.one.toFixed(2)} / ${stats.cpu.cores} Cores`]}
+          >
+            {stats.cpu.per_core && stats.cpu.per_core.length > 0 && (
+              <BarChart
+                data={stats.cpu.per_core.map((usage, i) => ({ core: `C${i}`, usage }))}
+                xDataKey="core"
+                height={100}
+              >
+                <Bar dataKey="usage" fill="#3b82f6" radius={2} />
+              </BarChart>
+            )}
+          </StatsCard>
         )}
 
-        {stats.memory && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Memory</span>
-              <span>{formatBytes(stats.memory.used)} / {formatBytes(stats.memory.total)}</span>
-            </div>
-            <StatBar label="Usage" value={stats.memory.used} max={stats.memory.total} color="bg-green-500" />
-          </div>
+        {/* Memory */}
+        {stats.memory && memHistory.length > 1 && (
+          <StatsCard
+            title="Memory"
+            icon={<MemIcon />}
+            number={memPct}
+            badges={[
+              { text: formatBytes(stats.memory.used), color: 'rgb(254, 61, 61)' },
+              { text: `/ ${formatBytes(stats.memory.total)}` }
+            ]}
+            footer={[`Free: ${formatBytes(stats.memory.free)}`]}
+          >
+            <LiveLineChart
+              data={memHistory}
+              value={memPct}
+              dataKey="mem"
+              window={30}
+              exaggerate
+              style={{ height: 100 }}
+            >
+              <LiveLine badge={false} dataKey="mem" stroke="rgb(254, 61, 61)" strokeWidth={1.5} />
+            </LiveLineChart>
+          </StatsCard>
         )}
 
+        {/* GPU */}
+        {stats.gpu && gpuHistory.length > 1 && (
+          <StatsCard
+            title="GPU"
+            icon={<GpuIcon />}
+            number={stats.gpu.utilization ?? 0}
+            badges={[
+              { text: stats.gpu.vram && stats.gpu.vram !== 'Unknown' ? stats.gpu.vram : '', color: '#c084fc' }
+            ]}
+            footer={[stats.gpu.model]}
+          >
+            <LiveLineChart
+              data={gpuHistory}
+              value={stats.gpu.utilization ?? 0}
+              dataKey="gpu"
+              window={30}
+              exaggerate
+              style={{ height: 100 }}
+            >
+              <LiveLine badge={false} dataKey="gpu" stroke="#a855f7" strokeWidth={1.5} />
+            </LiveLineChart>
+          </StatsCard>
+        )}
+
+        {/* Disk */}
         {stats.disk && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Disk {stats.disk.mount}</span>
-              <span>{formatBytes(stats.disk.used)} / {formatBytes(stats.disk.total)}</span>
-            </div>
-            <StatBar label="Usage" value={stats.disk.used} max={stats.disk.total} color="bg-orange-500" />
-          </div>
+          <StatsCard
+            title={`Disk ${stats.disk.mount}`}
+            icon={<DiskIcon />}
+            number={stats.disk ? (stats.disk.used / stats.disk.total) * 100 : 0}
+            badges={[
+              { text: formatBytes(stats.disk.used), color: '#fbbf24' },
+              { text: `/ ${formatBytes(stats.disk.total)}` }
+            ]}
+            footer={[`Free: ${formatBytes(stats.disk.free)}`]}
+          >
+            <UsageBar
+              value={stats.disk.used}
+              max={stats.disk.total}
+              gradient="linear-gradient(90deg, #f59e0b, #f97316)"
+            />
+          </StatsCard>
         )}
 
-        {stats.network && (
-          <div className="flex flex-col gap-1.5">
-            <div className="text-xs text-muted-foreground mb-1">Network</div>
-            <div className="flex gap-4 text-xs">
-              <div>
-                <span className="text-muted-foreground">↑ </span>
-                <span>{formatBytes(stats.network.bytes_sent)}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">↓ </span>
-                <span>{formatBytes(stats.network.bytes_recv)}</span>
-              </div>
-            </div>
-          </div>
+        {/* Network */}
+        {stats.network && netHistory.length > 1 && (
+          <StatsCard
+            title="Network"
+            icon={<NetIcon />}
+            badges={[
+              { text: `↑ ${formatSpeed(stats.network.bytes_sent)}`, color: '#60a5fa' },
+              { text: `↓ ${formatSpeed(stats.network.bytes_recv)}`, color: '#34d399' }
+            ]}
+          >
+            <LineChart
+              data={netHistory.map(d => ({ date: new Date(d.time * 1000), sent: d.sent, recv: d.recv }))}
+              xDataKey="date"
+              style={{ height: 160 }}
+            >
+              <Grid horizontal />
+              <Line dataKey="sent" stroke="#60a5fa" />
+              <Line dataKey="recv" stroke="#34d399" />
+            </LineChart>
+          </StatsCard>
         )}
 
-        {stats.uptime !== undefined && (
-          <div className="flex justify-between text-xs">
-            <span className="text-muted-foreground">Uptime</span>
-            <span>{formatUptime(stats.uptime)}</span>
-          </div>
-        )}
+        {/* Battery */}
+        {stats.battery && stats.battery.has_battery && (
+          <StatsCard
+            title="Battery"
+            icon={<BatteryIcon />}
+            number={stats.battery.percent ?? 0}
+            badges={[
 
-        {stats.load && (
-          <div className="flex flex-col gap-1">
-            <div className="text-xs text-muted-foreground">Load Average</div>
-            <div className="flex gap-3 text-xs">
-              <span>1m: {stats.load.one?.toFixed(2)}</span>
-              <span>5m: {stats.load.five?.toFixed(2)}</span>
-              <span>15m: {stats.load.fifteen?.toFixed(2)}</span>
-            </div>
-          </div>
+              { text: stats.battery.temperature != null ? `${stats.battery.temperature.toFixed(1)}°C` : '' },
+              { text: stats.battery.state || 'Unknown', color: '#4ade80' },
+              ...(stats.battery.vendor && stats.battery.vendor !== 'Unknown' ? [{ text: stats.battery.vendor }] : [])
+            ]}
+            footer={[
+              stats.battery.cycle_count != null ? `Cycles: ${stats.battery.cycle_count}` : '',
+              stats.uptime ? `Uptime: ${formatUptime(stats.uptime)}` : ''
+            ].filter(Boolean)}
+          >
+            <UsageBar
+              value={stats.battery.percent ?? 0}
+              max={100}
+              gradient="linear-gradient(90deg, #22c55e, #4ade80)"
+            />
+          </StatsCard>
         )}
       </div>
     </div>
@@ -221,10 +429,8 @@ export function registerStatsPane(): void {
     kind: 'stats',
     title: 'Stats',
     icon: () => (
-      <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <rect x="3" y="12" width="4" height="9" />
-        <rect x="10" y="7" width="4" height="14" />
-        <rect x="17" y="3" width="4" height="18" />
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 20V10M12 20V4M6 20v-6" />
       </svg>
     ),
     component: StatsPane,

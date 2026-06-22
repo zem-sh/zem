@@ -1,6 +1,6 @@
 import { Settings, Plus } from 'lucide-react'
 import { useSettingsStore } from '@/store/settings-store'
-import { useServers, invalidateQueries } from '@/lib/queries'
+import { useConnections, invalidateQueries } from '@/lib/queries'
 import { workspaceApi } from '@/lib/api'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
@@ -11,11 +11,11 @@ import { Spinner } from '@mynaui/icons-react'
 export function WelcomeScreen() {
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
-  const { data: servers, isLoading } = useServers()
+  const { data: connections, isLoading } = useConnections()
 
-  const handleCreateWorkspace = async (serverName: string) => {
+  const handleCreateWorkspace = async (connectionName: string) => {
     try {
-      await workspaceApi.create(serverName, `untitled`)
+      await workspaceApi.create(connectionName, `untitled`)
       invalidateQueries({ queryKey: ['workspaces'] })
     } catch (e) {
       console.error('Failed to create workspace:', e)
@@ -32,25 +32,25 @@ export function WelcomeScreen() {
           {isLoading ? (
             <div className="text-sm flex items-center justify-center gap-2 text-muted-foreground">
               <Spinner className="size-4 text-muted-foreground animate-spin" />
-              <span>Loading servers...</span>
+              <span>Loading connections...</span>
             </div>
-          ) : servers && servers.length > 0 ? (
+          ) : connections && connections.length > 0 ? (
             <div>
               <div className="flex items-center justify-between mt-4 mb-4 px-1">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Servers</span>
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Connections</span>
                 <Button
                   variant="ghost"
                   size="icon"
                   className="size-6"
-                  onClick={() => { setSettingsOpen(true); setSettingsTab('servers') }}
+                  onClick={() => { setSettingsOpen(true); setSettingsTab('connections') }}
                 >
                   <Plus className="size-3.5" />
                 </Button>
               </div>
-              {servers.map((server) => (
+              {connections.map((conn) => (
                 <button
-                  key={server.id}
-                  onClick={() => handleCreateWorkspace(server.name)}
+                  key={conn.name}
+                  onClick={() => handleCreateWorkspace(conn.name)}
                   className={cn(
                     "w-full flex items-center gap-3 p-3 rounded-xl border border-border/60 bg-card/40 backdrop-blur",
                     "hover:bg-card/60 hover:border-border/80 transition-all duration-200",
@@ -59,12 +59,12 @@ export function WelcomeScreen() {
                 >
                   <div className={cn(
                     "size-2 rounded-full shrink-0",
-                    server.status === 'connected' ? 'bg-green-400' : 'bg-muted-foreground/50'
+                    'bg-green-400'
                   )} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">{server.name}</div>
+                    <div className="text-sm font-medium truncate">{conn.name}</div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {server.host}:{server.port}
+                      {conn.address}
                     </div>
                   </div>
                   <Kbd className="opacity-0 group-hover:opacity-100 transition-opacity">
@@ -74,7 +74,7 @@ export function WelcomeScreen() {
               ))}
             </div>
           ) : (
-            <div className="text-sm text-muted-foreground">No servers found</div>
+            <div className="text-sm text-muted-foreground">No connections found</div>
           )}
         </div>
       </div>

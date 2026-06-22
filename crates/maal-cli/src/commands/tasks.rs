@@ -30,11 +30,11 @@ pub enum TasksCommand {
         name: String,
 
         /// Command to execute
-        #[arg(long)]
+        #[arg(long, short = 'C')]
         command: String,
 
         /// Description
-        #[arg(long)]
+        #[arg(long, short = 'D')]
         description: Option<String>,
 
         /// Dependencies (other task names)
@@ -51,11 +51,11 @@ pub enum TasksCommand {
         name: String,
 
         /// New command
-        #[arg(long)]
+        #[arg(long, short = 'C')]
         command: Option<String>,
 
         /// New description
-        #[arg(long)]
+        #[arg(long, short = 'D')]
         description: Option<String>,
 
         /// New dependencies

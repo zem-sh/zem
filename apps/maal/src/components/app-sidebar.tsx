@@ -22,7 +22,7 @@ import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Bell, CogFour, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
 import { BotIcon } from 'lucide-react'
-import { useServers, useWorkspacesTree } from '@/lib/queries'
+import { useConnections, useWorkspacesTree } from '@/lib/queries'
 import { SidebarWorkspace } from './sidebar-workspace'
 
 export function AppSidebar() {
@@ -32,7 +32,7 @@ export function AppSidebar() {
 
   const { tree: workspaces } = useWorkspacesTree()
   const { focusedPaneId, focusPaneById } = useTilingStore()
-  const { data: servers } = useServers()
+  const { data: connections } = useConnections()
 
   const [ratios, setRatios] = useState([0.2, 0.2, 0.2, 0.2, 0.2])
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set([2, 3, 4]))
@@ -105,7 +105,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="bg-secondary/30 mx-2 border border-border/30 shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1 py-2  text-muted-foreground">
+          <div className="mx-2 border border-border shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-2 py-2  text-muted-foreground">
             <div className='flex items-center gap-2'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>
@@ -305,24 +305,24 @@ export function AppSidebar() {
           <CogFour strokeWidth={2.5} />
         </SidebarMenuButton>
         <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
-          {servers?.map((server) => (
-            <Tooltip key={server.id}>
+          {connections?.map((conn) => (
+            <Tooltip key={conn.name}>
               <TooltipTrigger
                 render={
                   <button
                     className='shrink-0 inline-flex items-center justify-center rounded-md p-2 hover:bg-accent hover:text-accent-foreground transition-colors'
-                    onClick={() => { setSettingsOpen(true); setSettingsTab('servers') }}
+                    onClick={() => { setSettingsOpen(true); setSettingsTab('connections') }}
                   />
                 }
               >
                 <span className={cn(
                   'size-2 rounded-full',
-                  server.status === 'connected' ? 'bg-green-400' : 'bg-muted-foreground/70'
+                  'bg-green-400'
                 )}></span>
               </TooltipTrigger>
               <TooltipContent side='top'>
-                <p>{server.name}</p>
-                <p className='text-xs text-muted-foreground'>{server.host}:{server.port}</p>
+                <p>{conn.name}</p>
+                <p className='text-xs text-muted-foreground'>{conn.address}</p>
               </TooltipContent>
             </Tooltip>
           ))}

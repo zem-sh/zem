@@ -9,55 +9,45 @@ use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum ConnectionCommand {
-    /// List all servers
+    /// List all connections
     Ls,
 
-    /// Add a new server
+    /// Add a new connection
     Add {
         /// Server name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: String,
 
-        /// Server host (for remote servers)
-        #[arg(long, default_value = "127.0.0.1")]
-        host: String,
+        /// Server address (host:port)
+        #[arg(long, short = 'a', default_value = "127.0.0.1:50051")]
+        address: String,
 
-        /// Server port
-        #[arg(long, default_value_t = 50051)]
-        port: u16,
-
-        /// Mark as local server
-        #[arg(long)]
-        local: bool,
-
-        /// User UUID for this server (required)
-        #[arg(long)]
-        user_uuid: String,
+    /// User UUID for this server (required)
+    #[arg(long, short = 'u')]
+    user: String,
     },
 
-    /// Remove a server
+    /// Remove a connection
     Remove {
-        /// Server name
-        #[arg(value_name = "SERVER")]
+        /// Connection name
+        #[arg(value_name = "CONNECTION")]
         server: String,
     },
 
-    /// Show server status and user info
+    /// Show connection status and user info
     Status {
-        /// Server name (default: local)
-        #[arg(long, default_value = "local")]
-        server: String,
+        /// Connection name (default: local)
+        #[arg(long, short = 's', default_value = "local")]
+        connection: String,
     },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerEntry {
     pub name: String,
-    pub host: String,
-    pub port: u16,
-    pub is_local: bool,
+    pub address: String,
     #[serde(default)]
-    pub user_uuid: Option<String>,
+    pub user: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,7 +62,7 @@ pub fn get_home_dir() -> PathBuf {
 }
 
 pub fn get_servers_file() -> PathBuf {
-    get_home_dir().join("servers.json")
+    get_home_dir().join("connections.json")
 }
 
 pub fn load_servers() -> Result<ServersFile> {
@@ -82,37 +72,31 @@ pub fn load_servers() -> Result<ServersFile> {
             servers: Vec::new(),
         });
     }
-    let data = fs::read_to_string(&path).context("failed to read servers.json")?;
-    let file: ServersFile = serde_json::from_str(&data).context("failed to parse servers.json")?;
+    let data = fs::read_to_string(&path).context("failed to read connections.json")?;
+    let file: ServersFile = serde_json::from_str(&data).context("failed to parse connections.json")?;
     Ok(file)
 }
 
 pub fn save_servers(file: &ServersFile) -> Result<()> {
     let path = get_servers_file();
     let data = serde_json::to_string_pretty(file).context("failed to serialize servers")?;
-    fs::write(&path, data).context("failed to write servers.json")?;
+    fs::write(&path, data).context("failed to write connections.json")?;
     Ok(())
 }
 
 pub fn add_server(
     name: &str,
-    host: &str,
-    port: u16,
-    is_local: bool,
-    user_uuid: &str,
+    address: &str,
+    user: &str,
 ) -> Result<ServerEntry> {
     let mut file = load_servers()?;
-    if file.servers.iter().any(|s| s.name == name) {
-        anyhow::bail!("server '{}' already exists", name);
+        if file.servers.iter().any(|s| s.name == name) {
+        anyhow::bail!("connection '{}' already exists", name);
     }
-    // Auto-detect local if host is 127.0.0.1 or localhost
-    let auto_local = host == "127.0.0.1" || host == "localhost";
     let server = ServerEntry {
         name: name.to_string(),
-        host: host.to_string(),
-        port,
-        is_local: is_local || auto_local,
-        user_uuid: Some(user_uuid.to_string()),
+        address: address.to_string(),
+        user: Some(user.to_string()),
     };
     file.servers.push(server.clone());
     save_servers(&file)?;
@@ -125,36 +109,16 @@ pub fn remove_server(name: &str) -> Result<ServerEntry> {
         .servers
         .iter()
         .position(|s| s.name == name)
-        .ok_or_else(|| anyhow::anyhow!("server '{}' not found", name))?;
+        .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", name))?;
     let server = file.servers.remove(idx);
     save_servers(&file)?;
     Ok(server)
 }
 
-/// Get the user UUID for a server by name
-pub fn get_server_user_uuid(name: &str) -> Option<String> {
+/// Get a server entry by name
+pub fn get_server_by_name(name: &str) -> Option<ServerEntry> {
     let file = load_servers().ok()?;
-    file.servers
-        .iter()
-        .find(|s| s.name == name)
-        .and_then(|s| s.user_uuid.clone())
-}
-
-pub fn is_server_running() -> (bool, Option<u32>) {
-    let pid_file = get_home_dir().join("server.pid");
-    if !pid_file.exists() {
-        return (false, None);
-    }
-    let data = match fs::read_to_string(&pid_file) {
-        Ok(d) => d,
-        Err(_) => return (false, None),
-    };
-    let pid: u32 = match data.trim().parse() {
-        Ok(p) => p,
-        Err(_) => return (false, None),
-    };
-    let running = unsafe { libc::kill(pid as i32, 0) == 0 };
-    (running, if running { Some(pid) } else { None })
+    file.servers.into_iter().find(|s| s.name == name)
 }
 
 pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
@@ -168,10 +132,8 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                     .map(|s| {
                         serde_json::json!({
                             "name": s.name,
-                            "host": s.host,
-                            "port": s.port,
-                            "is_local": s.is_local,
-                            "user_uuid": s.user_uuid,
+                            "address": s.address,
+                            "user": s.user,
                         })
                     })
                     .collect();
@@ -179,69 +141,44 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
             if file.servers.is_empty() {
-                println!("{}", "No servers configured.".dimmed());
+                println!("{}", "No connections configured.".dimmed());
                 return Ok(());
             }
 
-            let (running, pid) = is_server_running();
-            let status_str = if running {
-                format!("running (PID: {})", pid.unwrap_or(0))
-            } else {
-                "stopped".to_string()
-            };
-
-            let mut table = DockerTable::new(vec!["NAME", "HOST", "PORT", "LOCAL", "STATUS"]);
+            let mut table = DockerTable::new(vec!["NAME", "ADDRESS"]);
             for s in &file.servers {
-                let status = if s.is_local {
-                    if running {
-                        "running".green().to_string()
-                    } else {
-                        "stopped".red().to_string()
-                    }
-                } else {
-                    "remote".yellow().to_string()
-                };
                 table.add_row(vec![
                     s.name.clone(),
-                    s.host.clone(),
-                    s.port.to_string(),
-                    if s.is_local { "yes" } else { "no" }.to_string(),
-                    status,
+                    s.address.clone(),
                 ]);
             }
             table.print();
-            if file.servers.iter().any(|s| s.is_local) {
-                println!("\nLocal server: {}", status_str.dimmed());
-            }
         }
 
         ConnectionCommand::Add {
             name,
-            host,
-            port,
-            local,
-            user_uuid,
+            address,
+            user,
         } => {
-            let server = add_server(&name, &host, port, local, &user_uuid)?;
+            let server = add_server(&name, &address, &user)?;
             if json {
                 println!(
                     "{}",
                     serde_json::to_string(&serde_json::json!({
                         "name": server.name,
-                        "host": server.host,
-                        "port": server.port,
-                        "is_local": server.is_local,
-                        "user_uuid": server.user_uuid,
+                        "address": server.address,
+                        "user": server.user,
                     }))?
                 );
                 return Ok(());
             }
             println!(
-                "{} Server '{}' added",
+                "{} Connection '{}' added",
                 "✓".green().bold(),
                 server.name.cyan()
             );
-            println!("  User UUID: {}", server.user_uuid.unwrap_or_default());
+            println!("  Address: {}", server.address);
+            println!("  User: {}", server.user.unwrap_or_default());
         }
 
         ConnectionCommand::Remove { server } => {
@@ -254,23 +191,21 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
             println!(
-                "{} Server '{}' removed",
+                "{} Connection '{}' removed",
                 "✓".green().bold(),
                 removed.name.cyan()
             );
         }
 
-        ConnectionCommand::Status { server } => {
-            let (running, pid) = is_server_running();
-
-            // Get server info from config
+        ConnectionCommand::Status { connection } => {
+            // Get connection info from config
             let file = load_servers()?;
-            let server_entry = file.servers.iter().find(|s| s.name == server);
+            let server_entry = file.servers.iter().find(|s| s.name == connection);
 
             let user_info = if let Some(entry) = server_entry {
-                if let Some(ref uuid) = entry.user_uuid {
+                if let Some(ref uuid) = entry.user {
                     // Try to connect to server and get user info
-                    let addr = format!("http://{}:{}", entry.host, entry.port);
+                    let addr = format!("http://{}", entry.address);
                     match crate::client::GrpcClient::connect(&addr, uuid).await {
                         Ok(mut client) => match client.get_user_info(uuid).await {
                             Ok((_, username)) => Some((uuid.clone(), username)),
@@ -291,9 +226,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 println!(
                     "{}",
                     serde_json::to_string(&serde_json::json!({
-                        "server": server,
-                        "running": running,
-                        "pid": pid,
+                        "connection": connection,
                         "user_id": user_info.as_ref().map(|(id, _)| id),
                         "username": user_info.as_ref().map(|(_, name)| name),
                     }))?
@@ -301,16 +234,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            println!("Server:  {}", server.cyan());
-            if running {
-                println!(
-                    "Status:  {} (PID: {})",
-                    "running".green().bold(),
-                    pid.unwrap_or(0)
-                );
-            } else {
-                println!("Status:  {}", "stopped".red().bold());
-            }
+            println!("Connection: {}", connection.cyan());
             if let Some((id, name)) = user_info {
                 println!("User:    {}", name);
                 println!("ID:      {}", id);

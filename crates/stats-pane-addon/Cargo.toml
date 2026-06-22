@@ -7,3 +7,5 @@ edition = "2021"
 maal-common = { workspace = true }
 async-trait = { workspace = true }
 serde_json = { workspace = true }
+sysinfo = "0.35"
+starship-battery = "0.11"

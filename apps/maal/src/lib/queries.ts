@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  serverApi,
+  connectionApi,
   workspaceApi,
   paneApi,
   tabApi,
@@ -25,40 +25,31 @@ export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
 
-let _localServerId: number | null = null
-let _localServerName: string | null = null
+let _localConnectionName: string | null = null
 
-export async function getLocalServerId(): Promise<number> {
-  if (_localServerId != null) return _localServerId
-  const servers = await serverApi.list()
-  const local = servers.find(s => s.is_local)
+export async function getLocalConnectionName(): Promise<string> {
+  if (_localConnectionName != null) return _localConnectionName
+  const connections = await connectionApi.list()
+  const local = connections.find(s => s.name === 'local')
   if (!local) {
-    const created = await serverApi.add('local', '127.0.0.1', 50051, true)
-    _localServerId = created.id
-    _localServerName = created.name
-    return created.id
+    const created = await connectionApi.add('local', '127.0.0.1:50051', '00000000-0000-0000-0000-000000000000')
+    _localConnectionName = created.name
+    return created.name
   }
-  _localServerId = local.id
-  _localServerName = local.name
-  return local.id
+  _localConnectionName = local.name
+  return local.name
 }
 
-export async function getLocalServerName(): Promise<string> {
-  if (_localServerName != null) return _localServerName
-  await getLocalServerId()
-  return _localServerName!
-}
-
-export async function getServerNameById(id: number): Promise<string> {
-  const servers = await serverApi.list()
-  const server = servers.find(s => s.id === id)
-  if (!server) throw new Error(`server with id ${id} not found`)
-  return server.name
+export async function getConnectionNameByName(name: string): Promise<string> {
+  const connections = await connectionApi.list()
+  const conn = connections.find(s => s.name === name)
+  if (!conn) throw new Error(`connection '${name}' not found`)
+  return conn.name
 }
 
 export async function createWorkspace(name: string, cwd?: string, icon?: string) {
-  const serverName = await getLocalServerName()
-  const result = await workspaceApi.create(serverName, name, cwd, icon)
+  const connectionName = await getLocalConnectionName()
+  const result = await workspaceApi.create(connectionName, name, cwd, icon)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
@@ -89,101 +80,72 @@ export async function deletePane(id: number) {
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
 export const queryKeys = {
-  servers: ['servers'] as const,
-  serverStatus: () => [...queryKeys.servers, 'status'] as const,
-  workspaces: (serverId: number) => ['workspaces', serverId] as const,
+  connections: ['connections'] as const,
+  connectionStatus: () => [...queryKeys.connections, 'status'] as const,
+  workspaces: (connectionName: string) => ['workspaces', connectionName] as const,
   tabs: (workspaceId: number) => ['tabs', workspaceId] as const,
   panes: (tabId: number) => ['panes', tabId] as const,
-  session: (serverId: number) => ['session', serverId] as const,
+  session: (connectionName: string) => ['session', connectionName] as const,
   env: (workspaceId: number) => ['env', workspaceId] as const,
   tasks: (workspaceId: number) => ['tasks', workspaceId] as const,
 } as const
 
-// ─── Server Queries ───────────────────────────────────────────────────────────
+// ─── Connection Queries ─────────────────────────────────────────────────────
 
-export function useServers() {
+export function useConnections() {
   return useQuery({
-    queryKey: queryKeys.servers,
+    queryKey: queryKeys.connections,
     queryFn: async () => {
-      const servers = await serverApi.list()
-      try {
-        const statusPromises = servers.map(async (s) => {
-          try {
-            const status = await serverApi.status(s.name)
-            return { name: s.name, status: status.running ? 'connected' : 'disconnected' }
-          } catch {
-            return { name: s.name, status: 'unknown' }
-          }
-        })
-        const statuses = await Promise.all(statusPromises)
-        const statusMap = new Map(statuses.map(s => [s.name, s.status]))
-        return servers.map(s => ({
-          ...s,
-          status: statusMap.get(s.name) || 'unknown'
-        }))
-      } catch {
-        return servers.map(s => ({ ...s, status: 'unknown' }))
-      }
+      const connections = await connectionApi.list()
+      return connections
     },
     staleTime: 30_000,
   })
 }
 
-export function useServerStatus() {
+export function useConnectionStatus() {
   return useQuery({
-    queryKey: queryKeys.serverStatus(),
-    queryFn: () => serverApi.status(),
+    queryKey: queryKeys.connectionStatus(),
+    queryFn: () => connectionApi.status(),
     refetchInterval: 10_000,
   })
 }
 
-export function useAddServer() {
+export function useAddConnection() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { name: string; host: string; port: number; isLocal: boolean }) =>
-      serverApi.add(params.name, params.host, params.port, params.isLocal),
+    mutationFn: (params: { name: string; address: string; user: string }) =>
+      connectionApi.add(params.name, params.address, params.user),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.servers })
+      qc.invalidateQueries({ queryKey: queryKeys.connections })
     },
   })
 }
 
-export function useRemoveServer() {
+export function useRemoveConnection() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => serverApi.remove(id),
+    mutationFn: (name: string) => connectionApi.remove(name),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.servers })
-    },
-  })
-}
-
-export function useConnectServer() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => serverApi.connect(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.servers })
-      qc.invalidateQueries({ queryKey: queryKeys.serverStatus() })
+      qc.invalidateQueries({ queryKey: queryKeys.connections })
     },
   })
 }
 
 // ─── Workspace Queries ────────────────────────────────────────────────────────
 
-export function useWorkspaces(serverId: number | undefined) {
+export function useWorkspaces(connectionName: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.workspaces(serverId ?? 0),
+    queryKey: queryKeys.workspaces(connectionName ?? ''),
     queryFn: async () => {
-      const serverName = await getServerNameById(serverId!)
-      return workspaceApi.list(serverName)
+      return workspaceApi.list(connectionName!)
     },
-    enabled: !!serverId,
+    enabled: !!connectionName,
     staleTime: 10_000,
   })
 }
 
-// ─── Workspaces Tree (aggregated across all servers) ──────────────────────────
+// ─── Workspaces Tree (aggregated across all connections) ──────────────────────
 
 export interface TreePane {
   id: number
@@ -216,16 +178,15 @@ export interface TreeWorkspace {
 }
 
 export function useWorkspacesTree() {
-  const { data: servers, isLoading: serversLoading } = useServers()
+  const { data: connections, isLoading: connectionsLoading } = useConnections()
 
-  const serverIds = (servers ?? []).map(s => s.id)
+  const connectionNames = (connections ?? []).map(s => s.name)
 
   const workspaceQueries = useQueries({
-    queries: serverIds.map(sId => ({
-      queryKey: queryKeys.workspaces(sId),
+    queries: connectionNames.map(cName => ({
+      queryKey: queryKeys.workspaces(cName),
       queryFn: async () => {
-        const serverName = await getServerNameById(sId)
-        return workspaceApi.list(serverName)
+        return workspaceApi.list(cName)
       },
       enabled: true,
       staleTime: 10_000,
@@ -274,7 +235,7 @@ export function useWorkspacesTree() {
     panesByTab.set(tabIds[i]!, panes)
   }
 
-  const isReady = !serversLoading
+  const isReady = !connectionsLoading
     && workspaceQueries.every(q => !q.isLoading)
     && tabQueries.every(q => !q.isLoading)
     && paneQueries.every(q => !q.isLoading)
@@ -341,12 +302,11 @@ export function useWorkspacesTree() {
 export function useCreateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: { serverId: number; name: string; cwd?: string; icon?: string }) => {
-      const serverName = await getServerNameById(params.serverId)
-      return workspaceApi.create(serverName, params.name, params.cwd, params.icon)
+    mutationFn: async (params: { connectionName: string; name: string; cwd?: string; icon?: string }) => {
+      return workspaceApi.create(params.connectionName, params.name, params.cwd, params.icon)
     },
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.workspaces(variables.serverId) })
+      qc.invalidateQueries({ queryKey: queryKeys.workspaces(variables.connectionName) })
     },
   })
 }
@@ -438,11 +398,11 @@ export function useDeletePane() {
 
 // ─── Session Queries ──────────────────────────────────────────────────────────
 
-export function useSession(serverId: string | number | undefined) {
+export function useSession(connectionName: string | undefined) {
   return useQuery({
-    queryKey: queryKeys.session(typeof serverId === 'number' ? serverId : 0),
-    queryFn: () => sessionApi.load(serverId!),
-    enabled: serverId != null,
+    queryKey: queryKeys.session(connectionName ?? ''),
+    queryFn: () => sessionApi.load(connectionName!),
+    enabled: !!connectionName,
     staleTime: Infinity,
   })
 }
@@ -450,10 +410,10 @@ export function useSession(serverId: string | number | undefined) {
 export function useSaveSession() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { serverId: string | number; data: string }) =>
-      sessionApi.save(params.serverId, params.data),
+    mutationFn: (params: { connectionName: string; data: string }) =>
+      sessionApi.save(params.connectionName, params.data),
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.session(typeof variables.serverId === 'number' ? variables.serverId : 0) })
+      qc.invalidateQueries({ queryKey: queryKeys.session(variables.connectionName) })
     },
   })
 }

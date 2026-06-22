@@ -3,25 +3,33 @@ use colored::Colorize;
 
 use crate::client::GrpcClient;
 use crate::table::DockerTable;
-use super::{env, tasks};
+use super::{env, tasks, tab, pane};
 
 #[derive(Subcommand)]
 pub enum WorkspaceCommand {
     /// List workspaces on a server
-    Ls,
+    Ls {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+    },
 
     /// Create a new workspace
     Create {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+
         /// Workspace name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: String,
 
         /// Working directory
-        #[arg(long)]
+        #[arg(long, short = 'd')]
         cwd: Option<String>,
 
         /// Icon (emoji or icon name)
-        #[arg(long)]
+        #[arg(long, short = 'i')]
         icon: Option<String>,
     },
 
@@ -39,15 +47,15 @@ pub enum WorkspaceCommand {
         workspace: i32,
 
         /// New name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: Option<String>,
 
         /// New working directory
-        #[arg(long)]
+        #[arg(long, short = 'd')]
         cwd: Option<String>,
 
         /// New icon
-        #[arg(long)]
+        #[arg(long, short = 'i')]
         icon: Option<String>,
     },
 
@@ -56,6 +64,18 @@ pub enum WorkspaceCommand {
         /// Workspace ID
         #[arg(value_name = "WSID")]
         workspace: i32,
+    },
+
+    /// Tab management
+    Tab {
+        #[command(subcommand)]
+        command: tab::TabCommand,
+    },
+
+    /// Pane management
+    Pane {
+        #[command(subcommand)]
+        command: pane::PaneCommand,
     },
 
     /// Environment variables management
@@ -73,7 +93,7 @@ pub enum WorkspaceCommand {
 
 pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        WorkspaceCommand::Ls => {
+        WorkspaceCommand::Ls { connection: _ } => {
             let workspaces = client.list_workspaces().await?;
 
             if json {
@@ -111,6 +131,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         }
 
         WorkspaceCommand::Create {
+            connection: _,
             name,
             cwd,
             icon,
@@ -208,6 +229,14 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 "{} Workspace deleted",
                 "✓".green().bold()
             );
+        }
+
+        WorkspaceCommand::Tab { command } => {
+            return tab::run(command, client, json).await;
+        }
+
+        WorkspaceCommand::Pane { command } => {
+            return pane::run(command, client, json).await;
         }
 
         WorkspaceCommand::Env { command } => {

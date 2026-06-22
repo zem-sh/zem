@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import '@maal/empty-pane/styles.css'
 import '@maal/explorer-pane/styles.css'
+import '@maal/stats-pane/styles.css'
 
 // Import the generated route tree
 import { routeTree } from './routeTree.gen'
@@ -107,18 +108,18 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
     void (async () => {
       const saved = await loadSession()
       if (saved) {
-        if (saved.servers?.length) {
+        if (saved.connections?.length) {
           try {
-            const { serverApi } = await import('@/lib/api')
-            const current = await serverApi.list()
-            const missing = saved.servers.filter(s =>
-              !current.some(sv => sv.id === s.id)
+            const { connectionApi } = await import('@/lib/api')
+            const current = await connectionApi.list()
+            const missing = saved.connections.filter(s =>
+              !current.some(sv => sv.name === s.name)
             )
             if (missing.length > 0) {
-              console.warn('[session] Missing servers:', missing.map(s => s.name).join(', '))
+              console.warn('[session] Missing connections:', missing.map(s => s.name).join(', '))
             }
           } catch {
-            // Server unreachable — continue with local state
+            // Connection unreachable — continue with local state
           }
         }
         await loadSessionIntoStore(saved)

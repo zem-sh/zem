@@ -11,7 +11,7 @@ struct Cli {
     command: Commands,
 
     /// Output as JSON (for programmatic consumption)
-    #[arg(long, global = true)]
+    #[arg(long, short = 'j', global = true)]
     json: bool,
 }
 
@@ -20,20 +20,8 @@ enum Commands {
     /// Show version information
     Version,
 
-    /// Server management (local commands, no server connection needed)
+    /// Connection management (local commands, no server connection needed)
     Connection {
-        /// Server address to connect to
-        #[arg(long, default_value = "http://127.0.0.1:50051")]
-        server_addr: String,
-
-        /// Server name to use (for looking up stored user ID)
-        #[arg(long, default_value = "local")]
-        server: String,
-
-        /// User UUID for authentication (overrides stored UUID)
-        #[arg(long)]
-        user_uuid: Option<String>,
-
         #[command(subcommand)]
         command: commands::connection::ConnectionCommand,
     },
@@ -42,18 +30,6 @@ enum Commands {
     Workspace {
         #[command(subcommand)]
         command: commands::workspace::WorkspaceCommand,
-    },
-
-    /// Tab management
-    Tab {
-        #[command(subcommand)]
-        command: commands::tab::TabCommand,
-    },
-
-    /// Pane management
-    Pane {
-        #[command(subcommand)]
-        command: commands::pane::PaneCommand,
     },
 
     /// Session state management
@@ -87,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     // Handle commands that don't need server connection
-    match &cli.command {
+    let connection_name = match &cli.command {
         Commands::Version => {
             println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
             return Ok(());
@@ -95,17 +71,47 @@ async fn main() -> anyhow::Result<()> {
         Commands::Connection { command, .. } => {
             return commands::connection::run(command.clone(), cli.json).await;
         }
-        _ => {}
-    }
+        Commands::Workspace { command } => {
+            match command {
+                commands::workspace::WorkspaceCommand::Ls { connection } => connection.clone(),
+                commands::workspace::WorkspaceCommand::Create { connection, .. } => connection.clone(),
+                _ => "local".to_string(),
+            }
+        }
+        Commands::Session { command } => {
+            match command {
+                commands::session::SessionCommand::Save { connection, .. } => connection.clone(),
+                commands::session::SessionCommand::Load { connection, .. } => connection.clone(),
+                commands::session::SessionCommand::Status => "local".to_string(),
+            }
+        }
+        Commands::Notification { command } => {
+            match command {
+                commands::notification::NotificationCommand::Ls { connection, .. } => connection.clone(),
+                commands::notification::NotificationCommand::Push { connection, .. } => connection.clone(),
+                _ => "local".to_string(),
+            }
+        }
+        Commands::Addon { command } => {
+            match command {
+                _ => "local".to_string(),
+            }
+        }
+    };
 
-    // For commands that need server connection, resolve user UUID from stored config
-    let user_uuid = commands::connection::get_server_user_uuid("local")
+    // For commands that need server connection, resolve connection config
+    let server_entry = commands::connection::get_server_by_name(&connection_name)
         .unwrap_or_else(|| {
-            eprintln!("Error: no connection configured. Run 'maal connection add' first.");
+            eprintln!("Error: connection '{}' not found. Run 'maal connection add' first.", connection_name);
             std::process::exit(1);
         });
 
-    let server_addr = "http://127.0.0.1:50051".to_string();
+    let user_uuid = server_entry.user.unwrap_or_else(|| {
+        eprintln!("Error: no user UUID configured for connection '{}'.", connection_name);
+        std::process::exit(1);
+    });
+
+    let server_addr = format!("http://{}", server_entry.address);
     let mut conn = client::GrpcClient::connect(&server_addr, &user_uuid).await?;
 
     match cli.command {
@@ -114,8 +120,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::Workspace { command } => {
             commands::workspace::run(command, &mut conn, cli.json).await
         }
-        Commands::Tab { command } => commands::tab::run(command, &mut conn, cli.json).await,
-        Commands::Pane { command } => commands::pane::run(command, &mut conn, cli.json).await,
         Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {
             commands::notification::run(command, &mut conn, cli.json).await

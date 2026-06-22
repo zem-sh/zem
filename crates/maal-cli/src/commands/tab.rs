@@ -9,22 +9,22 @@ pub enum TabCommand {
     /// List tabs in a workspace
     Ls {
         /// Workspace ID
-        #[arg(long)]
+        #[arg(long, short = 'w')]
         workspace: i32,
     },
 
     /// Create a new tab
     Create {
         /// Workspace ID
-        #[arg(long)]
+        #[arg(long, short = 'w')]
         workspace: i32,
 
         /// Tab name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: String,
 
         /// Tab icon
-        #[arg(long)]
+        #[arg(long, short = 'i')]
         icon: Option<String>,
     },
 
@@ -35,15 +35,15 @@ pub enum TabCommand {
         tab: i32,
 
         /// New name
-        #[arg(long)]
+        #[arg(long, short = 'n')]
         name: Option<String>,
 
         /// New icon
-        #[arg(long)]
+        #[arg(long, short = 'i')]
         icon: Option<String>,
 
         /// New position
-        #[arg(long)]
+        #[arg(long, short = 'p')]
         position: Option<u32>,
     },
 

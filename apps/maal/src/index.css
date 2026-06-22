@@ -104,4 +104,8 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+
+  .primary-inset {
+    box-shadow: 0 3px rgb(27, 89, 245) inset
+  }
 }

@@ -8,8 +8,12 @@ use crate::table::DockerTable;
 pub enum NotificationCommand {
     /// List notifications
     Ls {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+
         /// Filter by scope: global, workspace, pane
-        #[arg(long)]
+        #[arg(long, short = 's')]
         scope: Option<String>,
 
         /// Filter by workspace or pane ID
@@ -17,22 +21,26 @@ pub enum NotificationCommand {
         scope_id: Option<i32>,
 
         /// Only show unread notifications
-        #[arg(long)]
+        #[arg(long, short = 'u')]
         unread: bool,
     },
 
     /// Push a new notification
     Push {
+        /// Connection name to use
+        #[arg(long, short = 'c', default_value = "local")]
+        connection: String,
+
         /// Notification title
-        #[arg(long)]
+        #[arg(long, short = 't')]
         title: String,
 
         /// Notification body
-        #[arg(long)]
+        #[arg(long, short = 'b')]
         body: String,
 
         /// Notification level: info, warning, error
-        #[arg(long, default_value = "info")]
+        #[arg(long, short = 'l', default_value = "info")]
         level: String,
 
         /// Source identifier (e.g., addon name, system)
@@ -40,7 +48,7 @@ pub enum NotificationCommand {
         source: String,
 
         /// Scope type: global, workspace, pane
-        #[arg(long, default_value = "global")]
+        #[arg(long, short = 's', default_value = "global")]
         scope: String,
 
         /// Scope ID (required for workspace/pane scope)
@@ -69,7 +77,7 @@ pub enum NotificationCommand {
 
 pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        NotificationCommand::Ls { scope, scope_id, unread } => {
+        NotificationCommand::Ls { connection: _, scope, scope_id, unread } => {
             let notifications = client
                 .list_notifications(
                     scope.as_deref(),
@@ -133,7 +141,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                 table.print();
         }
 
-        NotificationCommand::Push { title, body, level, source, scope, scope_id } => {
+        NotificationCommand::Push { connection: _, title, body, level, source, scope, scope_id } => {
             let notification = client
                 .push_notification(&title, &body, &level, &source, &scope, scope_id)
                 .await?;
