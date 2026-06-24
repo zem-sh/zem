@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { SlidingNumber } from './animate-ui/primitives/texts/sliding-number'
+import { SlidingNumber } from '../animate-ui/primitives/texts/sliding-number'
 
 interface Badge {
   text: string

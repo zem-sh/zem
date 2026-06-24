@@ -369,8 +369,8 @@ function EnvVarsTab({
           <p className="text-xs text-muted-foreground p-4 text-center">No environment variables configured.</p>
         ) : (
           <Table>
-            <TableHeader className='bg-muted'>
-              <TableRow className='border-none'>
+            <TableHeader>
+              <TableRow>
                 <TableHead className="w-[150px]">Key</TableHead>
                 <TableHead>Value</TableHead>
                 <TableHead className="w-[120px]">Environment</TableHead>

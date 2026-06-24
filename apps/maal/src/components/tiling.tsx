@@ -59,6 +59,7 @@ type DragInfo = {
   dragState: ReturnType<typeof useTilingStore.getState>['dragState']
   dragTarget: ReturnType<typeof useTilingStore.getState>['dragTarget']
   paneResizeDrag: ReturnType<typeof useTilingStore.getState>['paneResizeDrag']
+  columnResizeDrag: ReturnType<typeof useTilingStore.getState>['columnResizeDrag']
 }
 
 // ─── PaneItem ────────────────────────────────────────────────────────────────
@@ -86,8 +87,8 @@ function PaneItem({
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
   onFocus: (paneId: number) => void
 }) {
-  const { dragState, dragTarget, paneResizeDrag } = drag
-  const isResizing = paneResizeDrag !== null
+  const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
+  const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
   const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
   return (
     <div
@@ -110,10 +111,10 @@ function PaneItem({
             <div
               key={zone}
               className={cn(
-                'absolute inset-x-0 h-1/4 transition-all duration-100',
-                zone === 'top' ? 'top-0' : 'bottom-0',
+                'absolute left-0 right-3 h-1/4 transition-all duration-100',
+                zone === 'top' ? 'top-0' : 'bottom-3',
                 isDropTarget && dragTarget?.zone === zone
-                  ? `bg-blue-500/20 ${zone === 'top' ? 'border-b-2' : 'border-t-2'} border-blue-500`
+                  ? `bg-primary/5`
                   : '',
               )}
             />
@@ -155,25 +156,10 @@ function PaneItem({
         </div>
       </div>
 
-      {/* Drag handle (top-left corner) */}
-      <div
-        data-drag-handle
-        className="absolute top-1 left-1 z-20 w-5 h-5 flex items-center justify-center rounded opacity-0 hover:opacity-100 transition-opacity cursor-grab active:cursor-grabbing hover:bg-white/10"
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-          <circle cx="3" cy="3" r="1.2" />
-          <circle cx="9" cy="3" r="1.2" />
-          <circle cx="3" cy="6" r="1.2" />
-          <circle cx="9" cy="6" r="1.2" />
-          <circle cx="3" cy="9" r="1.2" />
-          <circle cx="9" cy="9" r="1.2" />
-        </svg>
-      </div>
-
       {/* Pane resize handle (bottom) */}
       {!pos.isLastInColumn && (
         <div
-          className="absolute bottom-0 left-0 right-0 h-2 z-20 cursor-row-resize hover:bg-white/10 transition-colors rounded"
+          className="absolute bottom-0 left-2 right-4 h-2 z-20 cursor-row-resize hover:bg-white/5 transition-colors rounded"
           onMouseDown={e => {
             e.preventDefault()
             e.stopPropagation()
@@ -202,8 +188,8 @@ function ColumnResizeHandle({
 }) {
   return (
     <div
-      className="absolute top-0 bottom-0 w-2 cursor-col-resize z-20 hover:bg-white/10 transition-colors rounded"
-      style={{ left: `calc(${leftPct}% - 1px)` }}
+      className="absolute top-2 bottom-4 w-2 cursor-col-resize z-20 hover:bg-white/5 transition-colors rounded"
+      style={{ left: `calc(${leftPct}% - 8px)` }}
       onMouseDown={e => {
         e.preventDefault()
         onResizeStart(e, wsIdx, columnId, startWidth)
@@ -246,7 +232,8 @@ export default function TilingLayout() {
     dragState,
     dragTarget,
     paneResizeDrag,
-  }), [dragState, dragTarget, paneResizeDrag])
+    columnResizeDrag,
+  }), [dragState, dragTarget, paneResizeDrag, columnResizeDrag])
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -335,14 +322,6 @@ export default function TilingLayout() {
       window.removeEventListener('pane:new-tile', onNewTile)
     }
   }, [])
-
-  // ── Scroll carousel to focused workspace ──
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-    const target = focusedWs * container.clientHeight
-    container.scrollTo({ top: target, behavior: 'smooth' })
-  }, [focusedWs])
 
   // ── Scroll focused pane into view within its workspace ──
   useEffect(() => {
@@ -527,7 +506,7 @@ export default function TilingLayout() {
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <div className="relative h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scrollbar-none" ref={containerRef}>
+    <div className="relative h-full w-full overflow-hidden" ref={containerRef}>
       {workspaces.map((w, wsIdx) => {
         const isActive = wsIdx === focusedWs
         const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
@@ -537,8 +516,8 @@ export default function TilingLayout() {
             key={w.id}
             data-ws-idx={wsIdx}
             className={cn(
-              'w-full h-full snap-start transition-all duration-200 relative',
-              !isActive && 'pointer-events-none',
+              'w-full h-full transition-all duration-200 relative',
+              !isActive && 'pointer-events-none hidden',
             )}
           >
             {/* Panes */}

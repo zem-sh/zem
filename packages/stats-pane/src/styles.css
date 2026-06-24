@@ -92,3 +92,11 @@
   --chart-ring-background: oklch(0.35 0.01 260 / 0.25);
   --chart-label: oklch(0.75 0.01 260);
 }
+
+.scrollbar-thin {
+  scrollbar-width: none;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  display: none;
+}
