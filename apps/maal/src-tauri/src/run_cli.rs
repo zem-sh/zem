@@ -38,7 +38,7 @@ fn find_maal_cli() -> Option<String> {
             }
         }
     }
-    
+
     // Check workspace target directory
     if let Ok(exe) = std::env::current_exe() {
         // From apps/maal/src-tauri/target/debug/maal -> ../../../../../target/debug/maal-cli
@@ -51,7 +51,7 @@ fn find_maal_cli() -> Option<String> {
             }
         }
     }
-    
+
     // Check PATH
     if let Ok(output) = std::process::Command::new("which").arg("maal-cli").output() {
         if output.status.success() {
@@ -61,6 +61,6 @@ fn find_maal_cli() -> Option<String> {
             }
         }
     }
-    
+
     None
 }

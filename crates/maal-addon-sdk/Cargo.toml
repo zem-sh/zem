@@ -1,0 +1,14 @@
+[package]
+name = "maal-addon-sdk"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+maal-common = { workspace = true }
+tokio = { workspace = true }
+tonic = { workspace = true, features = ["transport"] }
+prost = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }

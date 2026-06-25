@@ -1,0 +1,19 @@
+[package]
+name = "general-addon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "general-addon"
+path = "src/main.rs"
+
+[dependencies]
+maal-common = { path = "../../crates/maal-common" }
+tokio = { version = "1", features = ["full"] }
+tonic = { version = "0.12", features = ["transport"] }
+prost = "0.13"
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = "0.4"
+tokio-stream = "0.1"

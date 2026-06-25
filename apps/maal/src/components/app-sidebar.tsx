@@ -105,7 +105,7 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="mx-2 border border-border shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-2 py-2  text-muted-foreground">
+          <div className="mx-2 border border-border shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1.5 py-2  text-muted-foreground">
             <div className='flex items-center gap-2'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>

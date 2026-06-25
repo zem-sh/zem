@@ -424,7 +424,7 @@ service MaalService {
 
   rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
 
-  rpc ExecuteAddonCommand(ExecuteAddonCommandRequest) returns (ExecuteAddonCommandResponse);
+  rpc ExecuteAddonCommand(ExecuteAddonCommandRequest) returns (stream ExecuteAddonCommandResponse);
   rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
 }
 
@@ -496,6 +496,43 @@ message GetUserInfoResponse {
   string username = 2;
 }
 
+// ─── Admin Service ──────────────────────────────────────────────────────
+
+message UserInfo {
+  string uuid = 1;
+  string username = 2;
+}
+
+message AddUserRequest {
+  string username = 1;
+}
+
+message AddUserResponse {
+  string uuid = 1;
+  string username = 2;
+}
+
+message RemoveUserRequest {
+  string identifier = 1;
+}
+
+message RemoveUserResponse {
+  string uuid = 1;
+  string username = 2;
+}
+
+message ListUsersRequest {}
+
+message ListUsersResponse {
+  repeated UserInfo users = 1;
+}
+
+service AdminService {
+  rpc AddUser(AddUserRequest) returns (AddUserResponse);
+  rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse);
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+}
+
 // ─── Command Addon ─────────────────────────────────────────────────────
 
 message ExecuteAddonCommandRequest {
@@ -506,7 +543,9 @@ message ExecuteAddonCommandRequest {
 }
 
 message ExecuteAddonCommandResponse {
-  string result = 1;
+  bool   is_final = 1;
+  string result   = 2;   // JSON string, same as before
+  string error    = 3;
 }
 
 // ─── Addon List ───────────────────────────────────────────────────────

@@ -3,9 +3,15 @@ name = "stats-pane"
 version = "1.0.0"
 edition = "2021"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 maal-common = { workspace = true }
+tokio = { workspace = true }
 async-trait = { workspace = true }
 serde_json = { workspace = true }
+serde = { workspace = true }
 sysinfo = "0.35"
 starship-battery = "0.11"
+base64 = "0.22"

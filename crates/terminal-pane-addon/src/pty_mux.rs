@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tokio::io::unix::AsyncFd;
 use tokio::sync::broadcast;
 
+use crate::ffi::OutputCallbacks;
 use crate::scrollback::ScrollbackManager;
 use maal_common::pane_addon::{PaneDb, PaneOutputEvent};
 
@@ -51,6 +52,7 @@ impl PtyMux {
         env_vars: &HashMap<String, String>,
         scrollback: Arc<tokio::sync::Mutex<ScrollbackManager>>,
         db: Arc<dyn PaneDb>,
+        output_callbacks: Option<OutputCallbacks>,
     ) -> Result<PtyHandle, String> {
         if self.pty_count >= MAX_PTY_LIMIT {
             return Err(format!(
@@ -62,19 +64,34 @@ impl PtyMux {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| DEFAULT_SHELL.to_string());
         let cwd = normalize_cwd(cwd);
 
-        let (master_fd, child_pid) =
-            spawn_pty_shell(&shell, cwd.as_deref(), rows, cols, env_vars)
-                .map_err(|e| format!("spawn pty failed: {e}"))?;
+        // fork() must NOT run inside a multi-threaded tokio runtime.
+        // Spawn on a dedicated OS thread to avoid mimalloc/tokio corruption.
+        let shell_clone = shell.clone();
+        let cwd_clone = cwd.clone();
+        let env_clone = env_vars.clone();
+        let (master_fd, child_pid) = std::thread::spawn(move || {
+            spawn_pty_shell(
+                &shell_clone,
+                cwd_clone.as_deref(),
+                rows,
+                cols,
+                &env_clone,
+            )
+        })
+        .join()
+        .map_err(|e| format!("pty thread panicked: {:?}", e))?
+        .map_err(|e| format!("spawn pty failed: {e}"))?;
 
         set_nonblocking(master_fd).map_err(|e| format!("set nonblocking failed: {e}"))?;
 
         let alive = Arc::new(AtomicBool::new(true));
         let (output_tx, _) = broadcast::channel(BROADCAST_CAPACITY);
 
-        let bg_output_tx = output_tx.clone();
         let bg_pane_id = pane_id;
         let bg_child_pid = child_pid;
         let bg_db = db;
+        let bg_output_callbacks = output_callbacks;
+        let bg_alive = alive.clone();
         let reader_handle = tokio::spawn(async move {
             let pty = match AsyncPty::new(master_fd) {
                 Ok(p) => p,
@@ -92,8 +109,14 @@ impl PtyMux {
                         match result {
                             Ok(0) => {
                                 let exit_code = reap_child_nonblocking(bg_child_pid).unwrap_or(0);
-                                let exit_data = serde_json::json!({ "code": exit_code });
-                                let _ = bg_output_tx.send(PaneOutputEvent::Exit(exit_data.to_string().into_bytes()));
+                                // Only send exit event if this reader's PaneNode is still alive.
+                                // If alive is false, spawn_pane already replaced us with a new
+                                // PaneNode — sending exit would kill the new one.
+                                if bg_alive.load(Ordering::Acquire) {
+                                    if let Some(ref cb) = bg_output_callbacks {
+                                        (cb.exit_fn)(cb.ptr, bg_pane_id, exit_code);
+                                    }
+                                }
                                 break;
                             }
                             Ok(n) => {
@@ -127,13 +150,19 @@ impl PtyMux {
                                         tracing::warn!("Failed to persist running_process for {}: {}", bg_pane_id, e);
                                     }
                                 }
-                                let _ = bg_output_tx.send(PaneOutputEvent::Data(data));
+                                // Route output via FFI callbacks to the server's broadcast channels.
+                                if let Some(ref cb) = bg_output_callbacks {
+                                    (cb.data_fn)(cb.ptr, bg_pane_id, data.as_ptr(), data.len() as i32);
+                                }
                             }
                             Err(e) => {
                                 if e.kind() == std::io::ErrorKind::Interrupted { continue; }
                                 tracing::warn!("Background PTY read error: {e}");
-                                let exit_data = serde_json::json!({ "code": 1 });
-                                let _ = bg_output_tx.send(PaneOutputEvent::Exit(exit_data.to_string().into_bytes()));
+                                if bg_alive.load(Ordering::Acquire) {
+                                    if let Some(ref cb) = bg_output_callbacks {
+                                        (cb.exit_fn)(cb.ptr, bg_pane_id, 1);
+                                    }
+                                }
                                 break;
                             }
                         }
@@ -430,6 +459,28 @@ fn spawn_pty_shell(
     cols: u16,
     env_vars: &HashMap<String, String>,
 ) -> std::io::Result<(RawFd, libc::pid_t)> {
+    // Pre-allocate ALL CStrings and build environment array before fork.
+    // The child after fork() must NOT call any allocator (mimalloc is corrupted
+    // in single-threaded child). Using execve() with pre-built envp avoids setenv().
+    let shell_cstr = std::ffi::CString::new(shell)
+        .unwrap_or_else(|_| std::ffi::CString::new(DEFAULT_SHELL).unwrap());
+    let cwd_cstr = cwd.and_then(|d| std::ffi::CString::new(d).ok());
+
+
+    // Build environment: start with TERM, then user vars.
+    let mut env_cstrs: Vec<std::ffi::CString> = Vec::new();
+    // TERM entry
+    env_cstrs.push(std::ffi::CString::new("TERM=xterm-256color").unwrap());
+    // User entries
+    for (k, v) in env_vars {
+        if let Ok(entry) = std::ffi::CString::new(format!("{k}={v}")) {
+            env_cstrs.push(entry);
+        }
+    }
+    // Null-terminated array of pointers for execve
+    let mut envp: Vec<*const libc::c_char> = env_cstrs.iter().map(|c| c.as_ptr()).collect();
+    envp.push(std::ptr::null());
+
     let mut master_fd: libc::c_int = -1;
     let mut slave_fd: libc::c_int = -1;
     let mut winsize = libc::winsize {
@@ -464,6 +515,8 @@ fn spawn_pty_shell(
     }
 
     if pid == 0 {
+        // CHILD: must only use pre-existing pointers and raw syscalls.
+        // No allocator calls, no Rust heap operations.
         unsafe {
             libc::close(master_fd);
             libc::setsid();
@@ -479,25 +532,15 @@ fn spawn_pty_shell(
                 libc::close(slave_fd);
             }
 
-            if let Some(dir) = cwd.and_then(|d| std::ffi::CString::new(d).ok()) {
+            if let Some(ref dir) = cwd_cstr {
                 libc::chdir(dir.as_ptr());
             }
 
-            let shell_cstr = std::ffi::CString::new(shell)
-                .unwrap_or_else(|_| std::ffi::CString::new(DEFAULT_SHELL).unwrap());
             let argv0 = shell_cstr.as_ptr();
             let argv = [argv0, std::ptr::null()];
 
-            libc::setenv(c"TERM".as_ptr(), c"xterm-256color".as_ptr(), 0);
-            for (key, val) in env_vars {
-                if let (Ok(k), Ok(v)) = (
-                    std::ffi::CString::new(key.as_str()),
-                    std::ffi::CString::new(val.as_str()),
-                ) {
-                    libc::setenv(k.as_ptr(), v.as_ptr(), 1);
-                }
-            }
-            libc::execvp(argv0, argv.as_ptr());
+            // Use execve() with pre-built envp — no setenv() needed.
+            libc::execve(argv0, argv.as_ptr(), envp.as_ptr());
             libc::_exit(127);
         }
     }

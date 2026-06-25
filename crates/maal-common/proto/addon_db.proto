@@ -1,0 +1,61 @@
+syntax = "proto3";
+package app;
+
+import "google/protobuf/empty.proto";
+
+// Addon → App: scoped database access
+service AddonDb {
+    rpc GetPaneExtra    (TokenRequest)          returns (PaneExtraResponse);
+    rpc SetPaneExtra    (SetPaneExtraRequest)   returns (google.protobuf.Empty);
+    rpc SetPaneCwd      (SetPaneCwdRequest)     returns (google.protobuf.Empty);
+    rpc SetPaneStatus   (SetStatusRequest)      returns (google.protobuf.Empty);
+    rpc AppendPaneData  (AppendDataRequest)     returns (google.protobuf.Empty);
+    rpc GetPaneData     (GetDataRequest)        returns (stream PaneDataRow);
+    rpc Notify          (NotifyRequest)         returns (google.protobuf.Empty);
+}
+
+message TokenRequest { string token = 1; }
+
+message PaneExtraResponse { string extra = 1; }
+
+message SetPaneExtraRequest {
+    string token = 1;
+    string extra = 2;
+}
+
+message SetPaneCwdRequest {
+    string token = 1;
+    string cwd   = 2;
+}
+
+message SetStatusRequest {
+    string token  = 1;
+    string status = 2;   // "idle" | "running" | "stopped" | "error" | "exited"
+}
+
+message AppendDataRequest {
+    string token = 1;
+    string kind  = 2;   // pane_data.kind — e.g. "scrollback"
+    bytes  data  = 3;
+}
+
+message GetDataRequest {
+    string token    = 1;
+    string kind     = 2;
+    int32  from_seq = 3;
+    int32  limit    = 4;
+}
+
+message PaneDataRow {
+    int32  seq        = 1;
+    string kind       = 2;
+    bytes  data       = 3;
+    string created_at = 4;
+}
+
+message NotifyRequest {
+    string token = 1;
+    string title = 2;
+    string body  = 3;
+    string level = 4;   // "info" | "success" | "warning" | "error"
+}

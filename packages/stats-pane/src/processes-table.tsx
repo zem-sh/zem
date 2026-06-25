@@ -33,7 +33,7 @@ export function ProcessesTable({ processes }: ProcessesTableProps) {
 
   const sorted = [...processes]
     .sort((a, b) => {
-      if (sort === 'cpu') return b.cpu_usage - a.cpu_usage
+      if (sort === 'cpu') return (b.cpu_usage ?? 0) - (a.cpu_usage ?? 0)
       if (sort === 'memory') return b.memory_kb - a.memory_kb
       return a.name.localeCompare(b.name)
     })
@@ -86,7 +86,7 @@ export function ProcessesTable({ processes }: ProcessesTableProps) {
                 {proc.name}
               </td>
               <td className="p-4 text-right tabular-nums">
-                {proc.cpu_usage.toFixed(1)}%
+                {(proc.cpu_usage ?? 0).toFixed(1)}%
               </td>
               <td className="p-4 text-right tabular-nums">
                 {formatBytes(proc.memory_kb * 1024)}

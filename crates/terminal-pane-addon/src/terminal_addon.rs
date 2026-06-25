@@ -4,10 +4,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, Mutex};
 
-use maal_common::pane_addon::{
-    CommandAddon, CommandDef, CommandResult, PaneAddon, PaneDb, PaneHandle,
-};
+use maal_common::pane_addon::{CommandDef, CommandResult, PaneAddon, PaneDb, PaneHandle};
 
+use crate::ffi::OutputCallbacks;
 use crate::pty_mux::PtyMux;
 use crate::scrollback::ScrollbackManager;
 use crate::scrollback_persister;
@@ -22,7 +21,12 @@ pub enum TerminalInput {
     #[serde(rename = "input")]
     Input { data: Vec<u8> },
     #[serde(rename = "resize")]
-    Resize { cols: u16, rows: u16, width_px: u16, height_px: u16 },
+    Resize {
+        cols: u16,
+        rows: u16,
+        width_px: u16,
+        height_px: u16,
+    },
     #[serde(rename = "focus")]
     Focus,
 }
@@ -44,18 +48,20 @@ struct TerminalInner {
     pty_mux: Arc<Mutex<PtyMux>>,
     scrollback: Arc<Mutex<ScrollbackManager>>,
     db: Arc<dyn PaneDb>,
+    output_callbacks: Option<OutputCallbacks>,
 }
 
 pub struct TerminalPaneAddon(Arc<TerminalInner>);
 
-pub struct TerminalCommandAddon(Arc<TerminalInner>);
-
 impl TerminalPaneAddon {
-    pub async fn new(db: Arc<dyn PaneDb>, mut shutdown_rx: broadcast::Receiver<()>) -> (Self, TerminalCommandAddon) {
+    pub async fn new(
+        db: Arc<dyn PaneDb>,
+        mut shutdown_rx: broadcast::Receiver<()>,
+        output_callbacks: Option<OutputCallbacks>,
+    ) -> Self {
         let scrollback = Arc::new(Mutex::new(ScrollbackManager::new()));
         let pty_mux = Arc::new(Mutex::new(PtyMux::new()));
 
-        // Spawn the scrollback persister (runs in background, 5s interval)
         let _persister_handle =
             scrollback_persister::spawn_persister(scrollback.clone(), db.clone()).await;
 
@@ -63,9 +69,9 @@ impl TerminalPaneAddon {
             pty_mux,
             scrollback,
             db,
+            output_callbacks,
         });
 
-        // Spawn shutdown listener — flushes scrollback when server shuts down
         let sb = inner.scrollback.clone();
         let db_clone = inner.db.clone();
         tokio::spawn(async move {
@@ -74,22 +80,18 @@ impl TerminalPaneAddon {
             scrollback_persister::flush_now(&sb, &*db_clone).await;
         });
 
-        (Self(inner.clone()), TerminalCommandAddon(inner))
+        Self(inner)
     }
 
     async fn kill_pane_and_cleanup(&self, session_id: i32, pane_id: i32) {
-        // Kill PTY first (aborts reader task)
         {
             let mut mux = self.0.pty_mux.lock().await;
             mux.kill_pane(session_id, pane_id);
         }
-        // Then remove scrollback buffer (reader is stopped)
         {
             let mut mgr = self.0.scrollback.lock().await;
             mgr.remove_buffer(pane_id);
         }
-        // NOTE: DB cleanup (clear_pane_data) is done by PaneGateway::delete_pane,
-        // NOT here — to avoid deadlock when the caller already holds the DB mutex.
     }
 }
 
@@ -99,8 +101,73 @@ impl PaneAddon for TerminalPaneAddon {
         "terminal"
     }
 
+    fn kind(&self) -> &str {
+        "pane"
+    }
+
     fn pane_kinds(&self) -> Vec<String> {
         vec!["terminal".to_string()]
+    }
+
+    fn commands(&self) -> Vec<CommandDef> {
+        vec![
+            CommandDef {
+                name: "get-scrollback-history".to_string(),
+                description: "Get in-memory scrollback for a pane".to_string(),
+            },
+            CommandDef {
+                name: "get-initial-data".to_string(),
+                description: "Get persisted scrollback from DB on reattach".to_string(),
+            },
+        ]
+    }
+
+    async fn execute_command(
+        &self,
+        command: &str,
+        _params: serde_json::Value,
+        pane_id: Option<i32>,
+    ) -> CommandResult {
+        match command {
+            "get-scrollback-history" => {
+                let pid = match pane_id {
+                    Some(id) => id,
+                    None => return CommandResult::err("pane_id required"),
+                };
+                let data = match self.0.scrollback.try_lock() {
+                    Ok(mgr) => mgr.get_history(pid),
+                    Err(_) => Vec::new(),
+                };
+                if data.is_empty() {
+                    CommandResult::ok(serde_json::Value::Null)
+                } else {
+                    use base64::Engine;
+                    let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
+                    CommandResult::ok(serde_json::json!({
+                        "content": encoded,
+                        "size": data.len(),
+                    }))
+                }
+            }
+            "get-initial-data" => {
+                let pid = match pane_id {
+                    Some(id) => id,
+                    None => return CommandResult::err("pane_id required"),
+                };
+                match self.0.db.load_pane_data(pid, "scrollback").await {
+                    Ok(Some(data)) if !data.is_empty() => {
+                        use base64::Engine;
+                        let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
+                        CommandResult::ok(serde_json::json!({
+                            "content": encoded,
+                            "size": data.len(),
+                        }))
+                    }
+                    _ => CommandResult::ok(serde_json::Value::Null),
+                }
+            }
+            _ => CommandResult::err(format!("unknown command: {command}")),
+        }
     }
 
     async fn spawn_pane(
@@ -127,20 +194,18 @@ impl PaneAddon for TerminalPaneAddon {
                 env_vars,
                 self.0.scrollback.clone(),
                 self.0.db.clone(),
+                self.0.output_callbacks.clone(),
             )?
         };
 
         Ok(PaneHandle {
             pane_id,
             output_tx: handle.output_tx,
+            output_rx: None,
         })
     }
 
-    async fn attach_pane(
-        &self,
-        session_id: i32,
-        pane_id: i32,
-    ) -> Result<PaneHandle, String> {
+    async fn attach_pane(&self, session_id: i32, pane_id: i32) -> Result<PaneHandle, String> {
         let handle = {
             let mut mux = self.0.pty_mux.lock().await;
             mux.attach_pane(session_id, pane_id)?
@@ -149,6 +214,7 @@ impl PaneAddon for TerminalPaneAddon {
         Ok(PaneHandle {
             pane_id,
             output_tx: handle.output_tx,
+            output_rx: None,
         })
     }
 
@@ -182,54 +248,5 @@ impl PaneAddon for TerminalPaneAddon {
     async fn detach_pane(&self, session_id: i32, pane_id: i32) {
         let mut mux = self.0.pty_mux.lock().await;
         mux.detach_pane(session_id, pane_id);
-    }
-}
-
-#[async_trait::async_trait]
-impl CommandAddon for TerminalCommandAddon {
-    fn name(&self) -> &str {
-        "terminal"
-    }
-
-    fn pane_kinds(&self) -> Vec<String> {
-        vec!["terminal".to_string()]
-    }
-
-    fn commands(&self) -> Vec<CommandDef> {
-        vec![CommandDef {
-            name: "get-scrollback-history".to_string(),
-            description: "Get in-memory scrollback for a pane".to_string(),
-        }]
-    }
-
-    async fn execute_command(
-        &self,
-        command: &str,
-        _params: serde_json::Value,
-        pane_id: Option<i32>,
-    ) -> CommandResult {
-        match command {
-            "get-scrollback-history" => {
-                let pid = match pane_id {
-                    Some(id) => id,
-                    None => return CommandResult::err("pane_id required"),
-                };
-                let data = match self.0.scrollback.try_lock() {
-                    Ok(mgr) => mgr.get_history(pid),
-                    Err(_) => Vec::new(),
-                };
-                if data.is_empty() {
-                    CommandResult::ok(serde_json::Value::Null)
-                } else {
-                    use base64::Engine;
-                    let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
-                    CommandResult::ok(serde_json::json!({
-                        "content": encoded,
-                        "size": data.len(),
-                    }))
-                }
-            }
-            _ => CommandResult::err(format!("unknown command: {command}")),
-        }
     }
 }

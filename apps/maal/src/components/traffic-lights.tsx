@@ -54,14 +54,14 @@ export function TrafficLights({ className }: { className?: string }) {
 
   return (
     <div
-      className={cn('flex items-center gap-2', className)}
+      className={cn('flex items-center gap-2.5', className)}
       onMouseLeave={() => setHovered(null)}
     >
       {buttons.map((btn, i) => (
         <button
           key={i}
           className={cn(
-            'size-3.5 rounded-full flex items-center justify-center transition-colors',
+            'size-4 rounded-full flex items-center justify-center transition-colors',
             isFocused ? btn.color : btn.mutedColor,
             hovered === i ? 'text-black/60' : 'text-transparent'
           )}

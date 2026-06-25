@@ -64,7 +64,7 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
 
 export function registerEmptyPane(): void {
   paneRegistry.register({
-    kind: 'empty',
+    kind: 'general',
     title: 'Empty',
     icon: () => <svg width={12} height={12}></svg>,
     component: EmptyPane,
@@ -83,7 +83,7 @@ export function registerEmptyPane(): void {
           meta: true,
           description: 'New Empty pane',
           action: () => {
-            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'empty' } }))
+            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'general' } }))
           },
         },
       ]

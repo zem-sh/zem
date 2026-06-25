@@ -4,9 +4,10 @@ members = [
     "crates/maal-common",
     "crates/maal-server",
     "crates/maal-cli",
-    "crates/terminal-pane-addon",
-    "crates/stats-pane-addon",
-    "crates/general-pane-addon",
+    "crates/maal-addon-sdk",
+    "addons/general",
+    "addons/stats",
+    "addons/terminal",
     "apps/maal/src-tauri",
 ]
 

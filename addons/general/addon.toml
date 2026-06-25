@@ -1,0 +1,17 @@
+[addon]
+name        = "general"
+kind        = "general"
+version     = "1.0.0"
+executable  = "./general-addon"
+description = "General purpose pane"
+
+hooks = ["on_create", "on_destroy"]
+
+db_tables  = []
+db_access  = "none"
+
+[commands]
+server_time = { description = "Get server time", streaming = false }
+status      = { description = "Get pane status", streaming = false }
+info        = { description = "Get addon info", streaming = false }
+clear       = { description = "Clear pane data", streaming = false }
