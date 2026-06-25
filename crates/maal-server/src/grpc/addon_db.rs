@@ -5,33 +5,22 @@ use tonic::{Request, Response, Status};
 use maal_common::proto_addon_db::{
     addon_db_server::{AddonDb, AddonDbServer},
     AppendDataRequest, GetDataRequest, NotifyRequest, PaneDataRow, PaneExtraResponse,
-    SetPaneCwdRequest, SetPaneExtraRequest, SetStatusRequest, TokenRequest,
+    GetPaneExtraRequest, SetPaneCwdRequest, SetPaneExtraRequest, SetStatusRequest,
 };
 
-use crate::addon_manager::token::TokenManager;
 use crate::db::Database;
 
 pub struct AddonDbServiceImpl {
     db: Arc<tokio::sync::Mutex<Database>>,
-    token_manager: TokenManager,
 }
 
 impl AddonDbServiceImpl {
-    pub fn new(db: Arc<tokio::sync::Mutex<Database>>, secret: &[u8]) -> Self {
-        Self {
-            db,
-            token_manager: TokenManager::new(secret),
-        }
+    pub fn new(db: Arc<tokio::sync::Mutex<Database>>) -> Self {
+        Self { db }
     }
 
     pub fn into_service(self) -> AddonDbServer<Self> {
         AddonDbServer::new(self)
-    }
-
-    fn validate_token(&self, token_str: &str) -> Result<crate::addon_manager::token::DbToken, Status> {
-        self.token_manager
-            .validate(token_str)
-            .map_err(|e| Status::permission_denied(e))
     }
 }
 
@@ -39,17 +28,13 @@ impl AddonDbServiceImpl {
 impl AddonDb for AddonDbServiceImpl {
     async fn get_pane_extra(
         &self,
-        request: Request<TokenRequest>,
+        request: Request<GetPaneExtraRequest>,
     ) -> Result<Response<PaneExtraResponse>, Status> {
-        let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_read_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "panes").map_err(|e| Status::permission_denied(e))?;
+        let pane_id = request.into_inner().pane_id;
 
         let db = self.db.lock().await;
         let pane = db
-            .get_pane(token.pane_id)
+            .get_pane(pane_id)
             .await
             .map_err(|e| Status::internal(e.to_string()))?
             .ok_or_else(|| Status::not_found("pane not found"))?;
@@ -64,14 +49,10 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetPaneExtraRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_write_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "panes").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
         let mut pane = db
-            .get_pane(token.pane_id)
+            .get_pane(req.pane_id)
             .await
             .map_err(|e| Status::internal(e.to_string()))?
             .ok_or_else(|| Status::not_found("pane not found"))?;
@@ -89,13 +70,9 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetPaneCwdRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_write_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "panes").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
-        db.set_pane_cwd(token.pane_id, &req.cwd)
+        db.set_pane_cwd(req.pane_id, &req.cwd)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
@@ -107,13 +84,9 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetStatusRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_write_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "panes").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
-        db.set_pane_status(token.pane_id, &req.status)
+        db.set_pane_status(req.pane_id, &req.status)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
@@ -125,13 +98,9 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<AppendDataRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_write_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "pane_data").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
-        db.append_pane_data(token.pane_id, &req.kind, &req.data)
+        db.append_pane_data(req.pane_id, &req.kind, &req.data)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
@@ -147,10 +116,6 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<GetDataRequest>,
     ) -> Result<Response<Self::GetPaneDataStream>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_read_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "pane_data").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
         let conn = db.connect().map_err(|e| Status::internal(e.to_string()))?;
@@ -158,14 +123,14 @@ impl AddonDb for AddonDbServiceImpl {
         let mut rows = if req.limit > 0 {
             conn.query(
                 "SELECT seq, kind, data, created_at FROM pane_data WHERE pane_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq LIMIT ?4",
-                (token.pane_id, req.kind, req.from_seq, req.limit),
+                (req.pane_id, req.kind, req.from_seq, req.limit),
             )
             .await
             .map_err(|e| Status::internal(e.to_string()))?
         } else {
             conn.query(
                 "SELECT seq, kind, data, created_at FROM pane_data WHERE pane_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq",
-                (token.pane_id, req.kind, req.from_seq),
+                (req.pane_id, req.kind, req.from_seq),
             )
             .await
             .map_err(|e| Status::internal(e.to_string()))?
@@ -198,13 +163,9 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<NotifyRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
-        let token = self.validate_token(&req.token)?;
-
-        self.token_manager.check_write_access(&token).map_err(|e| Status::permission_denied(e))?;
-        self.token_manager.check_table_access(&token, "notifications").map_err(|e| Status::permission_denied(e))?;
 
         let db = self.db.lock().await;
-        db.push_notification(&req.title, &req.body, &req.level, "addon", "pane", Some(token.pane_id))
+        db.push_notification(&req.title, &req.body, &req.level, "addon", "pane", Some(req.pane_id))
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 

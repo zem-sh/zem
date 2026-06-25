@@ -20,14 +20,6 @@ pub struct AddonMetadata {
     pub description: String,
     #[serde(default)]
     pub hooks: Vec<String>,
-    #[serde(default)]
-    pub db_tables: Vec<String>,
-    #[serde(default = "default_db_access")]
-    pub db_access: String,
-}
-
-fn default_db_access() -> String {
-    "none".to_string()
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -101,14 +101,11 @@ pub(crate) async fn handle_start(
 
     let db = Arc::new(tokio::sync::Mutex::new(database));
 
-    // Generate HMAC secret for addon tokens
-    let secret = crate::addon_manager::token::TokenManager::generate_secret();
-
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
     let internal_socket = "/tmp/maal-internal.sock";
     let _ = fs::remove_file(internal_socket);
 
-    let addon_db_service = AddonDbServiceImpl::new(db.clone(), &secret);
+    let addon_db_service = AddonDbServiceImpl::new(db.clone());
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string();
         tokio::spawn(async move {
@@ -127,7 +124,7 @@ pub(crate) async fn handle_start(
 
     let db_endpoint = format!("unix:///tmp/maal-internal.sock");
 
-    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint, &secret)
+    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
         .await
         .context("failed to load addons")?;
 

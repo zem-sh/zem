@@ -1,5 +1,4 @@
 pub mod manifest;
-pub mod token;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +16,6 @@ use maal_common::proto_addon_lifecycle::{
 use maal_common::PaneOutputEvent;
 
 use manifest::AddonManifest;
-use token::TokenManager;
 
 pub struct AddonEntry {
     pub manifest: AddonManifest,
@@ -27,7 +25,6 @@ pub struct AddonEntry {
 
 pub struct AddonManager {
     addons: HashMap<String, AddonEntry>,
-    token_manager: TokenManager,
     db_endpoint: String,
     output_channels: HashMap<i32, broadcast::Sender<PaneOutputEvent>>,
 }
@@ -36,9 +33,7 @@ impl AddonManager {
     pub async fn load_all(
         addons_dir: &Path,
         db_endpoint: &str,
-        secret: &[u8],
     ) -> Result<Self> {
-        let token_manager = TokenManager::new(secret);
         let mut addons = HashMap::new();
         let output_channels = HashMap::new();
 
@@ -46,7 +41,6 @@ impl AddonManager {
             tracing::info!("Addon directory {} does not exist, skipping", addons_dir.display());
             return Ok(Self {
                 addons,
-                token_manager,
                 db_endpoint: db_endpoint.to_string(),
                 output_channels,
             });
@@ -58,7 +52,6 @@ impl AddonManager {
                 tracing::error!("Failed to read addon directory {}: {}", addons_dir.display(), e);
                 return Ok(Self {
                     addons,
-                    token_manager,
                     db_endpoint: db_endpoint.to_string(),
                     output_channels,
                 });
@@ -98,18 +91,10 @@ impl AddonManager {
             // Ensure socket directory exists
             let _ = std::fs::create_dir_all("/tmp/maal-addons");
 
-            // Generate a scoped token for this addon
-            let db_token = token_manager.mint(
-                0, // pane_id=0 is a placeholder; real tokens are per-pane
-                manifest.addon.db_tables.clone(),
-                &manifest.addon.db_access,
-            );
-
             // Spawn the addon process
             let mut child = match tokio::process::Command::new(&exec_path)
                 .env("ADDON_SOCKET", &socket_path)
                 .env("ADDON_DB_ENDPOINT", db_endpoint)
-                .env("ADDON_DB_TOKEN", &db_token)
                 .env("ADDON_LOG_LEVEL", "info")
                 .kill_on_drop(true)
                 .spawn()
@@ -170,7 +155,6 @@ impl AddonManager {
 
         Ok(Self {
             addons,
-            token_manager,
             db_endpoint: db_endpoint.to_string(),
             output_channels,
         })
@@ -186,11 +170,6 @@ impl AddonManager {
         kind: &str,
     ) -> Result<String> {
         let entry = self.entry_for_kind(kind)?;
-        let db_token = self.token_manager.mint(
-            pane_id,
-            entry.manifest.addon.db_tables.clone(),
-            &entry.manifest.addon.db_access,
-        );
 
         let mut client = entry.client.clone();
         let resp = client
@@ -200,7 +179,7 @@ impl AddonManager {
                 workspace_id,
                 cwd: cwd.unwrap_or("").to_string(),
                 extra: extra.to_string(),
-                db_token,
+                db_token: String::new(),
                 db_endpoint: self.db_endpoint.clone(),
             })
             .await

@@ -3017,12 +3017,14 @@ name = "maal-addon-sdk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "hyper-util",
  "maal-common",
  "prost 0.13.5",
  "serde",
  "serde_json",
  "tokio",
  "tonic",
+ "tower 0.4.13",
  "tracing",
 ]
 
@@ -6073,6 +6075,7 @@ dependencies = [
  "base64 0.22.1",
  "http",
  "hyper-util",
+ "maal-addon-sdk",
  "maal-common",
  "portable-pty",
  "prost 0.13.5",
