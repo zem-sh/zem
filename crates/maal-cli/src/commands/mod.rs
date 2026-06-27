@@ -1,10 +1,9 @@
 pub mod addon;
+pub mod connection;
 pub mod env;
 pub mod notification;
 pub mod pane;
-pub mod connection;
 pub mod session;
 pub mod tab;
 pub mod tasks;
-pub mod terminal;
 pub mod workspace;

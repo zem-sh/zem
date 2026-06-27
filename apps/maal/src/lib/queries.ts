@@ -1,4 +1,5 @@
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTilingStore } from '@/store/tiling-store'
 import {
   connectionApi,
   workspaceApi,
@@ -517,10 +518,25 @@ export function useUpdateTab() {
 export function useDeleteTab() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => tabApi.delete(id),
+    mutationFn: async (id: number) => {
+      const { workspaces } = useTilingStore.getState()
+      const ws = workspaces.find(w => w.tabs.some(t => t.id === id))
+      if (ws && ws.tabs.length === 1) {
+        const { shouldSkipLastTabConfirm, confirmDialog } = await import('@/lib/confirm-dialog')
+        if (!shouldSkipLastTabConfirm()) {
+          const confirmed = await confirmDialog(
+            'Delete Workspace',
+            `This will delete the workspace "${ws.name}" and all its contents. Continue?`
+          )
+          if (!confirmed) throw new Error('Cancelled')
+        }
+      }
+      return tabApi.delete(id)
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tabs'] })
       qc.invalidateQueries({ queryKey: ['panes'] })
+      qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
   })
 }

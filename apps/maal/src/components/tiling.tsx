@@ -1,10 +1,10 @@
-import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react'
+import React, { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
 import { createPane } from '@/lib/queries'
 import { PaneViewRenderer } from './pane-views'
-import { PaneContextMenu } from './pane-context-menu'
+import { showPaneContextMenu } from './pane-context-menu'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -212,12 +212,6 @@ export default function TilingLayout() {
   } = useTilingStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
-
-  const [ctxMenu, setCtxMenu] = useState<{
-    x: number; y: number;
-    wsIdx: number; columnId: string; rowIdx: number; paneId: number; paneKind: string;
-    targetPath?: string;
-  } | null>(null)
 
   const theme: PaneTheme = useMemo(() => ({
     activePaneOpacity,
@@ -491,16 +485,7 @@ export default function TilingLayout() {
     pane: Pane,
     extra?: { targetPath?: string },
   ) => {
-    const state = useTilingStore.getState()
-    setCtxMenu({
-      x: e.clientX, y: e.clientY,
-      wsIdx: state.focusedWs,
-      columnId: pane.columnId,
-      rowIdx: pane.rowIndex,
-      paneId: pane.id,
-      paneKind: pane.kind,
-      targetPath: extra?.targetPath,
-    })
+    showPaneContextMenu(e, pane, extra)
   }, [])
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -568,19 +553,6 @@ export default function TilingLayout() {
         )
       })
       }
-
-      <PaneContextMenu
-        open={ctxMenu !== null}
-        x={ctxMenu?.x ?? 0}
-        y={ctxMenu?.y ?? 0}
-        wsIdx={ctxMenu?.wsIdx ?? 0}
-        columnId={ctxMenu?.columnId ?? ''}
-        rowIdx={ctxMenu?.rowIdx ?? 0}
-        paneId={ctxMenu?.paneId ?? 0}
-        paneKind={(ctxMenu?.paneKind ?? 'terminal') as any}
-        targetPath={ctxMenu?.targetPath}
-        onClose={() => setCtxMenu(null)}
-      />
     </div>
   )
 }

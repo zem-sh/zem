@@ -102,10 +102,6 @@ pub(crate) fn get_admin_socket_path() -> PathBuf {
     get_home_dir().join(ADMIN_SOCKET)
 }
 
-pub(crate) fn get_addons_dir() -> PathBuf {
-    get_home_dir().join(ADDON_DIR)
-}
-
 pub(crate) fn write_pid_file(pid: u32) -> Result<()> {
     let path = get_pid_file();
     fs::write(&path, pid.to_string()).context("failed to write PID file")?;
@@ -158,7 +154,6 @@ pub fn run() -> Result<()> {
                 *port,
                 database_path.as_deref(),
                 addons_dir.as_deref(),
-                *foreground,
             ))
         }
         Commands::Status => status::handle_status(),

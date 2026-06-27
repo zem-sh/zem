@@ -20,7 +20,7 @@ function Index() {
   const [hoveredStatusBar, setHoveredStatusBar] = useState(false)
 
   return (
-    <div className="flex py-2 flex-col h-full">
+    <div className="flex py-2 border-x border-border pl-2 flex-col h-full">
       {ws && (
         <TabBar
           workspaceId={ws.id}
@@ -31,7 +31,7 @@ function Index() {
           onHoverChange={setHoveredTabBar}
         />
       )}
-      <div className="flex-1 min-h-0">
+      <div className="flex-1  min-h-0">
         <TilingLayout />
       </div>
       <StatusBar

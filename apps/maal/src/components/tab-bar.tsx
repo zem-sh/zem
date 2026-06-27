@@ -5,9 +5,11 @@ import { cn } from '@/lib/utils'
 import { useTilingStore, type Tab } from '@/store/tiling-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab } from '@/lib/queries'
+import { useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 import { ChevronDown, ChevronUp, Plus, X } from '@mynaui/icons-react'
+import { TrafficLights } from './traffic-lights'
 
 interface TabBarProps {
   workspaceId: number
@@ -29,6 +31,8 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   const createTab = useCreateTab()
   const deleteTab = useDeleteTab()
   const qc = useQueryClient()
+  const { sidebarSide, } = useSidebar()
+  const showTrafficLights = sidebarSide === 'right'
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -59,90 +63,100 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   }
 
   return (
-    <div className="flex pr-2.5 pb-2 justify-between items-center gap-0.5">
-      <div className='flex'>
-        <Sortable
-          value={tabs}
-          getItemValue={(t) => t.id}
-          orientation="horizontal"
-          sensors={sensors}
-          onValueChange={(newTabs) => {
-            useTilingStore.setState(s => ({
-              workspaces: s.workspaces.map(ws =>
-                ws.id === workspaceId
-                  ? { ...ws, tabs: newTabs }
-                  : ws
-              ),
-            }))
-            Promise.all(
-              newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
-            ).then(() => {
-              qc.invalidateQueries({ queryKey: ['tabs', workspaceId] })
-            })
-          }}
-        >
-          <SortableContent className="flex items-center gap-2">
-            {tabs.map(tab => (
-              <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
-                <button
-                  onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
-                  style={{
-                    backgroundColor: paneBackgroundColor
-                  }}
-                  className={cn(
-                    'px-2.5 py-1 text-start border border-border shadow-lg w-52 text-sm rounded-md transition-colors',
-                    tab.id === focusedTabId
-                      ? `text-foreground`
-                      : 'text-muted-foreground hover:text-foreground opacity-75',
-                  )}
-                >
-                  {renamingId === tab.id ? (
-                    <input
-                      ref={inputRef}
-                      value={renameValue}
-                      onChange={e => setRenameValue(e.target.value)}
-                      onBlur={commitRename}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') commitRename()
-                        if (e.key === 'Escape') setRenamingId(null)
-                      }}
-                      onClick={e => e.stopPropagation()}
-                      className="w-full bg-transparent outline-none"
-                    />
-                  ) : (
-                    <span
-                      onDoubleClick={(e) => { e.stopPropagation(); startRename(tab) }}
-                    >
-                      {tab.name}
-                    </span>
-                  )}
-                </button>
-                <button
-                  onClick={(e) => { e.stopPropagation(); deleteTab.mutate(tab.id) }}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
-                >
-                  <X className='size-4' />
-                </button>
-              </SortableItem>
-            ))}
-          </SortableContent>
-        </Sortable>
+    <div
+      className="flex pr-2.5 pb-2  items-center gap-0.5">
+      {showTrafficLights && (
+        <div className='mx-2'>
+          <TrafficLights />
+        </div>
+      )}
+      <div
+        data-tauri-drag-region
+        className='flex-1 flex justify-between items-center'>
+        <div className='flex'>
+          <Sortable
+            value={tabs}
+            getItemValue={(t) => t.id}
+            orientation="horizontal"
+            sensors={sensors}
+            onValueChange={(newTabs) => {
+              useTilingStore.setState(s => ({
+                workspaces: s.workspaces.map(ws =>
+                  ws.id === workspaceId
+                    ? { ...ws, tabs: newTabs }
+                    : ws
+                ),
+              }))
+              Promise.all(
+                newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
+              ).then(() => {
+                qc.invalidateQueries({ queryKey: ['tabs', workspaceId] })
+              })
+            }}
+          >
+            <SortableContent className="flex items-center gap-2">
+              {tabs.map(tab => (
+                <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
+                    style={{
+                      backgroundColor: paneBackgroundColor
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 text-start border border-border shadow-lg w-52 text-sm rounded-md transition-colors',
+                      tab.id === focusedTabId
+                        ? `text-foreground`
+                        : 'text-muted-foreground hover:text-foreground opacity-75',
+                    )}
+                  >
+                    {renamingId === tab.id ? (
+                      <input
+                        ref={inputRef}
+                        value={renameValue}
+                        onChange={e => setRenameValue(e.target.value)}
+                        onBlur={commitRename}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') commitRename()
+                          if (e.key === 'Escape') setRenamingId(null)
+                        }}
+                        onClick={e => e.stopPropagation()}
+                        className="w-full bg-transparent outline-none"
+                      />
+                    ) : (
+                      <span
+                        onDoubleClick={(e) => { e.stopPropagation(); startRename(tab) }}
+                      >
+                        {tab.name}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); deleteTab.mutate(tab.id) }}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
+                  >
+                    <X className='size-4' />
+                  </button>
+                </SortableItem>
+              ))}
+            </SortableContent>
+          </Sortable>
+          <Button
+            onClick={(e) => { e.stopPropagation(); createTab.mutate({ workspaceId, name: 'New Tab' }) }}
+            variant="ghost"
+            size={"icon-sm"}
+          >
+            <Plus />
+          </Button>
+        </div>
         <Button
-          onClick={(e) => { e.stopPropagation(); createTab.mutate({ workspaceId, name: 'New Tab' }) }}
+          onClick={(e) => { e.stopPropagation(); onToggleMode() }}
+          title={modeLabel}
           variant="ghost"
-          size={"icon-sm"}
+          size={"icon-xs"}
         >
-          <Plus />
+          {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
         </Button>
       </div>
-      <Button
-        onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-        title={modeLabel}
-        variant="ghost"
-        size={"icon-xs"}
-      >
-        {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
-      </Button>
     </div>
   )
 }
@@ -169,7 +183,7 @@ export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHover
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform bg-background p-1 py-2 duration-200 ease-out"
+        className="transition-transform bg-background duration-200 px-2 pt-2 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

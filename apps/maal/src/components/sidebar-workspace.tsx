@@ -1,11 +1,12 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarGroupAction,
 } from "@/components/ui/sidebar"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
+import { Accordion } from "./accordion"
+import { motion } from "motion/react"
 import { paneRegistry } from "@maal/pane"
 import { useTilingStore } from "@/store/tiling-store"
 import type { TreeWorkspace } from "@/lib/queries"
@@ -15,231 +16,141 @@ import { FolderOne, Plus, Dots, X, FolderOneSolid } from '@mynaui/icons-react'
 import { useWorkspacesTree, createWorkspace, deleteWorkspace, createPane, deletePane } from '@/lib/queries'
 import { WorkspaceSettingsDialog } from '@/components/workspace-settings-dialog'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
+import { Menu, Submenu } from '@tauri-apps/api/menu'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LogicalPosition } from '@tauri-apps/api/dpi'
 
-type WsMenuItem = {
-  label: string
-  shortcut?: string
-  disabled?: boolean
-  danger?: boolean
-  action?: () => void
-  submenu?: { label: string; action: () => void }[]
-}
-
-function WorkspaceContextMenu({
-  open,
-  x,
-  y,
-  wsIdx,
-  tabId,
-  columnId,
-  rowIdx,
-  paneId,
-  paneKind,
-  onClose,
-}: {
-  open: boolean
-  x: number
-  y: number
-  wsIdx: number
-  tabId: number
-  columnId?: string
-  rowIdx?: number
-  paneId?: number
-  paneKind?: string
-  onClose: () => void
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const el = ref.current
-    if (!el) return
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (!el.contains(e.target as Node)) onClose()
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-
-    const id = setTimeout(() => {
-      window.addEventListener('pointerdown', onPointerDown)
-      window.addEventListener('keydown', onKeyDown)
-    }, 0)
-
-    return () => {
-      clearTimeout(id)
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, onClose])
-
-  useEffect(() => {
-    if (!open) return
-    ref.current?.focus()
-  }, [open])
-
-  if (!open) return null
+async function showWorkspaceContextMenu(
+  e: React.MouseEvent,
+  wsIdx: number,
+  tabId: number,
+  columnId?: string,
+  rowIdx?: number,
+  paneId?: number,
+  paneKind?: string,
+) {
+  e.preventDefault()
+  e.stopPropagation()
 
   const s = useTilingStore.getState()
   const ws = s.workspaces[wsIdx]
-  if (!ws) return null
+  if (!ws) return
 
   const isPaneContext = columnId != null && rowIdx != null && paneId != null && paneKind != null
-
-  const run = (fn: () => void) => {
-    fn()
-    onClose()
-  }
-
   const allPanes = paneRegistry.getAll()
 
-  const newItems = allPanes.map(p => ({
-    label: p.title,
-    action: () => {
-      const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
-      const tileCount = activeTab?.columns.length ?? 0
-      createPane({
-        tab_id: tabId,
-        kind: p.kind,
-        name: "",
-        width: 0.5,
-        height: 1,
-        position: tileCount,
-        column_idx: tileCount,
-        row_idx: 0,
-      }).then(created => {
-        useTilingStore.getState().focusNewPane(ws.id, String(tileCount), 0, created.id)
-      }).catch(() => { })
-    },
-  }))
+  const newPaneSubmenu = await Submenu.new({
+    text: 'New Pane',
+    items: allPanes.map(p => ({
+      text: p.title,
+      action: () => {
+        const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+        const tileCount = activeTab?.columns.length ?? 0
+        createPane({
+          tab_id: tabId,
+          kind: p.kind,
+          name: "",
+          width: 0.5,
+          height: 1,
+          position: tileCount,
+          column_idx: tileCount,
+          row_idx: 0,
+        }).then(created => {
+          useTilingStore.getState().focusNewPane(ws.id, String(tileCount), 0, created.id)
+        }).catch(() => { })
+      },
+    })),
+  })
 
-  const splitDownItems = allPanes.map(p => ({
-    label: p.title,
-    action: () => {
-      const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
-      const paneCount = activeTab ? activeTab.panes.filter(pn => pn.columnId === columnId).length : 0
-      createPane({
-        tab_id: tabId,
-        kind: p.kind,
-        name: "",
-        width: 1,
-        height: 1,
-        position: paneCount,
-        column_idx: rowIdx!,
-        row_idx: paneCount,
-      }).then(created => {
-        useTilingStore.getState().focusNewPane(ws.id, columnId!, paneCount, created.id)
-      }).catch(() => { })
-    },
-  }))
+  const splitDownSubmenu = await Submenu.new({
+    text: 'Split Down',
+    items: allPanes.map(p => ({
+      text: p.title,
+      action: () => {
+        const activeTab = ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+        const paneCount = activeTab ? activeTab.panes.filter(pn => pn.columnId === columnId).length : 0
+        createPane({
+          tab_id: tabId,
+          kind: p.kind,
+          name: "",
+          width: 1,
+          height: 1,
+          position: paneCount,
+          column_idx: rowIdx!,
+          row_idx: paneCount,
+        }).then(created => {
+          useTilingStore.getState().focusNewPane(ws.id, columnId!, paneCount, created.id)
+        }).catch(() => { })
+      },
+    })),
+  })
 
   const paneDescriptor = paneRegistry.get(paneKind ?? '')
   const paneActions = isPaneContext && paneId != null && paneKind
     ? (paneDescriptor?.contextMenuActions?.(paneId) ?? [])
     : []
 
-  const wsItems: (WsMenuItem | 'separator')[] = [
+  const wsItems: ({ type: 'item'; text: string; action?: () => void } | { type: 'separator' })[] = [
+    { type: 'item', text: 'New Workspace', action: () => createWorkspace(`untitled ${s.workspaces.length + 1}`).catch(() => { }) },
+    { type: 'separator' },
     {
-      label: 'New Workspace',
-      shortcut: '\u2318N',
-      action: () => createWorkspace(`untitled ${s.workspaces.length + 1}`).catch(() => { }),
-    },
-    'separator',
-    {
-      label: 'Rename',
-      shortcut: '\u2318R',
-      action: () => {
-        onClose()
+      type: 'item', text: 'Rename', action: () => {
         const event = new CustomEvent('workspace:start-rename', { detail: { wsIdx } })
         window.dispatchEvent(event)
-      },
+      }
     },
-    { label: 'Focus', action: () => s.selectWorkspace(wsIdx) },
+    { type: 'item', text: 'Focus', action: () => s.selectWorkspace(wsIdx) },
     {
-      label: 'Settings',
-      action: () => {
-        onClose()
+      type: 'item', text: 'Settings', action: () => {
         const ws = s.workspaces[wsIdx]
         if (ws) {
           const event = new CustomEvent('workspace:open-settings', { detail: { wsId: ws.id, wsName: ws.name } })
           window.dispatchEvent(event)
         }
-      },
+      }
     },
-    'separator',
-    {
-      label: 'Close Workspace',
-      shortcut: '\u2318W',
-      danger: true,
-      action: () => deleteWorkspace(ws.id).catch(() => { }),
-    },
+    { type: 'separator' },
+    { type: 'item', text: 'Close Workspace', action: () => deleteWorkspace(ws.id).catch(() => { }) },
   ]
 
-  const paneItems: (WsMenuItem | 'separator')[] = isPaneContext
+  const paneItems: ({ type: 'item'; text: string; action?: () => void; submenu?: Submenu } | { type: 'separator' })[] = isPaneContext
     ? [
       ...(paneActions.length > 0
         ? [
           ...paneActions.map(a => ({
-            label: a.label,
-            shortcut: a.shortcut,
+            type: 'item' as const,
+            text: a.label,
             action: a.action,
           })),
-          'separator' as const,
+          { type: 'separator' as const },
         ]
         : []),
-      { label: 'New Pane', submenu: newItems },
-      { label: 'Split Down', submenu: splitDownItems },
-      {
-        label: 'Close Pane',
-        shortcut: '\u2318W',
-        danger: true,
-        action: () => deletePane(paneId!).catch(() => { }),
-      },
+      { type: 'item', text: 'New Pane', submenu: newPaneSubmenu },
+      { type: 'item', text: 'Split Down', submenu: splitDownSubmenu },
+      { type: 'item', text: 'Close Pane', action: () => deletePane(paneId!).catch(() => { }) },
     ]
     : []
 
-  const items: (WsMenuItem | 'separator')[] = isPaneContext
-    ? [...wsItems, 'separator', ...paneItems]
+  const items = isPaneContext
+    ? [...wsItems, { type: 'separator' }, ...paneItems]
     : wsItems
 
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      className="fixed z-50 min-w-44 py-1 rounded-lg bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
-      style={{ left: x, top: y }}
-    >
-      {items.map((item, i) =>
-        item === 'separator' ? (
-          <div key={`sep-${i}`} className="my-1 mx-1 h-px bg-border" />
-        ) : (
-          <div key={item.label} className="relative">
-            <button
-              className={cn(
-                'flex w-full items-center gap-2 px-2 py-1 text-sm text-left outline-none',
-                'hover:bg-accent hover:text-accent-foreground',
-                item.danger && 'text-destructive hover:bg-destructive/10 hover:text-destructive',
-                item.disabled && 'pointer-events-none opacity-50',
-              )}
-              disabled={item.disabled}
-              onClick={() => item.action && run(item.action)}
-            >
-              <span className="flex-1">{item.label}</span>
-              {item.shortcut && (
-                <span className="text-xs text-muted-foreground">{item.shortcut}</span>
-              )}
-              {item.submenu && (
-                <svg className="size-3.5 ml-1 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              )}
-            </button>
-          </div>
-        ),
-      )}
-    </div>
-  )
+  const menuItems = items.map(item => {
+    if (item.type === 'separator') {
+      return { item: 'Separator' as const }
+    }
+    if (item.submenu) {
+      return item.submenu
+    }
+    return {
+      text: item.text,
+      action: item.action,
+    }
+  })
+
+  const menu = await Menu.new({ items: menuItems })
+  const appWindow = getCurrentWindow()
+  await menu.popup(new LogicalPosition(e.clientX, e.clientY), appWindow)
 }
 
 function WorkspaceItem({
@@ -269,97 +180,119 @@ function WorkspaceItem({
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const [collapseOpen, setCollapseOpen] = useState(isFocused)
+  const [hoveredPaneId, setHoveredPaneId] = useState<number | null>(null)
   return (
-    <SortableItem value={ws.id} asHandle className="mb-4 data-dragging:z-50 data-dragging:opacity-100">
-      <Collapsible
-        open={collapseOpen}
-        onOpenChange={setCollapseOpen}
-        className="group/collapsible"
+    <SortableItem value={ws.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
+      <div
+        className={cn(
+          "relative group/workspace space-y-4",
+          "*:transform-none *:transition-none",
+          isFocused && 'text-sidebar-accent-foreground'
+        )}
         onContextMenu={e => {
           e.preventDefault()
           e.stopPropagation()
           onContextMenu(e, origIdx)
         }}
       >
-        <div
-          className={cn(
-            "relative group/workspace flex w-full py-1 justify-between gap-2 items-center",
-            "*:transform-none *:transition-none",
-            isFocused && 'text-sidebar-accent-foreground'
-          )}
+        <Accordion
+          title={
+            <div className='relative flex px-4 items-center text-foreground gap-2 min-w-0'>
+              <span
+                className='text-muted-foreground'
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setCollapseOpen(!collapseOpen)
+                }}
+              >
+                {collapseOpen ?
+                  <FolderOne className="size-5 stroke-3" /> :
+                  <FolderOneSolid className="size-5 stroke-3" />
+                }
+              </span>
+              <span
+                className="truncate min-w-0 flex-1 cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onSelectWorkspace(origIdx)
+                }}
+              >{ws.name}</span>
+            </div>
+          }
+          open={collapseOpen}
+          onOpenChange={setCollapseOpen}
         >
-          <div className='flex px-3 items-center text-foreground gap-2 min-w-0' onClick={() => onSelectWorkspace(origIdx)}>
-            <CollapsibleTrigger>
-              {collapseOpen ?
-                <FolderOne strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" /> :
-                <FolderOneSolid strokeWidth={2.5} className="shrink-0 text-muted-foreground transition-none transform-none size-4.5" />
-              }
-            </CollapsibleTrigger>
-            <span
-              className="truncate min-w-0 "
-            >
-              {ws.name}
-            </span>
-          </div>
-
-          <button
-            onClick={e => {
-              e.stopPropagation()
-              onOpenSettings(ws.id, ws.name)
-            }}
-            className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/workspace:opacity-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-opacity"
-          >
-            <Dots className="size-10" />
-          </button>
-        </div>
-        <CollapsibleContent>
           {(() => {
             const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
             if (!focusedTab) return null
-            return focusedTab.tiles.flatMap((tile) =>
-              tile.panes.map((pane, pi) => (
-                <div
-                  key={pane.id}
-                  onClick={() => onFocusPane(pane.id)}
-                  onContextMenu={e => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onContextMenu(e, origIdx, tile.id, pi, pane.id, pane.kind)
-                  }}
-                  className={cn(
-                    'group/pane relative py-2 px-1 flex rounded-lg m-1 items-center justify-between gap-1 cursor-pointer',
-                    focusedPaneId === pane.id ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
-                  )}
-                >
-                  <div className='flex gap-1'>
-                    {(() => {
-                      const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
-                      console.log({ Icon: !!Icon })
-                      return <div className='size-4.5 mx-1'>
-                        <Icon className="size-full stroke-2" />
+            return (
+              <div
+                className="relative flex flex-col mt-1"
+                onMouseLeave={() => setHoveredPaneId(null)}
+              >
+                {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2'> no panes</div>}
+                {focusedTab.tiles.flatMap((tile) =>
+                  tile.panes.map((pane) => (
+                    <div
+                      key={pane.id}
+                      onClick={() => onFocusPane(pane.id)}
+                      onMouseEnter={() => setHoveredPaneId(pane.id)}
+                      onContextMenu={e => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        onContextMenu(e, origIdx, tile.id, 0, pane.id, pane.kind)
+                      }}
+                      className={cn(
+                        'group/pane relative z-10 p-2 my-1 mx-2 flex rounded-lg items-center justify-between gap-2 cursor-pointer',
+                        focusedPaneId === pane.id ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
+                      )}
+                    >
+                      {hoveredPaneId === pane.id && (
+                        <motion.div
+                          layoutId="pane-indicator"
+                          className="absolute inset-0 rounded-lg bg-secondary/15"
+                          transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                        />
+                      )}
+                      <div className='relative z-10 flex gap-1'>
+                        {(() => {
+                          const Icon = paneRegistry.getIcon(pane.kind) ?? FolderOne
+                          return <div className='size-4.5'>
+                            <Icon className="size-full stroke-2" />
+                          </div>
+                        })()}
+                        <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
                       </div>
-                    })()}
-                    <span>{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
-                  </div>
-                  <span className={cn(
-                    'px-2 text-xs group-hover/pane:opacity-0',
-                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground/20'
-                  )}>2h ago</span>
-                  <button
-                    onClick={e => {
-                      e.stopPropagation()
-                      onOpenSettings(ws.id, ws.name)
-                    }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover/pane:opacity-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-opacity"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-              ))
+                      <span className={cn(
+                        'relative z-10 text-xs group-hover/pane:opacity-0',
+                        focusedPaneId === pane.id ? 'text-muted-foreground' : 'text-muted-foreground/20'
+                      )}>2h ago</span>
+                      <button
+                        onClick={e => {
+                          e.stopPropagation()
+                          onOpenSettings(ws.id, ws.name)
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             )
           })()}
-        </CollapsibleContent>
-      </Collapsible>
+        </Accordion>
+        <button
+          onClick={e => {
+            e.stopPropagation()
+            onOpenSettings(ws.id, ws.name)
+          }}
+          className="absolute right-0 top-0.5 opacity-0 scale-95 group-hover/workspace:opacity-100 group-hover/workspace:scale-100 group-hover/workspace:animate-in group-hover/workspace:fade-in group-hover/workspace:zoom-in-95 p-1 rounded hover:text-foreground text-muted-foreground transition-none z-20"
+        >
+          <Dots className="size-9" />
+        </button>
+      </div>
     </SortableItem>
   )
 }
@@ -373,13 +306,6 @@ export function SidebarWorkspace({
 }) {
   const { tree: workspaces } = useWorkspacesTree()
   const { focusedWs, focusedPaneId, selectWorkspace, focusPaneById, workspaces: tilingWorkspaces } = useTilingStore()
-
-  const [ctxMenu, setCtxMenu] = useState<{
-    open: boolean; x: number; y: number; wsIdx: number
-    columnId?: string; rowIdx?: number; paneId?: number; paneKind?: string
-  }>({
-    open: false, x: 0, y: 0, wsIdx: 0,
-  })
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
 
@@ -457,10 +383,13 @@ export function SidebarWorkspace({
                     onSelectWorkspace={selectWorkspace}
                     onFocusPane={(paneId) => focusPaneById(paneId)}
                     onContextMenu={(e, wsIdx, columnId, rowIdx, paneId, paneKind) => {
-                      setCtxMenu({
-                        open: true, x: e.clientX, y: e.clientY, wsIdx,
-                        columnId, rowIdx, paneId, paneKind,
-                      })
+                      const tabId = (() => {
+                        const ws = workspaces[wsIdx]
+                        if (!ws) return 0
+                        const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
+                        return tilingWs?.focusedTabId ?? ws.focusedTabId
+                      })()
+                      showWorkspaceContextMenu(e, wsIdx, tabId, columnId, rowIdx, paneId, paneKind)
                     }}
                     onOpenSettings={(wsId, wsName) => {
                       setSettingsDialog({ open: true, wsId, wsName })
@@ -472,23 +401,6 @@ export function SidebarWorkspace({
           </Sortable>
         </ScrollFade>
       </SidebarGroup>
-      <WorkspaceContextMenu
-        open={ctxMenu.open}
-        x={ctxMenu.x}
-        y={ctxMenu.y}
-        wsIdx={ctxMenu.wsIdx}
-        tabId={(() => {
-          const ws = workspaces[ctxMenu.wsIdx]
-          if (!ws) return 0
-          const tilingWs = tilingWorkspaces.find(tw => tw.id === ws.id)
-          return tilingWs?.focusedTabId ?? ws.focusedTabId
-        })()}
-        columnId={ctxMenu.columnId}
-        rowIdx={ctxMenu.rowIdx}
-        paneId={ctxMenu.paneId}
-        paneKind={ctxMenu.paneKind}
-        onClose={() => setCtxMenu(prev => ({ ...prev, open: false }))}
-      />
       <WorkspaceSettingsDialog
         open={settingsDialog.open}
         onOpenChange={open => setSettingsDialog(prev => ({ ...prev, open }))}

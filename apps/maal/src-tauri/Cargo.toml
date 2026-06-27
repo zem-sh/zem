@@ -24,16 +24,10 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["net", "rt", "sync", "io-util", "macros"] }
-tokio-tungstenite = "0.24"
 tokio-stream = { version = "0.1", features = ["net"] }
-futures-util = { version = "0.3", features = ["sink"] }
-libc = "0.2"
 dirs = "6"
-opener = "0.7"
-toml = "0.8"
 tauri-plugin-terminal-pane = { path = "../../../packages/terminal-pane/src-tauri" }
 tauri-plugin-explorer-pane = { path = "../../../packages/explorer-pane/src-tauri" }
 tracing = "0.1"
 maal-common = { path = "../../../crates/maal-common" }
-tonic = "0.12"
 

@@ -6,6 +6,7 @@ import "google/protobuf/empty.proto";
 // App → Addon: lifecycle events and command dispatch
 service AddonLifecycle {
     rpc OnCreate  (CreateEvent)  returns (CreateResponse);
+    rpc OnAttach  (AttachEvent)  returns (AttachResponse);
     rpc OnDestroy (DestroyEvent) returns (google.protobuf.Empty);
     rpc OnResize  (ResizeEvent)  returns (google.protobuf.Empty);
     rpc OnFocus   (FocusEvent)   returns (google.protobuf.Empty);
@@ -25,12 +26,21 @@ message CreateEvent {
     int32  workspace_id = 3;
     string cwd          = 4;
     string extra        = 5;   // panes.extra JSON — addon-specific config
-    string db_token     = 6;
-    string db_endpoint  = 7;   // app's internal AddonDb gRPC address
 }
 
 message CreateResponse {
     string extra = 1;  // if non-empty, written back to panes.extra
+}
+
+message AttachEvent {
+    int32  pane_id      = 1;
+    int32  tab_id       = 2;
+    int32  workspace_id = 3;
+    string extra        = 4;
+}
+
+message AttachResponse {
+    string extra = 1;
 }
 
 message DestroyEvent {

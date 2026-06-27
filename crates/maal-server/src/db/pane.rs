@@ -72,37 +72,6 @@ impl Database {
         Ok(())
     }
 
-    pub async fn load_pane_data(&self, pane_id: i32, kind: &str) -> Result<Option<Vec<u8>>> {
-        let conn = self.db.connect()?;
-        let mut rows = conn
-            .query(
-                "SELECT data FROM pane_data WHERE pane_id = ?1 AND kind = ?2 ORDER BY seq",
-                (pane_id, kind),
-            )
-            .await?;
-        let mut chunks: Vec<Vec<u8>> = Vec::new();
-        while let Some(row) = rows.next().await? {
-            let data = row.get_value(0)?.as_blob().cloned().unwrap_or_default();
-            chunks.push(data);
-        }
-        if chunks.is_empty() {
-            return Ok(None);
-        }
-        let total_len: usize = chunks.iter().map(|c| c.len()).sum();
-        let mut result = Vec::with_capacity(total_len);
-        for chunk in chunks {
-            result.extend_from_slice(&chunk);
-        }
-        Ok(Some(result))
-    }
-
-    pub async fn clear_pane_data(&self, pane_id: i32) -> Result<()> {
-        let conn = self.db.connect()?;
-        conn.execute("DELETE FROM pane_data WHERE pane_id = ?1", (pane_id,))
-            .await?;
-        Ok(())
-    }
-
     pub async fn get_pane_cwd(&self, pane_id: i32) -> Result<Option<String>> {
         let conn = self.db.connect()?;
         let mut rows = conn
@@ -126,38 +95,6 @@ impl Database {
         conn.execute(
             "UPDATE panes SET status = ?1 WHERE id = ?2",
             (status, pane_id),
-        )
-        .await?;
-        Ok(())
-    }
-
-    pub async fn set_pane_extra_field(&self, pane_id: i32, key: &str, value: &str) -> Result<()> {
-        let conn = self.db.connect()?;
-        let extra_str = {
-            let mut rows = conn
-                .query("SELECT extra FROM panes WHERE id = ?1", [pane_id])
-                .await?;
-            match rows.next().await? {
-                Some(row) => row
-                    .get_value(0)?
-                    .as_text()
-                    .cloned()
-                    .unwrap_or_else(|| "{}".to_string()),
-                None => "{}".to_string(),
-            }
-        };
-        let mut extra: serde_json::Value =
-            serde_json::from_str(&extra_str).unwrap_or(serde_json::json!({}));
-        if let Some(obj) = extra.as_object_mut() {
-            obj.insert(
-                key.to_string(),
-                serde_json::Value::String(value.to_string()),
-            );
-        }
-        let new_extra = serde_json::to_string(&extra)?;
-        conn.execute(
-            "UPDATE panes SET extra = ?1 WHERE id = ?2",
-            (new_extra.as_str(), pane_id),
         )
         .await?;
         Ok(())

@@ -86,8 +86,30 @@ impl Database {
     }
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {
+        let tab = self.get_tab(id).await?.unwrap();
+        let workspace_id = tab.workspace_id;
+
         let conn = self.db.connect()?;
         conn.execute("DELETE FROM tabs WHERE id = ?1", [id]).await?;
+
+        // If no tabs remain, delete the workspace
+        let count: i32 = {
+            let mut rows = conn
+                .query(
+                    "SELECT COUNT(*) FROM tabs WHERE workspace_id = ?1",
+                    [workspace_id],
+                )
+                .await?;
+            if let Some(row) = rows.next().await? {
+                row.get_value(0)?.as_integer().copied().unwrap_or(0) as i32
+            } else {
+                0
+            }
+        };
+        if count == 0 {
+            conn.execute("DELETE FROM workspaces WHERE id = ?1", [workspace_id])
+                .await?;
+        }
         Ok(())
     }
 }

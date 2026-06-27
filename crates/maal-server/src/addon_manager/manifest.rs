@@ -1,13 +1,11 @@
-use std::collections::HashMap;
-use std::path::Path;
-
 use serde::Deserialize;
+use std::path::Path;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AddonManifest {
     pub addon: AddonMetadata,
     #[serde(default)]
-    pub commands: HashMap<String, CommandConfig>,
+    pub commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -18,16 +16,6 @@ pub struct AddonMetadata {
     pub executable: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub hooks: Vec<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct CommandConfig {
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub streaming: bool,
 }
 
 impl AddonManifest {

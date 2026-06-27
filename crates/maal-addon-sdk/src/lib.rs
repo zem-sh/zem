@@ -3,8 +3,8 @@ pub use maal_common::proto_addon_lifecycle as lifecycle;
 pub use lifecycle::{
     addon_lifecycle_client::AddonLifecycleClient,
     addon_lifecycle_server::{AddonLifecycle, AddonLifecycleServer},
-    BlurEvent, CommandRequest, CommandResponse, CreateEvent, CreateResponse, DestroyEvent,
-    FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
+    AttachEvent, AttachResponse, BlurEvent, CommandRequest, CommandResponse, CreateEvent,
+    CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
 };
 
 pub use tonic::{Request, Response, Status, Streaming};

@@ -607,8 +607,24 @@ impl MaalService for MaalServiceImpl {
         request: Request<DeleteTabRequest>,
     ) -> Result<Response<DeleteTabResponse>, Status> {
         let req = request.into_inner();
-        let db = self.db.lock().await;
-        db.delete_tab(req.id).await.map_err(internal_err)?;
+
+        // Clean up addon sessions for all panes in this tab
+        {
+            let db_lock = self.db.lock().await;
+            if let Ok(panes) = db_lock.list_panes_by_tab(req.id).await {
+                for pane in panes {
+                    let _ = self.addon_manager.on_destroy(&pane.kind, pane.id, "user").await;
+                    self.addon_manager.deactivate_session(&pane.kind, pane.id).await;
+                }
+            }
+        }
+
+        // Delete tab (and workspace if last tab)
+        {
+            let db_lock = self.db.lock().await;
+            db_lock.delete_tab(req.id).await.map_err(internal_err)?;
+        }
+
         Ok(Response::new(DeleteTabResponse {}))
     }
 
@@ -661,12 +677,22 @@ impl MaalService for MaalServiceImpl {
                                         pane_kind = Some(pane_kind_str.clone());
                                         pane_id = Some(pid);
 
-                                        // Call on_create to initialize the addon session (e.g., create PTY)
-                                        let cwd_str = pane_cwd.as_deref().unwrap_or("");
-                                        if let Err(e) = addon_manager.on_create(
-                                            pid, 0, 0, Some(cwd_str), &init.to_string(), &pane_kind_str,
-                                        ).await {
-                                            tracing::warn!("on_create failed for pane {}: {}", pid, e);
+                                        // Route to on_create (new session) or on_attach (existing session)
+                                        let has_session = addon_manager.has_session(&pane_kind_str, pid).await;
+                                        if has_session {
+                                            tracing::info!("StreamPane init: attaching to existing session for pane {}", pid);
+                                            if let Err(e) = addon_manager.on_attach(
+                                                pid, 0, 0, &init.to_string(), &pane_kind_str,
+                                            ).await {
+                                                tracing::warn!("on_attach failed for pane {}: {}", pid, e);
+                                            }
+                                        } else {
+                                            let cwd_str = pane_cwd.as_deref().unwrap_or("");
+                                            if let Err(e) = addon_manager.on_create(
+                                                pid, 0, 0, Some(cwd_str), &init.to_string(), &pane_kind_str,
+                                            ).await {
+                                                tracing::warn!("on_create failed for pane {}: {}", pid, e);
+                                            }
                                         }
 
                                         match addon_manager.init_stream(&pane_kind_str, pid).await {
@@ -741,6 +767,7 @@ impl MaalService for MaalServiceImpl {
                                     })).await;
 
                                     let kind_str = pane_kind.as_deref().unwrap_or("terminal");
+                                    addon_manager.deactivate_session(kind_str, pid).await;
                                     let _ = addon_manager.on_destroy(kind_str, pid, "exit").await;
                                     break;
                                 }

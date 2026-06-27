@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -24,9 +24,12 @@ import { Bell, CogFour, Database, FolderOne, Plus, Search, Terminal } from '@myn
 import { BotIcon } from 'lucide-react'
 import { useConnections, useWorkspacesTree } from '@/lib/queries'
 import { SidebarWorkspace } from './sidebar-workspace'
+import { Menu } from '@tauri-apps/api/menu'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LogicalPosition } from '@tauri-apps/api/dpi'
 
 export function AppSidebar() {
-  const { sidebarMode } = useSidebar()
+  const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
@@ -38,6 +41,23 @@ export function AppSidebar() {
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set([2, 3, 4]))
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const isDragging = useRef<number | null>(null)
+
+  const handleContextMenu = useCallback(async (e: React.MouseEvent) => {
+    e.preventDefault()
+    const menu = await Menu.new({
+      items: [
+        {
+          id: 'toggle-side',
+          text: `Move to ${sidebarSide === 'left' ? 'Right' : 'Left'}`,
+          action: () => {
+            setSidebarSide(sidebarSide === 'left' ? 'right' : 'left')
+          },
+        },
+      ],
+    })
+    const appWindow = getCurrentWindow()
+    await menu.popup(new LogicalPosition(e.clientX, e.clientY), appWindow)
+  }, [sidebarSide, setSidebarSide])
 
   const toggleCollapse = (i: number) =>
     setCollapsed((prev) => {
@@ -88,17 +108,23 @@ export function AppSidebar() {
   }
 
   return (
-    <Sidebar collapsible={sidebarMode === 'floating' ? 'floating' : 'none'}>
+    <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader>
         <div data-tauri-drag-region className='flex justify-between'>
           <div className='flex  items-center gap-2'>
-            <TrafficLights />
-            <SidebarTrigger />
+            {sidebarSide === 'left' && <TrafficLights />}
+            {sidebarSide === 'left' ? <SidebarTrigger /> : (
+              <Button className='-ml-3' size={"icon-lg"} variant={"ghost"}>
+                <Bell strokeWidth={2.5} />
+              </Button>
+            )}
           </div>
           <div>
-            <Button className='-mr-2.5' size={"icon-lg"} variant={"ghost"}>
-              <Bell strokeWidth={2.5} />
-            </Button>
+            {sidebarSide === 'left' ? (
+              <Button className='-mr-2.5' size={"icon-lg"} variant={"ghost"}>
+                <Bell strokeWidth={2.5} />
+              </Button>
+            ) : <SidebarTrigger className='-mr-2' />}
           </div>
         </div>
       </SidebarHeader>

@@ -7,8 +7,8 @@ use tonic::{Request, Response, Status, Streaming};
 
 use maal_common::proto_addon_lifecycle::{
     addon_lifecycle_server::{AddonLifecycle, AddonLifecycleServer},
-    BlurEvent, CommandRequest, CommandResponse, CreateEvent, CreateResponse, DestroyEvent,
-    FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
+    AttachEvent, AttachResponse, BlurEvent, CommandRequest, CommandResponse, CreateEvent,
+    CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
 };
 
 struct GeneralAddon {
@@ -36,6 +36,15 @@ impl AddonLifecycle for GeneralAddon {
         panes.insert(req.pane_id, ());
 
         Ok(Response::new(CreateResponse {
+            extra: String::new(),
+        }))
+    }
+
+    async fn on_attach(
+        &self,
+        _request: Request<AttachEvent>,
+    ) -> Result<Response<AttachResponse>, Status> {
+        Ok(Response::new(AttachResponse {
             extra: String::new(),
         }))
     }

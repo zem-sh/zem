@@ -23,6 +23,7 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
+    "@emotion/is-prop-valid": "^1.4.0",
     "@maal/pane": "workspace:*",
     "@number-flow/react": "^0.6.0",
     "@visx/curve": "4.0.1-alpha.0",

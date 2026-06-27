@@ -5,12 +5,4 @@ version     = "1.0.0"
 executable  = "./stats-addon"
 description = "System stats pane"
 
-hooks = ["on_create", "on_destroy"]
-
-db_tables  = []
-db_access  = "none"
-
-[commands]
-get_stats      = { description = "Get system stats", streaming = false }
-get_processes  = { description = "Get process list", streaming = false }
-status         = { description = "Get pane status", streaming = false }
+commands = ["get_stats", "get_processes", "status"]

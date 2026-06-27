@@ -1,17 +1,15 @@
 pub mod manifest;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
 
 use anyhow::Result;
-use tokio::sync::broadcast;
-use tonic::Request;
+use tokio::sync::{broadcast, Mutex};
 
-use maal_common::proto::Pane;
 use maal_common::proto_addon_lifecycle::{
-    addon_lifecycle_client::AddonLifecycleClient, BlurEvent, CommandRequest, CommandResponse,
-    CreateEvent, CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent,
-    SubscribeRequest,
+    addon_lifecycle_client::AddonLifecycleClient, AttachEvent, CommandRequest, CommandResponse,
+    CreateEvent, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
 };
 use maal_common::PaneOutputEvent;
 
@@ -25,35 +23,35 @@ pub struct AddonEntry {
 
 pub struct AddonManager {
     addons: HashMap<String, AddonEntry>,
-    db_endpoint: String,
-    output_channels: HashMap<i32, broadcast::Sender<PaneOutputEvent>>,
+    active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
 }
 
 impl AddonManager {
-    pub async fn load_all(
-        addons_dir: &Path,
-        db_endpoint: &str,
-    ) -> Result<Self> {
+    pub async fn load_all(addons_dir: &Path, db_endpoint: &str) -> Result<Self> {
         let mut addons = HashMap::new();
-        let output_channels = HashMap::new();
 
         if !addons_dir.exists() {
-            tracing::info!("Addon directory {} does not exist, skipping", addons_dir.display());
+            tracing::info!(
+                "Addon directory {} does not exist, skipping",
+                addons_dir.display()
+            );
             return Ok(Self {
                 addons,
-                db_endpoint: db_endpoint.to_string(),
-                output_channels,
+                active_sessions: Arc::new(Mutex::new(HashMap::new())),
             });
         }
 
         let entries = match std::fs::read_dir(addons_dir) {
             Ok(e) => e,
             Err(e) => {
-                tracing::error!("Failed to read addon directory {}: {}", addons_dir.display(), e);
+                tracing::error!(
+                    "Failed to read addon directory {}: {}",
+                    addons_dir.display(),
+                    e
+                );
                 return Ok(Self {
                     addons,
-                    db_endpoint: db_endpoint.to_string(),
-                    output_channels,
+                    active_sessions: Arc::new(Mutex::new(HashMap::new())),
                 });
             }
         };
@@ -85,15 +83,23 @@ impl AddonManager {
             }
 
             // Clean up stale socket
-            let socket_path = format!("/tmp/maal-addons/{}.sock", kind);
-            let _ = std::fs::remove_file(&socket_path);
+            let addon_dir = std::env::temp_dir().join("maal-addons");
+            let socket_path = addon_dir.join(format!("{}.sock", kind));
+            if let Err(e) = std::fs::remove_file(&socket_path) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    tracing::warn!("Failed to remove stale socket {}: {}", socket_path.display(), e);
+                }
+            }
 
             // Ensure socket directory exists
-            let _ = std::fs::create_dir_all("/tmp/maal-addons");
+            if let Err(e) = std::fs::create_dir_all(&addon_dir) {
+                tracing::error!("Failed to create addon socket directory {}: {}", addon_dir.display(), e);
+                continue;
+            }
 
             // Spawn the addon process
             let mut child = match tokio::process::Command::new(&exec_path)
-                .env("ADDON_SOCKET", &socket_path)
+                .env("ADDON_SOCKET", socket_path.to_str().unwrap_or_default())
                 .env("ADDON_DB_ENDPOINT", db_endpoint)
                 .env("ADDON_LOG_LEVEL", "info")
                 .kill_on_drop(true)
@@ -112,20 +118,20 @@ impl AddonManager {
             };
 
             // Wait for socket to appear (up to 5 seconds)
-            let connected = wait_for_socket(&socket_path, 5000).await;
+            let connected = wait_for_socket(socket_path.to_str().unwrap_or_default(), 5000).await;
             if !connected {
                 tracing::error!(
                     "Addon {} (kind: {}) did not create socket {} within 5s",
                     manifest.addon.name,
                     kind,
-                    socket_path
+                    socket_path.display()
                 );
                 let _ = child.kill().await;
                 continue;
             }
 
             // Connect to the addon's gRPC server
-            let client = match connect_unix(&socket_path).await {
+            let client = match connect_unix(socket_path.to_str().unwrap_or_default()).await {
                 Ok(c) => AddonLifecycleClient::new(c),
                 Err(e) => {
                     tracing::error!(
@@ -146,17 +152,19 @@ impl AddonManager {
                 manifest.addon.version
             );
 
-            addons.insert(kind, AddonEntry {
-                manifest,
-                child: Some(child),
-                client,
-            });
+            addons.insert(
+                kind,
+                AddonEntry {
+                    manifest,
+                    child: Some(child),
+                    client,
+                },
+            );
         }
 
         Ok(Self {
             addons,
-            db_endpoint: db_endpoint.to_string(),
-            output_channels,
+            active_sessions: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
@@ -179,13 +187,53 @@ impl AddonManager {
                 workspace_id,
                 cwd: cwd.unwrap_or("").to_string(),
                 extra: extra.to_string(),
-                db_token: String::new(),
-                db_endpoint: self.db_endpoint.clone(),
             })
             .await
             .map_err(|e| anyhow::anyhow!("on_create failed: {}", e))?;
 
+        // Track this pane as active
+        {
+            let mut sessions = self.active_sessions.lock().await;
+            sessions.entry(kind.to_string()).or_default().insert(pane_id);
+        }
+
         Ok(resp.into_inner().extra)
+    }
+
+    pub async fn on_attach(
+        &self,
+        pane_id: i32,
+        tab_id: i32,
+        workspace_id: i32,
+        extra: &str,
+        kind: &str,
+    ) -> Result<String> {
+        let entry = self.entry_for_kind(kind)?;
+
+        let mut client = entry.client.clone();
+        let resp = client
+            .on_attach(AttachEvent {
+                pane_id,
+                tab_id,
+                workspace_id,
+                extra: extra.to_string(),
+            })
+            .await
+            .map_err(|e| anyhow::anyhow!("on_attach failed: {}", e))?;
+
+        Ok(resp.into_inner().extra)
+    }
+
+    pub async fn deactivate_session(&self, kind: &str, pane_id: i32) {
+        let mut sessions = self.active_sessions.lock().await;
+        if let Some(panes) = sessions.get_mut(kind) {
+            panes.remove(&pane_id);
+        }
+    }
+
+    pub async fn has_session(&self, kind: &str, pane_id: i32) -> bool {
+        let sessions = self.active_sessions.lock().await;
+        sessions.get(kind).map_or(false, |panes| panes.contains(&pane_id))
     }
 
     pub async fn on_destroy(&self, kind: &str, pane_id: i32, reason: &str) -> Result<()> {
@@ -235,16 +283,6 @@ impl AddonManager {
         Ok(())
     }
 
-    pub async fn on_blur(&self, kind: &str, pane_id: i32) -> Result<()> {
-        let entry = self.entry_for_kind(kind)?;
-        let mut client = entry.client.clone();
-        client
-            .on_blur(BlurEvent { pane_id })
-            .await
-            .map_err(|e| anyhow::anyhow!("on_blur failed: {}", e))?;
-        Ok(())
-    }
-
     pub async fn execute_command(
         &self,
         kind: &str,
@@ -270,7 +308,10 @@ impl AddonManager {
         &self,
         kind: &str,
         pane_id: i32,
-    ) -> Result<(broadcast::Sender<PaneOutputEvent>, tonic::Streaming<OutputEvent>)> {
+    ) -> Result<(
+        broadcast::Sender<PaneOutputEvent>,
+        tonic::Streaming<OutputEvent>,
+    )> {
         let entry = self.entry_for_kind(kind)?;
         let mut client = entry.client.clone();
         let stream = client
@@ -289,11 +330,14 @@ impl AddonManager {
         let mut client = entry.client.clone();
 
         // Execute a special "input" command to send data to the addon
-        client.execute_command(CommandRequest {
-            pane_id,
-            command: "input".to_string(),
-            payload: data.to_vec(),
-        }).await.map_err(|e| anyhow::anyhow!("write_input failed: {}", e))?;
+        client
+            .execute_command(CommandRequest {
+                pane_id,
+                command: "input".to_string(),
+                payload: data.to_vec(),
+            })
+            .await
+            .map_err(|e| anyhow::anyhow!("write_input failed: {}", e))?;
 
         Ok(())
     }
@@ -304,7 +348,7 @@ impl AddonManager {
             .map(|entry| AddonInfo {
                 name: entry.manifest.addon.name.clone(),
                 kind: entry.manifest.addon.kind.clone(),
-                commands: entry.manifest.commands.keys().cloned().collect(),
+                commands: entry.manifest.commands.clone(),
             })
             .collect()
     }
@@ -317,7 +361,10 @@ impl AddonManager {
             }
         }
         // Clean up socket directory
-        let _ = std::fs::remove_dir_all("/tmp/maal-addons");
+        let addon_dir = std::env::temp_dir().join("maal-addons");
+        if let Err(e) = std::fs::remove_dir_all(&addon_dir) {
+            tracing::warn!("Failed to remove addon socket directory: {}", e);
+        }
     }
 
     fn entry_for_kind(&self, kind: &str) -> Result<&AddonEntry> {

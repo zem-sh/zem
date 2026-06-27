@@ -10,8 +10,8 @@ use tonic::{Request, Response, Status};
 
 use maal_addon_sdk::{AddonContext, AddonLifecycleServer};
 use maal_addon_sdk::lifecycle::{
-    BlurEvent, CommandRequest, CommandResponse, CreateEvent, CreateResponse, DestroyEvent,
-    FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
+    AttachEvent, AttachResponse, BlurEvent, CommandRequest, CommandResponse, CreateEvent,
+    CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
 };
 
 const SCROLLBACK_CAPACITY: usize = 10 * 1024 * 1024;
@@ -158,14 +158,31 @@ impl maal_addon_sdk::lifecycle::addon_lifecycle_server::AddonLifecycle for Termi
             ctx.set_pane_id(req.pane_id);
         }
 
-        let mut sessions = self.sessions.lock().await;
-        if let Some(session) = sessions.get_mut(&req.pane_id) {
-            tracing::info!("Terminal addon: on_create pane {} - session already exists, reusing", req.pane_id);
-            session.reader_running.store(true, std::sync::atomic::Ordering::Relaxed);
-            return Ok(Response::new(CreateResponse { extra: String::new() }));
-        }
-
         tracing::info!("Terminal addon: on_create pane {}", req.pane_id);
+
+        // If a session already exists for this pane (server restarted), save its scrollback before replacing
+        {
+            let mut sessions = self.sessions.lock().await;
+            if let Some(old_session) = sessions.remove(&req.pane_id) {
+                tracing::info!("Terminal addon: on_create pane {} - saving scrollback from existing session", req.pane_id);
+                old_session.reader_running.store(false, std::sync::atomic::Ordering::Relaxed);
+                let data = old_session.scrollback.lock().await.get_all();
+                let cwd = old_session.cwd.lock().await.clone();
+                drop(old_session.writer);
+                drop(old_session.child);
+
+                if !data.is_empty() {
+                    let mut ctx = self.ctx.lock().await;
+                    let _ = ctx.append_data("scrollback", &data).await;
+                }
+                if let Some(cwd) = cwd {
+                    if !cwd.is_empty() {
+                        let mut ctx = self.ctx.lock().await;
+                        let _ = ctx.set_cwd(&cwd).await;
+                    }
+                }
+            }
+        }
 
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
 
@@ -276,12 +293,39 @@ impl maal_addon_sdk::lifecycle::addon_lifecycle_server::AddonLifecycle for Termi
             })
             .map_err(|e| Status::internal(format!("failed to spawn reader: {}", e)))?;
 
-        sessions.insert(pane_id, PtySession {
-            writer, child, output_tx, reader_running, scrollback, cwd,
-        });
+        {
+            let mut sessions = self.sessions.lock().await;
+            sessions.insert(pane_id, PtySession {
+                writer, child, output_tx, reader_running, scrollback, cwd,
+            });
+        }
 
         tracing::info!("Terminal addon: created PTY session for pane {}", pane_id);
         Ok(Response::new(CreateResponse { extra: String::new() }))
+    }
+
+    async fn on_attach(
+        &self,
+        request: Request<AttachEvent>,
+    ) -> Result<Response<AttachResponse>, Status> {
+        let req = request.into_inner();
+
+        // Update SDK context with per-pane pane_id
+        {
+            let mut ctx = self.ctx.lock().await;
+            ctx.set_pane_id(req.pane_id);
+        }
+
+        let mut sessions = self.sessions.lock().await;
+        if let Some(session) = sessions.get_mut(&req.pane_id) {
+            tracing::info!("Terminal addon: on_attach pane {} - reusing existing session", req.pane_id);
+            // Re-enable reader if it was paused
+            session.reader_running.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            tracing::warn!("Terminal addon: on_attach pane {} - no session found, ignoring", req.pane_id);
+        }
+
+        Ok(Response::new(AttachResponse { extra: String::new() }))
     }
 
     async fn on_destroy(
@@ -408,7 +452,17 @@ impl maal_addon_sdk::lifecycle::addon_lifecycle_server::AddonLifecycle for Termi
             });
             Ok(Response::new(Box::pin(tokio_stream::wrappers::ReceiverStream::new(output_rx))))
         } else {
-            Err(Status::not_found(format!("pane {} not found", req.pane_id)))
+            // Session doesn't exist yet (on_create hasn't run), load scrollback from DB
+            tracing::info!("Terminal addon: subscribe_output pane {} - no session yet, loading scrollback from DB", req.pane_id);
+            drop(sessions);
+            let mut ctx = self.ctx.lock().await;
+            let scrollback_data = ctx.get_data("scrollback").await.unwrap_or_default();
+
+            let (output_tx, output_rx) = mpsc::channel(256);
+            if !scrollback_data.is_empty() {
+                let _ = output_tx.send(Ok(OutputEvent { data: scrollback_data, exited: false })).await;
+            }
+            Ok(Response::new(Box::pin(tokio_stream::wrappers::ReceiverStream::new(output_rx))))
         }
     }
 }

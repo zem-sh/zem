@@ -28,6 +28,8 @@ const SIDEBAR_BLUR_START = 18
 
 type SidebarMode = "normal" | "icon" | "floating"
 
+type SidebarSide = "left" | "right"
+
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
   open: boolean
@@ -39,6 +41,8 @@ type SidebarContextProps = {
   setSidebarMode: (mode: SidebarMode) => void
   toggleFloatMode: () => void
   modeChanged: boolean
+  sidebarSide: SidebarSide
+  setSidebarSide: (side: SidebarSide) => void
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -93,6 +97,17 @@ function SidebarProvider({
   const setSidebarWidth = React.useCallback((width: string) => {
     setSidebarWidthState(width)
     try { localStorage.setItem('sidebar-width', width) }
+    catch { }
+  }, [])
+
+  // Sidebar side (left / right)
+  const [sidebarSide, setSidebarSideState] = React.useState<SidebarSide>(() => {
+    try { return (localStorage.getItem('sidebar-side') as SidebarSide) || 'left' }
+    catch { return 'left' }
+  })
+  const setSidebarSide = React.useCallback((side: SidebarSide) => {
+    setSidebarSideState(side)
+    try { localStorage.setItem('sidebar-side', side) }
     catch { }
   }, [])
 
@@ -155,8 +170,10 @@ function SidebarProvider({
       setSidebarMode,
       toggleFloatMode,
       modeChanged,
+      sidebarSide,
+      setSidebarSide,
     }),
-    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode, modeChanged]
+    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode, modeChanged, sidebarSide, setSidebarSide]
   )
 
   return (
@@ -215,7 +232,9 @@ function Sidebar({
         transform: sidebarMode === 'normal' ? 'none' : 'translateX(-2rem)',
         pointerEvents: sidebarMode === 'normal' ? 'auto' : 'none',
         transition: 'opacity 200ms ease, transform 200ms ease',
+        order: side === 'right' ? 999 : 0,
       } as React.CSSProperties}
+      {...props}
     >
       <div
         data-slot="sidebar-gap"
@@ -234,7 +253,6 @@ function Sidebar({
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
-        {...props}
       >
         <div
           data-sidebar="sidebar"
@@ -258,7 +276,8 @@ function FloatingSidebar({
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
 }) {
-  const { open, setOpen, modeChanged } = useSidebar()
+  const { open, setOpen, modeChanged, sidebarSide } = useSidebar()
+  const effectiveSide = side ?? sidebarSide
   const noiseAmount = useTilingStore(s => s.noiseAmount)
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
@@ -266,14 +285,17 @@ function FloatingSidebar({
   // Edge hover detection
   React.useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      if (e.clientX < 10 && !visible) {
+      const isAtEdge = effectiveSide === 'right'
+        ? e.clientX > window.innerWidth - 10
+        : e.clientX < 10
+      if (isAtEdge && !visible) {
         setVisible(true)
         setOpen(true)
       }
     }
     window.addEventListener('mousemove', onMove)
     return () => window.removeEventListener('mousemove', onMove)
-  }, [visible, setOpen])
+  }, [visible, setOpen, effectiveSide])
 
   const handleMouseLeave = () => {
     if (isResizing.current) return
@@ -303,22 +325,28 @@ function FloatingSidebar({
 
   return (
     <>
-      {/* Hover zone at left edge */}
-      <div className="fixed left-0 top-0 bottom-0 w-6 z-40" />
+      {/* Hover zone at edge */}
+      <div className={cn(
+        "fixed top-0 bottom-0 w-6 z-40",
+        effectiveSide === 'right' ? 'right-0' : 'left-0'
+      )} />
       {/* Floating sidebar */}
       <div
         data-slot="sidebar-container"
-        data-side={side}
+        data-side={effectiveSide}
         className={cn(
-          "fixed left-0 top-0 bottom-0 z-50 p-2",
+          "fixed top-0 bottom-0 z-50 p-2",
           "flex flex-col min-w-56",
           "will-change-transform",
           "w-(--sidebar-width)",
+          effectiveSide === 'right' ? 'right-0' : 'left-0',
           className
         )}
         style={{
-          transform: open ? 'translate3d(0,0,0)' : 'translate3d(-110%,0,0)',
-          transformOrigin: '0 50%',
+          transform: effectiveSide === 'right'
+            ? open ? 'translate3d(0,0,0)' : 'translate3d(110%,0,0)'
+            : open ? 'translate3d(0,0,0)' : 'translate3d(-110%,0,0)',
+          transformOrigin: effectiveSide === 'right' ? '100% 50%' : '0 50%',
           transition: modeChanged ? 'none' : 'transform 500ms cubic-bezier(0.16,1,0.3,1)',
         }}
         onMouseEnter={handleMouseEnter}
@@ -354,7 +382,7 @@ function FloatingSidebar({
 }
 
 function SidebarResizeHandle() {
-  const { setSidebarWidth, sidebarWidth } = useSidebar()
+  const { setSidebarWidth, sidebarWidth, sidebarSide } = useSidebar()
   const dragging = React.useRef(false)
   const wasDrag = React.useRef(false)
   const ref = React.useRef<HTMLDivElement>(null)
@@ -384,8 +412,10 @@ function SidebarResizeHandle() {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
       wasDrag.current = true
-      const deltaRem = (e.clientX - startX.current) / 16
-      const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + deltaRem))
+      const delta = sidebarSide === 'right'
+        ? (startX.current - e.clientX) / 16
+        : (e.clientX - startX.current) / 16
+      const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + delta))
       widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
       wrapper?.style.setProperty('--sidebar-width', widthRef.current)
@@ -413,13 +443,16 @@ function SidebarResizeHandle() {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth])
+  }, [setSidebarWidth, sidebarSide])
 
   return (
     <div
       ref={ref}
       data-sidebar-resize-handle
-      className="absolute right-2 top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded"
+      className={cn(
+        "absolute top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded",
+        sidebarSide === 'right' ? 'left-2' : 'right-2'
+      )}
     />
   )
 }
@@ -429,7 +462,7 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleFloatMode } = useSidebar()
+  const { toggleFloatMode, sidebarSide } = useSidebar()
 
   return (
     <Button
@@ -444,14 +477,14 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <SidebarIcon strokeWidth={2.5} className="cn-rtl-flip" />
+      <SidebarIcon strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )
 }
 
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { setSidebarWidth, sidebarWidth, setSidebarMode } = useSidebar()
+  const { setSidebarWidth, sidebarWidth, setSidebarMode, sidebarSide } = useSidebar()
   const dragging = React.useRef(false)
   const startX = React.useRef(0)
   const wasDrag = React.useRef(false)
@@ -484,7 +517,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
       wasDrag.current = true
-      const deltaRem = (e.clientX - startX.current) / 16
+      const deltaRem = sidebarSide === 'right'
+        ? (startX.current - e.clientX) / 16
+        : (e.clientX - startX.current) / 16
       const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + deltaRem))
       widthRef.current = `${newWidth}rem`
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
@@ -549,7 +584,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth, setSidebarMode])
+  }, [setSidebarWidth, setSidebarMode, sidebarSide])
 
   return (
     <button
@@ -616,7 +651,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex  px-2 mt-2 py-1 border-border flex-col gap-2 ", className)}
+      className={cn("flex border-t  px-2 mt-2 py-1 border-border flex-col gap-2 ", className)}
       {...props}
     />
   )

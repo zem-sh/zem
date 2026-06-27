@@ -82,7 +82,6 @@ pub(crate) async fn handle_start(
     port: u16,
     database_path: Option<&str>,
     addons_dir: Option<&str>,
-    _foreground: bool,
 ) -> Result<()> {
     let pid_file = get_pid_file();
     let admin_socket = get_admin_socket_path();
@@ -102,12 +101,12 @@ pub(crate) async fn handle_start(
     let db = Arc::new(tokio::sync::Mutex::new(database));
 
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
-    let internal_socket = "/tmp/maal-internal.sock";
-    let _ = fs::remove_file(internal_socket);
+    let internal_socket = std::env::temp_dir().join("maal-internal.sock");
+    let _ = fs::remove_file(&internal_socket);
 
     let addon_db_service = AddonDbServiceImpl::new(db.clone());
     let addon_db_handle = {
-        let internal_socket = internal_socket.to_string();
+        let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
             if let Err(e) = grpc::serve_addon_db(addon_db_service, &internal_socket).await {
                 tracing::error!("AddonDb socket error: {}", e);
@@ -122,7 +121,7 @@ pub(crate) async fn handle_start(
     let addon_dir = get_addon_dir(addons_dir);
     tracing::info!("Loading addons from {}", addon_dir.display());
 
-    let db_endpoint = format!("unix:///tmp/maal-internal.sock");
+    let db_endpoint = format!("unix://{}", internal_socket.display());
 
     let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
         .await
@@ -150,7 +149,7 @@ pub(crate) async fn handle_start(
     admin_handle.abort();
     addon_db_handle.abort();
     let _ = fs::remove_file(&admin_socket);
-    let _ = fs::remove_file(internal_socket);
+    let _ = fs::remove_file(&internal_socket);
     let _ = fs::remove_file(&pid_file);
 
     // Force exit — addon runtimes and blocking threads may prevent clean shutdown.

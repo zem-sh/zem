@@ -5,11 +5,4 @@ version     = "1.0.0"
 executable  = "./terminal-addon"
 description = "PTY terminal pane"
 
-hooks = ["on_create", "on_destroy", "on_resize"]
-
-db_tables  = ["panes", "pane_data"]
-db_access  = "readwrite"
-
-[commands]
-get-scrollback-history = { description = "Fetch scrollback slice", streaming = false }
-get-initial-data       = { description = "Initial PTY data",     streaming = false }
+commands = ["get-scrollback-history", "get-initial-data"]

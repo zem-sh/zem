@@ -8,6 +8,11 @@
     "opener:default",
     "terminal-pane:default",
     "explorer-pane:default",
-"core:window:default", "core:window:allow-start-dragging", "core:window:allow-close", "core:window:allow-minimize", "core:window:allow-toggle-maximize"
+    "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:menu:default"
   ]
 }
