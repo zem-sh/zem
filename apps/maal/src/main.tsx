@@ -13,6 +13,7 @@ import { ThemeProvider } from './components/theme-provider'
 import { TooltipProvider } from './components/ui/tooltip'
 import { SidebarProvider } from './components/ui/sidebar'
 import { PaneProvider, paneRegistry } from '@maal/pane'
+import { useEventsWatcher } from '@/lib/queries'
 import { useTilingStore } from './store/tiling-store'
 import { registerTerminalPane, setConfigHelpers, setAddonApi as setTerminalAddonApi } from '@maal/terminal-pane'
 import { registerExplorerPane } from '@maal/explorer-pane'
@@ -147,6 +148,11 @@ declare module '@tanstack/react-router' {
   }
 }
 
+function EventsWatcher() {
+  useEventsWatcher()
+  return null
+}
+
 // Initialize config and render the app
 const rootElement = document.getElementById('root')!
 if (!rootElement.innerHTML) {
@@ -156,6 +162,7 @@ if (!rootElement.innerHTML) {
     root.render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
+          <EventsWatcher />
           <ThemeProvider defaultTheme="dark">
             <TooltipProvider>
               <SidebarProvider>

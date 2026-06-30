@@ -30,6 +30,7 @@ enum ClientState {
     Connected(AddonDbClient<tonic::transport::Channel>),
 }
 
+#[derive(Clone)]
 pub struct AddonContext {
     state: Arc<Mutex<ClientState>>,
     pane_id: i32,
@@ -556,9 +557,13 @@ impl AddonLifecycle for DefaultLifecycle {
         let handler = self.commands.get(&key)
             .ok_or_else(|| Status::invalid_argument(format!("unknown command: {}.{}", req.pane, req.command)))?;
 
-        let mut ctx = self.ctx.lock().await;
-        ctx.payload = req.payload;
-        let result = match handler(pane, &mut ctx).await {
+        let mut ctx_clone = {
+            let mut ctx = self.ctx.lock().await;
+            ctx.set_pane_id(req.pane_id);
+            ctx.payload = req.payload;
+            ctx.clone()
+        };
+        let result = match handler(pane, &mut ctx_clone).await {
             Ok(v) => v,
             Err(e) => {
                 let response = CommandResponse { is_final: true, payload: Vec::new(), error: e };
@@ -699,7 +704,7 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
 fn generate_manifest(addon: &Addon) -> String {
     let platforms = addon.platforms.iter().map(|p| format!("\"{}\"", p)).collect::<Vec<_>>().join(", ");
     let mut toml = format!(
-        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ntype             = \"pane\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_maal_version = \"{}\"\nplatforms        = [{}]\n",
+        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_maal_version = \"{}\"\nplatforms        = [{}]\n",
         addon.id, addon.name, addon.version, addon.description, addon.author, addon.min_maal_version, platforms,
     );
 

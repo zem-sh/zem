@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use tonic::{Request, Response, Status};
 
+use maal_common::proto::Event as ProtoEvent;
 use maal_common::proto_addon_db::{
     addon_db_server::{AddonDb, AddonDbServer},
     AppendDataRequest, DataRow, GetDataRequest, NotifyRequest, PaneExtraResponse,
@@ -12,15 +13,31 @@ use crate::db::Database;
 
 pub struct AddonDbServiceImpl {
     db: Arc<tokio::sync::Mutex<Database>>,
+    event_tx: tokio::sync::broadcast::Sender<ProtoEvent>,
 }
 
 impl AddonDbServiceImpl {
-    pub fn new(db: Arc<tokio::sync::Mutex<Database>>) -> Self {
-        Self { db }
+    pub fn new(db: Arc<tokio::sync::Mutex<Database>>, event_tx: tokio::sync::broadcast::Sender<ProtoEvent>) -> Self {
+        Self { db, event_tx }
     }
 
     pub fn into_service(self) -> AddonDbServer<Self> {
         AddonDbServer::new(self)
+    }
+
+    fn broadcast_event(&self, event_type: &str, pane_id: i32, payload: serde_json::Value) {
+        let mut obj = payload;
+        if let Some(map) = obj.as_object_mut() {
+            map.insert("pane_id".to_string(), serde_json::json!(pane_id));
+        }
+        let _ = self.event_tx.send(ProtoEvent {
+            event_type: event_type.to_string(),
+            payload: obj.to_string(),
+            timestamp: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
+        });
     }
 }
 
@@ -49,6 +66,7 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetPaneExtraRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
+        let pane_id = req.pane_id;
 
         let db = self.db.lock().await;
         let mut pane = db
@@ -62,6 +80,12 @@ impl AddonDb for AddonDbServiceImpl {
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
+        drop(db);
+        self.broadcast_event("pane_updated", pane_id, serde_json::json!({
+            "pane_id": pane_id,
+            "extra": req.extra,
+        }));
+
         Ok(Response::new(()))
     }
 
@@ -70,11 +94,18 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetPaneCwdRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
+        let pane_id = req.pane_id;
 
         let db = self.db.lock().await;
         db.set_pane_cwd(req.pane_id, &req.cwd)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
+
+        drop(db);
+        self.broadcast_event("pane_updated", pane_id, serde_json::json!({
+            "pane_id": pane_id,
+            "cwd": req.cwd,
+        }));
 
         Ok(Response::new(()))
     }
@@ -84,11 +115,19 @@ impl AddonDb for AddonDbServiceImpl {
         request: Request<SetStatusRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
+        let pane_id = req.pane_id;
+        let status = req.status.clone();
 
         let db = self.db.lock().await;
         db.set_pane_status(req.pane_id, &req.status)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
+
+        drop(db);
+        self.broadcast_event("pane_updated", pane_id, serde_json::json!({
+            "pane_id": pane_id,
+            "status": status,
+        }));
 
         Ok(Response::new(()))
     }

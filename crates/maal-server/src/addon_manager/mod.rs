@@ -452,11 +452,15 @@ impl AddonManager {
                 AddonInfo {
                     id: entry.manifest.id.clone(),
                     name: entry.manifest.name.clone(),
-                    addon_type: entry.manifest.addon_type.clone(),
                     version: entry.manifest.version.clone(),
+                    description: entry.manifest.description.clone(),
+                    author: entry.manifest.author.clone(),
                     commands,
                     collections,
                     panes: entry.manifest.pane.iter().map(|p| p.name.clone()).collect(),
+                    events: entry.manifest.event.iter().map(|e| EventInfo {
+                        event_type: e.event_type.clone(),
+                    }).collect(),
                 }
             })
             .collect()
@@ -494,14 +498,20 @@ pub struct CommandInfo {
     pub pane: String,
 }
 
+pub struct EventInfo {
+    pub event_type: String,
+}
+
 pub struct AddonInfo {
     pub id: String,
     pub name: String,
-    pub addon_type: String,
     pub version: String,
+    pub description: String,
+    pub author: String,
     pub commands: Vec<CommandInfo>,
     pub collections: Vec<(String, String)>,
     pub panes: Vec<String>,
+    pub events: Vec<EventInfo>,
 }
 
 async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {

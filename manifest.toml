@@ -1,7 +1,6 @@
 id               = "com.maal.stats"
 name             = "stats"
 version          = "1.0.0"
-type             = "pane"
 description      = "System stats pane"
 author           = "maal"
 min_maal_version = "0.1.0"

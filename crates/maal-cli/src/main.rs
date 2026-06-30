@@ -55,6 +55,12 @@ enum Commands {
         #[command(subcommand)]
         command: commands::user::UserCommand,
     },
+
+    /// Event streaming
+    Events {
+        #[command(subcommand)]
+        command: commands::events::EventsCommand,
+    },
 }
 
 #[tokio::main]
@@ -102,6 +108,7 @@ async fn main() -> anyhow::Result<()> {
                 _ => "local".to_string(),
             }
         }
+        Commands::Events { .. } => "local".to_string(),
     };
 
     // For commands that need server connection, resolve connection config
@@ -131,5 +138,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::Addon { command } => commands::addon::run(command, &mut conn, cli.json).await,
         Commands::Command { command } => commands::command::run(command, &mut conn, cli.json).await,
         Commands::User { command } => commands::user::run(command, &mut conn, cli.json).await,
+        Commands::Events { command } => commands::events::run(command, &mut conn, cli.json).await,
     }
 }

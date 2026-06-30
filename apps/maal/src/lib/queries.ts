@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import {
   connectionApi,
   workspaceApi,
@@ -20,6 +23,40 @@ export function setQueryClient(qc: QueryClient) {
 
 export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
   _qc?.invalidateQueries(options)
+}
+
+// ─── Event-driven updates ───────────────────────────────────────────────────
+
+export function useEventsWatcher() {
+  const qc = useQueryClient()
+
+  useEffect(() => {
+    invoke('watch_events').catch(() => {})
+
+    const eventTypes = [
+      'workspace_created', 'workspace_deleted',
+      'tab_created', 'tab_updated', 'tab_deleted',
+      'pane_created', 'pane_updated', 'pane_deleted',
+    ]
+
+    const unlistenFns = eventTypes.map(eventType =>
+      listen(eventType, () => {
+        if (eventType.startsWith('workspace')) {
+          qc.invalidateQueries({ queryKey: ['workspaces'] })
+        }
+        if (eventType.startsWith('tab')) {
+          qc.invalidateQueries({ queryKey: ['tabs'] })
+        }
+        if (eventType.startsWith('pane')) {
+          qc.invalidateQueries({ queryKey: ['panes'] })
+        }
+      })
+    )
+
+    return () => {
+      unlistenFns.forEach(fn => fn.then(unlisten => unlisten()))
+    }
+  }, [qc])
 }
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
@@ -84,46 +121,8 @@ export async function createPane(args: CreatePaneArgs) {
 }
 
 export async function deletePane(id: number) {
-  // Optimistically remove from all pane queries immediately
-  if (_qc) {
-    const cache = _qc.getQueryCache()
-    for (const query of cache.getAll()) {
-      if (query.queryKey[0] === 'panes' && Array.isArray(query.state.data)) {
-        _qc.setQueryData(query.queryKey, (old: PaneInfo[]) =>
-          old.filter(p => p.id !== id)
-        )
-      }
-    }
-  }
-  // Also remove from tiling store directly for instant UI update
-  try {
-    const { useTilingStore } = await import('@/store/tiling-store')
-    const store = useTilingStore.getState()
-    const ws = store.workspaces[store.focusedWs]
-    if (ws) {
-      const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
-      if (tab) {
-        const newPanes = tab.panes.filter(p => p.id !== id)
-        const newColumns = tab.columns.filter(c => newPanes.some(p => p.columnId === c.id))
-        useTilingStore.setState({
-          workspaces: store.workspaces.map(w =>
-            w.id === ws.id ? {
-              ...w,
-              tabs: w.tabs.map(t =>
-                t.id === tab.id ? { ...t, panes: newPanes, columns: newColumns } : t
-              )
-            } : w
-          ),
-          focusedPaneId: store.focusedPaneId === id ? newPanes[0]?.id ?? null : store.focusedPaneId,
-        })
-      }
-    }
-  } catch { /* tiling store not available yet */ }
-  // Fire server delete in background — don't block UI
-  paneApi.delete(id).catch(() => {
-    // If delete fails, refetch to restore the pane
-    invalidateQueries({ queryKey: ['panes'] })
-  })
+  await paneApi.delete(id)
+  invalidateQueries({ queryKey: ['panes'] })
 }
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
@@ -155,7 +154,7 @@ export function useConnectionStatus() {
   return useQuery({
     queryKey: queryKeys.connectionStatus(),
     queryFn: () => connectionApi.status(),
-    refetchInterval: 10_000,
+    staleTime: 30_000,
   })
 }
 
@@ -242,8 +241,7 @@ export function useWorkspacesTree() {
         return workspaceApi.list(cName)
       },
       enabled: true,
-      staleTime: 10_000,
-      refetchInterval: 3_000,
+      staleTime: 30_000,
     })),
   })
 
@@ -257,8 +255,7 @@ export function useWorkspacesTree() {
       queryKey: queryKeys.tabs(wId),
       queryFn: () => tabApi.list(wId),
       enabled: true,
-      staleTime: 10_000,
-      refetchInterval: 3_000,
+      staleTime: 30_000,
     })),
   })
 
@@ -279,8 +276,7 @@ export function useWorkspacesTree() {
       queryKey: queryKeys.panes(tId),
       queryFn: () => paneApi.listByTab(tId),
       enabled: true,
-      staleTime: 10_000,
-      refetchInterval: 3_000,
+      staleTime: 30_000,
     })),
   })
 

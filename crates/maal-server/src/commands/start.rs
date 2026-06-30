@@ -122,11 +122,14 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     let db = Arc::new(tokio::sync::Mutex::new(database));
 
+    // Shared event broadcast channel for real-time updates
+    let (event_tx, _) = tokio::sync::broadcast::channel::<maal_common::proto::Event>(256);
+
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
     let internal_socket = std::env::temp_dir().join("maal-internal.sock");
     let _ = fs::remove_file(&internal_socket);
 
-    let addon_db_service = AddonDbServiceImpl::new(db.clone());
+    let addon_db_service = AddonDbServiceImpl::new(db.clone(), event_tx.clone());
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
@@ -167,7 +170,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
 
-    grpc::serve(db, addon_manager.clone(), &addr)
+    grpc::serve(db, addon_manager.clone(), &addr, event_tx)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
 

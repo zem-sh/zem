@@ -7,6 +7,83 @@ use pty_stream::*;
 use run_cli::run_maal_cli;
 use tauri::Emitter;
 use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use maal_common::client::GrpcClient;
+
+static EVENTS_WATCHING: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+async fn watch_events(app: tauri::AppHandle) -> Result<(), String> {
+    if EVENTS_WATCHING.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+
+    let grpc_addr = "http://127.0.0.1:50051".to_string();
+    let user_uuid = "00000000-0000-0000-0000-000000000000".to_string();
+    let app_handle = app.clone();
+
+    tokio::spawn(async move {
+        let mut client = None;
+
+        loop {
+            if client.is_none() {
+                match GrpcClient::connect(&grpc_addr, &user_uuid).await {
+                    Ok(c) => {
+                        eprintln!("[events-watcher] connected to gRPC");
+                        client = Some(c);
+                    }
+                    Err(e) => {
+                        eprintln!("[events-watcher] connect failed: {e}");
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                        continue;
+                    }
+                }
+            }
+
+            let watch_result = {
+                let inner = match client.as_mut().unwrap().inner_mut() {
+                    Ok(c) => c,
+                    Err(_) => {
+                        client = None;
+                        continue;
+                    }
+                };
+
+                inner.watch_events(maal_common::proto::WatchEventsRequest {}).await
+            };
+
+            let mut stream = match watch_result {
+                Ok(resp) => {
+                    eprintln!("[events-watcher] subscribed to events");
+                    resp.into_inner()
+                }
+                Err(e) => {
+                    eprintln!("[events-watcher] subscribe failed: {e}");
+                    client = None;
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    continue;
+                }
+            };
+
+            while let Ok(Some(msg)) = stream.message().await {
+                if let Some(event) = msg.event {
+                    eprintln!("[events-watcher] emitting: {}", event.event_type);
+                    let _ = app_handle.emit(&event.event_type, serde_json::json!({
+                        "event_type": event.event_type,
+                        "payload": event.payload,
+                        "timestamp": event.timestamp,
+                    }));
+                }
+            }
+
+            eprintln!("[events-watcher] stream ended, reconnecting...");
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    });
+
+    Ok(())
+}
 
 #[tauri::command]
 async fn run_shell_command(command: String) -> Result<String, String> {
@@ -47,6 +124,7 @@ pub fn run() {
             stream_pty_input,
             stream_pty_resize,
             stream_pty_close,
+            watch_events,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

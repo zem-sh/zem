@@ -22,7 +22,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use futures_util::Stream;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{broadcast, mpsc, Mutex};
 use tonic::{transport, Request, Response, Status, Streaming};
 
 use maal_common::pane_addon::PaneOutputEvent;
@@ -34,20 +34,22 @@ use maal_common::proto::{
     CreateTabResponse, CreateWorkspaceRequest, CreateWorkspaceResponse, DeleteEnvironmentRequest,
     DeleteEnvironmentResponse, DeletePaneRequest, DeletePaneResponse, DeleteTabRequest,
     DeleteTabResponse, DeleteWorkspaceRequest, DeleteWorkspaceResponse, Env as ProtoEnv,
-    ExecuteAddonCommandRequest, ExecuteAddonCommandResponse, GetEnvRequest, GetEnvResponse,
-    GetPaneRequest, GetPaneResponse, GetTaskRequest, GetTaskResponse, GetUserInfoRequest,
-    GetUserInfoResponse, GetWorkspaceRequest, GetWorkspaceResponse, ListAddonsRequest,
-    ListAddonsResponse, ListEnvRequest, ListEnvResponse, ListEnvironmentsRequest,
-    ListEnvironmentsResponse, ListNotificationsRequest, ListNotificationsResponse,
-    ListPanesRequest, ListPanesResponse, ListTabsRequest, ListTabsResponse, ListTasksRequest,
-    ListTasksResponse, ListWorkspacesRequest, ListWorkspacesResponse, MarkNotificationReadRequest,
-    MarkNotificationReadResponse, PaneInput, PaneOutput, PushNotificationRequest,
-    PushNotificationResponse, ReadNotificationRequest, ReadNotificationResponse, RemoveEnvRequest,
-    RemoveEnvResponse, RemoveNotificationRequest, RemoveNotificationResponse, RemoveTaskRequest,
-    RemoveTaskResponse, ResolveEnvRequest, ResolveEnvResponse, RunTaskRequest, RunTaskResponse,
-    SetEnvRequest, SetEnvResponse, SetFocusRequest, SetFocusResponse, Task as ProtoTask, UpdatePaneRequest, UpdatePaneResponse,
-    UpdateTabRequest, UpdateTabResponse, UpdateTaskRequest, UpdateTaskResponse,
-    UpdateWorkspaceRequest, UpdateWorkspaceResponse,
+    Event as ProtoEvent, ExecuteAddonCommandRequest, ExecuteAddonCommandResponse,
+    GetEnvRequest, GetEnvResponse, GetPaneRequest, GetPaneResponse, GetTaskRequest,
+    GetTaskResponse, GetUserInfoRequest, GetUserInfoResponse, GetWorkspaceRequest,
+    GetWorkspaceResponse, ListAddonsRequest, ListAddonsResponse, ListEnvRequest, ListEnvResponse,
+    ListEnvironmentsRequest, ListEnvironmentsResponse, ListNotificationsRequest,
+    ListNotificationsResponse, ListPanesRequest, ListPanesResponse, ListTabsRequest,
+    ListTabsResponse, ListTasksRequest, ListTasksResponse, ListWorkspacesRequest,
+    ListWorkspacesResponse, MarkNotificationReadRequest, MarkNotificationReadResponse,
+    PaneInput, PaneOutput, PushNotificationRequest, PushNotificationResponse,
+    ReadNotificationRequest, ReadNotificationResponse, RemoveEnvRequest, RemoveEnvResponse,
+    RemoveNotificationRequest, RemoveNotificationResponse, RemoveTaskRequest, RemoveTaskResponse,
+    ResolveEnvRequest, ResolveEnvResponse, RunTaskRequest, RunTaskResponse, SetEnvRequest,
+    SetEnvResponse, SetFocusRequest, SetFocusResponse, Task as ProtoTask, UpdatePaneRequest,
+    UpdatePaneResponse, UpdateTabRequest, UpdateTabResponse, UpdateTaskRequest,
+    UpdateTaskResponse, UpdateWorkspaceRequest, UpdateWorkspaceResponse,
+    WatchEventsRequest, WatchEventsResponse,
 };
 use maal_common::types::{self, Pane, Workspace};
 
@@ -65,13 +67,25 @@ use serde_json::json;
 pub struct MaalServiceImpl {
     db: Arc<Mutex<Database>>,
     addon_manager: Arc<AddonManager>,
+    event_tx: broadcast::Sender<ProtoEvent>,
 }
 
 type ExecuteAddonCommandStream = Pin<Box<dyn Stream<Item = Result<ExecuteAddonCommandResponse, Status>> + Send>>;
 
 impl MaalServiceImpl {
-    pub fn new(db: Arc<Mutex<Database>>, addon_manager: Arc<AddonManager>) -> Self {
-        Self { db, addon_manager }
+    pub fn new(db: Arc<Mutex<Database>>, addon_manager: Arc<AddonManager>, event_tx: broadcast::Sender<ProtoEvent>) -> Self {
+        Self { db, addon_manager, event_tx }
+    }
+
+    fn broadcast_event(&self, event_type: &str, payload: &serde_json::Value) {
+        let _ = self.event_tx.send(ProtoEvent {
+            event_type: event_type.to_string(),
+            payload: payload.to_string(),
+            timestamp: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
+        });
     }
 }
 
@@ -114,11 +128,13 @@ impl MaalService for MaalServiceImpl {
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;
 
-        self.addon_manager.fire_app_event("workspace_created", &json!({
+        let event_payload = json!({
             "workspace_id": ws.id,
             "name": ws.name,
             "cwd": ws.cwd,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("workspace_created", &event_payload).await;
+        self.broadcast_event("workspace_created", &event_payload);
 
         Ok(Response::new(CreateWorkspaceResponse {
             workspace: Some(workspace_to_proto(ws)),
@@ -182,9 +198,11 @@ impl MaalService for MaalServiceImpl {
         let db = self.db.lock().await;
         db.delete_workspace(workspace_id).await.map_err(internal_err)?;
 
-        self.addon_manager.fire_app_event("workspace_deleted", &json!({
+        let event_payload = json!({
             "workspace_id": workspace_id,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("workspace_deleted", &event_payload).await;
+        self.broadcast_event("workspace_deleted", &event_payload);
 
         Ok(Response::new(DeleteWorkspaceResponse {}))
     }
@@ -467,12 +485,14 @@ impl MaalService for MaalServiceImpl {
         let db = self.db.lock().await;
         let pane = db.upsert_pane(&pane).await.map_err(internal_err)?;
 
-        self.addon_manager.fire_app_event("pane_created", &json!({
+        let event_payload = json!({
             "pane_id": pane.id,
             "tab_id": pane.tab_id,
             "kind": pane.kind,
             "name": pane.name,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("pane_created", &event_payload).await;
+        self.broadcast_event("pane_created", &event_payload);
 
         Ok(Response::new(CreatePaneResponse {
             pane: Some(pane_to_proto(pane)),
@@ -560,13 +580,15 @@ impl MaalService for MaalServiceImpl {
             db.upsert_pane(&pane).await.map_err(internal_err)?
         };
 
-        self.addon_manager.fire_app_event("pane_updated", &json!({
+        let event_payload = json!({
             "pane_id": pane_id,
             "tab_id": pane.tab_id,
             "kind": pane.kind,
             "name": pane.name,
             "status": new_status,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("pane_updated", &event_payload).await;
+        self.broadcast_event("pane_updated", &event_payload);
 
         Ok(Response::new(UpdatePaneResponse {
             pane: Some(pane_to_proto(pane)),
@@ -595,9 +617,11 @@ impl MaalService for MaalServiceImpl {
             db_lock.delete_pane(pane_id).await.map_err(internal_err)?;
         }
 
-        self.addon_manager.fire_app_event("pane_deleted", &json!({
+        let event_payload = json!({
             "pane_id": pane_id,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("pane_deleted", &event_payload).await;
+        self.broadcast_event("pane_deleted", &event_payload);
 
         Ok(Response::new(DeletePaneResponse {}))
     }
@@ -626,11 +650,13 @@ impl MaalService for MaalServiceImpl {
             .await
             .map_err(internal_err)?;
 
-        self.addon_manager.fire_app_event("tab_created", &json!({
+        let event_payload = json!({
             "tab_id": tab.id,
             "workspace_id": tab.workspace_id,
             "name": tab.name,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("tab_created", &event_payload).await;
+        self.broadcast_event("tab_created", &event_payload);
 
         Ok(Response::new(CreateTabResponse {
             tab: Some(tab_to_proto(tab)),
@@ -654,11 +680,13 @@ impl MaalService for MaalServiceImpl {
             .await
             .map_err(internal_err)?;
 
-        self.addon_manager.fire_app_event("tab_updated", &json!({
+        let event_payload = json!({
             "tab_id": tab.id,
             "workspace_id": tab.workspace_id,
             "name": tab.name,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("tab_updated", &event_payload).await;
+        self.broadcast_event("tab_updated", &event_payload);
 
         Ok(Response::new(UpdateTabResponse {
             tab: Some(tab_to_proto(tab)),
@@ -694,10 +722,12 @@ impl MaalService for MaalServiceImpl {
             db_lock.delete_tab(tab_id).await.map_err(internal_err)?;
         }
 
-        self.addon_manager.fire_app_event("tab_deleted", &json!({
+        let event_payload = json!({
             "tab_id": tab_id,
             "workspace_id": workspace_id,
-        })).await;
+        });
+        self.addon_manager.fire_app_event("tab_deleted", &event_payload).await;
+        self.broadcast_event("tab_deleted", &event_payload);
 
         Ok(Response::new(DeleteTabResponse {}))
     }
@@ -1057,6 +1087,40 @@ impl MaalService for MaalServiceImpl {
         Ok(Response::new(Box::pin(stream)))
     }
 
+    type WatchEventsStream = Pin<Box<dyn Stream<Item = Result<WatchEventsResponse, Status>> + Send>>;
+
+    async fn watch_events(
+        &self,
+        _request: Request<WatchEventsRequest>,
+    ) -> Result<Response<Self::WatchEventsStream>, Status> {
+        let mut rx = self.event_tx.subscribe();
+        let (tx, output_rx) = mpsc::channel(64);
+
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(event) => {
+                        let resp = WatchEventsResponse {
+                            event: Some(event),
+                        };
+                        if tx.send(Ok(resp)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        continue;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        break;
+                    }
+                }
+            }
+        });
+
+        let stream = tokio_stream::wrappers::ReceiverStream::new(output_rx);
+        Ok(Response::new(Box::pin(stream)))
+    }
+
     async fn list_addons(
         &self,
         _request: Request<ListAddonsRequest>,
@@ -1082,11 +1146,17 @@ impl MaalService for MaalServiceImpl {
                 AddonInfo {
                     id: a.id,
                     name: a.name,
-                    r#type: a.addon_type,
                     version: a.version,
+                    description: a.description,
+                    author: a.author,
                     commands,
                     collections,
                     panes: a.panes,
+                    events: a.events.into_iter().map(|e| {
+                        maal_common::proto::EventInfo {
+                            r#type: e.event_type,
+                        }
+                    }).collect(),
                 }
             })
             .collect();
@@ -1138,9 +1208,10 @@ pub async fn serve(
     db: Arc<Mutex<Database>>,
     addon_manager: Arc<AddonManager>,
     addr: &str,
+    event_tx: broadcast::Sender<ProtoEvent>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr = addr.parse()?;
-    let svc = MaalServiceServer::new(MaalServiceImpl::new(db.clone(), addon_manager.clone()));
+    let svc = MaalServiceServer::new(MaalServiceImpl::new(db.clone(), addon_manager.clone(), event_tx));
     tracing::info!("gRPC server listening on {}", addr);
 
     let server = transport::Server::builder().add_service(svc).serve(addr);

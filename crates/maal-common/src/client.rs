@@ -553,4 +553,13 @@ impl GrpcClient {
             .await?;
         Ok(resp.into_inner().addons)
     }
+
+    pub async fn watch_events(&mut self) -> anyhow::Result<tonic::Streaming<crate::proto::WatchEventsResponse>> {
+        let client = self.require_client()?;
+        let stream = client
+            .watch_events(crate::proto::WatchEventsRequest {})
+            .await?
+            .into_inner();
+        Ok(stream)
+    }
 }

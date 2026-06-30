@@ -2,6 +2,7 @@ pub mod addon;
 pub mod command;
 pub mod connection;
 pub mod env;
+pub mod events;
 pub mod notification;
 pub mod pane;
 pub mod tab;

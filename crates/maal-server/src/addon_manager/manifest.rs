@@ -38,8 +38,6 @@ pub struct AddonManifest {
     pub id: String,
     pub name: String,
     pub version: String,
-    #[serde(rename = "type")]
-    pub addon_type: String,
     #[serde(default)]
     pub description: String,
     #[serde(default)]

@@ -423,7 +423,7 @@ export interface AddonResult {
 
 export const addonApi = {
   listInstalled: () =>
-    runCli<Array<{ id: string; name: string; version: string; type: string; panes: string[]; loaded: boolean; commands: Array<{ name: string; description: string }>; collections: Array<{ id: string; name: string }> }>>(['addon', 'ls']),
+    runCli<Array<{ id: string; name: string; version: string; description: string; author: string; panes: string[]; loaded: boolean; commands: Array<{ name: string; description: string; pane: string }>; collections: Array<{ id: string; name: string }>; events: Array<{ type: string }> }>>(['addon', 'ls']),
 }
 
 // ─── Command API ──────────────────────────────────────────────────────────────
