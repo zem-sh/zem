@@ -1,9 +1,9 @@
 import { useState, useCallback } from 'react'
-import { createRoot } from 'react-dom/client'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
+import { useDialogStore } from '@/store/dialog-store'
 
 const STORAGE_KEY = 'maal:skip-last-tab-confirm'
 
@@ -19,63 +19,39 @@ export function setSkipLastTabConfirm(skip: boolean) {
   }
 }
 
-interface ConfirmDialogProps {
-  title: string
-  message: string
-  onConfirm: () => void
-  onCancel: () => void
-}
-
-function ConfirmDialog({ title, message, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog() {
+  const { confirm, closeConfirm } = useDialogStore()
   const [dontShow, setDontShow] = useState(false)
 
   const handleConfirm = useCallback(() => {
     setSkipLastTabConfirm(dontShow)
-    onConfirm()
-  }, [dontShow, onConfirm])
+    closeConfirm(true)
+  }, [dontShow, closeConfirm])
+
+  const handleCancel = useCallback(() => {
+    closeConfirm(false)
+  }, [closeConfirm])
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onCancel() }}>
+    <Dialog open={confirm.open} onOpenChange={(o) => { if (!o) handleCancel() }}>
       <DialogContent showCloseButton={false} className="sm:max-w-sm">
-        <DialogTitle>{title}</DialogTitle>
-        <div className='space-y-2 pb-2'>
-          <p className="text-xs text-muted-foreground">{message}</p>
+        <DialogTitle>{confirm.title}</DialogTitle>
+        <div className='mb-2 text-muted-foreground -mt-2 '>
+          <p>{confirm.message}</p>
         </div>
+        <Field orientation="horizontal">
+          <Checkbox
+            id="dont-show-checkbox"
+            checked={dontShow}
+            onCheckedChange={(checked) => setDontShow(checked === true)}
+          />
+          <FieldLabel htmlFor="dont-show-checkbox" className='font-normal'>Don't show this again</FieldLabel>
+        </Field>
         <DialogFooter>
-          <Field orientation="horizontal">
-            <Checkbox
-              id="dont-show-checkbox"
-              checked={dontShow}
-              onCheckedChange={(checked) => setDontShow(checked === true)}
-            />
-            <FieldLabel htmlFor="dont-show-checkbox" className='font-normal'>Don't show this again</FieldLabel>
-          </Field>
-          <Button variant="outline" onClick={onCancel}>Cancel</Button>
-          <Button onClick={handleConfirm}>Delete</Button>
+          <Button className='flex-1' variant="outline" onClick={handleCancel}>Cancel</Button>
+          <Button className='flex-1' onClick={handleConfirm}>Delete</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
-}
-
-export function confirmDialog(title: string, message: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const container = document.createElement('div')
-    document.body.appendChild(container)
-    const root = createRoot(container)
-
-    const cleanup = () => {
-      root.unmount()
-      container.remove()
-    }
-
-    root.render(
-      <ConfirmDialog
-        title={title}
-        message={message}
-        onConfirm={() => { cleanup(); resolve(true) }}
-        onCancel={() => { cleanup(); resolve(false) }}
-      />
-    )
-  })
 }

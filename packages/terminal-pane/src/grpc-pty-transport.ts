@@ -59,13 +59,7 @@ export function createGrpcPtyTransport(
         invoke('stream_pty_close', { paneId: state.paneId }).catch(() => {})
       }
 
-      // Initialize PTY stream via Tauri
-      await invoke('stream_pty_init', {
-        paneId,
-        cwd,
-      })
-
-      // Set up event listeners for output
+      // Register event listeners BEFORE init so we don't miss early events (e.g. scrollback replay)
       unlistenOutput = await listen<{ pane_id: number; data: number[] }>('pty-output', (event) => {
         if (event.payload.pane_id === paneId && onDataCallback) {
           const decoder = new TextDecoder()
@@ -83,6 +77,12 @@ export function createGrpcPtyTransport(
         if (event.payload.pane_id === paneId && onErrorCallback) {
           onErrorCallback(event.payload.message)
         }
+      })
+
+      // Initialize PTY stream via Tauri
+      await invoke('stream_pty_init', {
+        paneId,
+        cwd,
       })
 
       state.paneId = paneId

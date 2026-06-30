@@ -5,10 +5,11 @@ use tonic::transport::Channel;
 use maal_common::proto::admin_service_client::AdminServiceClient;
 use maal_common::proto::{AddUserRequest, ListUsersRequest, RemoveUserRequest};
 
-use super::{get_admin_socket_path, UserCommand};
+use super::{get_admin_socket_path, get_data_dir, UserCommand};
 
 pub(crate) async fn handle_user_command(cmd: &UserCommand) -> Result<()> {
-    let socket_path = get_admin_socket_path();
+    let data_dir = get_data_dir(None);
+    let socket_path = get_admin_socket_path(&data_dir);
     if !socket_path.exists() {
         anyhow::bail!("Server is not running. Start it first with: maal-server start");
     }

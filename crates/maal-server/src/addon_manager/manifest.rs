@@ -1,26 +1,62 @@
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+const MANIFEST_FILE: &str = "manifest.toml";
+const DEFAULT_EXECUTABLE: &str = "addon";
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct AddonManifest {
-    pub addon: AddonMetadata,
-    #[serde(default)]
-    pub commands: Vec<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AddonMetadata {
+pub struct AddonCommand {
     pub name: String,
-    pub kind: String,
-    pub version: String,
-    pub executable: String,
     #[serde(default)]
     pub description: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonPane {
+    pub name: String,
+    #[serde(default)]
+    pub collection: Option<String>,
+    #[serde(default)]
+    pub command: Vec<AddonCommand>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonCollection {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonManifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(rename = "type")]
+    pub addon_type: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub homepage: String,
+    #[serde(default)]
+    pub license: String,
+    #[serde(default)]
+    pub min_maal_version: String,
+    #[serde(default)]
+    pub platforms: Vec<String>,
+    #[serde(default)]
+    pub command: Vec<AddonCommand>,
+    #[serde(default)]
+    pub pane: Vec<AddonPane>,
+    #[serde(default)]
+    pub collection: Vec<AddonCollection>,
+}
+
 impl AddonManifest {
     pub fn load(dir: &Path) -> Result<Self, String> {
-        let toml_path = dir.join("addon.toml");
+        let toml_path = dir.join(MANIFEST_FILE);
         let content = std::fs::read_to_string(&toml_path)
             .map_err(|e| format!("failed to read {}: {}", toml_path.display(), e))?;
         let manifest: AddonManifest = toml::from_str(&content)
@@ -28,12 +64,11 @@ impl AddonManifest {
         Ok(manifest)
     }
 
-    pub fn executable_path(&self, base_dir: &Path) -> std::path::PathBuf {
-        let exec = &self.addon.executable;
-        if exec.starts_with('/') {
-            std::path::PathBuf::from(exec)
-        } else {
-            base_dir.join(exec)
-        }
+    pub fn short_key(&self) -> &str {
+        self.id.rsplit('.').next().unwrap_or(&self.id)
+    }
+
+    pub fn executable_path(&self, base_dir: &Path) -> PathBuf {
+        base_dir.join(DEFAULT_EXECUTABLE)
     }
 }

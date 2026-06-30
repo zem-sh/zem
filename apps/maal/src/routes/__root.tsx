@@ -12,6 +12,9 @@ import { useCommandPaletteStore } from '@/store/command-palette-store';
 import { useEffect, useState } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
 import { createWorkspace } from '@/lib/queries';
+import { ConfirmDialog } from '@/lib/confirm-dialog';
+import { TextEditDialog } from '@/lib/text-edit-dialog';
+import { ContextMenu } from '@/components/ui/context-menu';
 
 const RootLayout = () => {
   const {
@@ -106,6 +109,9 @@ const RootLayout = () => {
     <SettingsDialog />
     <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} />
     <Overview />
+    <ConfirmDialog />
+    <TextEditDialog />
+    <ContextMenu />
   </div>
 }
 

@@ -57,6 +57,10 @@ pub enum WorkspaceCommand {
         /// New icon
         #[arg(long, short = 'i')]
         icon: Option<String>,
+
+        /// Pin or unpin the workspace
+        #[arg(long)]
+        pinned: Option<bool>,
     },
 
     /// Delete a workspace
@@ -104,6 +108,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                         "name": w.name,
                         "cwd": w.cwd,
                         "icon": w.icon,
+                        "pinned": w.pinned,
                         "position": w.position,
                         "created_at": w.created_at,
                         "updated_at": w.updated_at,
@@ -149,6 +154,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
+                    "pinned": ws.pinned,
                     "position": ws.position,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
@@ -171,6 +177,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
+                    "pinned": ws.pinned,
                     "position": ws.position,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
@@ -181,6 +188,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             println!("Name:      {}", ws.name.cyan());
             println!("CWD:       {}", ws.cwd.unwrap_or_default());
             println!("Icon:      {}", ws.icon.unwrap_or_default());
+            println!("Pinned:    {}", ws.pinned);
             println!("Position:  {}", ws.position);
             println!("Created:   {}", ws.created_at);
             println!("Updated:   {}", ws.updated_at);
@@ -191,6 +199,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             name,
             cwd,
             icon,
+            pinned,
         } => {
             let ws = client
                 .update_workspace(
@@ -198,6 +207,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     name.as_deref(),
                     cwd.as_deref(),
                     icon.as_deref(),
+                    pinned,
                 )
                 .await?;
             if json {
@@ -206,6 +216,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "name": ws.name,
                     "cwd": ws.cwd,
                     "icon": ws.icon,
+                    "pinned": ws.pinned,
                     "position": ws.position,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,

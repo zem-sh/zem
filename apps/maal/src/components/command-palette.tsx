@@ -18,7 +18,7 @@ import { paneRegistry } from "@maal/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { addonCache } from "@/store/addon-cache"
-import { addonApi } from "@/lib/api"
+import { commandApi } from "@/lib/api"
 import { createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from "@/lib/queries"
 import { WorkspaceToolsDialog } from "@/components/workspace-tools-dialog"
 import { WorkspaceSettingsDialog } from "@/components/workspace-settings-dialog"
@@ -437,7 +437,7 @@ function CommandPaletteContent({
           const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
           if (activePane) {
             try {
-              await addonApi.runPaneCommand(activePane.id, cmd.name)
+              await commandApi.run(cmd.name)
             } catch (e) {
               console.error(`Addon command ${cmd.name} failed:`, e)
             }

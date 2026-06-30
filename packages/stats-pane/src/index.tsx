@@ -7,7 +7,7 @@ import type { SystemStats, LiveLinePoint, NetHistoryPoint, ProcessInfo } from '.
 import './styles.css'
 
 let addonApi: {
-  runPaneCommand: (paneId: number, command: string, params?: string) => Promise<unknown>
+  runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
 } = { runPaneCommand: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
@@ -30,79 +30,76 @@ export function StatsPane({ paneId }: PaneComponentProps) {
 
   const fetchStats = useCallback(async () => {
     try {
-      const result = await addonApi.runPaneCommand(paneId, 'get_stats')
+      const result = await addonApi.runPaneCommand('stats', 'get_stats')
       if (result) {
-        const r = result as { success: boolean; data: SystemStats }
-        if (r.success && r.data) {
-          const newStats: SystemStats = {}
+        const r = result as SystemStats
+        const newStats: SystemStats = {}
 
-          if (r.data.cpu) {
-            newStats.cpu = r.data.cpu
-            const now = Date.now() / 1000
-            cpuHistoryRef.current.push({ time: now, value: r.data.cpu.usage })
-            if (cpuHistoryRef.current.length > 60) cpuHistoryRef.current.shift()
-            setCpuHistory([...cpuHistoryRef.current])
-          }
+        if (r.cpu) {
+          newStats.cpu = r.cpu
+          const now = Date.now() / 1000
+          cpuHistoryRef.current.push({ time: now, value: r.cpu.usage })
+          if (cpuHistoryRef.current.length > 60) cpuHistoryRef.current.shift()
+          setCpuHistory([...cpuHistoryRef.current])
+        }
 
-          if (r.data.memory) {
-            newStats.memory = r.data.memory
-            const now = Date.now() / 1000
-            memHistoryRef.current.push({ time: now, value: r.data.memory.usage })
-            if (memHistoryRef.current.length > 60) memHistoryRef.current.shift()
-            setMemHistory([...memHistoryRef.current])
-          }
+        if (r.memory) {
+          newStats.memory = r.memory
+          const now = Date.now() / 1000
+          memHistoryRef.current.push({ time: now, value: r.memory.usage })
+          if (memHistoryRef.current.length > 60) memHistoryRef.current.shift()
+          setMemHistory([...memHistoryRef.current])
+        }
 
-          if (r.data.disk) newStats.disk = r.data.disk
+        if (r.disk) newStats.disk = r.disk
 
-          if (r.data.network) {
-            newStats.network = r.data.network
+          if (r.network) {
+            newStats.network = r.network
             const now = Date.now() / 1000
             netHistoryRef.current.push({
               time: now,
-              sent: r.data.network.bytes_sent,
-              recv: r.data.network.bytes_recv
+              sent: r.network.bytes_sent,
+              recv: r.network.bytes_recv
             })
             if (netHistoryRef.current.length > 60) netHistoryRef.current.shift()
             setNetHistory([...netHistoryRef.current])
           }
 
-          if (r.data.uptime) newStats.uptime = r.data.uptime
-          if (r.data.load) newStats.load = r.data.load
+          if (r.uptime) newStats.uptime = r.uptime
+          if (r.load) newStats.load = r.load
 
-          if (r.data.gpu) {
-            newStats.gpu = r.data.gpu
+          if (r.gpu) {
+            newStats.gpu = r.gpu
             const now = Date.now() / 1000
-            gpuHistoryRef.current.push({ time: now, value: r.data.gpu.utilization ?? 0 })
+            gpuHistoryRef.current.push({ time: now, value: r.gpu.utilization ?? 0 })
             if (gpuHistoryRef.current.length > 60) gpuHistoryRef.current.shift()
             setGpuHistory([...gpuHistoryRef.current])
           }
 
-          if (r.data.battery) newStats.battery = r.data.battery
+          if (r.battery) newStats.battery = r.battery
 
           setStats(newStats)
           setLoading(false)
           setError(null)
-        }
+
       }
     } catch (e) {
       setError(String(e))
       setLoading(false)
     }
-  }, [paneId])
+  }, [])
 
   const fetchProcesses = useCallback(async () => {
     try {
-      const result = await addonApi.runPaneCommand(paneId, 'get_processes')
+      const result = await addonApi.runPaneCommand('stats', 'get_processes')
       if (result) {
-        const r = result as { success: boolean; data: ProcessInfo[] }
-        if (r.success && r.data) {
-          setProcesses(r.data)
-        }
+        const r = result as ProcessInfo[]
+        setProcesses(r)
       }
     } catch (e) {
       console.error('Failed to fetch processes:', e)
     }
-  }, [paneId])
+  }, [])
 
   useEffect(() => {
     fetchStats()

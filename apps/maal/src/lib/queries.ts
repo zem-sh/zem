@@ -1,11 +1,9 @@
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useTilingStore } from '@/store/tiling-store'
 import {
   connectionApi,
   workspaceApi,
   paneApi,
   tabApi,
-  sessionApi,
   type WorkspaceInfo,
   type PaneInfo,
   type TabInfo,
@@ -61,9 +59,21 @@ export async function deleteWorkspace(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string) {
-  const result = await workspaceApi.update(id, name, cwd, icon)
+export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean) {
+  const result = await workspaceApi.update(id, name, cwd, icon, pinned)
   invalidateQueries({ queryKey: ['workspaces'] })
+  return result
+}
+
+export async function updateTab(id: number, name?: string, icon?: string, position?: number, pinned?: boolean) {
+  const result = await tabApi.update(id, name, icon, position, pinned)
+  invalidateQueries({ queryKey: ['tabs'] })
+  return result
+}
+
+export async function updatePane(id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string }) {
+  const result = await paneApi.update(id, args)
+  invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
@@ -86,7 +96,6 @@ export const queryKeys = {
   workspaces: (connectionName: string) => ['workspaces', connectionName] as const,
   tabs: (workspaceId: number) => ['tabs', workspaceId] as const,
   panes: (tabId: number) => ['panes', tabId] as const,
-  session: (connectionName: string) => ['session', connectionName] as const,
   env: (workspaceId: number) => ['env', workspaceId] as const,
   tasks: (workspaceId: number) => ['tasks', workspaceId] as const,
 } as const
@@ -152,7 +161,11 @@ export interface TreePane {
   id: number
   title: string
   kind: string
+  icon: string | null
   cwd: string | null
+  collection: string | null
+  status: string
+  updated_at: string
 }
 
 export interface TreeTile {
@@ -174,6 +187,7 @@ export interface TreeWorkspace {
   id: number
   name: string
   customName: boolean
+  pinned: boolean
   tabs: TreeTab[]
   focusedTabId: number
 }
@@ -191,6 +205,7 @@ export function useWorkspacesTree() {
       },
       enabled: true,
       staleTime: 10_000,
+      refetchInterval: 3_000,
     })),
   })
 
@@ -205,6 +220,7 @@ export function useWorkspacesTree() {
       queryFn: () => tabApi.list(wId),
       enabled: true,
       staleTime: 10_000,
+      refetchInterval: 3_000,
     })),
   })
 
@@ -226,6 +242,7 @@ export function useWorkspacesTree() {
       queryFn: () => paneApi.listByTab(tId),
       enabled: true,
       staleTime: 10_000,
+      refetchInterval: 3_000,
     })),
   })
 
@@ -265,7 +282,11 @@ export function useWorkspacesTree() {
             id: p.id,
             kind: p.kind,
             title: p.name,
+            icon: p.icon,
             cwd: p.cwd,
+            collection: p.collection,
+            status: p.status,
+            updated_at: p.updated_at,
           })),
           focusedPane: 0,
           paneHeights: panesInTile.map(p => p.height ?? 1),
@@ -290,6 +311,7 @@ export function useWorkspacesTree() {
       id: ws.id,
       name: ws.name,
       customName: true,
+      pinned: ws.pinned,
       tabs: treeTabs,
       focusedTabId: treeTabs[0]?.id ?? 0,
     }
@@ -315,8 +337,8 @@ export function useCreateWorkspace() {
 export function useUpdateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string }) =>
-      workspaceApi.update(params.id, params.name, params.cwd, params.icon),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean }) =>
+      workspaceApi.update(params.id, params.name, params.cwd, params.icon, params.pinned),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
@@ -393,28 +415,6 @@ export function useDeletePane() {
     mutationFn: (id: number) => paneApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
-    },
-  })
-}
-
-// ─── Session Queries ──────────────────────────────────────────────────────────
-
-export function useSession(connectionName: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.session(connectionName ?? ''),
-    queryFn: () => sessionApi.load(connectionName!),
-    enabled: !!connectionName,
-    staleTime: Infinity,
-  })
-}
-
-export function useSaveSession() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (params: { connectionName: string; data: string }) =>
-      sessionApi.save(params.connectionName, params.data),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.session(variables.connectionName) })
     },
   })
 }
@@ -507,8 +507,8 @@ export function useCreateTab() {
 export function useUpdateTab() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; icon?: string; position?: number }) =>
-      tabApi.update(params.id, params.name, params.icon, params.position),
+    mutationFn: (params: { id: number; name?: string; icon?: string; position?: number; pinned?: boolean }) =>
+      tabApi.update(params.id, params.name, params.icon, params.position, params.pinned),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tabs'] })
     },
@@ -518,21 +518,7 @@ export function useUpdateTab() {
 export function useDeleteTab() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { workspaces } = useTilingStore.getState()
-      const ws = workspaces.find(w => w.tabs.some(t => t.id === id))
-      if (ws && ws.tabs.length === 1) {
-        const { shouldSkipLastTabConfirm, confirmDialog } = await import('@/lib/confirm-dialog')
-        if (!shouldSkipLastTabConfirm()) {
-          const confirmed = await confirmDialog(
-            'Delete Workspace',
-            `This will delete the workspace "${ws.name}" and all its contents. Continue?`
-          )
-          if (!confirmed) throw new Error('Cancelled')
-        }
-      }
-      return tabApi.delete(id)
-    },
+    mutationFn: (id: number) => tabApi.delete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tabs'] })
       qc.invalidateQueries({ queryKey: ['panes'] })

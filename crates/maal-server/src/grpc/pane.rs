@@ -17,6 +17,7 @@ pub(super) fn pane_to_proto(p: Pane) -> ProtoPane {
         column_idx: p.column_idx,
         row_idx: p.row_idx,
         extra: serde_json::to_string(&p.extra).unwrap_or_default(),
+        collection: p.collection,
         created_at: p.created_at,
         updated_at: p.updated_at,
     }

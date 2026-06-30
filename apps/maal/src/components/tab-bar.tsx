@@ -10,6 +10,9 @@ import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 import { ChevronDown, ChevronUp, Plus, X } from '@mynaui/icons-react'
 import { TrafficLights } from './traffic-lights'
+import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
+import { useDialogStore } from '@/store/dialog-store'
+import { useContextMenuStore } from '@/store/context-menu-store'
 
 interface TabBarProps {
   workspaceId: number
@@ -38,6 +41,45 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   const [renameValue, setRenameValue] = useState('')
   const { paneBackgroundColor } = useTilingStore()
   const inputRef = useRef<HTMLInputElement>(null)
+  const showConfirm = useDialogStore(s => s.showConfirm)
+
+  const showTabContextMenu = (e: React.MouseEvent, tab: Tab) => {
+    e.preventDefault()
+    e.stopPropagation()
+
+    const items = [
+      {
+        type: 'item' as const,
+        label: 'Rename',
+        onClick: () => startRename(tab),
+      },
+      {
+        type: 'item' as const,
+        label: 'New Tab',
+        onClick: () => createTab.mutate({ workspaceId, name: 'New Tab' }),
+      },
+      { type: 'separator' as const },
+      {
+        type: 'item' as const,
+        label: 'Close Tab',
+        danger: true,
+        onClick: async () => {
+          const ws = useTilingStore.getState().workspaces.find(w => w.id === workspaceId)
+          if (ws && ws.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+            const confirmed = await showConfirm({
+              title: 'Delete Workspace',
+              message: `This will delete the workspace "${ws.name}" and all its contents. Continue?`
+            })
+            if (confirmed) deleteTab.mutate(tab.id)
+          } else {
+            deleteTab.mutate(tab.id)
+          }
+        },
+      },
+    ]
+
+    useContextMenuStore.getState().show(e.clientX, e.clientY, items)
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -99,6 +141,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
                 <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
                   <button
                     onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
+                    onContextMenu={(e) => showTabContextMenu(e, tab)}
                     style={{
                       backgroundColor: paneBackgroundColor
                     }}
@@ -131,7 +174,19 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
                     )}
                   </button>
                   <button
-                    onClick={(e) => { e.stopPropagation(); deleteTab.mutate(tab.id) }}
+                    onClick={async (e) => {
+                      e.stopPropagation()
+                      const ws = useTilingStore.getState().workspaces.find(w => w.id === workspaceId)
+                      if (ws && ws.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                        const confirmed = await showConfirm({
+                          title: 'Delete Workspace',
+                          message: `This will delete the workspace "${ws.name}" and all its contents. Continue?`
+                        })
+                        if (confirmed) deleteTab.mutate(tab.id)
+                      } else {
+                        deleteTab.mutate(tab.id)
+                      }
+                    }}
                     className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
                   >
                     <X className='size-4' />

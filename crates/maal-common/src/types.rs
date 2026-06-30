@@ -9,6 +9,7 @@ pub struct Workspace {
     pub cwd: Option<String>,
     pub icon: Option<String>,
     pub position: u32,
+    pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -22,6 +23,7 @@ impl Workspace {
             cwd: None,
             icon: None,
             position: 0,
+            pinned: false,
             created_at: now.clone(),
             updated_at: now,
         }
@@ -69,6 +71,7 @@ pub struct Tab {
     pub name: String,
     pub icon: Option<String>,
     pub position: u32,
+    pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -91,6 +94,7 @@ pub struct Pane {
     pub column_idx: u32,
     pub row_idx: u32,
     pub extra: serde_json::Value,
+    pub collection: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -101,7 +105,7 @@ pub enum PaneStatus {
     Idle,
     Running,
     Error,
-    Exited,
+    Success,
 }
 
 impl std::fmt::Display for PaneStatus {
@@ -110,7 +114,7 @@ impl std::fmt::Display for PaneStatus {
             PaneStatus::Idle => write!(f, "idle"),
             PaneStatus::Running => write!(f, "running"),
             PaneStatus::Error => write!(f, "error"),
-            PaneStatus::Exited => write!(f, "exited"),
+            PaneStatus::Success => write!(f, "success"),
         }
     }
 }
@@ -133,6 +137,7 @@ impl Pane {
             column_idx: 0,
             row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
+            collection: None,
             created_at: now.clone(),
             updated_at: now,
         }

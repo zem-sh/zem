@@ -29,7 +29,7 @@ import { createGrpcPtyTransport } from './grpc-pty-transport'
 
 // Import addon API - will be provided by the app at runtime
 let addonApi: {
-  runPaneCommand: (paneId: number, command: string, params?: string) => Promise<unknown>
+  runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
 } = { runPaneCommand: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
@@ -245,7 +245,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       r.connectPty('', cwd)
 
       // Register with addon (non-blocking)
-      addonApi.runPaneCommand(paneId, 'spawn', JSON.stringify({
+      addonApi.runPaneCommand('terminal', 'spawn', JSON.stringify({
         id: paneId,
         cwd: cwd || undefined,
       })).catch(() => {})
@@ -256,7 +256,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     return () => {
       disposed = true
       // Kill addon session (non-blocking)
-      addonApi.runPaneCommand(paneId, 'kill', JSON.stringify({
+      addonApi.runPaneCommand('terminal', 'kill', JSON.stringify({
         id: paneId,
       })).catch(() => {})
       // Scrollback is saved server-side, no need to save here

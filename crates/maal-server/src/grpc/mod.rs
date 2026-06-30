@@ -40,13 +40,12 @@ use maal_common::proto::{
     ListAddonsResponse, ListEnvRequest, ListEnvResponse, ListEnvironmentsRequest,
     ListEnvironmentsResponse, ListNotificationsRequest, ListNotificationsResponse,
     ListPanesRequest, ListPanesResponse, ListTabsRequest, ListTabsResponse, ListTasksRequest,
-    ListTasksResponse, ListWorkspacesRequest, ListWorkspacesResponse, LoadSessionRequest,
-    LoadSessionResponse, MarkNotificationReadRequest, MarkNotificationReadResponse, PaneInput,
-    PaneOutput, PushNotificationRequest, PushNotificationResponse, ReadNotificationRequest,
-    ReadNotificationResponse, RemoveEnvRequest, RemoveEnvResponse, RemoveNotificationRequest,
-    RemoveNotificationResponse, RemoveTaskRequest, RemoveTaskResponse, ResolveEnvRequest,
-    ResolveEnvResponse, RunTaskRequest, RunTaskResponse, SaveSessionRequest, SaveSessionResponse,
-    SetEnvRequest, SetEnvResponse, Task as ProtoTask, UpdatePaneRequest, UpdatePaneResponse,
+    ListTasksResponse, ListWorkspacesRequest, ListWorkspacesResponse, MarkNotificationReadRequest,
+    MarkNotificationReadResponse, PaneInput, PaneOutput, PushNotificationRequest,
+    PushNotificationResponse, ReadNotificationRequest, ReadNotificationResponse, RemoveEnvRequest,
+    RemoveEnvResponse, RemoveNotificationRequest, RemoveNotificationResponse, RemoveTaskRequest,
+    RemoveTaskResponse, ResolveEnvRequest, ResolveEnvResponse, RunTaskRequest, RunTaskResponse,
+    SetEnvRequest, SetEnvResponse, SetFocusRequest, SetFocusResponse, Task as ProtoTask, UpdatePaneRequest, UpdatePaneResponse,
     UpdateTabRequest, UpdateTabResponse, UpdateTaskRequest, UpdateTaskResponse,
     UpdateWorkspaceRequest, UpdateWorkspaceResponse,
 };
@@ -153,6 +152,9 @@ impl MaalService for MaalServiceImpl {
         }
         if req.icon.is_some() {
             ws.icon = req.icon;
+        }
+        if let Some(pinned) = req.pinned {
+            ws.pinned = pinned;
         }
         ws.updated_at = now_rfc3339();
 
@@ -440,6 +442,7 @@ impl MaalService for MaalServiceImpl {
         pane.column_idx = req.column_idx.unwrap_or(0);
         pane.row_idx = req.row_idx.unwrap_or(0);
         pane.position = req.position.unwrap_or(0);
+        pane.collection = req.collection;
         if let Some(extra_str) = req.extra {
             if let Ok(extra_val) = serde_json::from_str(&extra_str) {
                 pane.extra = extra_val;
@@ -497,7 +500,7 @@ impl MaalService for MaalServiceImpl {
             pane.status = match status.as_str() {
                 "running" => types::PaneStatus::Running,
                 "error" => types::PaneStatus::Error,
-                "exited" => types::PaneStatus::Exited,
+                "success" => types::PaneStatus::Success,
                 _ => types::PaneStatus::Idle,
             };
         }
@@ -520,6 +523,9 @@ impl MaalService for MaalServiceImpl {
             if let Ok(extra) = serde_json::from_str(&extra_str) {
                 pane.extra = extra;
             }
+        }
+        if req.collection.is_some() {
+            pane.collection = req.collection;
         }
         pane.updated_at = now_rfc3339();
 
@@ -594,6 +600,7 @@ impl MaalService for MaalServiceImpl {
                 req.name.as_deref(),
                 req.icon.as_deref(),
                 req.position,
+                req.pinned,
             )
             .await
             .map_err(internal_err)?;
@@ -644,7 +651,7 @@ impl MaalService for MaalServiceImpl {
 
         tokio::spawn(async move {
             let mut pane_id: Option<i32> = None;
-            let mut pane_kind: Option<String> = None;
+            let mut pane_name: Option<String> = None;
             let mut output_stream: Option<tonic::Streaming<OutputEvent>> = None;
 
             loop {
@@ -665,7 +672,7 @@ impl MaalService for MaalServiceImpl {
                                             serde_json::Value::Null
                                         };
 
-                                        let (pane_kind_str, pane_cwd) = {
+                                        let (pane_name_str, pane_cwd) = {
                                             let db_lock = db.lock().await;
                                             let kind = match db_lock.get_pane(pid).await {
                                                 Ok(Some(pane)) => pane.kind,
@@ -674,28 +681,38 @@ impl MaalService for MaalServiceImpl {
                                             let cwd = db_lock.get_pane_cwd(pid).await.unwrap_or(None);
                                             (kind, cwd)
                                         };
-                                        pane_kind = Some(pane_kind_str.clone());
+                                        pane_name = Some(pane_name_str.clone());
                                         pane_id = Some(pid);
 
                                         // Route to on_create (new session) or on_attach (existing session)
-                                        let has_session = addon_manager.has_session(&pane_kind_str, pid).await;
+                                        let has_session = addon_manager.has_session(&pane_name_str, pid).await;
                                         if has_session {
                                             tracing::info!("StreamPane init: attaching to existing session for pane {}", pid);
                                             if let Err(e) = addon_manager.on_attach(
-                                                pid, 0, 0, &init.to_string(), &pane_kind_str,
+                                                pid, 0, 0, &init.to_string(), &pane_name_str,
                                             ).await {
                                                 tracing::warn!("on_attach failed for pane {}: {}", pid, e);
                                             }
                                         } else {
                                             let cwd_str = pane_cwd.as_deref().unwrap_or("");
-                                            if let Err(e) = addon_manager.on_create(
-                                                pid, 0, 0, Some(cwd_str), &init.to_string(), &pane_kind_str,
+                                            match addon_manager.on_create(
+                                                pid, 0, 0, Some(cwd_str), &init.to_string(), &pane_name_str,
                                             ).await {
-                                                tracing::warn!("on_create failed for pane {}: {}", pid, e);
+                                                Ok((_extra, collection)) => {
+                                                    if let Some(ref collection) = collection {
+                                                        let db_lock = db.lock().await;
+                                                        if let Err(e) = db_lock.set_pane_collection(pid, Some(collection)).await {
+                                                            tracing::warn!("failed to set collection for pane {}: {}", pid, e);
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    tracing::warn!("on_create failed for pane {}: {}", pid, e);
+                                                }
                                             }
                                         }
 
-                                        match addon_manager.init_stream(&pane_kind_str, pid).await {
+                                        match addon_manager.init_stream(&pane_name_str, pid).await {
                                             Ok((_tx, stream)) => {
                                                 output_stream = Some(stream);
                                             }
@@ -707,8 +724,8 @@ impl MaalService for MaalServiceImpl {
                                     }
                                     STREAM_KIND_INPUT => {
                                         if let Some(pid) = pane_id {
-                                            let kind_str = pane_kind.as_deref().unwrap_or(PANE_KIND_TERMINAL);
-                                            if let Err(e) = addon_manager.write_input(kind_str, pid, data).await {
+                                            let name_str = pane_name.as_deref().unwrap_or(PANE_KIND_TERMINAL);
+                                            if let Err(e) = addon_manager.write_input(name_str, pid, data).await {
                                                 let _ = output_tx.send(Err(
                                                     Status::internal(format!("write failed: {e}"))
                                                 )).await;
@@ -718,14 +735,14 @@ impl MaalService for MaalServiceImpl {
                                     }
                                     STREAM_KIND_RESIZE => {
                                         if let Some(pid) = pane_id {
-                                            let kind_str = pane_kind.as_deref().unwrap_or(PANE_KIND_TERMINAL);
+                                            let name_str = pane_name.as_deref().unwrap_or(PANE_KIND_TERMINAL);
                                             if let Ok(resize) = serde_json::from_slice::<serde_json::Value>(data) {
                                                 let cols = resize.get("cols").and_then(|v| v.as_u64()).unwrap_or(DEFAULT_COLS as u64) as u16;
                                                 let rows = resize.get("rows").and_then(|v| v.as_u64()).unwrap_or(DEFAULT_ROWS as u64) as u16;
                                                 let width_px = resize.get("width_px").and_then(|v| v.as_u64()).unwrap_or(DEFAULT_WIDTH_PX as u64) as u16;
                                                 let height_px = resize.get("height_px").and_then(|v| v.as_u64()).unwrap_or(DEFAULT_HEIGHT_PX as u64) as u16;
                                                 let _ = addon_manager.on_resize(
-                                                    kind_str, pid,
+                                                    name_str, pid,
                                                     cols, rows, width_px, height_px,
                                                 ).await;
                                             }
@@ -733,8 +750,8 @@ impl MaalService for MaalServiceImpl {
                                     }
                                     STREAM_KIND_FOCUS => {
                                         if let Some(pid) = pane_id {
-                                            let kind_str = pane_kind.as_deref().unwrap_or(PANE_KIND_TERMINAL);
-                                            let _ = addon_manager.on_focus(kind_str, pid).await;
+                                            let name_str = pane_name.as_deref().unwrap_or(PANE_KIND_TERMINAL);
+                                            let _ = addon_manager.on_focus(name_str, pid).await;
                                         }
                                     }
                                     _ => {}
@@ -766,9 +783,9 @@ impl MaalService for MaalServiceImpl {
                                         kind: "exit".to_string(),
                                     })).await;
 
-                                    let kind_str = pane_kind.as_deref().unwrap_or("terminal");
-                                    addon_manager.deactivate_session(kind_str, pid).await;
-                                    let _ = addon_manager.on_destroy(kind_str, pid, "exit").await;
+                                    let name_str = pane_name.as_deref().unwrap_or("terminal");
+                                    addon_manager.deactivate_session(name_str, pid).await;
+                                    let _ = addon_manager.on_destroy(name_str, pid, "exit").await;
                                     break;
                                 }
                             }
@@ -788,47 +805,6 @@ impl MaalService for MaalServiceImpl {
 
         let stream = tokio_stream::wrappers::ReceiverStream::new(output_rx);
         Ok(Response::new(Box::pin(stream)))
-    }
-
-    // ── Session ──────────────────────────────────────────────────────────
-
-    async fn save_session(
-        &self,
-        request: Request<SaveSessionRequest>,
-    ) -> Result<Response<SaveSessionResponse>, Status> {
-        let req = request.into_inner();
-        let focused_ws = req.focused_ws.unwrap_or(0);
-        let focused_pane_id = req.focused_pane_id;
-        let focused_tab_id = req.focused_tab_id;
-        let db = self.db.lock().await;
-        db.save_session(&req.data, focused_ws, focused_pane_id, focused_tab_id)
-            .await
-            .map_err(internal_err)?;
-        Ok(Response::new(SaveSessionResponse {}))
-    }
-
-    async fn load_session(
-        &self,
-        _request: Request<LoadSessionRequest>,
-    ) -> Result<Response<LoadSessionResponse>, Status> {
-        let db = self.db.lock().await;
-        let result = db.load_session().await.map_err(internal_err)?;
-        match result {
-            Some((data, focused_ws, focused_pane_id, focused_tab_id)) => {
-                Ok(Response::new(LoadSessionResponse {
-                    data,
-                    focused_ws,
-                    focused_pane_id,
-                    focused_tab_id,
-                }))
-            }
-            None => Ok(Response::new(LoadSessionResponse {
-                data: "{}".to_string(),
-                focused_ws: 0,
-                focused_pane_id: None,
-                focused_tab_id: None,
-            })),
-        }
     }
 
     // ── Notifications ─────────────────────────────────────────────────────
@@ -928,7 +904,30 @@ impl MaalService for MaalServiceImpl {
         Ok(Response::new(GetUserInfoResponse {
             uuid: user.uuid,
             username: user.username,
+            focused_workspace_id: user.focused_workspace_id,
+            focused_tab_id: user.focused_tab_id,
+            focused_pane_id: user.focused_pane_id,
         }))
+    }
+
+    async fn set_focus(
+        &self,
+        request: Request<SetFocusRequest>,
+    ) -> Result<Response<SetFocusResponse>, Status> {
+        let req = request.into_inner();
+        let db = self.db.lock().await;
+        // Use a default user UUID for single-user mode
+        let user_uuid = "00000000-0000-0000-0000-000000000000";
+        if let Some(ws_id) = req.focused_workspace_id {
+            db.set_focused_workspace(user_uuid, Some(ws_id)).await.map_err(internal_err)?;
+        }
+        if let Some(tab_id) = req.focused_tab_id {
+            db.set_focused_tab(user_uuid, Some(tab_id)).await.map_err(internal_err)?;
+        }
+        if let Some(pane_id) = req.focused_pane_id {
+            db.set_focused_pane(user_uuid, Some(pane_id)).await.map_err(internal_err)?;
+        }
+        Ok(Response::new(SetFocusResponse { ok: true }))
     }
 
     // ── Command Addon ─────────────────────────────────────────────────────
@@ -942,7 +941,13 @@ impl MaalService for MaalServiceImpl {
 
         let mut stream = self
             .addon_manager
-            .execute_command(&req.pane_kind, pane_id, &req.command, req.params.as_bytes())
+            .execute_addon_command(
+                &req.addon_id,
+                &req.command,
+                req.params.as_bytes(),
+                if req.pane.is_empty() { None } else { Some(req.pane.as_str()) },
+                if pane_id == 0 { None } else { Some(pane_id) },
+            )
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
@@ -984,10 +989,29 @@ impl MaalService for MaalServiceImpl {
             .addon_manager
             .list_addons()
             .into_iter()
-            .map(|a| AddonInfo {
-                name: a.name,
-                kind: a.kind,
-                commands: a.commands,
+            .map(|a| {
+                let commands = a.commands.into_iter().map(|c| {
+                    maal_common::proto::CommandInfo {
+                        name: c.name,
+                        description: c.description,
+                        pane: c.pane,
+                    }
+                }).collect();
+                let collections = a.collections.into_iter().map(|(id, name)| {
+                    maal_common::proto::CollectionInfo {
+                        id,
+                        name,
+                    }
+                }).collect();
+                AddonInfo {
+                    id: a.id,
+                    name: a.name,
+                    r#type: a.addon_type,
+                    version: a.version,
+                    commands,
+                    collections,
+                    panes: a.panes,
+                }
             })
             .collect();
 

@@ -123,28 +123,6 @@ pub enum PaneCommand {
         #[arg(value_name = "PID")]
         pane: i32,
     },
-
-    /// List available commands for a pane's addon
-    GetCommands {
-        /// Pane ID
-        #[arg(value_name = "PID")]
-        pane: i32,
-    },
-
-    /// Run a command on a pane's addon
-    RunCommand {
-        /// Pane ID
-        #[arg(value_name = "PID")]
-        pane: i32,
-
-        /// Command name
-        #[arg(value_name = "COMMAND")]
-        command: String,
-
-        /// Parameters as JSON string
-        #[arg(long, short = 'P')]
-        params: Option<String>,
-    },
 }
 
 pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
@@ -175,6 +153,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                         "position": p.position,
                         "column_idx": p.column_idx,
                         "row_idx": p.row_idx,
+                        "collection": p.collection,
                         "extra": p.extra,
                         "created_at": p.created_at,
                         "updated_at": p.updated_at,
@@ -194,7 +173,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     let status = match p.status.as_str() {
                         "running" => "running".green().to_string(),
                         "error" => "error".red().to_string(),
-                        "exited" => "exited".yellow().to_string(),
+                        "success" => "success".yellow().to_string(),
                         _ => "idle".dimmed().to_string(),
                     };
                     table.add_row(vec![
@@ -235,6 +214,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     Some(column_idx),
                     Some(row_idx),
                     extra.as_deref(),
+                    None,
                 )
                 .await?;
             if json {
@@ -252,6 +232,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "position": pane.position,
                     "column_idx": pane.column_idx,
                     "row_idx": pane.row_idx,
+                    "collection": pane.collection,
                     "extra": pane.extra,
                     "created_at": pane.created_at,
                     "updated_at": pane.updated_at,
@@ -284,6 +265,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "position": p.position,
                     "column_idx": p.column_idx,
                     "row_idx": p.row_idx,
+                    "collection": p.collection,
                     "extra": p.extra,
                     "created_at": p.created_at,
                     "updated_at": p.updated_at,
@@ -302,10 +284,11 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 match p.status.as_str() {
                     "running" => "running".green().to_string(),
                     "error" => "error".red().to_string(),
-                    "exited" => "exited".yellow().to_string(),
+                    "success" => "success".yellow().to_string(),
                     _ => "idle".dimmed().to_string(),
                 }
             );
+            println!("Collection:  {}", p.collection.unwrap_or_default());
             println!("Position:    {}", p.position);
             println!("Column Idx:  {}", p.column_idx);
             println!("Row Idx:     {}", p.row_idx);
@@ -345,6 +328,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     column_idx,
                     row_idx,
                     position,
+                    None,
                 )
                 .await?;
             if json {
@@ -362,6 +346,7 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     "position": p.position,
                     "column_idx": p.column_idx,
                     "row_idx": p.row_idx,
+                    "collection": p.collection,
                     "extra": p.extra,
                     "created_at": p.created_at,
                     "updated_at": p.updated_at,
@@ -385,63 +370,6 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 "{} Pane deleted",
                 "✓".green().bold()
             );
-        }
-
-        PaneCommand::GetCommands { pane } => {
-            let p = client.get_pane(pane).await?;
-            let addons = client.list_addons().await?;
-            let addon = addons.iter().find(|a| a.kind == p.kind);
-            match addon {
-                Some(a) => {
-                    if json {
-                        println!("{}", serde_json::to_string(&serde_json::json!({
-                            "pane_id": pane,
-                            "pane_kind": p.kind,
-                            "addon": a.name,
-                            "commands": a.commands,
-                        }))?);
-                        return Ok(());
-                    }
-                    println!("Addon: {}", a.name.cyan());
-                    println!("Pane kind: {}", p.kind.yellow());
-                    println!("Commands:");
-                    for cmd in &a.commands {
-                        println!("  - {}", cmd);
-                    }
-                }
-                None => {
-                    if json {
-                        println!("{}", serde_json::to_string(&serde_json::json!({
-                            "pane_id": pane,
-                            "pane_kind": p.kind,
-                            "addon": null,
-                            "commands": [],
-                        }))?);
-                        return Ok(());
-                    }
-                    println!("{}", format!("No addon found for pane kind '{}'", p.kind).dimmed());
-                }
-            }
-        }
-
-        PaneCommand::RunCommand { pane, command, params } => {
-            let p = client.get_pane(pane).await?;
-            let raw = client
-                .execute_addon_command(
-                    &p.kind,
-                    &command,
-                    params.as_deref().unwrap_or("{}"),
-                    Some(pane),
-                )
-                .await?;
-            let result: serde_json::Value = serde_json::from_str(&raw)
-                .unwrap_or(serde_json::Value::String(raw.clone()));
-            if json {
-                println!("{}", serde_json::to_string(&result)?);
-                return Ok(());
-            }
-            println!("{} Command '{}' executed", "✓".green().bold(), command.cyan());
-            println!("{}", serde_json::to_string_pretty(&result)?);
         }
     }
 

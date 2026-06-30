@@ -83,6 +83,7 @@ impl GrpcClient {
         name: Option<&str>,
         cwd: Option<&str>,
         icon: Option<&str>,
+        pinned: Option<bool>,
     ) -> anyhow::Result<crate::proto::Workspace> {
         let client = self.require_client()?;
         let resp = client
@@ -91,6 +92,7 @@ impl GrpcClient {
                 name: name.map(|s| s.to_string()),
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
+                pinned,
             })
             .await?;
         Ok(resp.into_inner().workspace.unwrap())
@@ -298,7 +300,7 @@ impl GrpcClient {
         Ok(resp.into_inner().tab.unwrap())
     }
 
-    pub async fn update_tab(&mut self, id: i32, name: Option<&str>, icon: Option<&str>, position: Option<u32>) -> anyhow::Result<crate::proto::Tab> {
+    pub async fn update_tab(&mut self, id: i32, name: Option<&str>, icon: Option<&str>, position: Option<u32>, pinned: Option<bool>) -> anyhow::Result<crate::proto::Tab> {
         let client = self.require_client()?;
         let resp = client
             .update_tab(crate::proto::UpdateTabRequest {
@@ -306,6 +308,7 @@ impl GrpcClient {
                 name: name.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
                 position,
+                pinned,
             })
             .await?;
         Ok(resp.into_inner().tab.unwrap())
@@ -349,6 +352,7 @@ impl GrpcClient {
         column_idx: Option<u32>,
         row_idx: Option<u32>,
         extra: Option<&str>,
+        collection: Option<&str>,
     ) -> anyhow::Result<crate::proto::Pane> {
         let client = self.require_client()?;
         let resp = client
@@ -365,6 +369,7 @@ impl GrpcClient {
                 column_idx,
                 row_idx,
                 extra: extra.map(|s| s.to_string()),
+                collection: collection.map(|s| s.to_string()),
             })
             .await?;
         Ok(resp.into_inner().pane.unwrap())
@@ -389,6 +394,7 @@ impl GrpcClient {
         column_idx: Option<u32>,
         row_idx: Option<u32>,
         position: Option<u32>,
+        collection: Option<&str>,
     ) -> anyhow::Result<crate::proto::Pane> {
         let client = self.require_client()?;
         let resp = client
@@ -405,6 +411,7 @@ impl GrpcClient {
                 column_idx,
                 row_idx,
                 extra: None,
+                collection: collection.map(|s| s.to_string()),
             })
             .await?;
         Ok(resp.into_inner().pane.unwrap())
@@ -414,30 +421,6 @@ impl GrpcClient {
         let client = self.require_client()?;
         client.delete_pane(crate::proto::DeletePaneRequest { id }).await?;
         Ok(())
-    }
-
-    // ── Session ──────────────────────────────────────────────────────────
-
-    pub async fn save_session(&mut self, data: &str, focused_ws: Option<i32>, focused_pane_id: Option<i32>, focused_tab_id: Option<i32>) -> anyhow::Result<()> {
-        let client = self.require_client()?;
-        client
-            .save_session(crate::proto::SaveSessionRequest {
-                data: data.to_string(),
-                focused_ws,
-                focused_pane_id,
-                focused_tab_id,
-            })
-            .await?;
-        Ok(())
-    }
-
-    pub async fn load_session(&mut self) -> anyhow::Result<(String, i32, Option<i32>, Option<i32>)> {
-        let client = self.require_client()?;
-        let resp = client
-            .load_session(crate::proto::LoadSessionRequest {})
-            .await?;
-        let r = resp.into_inner();
-        Ok((r.data, r.focused_ws, r.focused_pane_id, r.focused_tab_id))
     }
 
     // ── Notifications ─────────────────────────────────────────────────────
@@ -511,22 +494,41 @@ impl GrpcClient {
         Ok((r.uuid, r.username))
     }
 
+    pub async fn set_focus(
+        &mut self,
+        focused_workspace_id: Option<i32>,
+        focused_tab_id: Option<i32>,
+        focused_pane_id: Option<i32>,
+    ) -> anyhow::Result<()> {
+        let client = self.require_client()?;
+        client
+            .set_focus(crate::proto::SetFocusRequest {
+                focused_workspace_id,
+                focused_tab_id,
+                focused_pane_id,
+            })
+            .await?;
+        Ok(())
+    }
+
     // ── Addons ────────────────────────────────────────────────────────────
 
     pub async fn execute_addon_command(
         &mut self,
-        pane_kind: &str,
+        addon_id: &str,
         command: &str,
         params: &str,
+        pane: Option<&str>,
         pane_id: Option<i32>,
     ) -> anyhow::Result<String> {
         let client = self.require_client()?;
         let mut stream = client
             .execute_addon_command(crate::proto::ExecuteAddonCommandRequest {
-                pane_kind: pane_kind.to_string(),
+                addon_id: addon_id.to_string(),
                 command: command.to_string(),
                 params: params.to_string(),
                 pane_id,
+                pane: pane.unwrap_or("").to_string(),
             })
             .await?
             .into_inner();

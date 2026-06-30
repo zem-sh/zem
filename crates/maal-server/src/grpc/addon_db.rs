@@ -4,7 +4,7 @@ use tonic::{Request, Response, Status};
 
 use maal_common::proto_addon_db::{
     addon_db_server::{AddonDb, AddonDbServer},
-    AppendDataRequest, GetDataRequest, NotifyRequest, PaneDataRow, PaneExtraResponse,
+    AppendDataRequest, DataRow, GetDataRequest, NotifyRequest, PaneExtraResponse,
     GetPaneExtraRequest, SetPaneCwdRequest, SetPaneExtraRequest, SetStatusRequest,
 };
 
@@ -93,28 +93,28 @@ impl AddonDb for AddonDbServiceImpl {
         Ok(Response::new(()))
     }
 
-    async fn append_pane_data(
+    async fn append_data(
         &self,
         request: Request<AppendDataRequest>,
     ) -> Result<Response<()>, Status> {
         let req = request.into_inner();
 
         let db = self.db.lock().await;
-        db.append_pane_data(req.pane_id, &req.kind, &req.data)
+        db.append_addon_data(&req.addon_id, req.pane_id, &req.kind, &req.data)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
         Ok(Response::new(()))
     }
 
-    type GetPaneDataStream = std::pin::Pin<
-        Box<dyn tokio_stream::Stream<Item = Result<PaneDataRow, Status>> + Send>,
+    type GetDataStream = std::pin::Pin<
+        Box<dyn tokio_stream::Stream<Item = Result<DataRow, Status>> + Send>,
     >;
 
-    async fn get_pane_data(
+    async fn get_data(
         &self,
         request: Request<GetDataRequest>,
-    ) -> Result<Response<Self::GetPaneDataStream>, Status> {
+    ) -> Result<Response<Self::GetDataStream>, Status> {
         let req = request.into_inner();
 
         let db = self.db.lock().await;
@@ -122,15 +122,15 @@ impl AddonDb for AddonDbServiceImpl {
 
         let mut rows = if req.limit > 0 {
             conn.query(
-                "SELECT seq, kind, data, created_at FROM pane_data WHERE pane_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq LIMIT ?4",
-                (req.pane_id, req.kind, req.from_seq, req.limit),
+                "SELECT addon_id, pane_id, kind, seq, data, created_at FROM addon_data WHERE addon_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq LIMIT ?4",
+                (req.addon_id, req.kind, req.from_seq, req.limit),
             )
             .await
             .map_err(|e| Status::internal(e.to_string()))?
         } else {
             conn.query(
-                "SELECT seq, kind, data, created_at FROM pane_data WHERE pane_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq",
-                (req.pane_id, req.kind, req.from_seq),
+                "SELECT addon_id, pane_id, kind, seq, data, created_at FROM addon_data WHERE addon_id = ?1 AND kind = ?2 AND seq >= ?3 ORDER BY seq",
+                (req.addon_id, req.kind, req.from_seq),
             )
             .await
             .map_err(|e| Status::internal(e.to_string()))?
@@ -140,14 +140,18 @@ impl AddonDb for AddonDbServiceImpl {
 
         tokio::spawn(async move {
             while let Ok(Some(row)) = rows.next().await {
-                let seq = row.get_value(0).ok().and_then(|v| v.as_integer().copied()).unwrap_or(0) as i32;
-                let kind = row.get_value(1).ok().and_then(|v| v.as_text().cloned()).unwrap_or_default();
-                let data = row.get_value(2).ok().and_then(|v| v.as_blob().cloned()).unwrap_or_default();
-                let created_at = row.get_value(3).ok().and_then(|v| v.as_text().cloned()).unwrap_or_default();
+                let addon_id = row.get_value(0).ok().and_then(|v| v.as_text().cloned()).unwrap_or_default();
+                let pane_id = row.get_value(1).ok().and_then(|v| v.as_integer().map(|i| *i as i32));
+                let kind = row.get_value(2).ok().and_then(|v| v.as_text().cloned()).unwrap_or_default();
+                let seq = row.get_value(3).ok().and_then(|v| v.as_integer().copied()).unwrap_or(0) as i32;
+                let data = row.get_value(4).ok().and_then(|v| v.as_blob().cloned()).unwrap_or_default();
+                let created_at = row.get_value(5).ok().and_then(|v| v.as_text().cloned()).unwrap_or_default();
 
-                let _ = tx.send(Ok(PaneDataRow {
-                    seq,
+                let _ = tx.send(Ok(DataRow {
+                    addon_id,
+                    pane_id,
                     kind,
+                    seq,
                     data,
                     created_at,
                 })).await;

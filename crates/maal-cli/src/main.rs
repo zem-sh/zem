@@ -32,12 +32,6 @@ enum Commands {
         command: commands::workspace::WorkspaceCommand,
     },
 
-    /// Session state management
-    Session {
-        #[command(subcommand)]
-        command: commands::session::SessionCommand,
-    },
-
     /// Notification management
     Notification {
         #[command(subcommand)]
@@ -48,6 +42,18 @@ enum Commands {
     Addon {
         #[command(subcommand)]
         command: commands::addon::AddonCommand,
+    },
+
+    /// Command execution
+    Command {
+        #[command(subcommand)]
+        command: commands::command::CommandCommand,
+    },
+
+    /// User management
+    User {
+        #[command(subcommand)]
+        command: commands::user::UserCommand,
     },
 }
 
@@ -78,13 +84,6 @@ async fn main() -> anyhow::Result<()> {
                 _ => "local".to_string(),
             }
         }
-        Commands::Session { command } => {
-            match command {
-                commands::session::SessionCommand::Save { connection, .. } => connection.clone(),
-                commands::session::SessionCommand::Load { connection, .. } => connection.clone(),
-                commands::session::SessionCommand::Status => "local".to_string(),
-            }
-        }
         Commands::Notification { command } => {
             match command {
                 commands::notification::NotificationCommand::Ls { connection, .. } => connection.clone(),
@@ -93,6 +92,12 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Commands::Addon { command } => {
+            match command {
+                _ => "local".to_string(),
+            }
+        }
+        Commands::Command { .. } => "local".to_string(),
+        Commands::User { command } => {
             match command {
                 _ => "local".to_string(),
             }
@@ -120,10 +125,11 @@ async fn main() -> anyhow::Result<()> {
         Commands::Workspace { command } => {
             commands::workspace::run(command, &mut conn, cli.json).await
         }
-        Commands::Session { command } => commands::session::run(command, &mut conn, cli.json).await,
         Commands::Notification { command } => {
             commands::notification::run(command, &mut conn, cli.json).await
         }
         Commands::Addon { command } => commands::addon::run(command, &mut conn, cli.json).await,
+        Commands::Command { command } => commands::command::run(command, &mut conn, cli.json).await,
+        Commands::User { command } => commands::user::run(command, &mut conn, cli.json).await,
     }
 }

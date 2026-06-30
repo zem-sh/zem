@@ -21,7 +21,7 @@ import { registerStatsPane, setAddonApi as setStatsAddonApi } from '@maal/stats-
 import { loadSession, loadSessionIntoStore, setupAutoSave } from './store/session-store'
 import { initConfig, updateConfig, getConfig, registerStoreSync, registerConfigFallback, type MaalConfig } from './lib/config'
 import { getThemeColors } from './lib/theme'
-import { addonApi } from './lib/api'
+import { commandApi } from './lib/api'
 import { setQueryClient } from './lib/queries'
 import { WorkspacesProvider } from './components/workspaces-provider'
 
@@ -43,7 +43,8 @@ registerStatsPane()
 
 // Inject addon API into panes
 const addonApiImpl = {
-  runPaneCommand: addonApi.runPaneCommand
+  runPaneCommand: (paneKind: string, command: string, params?: string) =>
+    commandApi.run(command, { pane: paneKind, params }).then(r => r.data)
 }
 setTerminalAddonApi(addonApiImpl)
 setEmptyAddonApi(addonApiImpl)

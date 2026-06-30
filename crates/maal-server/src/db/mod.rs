@@ -4,9 +4,7 @@ use maal_common::{Env, Pane, PaneStatus, Task, Workspace};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
-use crate::commands::get_home_dir;
 use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
-use crate::constant::paths::DATABASE_FILE;
 use crate::util::json::parse_json_or_default;
 use crate::util::row::{row_int, row_optional_int, row_optional_text, row_text, row_uint};
 
@@ -14,7 +12,6 @@ pub(crate) mod env;
 pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;
-pub(crate) mod session;
 pub(crate) mod tab;
 pub(crate) mod task;
 pub(crate) mod user;
@@ -54,13 +51,8 @@ impl Database {
     }
 }
 
-pub async fn open_database(database_path: Option<&str>) -> Result<Database> {
-    let db_path = database_path.map(|s| s.to_string()).unwrap_or_else(|| {
-        get_home_dir()
-            .join(DATABASE_FILE)
-            .to_string_lossy()
-            .into_owned()
-    });
+pub async fn open_database(database_path: &std::path::Path) -> Result<Database> {
+    let db_path = database_path.to_string_lossy().into_owned();
 
     let database = Database::new(db_path.as_str())
         .await
@@ -80,6 +72,9 @@ pub async fn open_database(database_path: Option<&str>) -> Result<Database> {
 pub struct User {
     pub uuid: String,
     pub username: String,
+    pub focused_workspace_id: Option<i32>,
+    pub focused_tab_id: Option<i32>,
+    pub focused_pane_id: Option<i32>,
 }
 
 #[derive(Debug, Clone)]
@@ -113,8 +108,9 @@ pub(crate) fn workspace_from_row(row: turso::Row) -> Result<Workspace> {
         cwd: row_optional_text(&row, 2)?,
         icon: row_optional_text(&row, 3)?,
         position: row_uint(&row, 4)?,
-        created_at: row_text(&row, 5)?,
-        updated_at: row_text(&row, 6)?,
+        pinned: row.get_value(5)?.as_integer().map(|v| *v != 0).unwrap_or(false),
+        created_at: row_text(&row, 6)?,
+        updated_at: row_text(&row, 7)?,
     })
 }
 
@@ -156,8 +152,9 @@ pub(crate) fn tab_from_row(row: turso::Row) -> Result<Tab> {
         name: row_text(&row, 2)?,
         icon: row_optional_text(&row, 3)?,
         position: row_uint(&row, 4)?,
-        created_at: row_text(&row, 5)?,
-        updated_at: row_text(&row, 6)?,
+        pinned: row.get_value(5)?.as_integer().map(|v| *v != 0).unwrap_or(false),
+        created_at: row_text(&row, 6)?,
+        updated_at: row_text(&row, 7)?,
     })
 }
 
@@ -166,7 +163,7 @@ pub(crate) fn pane_from_row(row: turso::Row) -> Result<Pane> {
     let status = match status_str.as_str() {
         "running" => PaneStatus::Running,
         "error" => PaneStatus::Error,
-        "exited" => PaneStatus::Exited,
+        "success" => PaneStatus::Success,
         _ => PaneStatus::Idle,
     };
     let extra_str = row_text(&row, 13)?;
@@ -194,8 +191,9 @@ pub(crate) fn pane_from_row(row: turso::Row) -> Result<Pane> {
         column_idx: row_uint(&row, 11)?,
         row_idx: row_uint(&row, 12)?,
         extra,
-        created_at: row_text(&row, 14)?,
-        updated_at: row_text(&row, 15)?,
+        collection: row_optional_text(&row, 14)?,
+        created_at: row_text(&row, 15)?,
+        updated_at: row_text(&row, 16)?,
     })
 }
 

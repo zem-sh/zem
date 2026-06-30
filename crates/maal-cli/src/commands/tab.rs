@@ -45,6 +45,10 @@ pub enum TabCommand {
         /// New position
         #[arg(long, short = 'p')]
         position: Option<u32>,
+
+        /// Pin or unpin the tab
+        #[arg(long)]
+        pinned: Option<bool>,
     },
 
     /// Delete a tab
@@ -68,6 +72,7 @@ pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow
                         "workspace_id": t.workspace_id,
                         "name": t.name,
                         "icon": t.icon,
+                        "pinned": t.pinned,
                         "position": t.position,
                         "created_at": t.created_at,
                         "updated_at": t.updated_at,
@@ -101,6 +106,7 @@ pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow
                     "workspace_id": tab.workspace_id,
                     "name": tab.name,
                     "icon": tab.icon,
+                    "pinned": tab.pinned,
                     "position": tab.position,
                     "created_at": tab.created_at,
                     "updated_at": tab.updated_at,
@@ -115,14 +121,15 @@ pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow
             );
         }
 
-        TabCommand::Update { tab, name, icon, position } => {
-            let t = client.update_tab(tab, name.as_deref(), icon.as_deref(), position).await?;
+        TabCommand::Update { tab, name, icon, position, pinned } => {
+            let t = client.update_tab(tab, name.as_deref(), icon.as_deref(), position, pinned).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": t.id,
                     "workspace_id": t.workspace_id,
                     "name": t.name,
                     "icon": t.icon,
+                    "pinned": t.pinned,
                     "position": t.position,
                     "created_at": t.created_at,
                     "updated_at": t.updated_at,

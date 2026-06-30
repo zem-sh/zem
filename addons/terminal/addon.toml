@@ -1,8 +1,0 @@
-[addon]
-name        = "terminal"
-kind        = "terminal"
-version     = "1.0.0"
-executable  = "./terminal-addon"
-description = "PTY terminal pane"
-
-commands = ["get-scrollback-history", "get-initial-data"]

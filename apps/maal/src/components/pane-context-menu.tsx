@@ -2,11 +2,9 @@ import { useTilingStore } from '@/store/tiling-store'
 import { paneRegistry } from '@maal/pane'
 import { paneApi } from '@/lib/api'
 import { invalidateQueries, createPane, deletePane } from '@/lib/queries'
-import { Menu, Submenu } from '@tauri-apps/api/menu'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { LogicalPosition } from '@tauri-apps/api/dpi'
+import { useContextMenuStore } from '@/store/context-menu-store'
 
-export async function showPaneContextMenu(
+export function showPaneContextMenu(
   e: React.MouseEvent,
   pane: { id: number; kind: string },
   extra?: { targetPath?: string }
@@ -28,76 +26,66 @@ export async function showPaneContextMenu(
     return focusedTab.panes[0]?.columnId
   })()
 
-  const rowIdx = (() => {
-    const colPanes = focusedTab.panes.filter(p => p.columnId === columnId)
-    return colPanes.findIndex(p => p.id === pane.id)
-  })()
-
   const colPanes = focusedTab.panes.filter(p => p.columnId === columnId)
   const totalPanesInColumn = colPanes.length
-  const totalColumns = focusedTab.columns.length
   const colIdx = focusedTab.columns.findIndex(c => c.id === columnId)
 
   const paneDescriptor = paneRegistry.get(pane.kind)
   const paneActions = paneDescriptor?.contextMenuActions?.(pane.id, extra?.targetPath) ?? []
   const allPanes = paneRegistry.getAll()
 
-  const newPaneSubmenu = await Submenu.new({
-    text: 'New Pane',
-    items: allPanes.map(p => ({
-      text: p.title,
-      action: () => {
-        const newColId = Math.random().toString(36).slice(2, 10)
-        createPane({
-          tab_id: focusedTab.id,
-          kind: p.kind,
-          name: "",
-          width: 0.5,
-          height: 1,
-          position: focusedTab.columns.length,
-          column_idx: focusedTab.columns.length,
-          row_idx: 0,
-        }).then(created => {
-          useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
-        }).catch(() => {})
-      },
-    })),
-  })
+  const newPaneChildren = allPanes.map(p => ({
+    type: 'item' as const,
+    label: p.title,
+    onClick: () => {
+      const newColId = Math.random().toString(36).slice(2, 10)
+      createPane({
+        tab_id: focusedTab.id,
+        kind: p.kind,
+        name: "",
+        width: 0.5,
+        height: 1,
+        position: focusedTab.columns.length,
+        column_idx: focusedTab.columns.length,
+        row_idx: 0,
+      }).then(created => {
+        useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
+      }).catch(() => {})
+    },
+  }))
 
-  const splitDownSubmenu = await Submenu.new({
-    text: 'Split Down',
-    items: allPanes.map(p => ({
-      text: p.title,
-      action: () => {
-        createPane({
-          tab_id: focusedTab.id,
-          kind: p.kind,
-          name: "",
-          width: 1,
-          height: 1,
-          position: totalPanesInColumn,
-          column_idx: colIdx,
-          row_idx: totalPanesInColumn,
-        }).then(created => {
-          useTilingStore.getState().focusNewPane(ws.id, columnId!, totalPanesInColumn, created.id)
-        }).catch(() => {})
-      },
-    })),
-  })
+  const splitDownChildren = allPanes.map(p => ({
+    type: 'item' as const,
+    label: p.title,
+    onClick: () => {
+      createPane({
+        tab_id: focusedTab.id,
+        kind: p.kind,
+        name: "",
+        width: 1,
+        height: 1,
+        position: totalPanesInColumn,
+        column_idx: colIdx,
+        row_idx: totalPanesInColumn,
+      }).then(created => {
+        useTilingStore.getState().focusNewPane(ws.id, columnId!, totalPanesInColumn, created.id)
+      }).catch(() => {})
+    },
+  }))
 
-  const items: ({ type: 'item'; text: string; action?: () => void; submenu?: Submenu } | { type: 'separator' })[] = [
+  const items = [
     ...(paneActions.length > 0
       ? [
           ...paneActions.map(a => ({
             type: 'item' as const,
-            text: a.label,
-            action: a.action,
+            label: a.label,
+            onClick: a.action,
           })),
           { type: 'separator' as const },
         ]
       : []),
     {
-      type: 'item', text: 'Rename', action: () => {
+      type: 'item' as const, label: 'Rename', onClick: () => {
         const currentName = focusedTab.panes.find(p => p.id === pane.id)?.title ?? ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
@@ -107,38 +95,15 @@ export async function showPaneContextMenu(
         }
       },
     },
-    { type: 'item', text: 'New Pane', submenu: newPaneSubmenu },
-    { type: 'item', text: 'Split Down', submenu: splitDownSubmenu },
-    { type: 'item', text: 'Close Pane', action: () => deletePane(pane.id).catch(() => {}) },
-    { type: 'separator' },
-    {
-      type: 'item', text: 'Move Up', action: () => s.movePaneUp(wsIdx, pane.id),
-    },
-    {
-      type: 'item', text: 'Move Down', action: () => s.movePaneDown(wsIdx, pane.id),
-    },
-    {
-      type: 'item', text: 'Move Left', action: () => s.movePaneLeft(wsIdx, pane.id),
-    },
-    {
-      type: 'item', text: 'Move Right', action: () => s.movePaneRight(wsIdx, pane.id),
-    },
+    { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
+    { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+    { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
+    { type: 'separator' as const },
+    { type: 'item' as const, label: 'Move Up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
   ]
 
-  const menuItems = items.map(item => {
-    if (item.type === 'separator') {
-      return { item: 'Separator' as const }
-    }
-    if (item.submenu) {
-      return item.submenu
-    }
-    return {
-      text: item.text,
-      action: item.action,
-    }
-  })
-
-  const menu = await Menu.new({ items: menuItems })
-  const appWindow = getCurrentWindow()
-  await menu.popup(new LogicalPosition(e.clientX, e.clientY), appWindow)
+  useContextMenuStore.getState().show(e.clientX, e.clientY, items)
 }

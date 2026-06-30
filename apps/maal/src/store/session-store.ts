@@ -1,41 +1,23 @@
 import { useTilingStore } from './tiling-store'
-import { connectionApi, sessionApi } from '@/lib/api'
-import { invoke } from '@tauri-apps/api/core'
+import { userApi } from '@/lib/api'
 
-const SESSION_ID = 'local'
 const SAVE_DEBOUNCE_MS = 500
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface SessionData {
-  version: 4
-  connections: Array<{
-    name: string
-    address: string
-    user?: string
-  }>
+  version: 5
   focusedWs: number
+  focusedTabId: number | null
   focusedPaneId: number | null
 }
 
 interface ConfigAppearance {
-  padding: number
   background_transparency: number
   backdrop_filter: boolean
   noise_amount: number
   active_pane_opacity: number
   inactive_pane_opacity: number
-}
-
-// ─── CLI bridge ───────────────────────────────────────────────────────────────
-
-async function runCli<T>(args: string[]): Promise<T> {
-  const output = await invoke<string>('run_maal_cli', { args })
-  return JSON.parse(output) as T
-}
-
-async function runCliVoid(args: string[]): Promise<void> {
-  await invoke<string>('run_maal_cli', { args })
 }
 
 // ─── Config ───────────────────────────────────────────────────────────────────
@@ -67,6 +49,7 @@ function parseToml(text: string): Record<string, Record<string, unknown>> {
 
 export async function loadAppearanceFromConfig(): Promise<void> {
   try {
+    const { invoke } = await import('@tauri-apps/api/core')
     const toml: string = await invoke('read_config')
     if (!toml) return
     const sections = parseToml(toml)
@@ -74,7 +57,6 @@ export async function loadAppearanceFromConfig(): Promise<void> {
     if (!appearance) return
 
     useTilingStore.setState({
-      padding: appearance.padding ?? 2,
       backgroundTransparency: appearance.background_transparency ?? 100,
       backdropFilter: appearance.backdrop_filter ?? true,
       noiseAmount: appearance.noise_amount ?? 16,
@@ -97,22 +79,12 @@ export async function saveSession(): Promise<void> {
   try {
     const s = useTilingStore.getState()
 
-    let connections: SessionData['connections'] = []
-    try {
-      connections = await connectionApi.list()
-    } catch {
-      // Connection unreachable
-    }
-
-    const data: SessionData = {
-      version: 4,
-      connections,
-      focusedWs: s.focusedWs,
-      focusedPaneId: s.focusedPaneId,
-    }
-
-    const json = JSON.stringify(data)
-    await sessionApi.save(SESSION_ID, json, s.focusedWs, s.focusedPaneId ?? undefined)
+    // Persist focus state to server via SetFocus
+    await userApi.setFocus({
+      focused_workspace_id: s.workspaces[s.focusedWs]?.id ?? null,
+      focused_tab_id: s.workspaces[s.focusedWs]?.focusedTabId ?? null,
+      focused_pane_id: s.focusedPaneId,
+    })
   } catch (e) {
     console.warn('[session] save failed:', e)
   }
@@ -122,12 +94,33 @@ export async function saveSession(): Promise<void> {
 
 export async function loadSession(): Promise<SessionData | null> {
   try {
-    const result: { data: string; focused_ws: number; focused_pane_id?: number } = await runCli(['session', 'load', '--connection', SESSION_ID, '--json'])
-    if (!result || !result.data || result.data === 'null' || result.data === '{}') return null
-    const data = JSON.parse(result.data) as SessionData
-    if (data.version === 4) return data
-    // Migrate older versions — return null, will re-fetch from connection
-    return null
+    const result = await userApi.getUserInfo()
+    if (!result) return null
+
+    // Convert server focus IDs to local store indices
+    const s = useTilingStore.getState()
+    let focusedWs = 0
+    if (result.focused_workspace_id) {
+      const idx = s.workspaces.findIndex(w => w.id === result.focused_workspace_id)
+      if (idx >= 0) focusedWs = idx
+    }
+
+    let focusedTabId: number | null = null
+    if (result.focused_tab_id) {
+      focusedTabId = result.focused_tab_id
+    }
+
+    let focusedPaneId: number | null = null
+    if (result.focused_pane_id) {
+      focusedPaneId = result.focused_pane_id
+    }
+
+    return {
+      version: 5,
+      focusedWs,
+      focusedTabId,
+      focusedPaneId,
+    }
   } catch {
     return null
   }
@@ -149,7 +142,11 @@ export async function loadSessionIntoStore(data: SessionData): Promise<void> {
 
 export async function deleteSession(): Promise<void> {
   try {
-    await runCliVoid(['session', 'save', '--connection', SESSION_ID, '--data', '{}'])
+    await userApi.setFocus({
+      focused_workspace_id: null,
+      focused_tab_id: null,
+      focused_pane_id: null,
+    })
   } catch {
     // ignore
   }

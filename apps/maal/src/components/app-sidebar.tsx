@@ -1,32 +1,26 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useMemo } from 'react'
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenuButton,
   SidebarTrigger,
-  SidebarGroupAction,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible"
 import { Button } from "./ui/button"
-import { useTilingStore } from "@/store/tiling-store"
 import { useSettingsStore } from "@/store/settings-store"
 import { cn } from '@/lib/utils'
-import { ScrollFade } from "./scroll-fade"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { Bell, CogFour, Database, FolderOne, Plus, Search, Terminal } from '@mynaui/icons-react'
-import { BotIcon } from 'lucide-react'
+import { Bell, CogFour, Plus, Search } from '@mynaui/icons-react'
 import { useConnections, useWorkspacesTree } from '@/lib/queries'
 import { SidebarWorkspace } from './sidebar-workspace'
-import { Menu } from '@tauri-apps/api/menu'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { LogicalPosition } from '@tauri-apps/api/dpi'
+import { SidebarCollections } from './sidebar-collections'
+import { useContextMenuStore } from '@/store/context-menu-store'
+import { addonApi } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
@@ -34,43 +28,99 @@ export function AppSidebar() {
   const setSettingsTab = useSettingsStore(s => s.setTab)
 
   const { tree: workspaces } = useWorkspacesTree()
-  const { focusedPaneId, focusPaneById } = useTilingStore()
   const { data: connections } = useConnections()
 
-  const [ratios, setRatios] = useState([0.2, 0.2, 0.2, 0.2, 0.2])
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set([2, 3, 4]))
+  const { data: addons } = useQuery({
+    queryKey: ['addons'],
+    queryFn: () => addonApi.listInstalled(),
+    staleTime: 60_000,
+  })
+
+  const collectionGroups = useMemo(() => {
+    const groups: Array<{ id: string; name: string }> = []
+    const seen = new Set<string>()
+    for (const addon of addons ?? []) {
+      for (const col of addon.collections ?? []) {
+        if (!seen.has(col.id)) {
+          seen.add(col.id)
+          groups.push({ id: col.id, name: col.name })
+        }
+      }
+    }
+    return groups
+  }, [addons])
+
+  const { collectionPanes, groupsWithItems } = useMemo(() => {
+    const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>()
+    const hasItems = new Set<string>()
+    for (const ws of workspaces) {
+      for (const tab of ws.tabs) {
+        for (const tile of tab.tiles) {
+          for (const pane of tile.panes) {
+            if (pane.collection) {
+              hasItems.add(pane.collection)
+              const arr = panesMap.get(pane.collection) ?? []
+              arr.push(pane)
+              panesMap.set(pane.collection, arr)
+            }
+          }
+        }
+      }
+    }
+    return { collectionPanes: panesMap, groupsWithItems: hasItems }
+  }, [workspaces])
+
+  const groupCount = 1 + collectionGroups.length
+  const [ratios, setRatios] = useState<number[]>([0.3])
+  const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set())
+  const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<number>>(new Set())
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const isDragging = useRef<number | null>(null)
 
-  const handleContextMenu = useCallback(async (e: React.MouseEvent) => {
+  const stableRatios = useMemo(() => {
+    const r = [...ratios]
+    while (r.length < groupCount) r.push(0.2)
+    if (r.length > groupCount) r.length = groupCount
+    return r
+  }, [ratios, groupCount])
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    const menu = await Menu.new({
-      items: [
-        {
-          id: 'toggle-side',
-          text: `Move to ${sidebarSide === 'left' ? 'Right' : 'Left'}`,
-          action: () => {
-            setSidebarSide(sidebarSide === 'left' ? 'right' : 'left')
-          },
-        },
-      ],
-    })
-    const appWindow = getCurrentWindow()
-    await menu.popup(new LogicalPosition(e.clientX, e.clientY), appWindow)
+    useContextMenuStore.getState().show(e.clientX, e.clientY, [
+      {
+        type: 'item',
+        label: `Move to ${sidebarSide === 'left' ? 'Right' : 'Left'}`,
+        onClick: () => setSidebarSide(sidebarSide === 'left' ? 'right' : 'left'),
+      },
+    ])
   }, [sidebarSide, setSidebarSide])
 
-  const toggleCollapse = (i: number) =>
-    setCollapsed((prev) => {
+  const handleCollectionOpenChange = (groupIdx: number, open: boolean) => {
+    const isEmpty = !groupsWithItems.has(collectionGroups[groupIdx - 1].id)
+    if (isEmpty && open) {
+      setUserExpandedEmpty(prev => new Set(prev).add(groupIdx))
+    } else if (isEmpty && !open) {
+      setUserExpandedEmpty(prev => { const n = new Set(prev); n.delete(groupIdx); return n })
+    }
+    setCollapsedIds(prev => {
       const next = new Set(prev)
-      next.has(i) ? next.delete(i) : next.add(i)
+      open ? next.delete(groupIdx) : next.add(groupIdx)
       return next
     })
+  }
+
+  const isGroupCollapsed = (i: number) => {
+    if (i === 0) return false
+    if (collapsedIds.has(i)) return true
+    if (!groupsWithItems.has(collectionGroups[i - 1].id) && !userExpandedEmpty.has(i)) return true
+    return false
+  }
 
   const groupFlex = (i: number, base: number): string => {
-    if (collapsed.has(i)) return "0 0 auto"
-    const expanded = [0, 1, 2, 3, 4].filter(j => !collapsed.has(j))
+    if (isGroupCollapsed(i)) return "0 0 auto"
+    const expanded = Array.from({ length: groupCount }, (_, j) => j).filter(j => !isGroupCollapsed(j))
     if (expanded.length <= 1) return "1"
-    const sum = expanded.reduce((s, j) => s + ratios[j], 0)
+    const sum = expanded.reduce((s, j) => s + stableRatios[j], 0)
     return String(base / sum)
   }
 
@@ -79,7 +129,7 @@ export function AppSidebar() {
     isDragging.current = index
     splitContainerRef.current?.querySelectorAll('[data-slot="sidebar-group"]').forEach(el => (el as HTMLElement).style.setProperty('transition', 'none'))
     const startY = e.clientY
-    const startRatios = [...ratios]
+    const startRatios = [...stableRatios]
 
     const onMouseMove = (e: MouseEvent) => {
       if (isDragging.current !== index || !splitContainerRef.current) return
@@ -140,186 +190,18 @@ export function AppSidebar() {
           </div>
 
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-            <SidebarWorkspace style={{ flex: groupFlex(0, ratios[0]) }} />
+            <SidebarWorkspace style={{ flex: groupFlex(0, stableRatios[0]) }} />
 
-            <div
-              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-              style={{ display: !collapsed.has(1) ? undefined : "none" }}
-              onMouseDown={startSplitDrag(0)}
+            <SidebarCollections
+              collectionGroups={collectionGroups}
+              groupsWithItems={groupsWithItems}
+              collectionPanes={collectionPanes}
+              workspaces={workspaces}
+              stableRatios={stableRatios}
+              isGroupCollapsed={isGroupCollapsed}
+              onCollectionOpenChange={handleCollectionOpenChange}
+              onFirstDragStart={startSplitDrag(0)}
             />
-
-            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(1, ratios[1]) }}>
-              <Collapsible open={!collapsed.has(1)} onOpenChange={() => toggleCollapse(1)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                <CollapsibleTrigger>
-                  <SidebarGroupLabel>AGENTS</SidebarGroupLabel>
-                </CollapsibleTrigger>
-                <SidebarGroupAction>
-                  <Plus strokeWidth={2.5} />
-                </SidebarGroupAction>
-                <CollapsibleContent className="flex flex-col text-sm flex-1 min-h-0 overflow-hidden">
-                  <ScrollFade>
-                    {workspaces.map((ws) => {
-                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
-                      if (!focusedTab) return null
-                      return (
-                        <div key={ws.id}>
-                          {focusedTab.tiles.map((_, ti) => (
-                            <div key={ti} className='text-foreground py-2 mx-1.5 flex items-center justify-between'>
-                              <div className='flex items-center'>
-                                <div className='flex items-center text-foreground gap-2'>
-                                  <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                  <BotIcon className='size-5' strokeWidth={2} />
-                                  <span>opencode</span>
-                                  <span className='text-muted-foreground text-xs'>(ws 1)</span>
-                                </div>
-                              </div>
-                              <div className='text-muted-foreground'>1h ago</div>
-                            </div>
-                          ))}
-                        </div>
-                      )
-                    })}
-                  </ScrollFade>
-                </CollapsibleContent>
-              </Collapsible>
-            </SidebarGroup>
-
-            <div
-              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-              style={{ display: !collapsed.has(1) && !collapsed.has(2) ? undefined : "none" }}
-              onMouseDown={startSplitDrag(1)}
-            />
-
-            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(2, ratios[2]) }}>
-              <Collapsible open={!collapsed.has(2)} onOpenChange={() => toggleCollapse(2)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                <CollapsibleTrigger >
-                  <SidebarGroupLabel>EXPLORER</SidebarGroupLabel>
-                </CollapsibleTrigger>
-                <SidebarGroupAction>
-                  <Plus strokeWidth={2.5} />
-                </SidebarGroupAction>
-                <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <ScrollFade>
-                    {workspaces.map((ws) => {
-                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
-                      if (!focusedTab) return null
-                      return (
-                        <div key={ws.id}>
-                          {focusedTab.tiles.flatMap((tile) =>
-                            tile.panes
-                              .filter(p => p.kind === 'explorer')
-                              .map((pane) => (
-                                <div
-                                  key={pane.id}
-                                  onClick={() => focusPaneById(pane.id)}
-                                  className={cn(
-                                    'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                    focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                                  )}
-                                >
-                                  <div className='size-2 bg-green-400/80 rounded-full'></div>
-                                  <FolderOne className="shrink-0 size-3.5" />
-                                  <span className="truncate">{pane.title}</span>
-                                  <span className='text-muted-foreground text-xs'>({ws.name})</span>
-                                </div>
-                              ))
-                          )}
-                        </div>
-                      )
-                    })}
-                  </ScrollFade>
-                </CollapsibleContent>
-              </Collapsible>
-            </SidebarGroup>
-
-            <div
-              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-              style={{ display: !collapsed.has(2) && !collapsed.has(3) ? undefined : "none" }}
-              onMouseDown={startSplitDrag(2)}
-            />
-
-            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(3, ratios[3]) }}>
-              <Collapsible open={!collapsed.has(3)} onOpenChange={() => toggleCollapse(3)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                <CollapsibleTrigger>
-                  <SidebarGroupLabel>DATABASE</SidebarGroupLabel>
-                </CollapsibleTrigger>
-                <SidebarGroupAction>
-                  <Plus strokeWidth={2.5} />
-                </SidebarGroupAction>
-                <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <ScrollFade>
-                    {workspaces.flatMap((ws) => {
-                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
-                      if (!focusedTab) return []
-                      return focusedTab.tiles.flatMap(tile =>
-                        tile.panes
-                          .filter(p => p.kind === 'db')
-                          .map(pane => (
-                            <div
-                              key={pane.id}
-                              onClick={() => focusPaneById(pane.id)}
-                              className={cn(
-                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                              )}
-                            >
-                              <div className='size-2 bg-green-400/80 rounded-full'></div>
-                              <Database className="shrink-0 size-3.5" />
-                              <span className="truncate">{pane.title}</span>
-                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
-                            </div>
-                          ))
-                      )
-                    })}
-                  </ScrollFade>
-                </CollapsibleContent>
-              </Collapsible>
-            </SidebarGroup>
-
-            <div
-              className="h-1 mx-1 rounded-full cursor-row-resize hover:bg-sidebar-accent hover:opacity-80 transition-colors shrink-0"
-              style={{ display: !collapsed.has(3) && !collapsed.has(4) ? undefined : "none" }}
-              onMouseDown={startSplitDrag(3)}
-            />
-
-            <SidebarGroup className="min-h-0 overflow-hidden t-resize" style={{ flex: groupFlex(4, ratios[4]) }}>
-              <Collapsible open={!collapsed.has(4)} onOpenChange={() => toggleCollapse(4)} className="flex flex-col min-h-0 flex-1 group/collapsible">
-                <CollapsibleTrigger>
-                  <SidebarGroupLabel>SSH</SidebarGroupLabel>
-                </CollapsibleTrigger>
-                <SidebarGroupAction>
-                  <Plus strokeWidth={2.5} />
-                </SidebarGroupAction>
-                <CollapsibleContent className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                  <ScrollFade>
-                    {workspaces.flatMap((ws) => {
-                      const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
-                      if (!focusedTab) return []
-                      return focusedTab.tiles.flatMap(tile =>
-                        tile.panes
-                          .filter(p => p.kind === 'ssh')
-                          .map(pane => (
-                            <div
-                              key={pane.id}
-                              onClick={() => focusPaneById(pane.id)}
-                              className={cn(
-                                'p-2 flex items-center gap-2 cursor-pointer text-sm',
-                                focusedPaneId === pane.id ? 'text-foreground' : 'text-muted-foreground'
-                              )}
-                            >
-                              <div className='size-2 bg-green-400/80 rounded-full'></div>
-                              <Terminal className="shrink-0 size-3.5" />
-                              <span className="truncate">{pane.title}</span>
-                              <span className='text-muted-foreground text-xs'>({ws.name})</span>
-                            </div>
-                          ))
-                      )
-                    })}
-                  </ScrollFade>
-                </CollapsibleContent>
-              </Collapsible>
-            </SidebarGroup>
-
           </div>
         </>
       </SidebarContent>

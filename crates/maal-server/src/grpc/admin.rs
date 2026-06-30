@@ -73,6 +73,9 @@ impl AdminService for AdminServiceImpl {
             .map(|u| UserInfo {
                 uuid: u.uuid,
                 username: u.username,
+                focused_workspace_id: u.focused_workspace_id,
+                focused_tab_id: u.focused_tab_id,
+                focused_pane_id: u.focused_pane_id,
             })
             .collect();
         Ok(Response::new(ListUsersResponse { users: items }))

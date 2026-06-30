@@ -3,7 +3,7 @@ import { paneRegistry, type PaneComponentProps } from '@maal/pane'
 import './styles.css'
 
 let addonApi: {
-  runPaneCommand: (paneId: number, command: string, params?: string) => Promise<unknown>
+  runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
 } = { runPaneCommand: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
@@ -16,13 +16,13 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
 
   useEffect(() => {
     let cancelled = false
-    addonApi.runPaneCommand(paneId, 'server_time').then((result) => {
+    addonApi.runPaneCommand('general', 'is_ok').then((result) => {
       if (cancelled) return
-      const r = result as { data?: { server_time?: boolean }; success?: boolean } | null
-      if (r?.data?.server_time === true || r?.success === true) {
+      const r = result as { status?: string; success?: boolean } | null
+      if (r?.status === 'ok' || r?.success === true) {
         setStatus('ready')
       } else {
-        setError('server_time returned unexpected result')
+        setError(`is_ok returned unexpected result: ${JSON.stringify(result)}`)
         setStatus('error')
       }
     }).catch((e) => {

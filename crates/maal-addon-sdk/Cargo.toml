@@ -12,5 +12,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio-stream = "0.1"
+async-trait = "0.1"
 hyper-util = "0.1"
 tower = "0.4"

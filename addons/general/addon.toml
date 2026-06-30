@@ -1,8 +1,0 @@
-[addon]
-name        = "general"
-kind        = "general"
-version     = "1.0.0"
-executable  = "./general-addon"
-description = "General purpose pane"
-
-commands = ["server_time", "status", "info", "clear"]

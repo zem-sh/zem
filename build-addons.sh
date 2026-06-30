@@ -15,8 +15,11 @@ for addon_dir in "$WORKSPACE_ROOT"/addons/*/; do
     echo "Building $addon_name..."
     cargo build --release --manifest-path "$addon_dir/Cargo.toml" --target-dir "$WORKSPACE_ROOT/target"
     mkdir -p "$ADDON_DIR/$addon_name"
-    cp "$WORKSPACE_ROOT/target/release/$addon_name-addon" "$ADDON_DIR/$addon_name/"
-    cp "$addon_dir/addon.toml" "$ADDON_DIR/$addon_name/"
+    cp "$WORKSPACE_ROOT/target/release/addon" "$ADDON_DIR/$addon_name/"
+    
+    # Generate manifest from code
+    echo "Generating manifest for $addon_name..."
+    "$ADDON_DIR/$addon_name/addon" --generate-manifest > "$ADDON_DIR/$addon_name/manifest.toml"
 done
 
 echo ""

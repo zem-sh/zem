@@ -1,8 +1,0 @@
-[addon]
-name        = "stats"
-kind        = "stats"
-version     = "1.0.0"
-executable  = "./stats-addon"
-description = "System stats pane"
-
-commands = ["get_stats", "get_processes", "status"]

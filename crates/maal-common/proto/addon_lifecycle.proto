@@ -3,7 +3,7 @@ package addon;
 
 import "google/protobuf/empty.proto";
 
-// App → Addon: lifecycle events and command dispatch
+// App → Addon: core lifecycle (all addons must implement)
 service AddonLifecycle {
     rpc OnCreate  (CreateEvent)  returns (CreateResponse);
     rpc OnAttach  (AttachEvent)  returns (AttachResponse);
@@ -15,8 +15,10 @@ service AddonLifecycle {
     // All client commands arrive here. Streaming response covers both
     // one-shot (single message with is_final=true) and streaming cases.
     rpc ExecuteCommand(CommandRequest) returns (stream CommandResponse);
+}
 
-    // Bidirectional stream for pane I/O. App sends input, addon sends output.
+// App → Addon: output streaming (only addons that produce output implement this)
+service AddonStream {
     rpc SubscribeOutput(SubscribeRequest) returns (stream OutputEvent);
 }
 
@@ -26,10 +28,12 @@ message CreateEvent {
     int32  workspace_id = 3;
     string cwd          = 4;
     string extra        = 5;   // panes.extra JSON — addon-specific config
+    string pane         = 6;   // pane name this event is for
 }
 
 message CreateResponse {
-    string extra = 1;  // if non-empty, written back to panes.extra
+    string extra = 1;      // if non-empty, written back to panes.extra
+    string collection = 2; // which collection this pane belongs to
 }
 
 message AttachEvent {
@@ -37,6 +41,7 @@ message AttachEvent {
     int32  tab_id       = 2;
     int32  workspace_id = 3;
     string extra        = 4;
+    string pane         = 5;   // pane name this event is for
 }
 
 message AttachResponse {
@@ -46,6 +51,7 @@ message AttachResponse {
 message DestroyEvent {
     int32  pane_id = 1;
     string reason  = 2;  // "user" | "tab_closed" | "workspace_deleted" | "crash"
+    string pane    = 3;  // pane name this event is for
 }
 
 message ResizeEvent {
@@ -54,15 +60,24 @@ message ResizeEvent {
     uint32 rows      = 3;
     uint32 width_px  = 4;
     uint32 height_px = 5;
+    string pane      = 6;  // pane name this event is for
 }
 
-message FocusEvent { int32 pane_id = 1; }
-message BlurEvent  { int32 pane_id = 1; }
+message FocusEvent {
+    int32  pane_id = 1;
+    string pane    = 2;  // pane name this event is for
+}
+
+message BlurEvent {
+    int32  pane_id = 1;
+    string pane    = 2;  // pane name this event is for
+}
 
 message CommandRequest {
     int32  pane_id = 1;
     string command = 2;   // e.g. "get-scrollback-history"
     bytes  payload = 3;   // JSON-encoded params
+    string pane    = 4;   // pane name this command targets (empty for global)
 }
 
 message CommandResponse {

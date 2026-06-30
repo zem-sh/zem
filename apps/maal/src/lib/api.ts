@@ -22,6 +22,7 @@ export interface WorkspaceInfo {
   name: string
   cwd: string | null
   icon: string | null
+  pinned: boolean
   position: number
   created_at: string
   updated_at: string
@@ -34,6 +35,7 @@ function transformWorkspaceInfo(data: Record<string, unknown>): WorkspaceInfo {
     name: data.name as string,
     cwd: data.cwd as string | null,
     icon: data.icon as string | null,
+    pinned: (data.pinned ?? false) as boolean,
     position: (data.position ?? 0) as number,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
@@ -54,6 +56,7 @@ export interface PaneInfo {
   position: number
   column_idx: number
   row_idx: number
+  collection: string | null
   extra: Record<string, unknown>
   created_at: string
   updated_at: string
@@ -78,6 +81,7 @@ function transformPaneInfo(data: Record<string, unknown>): PaneInfo {
     position: (data.position ?? 0) as number,
     column_idx: (data.column_idx ?? 0) as number,
     row_idx: (data.row_idx ?? 0) as number,
+    collection: (data.collection ?? null) as string | null,
     extra,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
@@ -146,11 +150,12 @@ export const workspaceApi = {
     return transformWorkspaceInfo(data)
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean) => {
     const args = ['workspace', 'update', String(id)]
     if (name) args.push('--name', name)
     if (cwd) args.push('--cwd', cwd)
     if (icon) args.push('--icon', icon)
+    if (pinned !== undefined) args.push('--pinned', String(pinned))
     const data = await runCli<Record<string, unknown>>(args)
     return transformWorkspaceInfo(data)
   },
@@ -166,6 +171,7 @@ export interface TabInfo {
   workspace_id: number
   name: string
   icon: string | null
+  pinned: boolean
   position: number
   created_at: string
   updated_at: string
@@ -177,6 +183,7 @@ function transformTabInfo(data: Record<string, unknown>): TabInfo {
     workspace_id: (data.workspace_id ?? 0) as number,
     name: data.name as string,
     icon: data.icon as string | null,
+    pinned: (data.pinned ?? false) as boolean,
     position: (data.position ?? 0) as number,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
@@ -196,11 +203,12 @@ export const tabApi = {
     return transformTabInfo(data)
   },
 
-  update: async (id: number, name?: string, icon?: string, position?: number) => {
+  update: async (id: number, name?: string, icon?: string, position?: number, pinned?: boolean) => {
     const args = ['workspace', 'tab', 'update', String(id)]
     if (name) args.push('--name', name)
     if (icon) args.push('--icon', icon)
     if (position !== undefined) args.push('--position', String(position))
+    if (pinned !== undefined) args.push('--pinned', String(pinned))
     const data = await runCli<Record<string, unknown>>(args)
     return transformTabInfo(data)
   },
@@ -258,20 +266,6 @@ export const paneApi = {
 
   delete: (id: number) =>
     runCliVoid(['workspace', 'pane', 'delete', String(id)]),
-}
-
-// ─── Session API ──────────────────────────────────────────────────────────────
-
-export const sessionApi = {
-  save: (connectionName: string, data: string, focusedWs?: number, focusedPaneId?: number) => {
-    const args = ['session', 'save', '--connection', connectionName, '--data', data]
-    if (focusedWs !== undefined) args.push('--focused-ws', String(focusedWs))
-    if (focusedPaneId !== undefined) args.push('--focused-pane', String(focusedPaneId))
-    return runCliVoid(args)
-  },
-
-  load: (connectionName: string) =>
-    runCli<{ data: string; focused_ws: number; focused_pane_id?: number }>(['session', 'load', '--connection', connectionName, '--json']),
 }
 
 // ─── Env API ──────────────────────────────────────────────────────────────────
@@ -361,6 +355,45 @@ export const tasksApi = {
     runCliVoid(['workspace', 'tasks', 'remove', String(workspaceId), name]),
 }
 
+// ─── User API ──────────────────────────────────────────────────────────────
+
+export interface FocusState {
+  focused_workspace_id: number | null
+  focused_tab_id: number | null
+  focused_pane_id: number | null
+}
+
+export const userApi = {
+  getUserInfo: async () => {
+    try {
+      const data = await runCli<Record<string, unknown>>(['user', 'get-info', '--json'])
+      return {
+        uuid: data.uuid as string,
+        username: data.username as string,
+        focused_workspace_id: data.focused_workspace_id as number | null,
+        focused_tab_id: data.focused_tab_id as number | null,
+        focused_pane_id: data.focused_pane_id as number | null,
+      }
+    } catch {
+      return null
+    }
+  },
+
+  setFocus: async (focus: FocusState) => {
+    const args = ['user', 'set-focus']
+    if (focus.focused_workspace_id !== null && focus.focused_workspace_id !== undefined) {
+      args.push('--workspace-id', String(focus.focused_workspace_id))
+    }
+    if (focus.focused_tab_id !== null && focus.focused_tab_id !== undefined) {
+      args.push('--tab-id', String(focus.focused_tab_id))
+    }
+    if (focus.focused_pane_id !== null && focus.focused_pane_id !== undefined) {
+      args.push('--pane-id', String(focus.focused_pane_id))
+    }
+    await runCliVoid(args)
+  },
+}
+
 // ─── Addon API ────────────────────────────────────────────────────────────────
 
 export interface AddonCommandParam {
@@ -377,6 +410,11 @@ export interface AddonCommandDef {
   addon_name: string
 }
 
+export interface AddonCollectionInfo {
+  id: string
+  name: string
+}
+
 export interface AddonResult {
   success: boolean
   data: Record<string, unknown>
@@ -384,24 +422,29 @@ export interface AddonResult {
 }
 
 export const addonApi = {
-  paneCommands: (paneId: number) =>
-    runCli<AddonCommandDef[]>(['workspace', 'pane', 'get-commands', String(paneId)]),
-
-  runPaneCommand: (paneId: number, command: string, params: string = '{}') =>
-    runCli<AddonResult>(['workspace', 'pane', 'run-command', String(paneId), command, '--params', params]),
   listInstalled: () =>
-    runCli<Array<{ name: string; version: string; pane_kinds: string[]; loaded: boolean }>>(['addon', 'pane', 'ls']),
+    runCli<Array<{ id: string; name: string; version: string; type: string; panes: string[]; loaded: boolean; commands: Array<{ name: string; description: string }>; collections: Array<{ id: string; name: string }> }>>(['addon', 'ls']),
 }
 
-// ─── Workspace Addon API ──────────────────────────────────────────────────────
+// ─── Command API ──────────────────────────────────────────────────────────────
 
-export const workspaceAddonApi = {
-  commands: (workspaceId: number) =>
-    runCli<AddonCommandDef[]>(['addon', 'workspace', 'get-commands', String(workspaceId)]),
+export interface CommandInfo {
+  command: string
+  addon: string
+  pane: string | null
+  description: string
+  global: boolean
+}
 
-  runCommand: (workspaceId: number, command: string, params: string = '{}') =>
-    runCli<AddonResult>(['addon', 'workspace', 'run', String(workspaceId), command, '--params', params]),
+export const commandApi = {
+  ls: () =>
+    runCli<CommandInfo[]>(['command', 'ls']),
 
-  listInstalled: () =>
-    runCli<Array<{ name: string; version: string; loaded: boolean }>>(['addon', 'workspace', 'ls']),
+  run: (command: string, opts?: { addon?: string; pane?: string; params?: string }) => {
+    const args = ['command', 'run', command]
+    if (opts?.addon) args.push('--addon', opts.addon)
+    if (opts?.pane) args.push('--pane', opts.pane)
+    if (opts?.params) args.push('--params', opts.params)
+    return runCli<AddonResult>(args)
+  },
 }

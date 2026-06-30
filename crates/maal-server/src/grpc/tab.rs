@@ -8,6 +8,7 @@ pub(super) fn tab_to_proto(t: Tab) -> ProtoTab {
         name: t.name,
         icon: t.icon,
         position: t.position,
+        pinned: t.pinned,
         created_at: t.created_at,
         updated_at: t.updated_at,
     }

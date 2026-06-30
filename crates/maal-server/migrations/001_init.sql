@@ -1,6 +1,9 @@
 CREATE TABLE IF NOT EXISTS users (
     uuid TEXT PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
+    focused_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,
+    focused_tab_id INTEGER REFERENCES tabs(id) ON DELETE SET NULL,
+    focused_pane_id INTEGER REFERENCES panes(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
@@ -10,6 +13,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     cwd TEXT,
     icon TEXT,
     position INTEGER NOT NULL DEFAULT 0,
+    pinned BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -49,6 +53,7 @@ CREATE TABLE IF NOT EXISTS tabs (
     name TEXT NOT NULL DEFAULT 'Tab',
     icon TEXT,
     position INTEGER NOT NULL DEFAULT 0,
+    pinned BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -62,32 +67,25 @@ CREATE TABLE IF NOT EXISTS panes (
     description TEXT,
     cwd TEXT,
     status TEXT NOT NULL DEFAULT 'idle'
-        CHECK (status IN ('idle', 'running', 'stopped', 'error', 'exited')),
+        CHECK (status IN ('idle', 'running', 'error', 'success')),
     width REAL,
     height REAL,
     position INTEGER NOT NULL DEFAULT 0,
     column_idx INTEGER NOT NULL DEFAULT 0,
     row_idx INTEGER NOT NULL DEFAULT 0,
     extra TEXT NOT NULL DEFAULT '{}',
+    collection TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE TABLE IF NOT EXISTS pane_data (
-    pane_id INTEGER NOT NULL REFERENCES panes(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL DEFAULT 'scrollback',
+CREATE TABLE IF NOT EXISTS addon_data (
+    addon_id TEXT NOT NULL,
+    pane_id INTEGER,
+    kind TEXT NOT NULL DEFAULT 'data',
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     data BLOB NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-);
-
-CREATE TABLE IF NOT EXISTS sessions (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    data TEXT NOT NULL DEFAULT '{}',
-    focused_ws INTEGER NOT NULL DEFAULT 0,
-    focused_tab_id INTEGER,
-    focused_pane_id INTEGER,
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
@@ -102,6 +100,9 @@ CREATE TABLE IF NOT EXISTS notifications (
     read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_addon_data_addon_kind ON addon_data(addon_id, kind);
+CREATE INDEX IF NOT EXISTS idx_addon_data_addon_pane ON addon_data(addon_id, pane_id, kind) WHERE pane_id IS NOT NULL;
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_workspaces_position ON workspaces(position);
@@ -151,10 +152,4 @@ CREATE TRIGGER IF NOT EXISTS panes_updated_at
 AFTER UPDATE ON panes FOR EACH ROW
 BEGIN
     UPDATE panes SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
-END;
-
-CREATE TRIGGER IF NOT EXISTS sessions_updated_at
-AFTER UPDATE ON sessions FOR EACH ROW
-BEGIN
-    UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
 END;

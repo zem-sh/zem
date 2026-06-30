@@ -535,7 +535,7 @@ export default function TilingLayout() {
               })}
 
               {/* Column resize handles */}
-              {getActiveColumns(w).slice(0, -1).map((col, i) => {
+              {getActiveColumns(w).map((col, i) => {
                 const x = getActiveColumns(w).slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
                 return (
                   <ColumnResizeHandle

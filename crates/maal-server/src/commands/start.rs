@@ -1,25 +1,40 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use tracing_subscriber::EnvFilter;
 
 use crate::addon_manager::AddonManager;
-use crate::db;
+use crate::constant::paths::{
+    get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE,
+};
 use crate::db::open_database;
 use crate::grpc;
 use crate::grpc::addon_db::AddonDbServiceImpl;
 
-use super::{
-    get_admin_socket_path, get_home_dir, get_log_file, get_pid_file, is_process_running,
-    read_pid_file, write_pid_file, write_server_info,
-};
+use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
 
-pub(crate) fn daemonize(foreground: bool) -> Result<()> {
-    let pid_file = get_pid_file();
+pub(crate) fn daemonize(foreground: bool, data_dir: &Path, host: &str, port: u16) -> Result<()> {
+    // Check if port is already in use before doing anything
+    let addr = format!("{}:{}", host, port);
+    match std::net::TcpListener::bind(&addr) {
+        Ok(listener) => drop(listener), // Port is available, release it
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            anyhow::bail!(
+                "Port {} is already in use. Another server may already be running on {}.",
+                port,
+                addr
+            );
+        }
+        Err(e) => {
+            anyhow::bail!("Failed to check port {}: {}", addr, e);
+        }
+    }
+
+    let pid_file = get_pid_file(data_dir);
     if pid_file.exists() {
-        let pid = read_pid_file()?;
+        let pid = read_pid_file(data_dir)?;
         if is_process_running(pid) {
             anyhow::bail!(
                 "Server is already running (PID: {}). Use 'maal-server stop' to stop it first.",
@@ -29,11 +44,10 @@ pub(crate) fn daemonize(foreground: bool) -> Result<()> {
         let _ = fs::remove_file(&pid_file);
     }
 
-    let home = get_home_dir();
-    fs::create_dir_all(&home).context("failed to create .maal directory")?;
+    fs::create_dir_all(data_dir).context("failed to create data directory")?;
 
     if !foreground {
-        let log_path = get_log_file();
+        let log_path = get_log_file(data_dir);
         let log_file = fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -49,7 +63,7 @@ pub(crate) fn daemonize(foreground: bool) -> Result<()> {
                     .context("failed to clone log file handle")?,
             )
             .stderr(log_file)
-            .pid_file(get_pid_file())
+            .pid_file(get_pid_file(data_dir))
             .chown_pid_file(true);
 
         match daemonize.start() {
@@ -57,7 +71,7 @@ pub(crate) fn daemonize(foreground: bool) -> Result<()> {
                 if std::process::id() == my_pid {
                     println!(
                         "Server started in background (log: {})",
-                        get_log_file().display()
+                        get_log_file(data_dir).display()
                     );
                     std::process::exit(0);
                 }
@@ -71,22 +85,27 @@ pub(crate) fn daemonize(foreground: bool) -> Result<()> {
     Ok(())
 }
 
-fn get_addon_dir(addons_dir: Option<&str>) -> PathBuf {
-    addons_dir
-        .map(PathBuf::from)
-        .unwrap_or_else(|| get_home_dir().join("addon"))
-}
+pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Result<()> {
+    // Check if port is already in use
+    let addr = format!("{}:{}", host, port);
+    match std::net::TcpListener::bind(&addr) {
+        Ok(_) => {} // Port is available
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            anyhow::bail!(
+                "Port {} is already in use. Another server may already be running on {}.",
+                port,
+                addr
+            );
+        }
+        Err(e) => {
+            anyhow::bail!("Failed to check port {}: {}", addr, e);
+        }
+    }
 
-pub(crate) async fn handle_start(
-    host: &str,
-    port: u16,
-    database_path: Option<&str>,
-    addons_dir: Option<&str>,
-) -> Result<()> {
-    let pid_file = get_pid_file();
-    let admin_socket = get_admin_socket_path();
-    write_pid_file(std::process::id())?;
-    write_server_info(port)?;
+    let pid_file = get_pid_file(data_dir);
+    let admin_socket = get_admin_socket_path(data_dir);
+    write_pid_file(data_dir, std::process::id())?;
+    write_server_info(data_dir, port)?;
 
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -94,9 +113,12 @@ pub(crate) async fn handle_start(
         )
         .init();
 
-    tracing::info!("Starting maal-server");
+    tracing::info!("Starting maal-server (data dir: {})", data_dir.display());
 
-    let database = open_database(database_path).await?;
+    crate::shell_integration::write_integration_scripts(data_dir)?;
+
+    let db_path = data_dir.join(DATABASE_FILE);
+    let database = open_database(&db_path).await?;
 
     let db = Arc::new(tokio::sync::Mutex::new(database));
 
@@ -118,7 +140,7 @@ pub(crate) async fn handle_start(
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
 
     // Load addons from directory
-    let addon_dir = get_addon_dir(addons_dir);
+    let addon_dir = data_dir.join("addon");
     tracing::info!("Loading addons from {}", addon_dir.display());
 
     let db_endpoint = format!("unix://{}", internal_socket.display());

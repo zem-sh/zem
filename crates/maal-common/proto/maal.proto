@@ -9,8 +9,9 @@ message Workspace {
   optional string cwd = 3;
   optional string icon = 4;
   uint32 position = 5;
-  string created_at = 6;
-  string updated_at = 7;
+  bool pinned = 6;
+  string created_at = 7;
+  string updated_at = 8;
 }
 
 message ListWorkspacesRequest {}
@@ -42,6 +43,7 @@ message UpdateWorkspaceRequest {
   optional string name = 2;
   optional string cwd = 3;
   optional string icon = 4;
+  optional bool pinned = 5;
 }
 
 message UpdateWorkspaceResponse {
@@ -228,6 +230,7 @@ message Pane {
   uint32 column_idx = 12;
   uint32 row_idx = 13;
   string extra = 14;
+  optional string collection = 18;
   string created_at = 15;
   string updated_at = 16;
 }
@@ -254,6 +257,7 @@ message CreatePaneRequest {
   optional uint32 column_idx = 10;
   optional uint32 row_idx = 11;
   optional string extra = 12;
+  optional string collection = 13;
 }
 
 message CreatePaneResponse {
@@ -281,6 +285,7 @@ message UpdatePaneRequest {
   optional uint32 column_idx = 10;
   optional uint32 row_idx = 11;
   optional string extra = 12;
+  optional string collection = 13;
 }
 
 message UpdatePaneResponse {
@@ -301,8 +306,9 @@ message Tab {
   string name = 3;
   optional string icon = 4;
   uint32 position = 5;
-  string created_at = 6;
-  string updated_at = 7;
+  bool pinned = 6;
+  string created_at = 7;
+  string updated_at = 8;
 }
 
 message ListTabsRequest {
@@ -328,6 +334,7 @@ message UpdateTabRequest {
   optional string name = 2;
   optional string icon = 3;
   optional uint32 position = 4;
+  optional bool pinned = 5;
 }
 
 message UpdateTabResponse {
@@ -352,26 +359,6 @@ message PaneOutput {
   int32 pane_id = 1;
   bytes data = 2;
   string kind = 3;
-}
-
-// ─── Session ────────────────────────────────────────────────────────────
-
-message SaveSessionRequest {
-  string data = 1;
-  optional int32 focused_ws = 2;
-  optional int32 focused_pane_id = 3;
-  optional int32 focused_tab_id = 4;
-}
-
-message SaveSessionResponse {}
-
-message LoadSessionRequest {}
-
-message LoadSessionResponse {
-  string data = 1;
-  int32 focused_ws = 2;
-  optional int32 focused_pane_id = 3;
-  optional int32 focused_tab_id = 4;
 }
 
 // ─── Service ────────────────────────────────────────────────────────────
@@ -413,9 +400,6 @@ service MaalService {
 
   rpc StreamPane(stream PaneInput) returns (stream PaneOutput);
 
-  rpc SaveSession(SaveSessionRequest) returns (SaveSessionResponse);
-  rpc LoadSession(LoadSessionRequest) returns (LoadSessionResponse);
-
   rpc PushNotification(PushNotificationRequest) returns (PushNotificationResponse);
   rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
   rpc ReadNotification(ReadNotificationRequest) returns (ReadNotificationResponse);
@@ -423,6 +407,7 @@ service MaalService {
   rpc RemoveNotification(RemoveNotificationRequest) returns (RemoveNotificationResponse);
 
   rpc GetUserInfo(GetUserInfoRequest) returns (GetUserInfoResponse);
+  rpc SetFocus(SetFocusRequest) returns (SetFocusResponse);
 
   rpc ExecuteAddonCommand(ExecuteAddonCommandRequest) returns (stream ExecuteAddonCommandResponse);
   rpc ListAddons(ListAddonsRequest) returns (ListAddonsResponse);
@@ -494,6 +479,19 @@ message GetUserInfoRequest {
 message GetUserInfoResponse {
   string uuid = 1;
   string username = 2;
+  optional int32 focused_workspace_id = 3;
+  optional int32 focused_tab_id = 4;
+  optional int32 focused_pane_id = 5;
+}
+
+message SetFocusRequest {
+  optional int32 focused_workspace_id = 1;
+  optional int32 focused_tab_id = 2;
+  optional int32 focused_pane_id = 3;
+}
+
+message SetFocusResponse {
+  bool ok = 1;
 }
 
 // ─── Admin Service ──────────────────────────────────────────────────────
@@ -501,6 +499,9 @@ message GetUserInfoResponse {
 message UserInfo {
   string uuid = 1;
   string username = 2;
+  optional int32 focused_workspace_id = 3;
+  optional int32 focused_tab_id = 4;
+  optional int32 focused_pane_id = 5;
 }
 
 message AddUserRequest {
@@ -536,10 +537,11 @@ service AdminService {
 // ─── Command Addon ─────────────────────────────────────────────────────
 
 message ExecuteAddonCommandRequest {
-  string pane_kind = 1;
+  string addon_id = 1;
   string command = 2;
   string params = 3;
   optional int32 pane_id = 4;
+  string pane = 5;
 }
 
 message ExecuteAddonCommandResponse {
@@ -552,10 +554,25 @@ message ExecuteAddonCommandResponse {
 
 message ListAddonsRequest {}
 
-message AddonInfo {
+message CommandInfo {
   string name = 1;
-  string kind = 2;
-  repeated string commands = 3;
+  string description = 2;
+  string pane = 3;  // empty = global, non-empty = pane-scoped
+}
+
+message CollectionInfo {
+  string id = 1;
+  string name = 2;
+}
+
+message AddonInfo {
+  string id = 1;
+  string name = 2;
+  string type = 3;
+  string version = 4;
+  repeated CommandInfo commands = 5;
+  repeated CollectionInfo collections = 6;
+  repeated string panes = 7;
 }
 
 message ListAddonsResponse {
