@@ -9,7 +9,7 @@ use tokio::sync::{broadcast, Mutex};
 
 use maal_common::proto_addon_lifecycle::{
     addon_lifecycle_client::AddonLifecycleClient, addon_stream_client::AddonStreamClient,
-    AttachEvent, CommandRequest, CommandResponse,
+    AppEventRequest, AttachEvent, CommandRequest, CommandResponse,
     CreateEvent, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
 };
 use maal_common::PaneOutputEvent;
@@ -324,6 +324,19 @@ impl AddonManager {
             .await
             .map_err(|e| anyhow::anyhow!("on_focus failed: {}", e))?;
         Ok(())
+    }
+
+    pub async fn fire_app_event(&self, event_type: &str, payload: &serde_json::Value) {
+        let payload_bytes = serde_json::to_vec(payload).unwrap_or_default();
+        for entry in self.addons.values() {
+            let mut client = entry.client.clone();
+            let _ = client
+                .on_app_event(AppEventRequest {
+                    event_type: event_type.to_string(),
+                    payload: payload_bytes.clone(),
+                })
+                .await;
+        }
     }
 
     pub async fn execute_command(

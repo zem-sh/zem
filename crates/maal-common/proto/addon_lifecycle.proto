@@ -15,6 +15,9 @@ service AddonLifecycle {
     // All client commands arrive here. Streaming response covers both
     // one-shot (single message with is_final=true) and streaming cases.
     rpc ExecuteCommand(CommandRequest) returns (stream CommandResponse);
+
+    // App → Addon: global application events (fire-and-forget)
+    rpc OnAppEvent(AppEventRequest) returns (google.protobuf.Empty);
 }
 
 // App → Addon: output streaming (only addons that produce output implement this)
@@ -93,4 +96,9 @@ message SubscribeRequest {
 message OutputEvent {
     bytes  data   = 1;
     bool   exited = 2;
+}
+
+message AppEventRequest {
+    string event_type = 1;   // e.g. "server_started", "workspace_created"
+    bytes  payload    = 2;   // JSON-encoded event-specific data
 }

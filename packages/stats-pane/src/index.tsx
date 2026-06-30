@@ -27,10 +27,12 @@ export function StatsPane({ paneId }: PaneComponentProps) {
   const netHistoryRef = useRef<NetHistoryPoint[]>([])
   const [netHistory, setNetHistory] = useState<NetHistoryPoint[]>([])
   const [processes, setProcesses] = useState<ProcessInfo[]>([])
+  const mountedRef = useRef(true)
 
   const fetchStats = useCallback(async () => {
     try {
       const result = await addonApi.runPaneCommand('stats', 'get_stats')
+      if (!mountedRef.current) return
       if (result) {
         const r = result as SystemStats
         const newStats: SystemStats = {}
@@ -53,37 +55,37 @@ export function StatsPane({ paneId }: PaneComponentProps) {
 
         if (r.disk) newStats.disk = r.disk
 
-          if (r.network) {
-            newStats.network = r.network
-            const now = Date.now() / 1000
-            netHistoryRef.current.push({
-              time: now,
-              sent: r.network.bytes_sent,
-              recv: r.network.bytes_recv
-            })
-            if (netHistoryRef.current.length > 60) netHistoryRef.current.shift()
-            setNetHistory([...netHistoryRef.current])
-          }
+        if (r.network) {
+          newStats.network = r.network
+          const now = Date.now() / 1000
+          netHistoryRef.current.push({
+            time: now,
+            sent: r.network.bytes_sent,
+            recv: r.network.bytes_recv
+          })
+          if (netHistoryRef.current.length > 60) netHistoryRef.current.shift()
+          setNetHistory([...netHistoryRef.current])
+        }
 
-          if (r.uptime) newStats.uptime = r.uptime
-          if (r.load) newStats.load = r.load
+        if (r.uptime) newStats.uptime = r.uptime
+        if (r.load) newStats.load = r.load
 
-          if (r.gpu) {
-            newStats.gpu = r.gpu
-            const now = Date.now() / 1000
-            gpuHistoryRef.current.push({ time: now, value: r.gpu.utilization ?? 0 })
-            if (gpuHistoryRef.current.length > 60) gpuHistoryRef.current.shift()
-            setGpuHistory([...gpuHistoryRef.current])
-          }
+        if (r.gpu) {
+          newStats.gpu = r.gpu
+          const now = Date.now() / 1000
+          gpuHistoryRef.current.push({ time: now, value: r.gpu.utilization ?? 0 })
+          if (gpuHistoryRef.current.length > 60) gpuHistoryRef.current.shift()
+          setGpuHistory([...gpuHistoryRef.current])
+        }
 
-          if (r.battery) newStats.battery = r.battery
+        if (r.battery) newStats.battery = r.battery
 
-          setStats(newStats)
-          setLoading(false)
-          setError(null)
-
+        setStats(newStats)
+        setLoading(false)
+        setError(null)
       }
     } catch (e) {
+      if (!mountedRef.current) return
       setError(String(e))
       setLoading(false)
     }
@@ -92,6 +94,7 @@ export function StatsPane({ paneId }: PaneComponentProps) {
   const fetchProcesses = useCallback(async () => {
     try {
       const result = await addonApi.runPaneCommand('stats', 'get_processes')
+      if (!mountedRef.current) return
       if (result) {
         const r = result as ProcessInfo[]
         setProcesses(r)
@@ -102,11 +105,13 @@ export function StatsPane({ paneId }: PaneComponentProps) {
   }, [])
 
   useEffect(() => {
+    mountedRef.current = true
     fetchStats()
     fetchProcesses()
     const statsInterval = setInterval(fetchStats, 5000)
     const processInterval = setInterval(fetchProcesses, 10000)
     return () => {
+      mountedRef.current = false
       clearInterval(statsInterval)
       clearInterval(processInterval)
     }

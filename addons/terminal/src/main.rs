@@ -65,17 +65,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }
                 })
                 .command(
-                    maal_addon_sdk::Command::new("input")
-                        .description("Send input to terminal")
-                        .handler(move |_pane, ctx| {
-                            let mgr = input_mgr.clone();
-                            let pane_id = ctx.pane_id();
-                            let payload = ctx.payload.clone();
-                            async move {
-                                mgr.write_input(pane_id, &payload).await;
-                                Ok(serde_json::json!({ "ok": true }))
-                            }
-                        }),
+                    maal_addon_sdk::Command::new("input", move |_pane, ctx| {
+                        let mgr = input_mgr.clone();
+                        let pane_id = ctx.pane_id();
+                        let payload = ctx.payload.clone();
+                        async move {
+                            mgr.write_input(pane_id, &payload).await;
+                            Ok(serde_json::json!({ "ok": true }))
+                        }
+                    }).description("Send input to terminal"),
                 ),
         );
 

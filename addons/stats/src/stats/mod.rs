@@ -28,18 +28,28 @@ impl State {
         let mem = memory::stats(&sys);
         drop(sys);
 
-        let net = self.net.lock().await.stats();
+        let net = self.net.clone();
+        let (gpu, disk, net_stats, battery, load) = tokio::join!(
+            gpu::stats(),
+            tokio::task::spawn_blocking(|| disk::stats()),
+            tokio::task::spawn_blocking(move || {
+                let mut tracker = net.blocking_lock();
+                tracker.stats()
+            }),
+            tokio::task::spawn_blocking(|| battery::stats()),
+            tokio::task::spawn_blocking(|| cpu::load()),
+        );
 
         json!({
             "success": true,
             "data": {
                 "cpu": cpu,
                 "memory": mem,
-                "disk": disk::stats(),
-                "network": net,
-                "gpu": gpu::stats(),
-                "battery": battery::stats(),
-                "load": cpu::load(),
+                "disk": disk.unwrap_or(json!(null)),
+                "network": net_stats.unwrap_or(json!(null)),
+                "gpu": gpu,
+                "battery": battery.unwrap_or(json!({ "has_battery": false })),
+                "load": load.unwrap_or(json!({ "one": 0, "five": 0, "fifteen": 0 })),
                 "uptime": sysinfo::System::uptime()
             }
         })

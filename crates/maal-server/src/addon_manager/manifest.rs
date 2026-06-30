@@ -28,6 +28,12 @@ pub struct AddonCollection {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct AddonEvent {
+    #[serde(rename = "type")]
+    pub event_type: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct AddonManifest {
     pub id: String,
     pub name: String,
@@ -52,6 +58,8 @@ pub struct AddonManifest {
     pub pane: Vec<AddonPane>,
     #[serde(default)]
     pub collection: Vec<AddonCollection>,
+    #[serde(default)]
+    pub event: Vec<AddonEvent>,
 }
 
 impl AddonManifest {

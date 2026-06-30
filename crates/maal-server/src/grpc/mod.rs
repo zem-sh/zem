@@ -60,6 +60,8 @@ use crate::db::Database;
 use crate::addon_manager::AddonManager;
 use crate::util::time::now_rfc3339;
 
+use serde_json::json;
+
 pub struct MaalServiceImpl {
     db: Arc<Mutex<Database>>,
     addon_manager: Arc<AddonManager>,
@@ -111,6 +113,13 @@ impl MaalService for MaalServiceImpl {
         ws.position = existing.len() as u32;
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;
+
+        self.addon_manager.fire_app_event("workspace_created", &json!({
+            "workspace_id": ws.id,
+            "name": ws.name,
+            "cwd": ws.cwd,
+        })).await;
+
         Ok(Response::new(CreateWorkspaceResponse {
             workspace: Some(workspace_to_proto(ws)),
         }))
@@ -169,8 +178,14 @@ impl MaalService for MaalServiceImpl {
         request: Request<DeleteWorkspaceRequest>,
     ) -> Result<Response<DeleteWorkspaceResponse>, Status> {
         let req = request.into_inner();
+        let workspace_id = req.id;
         let db = self.db.lock().await;
-        db.delete_workspace(req.id).await.map_err(internal_err)?;
+        db.delete_workspace(workspace_id).await.map_err(internal_err)?;
+
+        self.addon_manager.fire_app_event("workspace_deleted", &json!({
+            "workspace_id": workspace_id,
+        })).await;
+
         Ok(Response::new(DeleteWorkspaceResponse {}))
     }
 
@@ -451,6 +466,14 @@ impl MaalService for MaalServiceImpl {
 
         let db = self.db.lock().await;
         let pane = db.upsert_pane(&pane).await.map_err(internal_err)?;
+
+        self.addon_manager.fire_app_event("pane_created", &json!({
+            "pane_id": pane.id,
+            "tab_id": pane.tab_id,
+            "kind": pane.kind,
+            "name": pane.name,
+        })).await;
+
         Ok(Response::new(CreatePaneResponse {
             pane: Some(pane_to_proto(pane)),
         }))
@@ -477,12 +500,13 @@ impl MaalService for MaalServiceImpl {
         request: Request<UpdatePaneRequest>,
     ) -> Result<Response<UpdatePaneResponse>, Status> {
         let req = request.into_inner();
-        let db = self.db.lock().await;
-        let mut pane = db
-            .get_pane(req.id)
-            .await
-            .map_err(internal_err)?
-            .ok_or_else(|| Status::not_found("pane not found"))?;
+        let mut pane = {
+            let db = self.db.lock().await;
+            db.get_pane(req.id)
+                .await
+                .map_err(internal_err)?
+                .ok_or_else(|| Status::not_found("pane not found"))?
+        };
 
         if let Some(name) = req.name {
             pane.name = name;
@@ -529,7 +553,21 @@ impl MaalService for MaalServiceImpl {
         }
         pane.updated_at = now_rfc3339();
 
-        let pane = db.upsert_pane(&pane).await.map_err(internal_err)?;
+        let new_status = pane.status.to_string();
+        let pane_id = pane.id;
+        let pane = {
+            let db = self.db.lock().await;
+            db.upsert_pane(&pane).await.map_err(internal_err)?
+        };
+
+        self.addon_manager.fire_app_event("pane_updated", &json!({
+            "pane_id": pane_id,
+            "tab_id": pane.tab_id,
+            "kind": pane.kind,
+            "name": pane.name,
+            "status": new_status,
+        })).await;
+
         Ok(Response::new(UpdatePaneResponse {
             pane: Some(pane_to_proto(pane)),
         }))
@@ -557,6 +595,10 @@ impl MaalService for MaalServiceImpl {
             db_lock.delete_pane(pane_id).await.map_err(internal_err)?;
         }
 
+        self.addon_manager.fire_app_event("pane_deleted", &json!({
+            "pane_id": pane_id,
+        })).await;
+
         Ok(Response::new(DeletePaneResponse {}))
     }
 
@@ -583,6 +625,13 @@ impl MaalService for MaalServiceImpl {
             .create_tab(req.workspace_id, &req.name, req.icon.as_deref())
             .await
             .map_err(internal_err)?;
+
+        self.addon_manager.fire_app_event("tab_created", &json!({
+            "tab_id": tab.id,
+            "workspace_id": tab.workspace_id,
+            "name": tab.name,
+        })).await;
+
         Ok(Response::new(CreateTabResponse {
             tab: Some(tab_to_proto(tab)),
         }))
@@ -604,6 +653,13 @@ impl MaalService for MaalServiceImpl {
             )
             .await
             .map_err(internal_err)?;
+
+        self.addon_manager.fire_app_event("tab_updated", &json!({
+            "tab_id": tab.id,
+            "workspace_id": tab.workspace_id,
+            "name": tab.name,
+        })).await;
+
         Ok(Response::new(UpdateTabResponse {
             tab: Some(tab_to_proto(tab)),
         }))
@@ -614,23 +670,34 @@ impl MaalService for MaalServiceImpl {
         request: Request<DeleteTabRequest>,
     ) -> Result<Response<DeleteTabResponse>, Status> {
         let req = request.into_inner();
+        let tab_id = req.id;
 
         // Clean up addon sessions for all panes in this tab
-        {
+        let workspace_id = {
             let db_lock = self.db.lock().await;
-            if let Ok(panes) = db_lock.list_panes_by_tab(req.id).await {
+            if let Ok(panes) = db_lock.list_panes_by_tab(tab_id).await {
                 for pane in panes {
                     let _ = self.addon_manager.on_destroy(&pane.kind, pane.id, "user").await;
                     self.addon_manager.deactivate_session(&pane.kind, pane.id).await;
                 }
             }
-        }
+            // Get workspace_id before deleting
+            match db_lock.get_tab(tab_id).await {
+                Ok(Some(tab)) => tab.workspace_id,
+                _ => 0,
+            }
+        };
 
         // Delete tab (and workspace if last tab)
         {
             let db_lock = self.db.lock().await;
-            db_lock.delete_tab(req.id).await.map_err(internal_err)?;
+            db_lock.delete_tab(tab_id).await.map_err(internal_err)?;
         }
+
+        self.addon_manager.fire_app_event("tab_deleted", &json!({
+            "tab_id": tab_id,
+            "workspace_id": workspace_id,
+        })).await;
 
         Ok(Response::new(DeleteTabResponse {}))
     }
@@ -814,9 +881,9 @@ impl MaalService for MaalServiceImpl {
         request: Request<PushNotificationRequest>,
     ) -> Result<Response<PushNotificationResponse>, Status> {
         let req = request.into_inner();
-        let db = self.db.lock().await;
-        let notification = db
-            .push_notification(
+        let notification = {
+            let db = self.db.lock().await;
+            db.push_notification(
                 &req.title,
                 &req.body,
                 &req.level,
@@ -825,7 +892,16 @@ impl MaalService for MaalServiceImpl {
                 req.scope_id,
             )
             .await
-            .map_err(internal_err)?;
+            .map_err(internal_err)?
+        };
+
+        self.addon_manager.fire_app_event("notification", &json!({
+            "title": notification.title,
+            "body": notification.body,
+            "level": notification.level,
+            "source": notification.source,
+        })).await;
+
         Ok(Response::new(PushNotificationResponse {
             notification: Some(notification_to_proto(notification)),
         }))

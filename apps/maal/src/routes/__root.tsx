@@ -7,7 +7,6 @@ import { WelcomeScreen } from '@/components/welcome-screen';
 import { Overview } from '@/components/overview';
 import { useTilingStore } from '@/store/tiling-store';
 import { useSettingsStore } from '@/store/settings-store';
-import { useSidebar } from '@/components/ui/sidebar';
 import { useCommandPaletteStore } from '@/store/command-palette-store';
 import { useEffect, useState } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
@@ -18,11 +17,10 @@ import { ContextMenu } from '@/components/ui/context-menu';
 
 const RootLayout = () => {
   const {
-    padding, backgroundTransparency, noiseAmount, backgroundColor,
+    backgroundTransparency, noiseAmount, backgroundColor,
     workspaces,
     toggleOverview, selectWorkspaceByIndex,
   } = useTilingStore()
-  const { sidebarMode } = useSidebar()
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
   const isEmpty = workspaces.length === 0
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
@@ -35,7 +33,7 @@ const RootLayout = () => {
       setSettingsOpen,
       setSettingsTab,
       setKeybindingsOpen,
-      newWorkspace: () => createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => {}),
+      newWorkspace: () => createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => { }),
       selectWorkspaceByIndex,
       toggleCommandPalette,
     })
@@ -91,7 +89,7 @@ const RootLayout = () => {
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}
-    <div className="relative z-10 flex-1 h-full">
+    <div className="relative bg-background z-10 flex-1 h-full">
       {isEmpty ? <WelcomeScreen /> : <Outlet />}
     </div>
     {noiseAmount > 0 && (

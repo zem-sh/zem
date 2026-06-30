@@ -151,6 +151,9 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     let addon_manager = Arc::new(addon_manager);
 
+    // Fire server_started event to all addons
+    addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
+
     let admin_db = db.clone();
     let admin_handle = {
         let admin_socket = admin_socket.clone();
@@ -164,9 +167,12 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting maal-server on {}", addr);
 
-    grpc::serve(db, addon_manager, &addr)
+    grpc::serve(db, addon_manager.clone(), &addr)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
+
+    // Fire server_stopped event to all addons
+    addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;
 
     admin_handle.abort();
     addon_db_handle.abort();

@@ -84,8 +84,46 @@ export async function createPane(args: CreatePaneArgs) {
 }
 
 export async function deletePane(id: number) {
-  await paneApi.delete(id)
-  invalidateQueries({ queryKey: ['panes'] })
+  // Optimistically remove from all pane queries immediately
+  if (_qc) {
+    const cache = _qc.getQueryCache()
+    for (const query of cache.getAll()) {
+      if (query.queryKey[0] === 'panes' && Array.isArray(query.state.data)) {
+        _qc.setQueryData(query.queryKey, (old: PaneInfo[]) =>
+          old.filter(p => p.id !== id)
+        )
+      }
+    }
+  }
+  // Also remove from tiling store directly for instant UI update
+  try {
+    const { useTilingStore } = await import('@/store/tiling-store')
+    const store = useTilingStore.getState()
+    const ws = store.workspaces[store.focusedWs]
+    if (ws) {
+      const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+      if (tab) {
+        const newPanes = tab.panes.filter(p => p.id !== id)
+        const newColumns = tab.columns.filter(c => newPanes.some(p => p.columnId === c.id))
+        useTilingStore.setState({
+          workspaces: store.workspaces.map(w =>
+            w.id === ws.id ? {
+              ...w,
+              tabs: w.tabs.map(t =>
+                t.id === tab.id ? { ...t, panes: newPanes, columns: newColumns } : t
+              )
+            } : w
+          ),
+          focusedPaneId: store.focusedPaneId === id ? newPanes[0]?.id ?? null : store.focusedPaneId,
+        })
+      }
+    }
+  } catch { /* tiling store not available yet */ }
+  // Fire server delete in background — don't block UI
+  paneApi.delete(id).catch(() => {
+    // If delete fails, refetch to restore the pane
+    invalidateQueries({ queryKey: ['panes'] })
+  })
 }
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────

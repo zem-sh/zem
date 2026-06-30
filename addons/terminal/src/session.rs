@@ -177,12 +177,13 @@ impl SessionManager {
 
     async fn watch_status(
         ctx: Arc<Mutex<AddonContext>>,
-        _pane_id: i32,
+        pane_id: i32,
         mut rx: mpsc::Receiver<Osc1337Event>,
     ) {
         let mut last_cmd = String::new();
         while let Some(event) = rx.recv().await {
             let mut ctx = ctx.lock().await;
+            ctx.set_pane_id(pane_id);
             match event {
                 Osc1337Event::CmdText(text) => {
                     last_cmd = text;

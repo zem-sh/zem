@@ -5,8 +5,9 @@ pub use lifecycle::{
     addon_lifecycle_server::{AddonLifecycle, AddonLifecycleServer},
     addon_stream_client::AddonStreamClient,
     addon_stream_server::{AddonStream, AddonStreamServer},
-    AttachEvent, AttachResponse, BlurEvent, CommandRequest, CommandResponse, CreateEvent,
-    CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
+    AppEventRequest, AttachEvent, AttachResponse, BlurEvent, CommandRequest, CommandResponse,
+    CreateEvent, CreateResponse, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent,
+    SubscribeRequest,
 };
 
 pub use tonic::{Request, Response, Status, Streaming};
@@ -54,6 +55,11 @@ impl AddonContext {
 
     pub fn pane_id(&self) -> i32 {
         self.pane_id
+    }
+
+    pub fn payload<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        serde_json::from_slice(&self.payload)
+            .map_err(|e| format!("failed to deserialize payload: {}", e))
     }
 
     pub fn set_addon_id(&mut self, addon_id: &str) {
@@ -229,11 +235,15 @@ pub struct Command {
 }
 
 impl Command {
-    pub fn new(name: &str) -> Self {
+    pub fn new<F, Fut>(name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
         Self {
             name: name.to_string(),
             description: String::new(),
-            handler: Arc::new(|_, _| Box::pin(async { Err("no handler".into()) })),
+            handler: Arc::new(move |pane, ctx| Box::pin(f(pane, ctx))),
         }
     }
 
@@ -241,15 +251,36 @@ impl Command {
         self.description = desc.to_string();
         self
     }
+}
 
-    pub fn handler<F, Fut>(self, f: F) -> Self
+// ---------------------------------------------------------------------------
+// Event handler for global application events
+// ---------------------------------------------------------------------------
+
+pub type AppEventHandler = Arc<dyn Fn(serde_json::Value, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
+
+pub struct Event {
+    pub event_type: String,
+    pub(crate) handler: AppEventHandler,
+}
+
+impl Event {
+    pub fn on<T, F, Fut>(event_type: &str, f: F) -> Self
     where
-        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        T: serde::de::DeserializeOwned + Send + 'static,
+        F: Fn(T, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
     {
+        let f = Arc::new(f);
         Self {
-            handler: Arc::new(move |pane, ctx| Box::pin(f(pane, ctx))),
-            ..self
+            event_type: event_type.to_string(),
+            handler: Arc::new(move |payload, ctx| {
+                let f = Arc::clone(&f);
+                match serde_json::from_value(payload) {
+                    Ok(parsed) => Box::pin(f(parsed, ctx)),
+                    Err(e) => Box::pin(async move { Err(format!("failed to deserialize event payload: {}", e)) }),
+                }
+            }),
         }
     }
 }
@@ -343,6 +374,7 @@ pub struct Addon {
     pub platforms: Vec<String>,
     pub panes: Vec<Pane>,
     pub global_commands: Vec<Command>,
+    pub app_events: Vec<Event>,
 }
 
 impl Addon {
@@ -357,6 +389,7 @@ impl Addon {
             platforms: vec!["macos".into(), "linux".into()],
             panes: Vec::new(),
             global_commands: Vec::new(),
+            app_events: Vec::new(),
         }
     }
 
@@ -379,6 +412,11 @@ impl Addon {
 
     pub fn command(mut self, cmd: Command) -> Self {
         self.global_commands.push(cmd);
+        self
+    }
+
+    pub fn event(mut self, event: Event) -> Self {
+        self.app_events.push(event);
         self
     }
 }
@@ -409,6 +447,7 @@ struct DefaultLifecycle {
     commands: HashMap<String, CommandHandler>,
     pane_lifecycle: HashMap<String, PaneLifecycle>,
     pane_collections: HashMap<String, String>,
+    app_events: HashMap<String, AppEventHandler>,
     ctx: Arc<Mutex<AddonContext>>,
     panes: Arc<Mutex<HashMap<i32, String>>>,
 }
@@ -419,6 +458,7 @@ impl Clone for DefaultLifecycle {
             commands: self.commands.clone(),
             pane_lifecycle: self.pane_lifecycle.clone(),
             pane_collections: self.pane_collections.clone(),
+            app_events: self.app_events.clone(),
             ctx: Arc::clone(&self.ctx),
             panes: Arc::clone(&self.panes),
         }
@@ -489,6 +529,18 @@ impl AddonLifecycle for DefaultLifecycle {
     async fn on_resize(&self, _: Request<ResizeEvent>) -> Result<Response<()>, Status> { Ok(Response::new(())) }
     async fn on_focus(&self, _: Request<FocusEvent>) -> Result<Response<()>, Status> { Ok(Response::new(())) }
     async fn on_blur(&self, _: Request<BlurEvent>) -> Result<Response<()>, Status> { Ok(Response::new(())) }
+
+    async fn on_app_event(&self, request: Request<AppEventRequest>) -> Result<Response<()>, Status> {
+        let req = request.into_inner();
+        let payload: serde_json::Value = serde_json::from_slice(&req.payload)
+            .unwrap_or(serde_json::Value::Null);
+        let mut ctx = self.ctx.lock().await;
+        if let Some(handler) = self.app_events.get(&req.event_type) {
+            handler(payload, &mut ctx).await
+                .map_err(|e| Status::internal(e))?;
+        }
+        Ok(Response::new(()))
+    }
 
     async fn execute_command(&self, request: Request<CommandRequest>) -> Result<Response<Self::ExecuteCommandStream>, Status> {
         let req = request.into_inner();
@@ -580,11 +632,17 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
     let mut commands = HashMap::new();
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
+    let mut app_events = HashMap::new();
     let mut has_streaming = false;
 
     // Register global commands
     for cmd in &addon.global_commands {
         commands.insert(cmd.name.clone(), cmd.handler.clone());
+    }
+
+    // Register app event handlers
+    for event in &addon.app_events {
+        app_events.insert(event.event_type.clone(), event.handler.clone());
     }
 
     // Register pane commands and lifecycle
@@ -610,6 +668,7 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
         commands,
         pane_lifecycle,
         pane_collections,
+        app_events,
         ctx: Arc::new(Mutex::new(ctx)),
         panes: Arc::new(Mutex::new(HashMap::new())),
     };
@@ -656,6 +715,10 @@ fn generate_manifest(addon: &Addon) -> String {
         for cmd in &pane.commands {
             toml.push_str(&format!("\n[[pane.command]]\nname = \"{}\"\ndescription = \"{}\"\n", cmd.name, cmd.description));
         }
+    }
+
+    for event in &addon.app_events {
+        toml.push_str(&format!("\n[[event]]\ntype = \"{}\"\n", event.event_type));
     }
 
     toml
