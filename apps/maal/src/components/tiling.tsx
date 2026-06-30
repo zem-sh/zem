@@ -2,9 +2,16 @@ import React, { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { useTilingStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/tiling-store'
 import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
-import { createPane } from '@/lib/queries'
-import { PaneViewRenderer } from './pane-views'
+import { createPane, deletePane } from '@/lib/queries'
+import { PaneViewRenderer, paneRegistry } from './pane-views'
 import { showPaneContextMenu } from './pane-context-menu'
+import { GripVertical, X, ChevronDown, Plus } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -62,6 +69,184 @@ type DragInfo = {
   columnResizeDrag: ReturnType<typeof useTilingStore.getState>['columnResizeDrag']
 }
 
+// ─── PaneHeader ─────────────────────────────────────────────────────────────
+
+function PaneHeader({
+  pane,
+  isFocused,
+  wsId,
+  onFocus,
+}: {
+  pane: Pane
+  isFocused: boolean
+  wsId: number
+  onFocus: (paneId: number) => void
+}) {
+  const Icon = paneRegistry.getIcon(pane.kind)
+  const title = pane.title || paneRegistry.getTitle(pane.kind)
+  const allPanes = paneRegistry.getAll()
+
+  const handleNewPane = (kind: string) => {
+    const s = useTilingStore.getState()
+    const ws = s.workspaces[s.focusedWs]
+    if (!ws) return
+    const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+    if (!tab) return
+    const newColId = Math.random().toString(36).slice(2, 10)
+    createPane({
+      tab_id: tab.id,
+      kind,
+      name: '',
+      width: 0.5,
+      height: 1,
+      position: getActiveColumns(ws).length,
+      column_idx: getActiveColumns(ws).length,
+      row_idx: 0,
+    }).then(created => {
+      useTilingStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
+    }).catch(() => {})
+  }
+
+  const handleSplitDown = (kind: string) => {
+    const s = useTilingStore.getState()
+    const ws = s.workspaces[s.focusedWs]
+    if (!ws) return
+    const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+    if (!tab) return
+    const colId = pane.columnId
+    const colPanes = tab.panes.filter(p => p.columnId === colId)
+    const totalPanesInColumn = colPanes.length
+    const colIdx = tab.columns.findIndex(c => c.id === colId)
+    createPane({
+      tab_id: tab.id,
+      kind,
+      name: '',
+      width: 1,
+      height: 1,
+      position: totalPanesInColumn,
+      column_idx: colIdx,
+      row_idx: totalPanesInColumn,
+    }).then(created => {
+      useTilingStore.getState().focusNewPane(ws.id, colId, totalPanesInColumn, created.id)
+    }).catch(() => {})
+  }
+
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-1 px-1.5 h-7 shrink-0 select-none',
+        isFocused ? 'text-foreground' : 'text-muted-foreground',
+      )}
+      onClick={() => onFocus(pane.id)}
+    >
+      {/* Drag handle */}
+      <div
+        data-drag-handle
+        className="flex items-center justify-center w-5 h-5 rounded cursor-grab hover:bg-muted/50 shrink-0"
+      >
+        <GripVertical className="size-3" />
+      </div>
+
+      {/* Icon */}
+      {Icon && <Icon className="size-3.5 shrink-0" />}
+
+      {/* Title */}
+      <span className="text-xs truncate flex-1 min-w-0">{title}</span>
+
+      {/* New Pane button + dropdown */}
+      <div className="flex items-center shrink-0">
+        <button
+          className="flex items-center justify-center w-5 h-5 rounded hover:bg-muted/50"
+          onClick={(e) => {
+            e.stopPropagation()
+            handleNewPane('terminal')
+          }}
+          title="New Pane"
+        >
+          <Plus className="size-3" />
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="flex items-center justify-center w-3 h-5 rounded hover:bg-muted/50"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ChevronDown className="size-2.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={2}>
+            {allPanes.map(p => (
+              <DropdownMenuItem
+                key={p.kind}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleNewPane(p.kind)
+                }}
+              >
+                <p.icon className="size-3.5" />
+                <span>{p.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {/* Split Down button + dropdown */}
+      <div className="flex items-center shrink-0">
+        <button
+          className="flex items-center justify-center w-5 h-5 rounded hover:bg-muted/50"
+          onClick={(e) => {
+            e.stopPropagation()
+            handleSplitDown('terminal')
+          }}
+          title="Split Down"
+        >
+          <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="3" width="18" height="8" rx="1" />
+            <rect x="3" y="13" width="18" height="8" rx="1" />
+          </svg>
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="flex items-center justify-center w-3 h-5 rounded hover:bg-muted/50"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ChevronDown className="size-2.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" sideOffset={2}>
+            {allPanes.map(p => (
+              <DropdownMenuItem
+                key={p.kind}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleSplitDown(p.kind)
+                }}
+              >
+                <p.icon className="size-3.5" />
+                <span>{p.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {/* Close button */}
+      <button
+        className="flex items-center justify-center w-5 h-5 rounded hover:bg-muted/50 shrink-0"
+        onClick={(e) => {
+          e.stopPropagation()
+          deletePane(pane.id).catch(() => {})
+        }}
+        title="Close Pane"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  )
+}
+
 // ─── PaneItem ────────────────────────────────────────────────────────────────
 
 function PaneItem({
@@ -72,6 +257,7 @@ function PaneItem({
   isFocused,
   theme,
   drag,
+  showHeader,
   onContextMenu,
   onPaneResizeStart,
   onFocus,
@@ -83,6 +269,7 @@ function PaneItem({
   isFocused: boolean
   theme: PaneTheme
   drag: DragInfo
+  showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
   onFocus: (paneId: number) => void
@@ -90,6 +277,7 @@ function PaneItem({
   const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
   const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
   const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
+  const isSameColumn = dragState && dragTarget?.columnId === pane.columnId
   return (
     <div
       data-pane-id={pane.id}
@@ -104,21 +292,21 @@ function PaneItem({
       }}
     >
 
-      {/* Drop zone indicators */}
-      {dragState && (
+      {/* Drop zone indicators - only show top/bottom when dragging within same column */}
+      {dragState && isSameColumn && (
         <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
-          {(['top', 'bottom'] as const).map(zone => (
-            <div
-              key={zone}
-              className={cn(
-                'absolute left-0 right-3 h-1/4 transition-all duration-100',
-                zone === 'top' ? 'top-0' : 'bottom-3',
-                isDropTarget && dragTarget?.zone === zone
-                  ? `bg-primary/5`
-                  : '',
-              )}
-            />
-          ))}
+          <div
+            className={cn(
+              'absolute transition-all duration-100 top-0 left-0 right-0 h-1/4',
+              isDropTarget && dragTarget?.zone === 'top' ? 'bg-primary/5' : '',
+            )}
+          />
+          <div
+            className={cn(
+              'absolute transition-all duration-100 bottom-0 left-0 right-0 h-1/4',
+              isDropTarget && dragTarget?.zone === 'bottom' ? 'bg-primary/5' : '',
+            )}
+          />
         </div>
       )}
 
@@ -137,7 +325,7 @@ function PaneItem({
         }}
       >
         <div
-          className='w-full h-full rounded-lg'
+          className='w-full h-full rounded-lg flex flex-col overflow-hidden'
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
             borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
@@ -147,12 +335,22 @@ function PaneItem({
           }}
 
         >
-          <PaneViewRenderer
-            kind={pane.kind}
-            paneId={pane.id}
-            isFocused={isFocused}
-            sessionId={String(wsId)}
-          />
+          {showHeader && (
+            <PaneHeader
+              pane={pane}
+              isFocused={isFocused}
+              wsId={wsId}
+              onFocus={onFocus}
+            />
+          )}
+          <div className='flex-1 min-h-0 overflow-hidden'>
+            <PaneViewRenderer
+              kind={pane.kind}
+              paneId={pane.id}
+              isFocused={isFocused}
+              sessionId={String(wsId)}
+            />
+          </div>
         </div>
       </div>
 
@@ -206,6 +404,7 @@ export default function TilingLayout() {
     borderSize, activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity, paneBackgroundColor,
     paneResizeDrag, columnResizeDrag,
+    showPaneHeaders,
     focusPaneById,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize,
     dragState, dragTarget,
@@ -527,12 +726,39 @@ export default function TilingLayout() {
                     isFocused={pane.id === focusedPaneId}
                     theme={theme}
                     drag={drag}
+                    showHeader={showPaneHeaders}
                     onContextMenu={handleContextMenu}
                     onPaneResizeStart={handlePaneResizeStart}
                     onFocus={focusPaneById}
                   />
                 )
               })}
+
+              {/* Full-height left/right drop zone indicators */}
+              {dragState && dragTarget && dragTarget.wsIdx === wsIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (() => {
+                const cols = getActiveColumns(w)
+                const targetColIdx = cols.findIndex(c => c.id === dragTarget.columnId)
+                const targetColPanes = getActivePanes(w).filter(p => p.columnId === dragTarget.columnId)
+                if (targetColPanes.length === 0) return null
+                const targetPos = layout.get(targetColPanes[0]!.id)
+                if (!targetPos) return null
+                const xStart = cols.slice(0, targetColIdx).reduce((s, c) => s + c.width, 0) * 100
+                const xEnd = xStart + targetPos.width
+
+                return (
+                  <div
+                    key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
+                    className={cn(
+                      'absolute top-0 bottom-0 z-30 pointer-events-none transition-all duration-100 bg-primary/5',
+                      dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
+                    )}
+                    style={{
+                      left: dragTarget.zone === 'left' ? `${xStart}%` : undefined,
+                      right: dragTarget.zone === 'right' ? `${100 - xEnd}%` : undefined,
+                    }}
+                  />
+                )
+              })()}
 
               {/* Column resize handles */}
               {getActiveColumns(w).map((col, i) => {

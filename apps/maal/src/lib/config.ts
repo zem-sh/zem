@@ -7,6 +7,7 @@ export interface MaalConfig {
   layout: {
     padding: number
     border_size: number
+    show_pane_headers: boolean
   }
   appearance: {
     background_transparency: number
@@ -59,6 +60,7 @@ const defaultConfig: MaalConfig = {
   layout: {
     padding: 2,
     border_size: 1,
+    show_pane_headers: true,
   },
   appearance: {
     background_transparency: 100,
@@ -169,6 +171,7 @@ function toToml(config: MaalConfig): string {
   lines.push('[layout]')
   lines.push(`padding = ${config.layout.padding}`)
   lines.push(`border_size = ${config.layout.border_size}`)
+  lines.push(`show_pane_headers = ${config.layout.show_pane_headers}`)
   lines.push('')
 
   lines.push('[appearance]')

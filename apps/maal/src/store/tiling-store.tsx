@@ -127,15 +127,18 @@ function debouncePersist(key: string, fn: () => void, ms = 300) {
   }, ms))
 }
 
-function persistPanes(ws: Workspace, paneIds: number[]) {
-  const tab = getActiveTab(ws)
-  if (!tab) return
+function persistPanes(_ws: Workspace, paneIds: number[]) {
   for (const pid of paneIds) {
-    const pane = tab.panes.find(p => p.id === pid)
-    if (!pane) continue
-    const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
-    if (colIdx === -1) continue
-    debouncePersist(`pane:${pane.id}`, () => {
+    debouncePersist(`pane:${pid}`, () => {
+      const s = useTilingStore.getState()
+      const ws = s.workspaces[s.focusedWs]
+      if (!ws) return
+      const tab = getActiveTab(ws)
+      if (!tab) return
+      const pane = tab.panes.find(p => p.id === pid)
+      if (!pane) return
+      const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
+      if (colIdx === -1) return
       paneApi.update(pane.id, {
         column_idx: colIdx,
         row_idx: pane.rowIndex,
@@ -172,6 +175,7 @@ interface TilingState {
 
   // Layout options
   borderSize: number
+  showPaneHeaders: boolean
 
   // Appearance options
   backgroundTransparency: number
@@ -220,6 +224,7 @@ interface TilingState {
 
   // ── Layout actions
   setBorderSize: (v: number) => void
+  setShowPaneHeaders: (v: boolean) => void
 
   // ── Appearance actions
   setBackgroundTransparency: (v: number) => void
@@ -267,6 +272,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   focusedWs: 0,
   focusedPaneId: null,
   borderSize: 1,
+  showPaneHeaders: true,
   backgroundTransparency: 100,
   backdropFilter: false,
   noiseAmount: 0,
@@ -430,6 +436,7 @@ export const useTilingStore = create<TilingState>((set, get) => ({
   // ── Layout ────────────────────────────────────────────────────────────────
 
   setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
+  setShowPaneHeaders: (v) => { updateConfig('layout', 'show_pane_headers', v); set({ showPaneHeaders: v }) },
 
   setBackgroundTransparency: (v) => { updateConfig('appearance', 'background_transparency', v); set({ backgroundTransparency: v }) },
   setBackdropFilter: (v) => { updateConfig('appearance', 'backdrop_filter', v); set({ backdropFilter: v }) },
@@ -473,6 +480,36 @@ export const useTilingStore = create<TilingState>((set, get) => ({
     const srcCol = srcPane.columnId
 
     if (srcCol === tCol) {
+      // Left/Right zone within same column: create a new column
+      if (zone === 'left' || zone === 'right') {
+        const newColId = newColumnId()
+        const srcColIdx = tab.columns.findIndex(c => c.id === srcCol)
+        const insertIdx = zone === 'left' ? srcColIdx : srcColIdx + 1
+        const newCol: Column = { id: newColId, width: 0.5 }
+
+        const panes = [...tab.panes]
+        const srcIdx = panes.findIndex(p => p.id === paneId)
+        panes[srcIdx] = { ...panes[srcIdx]!, columnId: newColId, rowIndex: 0 }
+
+        // Reindex remaining panes in source column
+        const remaining = getColumnPanes(panes, srcCol).filter(p => p.id !== paneId)
+        for (let i = 0; i < remaining.length; i++) {
+          const idx = panes.findIndex(p => p.id === remaining[i]!.id)
+          panes[idx] = { ...remaining[i]!, rowIndex: i, height: 1 }
+        }
+
+        const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
+        const newTab = { ...tab, columns: newColumns, panes }
+        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+        const affectedIds = [paneId, ...remaining.map(p => p.id)]
+        setTimeout(() => {
+          persistPanes(newWs, affectedIds)
+        }, 0)
+        set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+        return
+      }
+
+      // Top/Bottom zone: reorder within column
       const srcRow = srcPane.rowIndex
       if (srcRow === tRow && zone === 'top') {
         set({ dragState: null, dragTarget: null })
@@ -512,6 +549,40 @@ export const useTilingStore = create<TilingState>((set, get) => ({
 
     const panes = [...tab.panes]
     const srcIdx = panes.findIndex(p => p.id === paneId)
+
+    // Left/Right zone: create a new column and move pane there
+    if (zone === 'left' || zone === 'right') {
+      const newColId = newColumnId()
+      const targetColIdx = tab.columns.findIndex(c => c.id === tCol)
+      const insertIdx = zone === 'left' ? targetColIdx : targetColIdx + 1
+      const newCol: Column = { id: newColId, width: 0.5 }
+
+      panes[srcIdx] = { ...panes[srcIdx]!, columnId: newColId, rowIndex: 0 }
+
+      // Reindex remaining panes in source column
+      const remaining = getColumnPanes(panes, srcCol).filter(p => p.id !== paneId)
+      for (let i = 0; i < remaining.length; i++) {
+        const idx = panes.findIndex(p => p.id === remaining[i]!.id)
+        panes[idx] = { ...remaining[i]!, rowIndex: i, height: 1 }
+      }
+
+      let newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
+      // Remove source column if empty and there are other columns
+      if (remaining.length === 0 && tab.columns.length > 1) {
+        newColumns = newColumns.filter(c => c.id !== srcCol)
+      }
+
+      const newTab = { ...tab, columns: newColumns, panes }
+      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const affectedIds = [paneId, ...remaining.map(p => p.id)]
+      setTimeout(() => {
+        persistPanes(newWs, affectedIds)
+      }, 0)
+      set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+      return
+    }
+
+    // Top/Bottom zone: merge into target column
     const targetColPanes = getColumnPanes(panes, tCol)
     const insertRow = zone === 'top' ? tRow : tRow + 1
 

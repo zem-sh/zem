@@ -5,6 +5,7 @@ import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RangeSlider } from '@/components/motion/range-slider'
 import { useTilingStore } from '@/store/tiling-store'
+import { Switch } from '@/components/ui/switch'
 import { TerminalSettings } from '@/components/terminal-settings'
 import { useSettingsStore } from '@/store/settings-store'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -189,6 +190,17 @@ function GeneralSettings() {
       <div>
         <h1 className="text-muted-foreground p-3 text-[11px]">LAYOUT</h1>
         <div className="bg-card border border-border p-2 rounded-xl space-y-3">
+          <div className="flex p-2 justify-between items-center">
+            <div>
+              <h2 className="text-xs font-semibold">Show Pane Headers</h2>
+              <span className="text-xs text-muted-foreground">Display header bar on each pane</span>
+            </div>
+            <Switch
+              checked={useTilingStore.getState().showPaneHeaders}
+              onCheckedChange={v => useTilingStore.getState().setShowPaneHeaders(v)}
+            />
+          </div>
+          <Separator className="my-1" />
           <div className="flex p-2 justify-between items-center">
             <div>
               <h2 className="text-xs font-semibold">Border Size</h2>
