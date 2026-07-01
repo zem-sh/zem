@@ -1,4 +1,5 @@
 import { useTilingStore } from './tiling-store'
+import { useAppearanceStore } from './appearance-store'
 import { userApi } from '@/lib/api'
 
 const SAVE_DEBOUNCE_MS = 500
@@ -13,8 +14,7 @@ export interface SessionData {
 }
 
 interface ConfigAppearance {
-  background_transparency: number
-  backdrop_filter: boolean
+  sidebar_background_transparency: number
   noise_amount: number
   active_pane_opacity: number
   inactive_pane_opacity: number
@@ -56,18 +56,12 @@ export async function loadAppearanceFromConfig(): Promise<void> {
     const appearance = sections['appearance'] as unknown as ConfigAppearance | undefined
     if (!appearance) return
 
-    useTilingStore.setState({
-      backgroundTransparency: appearance.background_transparency ?? 100,
-      backdropFilter: appearance.backdrop_filter ?? true,
+    useAppearanceStore.setState({
+      sidebarBackgroundTransparency: appearance.sidebar_background_transparency ?? 100,
       noiseAmount: appearance.noise_amount ?? 16,
       activePaneOpacity: appearance.active_pane_opacity ?? 100,
       inactivePaneOpacity: appearance.inactive_pane_opacity ?? 60,
     })
-
-    document.documentElement.style.setProperty(
-      '--app-bg-pct',
-      `${appearance.background_transparency ?? 100}%`,
-    )
   } catch (e) {
     console.warn('[config] load appearance failed:', e)
   }

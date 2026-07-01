@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/sidebar"
 import { Button } from "./ui/button"
 import { useSettingsStore } from "@/store/settings-store"
+import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { cn } from '@/lib/utils'
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
@@ -26,6 +27,7 @@ export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
   const setSettingsOpen = useSettingsStore(s => s.setOpen)
   const setSettingsTab = useSettingsStore(s => s.setTab)
+  const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
 
   const { tree: workspaces } = useWorkspacesTree()
   const { data: connections } = useConnections()
@@ -181,7 +183,10 @@ export function AppSidebar() {
 
       <SidebarContent>
         <>
-          <div className="mx-2 border border-border shadow-lg justify-between flex rounded-lg items-center mb-2 text-sm px-1.5 py-2  text-muted-foreground">
+          <div
+            className="mx-2 bg-card/60 justify-between flex rounded-lg items-center mb-2 text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-card/80 transition-colors"
+            onClick={toggleCommandPalette}
+          >
             <div className='flex items-center gap-2'>
               <Search strokeWidth={2.5} className='size-5' />
               <span>Search</span>

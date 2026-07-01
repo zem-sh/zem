@@ -63,7 +63,7 @@ interface EyeDropper {
 declare global {
   interface Window {
     EyeDropper?: {
-      new (): EyeDropper;
+      new(): EyeDropper;
     };
   }
 }
@@ -86,11 +86,11 @@ function hexToRgb(hex: string, alpha?: number): ColorValue {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
   return result
     ? {
-        r: Number.parseInt(result[1] ?? "0", 16),
-        g: Number.parseInt(result[2] ?? "0", 16),
-        b: Number.parseInt(result[3] ?? "0", 16),
-        a: alpha ?? 1,
-      }
+      r: Number.parseInt(result[1] ?? "0", 16),
+      g: Number.parseInt(result[2] ?? "0", 16),
+      b: Number.parseInt(result[3] ?? "0", 16),
+      a: alpha ?? 1,
+    }
     : { r: 0, g: 0, b: 0, a: alpha ?? 1 };
 }
 
@@ -471,10 +471,10 @@ function useColorPickerContext(consumerName: string) {
 
 interface ColorPickerProps
   extends Omit<DivProps, "onValueChange">,
-    Pick<
-      React.ComponentProps<typeof Popover>,
-      "defaultOpen" | "open" | "onOpenChange" | "modal"
-    > {
+  Pick<
+    React.ComponentProps<typeof Popover>,
+    "defaultOpen" | "open" | "onOpenChange" | "modal"
+  > {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -536,7 +536,8 @@ function ColorPicker(props: ColorPickerProps) {
       },
       getState: () => stateRef.current,
       setColor: (value: ColorValue) => {
-        if (Object.is(stateRef.current.color, value)) return;
+        const prev = stateRef.current.color;
+        if (prev.r === value.r && prev.g === value.g && prev.b === value.b && prev.a === value.a) return;
 
         const prevState = { ...stateRef.current };
         stateRef.current.color = value;
@@ -618,7 +619,7 @@ interface ColorPickerImplProps
     | "format"
     | "defaultFormat"
     | "onFormatChange"
-  > {}
+  > { }
 
 function ColorPickerImpl(props: ColorPickerImplProps) {
   const {
@@ -726,28 +727,28 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
 function ColorPickerTrigger(
   props: React.ComponentProps<typeof PopoverTrigger>,
 ) {
-  const { asChild, disabled, ...triggerProps } = props;
+  const { disabled, ...triggerProps } = props;
 
   const context = useColorPickerContext(TRIGGER_NAME);
 
   const isDisabled = disabled || context.disabled;
 
-  const TriggerPrimitive = asChild ? SlotPrimitive.Slot : Button;
+  const TriggerPrimitive = Button;
 
   return (
-    <PopoverTrigger disabled={isDisabled} render={<TriggerPrimitive data-slot="color-picker-trigger" {...triggerProps} />}></PopoverTrigger>
+    <PopoverTrigger disabled={isDisabled} render={<TriggerPrimitive variant={"outline"} data-slot="color-picker-trigger" {...triggerProps} />}></PopoverTrigger>
   );
 }
 
 function ColorPickerContent(
   props: React.ComponentProps<typeof PopoverContent>,
 ) {
-  const { asChild, className, children, ...popoverContentProps } = props;
+  const { className, children, ...popoverContentProps } = props;
 
   const context = useColorPickerContext(CONTENT_NAME);
 
   if (context.inline) {
-    const ContentPrimitive = asChild ? SlotPrimitive.Slot : "div";
+    const ContentPrimitive = "div";
 
     return (
       <ContentPrimitive
@@ -1118,7 +1119,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
 
 interface ColorPickerFormatSelectProps
   extends Omit<React.ComponentProps<typeof Select>, "value" | "onValueChange">,
-    Pick<React.ComponentProps<typeof SelectTrigger>, "size" | "className"> {}
+  Pick<React.ComponentProps<typeof SelectTrigger>, "size" | "className"> { }
 
 function ColorPickerFormatSelect(props: ColorPickerFormatSelectProps) {
   const { size, disabled, className, ...selectProps } = props;
@@ -1251,7 +1252,7 @@ const inputGroupItemVariants = cva(
 
 interface InputGroupItemProps
   extends React.ComponentProps<typeof Input>,
-    VariantProps<typeof inputGroupItemVariants> {}
+  VariantProps<typeof inputGroupItemVariants> { }
 
 function InputGroupItem({
   className,

@@ -2,15 +2,16 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::client::GrpcClient;
+use crate::resolver::resolve_workspace_id;
 use crate::table::DockerTable;
 
 #[derive(Subcommand)]
 pub enum PaneCommand {
     /// List panes in a workspace or tab
     Ls {
-        /// Workspace ID (lists all panes across all tabs)
+        /// Workspace ID or name (lists all panes across all tabs)
         #[arg(long, short = 'w')]
-        workspace: Option<i32>,
+        workspace: Option<String>,
 
         /// Tab ID (lists panes in this tab only)
         #[arg(long, short = 't')]
@@ -130,7 +131,8 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
         PaneCommand::Ls { workspace, tab } => {
             let panes = if let Some(tab_id) = tab {
                 client.list_panes_by_tab(tab_id).await?
-            } else if let Some(ws_id) = workspace {
+            } else if let Some(ref ws_name) = workspace {
+                let ws_id = resolve_workspace_id(client, ws_name).await?;
                 client.list_panes(ws_id).await?
             } else {
                 anyhow::bail!("either --workspace or --tab must be specified");

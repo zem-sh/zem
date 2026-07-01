@@ -96,8 +96,8 @@ export async function deleteWorkspace(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean) {
-  const result = await workspaceApi.update(id, name, cwd, icon, pinned)
+export async function updateWorkspace(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) {
+  const result = await workspaceApi.update(id, name, cwd, icon, pinned, activeEnvironment)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }

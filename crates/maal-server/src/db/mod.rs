@@ -109,6 +109,7 @@ pub(crate) fn workspace_from_row(row: turso::Row) -> Result<Workspace> {
         icon: row_optional_text(&row, 3)?,
         position: row_uint(&row, 4)?,
         pinned: row.get_value(5)?.as_integer().map(|v| *v != 0).unwrap_or(false),
+        active_environment_id: row_optional_int(&row, 8)?,
         created_at: row_text(&row, 6)?,
         updated_at: row_text(&row, 7)?,
     })

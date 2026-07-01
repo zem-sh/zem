@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     icon TEXT,
     position INTEGER NOT NULL DEFAULT 0,
     pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    active_environment_id INTEGER REFERENCES environments(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
@@ -104,7 +105,6 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_addon_data_addon_kind ON addon_data(addon_id, kind);
 CREATE INDEX IF NOT EXISTS idx_addon_data_addon_pane ON addon_data(addon_id, pane_id, kind) WHERE pane_id IS NOT NULL;
 
--- Indexes
 CREATE INDEX IF NOT EXISTS idx_workspaces_position ON workspaces(position);
 CREATE INDEX IF NOT EXISTS idx_environments_workspace ON environments(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_env_environment ON env(environment_id);
@@ -115,7 +115,6 @@ CREATE INDEX IF NOT EXISTS idx_panes_tab_column ON panes(tab_id, column_idx);
 CREATE INDEX IF NOT EXISTS idx_notifications_scope ON notifications(scope_type, scope_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(created_at DESC) WHERE read = FALSE;
 
--- Auto-update updated_at triggers
 CREATE TRIGGER IF NOT EXISTS workspaces_updated_at
 AFTER UPDATE ON workspaces FOR EACH ROW
 BEGIN

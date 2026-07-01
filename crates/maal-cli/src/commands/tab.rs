@@ -2,22 +2,23 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::client::GrpcClient;
+use crate::resolver::resolve_workspace_id;
 use crate::table::DockerTable;
 
 #[derive(Subcommand)]
 pub enum TabCommand {
     /// List tabs in a workspace
     Ls {
-        /// Workspace ID
+        /// Workspace ID or name
         #[arg(long, short = 'w')]
-        workspace: i32,
+        workspace: String,
     },
 
     /// Create a new tab
     Create {
-        /// Workspace ID
+        /// Workspace ID or name
         #[arg(long, short = 'w')]
-        workspace: i32,
+        workspace: String,
 
         /// Tab name
         #[arg(long, short = 'n')]
@@ -62,7 +63,8 @@ pub enum TabCommand {
 pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
         TabCommand::Ls { workspace } => {
-            let tabs = client.list_tabs(workspace).await?;
+            let ws_id = resolve_workspace_id(client, &workspace).await?;
+            let tabs = client.list_tabs(ws_id).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = tabs
@@ -99,7 +101,8 @@ pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow
         }
 
         TabCommand::Create { workspace, name, icon } => {
-            let tab = client.create_tab(workspace, &name, icon.as_deref()).await?;
+            let ws_id = resolve_workspace_id(client, &workspace).await?;
+            let tab = client.create_tab(ws_id, &name, icon.as_deref()).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": tab.id,

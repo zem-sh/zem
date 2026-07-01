@@ -48,7 +48,7 @@ export const themes: ThemeDefinition[] = [
         '--sidebar-ring': 'oklch(0.708 0 0)',
       },
       dark: {
-        '--background': 'lch(3.02 0 0)',
+        '--background': 'lch(0 0 0)',
         '--foreground': 'lch(100 0 272)',
         '--playground': 'lch(3.02 0 0)',
         '--card': 'lch(7.67 0.75 272)',

@@ -10,15 +10,16 @@ export interface MaalConfig {
     show_pane_headers: boolean
   }
   appearance: {
-    background_transparency: number
-    backdrop_filter: boolean
     noise_amount: number
     active_pane_opacity: number
     inactive_pane_opacity: number
     active_border_color: string
     inactive_border_color: string
-    background_color: string
     pane_background_color: string
+    sidebar_background_color: string
+    sidebar_background_transparency: number
+    background_type: string
+    background: string
   }
   terminal: {
     renderer: string
@@ -46,7 +47,7 @@ export function registerStoreSync(fn: (config: MaalConfig) => void) {
 
 const configFallbacks = new Map<string, (config: MaalConfig) => unknown>()
 
-/** Register a fallback resolver for a dot-separated config key (e.g. `appearance.background_color`).
+/** Register a fallback resolver for a dot-separated config key (e.g. `appearance.pane_background_color`).
  *  The resolver receives the config being built and is called only when the key
  *  was not explicitly set in the TOML config file. */
 export function registerConfigFallback(key: string, resolve: (config: MaalConfig) => unknown) {
@@ -63,15 +64,16 @@ const defaultConfig: MaalConfig = {
     show_pane_headers: true,
   },
   appearance: {
-    background_transparency: 100,
-    backdrop_filter: false,
     noise_amount: 0,
     active_pane_opacity: 100,
     inactive_pane_opacity: 60,
     active_border_color: 'hsl(var(--border))',
     inactive_border_color: 'hsl(var(--border))',
-    background_color: '',
     pane_background_color: '',
+    sidebar_background_color: '',
+    sidebar_background_transparency: 100,
+    background_type: 'solid',
+    background: '',
   },
   terminal: {
     renderer: 'auto',
@@ -175,15 +177,16 @@ function toToml(config: MaalConfig): string {
   lines.push('')
 
   lines.push('[appearance]')
-  lines.push(`background_transparency = ${config.appearance.background_transparency}`)
-  lines.push(`backdrop_filter = ${config.appearance.backdrop_filter}`)
   lines.push(`noise_amount = ${config.appearance.noise_amount}`)
   lines.push(`active_pane_opacity = ${config.appearance.active_pane_opacity}`)
   lines.push(`inactive_pane_opacity = ${config.appearance.inactive_pane_opacity}`)
   lines.push(`active_border_color = "${config.appearance.active_border_color}"`)
   lines.push(`inactive_border_color = "${config.appearance.inactive_border_color}"`)
-  lines.push(`background_color = "${config.appearance.background_color}"`)
   lines.push(`pane_background_color = "${config.appearance.pane_background_color}"`)
+  lines.push(`sidebar_background_color = "${config.appearance.sidebar_background_color}"`)
+  lines.push(`sidebar_background_transparency = ${config.appearance.sidebar_background_transparency}`)
+  lines.push(`background_type = "${config.appearance.background_type}"`)
+  lines.push(`background = "${config.appearance.background}"`)
   lines.push('')
 
   lines.push('[terminal]')
@@ -217,8 +220,7 @@ function migrateFromLocalStorage(): MaalConfig | null {
       const layout = JSON.parse(layoutRaw)
       if (layout.padding !== undefined) { config.layout.padding = layout.padding; migrated = true }
       if (layout.borderSize !== undefined) { config.layout.border_size = layout.borderSize; migrated = true }
-      if (layout.backgroundTransparency !== undefined) { config.appearance.background_transparency = layout.backgroundTransparency; migrated = true }
-      if (layout.backdropFilter !== undefined) { config.appearance.backdrop_filter = layout.backdropFilter; migrated = true }
+      if (layout.backgroundTransparency !== undefined) { config.appearance.sidebar_background_transparency = layout.backgroundTransparency; migrated = true }
       if (layout.noiseAmount !== undefined) { config.appearance.noise_amount = layout.noiseAmount; migrated = true }
       if (layout.activePaneOpacity !== undefined) { config.appearance.active_pane_opacity = layout.activePaneOpacity; migrated = true }
       if (layout.inactivePaneOpacity !== undefined) { config.appearance.inactive_pane_opacity = layout.inactivePaneOpacity; migrated = true }

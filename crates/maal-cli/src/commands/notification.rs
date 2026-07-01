@@ -8,10 +8,6 @@ use crate::table::DockerTable;
 pub enum NotificationCommand {
     /// List notifications
     Ls {
-        /// Connection name to use
-        #[arg(long, short = 'c', default_value = "local")]
-        connection: String,
-
         /// Filter by scope: global, workspace, pane
         #[arg(long, short = 's')]
         scope: Option<String>,
@@ -27,10 +23,6 @@ pub enum NotificationCommand {
 
     /// Push a new notification
     Push {
-        /// Connection name to use
-        #[arg(long, short = 'c', default_value = "local")]
-        connection: String,
-
         /// Notification title
         #[arg(long, short = 't')]
         title: String,
@@ -77,7 +69,7 @@ pub enum NotificationCommand {
 
 pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        NotificationCommand::Ls { connection: _, scope, scope_id, unread } => {
+        NotificationCommand::Ls { scope, scope_id, unread, .. } => {
             let notifications = client
                 .list_notifications(
                     scope.as_deref(),
@@ -141,7 +133,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                 table.print();
         }
 
-        NotificationCommand::Push { connection: _, title, body, level, source, scope, scope_id } => {
+        NotificationCommand::Push { title, body, level, source, scope, scope_id, .. } => {
             let notification = client
                 .push_notification(&title, &body, &level, &source, &scope, scope_id)
                 .await?;
@@ -186,7 +178,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
             println!("{}: {}", "Title".bold(), notification.title);
             println!("{}: {}", "Level".bold(), notification.level);
             println!("{}: {}", "Source".bold(), notification.source);
-            println!("{}: {}:{}", "Scope".bold(), notification.scope_type,
+            println!("{}: {}{}", "Scope".bold(), notification.scope_type,
                 notification.scope_id.map(|id| format!(":{}", id)).unwrap_or_default());
             println!("{}: {}", "Read".bold(), notification.read);
             println!("{}: {}", "Body".bold(), notification.body);

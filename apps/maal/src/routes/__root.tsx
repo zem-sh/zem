@@ -1,29 +1,51 @@
-import { createRootRoute, Outlet } from '@tanstack/react-router'
 import { AppSidebar } from '@/components/app-sidebar';
 import { CommandPalette } from '@/components/command-palette';
-import { SettingsDialog } from '@/components/settings-dialog';
+import { SettingsDialog } from '@/components/dialog';
 import { KeybindingsHelp } from '@/components/keybindings-help';
 import { WelcomeScreen } from '@/components/welcome-screen';
 import { Overview } from '@/components/overview';
-import { useTilingStore } from '@/store/tiling-store';
+import { useLayoutStore } from '@/store/layout-store';
 import { useSettingsStore } from '@/store/settings-store';
+import { useAppearanceStore } from '@/store/appearance-store';
 import { useCommandPaletteStore } from '@/store/command-palette-store';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
 import { createWorkspace } from '@/lib/queries';
 import { ConfirmDialog } from '@/lib/confirm-dialog';
 import { TextEditDialog } from '@/lib/text-edit-dialog';
 import { ContextMenu } from '@/components/ui/context-menu';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { Index } from './index';
 
-const RootLayout = () => {
+export function RootLayout() {
   const {
-    backgroundTransparency, noiseAmount, backgroundColor,
     workspaces,
     toggleOverview, selectWorkspaceByIndex,
-  } = useTilingStore()
+  } = useLayoutStore()
+  const backgroundType = useAppearanceStore(s => s.backgroundType)
+  const background = useAppearanceStore(s => s.background)
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
   const isEmpty = workspaces.length === 0
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
+
+  const backgroundStyle = useMemo(() => {
+    if (!background) return undefined
+    if (backgroundType === 'solid') {
+      return { backgroundColor: background }
+    }
+    if (backgroundType === 'gradient') {
+      return { backgroundImage: background }
+    }
+    if (backgroundType === 'image') {
+      return {
+        backgroundImage: `url(${convertFileSrc(background)})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }
+    }
+    return undefined
+  }, [backgroundType, background])
 
   // Register global shortcut actions with the centralized registry
   useEffect(() => {
@@ -54,7 +76,7 @@ const RootLayout = () => {
       }
 
       // Skip other shortcuts while overview owns the keyboard
-      if (useTilingStore.getState().overviewOpen) return
+      if (useLayoutStore.getState().overviewOpen) return
 
       for (const s of globalShortcuts) {
         if (!s.match(e)) continue
@@ -69,40 +91,17 @@ const RootLayout = () => {
 
   useEffect(() => {
     const root = document.documentElement
-    root.style.setProperty('--app-bg-pct', `${backgroundTransparency}%`)
     root.classList.add('backdrop-blur-xl')
     return () => {
-      root.style.removeProperty('--app-bg-pct')
       root.classList.remove('backdrop-blur-xl')
     }
-  }, [backgroundTransparency])
-
-  useEffect(() => {
-    const root = document.documentElement
-    if (backgroundColor) {
-      root.style.setProperty('--background', backgroundColor)
-    } else {
-      root.style.removeProperty('--background')
-    }
-    return () => { root.style.removeProperty('--background') }
-  }, [backgroundColor])
+  }, [])
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}
-    <div className="relative bg-background z-10 flex-1 h-full">
-      {isEmpty ? <WelcomeScreen /> : <Outlet />}
+    <div className="relative bg-playground z-30 flex-1 h-full" style={backgroundStyle}>
+      {isEmpty ? <WelcomeScreen /> : <Index />}
     </div>
-    {noiseAmount > 0 && (
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          backgroundSize: '256px 256px',
-          opacity: noiseAmount / 100,
-          mixBlendMode: 'overlay',
-        }}
-      />
-    )}
     <CommandPalette />
     <SettingsDialog />
     <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} />
@@ -112,6 +111,3 @@ const RootLayout = () => {
     <ContextMenu />
   </div>
 }
-
-
-export const Route = createRootRoute({ component: RootLayout })

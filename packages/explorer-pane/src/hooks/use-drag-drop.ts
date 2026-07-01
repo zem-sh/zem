@@ -24,7 +24,7 @@ export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, pane
   const handleDrop = useCallback(async (paths: string[]) => {
     if (!currentPath) return
     try {
-      await invoke('plugin:explorer-pane|copy_files_to_directory', {
+      await invoke('copy_files_to_directory', {
         sources: paths,
         destination: currentPath,
       })

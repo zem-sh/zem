@@ -1,11 +1,12 @@
 pub mod addon;
 pub mod command;
 pub mod connection;
-pub mod env;
+pub mod environment;
 pub mod events;
 pub mod notification;
 pub mod pane;
 pub mod tab;
 pub mod tasks;
 pub mod user;
+pub mod variable;
 pub mod workspace;

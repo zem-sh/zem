@@ -8,10 +8,10 @@ pub enum EventsCommand {
     Watch,
 }
 
-pub async fn run(command: EventsCommand, conn: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+pub async fn run(command: EventsCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match command {
         EventsCommand::Watch => {
-            let mut stream = conn.watch_events().await?;
+            let mut stream = client.watch_events().await?;
             while let Some(msg) = stream.message().await? {
                 if let Some(event) = msg.event {
                     if json {

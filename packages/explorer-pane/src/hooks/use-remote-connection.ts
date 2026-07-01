@@ -37,62 +37,29 @@ export function useRemoteConnection() {
   }, [])
 
   const disconnect = useCallback(async () => {
-    if (remote.connectionId) {
-      try {
-        await invoke('plugin:explorer-pane|disconnect_remote', {
-          connectionId: remote.connectionId,
-        })
-      } catch {}
-    }
     setRemote(EMPTY_REMOTE)
-  }, [remote.connectionId])
+  }, [])
 
   const listDirectory = useCallback(
     async (path: string) => {
       if (remote.type === 'local') {
         return invoke<import('../types').FileEntry[]>('list_directory', { path })
       }
-      const entries = await invoke<RemoteFileEntry[]>(
-        'plugin:explorer-pane|remote_list_directory',
-        { connectionId: remote.connectionId, path },
-      )
-      // Adapt RemoteFileEntry to FileEntry for display compatibility
-      return entries.map((e) => ({
-        name: e.name,
-        path: e.path,
-        is_dir: e.is_dir,
-        is_symlink: false,
-        size: e.size,
-        modified: e.modified,
-        permissions: undefined,
-      }))
+      throw new Error('Remote file browsing not yet supported. Coming soon via addon.')
     },
     [remote],
   )
 
   const readFile = useCallback(
-    async (path: string) => {
-      if (remote.type === 'local') {
-        throw new Error('readFile not supported for local')
-      }
-      return invoke<string>('plugin:explorer-pane|remote_read_file', {
-        connectionId: remote.connectionId,
-        path,
-      })
+    async (_path: string) => {
+      throw new Error('Remote file reading not yet supported. Coming soon via addon.')
     },
     [remote],
   )
 
   const writeFile = useCallback(
-    async (path: string, data: string) => {
-      if (remote.type === 'local') {
-        throw new Error('writeFile not supported for local')
-      }
-      return invoke('plugin:explorer-pane|remote_write_file', {
-        connectionId: remote.connectionId,
-        path,
-        data,
-      })
+    async (_path: string, _data: string) => {
+      throw new Error('Remote file writing not yet supported. Coming soon via addon.')
     },
     [remote],
   )
@@ -102,10 +69,7 @@ export function useRemoteConnection() {
       if (remote.type === 'local') {
         return invoke('delete_entry', { path })
       }
-      return invoke('plugin:explorer-pane|remote_delete_entry', {
-        connectionId: remote.connectionId,
-        path,
-      })
+      throw new Error('Remote file deletion not yet supported. Coming soon via addon.')
     },
     [remote],
   )
@@ -115,11 +79,7 @@ export function useRemoteConnection() {
       if (remote.type === 'local') {
         return invoke('rename_entry', { oldPath, newPath })
       }
-      return invoke('plugin:explorer-pane|remote_rename_entry', {
-        connectionId: remote.connectionId,
-        oldPath,
-        newPath,
-      })
+      throw new Error('Remote file rename not yet supported. Coming soon via addon.')
     },
     [remote],
   )
@@ -129,11 +89,7 @@ export function useRemoteConnection() {
       if (remote.type === 'local') {
         return invoke('create_entry', { path, isDir })
       }
-      return invoke('plugin:explorer-pane|remote_create_entry', {
-        connectionId: remote.connectionId,
-        path,
-        isDir,
-      })
+      throw new Error('Remote file creation not yet supported. Coming soon via addon.')
     },
     [remote],
   )

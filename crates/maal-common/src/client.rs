@@ -84,6 +84,7 @@ impl GrpcClient {
         cwd: Option<&str>,
         icon: Option<&str>,
         pinned: Option<bool>,
+        active_environment_id: Option<i32>,
     ) -> anyhow::Result<crate::proto::Workspace> {
         let client = self.require_client()?;
         let resp = client
@@ -93,6 +94,7 @@ impl GrpcClient {
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
                 pinned,
+                active_environment_id,
             })
             .await?;
         Ok(resp.into_inner().workspace.unwrap())

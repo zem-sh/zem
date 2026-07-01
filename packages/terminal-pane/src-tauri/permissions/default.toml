@@ -1,6 +1,0 @@
-[default]
-description = "Default permissions for the terminal-pane plugin"
-permissions = [
-  "allow-get-pty-port",
-  "allow-get-pty-count",
-]

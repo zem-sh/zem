@@ -1,15 +1,10 @@
 import { useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
 import { useTilingStore } from '@/store/tiling-store'
 import TilingLayout from '@/components/tiling'
 import { TabBar } from '@/components/tab-bar'
 import { StatusBar } from '@/components/status-bar'
 
-export const Route = createFileRoute('/')({
-  component: Index,
-})
-
-function Index() {
+export function Index() {
   const workspaces = useTilingStore(s => s.workspaces)
   const focusedWs = useTilingStore(s => s.focusedWs)
   const tabBarMode = useTilingStore(s => s.tabBarMode)

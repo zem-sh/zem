@@ -1,0 +1,122 @@
+import { type Pane } from '@/store/tiling-store'
+import { PaneViewRenderer } from '../pane-views'
+import { cn } from '@/lib/utils'
+import { PaneHeader } from './pane-header'
+import type { PaneRect, PaneTheme, DragInfo } from '@/types/tiling'
+
+export function PaneItem({
+  pane,
+  pos,
+  wsId,
+  isActive,
+  isFocused,
+  theme,
+  drag,
+  showHeader,
+  onContextMenu,
+  onPaneResizeStart,
+  onFocus,
+}: {
+  pane: Pane
+  pos: PaneRect
+  wsId: number
+  isActive: boolean
+  isFocused: boolean
+  theme: PaneTheme
+  drag: DragInfo
+  showHeader: boolean
+  onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
+  onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
+  onFocus: (paneId: number) => void
+}) {
+  const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
+  const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
+  const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
+  const isSameColumn = dragState && dragTarget?.columnId === pane.columnId
+
+  return (
+    <div
+      data-pane-id={pane.id}
+      data-column-id={pane.columnId}
+      className="absolute overflow-hidden rounded-lg"
+      style={{
+        left: `${pos.left}%`,
+        top: `${pos.top}%`,
+        width: `${pos.width}%`,
+        height: `${pos.height}%`,
+        transition: isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+      }}
+    >
+      {/* Drop zone indicators */}
+      {dragState && isSameColumn && (
+        <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
+          <div
+            className={cn(
+              'absolute transition-all duration-100 top-0 left-0 right-0 h-1/4',
+              isDropTarget && dragTarget?.zone === 'top' ? 'bg-primary/5' : '',
+            )}
+          />
+          <div
+            className={cn(
+              'absolute transition-all duration-100 bottom-0 left-0 right-0 h-1/4',
+              isDropTarget && dragTarget?.zone === 'bottom' ? 'bg-primary/5' : '',
+            )}
+          />
+        </div>
+      )}
+
+      <div
+        className={cn(
+          'w-full h-full pr-3 pb-3 overflow-hidden relative',
+        )}
+        onClick={() => onFocus(pane.id)}
+        onContextMenu={e => {
+          if (!isActive) return
+          e.preventDefault()
+          e.stopPropagation()
+          const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')
+          onContextMenu(e, pane, row ? { targetPath: row.dataset.path } : undefined)
+        }}
+      >
+        <div
+          className="w-full h-full rounded-lg flex flex-col overflow-hidden"
+          style={{
+            opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
+            borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            borderStyle: 'solid',
+            borderColor: isFocused ? theme.activeBorderColor : theme.inactiveBorderColor,
+            ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
+          }}
+        >
+          {showHeader && (
+            <PaneHeader
+              pane={pane}
+              isFocused={isFocused}
+              onFocus={onFocus}
+            />
+          )}
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <PaneViewRenderer
+              kind={pane.kind}
+              paneId={pane.id}
+              isFocused={isFocused}
+              sessionId={String(wsId)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Pane resize handle (bottom) */}
+      {!pos.isLastInColumn && (
+        <div
+          className="absolute bottom-0 left-2 right-4 h-2 z-20 cursor-row-resize hover:bg-white/5 transition-colors rounded"
+          onMouseDown={e => {
+            e.preventDefault()
+            e.stopPropagation()
+            onPaneResizeStart(e, pane.id, pane.columnId)
+          }}
+        />
+      )}
+    </div>
+  )
+}

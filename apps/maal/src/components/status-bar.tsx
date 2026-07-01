@@ -1,7 +1,16 @@
+import { useState, useEffect } from 'react'
 import { useTilingStore } from '@/store/tiling-store'
+import { useStatusBarStore } from '@/store/status-bar-store'
 import { Button } from './ui/button'
 import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
 import { GitBranch } from '@mynaui/icons-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
+import type { Environment } from '@/lib/api'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -13,32 +22,92 @@ function StatusBarContent({ onToggleMode, modeLabel }: {
   onToggleMode: () => void
   modeLabel: string
 }) {
-  // const focusedWs = useTilingStore(s => s.focusedWs)
-  // const workspaces = useTilingStore(s => s.workspaces)
-  // const workspaces = useTilingStore(s => s.pane)
-  // const ws = workspaces[focusedWs]
+  const status = useStatusBarStore(s => s.status)
+  const workspaces = useTilingStore(s => s.workspaces)
+  const focusedWs = useTilingStore(s => s.focusedWs)
 
+  const [environments, setEnvironments] = useState<Environment[]>([])
+  const [activeEnv, setActiveEnv] = useState<string>('')
+
+  const currentWorkspace = workspaces[focusedWs]
+  const workspaceId = currentWorkspace?.id
+
+  useEffect(() => {
+    if (!workspaceId) return
+    loadEnvironments()
+  }, [workspaceId])
+
+  const loadEnvironments = async () => {
+    try {
+      const { environmentApi } = await import('@/lib/api')
+      const envs = await environmentApi.list(workspaceId!)
+      setEnvironments(envs)
+
+      const result = await environmentApi.getActive(workspaceId!)
+      if (result.active_environment_id) {
+        const active = envs.find(e => e.id === result.active_environment_id)
+        setActiveEnv(active?.name ?? '')
+      } else if (envs.length > 0) {
+        setActiveEnv(envs[0].name)
+      } else {
+        setActiveEnv('')
+      }
+    } catch {
+      setEnvironments([])
+      setActiveEnv('')
+    }
+  }
+
+  const handleSetEnvironment = async (env: Environment) => {
+    try {
+      const { environmentApi } = await import('@/lib/api')
+      await environmentApi.setActive(workspaceId!, env.id)
+      setActiveEnv(env.name)
+    } catch (e) {
+      console.error('Failed to set environment:', e)
+    }
+  }
+
+  const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
 
   return (
     <div className="flex -mt-1.5 px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground">
       <div className="flex items-center gap-3">
-        <span className='text-foreground'>NORMAL</span>
-        <span className="text-border">-------</span>
-        <div className='flex items-center gap-1'>
-          <Globe className='size-3 stroke-3' />
-          <span className="text-foreground">production</span>
-          <span className="">.env</span>
-        </div>
-        <span className="text-border">|</span>
-        <span>[{'—'}]</span>
+        <span className={statusColor + ' w-20 shrink-0'}>{status}</span>
+        <span className="text-border w-16 shrink-0 text-center">-------</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger className='flex items-center gap-1 w-36 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
+            <Globe className='size-3 stroke-3' />
+            <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
+            <ChevronDown className='size-2.5' />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-[140px]">
+            {environments.length === 0 ? (
+              <DropdownMenuItem disabled>No environments</DropdownMenuItem>
+            ) : (
+              environments.map(env => (
+                <DropdownMenuItem
+                  key={env.id}
+                  onClick={() => handleSetEnvironment(env)}
+                  className={env.name === activeEnv ? 'font-medium' : ''}
+                >
+                  {env.name}
+                  {env.name === activeEnv && <span className="ml-auto text-green-500">✓</span>}
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <span className="text-border w-4 shrink-0 text-center">|</span>
+        <span className='w-8 shrink-0 text-center'>[{'—'}]</span>
       </div>
       <div className='flex items-center gap-4'>
-        <div className='flex items-center gap-1'>
+        <div className='flex items-center gap-1 w-20 shrink-0'>
           <GitBranch className='size-3 stroke-3' />
-          <span>main</span>
+          <span className="truncate">main</span>
         </div>
-        <span className='text-green-500'>+24</span>
-        <span className='text-red-500'>+24</span>
+        <span className='text-green-500 w-8 shrink-0 text-right'>+24</span>
+        <span className='text-red-500 w-8 shrink-0 text-right'>+24</span>
         <Button
           onClick={(e) => { e.stopPropagation(); onToggleMode() }}
           title={modeLabel}

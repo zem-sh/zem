@@ -181,6 +181,9 @@ impl MaalService for MaalServiceImpl {
         if let Some(pinned) = req.pinned {
             ws.pinned = pinned;
         }
+        if req.active_environment_id.is_some() {
+            ws.active_environment_id = req.active_environment_id;
+        }
         ws.updated_at = now_rfc3339();
 
         let ws = db.upsert_workspace(&ws).await.map_err(internal_err)?;

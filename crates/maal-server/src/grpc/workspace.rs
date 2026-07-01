@@ -9,6 +9,7 @@ pub(super) fn workspace_to_proto(ws: Workspace) -> ProtoWorkspace {
         icon: ws.icon,
         position: ws.position,
         pinned: ws.pinned,
+        active_environment_id: ws.active_environment_id,
         created_at: ws.created_at,
         updated_at: ws.updated_at,
     }

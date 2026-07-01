@@ -24,6 +24,7 @@ export interface WorkspaceInfo {
   icon: string | null
   pinned: boolean
   position: number
+  active_environment_id: number | null
   created_at: string
   updated_at: string
 }
@@ -37,6 +38,7 @@ function transformWorkspaceInfo(data: Record<string, unknown>): WorkspaceInfo {
     icon: data.icon as string | null,
     pinned: (data.pinned ?? false) as boolean,
     position: (data.position ?? 0) as number,
+    active_environment_id: (data.active_environment_id ?? null) as number | null,
     created_at: (data.created_at ?? '') as string,
     updated_at: (data.updated_at ?? '') as string,
   }
@@ -150,12 +152,13 @@ export const workspaceApi = {
     return transformWorkspaceInfo(data)
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) => {
     const args = ['workspace', 'update', String(id)]
     if (name) args.push('--name', name)
     if (cwd) args.push('--cwd', cwd)
     if (icon) args.push('--icon', icon)
     if (pinned !== undefined) args.push('--pinned', String(pinned))
+    if (activeEnvironment !== undefined) args.push('--active-environment', String(activeEnvironment))
     const data = await runCli<Record<string, unknown>>(args)
     return transformWorkspaceInfo(data)
   },
@@ -299,25 +302,54 @@ export function timeAgo(dateStr: string): string {
 
 export const envApi = {
   list: (workspaceId: number, environment?: string) => {
-    const args = ['workspace', 'env', 'ls', String(workspaceId)]
+    const args = ['workspace', 'variable', 'ls', String(workspaceId)]
     if (environment) args.push('--environment', environment)
     return runCli<EnvVar[]>(args)
   },
 
   get: (workspaceId: number, key: string, environment?: string) => {
-    const args = ['workspace', 'env', 'get', String(workspaceId), key]
+    const args = ['workspace', 'variable', 'get', String(workspaceId), key]
     if (environment) args.push('--environment', environment)
     return runCli<EnvVar>(args)
   },
 
   set: (workspaceId: number, key: string, value: string, environment: string = 'development') =>
-    runCli<EnvVar>(['workspace', 'env', 'set', String(workspaceId), key, value, '--environment', environment]),
+    runCli<EnvVar>(['workspace', 'variable', 'set', String(workspaceId), key, value, '--environment', environment]),
 
   remove: (workspaceId: number, key: string, environment?: string) => {
-    const args = ['workspace', 'env', 'remove', String(workspaceId), key]
+    const args = ['workspace', 'variable', 'remove', String(workspaceId), key]
     if (environment) args.push('--environment', environment)
     return runCliVoid(args)
   },
+}
+
+export interface Environment {
+  id: number
+  workspace_id: number
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export const environmentApi = {
+  list: (workspaceId: number) =>
+    runCli<Environment[]>(['workspace', 'environment', 'ls', String(workspaceId)]),
+
+  create: (workspaceId: number, name: string) =>
+    runCli<Environment>(['workspace', 'environment', 'create', String(workspaceId), name]),
+
+  delete: (id: number) =>
+    runCliVoid(['workspace', 'environment', 'delete', String(id)]),
+
+  getActive: (workspaceId: number) =>
+    runCli<{ workspace_id: number; active_environment_id: number | null }>(
+      ['workspace', 'environment', 'current', String(workspaceId)]
+    ),
+
+  setActive: (workspaceId: number, environmentId: number) =>
+    runCli<{ workspace_id: number; active_environment_id: number }>(
+      ['workspace', 'environment', 'change', String(workspaceId), String(environmentId)]
+    ),
 }
 
 // ─── Tasks API ────────────────────────────────────────────────────────────────

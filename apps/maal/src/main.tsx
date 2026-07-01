@@ -1,20 +1,19 @@
 import { StrictMode, useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
-import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import '@maal/empty-pane/styles.css'
 import '@maal/explorer-pane/styles.css'
 import '@maal/stats-pane/styles.css'
 
-// Import the generated route tree
-import { routeTree } from './routeTree.gen'
+import { RootLayout } from './routes/__root'
 import { ThemeProvider } from './components/theme-provider'
 import { TooltipProvider } from './components/ui/tooltip'
 import { SidebarProvider } from './components/ui/sidebar'
 import { PaneProvider, paneRegistry } from '@maal/pane'
 import { useEventsWatcher } from '@/lib/queries'
-import { useTilingStore } from './store/tiling-store'
+import { useLayoutStore } from './store/layout-store'
+import { useAppearanceStore } from './store/appearance-store'
 import { registerTerminalPane, setConfigHelpers, setAddonApi as setTerminalAddonApi } from '@maal/terminal-pane'
 import { registerExplorerPane } from '@maal/explorer-pane'
 import { registerEmptyPane, setAddonApi as setEmptyAddonApi } from '@maal/empty-pane'
@@ -65,11 +64,6 @@ function resolveThemeMode(config: MaalConfig): 'dark' | 'light' {
   return 'dark'
 }
 
-registerConfigFallback('appearance.background_color', (config: MaalConfig) => {
-  const colors = getThemeColors('default', resolveThemeMode(config))
-  return colors?.['--background'] ?? ''
-})
-
 registerConfigFallback('appearance.pane_background_color', (config: MaalConfig) => {
   const colors = getThemeColors('default', resolveThemeMode(config))
   return colors?.['--card'] ?? ''
@@ -80,17 +74,19 @@ registerConfigFallback('appearance.active_border_color', () => 'hsl(var(--border
 registerConfigFallback('appearance.inactive_border_color', () => 'hsl(var(--border))')
 
 registerStoreSync((config: MaalConfig) => {
-  const tiling = useTilingStore.getState()
-  tiling.setBorderSize(config.layout.border_size)
-  tiling.setBackgroundTransparency(config.appearance.background_transparency)
-  tiling.setBackdropFilter(config.appearance.backdrop_filter)
-  tiling.setNoiseAmount(config.appearance.noise_amount)
-  tiling.setActivePaneOpacity(config.appearance.active_pane_opacity)
-  tiling.setInactivePaneOpacity(config.appearance.inactive_pane_opacity)
-  tiling.setActiveBorderColor(config.appearance.active_border_color)
-  tiling.setInactiveBorderColor(config.appearance.inactive_border_color)
-  tiling.setBackgroundColor(config.appearance.background_color)
-  tiling.setPaneBackgroundColor(config.appearance.pane_background_color)
+  const layout = useLayoutStore.getState()
+  const appearance = useAppearanceStore.getState()
+  layout.setBorderSize(config.layout.border_size)
+  appearance.setSidebarBackgroundTransparency(config.appearance.sidebar_background_transparency)
+  appearance.setSidebarBackgroundColor(config.appearance.sidebar_background_color)
+  appearance.setNoiseAmount(config.appearance.noise_amount)
+  appearance.setActivePaneOpacity(config.appearance.active_pane_opacity)
+  appearance.setInactivePaneOpacity(config.appearance.inactive_pane_opacity)
+  appearance.setActiveBorderColor(config.appearance.active_border_color)
+  appearance.setInactiveBorderColor(config.appearance.inactive_border_color)
+  appearance.setPaneBackgroundColor(config.appearance.pane_background_color)
+  appearance.setBackgroundType((config.appearance.background_type || 'solid') as any)
+  appearance.setBackground(config.appearance.background || '')
 
   for (const pane of paneRegistry.getAll()) {
     pane.onConfigChange?.(config as unknown as Record<string, unknown>)
@@ -98,7 +94,7 @@ registerStoreSync((config: MaalConfig) => {
 })
 
 function PaneProviderWrapper({ children }: { children: React.ReactNode }) {
-  const focusPaneById = useTilingStore(s => s.focusPaneById)
+  const focusPaneById = useLayoutStore(s => s.focusPaneById)
   return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
 }
 
@@ -138,16 +134,6 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-// Create a new router instance
-const router = createRouter({ routeTree })
-
-// Register the router instance for type safety
-declare module '@tanstack/react-router' {
-  interface Register {
-    router: typeof router
-  }
-}
-
 function EventsWatcher() {
   useEventsWatcher()
   return null
@@ -169,7 +155,7 @@ if (!rootElement.innerHTML) {
                 <PaneProviderWrapper>
                   <WorkspacesProvider>
                     <SessionLoader>
-                      <RouterProvider router={router} />
+                      <RootLayout />
                     </SessionLoader>
                   </WorkspacesProvider>
                 </PaneProviderWrapper>

@@ -90,7 +90,7 @@ pub fn add_server(
     user: &str,
 ) -> Result<ServerEntry> {
     let mut file = load_servers()?;
-        if file.servers.iter().any(|s| s.name == name) {
+    if file.servers.iter().any(|s| s.name == name) {
         anyhow::bail!("connection '{}' already exists", name);
     }
     let server = ServerEntry {

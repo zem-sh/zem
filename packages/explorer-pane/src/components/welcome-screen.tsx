@@ -41,9 +41,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   const [s3ForcePathStyle, setS3ForcePathStyle] = useState(false)
 
   useEffect(() => {
-    invoke<RemoteConnectionConfig[]>('plugin:explorer-pane|load_remote_connections')
-      .then(setSavedConnections)
-      .catch(() => setSavedConnections([]))
+    setSavedConnections([])
   }, [])
 
   useEffect(() => {
@@ -104,89 +102,14 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
 
   const saveConnections = async (configs: RemoteConnectionConfig[]) => {
     setSavedConnections(configs)
-    await invoke('plugin:explorer-pane|save_remote_connections', { connections: configs })
   }
 
   const handleConnectSftp = async () => {
-    setConnecting(true)
-    setError(null)
-    try {
-      const id = editing?.type === 'sftp' ? editing.id : generateId()
-      const config: SftpConnectionConfig = {
-        type: 'sftp',
-        id,
-        label: sftpLabel || `${sftpUser}@${sftpHost}`,
-        host: sftpHost,
-        port: parseInt(sftpPort) || 22,
-        user: sftpUser,
-        key_path: sftpKeyPath || undefined,
-        password: sftpPassword || undefined,
-      }
-
-      await invoke<string>('plugin:explorer-pane|connect_sftp', { config })
-
-      let rootPath: string
-      try {
-        rootPath = await invoke<string>('plugin:explorer-pane|remote_exec', {
-          connectionId: id,
-          command: '',
-        })
-        if (!rootPath) rootPath = '/'
-      } catch {
-        rootPath = '/'
-      }
-
-      const exists = savedConnections.findIndex(c => c.type === 'sftp' && c.id === id)
-      const updated = [...savedConnections]
-      if (exists >= 0) {
-        updated[exists] = config
-      } else {
-        updated.push(config)
-      }
-      await saveConnections(updated)
-
-      onConnect(config, rootPath)
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setConnecting(false)
-    }
+    setError('SFTP connections coming soon via addon')
   }
 
   const handleConnectS3 = async () => {
-    setConnecting(true)
-    setError(null)
-    try {
-      const id = editing?.type === 's3' ? editing.id : generateId()
-      const config: S3ConnectionConfig = {
-        type: 's3',
-        id,
-        label: s3Label || s3Bucket,
-        bucket: s3Bucket,
-        region: s3Region,
-        endpoint: s3Endpoint || undefined,
-        access_key: s3AccessKey,
-        secret_key: s3SecretKey,
-        force_path_style: s3ForcePathStyle,
-      }
-
-      await invoke<string>('plugin:explorer-pane|connect_s3', { config })
-
-      const exists = savedConnections.findIndex(c => c.type === 's3' && c.id === id)
-      const updated = [...savedConnections]
-      if (exists >= 0) {
-        updated[exists] = config
-      } else {
-        updated.push(config)
-      }
-      await saveConnections(updated)
-
-      onConnect(config, '')
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setConnecting(false)
-    }
+    setError('S3 connections coming soon via addon')
   }
 
   const handleConnectLocal = async () => {
@@ -233,32 +156,10 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   }
 
   const handleConnectSaved = async (config: RemoteConnectionConfig) => {
-    setConnecting(true)
-    setError(null)
-    try {
-      if (config.type === 'sftp') {
-        await invoke<string>('plugin:explorer-pane|connect_sftp', { config })
-        let rootPath: string
-        try {
-          rootPath = await invoke<string>('plugin:explorer-pane|remote_exec', {
-            connectionId: config.id,
-            command: '',
-          })
-          if (!rootPath) rootPath = '/'
-        } catch {
-          rootPath = '/'
-        }
-        onConnect(config, rootPath)
-      } else if (config.type === 's3') {
-        await invoke<string>('plugin:explorer-pane|connect_s3', { config })
-        onConnect(config, '')
-      } else {
-        onConnect(config, config.path)
-      }
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setConnecting(false)
+    if (config.type === 'local') {
+      onConnect(config, config.path)
+    } else {
+      setError('Remote connections coming soon via addon')
     }
   }
 

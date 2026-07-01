@@ -20,8 +20,8 @@ import { useSettingsStore } from "@/store/settings-store"
 import { addonCache } from "@/store/addon-cache"
 import { commandApi } from "@/lib/api"
 import { createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from "@/lib/queries"
-import { WorkspaceToolsDialog } from "@/components/workspace-tools-dialog"
-import { WorkspaceSettingsDialog } from "@/components/workspace-settings-dialog"
+import { WorkspaceToolsDialog } from "@/components/dialog"
+import { WorkspaceSettingsDialog } from "@/components/dialog"
 import {
   ArrowUpFromLine,
   ArrowUp,

@@ -1,5 +1,6 @@
 mod client;
 mod commands;
+mod resolver;
 mod table;
 
 use clap::{Parser, Subcommand};
@@ -90,24 +91,10 @@ async fn main() -> anyhow::Result<()> {
                 _ => "local".to_string(),
             }
         }
-        Commands::Notification { command } => {
-            match command {
-                commands::notification::NotificationCommand::Ls { connection, .. } => connection.clone(),
-                commands::notification::NotificationCommand::Push { connection, .. } => connection.clone(),
-                _ => "local".to_string(),
-            }
-        }
-        Commands::Addon { command } => {
-            match command {
-                _ => "local".to_string(),
-            }
-        }
+        Commands::Notification { .. } => "local".to_string(),
+        Commands::Addon { .. } => "local".to_string(),
         Commands::Command { .. } => "local".to_string(),
-        Commands::User { command } => {
-            match command {
-                _ => "local".to_string(),
-            }
-        }
+        Commands::User { .. } => "local".to_string(),
         Commands::Events { .. } => "local".to_string(),
     };
 

@@ -14,7 +14,7 @@ import { ScrollFade } from "./scroll-fade"
 import { FolderOne, Plus, Dots, X, FolderOneSolid, Square } from '@mynaui/icons-react'
 import { useWorkspacesTree, createWorkspace, deleteWorkspace, createPane, deletePane, updateWorkspace, updateTab, updatePane } from '@/lib/queries'
 import { resolvePaneIcon } from '@/lib/pane-icons'
-import { WorkspaceSettingsDialog } from '@/components/workspace-settings-dialog'
+import { WorkspaceSettingsDialog } from '@/components/dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'

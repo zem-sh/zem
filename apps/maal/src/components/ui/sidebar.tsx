@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useTilingStore } from "@/store/tiling-store"
+import { NoiseOverlay } from "@/components/noise-overlay"
+import { useAppearanceStore } from "@/store/appearance-store"
 import {
   Tooltip,
   TooltipContent,
@@ -199,6 +200,14 @@ function SidebarProvider({
   )
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '')
+  const r = Number.parseInt(clean.substring(0, 2), 16)
+  const g = Number.parseInt(clean.substring(2, 4), 16)
+  const b = Number.parseInt(clean.substring(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
 function Sidebar({
   side = "left",
   collapsible = "icon",
@@ -211,11 +220,17 @@ function Sidebar({
   collapsible?: "offcanvas" | "icon" | "none" | "floating"
 }) {
   const { state, sidebarMode } = useSidebar()
+  const sidebarBg = useAppearanceStore(s => s.sidebarBackgroundColor)
+  const bgTransparency = useAppearanceStore(s => s.sidebarBackgroundTransparency)
+  const noiseAmount = useAppearanceStore(s => s.noiseAmount)
+  const sidebarStyle = sidebarBg
+    ? { backgroundColor: hexToRgba(sidebarBg, bgTransparency / 100) }
+    : { backgroundColor: `color-mix(in oklch, var(--sidebar) ${bgTransparency}%, transparent)` }
 
   if (collapsible === "floating") {
     return (
       <div className="w-0 h-full shrink-0  overflow-visible">
-        <FloatingSidebar side={side} className={className} {...props}>{children}</FloatingSidebar>
+        <FloatingSidebar side={side} className={className} sidebarStyle={sidebarStyle} {...props}>{children}</FloatingSidebar>
       </div>
     )
   }
@@ -249,7 +264,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "relative z-0 border-none h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "relative border-none h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
@@ -257,11 +272,17 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className={cn(
+            "relative flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+            "backdrop-blur-xl"
+          )}
+          style={sidebarStyle}
         >
-          {children}
-
-          <SidebarRail />
+          <NoiseOverlay amount={noiseAmount} />
+          <div className="relative flex size-full flex-col">
+            {children}
+            <SidebarRail />
+          </div>
         </div>
       </div>
     </div>
@@ -271,14 +292,16 @@ function Sidebar({
 function FloatingSidebar({
   side,
   className,
+  sidebarStyle,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
+  sidebarStyle?: React.CSSProperties
 }) {
   const { open, setOpen, modeChanged, sidebarSide } = useSidebar()
   const effectiveSide = side ?? sidebarSide
-  const noiseAmount = useTilingStore(s => s.noiseAmount)
+  const noiseAmount = useAppearanceStore(s => s.noiseAmount)
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
 
@@ -355,22 +378,18 @@ function FloatingSidebar({
         <div
           className={cn(
             "relative ring ring-border z-40",
-            "shadow-2xl bg-background rounded-xl text-sidebar-foreground",
+            "shadow-2xl rounded-xl text-sidebar-foreground",
             "flex flex-col w-full h-full overflow-hidden",
+            "backdrop-blur-xl",
             className
           )}
           {...props}
+          style={{
+            ...sidebarStyle,
+            ...props.style,
+          }}
         >
-          {noiseAmount > 0 && (
-            <div
-              className="absolute inset-0 pointer-events-none rounded-xl"
-              style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-                backgroundSize: '256px 256px',
-                opacity: noiseAmount / 100,
-              }}
-            />
-          )}
+          <NoiseOverlay amount={noiseAmount} className="rounded-xl" />
           <div data-sidebar="sidebar" data-slot="sidebar-inner" className="relative flex size-full flex-col">
             {children}
           </div>
@@ -531,11 +550,8 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         const progress = newWidth < SIDEBAR_BLUR_START
           ? Math.max(0, (SIDEBAR_BLUR_START - newWidth) / (SIDEBAR_BLUR_START - SIDEBAR_COLLAPSE_THRESHOLD))
           : 0
-        const blurAmount = progress * 5
-        const opacityAmount = 1 - (progress * 0.5)
+        const blurAmount = progress * 4
         sidebarInner.style.filter = blurAmount > 0 ? `blur(${blurAmount}px)` : ''
-        sidebarInner.style.opacity = progress > 0 ? String(opacityAmount) : ''
-        sidebarInner.style.transition = 'filter 50ms ease-out, opacity 50ms ease-out'
       }
     }
 
@@ -595,8 +611,8 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       tabIndex={-1}
       title="Resize Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-3 transition-all ease-linear group-data-[side=left]:-right-2 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-1 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
-        "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
+        "absolute inset-y-0 z-40 flex w-3 transition-all ease-linear group-data-[side=left]:-right-2 group-data-[side=right]:left-0 after:inset-y-0 ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "cursor-col-resize group-data-[side=left]:cursor-w-resize group-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
         "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",

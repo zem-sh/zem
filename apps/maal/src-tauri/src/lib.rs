@@ -1,8 +1,10 @@
 mod config;
+mod file_ops;
 mod pty_stream;
 mod run_cli;
 
 use config::*;
+use file_ops::*;
 use pty_stream::*;
 use run_cli::run_maal_cli;
 use tauri::Emitter;
@@ -109,8 +111,7 @@ async fn run_shell_command(command: String) -> Result<String, String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_terminal_pane::init())
-        .plugin(tauri_plugin_explorer_pane::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(PtyStreamState {
             streams: std::sync::Arc::new(tokio::sync::Mutex::new(std::collections::HashMap::new())),
         })
@@ -125,6 +126,16 @@ pub fn run() {
             stream_pty_resize,
             stream_pty_close,
             watch_events,
+            home_dir,
+            list_directory,
+            open_path,
+            copy_to_clipboard,
+            cut_to_clipboard,
+            paste_clipboard,
+            delete_entry,
+            rename_entry,
+            create_entry,
+            copy_files_to_directory,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

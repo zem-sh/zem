@@ -1,6 +1,6 @@
 export interface DragState {
   paths: string[]
-  sourcePaneId: string
+  sourcePaneId: number
   sourceConnectionType: string
 }
 

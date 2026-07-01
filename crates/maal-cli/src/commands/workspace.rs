@@ -2,8 +2,9 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::client::GrpcClient;
+use crate::resolver::resolve_workspace_id;
 use crate::table::DockerTable;
-use super::{env, tasks, tab, pane};
+use super::{environment, tasks, tab, pane, variable};
 
 #[derive(Subcommand)]
 pub enum WorkspaceCommand {
@@ -35,16 +36,16 @@ pub enum WorkspaceCommand {
 
     /// Get workspace details
     Get {
-        /// Workspace ID
-        #[arg(value_name = "WSID")]
-        workspace: i32,
+        /// Workspace ID or name
+        #[arg(value_name = "WORKSPACE")]
+        workspace: String,
     },
 
     /// Update a workspace
     Update {
-        /// Workspace ID
-        #[arg(value_name = "WSID")]
-        workspace: i32,
+        /// Workspace ID or name
+        #[arg(value_name = "WORKSPACE")]
+        workspace: String,
 
         /// New name
         #[arg(long, short = 'n')]
@@ -61,13 +62,17 @@ pub enum WorkspaceCommand {
         /// Pin or unpin the workspace
         #[arg(long)]
         pinned: Option<bool>,
+
+        /// Set active environment ID
+        #[arg(long, short = 'e')]
+        active_environment: Option<i32>,
     },
 
     /// Delete a workspace
     Delete {
-        /// Workspace ID
-        #[arg(value_name = "WSID")]
-        workspace: i32,
+        /// Workspace ID or name
+        #[arg(value_name = "WORKSPACE")]
+        workspace: String,
     },
 
     /// Tab management
@@ -82,10 +87,16 @@ pub enum WorkspaceCommand {
         command: pane::PaneCommand,
     },
 
-    /// Environment variables management
-    Env {
+    /// Environment management (create, list, delete environments)
+    Environment {
         #[command(subcommand)]
-        command: env::EnvCommand,
+        command: environment::EnvironmentCommand,
+    },
+
+    /// Environment variables management
+    Variable {
+        #[command(subcommand)]
+        command: variable::VariableCommand,
     },
 
     /// Tasks management
@@ -110,6 +121,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                         "icon": w.icon,
                         "pinned": w.pinned,
                         "position": w.position,
+                        "active_environment_id": w.active_environment_id,
                         "created_at": w.created_at,
                         "updated_at": w.updated_at,
                     }))
@@ -123,13 +135,20 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ICON"]);
+            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ACTIVE ENV"]);
                 for w in &workspaces {
+                    let active_env = match w.active_environment_id {
+                        Some(id) => {
+                            let envs = client.list_environments(w.id).await.unwrap_or_default();
+                            envs.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_default()
+                        }
+                        None => String::new(),
+                    };
                     table.add_row(vec![
                         w.id.to_string(),
                         w.name.clone(),
                         w.cwd.clone().unwrap_or_default(),
-                        w.icon.clone().unwrap_or_default(),
+                        active_env,
                     ]);
                 }
                 table.print();
@@ -156,6 +175,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "icon": ws.icon,
                     "pinned": ws.pinned,
                     "position": ws.position,
+                    "active_environment_id": ws.active_environment_id,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
                 }))?);
@@ -170,7 +190,15 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         }
 
         WorkspaceCommand::Get { workspace } => {
-            let ws = client.get_workspace(workspace).await?;
+            let ws_id = resolve_workspace_id(client, &workspace).await?;
+            let ws = client.get_workspace(ws_id).await?;
+            let active_env_name = match ws.active_environment_id {
+                Some(id) => {
+                    let envs = client.list_environments(ws_id).await?;
+                    envs.iter().find(|e| e.id == id).map(|e| e.name.clone())
+                }
+                None => None,
+            };
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
                     "id": ws.id,
@@ -179,19 +207,22 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "icon": ws.icon,
                     "pinned": ws.pinned,
                     "position": ws.position,
+                    "active_environment_id": ws.active_environment_id,
+                    "active_environment": active_env_name,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
                 }))?);
                 return Ok(());
             }
-            println!("ID:        {}", ws.id);
-            println!("Name:      {}", ws.name.cyan());
-            println!("CWD:       {}", ws.cwd.unwrap_or_default());
-            println!("Icon:      {}", ws.icon.unwrap_or_default());
-            println!("Pinned:    {}", ws.pinned);
-            println!("Position:  {}", ws.position);
-            println!("Created:   {}", ws.created_at);
-            println!("Updated:   {}", ws.updated_at);
+            println!("ID:         {}", ws.id);
+            println!("Name:       {}", ws.name.cyan());
+            println!("CWD:        {}", ws.cwd.unwrap_or_default());
+            println!("Icon:       {}", ws.icon.unwrap_or_default());
+            println!("Pinned:     {}", ws.pinned);
+            println!("Position:   {}", ws.position);
+            println!("Active Env: {}", active_env_name.unwrap_or_else(|| "none".to_string()));
+            println!("Created:    {}", ws.created_at);
+            println!("Updated:    {}", ws.updated_at);
         }
 
         WorkspaceCommand::Update {
@@ -200,14 +231,17 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             cwd,
             icon,
             pinned,
+            active_environment,
         } => {
+            let ws_id = resolve_workspace_id(client, &workspace).await?;
             let ws = client
                 .update_workspace(
-                    workspace,
+                    ws_id,
                     name.as_deref(),
                     cwd.as_deref(),
                     icon.as_deref(),
                     pinned,
+                    active_environment,
                 )
                 .await?;
             if json {
@@ -218,6 +252,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     "icon": ws.icon,
                     "pinned": ws.pinned,
                     "position": ws.position,
+                    "active_environment_id": ws.active_environment_id,
                     "created_at": ws.created_at,
                     "updated_at": ws.updated_at,
                 }))?);
@@ -231,14 +266,17 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
         }
 
         WorkspaceCommand::Delete { workspace } => {
-            client.delete_workspace(workspace).await?;
+            let ws_id = resolve_workspace_id(client, &workspace).await?;
+            let ws = client.get_workspace(ws_id).await?;
+            client.delete_workspace(ws_id).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());
             }
             println!(
-                "{} Workspace deleted",
-                "✓".green().bold()
+                "{} Workspace '{}' deleted",
+                "✓".green().bold(),
+                ws.name.cyan()
             );
         }
 
@@ -250,8 +288,12 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             return pane::run(command, client, json).await;
         }
 
-        WorkspaceCommand::Env { command } => {
-            return env::run(command, client, json).await;
+        WorkspaceCommand::Environment { command } => {
+            return environment::run(command, client, json).await;
+        }
+
+        WorkspaceCommand::Variable { command } => {
+            return variable::run(command, client, json).await;
         }
 
         WorkspaceCommand::Tasks { command } => {

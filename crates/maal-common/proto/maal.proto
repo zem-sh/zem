@@ -12,6 +12,7 @@ message Workspace {
   bool pinned = 6;
   string created_at = 7;
   string updated_at = 8;
+  optional int32 active_environment_id = 9;
 }
 
 message ListWorkspacesRequest {}
@@ -44,6 +45,7 @@ message UpdateWorkspaceRequest {
   optional string cwd = 3;
   optional string icon = 4;
   optional bool pinned = 5;
+  optional int32 active_environment_id = 6;
 }
 
 message UpdateWorkspaceResponse {

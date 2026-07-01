@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
-import { useTilingStore, type Tab } from '@/store/tiling-store'
+import { useAppearanceStore, useTilingStore, type Tab } from '@/store/tiling-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab } from '@/lib/queries'
 import { useSidebar } from './ui/sidebar'
@@ -39,7 +39,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const { paneBackgroundColor } = useTilingStore()
+  const { paneBackgroundColor } = useAppearanceStore()
   const inputRef = useRef<HTMLInputElement>(null)
   const showConfirm = useDialogStore(s => s.showConfirm)
 

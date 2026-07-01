@@ -62,6 +62,7 @@ function treeToStore(
             id: p.id,
             title: p.title,
             kind: p.kind,
+            icon: p.icon,
             cwd: p.cwd ?? undefined,
             columnId: existing?.columnId ?? tile.id,
             rowIndex: existing?.rowIndex ?? ri,
