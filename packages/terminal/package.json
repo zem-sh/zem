@@ -15,7 +15,7 @@
   "module": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "build:wasm": "tsx ../terminal-pane/scripts/build-wasm.ts",
+    "build:wasm": "tsx scripts/build-wasm.ts",
     "build:themes": "tsx scripts/generate-builtin-themes.ts"
   },
   "dependencies": {

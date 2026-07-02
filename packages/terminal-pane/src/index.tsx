@@ -239,8 +239,6 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
       r.updateSize(true)
 
-      // Connect PTY via gRPC transport - let terminal library handle the connection
-      // Scrollback is now handled server-side via Postgres
       const cwd = meta?.cwd
       r.connectPty('', cwd)
 
@@ -248,7 +246,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       addonApi.runPaneCommand('terminal', 'spawn', JSON.stringify({
         id: paneId,
         cwd: cwd || undefined,
-      })).catch(() => {})
+      })).catch(() => { })
 
       r.focus()
     })()
@@ -258,7 +256,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       // Kill addon session (non-blocking)
       addonApi.runPaneCommand('terminal', 'kill', JSON.stringify({
         id: paneId,
-      })).catch(() => {})
+      })).catch(() => { })
       // Scrollback is saved server-side, no need to save here
       paneMetaRegistry.delete(paneId)
       demoRef.current?.stop()
@@ -440,7 +438,7 @@ export function registerTerminalPane(): void {
       ]
     },
     serialize(paneId) {
-    const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
+      const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
       if (!meta) return undefined
       const data: Record<string, unknown> = {}
       if (meta.cwd) data.cwd = meta.cwd

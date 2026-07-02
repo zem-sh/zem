@@ -4,9 +4,9 @@
   "scripts": {
     "dev": "pnpm --filter maal dev",
     "build": "pnpm --filter theme build:themes && pnpm --filter maal build",
-    "build:panes": "pnpm --filter @maal/empty-pane --filter @maal/explorer-pane --filter @maal/stats-pane build",
+    "build:panes": "pnpm --filter @maal/empty-pane --filter @maal/terminal-pane --filter @maal/stats-pane build",
     "tauri": "pnpm --filter maal tauri",
-    "build:wasm": "pnpm --filter @maal/terminal-pane build:wasm"
+    "build:wasm": "pnpm --filter @maal/terminal build:wasm"
   },
   "dependencies": {
     "typescript": "^6.0.3"
