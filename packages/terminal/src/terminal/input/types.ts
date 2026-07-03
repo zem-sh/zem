@@ -1,4 +1,4 @@
-import type { InputHandlerConfig } from "@maal/keyboard";
+import type { InputHandlerConfig } from "@zem/keyboard";
 
 /**
  * 1-based cursor position (terminal coordinates).

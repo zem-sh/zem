@@ -20,7 +20,7 @@ export default defineConfig({
       external: [
         'react',
         'react-dom',
-        '@maal/pane',
+        '@zem/pane',
         '@tauri-apps/api/core',
       ],
       output: {

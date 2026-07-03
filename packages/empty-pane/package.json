@@ -1,8 +1,8 @@
 {
-  "name": "@maal/empty-pane",
+  "name": "@zem/empty-pane",
   "version": "0.1.0",
   "private": true,
-  "description": "Empty pane plugin for maal",
+  "description": "Empty pane plugin for zem",
   "type": "module",
   "exports": {
     ".": {
@@ -21,7 +21,7 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@maal/pane": "workspace:*"
+    "@zem/pane": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

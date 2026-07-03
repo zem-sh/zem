@@ -8,8 +8,8 @@ name = "addon"
 path = "src/main.rs"
 
 [dependencies]
-maal-common = { path = "../../crates/maal-common" }
-maal-addon-sdk = { path = "../../crates/maal-addon-sdk" }
+zem-common = { path = "../../crates/zem-common" }
+zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
 tokio = { version = "1", features = ["full"] }
 tonic = { version = "0.12", features = ["transport"] }
 prost = "0.13"

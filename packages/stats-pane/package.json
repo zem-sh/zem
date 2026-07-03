@@ -1,5 +1,5 @@
 {
-  "name": "@maal/stats-pane",
+  "name": "@zem/stats-pane",
   "version": "0.1.0",
   "private": true,
   "description": "System stats pane for CPU, memory, disk, and network monitoring",
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@emotion/is-prop-valid": "^1.4.0",
-    "@maal/pane": "workspace:*",
+    "@zem/pane": "workspace:*",
     "@number-flow/react": "^0.6.0",
     "@visx/curve": "4.0.1-alpha.0",
     "@visx/event": "4.0.1-alpha.0",

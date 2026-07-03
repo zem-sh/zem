@@ -3,7 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE_ROOT="$SCRIPT_DIR"
-ADDON_DIR="$HOME/.maal/addon"
+ADDON_DIR="$HOME/.zem/addon"
 
 echo "Cleaning $ADDON_DIR ..."
 rm -rf "$ADDON_DIR"

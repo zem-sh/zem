@@ -16,15 +16,15 @@ import {
   FONT_URL_NOTO_COLOR_EMOJI,
   FONT_URL_OPENMOJI,
   FONT_URL_NOTO_CJK_SC,
-} from '@maal/terminal'
+} from '@zem/terminal'
 
-import { getBuiltinTheme, type GhosttyTheme } from '@maal/terminal'
+import { getBuiltinTheme, type GhosttyTheme } from '@zem/terminal'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
-import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@maal/pane'
+import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
 import { createGrpcPtyTransport } from './grpc-pty-transport'
 
 // Import addon API - will be provided by the app at runtime
@@ -477,6 +477,6 @@ export function registerTerminalPane(): void {
 
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
-export { paneMetaRegistry as paneMeta } from '@maal/pane'
-export type { ShaderPreset, DemoKind } from '@maal/terminal'
-export { GHOSTTY_VERSION } from '@maal/terminal'
+export { paneMetaRegistry as paneMeta } from '@zem/pane'
+export type { ShaderPreset, DemoKind } from '@zem/terminal'
+export { GHOSTTY_VERSION } from '@zem/terminal'

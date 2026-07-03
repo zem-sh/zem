@@ -11,7 +11,7 @@ pub const SCROLLBACK_CAPACITY: usize = 10 * 1024 * 1024;
 pub struct PtySession {
     pub writer: Box<dyn Write + Send>,
     pub child: Box<dyn portable_pty::Child + Send + Sync>,
-    pub output_tx: broadcast::Sender<maal_addon_sdk::lifecycle::OutputEvent>,
+    pub output_tx: broadcast::Sender<zem_addon_sdk::lifecycle::OutputEvent>,
     pub reader_running: Arc<std::sync::atomic::AtomicBool>,
     pub scrollback: Arc<Mutex<ScrollbackBuffer>>,
     pub cwd: Arc<Mutex<Option<String>>>,
@@ -42,8 +42,8 @@ pub fn open_pty(_pane_id: i32, initial_cwd: &str) -> Result<PtyParts, String> {
     }
     if let Some(home) = std::env::var("HOME").ok() {
         cmd.env(
-            "MAAL_SHELL_INTEGRATION",
-            format!("{}/.maal/shell-integration", home),
+            "ZEM_SHELL_INTEGRATION",
+            format!("{}/.zem/shell-integration", home),
         );
     }
 
@@ -71,7 +71,7 @@ pub fn open_pty(_pane_id: i32, initial_cwd: &str) -> Result<PtyParts, String> {
 pub fn spawn_reader(
     pane_id: i32,
     mut reader: Box<dyn Read + Send>,
-    output_tx: broadcast::Sender<maal_addon_sdk::lifecycle::OutputEvent>,
+    output_tx: broadcast::Sender<zem_addon_sdk::lifecycle::OutputEvent>,
     reader_running: Arc<std::sync::atomic::AtomicBool>,
     scrollback: Arc<Mutex<ScrollbackBuffer>>,
     cwd: Arc<Mutex<Option<String>>>,
@@ -103,7 +103,7 @@ pub fn spawn_reader(
                             let mut sb = scrollback.blocking_lock();
                             sb.write(&data);
                         }
-                        let _ = output_tx.send(maal_addon_sdk::lifecycle::OutputEvent {
+                        let _ = output_tx.send(zem_addon_sdk::lifecycle::OutputEvent {
                             data,
                             exited: false,
                         });
@@ -114,7 +114,7 @@ pub fn spawn_reader(
                     }
                 }
             }
-            let _ = output_tx.send(maal_addon_sdk::lifecycle::OutputEvent {
+            let _ = output_tx.send(zem_addon_sdk::lifecycle::OutputEvent {
                 data: Vec::new(),
                 exited: true,
             });
@@ -128,7 +128,7 @@ impl PtySession {
         initial_cwd: &str,
         parts: PtyParts,
     ) -> Self {
-        let (output_tx, _) = broadcast::channel::<maal_addon_sdk::lifecycle::OutputEvent>(1024);
+        let (output_tx, _) = broadcast::channel::<zem_addon_sdk::lifecycle::OutputEvent>(1024);
         let reader_running = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let scrollback = Arc::new(Mutex::new(ScrollbackBuffer::new(SCROLLBACK_CAPACITY)));
         let cwd = Arc::new(Mutex::new(Some(initial_cwd.to_string())));

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { PtyTransport } from '@maal/terminal'
+import type { PtyTransport } from '@zem/terminal'
 
 // State for gRPC PTY connection
 interface GrpcPtyState {

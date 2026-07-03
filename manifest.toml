@@ -1,0 +1,22 @@
+id               = "com.zem.stats"
+name             = "stats"
+version          = "1.0.0"
+description      = "System stats pane"
+author           = "zem"
+min_zem_version = "0.1.0"
+platforms        = ["macos", "linux"]
+
+[[pane]]
+name = "stats"
+
+[[pane.command]]
+name = "get_stats"
+description = ""
+
+[[pane.command]]
+name = "get_processes"
+description = ""
+
+[[pane.command]]
+name = "status"
+description = ""

@@ -1,0 +1,23 @@
+[package]
+name = "zem-cli"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "zem-cli"
+path = "src/main.rs"
+
+[dependencies]
+zem-common = { workspace = true }
+tokio = { workspace = true }
+tonic = { workspace = true }
+prost = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+clap = { workspace = true }
+colored = "2"
+dirs = "6"
+chrono = "0.4"

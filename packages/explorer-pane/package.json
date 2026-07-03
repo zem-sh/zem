@@ -1,8 +1,8 @@
 {
-  "name": "@maal/explorer-pane",
+  "name": "@zem/explorer-pane",
   "version": "0.1.0",
   "private": true,
-  "description": "File explorer pane plugin for maal",
+  "description": "File explorer pane plugin for zem",
   "type": "module",
   "exports": {
     ".": {
@@ -21,7 +21,7 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@maal/pane": "workspace:*"
+    "@zem/pane": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

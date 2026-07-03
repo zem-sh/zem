@@ -5,8 +5,8 @@ mod session;
 
 use std::sync::Arc;
 
-use maal_addon_sdk::AddonContext;
-use maal_addon_sdk::{init, Addon, Pane};
+use zem_addon_sdk::AddonContext;
+use zem_addon_sdk::{init, Addon, Pane};
 
 use session::SessionManager;
 
@@ -26,11 +26,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let input_mgr = mgr.clone();
 
     let addon = Addon::new()
-        .id("com.maal.terminal")
+        .id("com.zem.terminal")
         .name("terminal")
         .version("1.0.0")
         .description("Terminal pane with PTY support")
-        .author("maal")
+        .author("zem")
         .pane(
             Pane::new("terminal")
                 .collection("agent")
@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }
                 })
                 .command(
-                    maal_addon_sdk::Command::new("input", move |_pane, ctx| {
+                    zem_addon_sdk::Command::new("input", move |_pane, ctx| {
                         let mgr = input_mgr.clone();
                         let pane_id = ctx.pane_id();
                         let payload = ctx.payload.clone();

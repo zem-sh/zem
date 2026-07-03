@@ -1,8 +1,8 @@
 {
-  "name": "@maal/pane",
+  "name": "@zem/pane",
   "version": "0.1.0",
   "private": true,
-  "description": "Pane plugin system for maal - create extensible pane views",
+  "description": "Pane plugin system for zem - create extensible pane views",
   "type": "module",
   "exports": {
     ".": {

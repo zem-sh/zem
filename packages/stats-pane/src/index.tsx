@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { paneRegistry, type PaneComponentProps } from '@zem/pane'
 import { StatsIcon } from './icons'
 import { CpuCard, MemoryCard, GpuCard, DiskCard, NetworkCard, BatteryCard } from './cards'
 import { ProcessesTable } from './processes-table'

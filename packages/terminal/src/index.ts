@@ -1,4 +1,4 @@
-// @maal/terminal - Terminal emulator core
+// @zem/terminal - Terminal emulator core
 
 export { Terminal } from "./terminal/surface/terminal"
 export type {

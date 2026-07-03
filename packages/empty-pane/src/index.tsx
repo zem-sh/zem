@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { paneRegistry, type PaneComponentProps } from '@zem/pane'
 import './styles.css'
 
 let addonApi: {

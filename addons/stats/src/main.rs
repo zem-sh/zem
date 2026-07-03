@@ -1,7 +1,7 @@
 mod process;
 mod stats;
 
-use maal_addon_sdk::{init, Addon, Command, Pane};
+use zem_addon_sdk::{init, Addon, Command, Pane};
 use serde_json::json;
 
 #[tokio::main]
@@ -9,11 +9,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let state = std::sync::Arc::new(stats::State::new());
 
     let addon = Addon::new()
-        .id("com.maal.stats")
+        .id("com.zem.stats")
         .name("stats")
         .version("1.0.0")
         .description("System stats pane")
-        .author("maal")
+        .author("zem")
         .pane(
             Pane::new("stats")
                 .command(Command::new("get_stats", {

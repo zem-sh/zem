@@ -12,7 +12,7 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  apps/maal:
+  apps/zem:
     dependencies:
       '@base-ui/react':
         specifier: ^1.4.1
@@ -29,27 +29,6 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.2.6)
-      '@maal/empty-pane':
-        specifier: workspace:*
-        version: link:../../packages/empty-pane
-      '@maal/explorer-pane':
-        specifier: workspace:*
-        version: link:../../packages/explorer-pane
-      '@maal/keyboard':
-        specifier: workspace:*
-        version: link:../../packages/keyboard
-      '@maal/pane':
-        specifier: workspace:*
-        version: link:../../packages/pane
-      '@maal/stats-pane':
-        specifier: workspace:*
-        version: link:../../packages/stats-pane
-      '@maal/terminal':
-        specifier: workspace:*
-        version: link:../../packages/terminal
-      '@maal/terminal-pane':
-        specifier: workspace:*
-        version: link:../../packages/terminal-pane
       '@mynaui/icons-react':
         specifier: ^0.4.2
         version: 0.4.2(react@19.2.6)
@@ -77,6 +56,27 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.5.4
+      '@zem/empty-pane':
+        specifier: workspace:*
+        version: link:../../packages/empty-pane
+      '@zem/explorer-pane':
+        specifier: workspace:*
+        version: link:../../packages/explorer-pane
+      '@zem/keyboard':
+        specifier: workspace:*
+        version: link:../../packages/keyboard
+      '@zem/pane':
+        specifier: workspace:*
+        version: link:../../packages/pane
+      '@zem/stats-pane':
+        specifier: workspace:*
+        version: link:../../packages/stats-pane
+      '@zem/terminal':
+        specifier: workspace:*
+        version: link:../../packages/terminal
+      '@zem/terminal-pane':
+        specifier: workspace:*
+        version: link:../../packages/terminal-pane
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -147,7 +147,7 @@ importers:
 
   packages/empty-pane:
     dependencies:
-      '@maal/pane':
+      '@zem/pane':
         specifier: workspace:*
         version: link:../pane
       react:
@@ -184,12 +184,12 @@ importers:
 
   packages/explorer-pane:
     dependencies:
-      '@maal/pane':
-        specifier: workspace:*
-        version: link:../pane
       '@tauri-apps/api':
         specifier: ^2
         version: 2.11.0
+      '@zem/pane':
+        specifier: workspace:*
+        version: link:../pane
       react:
         specifier: ^19.0.0
         version: 19.2.6
@@ -270,9 +270,6 @@ importers:
       '@emotion/is-prop-valid':
         specifier: ^1.4.0
         version: 1.4.0
-      '@maal/pane':
-        specifier: workspace:*
-        version: link:../pane
       '@number-flow/react':
         specifier: ^0.6.0
         version: 0.6.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
@@ -297,6 +294,9 @@ importers:
       '@visx/shape':
         specifier: 4.0.1-alpha.0
         version: 4.0.1-alpha.0(react@19.2.6)
+      '@zem/pane':
+        specifier: workspace:*
+        version: link:../pane
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -352,7 +352,7 @@ importers:
 
   packages/terminal:
     dependencies:
-      '@maal/keyboard':
+      '@zem/keyboard':
         specifier: workspace:*
         version: link:../keyboard
       text-shaper:
@@ -371,10 +371,10 @@ importers:
 
   packages/terminal-pane:
     dependencies:
-      '@maal/pane':
+      '@zem/pane':
         specifier: workspace:*
         version: link:../pane
-      '@maal/terminal':
+      '@zem/terminal':
         specifier: workspace:*
         version: link:../terminal
       lucide-react:

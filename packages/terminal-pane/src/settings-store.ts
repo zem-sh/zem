@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { listBuiltinThemeNames } from '@maal/terminal'
-import type { ShaderPreset, DemoKind } from '@maal/terminal'
+import { listBuiltinThemeNames } from '@zem/terminal'
+import type { ShaderPreset, DemoKind } from '@zem/terminal'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'
 export type FontPresetKey = 'fira-code' | 'jetbrains'

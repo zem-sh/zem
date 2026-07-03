@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Spinner, Folder } from '@mynaui/icons-react'
-import { usePane, paneRegistry, type PaneComponentProps } from '@maal/pane'
+import { usePane, paneRegistry, type PaneComponentProps } from '@zem/pane'
 import './styles.css'
 import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
 import { sortEntries } from './utils'

@@ -8,7 +8,7 @@ name = "addon"
 path = "src/main.rs"
 
 [dependencies]
-maal-addon-sdk = { path = "../../crates/maal-addon-sdk" }
+zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 sysinfo = "0.35"

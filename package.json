@@ -1,12 +1,12 @@
 {
-  "name": "maal-monorepo",
+  "name": "zem-monorepo",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter maal dev",
-    "build": "pnpm --filter theme build:themes && pnpm --filter maal build",
-    "build:panes": "pnpm --filter @maal/empty-pane --filter @maal/terminal-pane --filter @maal/stats-pane build",
-    "tauri": "pnpm --filter maal tauri",
-    "build:wasm": "pnpm --filter @maal/terminal build:wasm"
+    "dev": "pnpm --filter zem dev",
+    "build": "pnpm --filter theme build:themes && pnpm --filter zem build",
+    "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane build",
+    "tauri": "pnpm --filter zem tauri",
+    "build:wasm": "pnpm --filter @zem/terminal build:wasm"
   },
   "dependencies": {
     "typescript": "^6.0.3"

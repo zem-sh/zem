@@ -1,8 +1,8 @@
 {
-  "name": "@maal/terminal-pane",
+  "name": "@zem/terminal-pane",
   "version": "0.1.0",
   "private": true,
-  "description": "Terminal pane plugin for maal",
+  "description": "Terminal pane plugin for zem",
   "type": "module",
   "exports": {
     ".": {
@@ -22,8 +22,8 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@maal/pane": "workspace:*",
-    "@maal/terminal": "workspace:*",
+    "@zem/pane": "workspace:*",
+    "@zem/terminal": "workspace:*",
     "lucide-react": "^1.16.0",
     "zustand": "^5.0.13"
   },

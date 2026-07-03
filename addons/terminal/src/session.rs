@@ -4,8 +4,8 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::sync::Mutex;
 
-use maal_addon_sdk::AddonContext;
-use maal_addon_sdk::lifecycle::OutputEvent;
+use zem_addon_sdk::AddonContext;
+use zem_addon_sdk::lifecycle::OutputEvent;
 
 use crate::osc::Osc1337Event;
 use crate::pty::{self, PtySession};

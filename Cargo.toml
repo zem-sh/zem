@@ -1,14 +1,14 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/maal-common",
-    "crates/maal-server",
-    "crates/maal-cli",
-    "crates/maal-addon-sdk",
+    "crates/zem-common",
+    "crates/zem-server",
+    "crates/zem-cli",
+    "crates/zem-addon-sdk",
     "addons/general",
     "addons/stats",
     "addons/terminal",
-    "apps/maal/src-tauri",
+    "apps/zem/src-tauri",
 ]
 
 [workspace.dependencies]
@@ -28,5 +28,5 @@ ringbuf = "0.5"
 async-trait = "0.1"
 base64 = "0.22"
 
-[workspace.dependencies.maal-common]
-path = "crates/maal-common"
+[workspace.dependencies.zem-common]
+path = "crates/zem-common"

@@ -1,8 +1,8 @@
 {
-  "name": "@maal/terminal",
+  "name": "@zem/terminal",
   "version": "0.1.0",
   "private": true,
-  "description": "Terminal emulator core for maal",
+  "description": "Terminal emulator core for zem",
   "type": "module",
   "exports": {
     ".": {
@@ -19,7 +19,7 @@
     "build:themes": "tsx scripts/generate-builtin-themes.ts"
   },
   "dependencies": {
-    "@maal/keyboard": "workspace:*",
+    "@zem/keyboard": "workspace:*",
     "text-shaper": "0.1.22"
   },
   "devDependencies": {

@@ -1,9 +1,9 @@
-id               = "com.maal.stats"
+id               = "com.zem.stats"
 name             = "stats"
 version          = "1.0.0"
 description      = "System stats pane"
-author           = "maal"
-min_maal_version = "0.1.0"
+author           = "zem"
+min_zem_version = "0.1.0"
 platforms        = ["macos", "linux"]
 
 [[pane]]
