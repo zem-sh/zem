@@ -1,4 +1,4 @@
-pub use zem_common::proto_addon_lifecycle as lifecycle;
+pub use zem::proto_addon_lifecycle as lifecycle;
 
 pub use lifecycle::{
     addon_lifecycle_client::AddonLifecycleClient,
@@ -13,8 +13,8 @@ pub use lifecycle::{
 pub use tonic::{Request, Response, Status, Streaming};
 pub use async_trait::async_trait;
 
-use zem_common::proto_addon_db::addon_db_client::AddonDbClient;
-use zem_common::proto_addon_db::{
+use zem::proto_addon_db::addon_db_client::AddonDbClient;
+use zem::proto_addon_db::{
     AppendDataRequest, GetDataRequest, GetPaneExtraRequest, NotifyRequest,
     SetPaneCwdRequest, SetPaneExtraRequest, SetStatusRequest,
 };

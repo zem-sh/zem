@@ -11,7 +11,9 @@ use tauri::Emitter;
 use tauri::Manager;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use zem_common::client::GrpcClient;
+use zem::client::GrpcClient;
+use zem::connect::zem::*;
+use futures_util::StreamExt;
 
 static EVENTS_WATCHING: AtomicBool = AtomicBool::new(false);
 
@@ -51,13 +53,13 @@ async fn watch_events(app: tauri::AppHandle) -> Result<(), String> {
                     }
                 };
 
-                inner.watch_events(zem_common::proto::WatchEventsRequest {}).await
+                inner.watch_events(WatchEventsRequest {}).await
             };
 
             let mut stream = match watch_result {
-                Ok(resp) => {
+                Ok(stream) => {
                     eprintln!("[events-watcher] subscribed to events");
-                    resp.into_inner()
+                    stream
                 }
                 Err(e) => {
                     eprintln!("[events-watcher] subscribe failed: {e}");
@@ -67,7 +69,7 @@ async fn watch_events(app: tauri::AppHandle) -> Result<(), String> {
                 }
             };
 
-            while let Ok(Some(msg)) = stream.message().await {
+            while let Some(msg) = stream.message().await.unwrap_or(None) {
                 if let Some(event) = msg.event {
                     eprintln!("[events-watcher] emitting: {}", event.event_type);
                     let _ = app_handle.emit(&event.event_type, serde_json::json!({

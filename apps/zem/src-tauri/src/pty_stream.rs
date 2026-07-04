@@ -3,11 +3,12 @@ use std::sync::Arc;
 use tauri::command;
 use tauri::Emitter;
 use tokio::sync::{mpsc, Mutex};
+use futures_util::StreamExt;
 
-use zem_common::client::GrpcClient;
-use zem_common::proto::*;
+use zem::client::GrpcClient;
+use zem::connect::zem::*;
 
-// PTY Stream State - manages gRPC streaming connections
+// PTY Stream State - manages streaming connections
 pub struct PtyStreamState {
     pub streams: Arc<Mutex<HashMap<i32, PtyStreamHandle>>>,
 }
@@ -17,7 +18,7 @@ pub struct PtyStreamHandle {
     pub input_tx: mpsc::Sender<PaneInput>,
 }
 
-// Initialize a PTY stream for a pane via gRPC
+// Initialize a PTY stream for a pane
 #[command]
 pub async fn stream_pty_init(
     app: tauri::AppHandle,
@@ -27,7 +28,7 @@ pub async fn stream_pty_init(
     server_addr: Option<String>,
     _user_uuid: Option<String>,
 ) -> Result<i32, String> {
-    let grpc_addr = server_addr.unwrap_or_else(|| "http://127.0.0.1:50051".to_string());
+    let server_url = server_addr.unwrap_or_else(|| "http://127.0.0.1:50051".to_string());
 
     // Close existing stream for this pane if any
     {
@@ -47,19 +48,18 @@ pub async fn stream_pty_init(
     };
     state.streams.lock().await.insert(pane_id, handle);
 
-    // Connect to gRPC server
-    let mut client = GrpcClient::connect(&grpc_addr)
+    // Connect to server
+    let mut client = GrpcClient::connect(&server_url)
         .await
         .map_err(|e| format!("Failed to connect to server: {e}"))?;
 
     // Create bidirectional stream
     let inner = client.inner_mut().map_err(|e| e.to_string())?;
     let input_stream = tokio_stream::wrappers::ReceiverStream::new(input_rx);
-    let resp = inner
-        .stream_pane(input_stream)
+    let mut bidi = inner
+        .stream_pane()
         .await
         .map_err(|e| format!("Failed to create stream: {e}"))?;
-    let mut grpc_rx = resp.into_inner();
 
     // Send init message through the stream (addon-specific JSON)
     let init_data = serde_json::json!({ "cwd": cwd });
@@ -68,15 +68,14 @@ pub async fn stream_pty_init(
         data: serde_json::to_vec(&init_data).unwrap_or_default(),
         kind: "init".to_string(),
     };
-    input_tx
-        .send(init_input)
+    bidi.send(init_input)
         .await
         .map_err(|e| format!("Failed to send init: {e}"))?;
 
     // Spawn output receiver task
     let event_pane_id = pane_id;
     tokio::spawn(async move {
-        while let Some(output) = grpc_rx.message().await.unwrap_or(None) {
+        while let Some(output) = bidi.message().await.unwrap_or(None) {
             let kind = output.kind.as_str();
             let data = &output.data;
 

@@ -1,0 +1,238 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use tracing_subscriber::EnvFilter;
+
+use crate::addon_manager::AddonManager;
+use crate::constant::paths::{
+    get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE,
+};
+use crate::db::open_database;
+use crate::grpc;
+use crate::grpc::addon_db::AddonDbServiceImpl;
+
+use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
+
+pub(crate) fn daemonize(foreground: bool, force: bool, data_dir: &Path, host: &str, port: u16) -> Result<()> {
+    let pid_file = get_pid_file(data_dir);
+    if pid_file.exists() {
+        if let Ok(pid) = read_pid_file(data_dir) {
+            if is_process_running(pid) {
+                if force {
+                    eprintln!("Killing existing server process (PID: {})", pid);
+                    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+                    // Wait briefly for process to exit
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    if is_process_running(pid) {
+                        unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                } else {
+                    anyhow::bail!(
+                        "Server is already running (PID: {}). Use '--force' to kill it or 'zem server stop' to stop it.",
+                        pid
+                    );
+                }
+            }
+            let _ = fs::remove_file(&pid_file);
+        }
+    }
+
+    // Check if port is already in use
+    let addr = format!("{}:{}", host, port);
+    match std::net::TcpListener::bind(&addr) {
+        Ok(listener) => drop(listener),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            if !force {
+                anyhow::bail!(
+                    "Port {} is already in use. Another server may already be running on {}. Use '--force' to override.",
+                    port,
+                    addr
+                );
+            }
+            // Find and kill the process holding the port
+            if let Ok(output) = std::process::Command::new("lsof")
+                .args(["-ti", &format!(":{}", port)])
+                .output()
+            {
+                let pids = String::from_utf8_lossy(&output.stdout);
+                for pid_str in pids.lines() {
+                    if let Ok(pid) = pid_str.trim().parse::<i32>() {
+                        eprintln!("Killing process {} on port {}", pid, port);
+                        unsafe { libc::kill(pid, libc::SIGTERM) };
+                    }
+                }
+            }
+            // Wait for port to be released
+            for _ in 0..20 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                if std::net::TcpListener::bind(&addr).is_ok() {
+                    break;
+                }
+            }
+        }
+        Err(e) => {
+            anyhow::bail!("Failed to check port {}: {}", addr, e);
+        }
+    }
+
+    fs::create_dir_all(data_dir).context("failed to create data directory")?;
+
+    if !foreground {
+        let log_path = get_log_file(data_dir);
+        let log_file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .context("failed to open log file")?;
+
+        let my_pid = std::process::id();
+
+        // Print before fork so it shows on terminal
+        println!("Server running on {}:{}", host, port);
+
+        let daemonize = daemonize::Daemonize::new()
+            .working_directory(std::env::current_dir().context("failed to get cwd")?)
+            .stdout(
+                log_file
+                    .try_clone()
+                    .context("failed to clone log file handle")?,
+            )
+            .stderr(log_file)
+            .pid_file(get_pid_file(data_dir))
+            .chown_pid_file(true);
+
+        match daemonize.start() {
+            Ok(_) => {
+                if std::process::id() == my_pid {
+                    std::process::exit(0);
+                }
+            }
+            Err(e) => {
+                anyhow::bail!("Failed to daemonize: {}", e);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Result<()> {
+    // Wait for port to become available (may still be held briefly after killing old process)
+    let addr = format!("{}:{}", host, port);
+    for attempt in 0..10 {
+        match std::net::TcpListener::bind(&addr) {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                if attempt < 9 {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    continue;
+                }
+                anyhow::bail!(
+                    "Port {} is still in use after multiple attempts.",
+                    port
+                );
+            }
+            Err(e) => {
+                anyhow::bail!("Failed to check port {}: {}", addr, e);
+            }
+        }
+    }
+
+    let pid_file = get_pid_file(data_dir);
+    let admin_socket = get_admin_socket_path(data_dir);
+    write_pid_file(data_dir, std::process::id())?;
+    write_server_info(data_dir, host, port)?;
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .init();
+
+    tracing::info!("Starting zem-server (data dir: {})", data_dir.display());
+
+    crate::shell_integration::write_integration_scripts(data_dir)?;
+
+    let db_path = data_dir.join(DATABASE_FILE);
+    let database = open_database(&db_path).await?;
+
+    // On fresh start: create default "local" user and connection
+    let users = database.list_users().await.unwrap_or_default();
+    if users.is_empty() {
+        let user = database.add_user("local").await?;
+        tracing::info!("Created default user: {} ({})", user.username, user.uuid);
+
+        let addr = format!("{}:{}", host, port);
+        let _ = super::connection::add_server("local", &addr, &user.uuid);
+        tracing::info!("Created default connection 'local' -> {}", addr);
+    }
+
+    let db = Arc::new(tokio::sync::Mutex::new(database));
+
+    // Shared event broadcast channel for real-time updates
+    let (event_tx, _) = tokio::sync::broadcast::channel::<crate::proto::Event>(256);
+
+    // Start internal AddonDb service on Unix socket BEFORE spawning addons
+    let internal_socket = std::env::temp_dir().join("zem-internal.sock");
+    let _ = fs::remove_file(&internal_socket);
+
+    let addon_db_service = AddonDbServiceImpl::new(db.clone(), event_tx.clone());
+    let addon_db_handle = {
+        let internal_socket = internal_socket.to_string_lossy().to_string();
+        tokio::spawn(async move {
+            if let Err(e) = grpc::serve_addon_db(addon_db_service, &internal_socket).await {
+                tracing::error!("AddonDb socket error: {}", e);
+            }
+        })
+    };
+
+    // Give the socket a moment to be ready
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    // Load addons from directory
+    let addon_dir = data_dir.join("addon");
+    tracing::info!("Loading addons from {}", addon_dir.display());
+
+    let db_endpoint = format!("unix://{}", internal_socket.display());
+
+    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
+        .await
+        .context("failed to load addons")?;
+
+    let addon_manager = Arc::new(addon_manager);
+
+    // Fire server_started event to all addons
+    addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
+
+    let admin_db = db.clone();
+    let admin_handle = {
+        let admin_socket = admin_socket.clone();
+        tokio::spawn(async move {
+            if let Err(e) = grpc::serve_admin(admin_db, admin_socket.to_str().unwrap_or("")).await {
+                tracing::error!("Admin socket error: {}", e);
+            }
+        })
+    };
+
+    let addr = format!("{}:{}", host, port);
+    tracing::info!("Starting zem-server on {}", addr);
+
+    grpc::serve(db, addon_manager.clone(), &addr, event_tx)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+
+    // Fire server_stopped event to all addons
+    addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;
+
+    admin_handle.abort();
+    addon_db_handle.abort();
+    let _ = fs::remove_file(&admin_socket);
+    let _ = fs::remove_file(&internal_socket);
+    let _ = fs::remove_file(&pid_file);
+
+    // Force exit — addon runtimes and blocking threads may prevent clean shutdown.
+    std::process::exit(0);
+}

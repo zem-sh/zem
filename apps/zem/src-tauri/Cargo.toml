@@ -30,5 +30,5 @@ dirs = "6"
 opener = "0.7"
 arboard = "3"
 tracing = "0.1"
-zem-common = { path = "../../../crates/zem-common" }
+zem = { path = "../../../crates/zem" }
 

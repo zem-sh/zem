@@ -1,0 +1,156 @@
+use anyhow::Result;
+use sqlx::Row;
+use crate::Pane;
+
+use super::{pane_from_row, Database};
+
+impl Database {
+    pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
+        let extra_str = pane.extra.to_string();
+        if pane.id == 0 {
+            let id: i32 = sqlx::query_scalar(
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) RETURNING id",
+            )
+            .bind(pane.tab_id)
+            .bind(pane.kind.as_str())
+            .bind(pane.name.as_str())
+            .bind(pane.icon.as_deref())
+            .bind(pane.description.as_deref())
+            .bind(pane.cwd.as_deref())
+            .bind(pane.status.to_string().as_str())
+            .bind(pane.width)
+            .bind(pane.height)
+            .bind(pane.position as i32)
+            .bind(pane.column_idx as i32)
+            .bind(pane.row_idx as i32)
+            .bind(extra_str.as_str())
+            .bind(pane.collection.as_deref())
+            .fetch_one(&self.pool)
+            .await?;
+            Ok(self.get_pane(id).await?.unwrap())
+        } else {
+            sqlx::query(
+                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14 WHERE id = ?15",
+            )
+            .bind(pane.tab_id)
+            .bind(pane.kind.as_str())
+            .bind(pane.name.as_str())
+            .bind(pane.icon.as_deref())
+            .bind(pane.description.as_deref())
+            .bind(pane.cwd.as_deref())
+            .bind(pane.status.to_string().as_str())
+            .bind(pane.width)
+            .bind(pane.height)
+            .bind(pane.position as i32)
+            .bind(pane.column_idx as i32)
+            .bind(pane.row_idx as i32)
+            .bind(extra_str.as_str())
+            .bind(pane.collection.as_deref())
+            .bind(pane.id)
+            .execute(&self.pool)
+            .await?;
+            Ok(self.get_pane(pane.id).await?.unwrap())
+        }
+    }
+
+    pub async fn get_pane(&self, id: i32) -> Result<Option<Pane>> {
+        let row = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, created_at, updated_at FROM panes WHERE id = ?1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        match row {
+            Some(row) => Ok(Some(pane_from_row(&row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn list_panes(&self, workspace_id: i32) -> Result<Vec<Pane>> {
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.workspace_id = ?1 ORDER BY p.column_idx, p.row_idx")
+            .bind(workspace_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut panes = Vec::new();
+        for row in rows {
+            panes.push(pane_from_row(&row)?);
+        }
+        Ok(panes)
+    }
+
+    pub async fn list_panes_by_tab(&self, tab_id: i32) -> Result<Vec<Pane>> {
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, created_at, updated_at FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+            .bind(tab_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut panes = Vec::new();
+        for row in rows {
+            panes.push(pane_from_row(&row)?);
+        }
+        Ok(panes)
+    }
+
+    pub async fn set_pane_collection(&self, pane_id: i32, collection: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE panes SET collection = ?1 WHERE id = ?2")
+            .bind(collection)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_pane(&self, id: i32) -> Result<()> {
+        sqlx::query("DELETE FROM addon_data WHERE pane_id = ?1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        sqlx::query("DELETE FROM panes WHERE id = ?1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn append_addon_data(&self, addon_id: &str, pane_id: Option<i32>, kind: &str, data: &[u8]) -> Result<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        sqlx::query(
+            "INSERT INTO addon_data (addon_id, pane_id, kind, data) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(addon_id)
+        .bind(pane_id)
+        .bind(kind)
+        .bind(data)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn get_pane_cwd(&self, pane_id: i32) -> Result<Option<String>> {
+        let row = sqlx::query("SELECT cwd FROM panes WHERE id = ?1")
+            .bind(pane_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        match row {
+            Some(row) => Ok(row.try_get("cwd")?),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn set_pane_cwd(&self, pane_id: i32, cwd: &str) -> Result<()> {
+        sqlx::query("UPDATE panes SET cwd = ?1 WHERE id = ?2")
+            .bind(cwd)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_pane_status(&self, pane_id: i32, status: &str) -> Result<()> {
+        sqlx::query("UPDATE panes SET status = ?1 WHERE id = ?2")
+            .bind(status)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+}

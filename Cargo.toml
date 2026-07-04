@@ -1,9 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/zem-common",
-    "crates/zem-server",
-    "crates/zem-cli",
+    "crates/zem",
     "crates/zem-addon-sdk",
     "addons/general",
     "addons/stats",
@@ -12,21 +10,31 @@ members = [
 ]
 
 [workspace.dependencies]
-tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time", "signal", "process", "fs"] }
 tonic = { version = "0.12", features = ["transport"] }
 prost = "0.13"
+connectrpc = { version = "0.8", features = ["server", "client"] }
+connectrpc-build = "0.8"
+buffa = { version = "0.8.1", features = ["json"] }
+buffa-types = { version = "0.8", features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-turso = "0.6"
 clap = { version = "4", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
 ringbuf = "0.5"
 async-trait = "0.1"
 base64 = "0.22"
 
-[workspace.dependencies.zem-common]
-path = "crates/zem-common"
+[workspace.dependencies.zem]
+path = "crates/zem"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

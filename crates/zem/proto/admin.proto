@@ -1,0 +1,42 @@
+syntax = "proto3";
+package zem.admin;
+
+// ─── Admin Service ──────────────────────────────────────────────────────
+
+message UserInfo {
+  string uuid = 1;
+  string username = 2;
+  optional int32 focused_workspace_id = 3;
+  optional int32 focused_tab_id = 4;
+  optional int32 focused_pane_id = 5;
+}
+
+message AddUserRequest {
+  string username = 1;
+}
+
+message AddUserResponse {
+  string uuid = 1;
+  string username = 2;
+}
+
+message RemoveUserRequest {
+  string identifier = 1;
+}
+
+message RemoveUserResponse {
+  string uuid = 1;
+  string username = 2;
+}
+
+message ListUsersRequest {}
+
+message ListUsersResponse {
+  repeated UserInfo users = 1;
+}
+
+service AdminService {
+  rpc AddUser(AddUserRequest) returns (AddUserResponse);
+  rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse);
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+}

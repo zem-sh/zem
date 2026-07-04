@@ -1,0 +1,55 @@
+[package]
+name = "zem"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "zem"
+path = "src/main.rs"
+
+[dependencies]
+# ConnectRPC
+connectrpc = { version = "0.8", features = ["server", "client"] }
+buffa = { version = "0.8.1", features = ["json"] }
+buffa-types = { version = "0.8", features = ["json"] }
+
+# Tonic (for AdminService and AddonDb Unix sockets)
+tonic = { version = "0.12", features = ["transport"] }
+prost = "0.13"
+
+# Async
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time", "signal", "process", "fs"] }
+tokio-stream = "0.1"
+futures-util = { version = "0.3", features = ["sink"] }
+async-trait = "0.1"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+colored = "2"
+
+# Database
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate"] }
+
+# Utilities
+anyhow = "1"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dirs = "6"
+libc = "0.2"
+daemonize = "0.5"
+toml = "0.8"
+ringbuf = "0.5"
+base64 = "0.22"
+hyper = "1"
+tower = { version = "0.4", features = ["util"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+
+[build-dependencies]
+tonic-build = "0.12"
+connectrpc-build = "0.8"

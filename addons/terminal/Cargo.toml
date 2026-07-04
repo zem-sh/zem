@@ -8,7 +8,7 @@ name = "addon"
 path = "src/main.rs"
 
 [dependencies]
-zem-common = { path = "../../crates/zem-common" }
+zem = { path = "../../crates/zem" }
 zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
 tokio = { version = "1", features = ["full"] }
 tonic = { version = "0.12", features = ["transport"] }

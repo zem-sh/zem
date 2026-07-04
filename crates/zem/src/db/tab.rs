@@ -1,0 +1,123 @@
+use anyhow::Result;
+use crate::types::Tab;
+
+use super::{tab_from_row, Database};
+
+impl Database {
+    pub async fn list_tabs(&self, workspace_id: i32) -> Result<Vec<Tab>> {
+        let rows = sqlx::query(
+            "SELECT id, workspace_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE workspace_id = ?1 ORDER BY position",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut tabs = Vec::new();
+        for row in rows {
+            tabs.push(tab_from_row(&row)?);
+        }
+        Ok(tabs)
+    }
+
+    pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
+        let row = sqlx::query(
+            "SELECT id, workspace_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE id = ?1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some(row) => Ok(Some(tab_from_row(&row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn create_tab(
+        &self,
+        workspace_id: i32,
+        name: &str,
+        icon: Option<&str>,
+    ) -> Result<Tab> {
+        let max_pos: i32 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(position), 0) FROM tabs WHERE workspace_id = ?1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let id: i32 = sqlx::query_scalar(
+            "INSERT INTO tabs (workspace_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id",
+        )
+        .bind(workspace_id)
+        .bind(name)
+        .bind(icon)
+        .bind(max_pos + 1)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(self.get_tab(id).await?.unwrap())
+    }
+
+    pub async fn update_tab(
+        &self,
+        id: i32,
+        name: Option<&str>,
+        icon: Option<&str>,
+        position: Option<u32>,
+        pinned: Option<bool>,
+    ) -> Result<Tab> {
+        let existing = self
+            .get_tab(id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("tab not found"))?;
+        let new_name = name.unwrap_or(&existing.name);
+        let new_icon = if icon.is_some() {
+            icon
+        } else {
+            existing.icon.as_deref()
+        };
+        let new_position = position.unwrap_or(existing.position);
+        let new_pinned = pinned.unwrap_or(existing.pinned);
+        sqlx::query(
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5",
+        )
+        .bind(new_name)
+        .bind(new_icon)
+        .bind(new_position as i32)
+        .bind(new_pinned)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(self.get_tab(id).await?.unwrap())
+    }
+
+    pub async fn delete_tab(&self, id: i32) -> Result<()> {
+        let tab = self.get_tab(id).await?.unwrap();
+        let workspace_id = tab.workspace_id;
+
+        sqlx::query(
+            "DELETE FROM addon_data WHERE pane_id IN (SELECT id FROM panes WHERE tab_id = ?1)",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query("DELETE FROM tabs WHERE id = ?1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        let count: i32 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tabs WHERE workspace_id = ?1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        if count == 0 {
+            sqlx::query("DELETE FROM workspaces WHERE id = ?1")
+                .bind(workspace_id)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+}
