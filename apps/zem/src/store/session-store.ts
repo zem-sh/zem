@@ -71,13 +71,16 @@ export async function loadAppearanceFromConfig(): Promise<void> {
 
 export async function saveSession(): Promise<void> {
   try {
+    const { hasClient } = await import('@/lib/connect-client')
+    if (!hasClient()) return
+
     const s = useTilingStore.getState()
 
     // Persist focus state to server via SetFocus
     await userApi.setFocus({
-      focused_workspace_id: s.workspaces[s.focusedWs]?.id ?? null,
-      focused_tab_id: s.workspaces[s.focusedWs]?.focusedTabId ?? null,
-      focused_pane_id: s.focusedPaneId,
+      focusedWorkspaceId: s.workspaces[s.focusedWs]?.id ?? undefined,
+      focusedTabId: s.workspaces[s.focusedWs]?.focusedTabId ?? undefined,
+      focusedPaneId: s.focusedPaneId ?? undefined,
     })
   } catch (e) {
     console.warn('[session] save failed:', e)
@@ -88,25 +91,28 @@ export async function saveSession(): Promise<void> {
 
 export async function loadSession(): Promise<SessionData | null> {
   try {
+    const { hasClient } = await import('@/lib/connect-client')
+    if (!hasClient()) return null
+
     const result = await userApi.getUserInfo()
     if (!result) return null
 
     // Convert server focus IDs to local store indices
     const s = useTilingStore.getState()
     let focusedWs = 0
-    if (result.focused_workspace_id) {
-      const idx = s.workspaces.findIndex(w => w.id === result.focused_workspace_id)
+    if (result.focusedWorkspaceId) {
+      const idx = s.workspaces.findIndex(w => w.id === result.focusedWorkspaceId)
       if (idx >= 0) focusedWs = idx
     }
 
     let focusedTabId: number | null = null
-    if (result.focused_tab_id) {
-      focusedTabId = result.focused_tab_id
+    if (result.focusedTabId) {
+      focusedTabId = result.focusedTabId
     }
 
     let focusedPaneId: number | null = null
-    if (result.focused_pane_id) {
-      focusedPaneId = result.focused_pane_id
+    if (result.focusedPaneId) {
+      focusedPaneId = result.focusedPaneId
     }
 
     return {
@@ -136,11 +142,7 @@ export async function loadSessionIntoStore(data: SessionData): Promise<void> {
 
 export async function deleteSession(): Promise<void> {
   try {
-    await userApi.setFocus({
-      focused_workspace_id: null,
-      focused_tab_id: null,
-      focused_pane_id: null,
-    })
+    await userApi.setFocus({})
   } catch {
     // ignore
   }

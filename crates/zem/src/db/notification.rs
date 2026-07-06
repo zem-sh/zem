@@ -12,8 +12,8 @@ impl Database {
         scope_type: &str,
         scope_id: Option<i32>,
     ) -> Result<Notification> {
-        let id: i32 = sqlx::query_scalar(
-            "INSERT INTO notifications (title, body, level, source, scope_type, scope_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+        let row = sqlx::query(
+            "INSERT INTO notifications (title, body, level, source, scope_type, scope_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id, title, body, level, source, scope_type, scope_id, read, created_at",
         )
         .bind(title)
         .bind(body)
@@ -22,12 +22,8 @@ impl Database {
         .bind(scope_type)
         .bind(scope_id)
         .fetch_one(&self.pool)
-        .await?;
-        let row = sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE id = ?1")
-            .bind(id)
-            .fetch_one(&self.pool)
-            .await
-            .context("failed to fetch inserted notification")?;
+        .await
+        .context("failed to insert notification")?;
         let notification = notification_from_row(&row)?;
         let _ = self.notification_tx.send(notification.clone());
         Ok(notification)

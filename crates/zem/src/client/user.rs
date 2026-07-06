@@ -1,13 +1,15 @@
 use super::GrpcClient;
 
 impl GrpcClient {
-    pub async fn get_user_info(&mut self, uuid: &str) -> anyhow::Result<(String, String)> {
+    pub async fn get_user_info(&mut self, uuid: &str) -> anyhow::Result<crate::zem::GetUserInfoResponse> {
         let client = self.require_client()?;
         let resp = client
-            .get_user_info(crate::proto::GetUserInfoRequest { uuid: uuid.to_string() })
+            .get_user_info(crate::zem::GetUserInfoRequest {
+                uuid: uuid.to_string(),
+                ..Default::default()
+            })
             .await?;
-        let r = resp.into_inner();
-        Ok((r.uuid, r.username))
+        Ok(resp.into_owned())
     }
 
     pub async fn set_focus(
@@ -18,10 +20,11 @@ impl GrpcClient {
     ) -> anyhow::Result<()> {
         let client = self.require_client()?;
         client
-            .set_focus(crate::proto::SetFocusRequest {
+            .set_focus(crate::zem::SetFocusRequest {
                 focused_workspace_id,
                 focused_tab_id,
                 focused_pane_id,
+                ..Default::default()
             })
             .await?;
         Ok(())

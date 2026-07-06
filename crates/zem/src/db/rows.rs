@@ -12,9 +12,7 @@ pub(crate) fn user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<User> {
     Ok(User {
         uuid: row_text(row, 0)?,
         username: row_text(row, 1)?,
-        focused_workspace_id: row_optional_int(row, 2)?,
-        focused_tab_id: row_optional_int(row, 3)?,
-        focused_pane_id: row_optional_int(row, 4)?,
+        active_session_id: row_optional_int(row, 2)?,
     })
 }
 
@@ -22,13 +20,14 @@ pub(crate) fn workspace_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Worksp
     Ok(Workspace {
         id: row_int(row, 0)?,
         name: row_text(row, 1)?,
-        cwd: row_optional_text(row, 2)?,
-        icon: row_optional_text(row, 3)?,
-        position: row_uint(row, 4)?,
-        pinned: row.try_get::<Option<bool>, _>(5)?.unwrap_or(false),
-        active_environment_id: row_optional_int(row, 8)?,
-        created_at: row_text(row, 6)?,
-        updated_at: row_text(row, 7)?,
+        session_id: row_int(row, 2)?,
+        cwd: row_optional_text(row, 3)?,
+        icon: row_optional_text(row, 4)?,
+        position: row_uint(row, 5)?,
+        pinned: row.try_get::<Option<bool>, _>(6)?.unwrap_or(false),
+        active_environment_id: row_optional_int(row, 7)?,
+        created_at: row_text(row, 8)?,
+        updated_at: row_text(row, 9)?,
     })
 }
 
@@ -55,11 +54,42 @@ pub(crate) fn variable_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Variabl
 pub(crate) fn task_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Task> {
     let depends_str = row_text(row, 3)?;
     let depends: Vec<String> = serde_json::from_str(&depends_str).unwrap_or_default();
+    let status = row_text(row, 4)?;
+    let last_exit_code = row.try_get::<Option<i32>, _>(5)?;
+    let last_output = row_text(row, 6)?;
+    let last_run_at = row.try_get::<Option<String>, _>(7)?;
+    let last_run_by = row_text(row, 8)?;
+    let allowed_runners_str = row_text(row, 9)?;
+    let allowed_runners: Vec<String> = serde_json::from_str(&allowed_runners_str).unwrap_or_default();
     Ok(Task {
         name: row_text(row, 0)?,
         command: row_text(row, 1)?,
         description: row_text(row, 2)?,
         depends,
+        status,
+        last_exit_code,
+        last_output,
+        last_run_at,
+        last_run_by,
+        allowed_runners,
+    })
+}
+
+pub(crate) fn task_run_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<crate::TaskRun> {
+    let exit_code = row.try_get::<Option<i32>, _>(4)?;
+    let finished_at = row.try_get::<Option<String>, _>(7)?;
+    let duration_secs = row.try_get::<Option<f32>, _>(8)?;
+    Ok(crate::TaskRun {
+        id: row_int(row, 0)?,
+        workspace_id: row_int(row, 1)?,
+        task_name: row_text(row, 2)?,
+        status: row_text(row, 3)?,
+        exit_code,
+        output: row_text(row, 5)?,
+        started_at: row_text(row, 6)?,
+        finished_at,
+        duration_secs,
+        run_by: row_text(row, 9)?,
     })
 }
 

@@ -141,8 +141,8 @@ function persistPanes(_ws: Workspace, paneIds: number[]) {
       const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
       if (colIdx === -1) return
       paneApi.update(pane.id, {
-        column_idx: colIdx,
-        row_idx: pane.rowIndex,
+        columnIdx: colIdx,
+        rowIdx: pane.rowIndex,
         height: pane.height,
       }).then(() => invalidateQueries({ queryKey: ['panes'] })).catch(() => { })
     })
@@ -332,8 +332,8 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
         if (colIdx === -1) continue
         paneApi.update(pane.id, {
-          column_idx: colIdx,
-          row_idx: pane.rowIndex,
+          columnIdx: colIdx,
+          rowIdx: pane.rowIndex,
           height: pane.height,
           width: tab.columns.find(c => c.id === pane.columnId)?.width,
         }).catch(() => { })

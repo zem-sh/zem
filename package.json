@@ -9,6 +9,13 @@
     "build:wasm": "pnpm --filter @zem/terminal build:wasm"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "^2.12.1",
+    "@connectrpc/connect": "^2.1.2",
+    "@connectrpc/connect-web": "^2.1.2",
     "typescript": "^6.0.3"
+  },
+  "devDependencies": {
+    "@connectrpc/connect-query": "^2.2.0",
+    "@connectrpc/protoc-gen-connect-query": "^2.2.0"
   }
 }

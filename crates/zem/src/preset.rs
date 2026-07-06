@@ -1,0 +1,391 @@
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
+
+use crate::constant::paths::get_presets_dir;
+use crate::db::Database;
+use crate::types::preset::*;
+
+pub async fn save_session_preset(
+    db: &Database,
+    data_dir: &Path,
+    preset_name: &str,
+    session_names: &[String],
+) -> Result<PathBuf> {
+    let mut preset = Preset::new_session(preset_name, preset_name);
+
+    for session_name in session_names {
+        let sessions = db.list_sessions().await?;
+        let session = sessions
+            .iter()
+            .find(|s| s.name == *session_name)
+            .context(format!("session '{}' not found", session_name))?;
+
+        let workspaces = db.list_workspaces().await?;
+        let session_workspaces: Vec<_> = workspaces
+            .iter()
+            .filter(|w| w.session_id == session.id)
+            .collect();
+
+        let mut preset_workspaces = Vec::new();
+        for ws in &session_workspaces {
+            preset_workspaces.push(build_preset_workspace(db, ws).await?);
+        }
+
+        preset.sessions.push(PresetSession {
+            name: session.name.clone(),
+            workspaces: preset_workspaces,
+        });
+    }
+
+    write_preset(data_dir, preset_name, &preset)
+}
+
+pub async fn save_workspace_preset(
+    db: &Database,
+    data_dir: &Path,
+    preset_name: &str,
+    workspace_names: &[String],
+) -> Result<PathBuf> {
+    let mut preset = Preset::new_session(preset_name, preset_name);
+
+    let all_workspaces = db.list_workspaces().await?;
+    for ws_name in workspace_names {
+        let ws = all_workspaces
+            .iter()
+            .find(|w| w.name == *ws_name)
+            .context(format!("workspace '{}' not found", ws_name))?;
+        preset.workspaces.push(build_preset_workspace(db, ws).await?);
+    }
+
+    write_preset(data_dir, preset_name, &preset)
+}
+
+pub async fn save_tab_preset(
+    db: &Database,
+    data_dir: &Path,
+    preset_name: &str,
+    tab_names: &[String],
+) -> Result<PathBuf> {
+    let mut preset = Preset::new_session(preset_name, preset_name);
+
+    let all_workspaces = db.list_workspaces().await?;
+    let mut all_tabs = Vec::new();
+    for ws in &all_workspaces {
+        let tabs = db.list_tabs(ws.id).await?;
+        all_tabs.extend(tabs);
+    }
+
+    for tab_name in tab_names {
+        let tab = all_tabs
+            .iter()
+            .find(|t| t.name == *tab_name)
+            .context(format!("tab '{}' not found", tab_name))?;
+        let panes = db.list_panes_by_tab(tab.id).await?;
+        preset.tabs.push(PresetTab {
+            name: tab.name.clone(),
+            icon: tab.icon.clone(),
+            position: tab.position,
+            pinned: tab.pinned,
+            panes: panes.iter().map(build_preset_pane).collect(),
+        });
+    }
+
+    write_preset(data_dir, preset_name, &preset)
+}
+
+pub async fn save_panes_preset(
+    db: &Database,
+    data_dir: &Path,
+    preset_name: &str,
+    pane_names: &[String],
+) -> Result<PathBuf> {
+    let mut preset = Preset::new_session(preset_name, preset_name);
+
+    let all_workspaces = db.list_workspaces().await?;
+    let mut all_panes = Vec::new();
+    for ws in &all_workspaces {
+        let panes = db.list_panes(ws.id).await?;
+        all_panes.extend(panes);
+    }
+
+    for pane_name in pane_names {
+        let pane = all_panes
+            .iter()
+            .find(|p| p.name == *pane_name)
+            .context(format!("pane '{}' not found", pane_name))?;
+        preset.panes.push(build_preset_pane(pane));
+    }
+
+    write_preset(data_dir, preset_name, &preset)
+}
+
+pub async fn build_preset_workspace(db: &Database, ws: &crate::Workspace) -> Result<PresetWorkspace> {
+    let tabs = db.list_tabs(ws.id).await?;
+    let mut preset_tabs = Vec::new();
+    for tab in &tabs {
+        let panes = db.list_panes_by_tab(tab.id).await?;
+        preset_tabs.push(PresetTab {
+            name: tab.name.clone(),
+            icon: tab.icon.clone(),
+            position: tab.position,
+            pinned: tab.pinned,
+            panes: panes.iter().map(build_preset_pane).collect(),
+        });
+    }
+
+    let environments = db.list_environments(ws.id).await.unwrap_or_default();
+    let mut preset_envs = Vec::new();
+    for env in &environments {
+        let vars = db.list_variables(ws.id, &env.name).await.unwrap_or_default();
+        preset_envs.push(PresetEnvironment {
+            name: env.name.clone(),
+            variables: vars
+                .iter()
+                .map(|v| PresetVariable {
+                    key: v.key.clone(),
+                    value: v.value.clone(),
+                })
+                .collect(),
+        });
+    }
+
+    let tasks = db.list_tasks(ws.id).await.unwrap_or_default();
+    let preset_tasks = tasks
+        .iter()
+        .map(|t| PresetTask {
+            name: t.name.clone(),
+            command: t.command.clone(),
+            description: t.description.clone(),
+            depends: serde_json::to_string(&t.depends).unwrap_or_default(),
+        })
+        .collect();
+
+    Ok(PresetWorkspace {
+        name: ws.name.clone(),
+        cwd: ws.cwd.clone(),
+        icon: ws.icon.clone(),
+        position: ws.position,
+        pinned: ws.pinned,
+        tabs: preset_tabs,
+        environments: preset_envs,
+        tasks: preset_tasks,
+    })
+}
+
+pub fn build_preset_pane(pane: &crate::Pane) -> PresetPane {
+    let extra_str = if pane.extra.is_null() || pane.extra == serde_json::json!({}) {
+        None
+    } else {
+        Some(pane.extra.to_string())
+    };
+    PresetPane {
+        kind: pane.kind.clone(),
+        name: pane.name.clone(),
+        icon: pane.icon.clone(),
+        description: pane.description.clone(),
+        cwd: pane.cwd.clone(),
+        width: pane.width,
+        height: pane.height,
+        position: pane.position,
+        column_idx: pane.column_idx,
+        row_idx: pane.row_idx,
+        extra: extra_str,
+        collection: pane.collection.clone(),
+    }
+}
+
+fn write_preset(data_dir: &Path, name: &str, preset: &Preset) -> Result<PathBuf> {
+    let presets_dir = get_presets_dir(data_dir);
+    std::fs::create_dir_all(&presets_dir)
+        .context("failed to create presets directory")?;
+    let path = presets_dir.join(format!("{}.toml", name));
+    let content = toml::to_string_pretty(preset).context("failed to serialize preset")?;
+    std::fs::write(&path, content).context("failed to write preset file")?;
+    Ok(path)
+}
+
+pub fn list_presets(data_dir: &Path) -> Result<Vec<String>> {
+    let presets_dir = get_presets_dir(data_dir);
+    if !presets_dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&presets_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("toml") {
+            if let Some(name) = path.file_stem().and_then(|s| s.to_str()) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+pub fn load_preset_file(data_dir: &Path, name: &str) -> Result<Preset> {
+    let presets_dir = get_presets_dir(data_dir);
+    let path = presets_dir.join(format!("{}.toml", name));
+    read_preset_file(&path)
+}
+
+pub fn read_preset_file(path: &Path) -> Result<Preset> {
+    let content = std::fs::read_to_string(path)
+        .context(format!("failed to read preset file: {}", path.display()))?;
+    let preset: Preset =
+        toml::from_str(&content).context(format!("failed to parse preset file: {}", path.display()))?;
+    Ok(preset)
+}
+
+pub fn delete_preset(data_dir: &Path, name: &str) -> Result<()> {
+    let presets_dir = get_presets_dir(data_dir);
+    let path = presets_dir.join(format!("{}.toml", name));
+    if path.exists() {
+        std::fs::remove_file(&path)?;
+    }
+    Ok(())
+}
+
+pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
+    let sessions = db.list_sessions().await?;
+    let owner_user_id = if let Some(s) = sessions.first() {
+        &s.owner_user_id
+    } else {
+        "default"
+    };
+
+    if !preset.sessions.is_empty() {
+        for preset_session in &preset.sessions {
+            let session = db
+                .create_session(&preset_session.name, owner_user_id)
+                .await?;
+            for preset_ws in &preset_session.workspaces {
+                create_workspace_from_preset(db, session.id, preset_ws).await?;
+            }
+            return Ok(session.id);
+        }
+    }
+
+    if !preset.workspaces.is_empty() {
+        let session = db
+            .create_session(&format!("{} - imported", preset.preset.name), owner_user_id)
+            .await?;
+        for preset_ws in &preset.workspaces {
+            create_workspace_from_preset(db, session.id, preset_ws).await?;
+        }
+        return Ok(session.id);
+    }
+
+    let session = db
+        .create_session(&format!("{} - imported", preset.preset.name), owner_user_id)
+        .await?;
+
+    if !preset.tabs.is_empty() {
+        let ws = db
+            .upsert_workspace(&crate::Workspace::new(
+                format!("{} Workspace", preset.preset.name),
+                session.id,
+            ))
+            .await?;
+        for preset_tab in &preset.tabs {
+            let tab = db.create_tab(ws.id, &preset_tab.name, preset_tab.icon.as_deref()).await?;
+            for preset_pane in &preset_tab.panes {
+                create_pane_from_preset(db, tab.id, preset_pane).await?;
+            }
+        }
+    } else if !preset.panes.is_empty() {
+        let ws = db
+            .upsert_workspace(&crate::Workspace::new(
+                format!("{} Workspace", preset.preset.name),
+                session.id,
+            ))
+            .await?;
+        let tab = db.create_tab(ws.id, "Panes", None).await?;
+        for preset_pane in &preset.panes {
+            create_pane_from_preset(db, tab.id, preset_pane).await?;
+        }
+    }
+
+    Ok(session.id)
+}
+
+pub async fn create_workspace_from_preset(
+    db: &Database,
+    session_id: i32,
+    preset_ws: &PresetWorkspace,
+) -> Result<()> {
+    let mut ws = crate::Workspace::new(preset_ws.name.clone(), session_id);
+    ws.cwd = preset_ws.cwd.clone();
+    ws.icon = preset_ws.icon.clone();
+    ws.position = preset_ws.position;
+    ws.pinned = preset_ws.pinned;
+    let ws = db.upsert_workspace(&ws).await?;
+
+    for preset_tab in &preset_ws.tabs {
+        let tab = db
+            .create_tab(ws.id, &preset_tab.name, preset_tab.icon.as_deref())
+            .await?;
+        for preset_pane in &preset_tab.panes {
+            create_pane_from_preset(db, tab.id, preset_pane).await?;
+        }
+    }
+
+    for preset_env in &preset_ws.environments {
+        let env = db
+            .create_environment(ws.id, &preset_env.name)
+            .await?;
+        for preset_var in &preset_env.variables {
+            db.set_variable(ws.id, &env.name, &preset_var.key, &preset_var.value)
+                .await?;
+        }
+    }
+
+    for preset_task in &preset_ws.tasks {
+        let depends: Vec<String> = serde_json::from_str(&preset_task.depends).unwrap_or_default();
+        db.upsert_task(
+            ws.id,
+            &preset_task.name,
+            &preset_task.command,
+            &preset_task.description,
+            &depends,
+            &Vec::new(),
+        )
+        .await?;
+    }
+
+    Ok(())
+}
+
+pub async fn create_pane_from_preset(
+    db: &Database,
+    tab_id: i32,
+    preset_pane: &PresetPane,
+) -> Result<()> {
+    let extra = preset_pane
+        .extra
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
+
+    let pane = crate::Pane {
+        id: 0,
+        tab_id,
+        kind: preset_pane.kind.clone(),
+        name: preset_pane.name.clone(),
+        icon: preset_pane.icon.clone(),
+        description: preset_pane.description.clone(),
+        cwd: preset_pane.cwd.clone(),
+        status: crate::PaneStatus::Idle,
+        width: preset_pane.width,
+        height: preset_pane.height,
+        position: preset_pane.position,
+        column_idx: preset_pane.column_idx,
+        row_idx: preset_pane.row_idx,
+        extra,
+        collection: preset_pane.collection.clone(),
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    db.upsert_pane(&pane).await?;
+    Ok(())
+}

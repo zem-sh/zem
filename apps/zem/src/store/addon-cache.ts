@@ -1,4 +1,10 @@
-import { addonApi, type AddonCommandDef } from '@/lib/api'
+import { addonApi } from '@/lib/api'
+
+interface AddonCommandDef {
+  name: string
+  description: string
+  pane: string | null
+}
 
 class AddonCommandCache {
   private paneCommands = new Map<string, AddonCommandDef[]>()
@@ -7,9 +13,6 @@ class AddonCommandCache {
   async getCommandsForPane(_paneId: number, paneKind: string): Promise<AddonCommandDef[]> {
     const cached = this.paneCommands.get(paneKind)
     if (cached) return cached
-
-    // Commands are now fetched via commandApi.ls() - return empty for now
-    // The actual command execution goes through commandApi.run()
     return []
   }
 

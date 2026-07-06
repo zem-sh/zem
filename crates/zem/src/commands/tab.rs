@@ -58,6 +58,12 @@ pub enum TabCommand {
         #[arg(value_name = "TID")]
         tab: i32,
     },
+
+    /// Clone a tab with all its panes
+    Clone {
+        /// Tab name to clone
+        name: String,
+    },
 }
 
 pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
@@ -156,6 +162,17 @@ pub async fn run(cmd: TabCommand, client: &mut GrpcClient, json: bool) -> anyhow
                 "{} Tab deleted",
                 "✓".green().bold()
             );
+        }
+
+        TabCommand::Clone { name } => {
+            let data_dir = super::get_data_dir(None);
+            let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
+            let new_id = crate::commands::clone::clone_tab(&db, &name, None).await?;
+            if json {
+                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "tab_id": new_id}))?);
+            } else {
+                println!("{} Cloned tab '{}' as tab {}", "✓".green().bold(), name.cyan(), new_id.to_string().dimmed());
+            }
         }
     }
 

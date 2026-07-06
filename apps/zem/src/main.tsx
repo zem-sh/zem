@@ -24,6 +24,8 @@ import { getThemeColors } from './lib/theme'
 import { commandApi } from './lib/api'
 import { setQueryClient } from './lib/queries'
 import { WorkspacesProvider } from './components/workspaces-provider'
+import { useServerStore } from './store/server-store'
+import { createClient, hasClient } from './lib/connect-client'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -104,23 +106,23 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cleanup: (() => void) | undefined
     void (async () => {
-      const saved = await loadSession()
-      if (saved) {
-        if (saved.connections?.length) {
-          try {
-            const { connectionApi } = await import('@/lib/api')
-            const current = await connectionApi.list()
-            const missing = saved.connections.filter(s =>
-              !current.some(sv => sv.name === s.name)
-            )
-            if (missing.length > 0) {
-              console.warn('[session] Missing connections:', missing.map(s => s.name).join(', '))
-            }
-          } catch {
-            // Connection unreachable — continue with local state
-          }
+      // Initialize client from active server if available
+      const activeServer = useServerStore.getState().getActiveServer()
+      if (activeServer && !hasClient()) {
+        try {
+          createClient(activeServer.address)
+        } catch (e) {
+          console.warn('[session] Failed to connect to active server:', e)
         }
-        await loadSessionIntoStore(saved)
+      }
+
+      try {
+        const saved = await loadSession()
+        if (saved) {
+          await loadSessionIntoStore(saved)
+        }
+      } catch (e) {
+        // Ignore session load errors when no server is connected
       }
 
       cleanup = setupAutoSave()

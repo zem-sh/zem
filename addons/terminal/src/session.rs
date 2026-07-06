@@ -5,14 +5,17 @@ use tokio::sync::mpsc;
 use tokio::sync::Mutex;
 
 use zem_addon_sdk::AddonContext;
-use zem_addon_sdk::lifecycle::OutputEvent;
+use zem_addon_sdk::OutputEvent;
 
 use crate::osc::Osc1337Event;
 use crate::pty::{self, PtySession};
 
+pub const DEFAULT_SCROLLBACK_SIZE: usize = 10 * 1024 * 1024;
+
 pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<i32, PtySession>>>,
     ctx: Arc<Mutex<AddonContext>>,
+    settings: Arc<Mutex<serde_json::Value>>,
 }
 
 impl Clone for SessionManager {
@@ -20,6 +23,7 @@ impl Clone for SessionManager {
         Self {
             sessions: Arc::clone(&self.sessions),
             ctx: Arc::clone(&self.ctx),
+            settings: Arc::clone(&self.settings),
         }
     }
 }
@@ -29,7 +33,31 @@ impl SessionManager {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             ctx: Arc::new(Mutex::new(ctx)),
+            settings: Arc::new(Mutex::new(serde_json::Value::Object(serde_json::Map::new()))),
         }
+    }
+
+    pub async fn load_settings(&self) {
+        let ctx = self.ctx.lock().await;
+        if let Ok(settings) = ctx.get_settings().await {
+            let mut s = self.settings.lock().await;
+            *s = settings;
+        }
+    }
+
+    pub fn get_scrollback_size(&self) -> usize {
+        let settings = self.settings.blocking_lock();
+        settings.get("max_scrollback_size")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize)
+            .unwrap_or(DEFAULT_SCROLLBACK_SIZE)
+    }
+
+    pub fn is_pinned(&self) -> bool {
+        let settings = self.settings.blocking_lock();
+        settings.get("pinned")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     }
 
     pub fn sessions(&self) -> Arc<Mutex<HashMap<i32, PtySession>>> {
@@ -40,7 +68,7 @@ impl SessionManager {
         self.ctx.clone()
     }
 
-    pub async fn create(&self, pane_id: i32, cwd: &str) -> Result<(), String> {
+    pub async fn create(&self, pane_id: i32, cwd: &str, command: Option<&str>, args: &[String]) -> Result<(), String> {
         // Stop old session if any (don't save scrollback to DB — it's per-pane)
         {
             let mut sessions = self.sessions.lock().await;
@@ -52,10 +80,12 @@ impl SessionManager {
             }
         }
 
+        let scrollback_size = self.get_scrollback_size();
+
         // Create new PTY
-        let mut parts = pty::open_pty(pane_id, cwd)?;
+        let mut parts = pty::open_pty(pane_id, cwd, command, args)?;
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
-        let mut session = PtySession::new(pane_id, cwd, parts);
+        let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
 
         // Set up channels for background tasks
         let (_cwd_tx, cwd_rx) = mpsc::channel::<String>(4);
@@ -119,7 +149,7 @@ impl SessionManager {
     pub async fn subscribe(
         &self,
         pane_id: i32,
-    ) -> Result<mpsc::Receiver<Result<OutputEvent, tonic::Status>>, tonic::Status> {
+    ) -> Result<mpsc::Receiver<OutputEvent>, String> {
         let sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get(&pane_id) {
             let scrollback = Arc::clone(&session.scrollback);
@@ -132,15 +162,15 @@ impl SessionManager {
             let (output_tx, output_rx) = mpsc::channel(256);
             if !scrollback_data.is_empty() {
                 let _ = output_tx
-                    .send(Ok(OutputEvent {
+                    .send(OutputEvent {
                         data: scrollback_data,
                         exited: false,
-                    }))
+                    })
                     .await;
             }
             tokio::spawn(async move {
                 while let Ok(event) = rx.recv().await {
-                    if output_tx.send(Ok(event)).await.is_err() {
+                    if output_tx.send(event).await.is_err() {
                         break;
                     }
                 }
@@ -148,7 +178,7 @@ impl SessionManager {
             Ok(output_rx)
         } else {
             drop(sessions);
-            let (output_tx, output_rx) = mpsc::channel(256);
+            let (_output_tx, output_rx) = mpsc::channel(256);
             Ok(output_rx)
         }
     }

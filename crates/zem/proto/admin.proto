@@ -6,9 +6,7 @@ package zem.admin;
 message UserInfo {
   string uuid = 1;
   string username = 2;
-  optional int32 focused_workspace_id = 3;
-  optional int32 focused_tab_id = 4;
-  optional int32 focused_pane_id = 5;
+  optional int32 active_session_id = 6;
 }
 
 message AddUserRequest {

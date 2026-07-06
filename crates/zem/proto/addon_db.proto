@@ -36,14 +36,14 @@ message SetStatusRequest {
 message AppendDataRequest {
     string addon_id = 1;
     optional int32 pane_id = 2;   // NULL = global addon data, specific pane = pane data
-    string kind    = 3;           // data category (e.g. "scrollback", "config")
+    string key     = 3;           // data category (e.g. "scrollback", "config")
     bytes  data    = 4;
 }
 
 message GetDataRequest {
     string addon_id = 1;
     optional int32 pane_id = 2;   // NULL = global addon data, specific pane = pane data
-    string kind     = 3;
+    string key      = 3;
     int32  from_seq = 4;
     int32  limit    = 5;
 }
@@ -51,7 +51,7 @@ message GetDataRequest {
 message DataRow {
     string addon_id = 1;
     optional int32 pane_id = 2;
-    string kind       = 3;
+    string key        = 3;
     int32  seq        = 4;
     bytes  data       = 5;
     string created_at = 6;

@@ -44,8 +44,8 @@ impl Database {
         .fetch_one(&self.pool)
         .await?;
 
-        let id: i32 = sqlx::query_scalar(
-            "INSERT INTO tabs (workspace_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id",
+        let row = sqlx::query(
+            "INSERT INTO tabs (workspace_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, workspace_id, name, icon, position, pinned, created_at, updated_at",
         )
         .bind(workspace_id)
         .bind(name)
@@ -53,7 +53,7 @@ impl Database {
         .bind(max_pos + 1)
         .fetch_one(&self.pool)
         .await?;
-        Ok(self.get_tab(id).await?.unwrap())
+        Ok(tab_from_row(&row)?)
     }
 
     pub async fn update_tab(
@@ -76,48 +76,53 @@ impl Database {
         };
         let new_position = position.unwrap_or(existing.position);
         let new_pinned = pinned.unwrap_or(existing.pinned);
-        sqlx::query(
-            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5",
+        let row = sqlx::query(
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, workspace_id, name, icon, position, pinned, created_at, updated_at",
         )
         .bind(new_name)
         .bind(new_icon)
         .bind(new_position as i32)
         .bind(new_pinned)
         .bind(id)
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(self.get_tab(id).await?.unwrap())
+        match row {
+            Some(row) => Ok(tab_from_row(&row)?),
+            None => Ok(existing),
+        }
     }
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {
-        let tab = self.get_tab(id).await?.unwrap();
+        let tab = self.get_tab(id).await?.ok_or_else(|| anyhow::anyhow!("tab not found"))?;
         let workspace_id = tab.workspace_id;
 
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "DELETE FROM addon_data WHERE pane_id IN (SELECT id FROM panes WHERE tab_id = ?1)",
         )
         .bind(id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
 
         sqlx::query("DELETE FROM tabs WHERE id = ?1")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
         let count: i32 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM tabs WHERE workspace_id = ?1",
         )
         .bind(workspace_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
 
         if count == 0 {
             sqlx::query("DELETE FROM workspaces WHERE id = ?1")
                 .bind(workspace_id)
-                .execute(&self.pool)
+                .execute(&mut *tx)
                 .await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 }

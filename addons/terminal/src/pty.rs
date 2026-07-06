@@ -6,12 +6,10 @@ use tokio::sync::Mutex;
 
 use crate::scrollback::ScrollbackBuffer;
 
-pub const SCROLLBACK_CAPACITY: usize = 10 * 1024 * 1024;
-
 pub struct PtySession {
     pub writer: Box<dyn Write + Send>,
     pub child: Box<dyn portable_pty::Child + Send + Sync>,
-    pub output_tx: broadcast::Sender<zem_addon_sdk::lifecycle::OutputEvent>,
+    pub output_tx: broadcast::Sender<zem_addon_sdk::OutputEvent>,
     pub reader_running: Arc<std::sync::atomic::AtomicBool>,
     pub scrollback: Arc<Mutex<ScrollbackBuffer>>,
     pub cwd: Arc<Mutex<Option<String>>>,
@@ -23,8 +21,9 @@ pub struct PtyParts {
     pub reader: Box<dyn Read + Send>,
 }
 
-pub fn open_pty(_pane_id: i32, initial_cwd: &str) -> Result<PtyParts, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+pub fn open_pty(_pane_id: i32, initial_cwd: &str, command: Option<&str>, args: &[String]) -> Result<PtyParts, String> {
+    let default_shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let program = command.unwrap_or(&default_shell);
 
     let pty_system = portable_pty::native_pty_system();
     let pair = pty_system
@@ -36,15 +35,20 @@ pub fn open_pty(_pane_id: i32, initial_cwd: &str) -> Result<PtyParts, String> {
         })
         .map_err(|e| format!("failed to open pty: {}", e))?;
 
-    let mut cmd = portable_pty::CommandBuilder::new(&shell);
+    let mut cmd = portable_pty::CommandBuilder::new(program);
+    for arg in args {
+        cmd.arg(arg);
+    }
     if !initial_cwd.is_empty() {
         cmd.cwd(initial_cwd);
     }
-    if let Some(home) = std::env::var("HOME").ok() {
-        cmd.env(
-            "ZEM_SHELL_INTEGRATION",
-            format!("{}/.zem/shell-integration", home),
-        );
+    if command.is_none() {
+        if let Some(home) = std::env::var("HOME").ok() {
+            cmd.env(
+                "ZEM_SHELL_INTEGRATION",
+                format!("{}/.zem/shell-integration", home),
+            );
+        }
     }
 
     let child = pair
@@ -71,7 +75,7 @@ pub fn open_pty(_pane_id: i32, initial_cwd: &str) -> Result<PtyParts, String> {
 pub fn spawn_reader(
     pane_id: i32,
     mut reader: Box<dyn Read + Send>,
-    output_tx: broadcast::Sender<zem_addon_sdk::lifecycle::OutputEvent>,
+    output_tx: broadcast::Sender<zem_addon_sdk::OutputEvent>,
     reader_running: Arc<std::sync::atomic::AtomicBool>,
     scrollback: Arc<Mutex<ScrollbackBuffer>>,
     cwd: Arc<Mutex<Option<String>>>,
@@ -103,7 +107,7 @@ pub fn spawn_reader(
                             let mut sb = scrollback.blocking_lock();
                             sb.write(&data);
                         }
-                        let _ = output_tx.send(zem_addon_sdk::lifecycle::OutputEvent {
+                        let _ = output_tx.send(zem_addon_sdk::OutputEvent {
                             data,
                             exited: false,
                         });
@@ -114,7 +118,7 @@ pub fn spawn_reader(
                     }
                 }
             }
-            let _ = output_tx.send(zem_addon_sdk::lifecycle::OutputEvent {
+            let _ = output_tx.send(zem_addon_sdk::OutputEvent {
                 data: Vec::new(),
                 exited: true,
             });
@@ -127,10 +131,11 @@ impl PtySession {
         _pane_id: i32,
         initial_cwd: &str,
         parts: PtyParts,
+        scrollback_size: usize,
     ) -> Self {
-        let (output_tx, _) = broadcast::channel::<zem_addon_sdk::lifecycle::OutputEvent>(1024);
+        let (output_tx, _) = broadcast::channel::<zem_addon_sdk::OutputEvent>(1024);
         let reader_running = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let scrollback = Arc::new(Mutex::new(ScrollbackBuffer::new(SCROLLBACK_CAPACITY)));
+        let scrollback = Arc::new(Mutex::new(ScrollbackBuffer::new(scrollback_size)));
         let cwd = Arc::new(Mutex::new(Some(initial_cwd.to_string())));
 
         Self {

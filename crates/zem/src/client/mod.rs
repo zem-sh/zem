@@ -2,42 +2,30 @@ mod addon;
 mod environment;
 mod notification;
 mod pane;
+mod session;
 mod tab;
 mod task;
 mod user;
 mod variable;
 mod workspace;
 
-use tonic::transport::Channel;
-use crate::proto::zem_service_client::ZemServiceClient;
+use connectrpc::client::{HttpClient, ClientConfig};
+use crate::zem::ZemServiceClient;
 
 pub struct GrpcClient {
-    inner: Option<ZemServiceClient<Channel>>,
+    inner: Option<ZemServiceClient<HttpClient>>,
 }
 
 impl GrpcClient {
-    pub fn disconnected() -> Self {
-        Self { inner: None }
-    }
-
     pub async fn connect(addr: &str) -> anyhow::Result<Self> {
-        let channel = Channel::from_shared(addr.to_string())?.connect().await?;
+        let http = HttpClient::plaintext();
+        let config = ClientConfig::new(addr.parse()?);
         Ok(Self {
-            inner: Some(ZemServiceClient::new(channel)),
+            inner: Some(ZemServiceClient::new(http, config)),
         })
     }
 
-    pub async fn connect_to(&mut self, addr: &str) -> anyhow::Result<()> {
-        let channel = Channel::from_shared(addr.to_string())?.connect().await?;
-        self.inner = Some(ZemServiceClient::new(channel));
-        Ok(())
-    }
-
-    pub(crate) fn require_client(&mut self) -> anyhow::Result<&mut ZemServiceClient<Channel>> {
+    pub(crate) fn require_client(&mut self) -> anyhow::Result<&mut ZemServiceClient<HttpClient>> {
         self.inner.as_mut().ok_or_else(|| anyhow::anyhow!("not connected to gRPC server"))
-    }
-
-    pub fn inner_mut(&mut self) -> anyhow::Result<&mut ZemServiceClient<Channel>> {
-        self.require_client()
     }
 }

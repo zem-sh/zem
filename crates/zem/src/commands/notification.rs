@@ -48,8 +48,8 @@ pub enum NotificationCommand {
         scope_id: Option<i32>,
     },
 
-    /// Read a notification
-    Read {
+    /// Get a notification
+    Get {
         /// Notification ID
         id: i32,
     },
@@ -60,8 +60,8 @@ pub enum NotificationCommand {
         id: i32,
     },
 
-    /// Remove a notification
-    Remove {
+    /// Delete a notification
+    Delete {
         /// Notification ID
         id: i32,
     },
@@ -119,8 +119,8 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
                         .unwrap_or_default();
                     table.add_row(vec![
                         n.id.to_string(),
-                        if n.title.len() > 30 {
-                            format!("{}...", &n.title[..27])
+                        if n.title.chars().count() > 30 {
+                            format!("{}...", n.title.chars().take(27).collect::<String>())
                         } else {
                             n.title.clone()
                         },
@@ -157,7 +157,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
             );
         }
 
-        NotificationCommand::Read { id } => {
+        NotificationCommand::Get { id } => {
             let notification = client.read_notification(id).await?;
 
             if json {
@@ -195,7 +195,7 @@ pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) 
             println!("{} Notification marked as read", "✓".green().bold());
         }
 
-        NotificationCommand::Remove { id } => {
+        NotificationCommand::Delete { id } => {
             client.remove_notification(id).await?;
 
             if json {

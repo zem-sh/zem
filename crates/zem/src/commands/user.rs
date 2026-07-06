@@ -5,8 +5,8 @@ use crate::client::GrpcClient;
 
 #[derive(Subcommand, Clone)]
 pub enum UserCommand {
-    /// Get user info (focus state)
-    GetInfo,
+    /// Get user info
+    Get,
 
     /// Set focus state
     SetFocus {
@@ -26,18 +26,22 @@ pub enum UserCommand {
 
 pub async fn run(cmd: UserCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        UserCommand::GetInfo => {
+        UserCommand::Get => {
             let uuid = "00000000-0000-0000-0000-000000000000";
             let resp = client.get_user_info(uuid).await?;
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": resp.0,
-                    "username": resp.1,
+                    "uuid": resp.uuid,
+                    "username": resp.username,
+                    "active_session_id": resp.active_session_id,
                 }))?);
                 return Ok(());
             }
-            println!("UUID:     {}", resp.0);
-            println!("Username: {}", resp.1);
+            println!("{}:     {}", "UUID".bold(), resp.uuid);
+            println!("{}: {}", "Username".bold(), resp.username);
+            if let Some(session_id) = resp.active_session_id {
+                println!("{}:  {}", "Session".bold(), session_id);
+            }
         }
 
         UserCommand::SetFocus {

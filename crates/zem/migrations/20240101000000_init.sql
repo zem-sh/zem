@@ -1,15 +1,38 @@
+-- Users table (updated: removed focus fields, added active_session_id)
 CREATE TABLE IF NOT EXISTS users (
     uuid TEXT PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
-    focused_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,
-    focused_tab_id INTEGER REFERENCES tabs(id) ON DELETE SET NULL,
-    focused_pane_id INTEGER REFERENCES panes(id) ON DELETE SET NULL,
+    active_session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+-- Sessions table (NEW)
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    owner_user_id TEXT NOT NULL REFERENCES users(uuid) ON DELETE CASCADE,
+    focused_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,
+    focused_tab_id INTEGER REFERENCES tabs(id) ON DELETE SET NULL,
+    focused_pane_id INTEGER REFERENCES panes(id) ON DELETE SET NULL,
+    locked BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    last_active_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- Session users table (NEW) - for sharing
+CREATE TABLE IF NOT EXISTS session_users (
+    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(uuid) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'editor' CHECK (role IN ('owner', 'editor', 'viewer')),
+    joined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (session_id, user_id)
+);
+
+-- Workspaces table (updated: added session_id as required)
 CREATE TABLE IF NOT EXISTS workspaces (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
+    session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     cwd TEXT,
     icon TEXT,
     position INTEGER NOT NULL DEFAULT 0,
@@ -102,9 +125,14 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_sessions_owner ON sessions(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_locked ON sessions(locked);
+CREATE INDEX IF NOT EXISTS idx_session_users_user ON session_users(user_id);
+CREATE INDEX IF NOT EXISTS idx_workspaces_session ON workspaces(session_id);
 CREATE INDEX IF NOT EXISTS idx_addon_data_addon_kind ON addon_data(addon_id, kind);
 CREATE INDEX IF NOT EXISTS idx_addon_data_addon_pane ON addon_data(addon_id, pane_id, kind) WHERE pane_id IS NOT NULL;
-
 CREATE INDEX IF NOT EXISTS idx_workspaces_position ON workspaces(position);
 CREATE INDEX IF NOT EXISTS idx_environments_workspace ON environments(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_env_environment ON env(environment_id);
@@ -112,8 +140,17 @@ CREATE INDEX IF NOT EXISTS idx_tasks_workspace ON tasks(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_tabs_workspace_position ON tabs(workspace_id, position);
 CREATE INDEX IF NOT EXISTS idx_panes_tab_position ON panes(tab_id, position);
 CREATE INDEX IF NOT EXISTS idx_panes_tab_column ON panes(tab_id, column_idx);
+CREATE INDEX IF NOT EXISTS idx_panes_tab_column_row ON panes(tab_id, column_idx, row_idx);
 CREATE INDEX IF NOT EXISTS idx_notifications_scope ON notifications(scope_type, scope_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(created_at DESC) WHERE read = FALSE;
+
+-- Triggers
+CREATE TRIGGER IF NOT EXISTS sessions_updated_at
+AFTER UPDATE ON sessions FOR EACH ROW
+WHEN NEW.last_active_at = OLD.last_active_at
+BEGIN
+    UPDATE sessions SET last_active_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+END;
 
 CREATE TRIGGER IF NOT EXISTS workspaces_updated_at
 AFTER UPDATE ON workspaces FOR EACH ROW

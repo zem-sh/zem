@@ -1,10 +1,6 @@
 use anyhow::Result;
-use tokio::sync::broadcast;
+use tokio::sync::mpsc;
 
-use crate::proto_addon_lifecycle::{
-    AttachEvent, CommandRequest,
-    CreateEvent, DestroyEvent, FocusEvent, OutputEvent, ResizeEvent, SubscribeRequest,
-};
 use crate::PaneOutputEvent;
 
 use super::AddonManager;
@@ -13,24 +9,22 @@ impl AddonManager {
     pub async fn on_create(
         &self,
         pane_id: i32,
-        tab_id: i32,
-        workspace_id: i32,
+        _tab_id: i32,
+        _workspace_id: i32,
         cwd: Option<&str>,
         extra: &str,
         pane: &str,
     ) -> Result<(String, Option<String>)> {
         let entry = self.entry_for_pane(pane)?;
 
-        let mut client = entry.client.clone();
+        let client = &entry.client;
         let resp = client
-            .on_create(CreateEvent {
-                pane_id,
-                tab_id,
-                workspace_id,
-                cwd: cwd.unwrap_or("").to_string(),
-                extra: extra.to_string(),
-                pane: pane.to_string(),
-            })
+            .send_request("on_create", serde_json::json!({
+                "pane_id": pane_id,
+                "pane": pane,
+                "cwd": cwd.unwrap_or(""),
+                "extra": extra,
+            }))
             .await
             .map_err(|e| anyhow::anyhow!("on_create failed: {}", e))?;
 
@@ -39,63 +33,38 @@ impl AddonManager {
             sessions.entry(pane.to_string()).or_default().insert(pane_id);
         }
 
-        let inner = resp.into_inner();
-        let collection = if inner.collection.is_empty() {
-            None
-        } else {
-            Some(inner.collection)
-        };
-        Ok((inner.extra, collection))
-    }
-
-    pub async fn on_attach(
-        &self,
-        pane_id: i32,
-        tab_id: i32,
-        workspace_id: i32,
-        extra: &str,
-        pane: &str,
-    ) -> Result<String> {
-        let entry = self.entry_for_pane(pane)?;
-
-        let mut client = entry.client.clone();
-        let resp = client
-            .on_attach(AttachEvent {
-                pane_id,
-                tab_id,
-                workspace_id,
-                extra: extra.to_string(),
-                pane: pane.to_string(),
-            })
-            .await
-            .map_err(|e| anyhow::anyhow!("on_attach failed: {}", e))?;
-
-        Ok(resp.into_inner().extra)
-    }
-
-    pub async fn deactivate_session(&self, pane: &str, pane_id: i32) {
-        let mut sessions = self.active_sessions.lock().await;
-        if let Some(panes) = sessions.get_mut(pane) {
-            panes.remove(&pane_id);
-        }
-    }
-
-    pub async fn has_session(&self, pane: &str, pane_id: i32) -> bool {
-        let sessions = self.active_sessions.lock().await;
-        sessions.get(pane).map_or(false, |panes| panes.contains(&pane_id))
+        let collection = resp.get("collection")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
+        let extra_str = resp.get("extra")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        Ok((extra_str, collection))
     }
 
     pub async fn on_destroy(&self, pane: &str, pane_id: i32, reason: &str) -> Result<()> {
-        let entry = self.entry_for_pane(pane)?;
-        let mut client = entry.client.clone();
-        client
-            .on_destroy(DestroyEvent {
-                pane_id,
-                reason: reason.to_string(),
-                pane: pane.to_string(),
-            })
+        let entry = match self.entry_for_pane(pane) {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::warn!("on_destroy: {}: {}", pane_id, e);
+                return Err(e);
+            }
+        };
+        let client = &entry.client;
+        if let Err(e) = client
+            .send_request("on_destroy", serde_json::json!({
+                "pane_id": pane_id,
+                "pane": pane,
+                "reason": reason,
+            }))
             .await
-            .map_err(|e| anyhow::anyhow!("on_destroy failed: {}", e))?;
+        {
+            tracing::warn!("on_destroy failed for pane {}: {}", pane_id, e);
+            return Err(anyhow::anyhow!("on_destroy failed: {}", e));
+        }
+        self.stream_manager().unregister(pane_id).await;
         Ok(())
     }
 
@@ -109,31 +78,18 @@ impl AddonManager {
         height_px: u16,
     ) -> Result<()> {
         let entry = self.entry_for_pane(pane)?;
-        let mut client = entry.client.clone();
+        let client = &entry.client;
         client
-            .on_resize(ResizeEvent {
-                pane_id,
-                cols: cols as u32,
-                rows: rows as u32,
-                width_px: width_px as u32,
-                height_px: height_px as u32,
-                pane: pane.to_string(),
-            })
+            .send_request("on_resize", serde_json::json!({
+                "pane_id": pane_id,
+                "pane": pane,
+                "cols": cols,
+                "rows": rows,
+                "width_px": width_px,
+                "height_px": height_px,
+            }))
             .await
             .map_err(|e| anyhow::anyhow!("on_resize failed: {}", e))?;
-        Ok(())
-    }
-
-    pub async fn on_focus(&self, pane: &str, pane_id: i32) -> Result<()> {
-        let entry = self.entry_for_pane(pane)?;
-        let mut client = entry.client.clone();
-        client
-            .on_focus(FocusEvent {
-                pane_id,
-                pane: pane.to_string(),
-            })
-            .await
-            .map_err(|e| anyhow::anyhow!("on_focus failed: {}", e))?;
         Ok(())
     }
 
@@ -141,36 +97,50 @@ impl AddonManager {
         &self,
         pane: &str,
         pane_id: i32,
-    ) -> Result<(
-        broadcast::Sender<PaneOutputEvent>,
-        tonic::Streaming<OutputEvent>,
-    )> {
+    ) -> Result<mpsc::Receiver<PaneOutputEvent>> {
         let entry = self.entry_for_pane(pane)?;
-        let mut stream_client = entry.stream_client.as_ref()
-            .ok_or_else(|| anyhow::anyhow!("addon '{}' does not support output streaming", pane))?
-            .clone();
-        let stream = stream_client
-            .subscribe_output(SubscribeRequest { pane_id })
-            .await
-            .map_err(|e| anyhow::anyhow!("subscribe_output failed: {}", e))?
-            .into_inner();
+        let client = entry.client.clone();
 
-        let (tx, _rx) = broadcast::channel(256);
+        let rx = client.subscribe_output(pane_id).await
+            .map_err(|e| anyhow::anyhow!("subscribe_output failed: {}", e))?;
 
-        Ok((tx, stream))
+        let (tx, output_rx) = mpsc::channel(256);
+
+        if !self.stream_manager().register(pane_id, tx.clone()).await {
+            anyhow::bail!("pane {} already has an active stream", pane_id);
+        }
+
+        let stream_mgr = self.stream_manager().clone();
+        tokio::spawn(async move {
+            let mut rx = rx;
+            while let Some(event) = rx.recv().await {
+                let pane_event = if event.exited {
+                    PaneOutputEvent::Exit(event.data)
+                } else {
+                    PaneOutputEvent::Data(event.data)
+                };
+                if tx.send(pane_event).await.is_err() {
+                    break;
+                }
+            }
+            stream_mgr.unregister(pane_id).await;
+        });
+
+        Ok(output_rx)
     }
 
     pub async fn write_input(&self, pane: &str, pane_id: i32, data: &[u8]) -> Result<()> {
         let entry = self.entry_for_pane(pane)?;
-        let mut client = entry.client.clone();
+        let client = &entry.client;
 
+        use base64::Engine;
         client
-            .execute_command(CommandRequest {
-                pane_id,
-                command: "input".to_string(),
-                payload: data.to_vec(),
-                pane: pane.to_string(),
-            })
+            .send_request("execute_command", serde_json::json!({
+                "pane_id": pane_id,
+                "pane": pane,
+                "command": "input",
+                "payload": base64::engine::general_purpose::STANDARD.encode(data),
+            }))
             .await
             .map_err(|e| anyhow::anyhow!("write_input failed: {}", e))?;
 

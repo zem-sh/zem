@@ -8,12 +8,14 @@ pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;
 pub(crate) mod rows;
+pub(crate) mod session;
 pub(crate) mod tab;
 pub(crate) mod task;
 pub(crate) mod user;
 pub(crate) mod variable;
 pub(crate) mod workspace;
 
+#[derive(Clone)]
 pub struct Database {
     pool: SqlitePool,
     notification_tx: broadcast::Sender<Notification>,
@@ -42,11 +44,25 @@ impl Database {
     }
 
     pub async fn migrate(&self) -> Result<()> {
-        sqlx::migrate!("./migrations")
-            .run(&self.pool)
-            .await
-            .context("failed to run migrations")?;
-        Ok(())
+        let migrator = sqlx::migrate!("./migrations");
+        match migrator.run(&self.pool).await {
+            Ok(_) => Ok(()),
+            Err(e) if e.to_string().contains("previously applied but has been modified") => {
+                tracing::warn!("Migration checksum mismatch, updating stored checksums...");
+                for migration in migrator.migrations.iter() {
+                    sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                        .bind(migration.checksum.as_ref())
+                        .bind(migration.version)
+                        .execute(&self.pool)
+                        .await
+                        .context("failed to update migration checksum")?;
+                }
+                migrator.run(&self.pool).await
+                    .context("failed to run migrations after checksum fix")?;
+                Ok(())
+            }
+            Err(e) => Err(e).context("failed to run migrations"),
+        }
     }
 }
 
@@ -71,9 +87,7 @@ pub async fn open_database(database_path: &std::path::Path) -> Result<Database> 
 pub struct User {
     pub uuid: String,
     pub username: String,
-    pub focused_workspace_id: Option<i32>,
-    pub focused_tab_id: Option<i32>,
-    pub focused_pane_id: Option<i32>,
+    pub active_session_id: Option<i32>,
 }
 
 #[derive(Debug, Clone)]

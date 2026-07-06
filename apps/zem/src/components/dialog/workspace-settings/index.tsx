@@ -103,9 +103,9 @@ export function WorkspaceSettingsDialog({
     try {
       const { environmentApi } = await import('@/lib/api')
       const result = await environmentApi.getActive(workspaceId)
-      setActiveEnvironmentId(result.active_environment_id)
-      if (result.active_environment_id) {
-        const env = environments.find(e => e.id === result.active_environment_id)
+      setActiveEnvironmentId(result.activeEnvironmentId)
+      if (result.activeEnvironmentId) {
+        const env = environments.find(e => e.id === result.activeEnvironmentId)
         if (env) setSelectedEnvName(env.name)
       } else if (environments.length > 0) {
         setSelectedEnvName(environments[0].name)

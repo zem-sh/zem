@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub struct Workspace {
     pub id: i32,
     pub name: String,
+    pub session_id: i32,
     pub cwd: Option<String>,
     pub icon: Option<String>,
     pub position: u32,
@@ -14,11 +15,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(name: String) -> Self {
+    pub fn new(name: String, session_id: i32) -> Self {
         let now = chrono::Utc::now().to_rfc3339();
         Self {
             id: 0,
             name,
+            session_id,
             cwd: None,
             icon: None,
             position: 0,

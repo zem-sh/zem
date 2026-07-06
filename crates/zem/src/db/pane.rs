@@ -1,5 +1,4 @@
 use anyhow::Result;
-use sqlx::Row;
 use crate::Pane;
 
 use super::{pane_from_row, Database};
@@ -8,8 +7,8 @@ impl Database {
     pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
         let extra_str = pane.extra.to_string();
         if pane.id == 0 {
-            let id: i32 = sqlx::query_scalar(
-                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) RETURNING id",
+            let row = sqlx::query(
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, created_at, updated_at",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -27,10 +26,10 @@ impl Database {
             .bind(pane.collection.as_deref())
             .fetch_one(&self.pool)
             .await?;
-            Ok(self.get_pane(id).await?.unwrap())
+            Ok(pane_from_row(&row)?)
         } else {
-            sqlx::query(
-                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14 WHERE id = ?15",
+            let row = sqlx::query(
+                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14 WHERE id = ?15 RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, created_at, updated_at",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -47,9 +46,12 @@ impl Database {
             .bind(extra_str.as_str())
             .bind(pane.collection.as_deref())
             .bind(pane.id)
-            .execute(&self.pool)
+            .fetch_optional(&self.pool)
             .await?;
-            Ok(self.get_pane(pane.id).await?.unwrap())
+            match row {
+                Some(row) => Ok(pane_from_row(&row)?),
+                None => Ok(pane.clone()),
+            }
         }
     }
 
@@ -88,52 +90,34 @@ impl Database {
         Ok(panes)
     }
 
-    pub async fn set_pane_collection(&self, pane_id: i32, collection: Option<&str>) -> Result<()> {
-        sqlx::query("UPDATE panes SET collection = ?1 WHERE id = ?2")
-            .bind(collection)
-            .bind(pane_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     pub async fn delete_pane(&self, id: i32) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM addon_data WHERE pane_id = ?1")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         sqlx::query("DELETE FROM panes WHERE id = ?1")
             .bind(id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    pub async fn append_addon_data(&self, addon_id: &str, pane_id: Option<i32>, kind: &str, data: &[u8]) -> Result<()> {
+    pub async fn append_addon_data(&self, addon_id: &str, pane_id: Option<i32>, key: &str, data: &[u8]) -> Result<()> {
         if data.is_empty() {
             return Ok(());
         }
         sqlx::query(
-            "INSERT INTO addon_data (addon_id, pane_id, kind, data) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, ?2, ?3, ?4)",
         )
         .bind(addon_id)
         .bind(pane_id)
-        .bind(kind)
+        .bind(key)
         .bind(data)
         .execute(&self.pool)
         .await?;
         Ok(())
-    }
-
-    pub async fn get_pane_cwd(&self, pane_id: i32) -> Result<Option<String>> {
-        let row = sqlx::query("SELECT cwd FROM panes WHERE id = ?1")
-            .bind(pane_id)
-            .fetch_optional(&self.pool)
-            .await?;
-        match row {
-            Some(row) => Ok(row.try_get("cwd")?),
-            None => Ok(None),
-        }
     }
 
     pub async fn set_pane_cwd(&self, pane_id: i32, cwd: &str) -> Result<()> {

@@ -64,7 +64,7 @@ export function EnvironmentsTab({
                 {env.id === activeEnvironmentId && (
                   <Check className="size-3.5 text-green-500 mr-1" />
                 )}
-                <span className="text-[10px] text-muted-foreground mr-2">{timeAgo(env.updated_at)}</span>
+                <span className="text-[10px] text-muted-foreground mr-2">{timeAgo(env.updatedAt)}</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger>
                     <Button variant="ghost" size="icon-xs">

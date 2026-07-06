@@ -10,8 +10,8 @@ use crate::constant::paths::{
     get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE,
 };
 use crate::db::open_database;
-use crate::grpc;
-use crate::grpc::addon_db::AddonDbServiceImpl;
+use crate::rpc;
+use crate::rpc::addon_db::AddonDbServiceImpl;
 
 use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
 
@@ -100,15 +100,14 @@ pub(crate) fn daemonize(foreground: bool, force: bool, data_dir: &Path, host: &s
                     .try_clone()
                     .context("failed to clone log file handle")?,
             )
-            .stderr(log_file)
-            .pid_file(get_pid_file(data_dir))
-            .chown_pid_file(true);
+            .stderr(log_file);
 
         match daemonize.start() {
             Ok(_) => {
                 if std::process::id() == my_pid {
                     std::process::exit(0);
                 }
+                write_pid_file(data_dir, std::process::id())?;
             }
             Err(e) => {
                 anyhow::bail!("Failed to daemonize: {}", e);
@@ -168,12 +167,16 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         let addr = format!("{}:{}", host, port);
         let _ = super::connection::add_server("local", &addr, &user.uuid);
         tracing::info!("Created default connection 'local' -> {}", addr);
+
+        // Create default session
+        let session = database.ensure_default_session(&user.uuid).await?;
+        tracing::info!("Created default session: {} (id: {})", session.name, session.id);
     }
 
-    let db = Arc::new(tokio::sync::Mutex::new(database));
+    let db = Arc::new(database);
 
     // Shared event broadcast channel for real-time updates
-    let (event_tx, _) = tokio::sync::broadcast::channel::<crate::proto::Event>(256);
+    let (event_tx, _) = tokio::sync::broadcast::channel::<crate::zem::Event>(256);
 
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
     let internal_socket = std::env::temp_dir().join("zem-internal.sock");
@@ -183,7 +186,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
-            if let Err(e) = grpc::serve_addon_db(addon_db_service, &internal_socket).await {
+            if let Err(e) = rpc::serve_addon_db(addon_db_service, &internal_socket).await {
                 tracing::error!("AddonDb socket error: {}", e);
             }
         })
@@ -211,7 +214,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let admin_handle = {
         let admin_socket = admin_socket.clone();
         tokio::spawn(async move {
-            if let Err(e) = grpc::serve_admin(admin_db, admin_socket.to_str().unwrap_or("")).await {
+            if let Err(e) = rpc::serve_admin(admin_db, admin_socket.to_str().unwrap_or("")).await {
                 tracing::error!("Admin socket error: {}", e);
             }
         })
@@ -220,9 +223,12 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    grpc::serve(db, addon_manager.clone(), &addr, event_tx)
+    rpc::serve(db, addon_manager.clone(), &addr, event_tx)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
+
+    // Shutdown all active streams before stopping
+    addon_manager.stream_manager().shutdown_all().await;
 
     // Fire server_stopped event to all addons
     addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;

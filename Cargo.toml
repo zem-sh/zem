@@ -12,8 +12,6 @@ members = [
 [workspace.dependencies]
 sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "time", "signal", "process", "fs"] }
-tonic = { version = "0.12", features = ["transport"] }
-prost = "0.13"
 connectrpc = { version = "0.8", features = ["server", "client"] }
 connectrpc-build = "0.8"
 buffa = { version = "0.8.1", features = ["json"] }
@@ -26,9 +24,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
-ringbuf = "0.5"
-async-trait = "0.1"
-base64 = "0.22"
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
 
 [workspace.dependencies.zem]
 path = "crates/zem"
@@ -38,3 +34,4 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+opt-level = "s"

@@ -1,9 +1,3 @@
-// Terminal defaults
-pub const DEFAULT_COLS: u16 = 80;
-pub const DEFAULT_ROWS: u16 = 24;
-pub const DEFAULT_WIDTH_PX: u16 = 640;
-pub const DEFAULT_HEIGHT_PX: u16 = 384;
-
 // Network defaults
 pub const DEFAULT_HOST: &str = "127.0.0.1";
 pub const DEFAULT_PORT: u16 = 50051;

@@ -44,8 +44,8 @@ function StatusBarContent({ onToggleMode, modeLabel }: {
       setEnvironments(envs)
 
       const result = await environmentApi.getActive(workspaceId!)
-      if (result.active_environment_id) {
-        const active = envs.find(e => e.id === result.active_environment_id)
+      if (result.activeEnvironmentId) {
+        const active = envs.find(e => e.id === result.activeEnvironmentId)
         setActiveEnv(active?.name ?? '')
       } else if (envs.length > 0) {
         setActiveEnv(envs[0].name)

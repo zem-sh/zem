@@ -5,10 +5,40 @@ const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct AddonCommandOptionChoice {
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonCommandOption {
+    pub name: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default = "default_option_type")]
+    pub r#type: String,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub choice: Vec<AddonCommandOptionChoice>,
+}
+
+fn default_option_type() -> String {
+    "string".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct AddonCommand {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub option: Vec<AddonCommandOption>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -31,6 +61,13 @@ pub struct AddonCollection {
 pub struct AddonEvent {
     #[serde(rename = "type")]
     pub event_type: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonStatus {
+    pub id: String,
+    #[serde(default)]
+    pub action: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -58,6 +95,8 @@ pub struct AddonManifest {
     pub collection: Vec<AddonCollection>,
     #[serde(default)]
     pub event: Vec<AddonEvent>,
+    #[serde(default)]
+    pub status: Vec<AddonStatus>,
 }
 
 impl AddonManifest {

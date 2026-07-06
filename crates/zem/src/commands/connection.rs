@@ -27,8 +27,8 @@ pub enum ConnectionCommand {
     user: String,
     },
 
-    /// Remove a connection
-    Remove {
+    /// Delete a connection
+    Delete {
         /// Connection name
         #[arg(value_name = "CONNECTION")]
         server: String,
@@ -181,7 +181,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
             println!("  User: {}", server.user.unwrap_or_default());
         }
 
-        ConnectionCommand::Remove { server } => {
+        ConnectionCommand::Delete { server } => {
             let removed = remove_server(&server)?;
             if json {
                 println!(
@@ -208,7 +208,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                     let addr = format!("http://{}", entry.address);
                     match crate::client::GrpcClient::connect(&addr).await {
                         Ok(mut client) => match client.get_user_info(uuid).await {
-                            Ok((_, username)) => Some((uuid.clone(), username)),
+                            Ok(info) => Some((uuid.clone(), info.username)),
                             Err(_) => {
                                 Some((uuid.clone(), "unknown (connection failed)".to_string()))
                             }

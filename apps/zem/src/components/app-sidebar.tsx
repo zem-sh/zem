@@ -16,7 +16,7 @@ import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Bell, CogFour, Download, Plus, Search } from '@mynaui/icons-react'
-import { useConnections, useWorkspacesTree } from '@/lib/queries'
+import { useWorkspacesTree } from '@/lib/queries'
 import { SidebarWorkspace } from './sidebar-workspace'
 import { SidebarCollections } from './sidebar-collections'
 import { useContextMenuStore } from '@/store/context-menu-store'
@@ -30,7 +30,6 @@ export function AppSidebar() {
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
 
   const { tree: workspaces } = useWorkspacesTree()
-  const { data: connections } = useConnections()
 
   const { data: addons } = useQuery({
     queryKey: ['addons'],
@@ -228,27 +227,22 @@ export function AppSidebar() {
           <CogFour strokeWidth={2.5} />
         </SidebarMenuButton>
         <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
-          {connections?.map((conn) => (
-            <Tooltip key={conn.name}>
-              <TooltipTrigger
-                render={
-                  <button
-                    className='shrink-0 inline-flex items-center justify-center rounded-md p-2 hover:bg-accent hover:text-accent-foreground transition-colors'
-                    onClick={() => { setSettingsOpen(true); setSettingsTab('connections') }}
-                  />
-                }
-              >
-                <span className={cn(
-                  'size-2 rounded-full',
-                  'bg-green-400'
-                )}></span>
-              </TooltipTrigger>
-              <TooltipContent side='top'>
-                <p>{conn.name}</p>
-                <p className='text-xs text-muted-foreground'>{conn.address}</p>
-              </TooltipContent>
-            </Tooltip>
-          ))}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  className='shrink-0 inline-flex items-center justify-center rounded-md p-2 hover:bg-accent hover:text-accent-foreground transition-colors'
+                  onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
+                />
+              }
+            >
+              <span className='size-2 rounded-full bg-green-400'></span>
+            </TooltipTrigger>
+            <TooltipContent side='top'>
+              <p>Server</p>
+              <p className='text-xs text-muted-foreground'>Connected</p>
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         <SidebarMenuButton

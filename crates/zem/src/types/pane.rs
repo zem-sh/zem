@@ -64,14 +64,4 @@ impl Pane {
             updated_at: now,
         }
     }
-
-    pub fn get_extra<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
-        self.extra.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
-    }
-
-    pub fn set_extra(&mut self, key: &str, value: serde_json::Value) {
-        if let serde_json::Value::Object(ref mut map) = self.extra {
-            map.insert(key.to_string(), value);
-        }
-    }
 }

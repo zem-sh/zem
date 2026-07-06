@@ -18,20 +18,14 @@ impl Database {
     }
 
     pub async fn create_environment(&self, workspace_id: i32, name: &str) -> Result<Environment> {
-        let id: i32 = sqlx::query_scalar(
-            "INSERT INTO environments (workspace_id, name) VALUES (?1, ?2) RETURNING id",
+        let row = sqlx::query(
+            "INSERT INTO environments (workspace_id, name) VALUES (?1, ?2) RETURNING id, workspace_id, name, created_at, updated_at",
         )
         .bind(workspace_id)
         .bind(name)
         .fetch_one(&self.pool)
-        .await?;
-        let row = sqlx::query(
-            "SELECT id, workspace_id, name, created_at, updated_at FROM environments WHERE id = ?1",
-        )
-        .bind(id)
-        .fetch_one(&self.pool)
         .await
-        .context("failed to fetch created environment")?;
+        .context("failed to create environment")?;
         Ok(environment_from_row(&row)?)
     }
 

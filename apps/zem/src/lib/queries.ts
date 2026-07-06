@@ -1,17 +1,13 @@
 import { useEffect } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 import {
-  connectionApi,
   workspaceApi,
   paneApi,
   tabApi,
-  type WorkspaceInfo,
-  type PaneInfo,
-  type TabInfo,
+  sessionApi,
   type CreatePaneArgs,
 } from './api'
+import { getClient, hasClient } from './connect-client'
 
 // ─── Module-level QueryClient (set by main.tsx at boot) ───────────────────────
 
@@ -25,74 +21,69 @@ export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
   _qc?.invalidateQueries(options)
 }
 
-// ─── Event-driven updates ───────────────────────────────────────────────────
+// ─── Event-driven updates via ConnectRPC streaming ───────────────────────────
 
 export function useEventsWatcher() {
   const qc = useQueryClient()
 
   useEffect(() => {
-    invoke('watch_events').catch(() => {})
+    let cancelled = false
+    let stream: any = null
 
-    const eventTypes = [
-      'workspace_created', 'workspace_deleted', 'workspace_focused',
-      'tab_created', 'tab_updated', 'tab_deleted', 'tab_focused',
-      'pane_created', 'pane_updated', 'pane_deleted', 'pane_focused',
-    ]
+    async function watchEvents() {
+      if (!hasClient()) return
 
-    const unlistenFns = eventTypes.map(eventType =>
-      listen(eventType, (event) => {
-        if (eventType.endsWith('_focused')) return
-        if (eventType.startsWith('workspace')) {
-          qc.invalidateQueries({ queryKey: ['workspaces'] })
-        }
-        if (eventType.startsWith('tab')) {
-          qc.invalidateQueries({ queryKey: ['tabs'] })
-        }
-        if (eventType.startsWith('pane')) {
-          const payload = event.payload as Record<string, unknown> | undefined
-          const tabId = payload && typeof payload === 'object' ? (payload as { tab_id?: number }).tab_id : undefined
-          if (tabId != null && eventType !== 'pane_deleted') {
-            qc.invalidateQueries({ queryKey: queryKeys.panes(tabId) })
-          } else {
-            qc.invalidateQueries({ queryKey: ['panes'] })
+      try {
+        const client = getClient()
+        stream = client.watchEvents({})
+        for await (const response of stream) {
+          if (cancelled) break
+          const event = response.event
+          if (!event) continue
+
+          const eventType = event.eventType
+          if (eventType.endsWith('_focused')) continue
+
+          if (eventType.startsWith('workspace')) {
+            qc.invalidateQueries({ queryKey: ['workspaces'] })
+          }
+          if (eventType.startsWith('tab')) {
+            qc.invalidateQueries({ queryKey: ['tabs'] })
+          }
+          if (eventType.startsWith('pane')) {
+            try {
+              const payload = JSON.parse(event.payload)
+              const tabId = payload?.tab_id
+              if (tabId != null && eventType !== 'pane_deleted') {
+                qc.invalidateQueries({ queryKey: queryKeys.panes(tabId) })
+              } else {
+                qc.invalidateQueries({ queryKey: ['panes'] })
+              }
+            } catch {
+              qc.invalidateQueries({ queryKey: ['panes'] })
+            }
           }
         }
-      })
-    )
+      } catch (e) {
+        if (!cancelled) {
+          console.error('[events] watch failed:', e)
+        }
+      }
+    }
+
+    watchEvents()
 
     return () => {
-      unlistenFns.forEach(fn => fn.then(unlisten => unlisten()))
+      cancelled = true
+      stream?.return?.()
     }
   }, [qc])
 }
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
 
-let _localConnectionName: string | null = null
-
-export async function getLocalConnectionName(): Promise<string> {
-  if (_localConnectionName != null) return _localConnectionName
-  const connections = await connectionApi.list()
-  const local = connections.find(s => s.name === 'local')
-  if (!local) {
-    const created = await connectionApi.add('local', '127.0.0.1:50051', '00000000-0000-0000-0000-000000000000')
-    _localConnectionName = created.name
-    return created.name
-  }
-  _localConnectionName = local.name
-  return local.name
-}
-
-export async function getConnectionNameByName(name: string): Promise<string> {
-  const connections = await connectionApi.list()
-  const conn = connections.find(s => s.name === name)
-  if (!conn) throw new Error(`connection '${name}' not found`)
-  return conn.name
-}
-
 export async function createWorkspace(name: string, cwd?: string, icon?: string) {
-  const connectionName = await getLocalConnectionName()
-  const result = await workspaceApi.create(connectionName, name, cwd, icon)
+  const result = await workspaceApi.create(name, cwd, icon)
   invalidateQueries({ queryKey: ['workspaces'] })
   return result
 }
@@ -116,13 +107,35 @@ export async function updateTab(id: number, name?: string, icon?: string, positi
 }
 
 export async function updatePane(id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string }) {
-  const result = await paneApi.update(id, args)
+  const result = await paneApi.update(id, args ? {
+    name: args.name,
+    cwd: args.cwd,
+    status: args.status,
+    width: args.width,
+    height: args.height,
+    columnIdx: args.column_idx,
+    rowIdx: args.row_idx,
+    position: args.position,
+  } : undefined)
   invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
 export async function createPane(args: CreatePaneArgs) {
-  const result = await paneApi.create(args)
+  const result = await paneApi.create({
+    tabId: args.tab_id,
+    kind: args.kind,
+    name: args.name,
+    cwd: args.cwd,
+    icon: args.icon,
+    description: args.description,
+    width: args.width,
+    height: args.height,
+    position: args.position,
+    columnIdx: args.column_idx,
+    rowIdx: args.row_idx,
+    extra: args.extra,
+  })
   invalidateQueries({ queryKey: ['panes'] })
   return result
 }
@@ -135,71 +148,28 @@ export async function deletePane(id: number) {
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
 export const queryKeys = {
-  connections: ['connections'] as const,
-  connectionStatus: () => [...queryKeys.connections, 'status'] as const,
-  workspaces: (connectionName: string) => ['workspaces', connectionName] as const,
+  workspaces: ['workspaces'] as const,
   tabs: (workspaceId: number) => ['tabs', workspaceId] as const,
   panes: (tabId: number) => ['panes', tabId] as const,
   env: (workspaceId: number) => ['env', workspaceId] as const,
   tasks: (workspaceId: number) => ['tasks', workspaceId] as const,
 } as const
 
-// ─── Connection Queries ─────────────────────────────────────────────────────
-
-export function useConnections() {
-  return useQuery({
-    queryKey: queryKeys.connections,
-    queryFn: async () => {
-      const connections = await connectionApi.list()
-      return connections
-    },
-    staleTime: 30_000,
-  })
-}
-
-export function useConnectionStatus() {
-  return useQuery({
-    queryKey: queryKeys.connectionStatus(),
-    queryFn: () => connectionApi.status(),
-    staleTime: 30_000,
-  })
-}
-
-export function useAddConnection() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (params: { name: string; address: string; user: string }) =>
-      connectionApi.add(params.name, params.address, params.user),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.connections })
-    },
-  })
-}
-
-export function useRemoveConnection() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (name: string) => connectionApi.remove(name),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.connections })
-    },
-  })
-}
-
 // ─── Workspace Queries ────────────────────────────────────────────────────────
 
-export function useWorkspaces(connectionName: string | undefined) {
+export function useWorkspaces() {
   return useQuery({
-    queryKey: queryKeys.workspaces(connectionName ?? ''),
+    queryKey: queryKeys.workspaces,
     queryFn: async () => {
-      return workspaceApi.list(connectionName!)
+      if (!hasClient()) return []
+      return workspaceApi.list()
     },
-    enabled: !!connectionName,
-    staleTime: 10_000,
+    staleTime: 0,
+    refetchOnMount: true,
   })
 }
 
-// ─── Workspaces Tree (aggregated across all connections) ──────────────────────
+// ─── Workspaces Tree ─────────────────────────────────────────────────────────
 
 export interface TreePane {
   id: number
@@ -237,100 +207,78 @@ export interface TreeWorkspace {
 }
 
 export function useWorkspacesTree() {
-  const { data: connections, isLoading: connectionsLoading } = useConnections()
+  const { data: allWorkspaces, isLoading: workspacesLoading } = useWorkspaces()
 
-  const connectionNames = (connections ?? []).map(s => s.name)
+  const wsIds = (allWorkspaces ?? []).map(w => w.id)
 
-  const workspaceQueries = useQueries({
-    queries: connectionNames.map(cName => ({
-      queryKey: queryKeys.workspaces(cName),
-      queryFn: async () => {
-        return workspaceApi.list(cName)
-      },
-      enabled: true,
-      staleTime: 30_000,
-    })),
-  })
-
-  const allWorkspaces: WorkspaceInfo[] = workspaceQueries.flatMap(q => q.data ?? [])
-
-  const wsIds = allWorkspaces.map(w => w.id)
-
-  // Fetch tabs for each workspace
   const tabQueries = useQueries({
     queries: wsIds.map(wId => ({
       queryKey: queryKeys.tabs(wId),
       queryFn: () => tabApi.list(wId),
-      enabled: true,
+      enabled: hasClient() && wsIds.length > 0,
       staleTime: 30_000,
     })),
   })
 
-  // Build a map of workspace_id -> tabs
-  const tabsByWs = new Map<number, TabInfo[]>()
+  const tabsByWs = new Map<number, typeof allWorkspaces extends (infer T)[] | undefined ? T[] : never>()
   for (let i = 0; i < wsIds.length; i++) {
     const tabs = tabQueries[i]?.data ?? []
-    tabsByWs.set(wsIds[i]!, tabs)
+    tabsByWs.set(wsIds[i]!, tabs as any)
   }
 
-  // Collect all tab IDs
   const allTabs = Array.from(tabsByWs.values()).flat()
-  const tabIds = allTabs.map(t => t.id)
+  const tabIds = allTabs.map((t: any) => t.id)
 
-  // Fetch panes for each tab
   const paneQueries = useQueries({
     queries: tabIds.map(tId => ({
       queryKey: queryKeys.panes(tId),
       queryFn: () => paneApi.listByTab(tId),
-      enabled: true,
+      enabled: hasClient() && tabIds.length > 0,
       staleTime: 30_000,
     })),
   })
 
-  // Build a map of tab_id -> panes
-  const panesByTab = new Map<number, PaneInfo[]>()
+  const panesByTab = new Map<number, any[]>()
   for (let i = 0; i < tabIds.length; i++) {
     const panes = paneQueries[i]?.data ?? []
     panesByTab.set(tabIds[i]!, panes)
   }
 
-  const isReady = !connectionsLoading
-    && workspaceQueries.every(q => !q.isLoading)
+  const isReady = !workspacesLoading
     && tabQueries.every(q => !q.isLoading)
     && paneQueries.every(q => !q.isLoading)
 
-  // Build tree: workspace → tabs → tiles (columns)
-  const treeWorkspaces = allWorkspaces.map(ws => {
+  const treeWorkspaces = (allWorkspaces ?? []).map(ws => {
     const wsTabs = tabsByWs.get(ws.id) ?? []
 
-    const treeTabs: TreeTab[] = wsTabs.map(tab => {
+    const treeTabs: TreeTab[] = (wsTabs as any[]).map(tab => {
       const tabPanes = panesByTab.get(tab.id) ?? []
 
-      const tileMap = new Map<number, PaneInfo[]>()
+      const tileMap = new Map<number, any[]>()
       for (const p of tabPanes) {
-        const list = tileMap.get(p.column_idx) ?? []
+        const list = tileMap.get(p.columnIdx) ?? []
         list.push(p)
-        tileMap.set(p.column_idx, list)
+        tileMap.set(p.columnIdx, list)
       }
 
       const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
       const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
         const panesInTile = tileMap.get(tileIdx)!
-        panesInTile.sort((a, b) => a.row_idx - b.row_idx)
+        panesInTile.sort((a: any, b: any) => a.rowIdx - b.rowIdx)
         return {
           id: `${tab.id}-${tileIdx}`,
-          panes: panesInTile.map(p => ({
+          panes: panesInTile.map((p: any) => ({
             id: p.id,
             kind: p.kind,
             title: p.name,
-            icon: p.icon,
-            cwd: p.cwd,
-            collection: p.collection,
-            status: p.status,
-            updated_at: p.updated_at,
+            icon: p.icon || null,
+            cwd: p.cwd || null,
+            collection: p.collection || null,
+            status: p.status || 'unknown',
+            updated_at: p.updatedAt || '',
           })),
           focusedPane: 0,
-          paneHeights: panesInTile.map(p => p.height ?? 1),
+          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
         }
       })
 
@@ -366,11 +314,11 @@ export function useWorkspacesTree() {
 export function useCreateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: { connectionName: string; name: string; cwd?: string; icon?: string }) => {
-      return workspaceApi.create(params.connectionName, params.name, params.cwd, params.icon)
+    mutationFn: async (params: { name: string; cwd?: string; icon?: string }) => {
+      return workspaceApi.create(params.name, params.cwd, params.icon)
     },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.workspaces(variables.connectionName) })
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.workspaces })
     },
   })
 }
@@ -423,7 +371,20 @@ export function useCreatePane() {
       column_idx: number
       row_idx: number
       extra?: string
-    }) => paneApi.create(params),
+    }) => paneApi.create({
+      tabId: params.tab_id,
+      kind: params.kind,
+      name: params.name,
+      cwd: params.cwd,
+      icon: params.icon,
+      description: params.description,
+      width: params.width,
+      height: params.height,
+      position: params.position,
+      columnIdx: params.column_idx,
+      rowIdx: params.row_idx,
+      extra: params.extra,
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
     },
@@ -443,7 +404,16 @@ export function useUpdatePane() {
       column_idx?: number
       row_idx?: number
       position?: number
-    }) => paneApi.update(params.id, params),
+    }) => paneApi.update(params.id, {
+      name: params.name,
+      cwd: params.cwd,
+      status: params.status,
+      width: params.width,
+      height: params.height,
+      columnIdx: params.column_idx,
+      rowIdx: params.row_idx,
+      position: params.position,
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
     },
@@ -563,6 +533,50 @@ export function useDeleteTab() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tabs'] })
       qc.invalidateQueries({ queryKey: ['panes'] })
+      qc.invalidateQueries({ queryKey: ['workspaces'] })
+    },
+  })
+}
+
+// ─── Session Queries ────────────────────────────────────────────────────────
+
+export const queryKeysSessions = {
+  sessions: ['sessions'] as const,
+  session: (id: number) => ['session', id] as const,
+}
+
+export function useSessions() {
+  return useQuery({
+    queryKey: queryKeysSessions.sessions,
+    queryFn: async () => {
+      if (!hasClient()) return []
+      const res = await sessionApi.list()
+      return res ?? []
+    },
+    staleTime: 0,
+  })
+}
+
+export function useCreateSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (params: { name: string }) => {
+      return sessionApi.create(params.name)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeysSessions.sessions })
+    },
+  })
+}
+
+export function useDeleteSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await sessionApi.delete(id)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeysSessions.sessions })
       qc.invalidateQueries({ queryKey: ['workspaces'] })
     },
   })

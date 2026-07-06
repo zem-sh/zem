@@ -121,6 +121,12 @@ pub enum PaneCommand {
         #[arg(value_name = "PID")]
         pane: i32,
     },
+
+    /// Clone a pane
+    Clone {
+        /// Pane name to clone
+        name: String,
+    },
 }
 
 pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
@@ -271,15 +277,16 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 }))?);
                 return Ok(());
             }
-            println!("ID:          {}", p.id);
-            println!("Tab:         {}", p.tab_id);
-            println!("Kind:        {}", p.kind.yellow());
-            println!("Name:        {}", p.name.cyan());
-            println!("Icon:        {}", p.icon.unwrap_or_default());
-            println!("Description: {}", p.description.unwrap_or_default());
-            println!("CWD:         {}", p.cwd.unwrap_or_default());
+            println!("{}:          {}", "ID".bold(), p.id);
+            println!("{}:         {}", "Tab".bold(), p.tab_id);
+            println!("{}:        {}", "Kind".bold(), p.kind.yellow());
+            println!("{}:        {}", "Name".bold(), p.name.cyan());
+            println!("{}:        {}", "Icon".bold(), p.icon.unwrap_or_default());
+            println!("{}: {}", "Description".bold(), p.description.unwrap_or_default());
+            println!("{}:         {}", "CWD".bold(), p.cwd.unwrap_or_default());
             println!(
-                "Status:      {}",
+                "{}:      {}",
+                "Status".bold(),
                 match p.status.as_str() {
                     "running" => "running".green().to_string(),
                     "error" => "error".red().to_string(),
@@ -287,15 +294,15 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                     _ => "idle".dimmed().to_string(),
                 }
             );
-            println!("Collection:  {}", p.collection.unwrap_or_default());
-            println!("Position:    {}", p.position);
-            println!("Column Idx:  {}", p.column_idx);
-            println!("Row Idx:     {}", p.row_idx);
+            println!("{}:  {}", "Collection".bold(), p.collection.unwrap_or_default());
+            println!("{}:    {}", "Position".bold(), p.position);
+            println!("{}:  {}", "Column Idx".bold(), p.column_idx);
+            println!("{}:     {}", "Row Idx".bold(), p.row_idx);
             if p.extra != "{}" && !p.extra.is_empty() {
-                println!("Extra:       {}", p.extra);
+                println!("{}:       {}", "Extra".bold(), p.extra);
             }
-            println!("Created:     {}", p.created_at);
-            println!("Updated:     {}", p.updated_at);
+            println!("{}:     {}", "Created".bold(), p.created_at);
+            println!("{}:     {}", "Updated".bold(), p.updated_at);
         }
 
         PaneCommand::Update {
@@ -362,6 +369,17 @@ pub async fn run(cmd: PaneCommand, client: &mut GrpcClient, json: bool) -> anyho
                 "{} Pane deleted",
                 "✓".green().bold()
             );
+        }
+
+        PaneCommand::Clone { name } => {
+            let data_dir = super::get_data_dir(None);
+            let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
+            let new_id = crate::commands::clone::clone_pane(&db, &name, None).await?;
+            if json {
+                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "pane_id": new_id}))?);
+            } else {
+                println!("{} Cloned pane '{}' as pane {}", "✓".green().bold(), name.cyan(), new_id.to_string().dimmed());
+            }
         }
     }
 

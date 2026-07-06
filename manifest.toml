@@ -11,12 +11,9 @@ name = "stats"
 
 [[pane.command]]
 name = "get_stats"
-description = ""
 
 [[pane.command]]
 name = "get_processes"
-description = ""
 
 [[pane.command]]
 name = "status"
-description = ""

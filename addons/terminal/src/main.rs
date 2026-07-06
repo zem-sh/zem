@@ -3,7 +3,6 @@ mod pty;
 mod scrollback;
 mod session;
 
-use std::sync::Arc;
 
 use zem_addon_sdk::AddonContext;
 use zem_addon_sdk::{init, Addon, Pane};
@@ -17,6 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let ctx = AddonContext::new(&db_endpoint, 0, &addon_id);
     let mgr = SessionManager::new(ctx);
+    mgr.load_settings().await;
 
     let on_create_mgr = mgr.clone();
     let on_destroy_mgr = mgr.clone();
@@ -34,11 +34,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .pane(
             Pane::new("terminal")
                 .collection("agent")
-                .on_create(move |pane_id, cwd, _ctx| {
+                .on_create(move |pane_id, cwd, extra, _ctx| {
                     let mgr = on_create_mgr.clone();
                     let cwd = cwd.to_string();
+                    let command = extra.get("command").and_then(|v| v.as_str()).map(|s| s.to_string());
+                    let args: Vec<String> = extra.get("args")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+                        .unwrap_or_default();
                     async move {
-                        mgr.create(pane_id, &cwd).await.map_err(|e| e.to_string())?;
+                        mgr.create(pane_id, &cwd, command.as_deref(), &args).await.map_err(|e| e.to_string())?;
                         Ok(serde_json::json!({}))
                     }
                 })

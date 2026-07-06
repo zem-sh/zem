@@ -1,17 +1,20 @@
 pub mod addon;
+pub mod clone;
 pub mod command;
 pub mod connection;
 pub mod environment;
-pub mod events;
+pub mod event;
 pub mod logs;
 pub mod notification;
 pub mod pane;
+pub mod preset;
 pub mod server_user;
+pub mod session;
 pub mod start;
 pub mod status;
 pub mod stop;
 pub mod tab;
-pub mod tasks;
+pub mod task;
 pub mod user;
 pub mod variable;
 pub mod workspace;
@@ -57,6 +60,12 @@ pub enum Commands {
         command: ServerCommand,
     },
 
+    /// Session management
+    Session {
+        #[command(subcommand)]
+        command: session::SessionCommand,
+    },
+
     /// Workspace management
     Workspace {
         #[command(subcommand)]
@@ -82,9 +91,15 @@ pub enum Commands {
     },
 
     /// Event streaming
-    Events {
+    Event {
         #[command(subcommand)]
-        command: events::EventsCommand,
+        command: event::EventCommand,
+    },
+
+    /// Preset management
+    Preset {
+        #[command(subcommand)]
+        command: preset::PresetCommand,
     },
 }
 
@@ -243,9 +258,13 @@ pub fn run() -> Result<()> {
             ServerCommand::Logs { follow } => return logs::handle_logs(*follow),
             ServerCommand::User { command } => {
                 let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
-                return rt.block_on(server_user::handle_user_command(command));
+                return rt.block_on(server_user::handle_user_command(command, args.json));
             }
         },
+        Commands::Preset { command } => {
+            let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+            return rt.block_on(preset::run(command.clone(), args.json));
+        }
         _ => {}
     }
 
@@ -258,10 +277,11 @@ pub fn run() -> Result<()> {
                 _ => "local".to_string(),
             }
         }
+        Commands::Session { .. } => "local".to_string(),
         Commands::Notification { .. } => "local".to_string(),
         Commands::Addon { .. } => "local".to_string(),
         Commands::Command { .. } => "local".to_string(),
-        Commands::Events { .. } => "local".to_string(),
+        Commands::Event { .. } => "local".to_string(),
         _ => unreachable!(),
     };
 
@@ -281,12 +301,15 @@ pub fn run() -> Result<()> {
             Commands::Workspace { command } => {
                 workspace::run(command.clone(), &mut conn, args.json).await
             }
+            Commands::Session { command } => {
+                session::run(command.clone(), &mut conn, args.json).await
+            }
             Commands::Notification { command } => {
                 notification::run(command.clone(), &mut conn, args.json).await
             }
             Commands::Addon { command } => addon::run(command.clone(), &mut conn, args.json).await,
             Commands::Command { command } => command::run(command.clone(), &mut conn, args.json).await,
-            Commands::Events { command } => events::run(command.clone(), &mut conn, args.json).await,
+            Commands::Event { command } => event::run(command.clone(), &mut conn, args.json).await,
             _ => unreachable!(),
         }
     })

@@ -4,7 +4,7 @@ use colored::Colorize;
 use crate::client::GrpcClient;
 use crate::resolver::resolve_workspace_id;
 use crate::table::DockerTable;
-use super::{environment, tasks, tab, pane, variable};
+use super::{environment, task, tab, pane, variable};
 
 #[derive(Subcommand, Clone)]
 pub enum WorkspaceCommand {
@@ -75,6 +75,12 @@ pub enum WorkspaceCommand {
         workspace: String,
     },
 
+    /// Clone a workspace with all its contents
+    Clone {
+        /// Workspace name to clone
+        name: String,
+    },
+
     /// Tab management
     Tab {
         #[command(subcommand)]
@@ -99,10 +105,10 @@ pub enum WorkspaceCommand {
         command: variable::VariableCommand,
     },
 
-    /// Tasks management
-    Tasks {
+    /// Task management
+    Task {
         #[command(subcommand)]
-        command: tasks::TasksCommand,
+        command: task::TaskCommand,
     },
 }
 
@@ -135,13 +141,21 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 return Ok(());
             }
 
+            // Fetch all environments once for all workspaces
+            let mut env_map: std::collections::HashMap<(i32, i32), String> = std::collections::HashMap::new();
+            for w in &workspaces {
+                if let Some(env_id) = w.active_environment_id {
+                    let envs = client.list_environments(w.id).await.unwrap_or_default();
+                    if let Some(env) = envs.iter().find(|e| e.id == env_id) {
+                        env_map.insert((w.id, env_id), env.name.clone());
+                    }
+                }
+            }
+
             let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ACTIVE ENV"]);
                 for w in &workspaces {
                     let active_env = match w.active_environment_id {
-                        Some(id) => {
-                            let envs = client.list_environments(w.id).await.unwrap_or_default();
-                            envs.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_default()
-                        }
+                        Some(id) => env_map.get(&(w.id, id)).cloned().unwrap_or_default(),
                         None => String::new(),
                     };
                     table.add_row(vec![
@@ -214,15 +228,15 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 }))?);
                 return Ok(());
             }
-            println!("ID:         {}", ws.id);
-            println!("Name:       {}", ws.name.cyan());
-            println!("CWD:        {}", ws.cwd.unwrap_or_default());
-            println!("Icon:       {}", ws.icon.unwrap_or_default());
-            println!("Pinned:     {}", ws.pinned);
-            println!("Position:   {}", ws.position);
-            println!("Active Env: {}", active_env_name.unwrap_or_else(|| "none".to_string()));
-            println!("Created:    {}", ws.created_at);
-            println!("Updated:    {}", ws.updated_at);
+            println!("{}:         {}", "ID".bold(), ws.id);
+            println!("{}:       {}", "Name".bold(), ws.name.cyan());
+            println!("{}:        {}", "CWD".bold(), ws.cwd.unwrap_or_default());
+            println!("{}:       {}", "Icon".bold(), ws.icon.unwrap_or_default());
+            println!("{}:     {}", "Pinned".bold(), ws.pinned);
+            println!("{}:   {}", "Position".bold(), ws.position);
+            println!("{}: {}", "Active Env".bold(), active_env_name.unwrap_or_else(|| "none".to_string()));
+            println!("{}:    {}", "Created".bold(), ws.created_at);
+            println!("{}:    {}", "Updated".bold(), ws.updated_at);
         }
 
         WorkspaceCommand::Update {
@@ -280,6 +294,17 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             );
         }
 
+        WorkspaceCommand::Clone { name } => {
+            let data_dir = super::get_data_dir(None);
+            let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
+            let new_id = crate::commands::clone::clone_workspace(&db, &name, None).await?;
+            if json {
+                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "workspace_id": new_id}))?);
+            } else {
+                println!("{} Cloned workspace '{}' as workspace {}", "✓".green().bold(), name.cyan(), new_id.to_string().dimmed());
+            }
+        }
+
         WorkspaceCommand::Tab { command } => {
             return tab::run(command, client, json).await;
         }
@@ -296,8 +321,8 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
             return variable::run(command, client, json).await;
         }
 
-        WorkspaceCommand::Tasks { command } => {
-            return tasks::run(command, client, json).await;
+        WorkspaceCommand::Task { command } => {
+            return task::run(command, client, json).await;
         }
     }
 

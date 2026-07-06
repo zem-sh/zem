@@ -99,7 +99,7 @@ function TasksTab() {
     setResult(null)
     try {
       const res = await tasksApi.run(workspaceId, task.name)
-      setResult({ name: task.name, exitCode: res.exit_code, output: res.output })
+      setResult({ name: task.name, exitCode: res.exitCode, output: res.output })
     } catch (e) {
       setResult({ name: task.name, exitCode: 1, output: String(e) })
     } finally {
@@ -239,7 +239,7 @@ function EnvVarsTab() {
                   <TableCell className="font-mono text-xs">{v.key}</TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">{v.value}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{v.environment}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updatedAt)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger>

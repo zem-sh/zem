@@ -15,6 +15,7 @@ export default defineConfig(async () => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "@zem/proto": path.resolve(__dirname, "../../gen"),
     },
   },
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
@@ -36,6 +37,12 @@ export default defineConfig(async () => ({
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
+    },
+    proxy: {
+      '/zem.ZemService': {
+        target: 'http://127.0.0.1:50051',
+        changeOrigin: true,
+      },
     },
   },
 }));

@@ -1,0 +1,322 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+use crate::context::AddonContext;
+use crate::types::OutputEvent;
+
+// ---------------------------------------------------------------------------
+// Type aliases (internal)
+// ---------------------------------------------------------------------------
+
+pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+pub(crate) type CommandHandler = Arc<dyn Fn(Option<&str>, &mut AddonContext) -> BoxFuture<Result<serde_json::Value, String>> + Send + Sync>;
+
+pub(crate) type AppEventHandler = Arc<dyn Fn(serde_json::Value, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
+
+pub(crate) type OnCreate = Arc<dyn Fn(i32, &str, &serde_json::Value, &mut AddonContext) -> BoxFuture<Result<serde_json::Value, String>> + Send + Sync>;
+pub(crate) type OnDestroy = Arc<dyn Fn(i32, &str, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
+pub(crate) type OnAttach = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
+pub(crate) type SubscribeOutput = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, String>> + Send + Sync>;
+
+// ---------------------------------------------------------------------------
+// Command
+// ---------------------------------------------------------------------------
+
+/// A named command that can be executed on a pane.
+pub struct Command {
+    pub name: String,
+    pub description: String,
+    pub title: String,
+    pub icon: String,
+    pub options: Vec<CommandOption>,
+    pub(crate) handler: CommandHandler,
+}
+
+#[derive(Debug, Clone)]
+pub struct CommandOption {
+    pub name: String,
+    pub label: String,
+    pub option_type: String,
+    pub default: String,
+    pub choices: Vec<CommandOptionChoice>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CommandOptionChoice {
+    pub value: String,
+    pub label: String,
+}
+
+impl Command {
+    pub fn new<F, Fut>(name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        Self {
+            name: name.to_string(),
+            description: String::new(),
+            title: String::new(),
+            icon: String::new(),
+            options: Vec::new(),
+            handler: Arc::new(move |pane, ctx| Box::pin(f(pane, ctx))),
+        }
+    }
+
+    pub fn description(mut self, desc: &str) -> Self {
+        self.description = desc.to_string();
+        self
+    }
+
+    pub fn title(mut self, title: &str) -> Self {
+        self.title = title.to_string();
+        self
+    }
+
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.to_string();
+        self
+    }
+
+    pub fn option(mut self, opt: CommandOption) -> Self {
+        self.options.push(opt);
+        self
+    }
+}
+
+impl CommandOption {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            label: name.to_string(),
+            option_type: "string".to_string(),
+            default: String::new(),
+            choices: Vec::new(),
+        }
+    }
+
+    pub fn label(mut self, label: &str) -> Self {
+        self.label = label.to_string();
+        self
+    }
+
+    pub fn r#type(mut self, t: &str) -> Self {
+        self.option_type = t.to_string();
+        self
+    }
+
+    pub fn default(mut self, d: &str) -> Self {
+        self.default = d.to_string();
+        self
+    }
+
+    pub fn choice(mut self, value: &str, label: &str) -> Self {
+        self.choices.push(CommandOptionChoice {
+            value: value.to_string(),
+            label: label.to_string(),
+        });
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Event
+// ---------------------------------------------------------------------------
+
+/// A global app event handler.
+pub struct Event {
+    pub event_type: String,
+    pub(crate) handler: AppEventHandler,
+}
+
+impl Event {
+    pub fn on<T, F, Fut>(event_type: &str, f: F) -> Self
+    where
+        T: serde::de::DeserializeOwned + Send + 'static,
+        F: Fn(T, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let f = Arc::new(f);
+        Self {
+            event_type: event_type.to_string(),
+            handler: Arc::new(move |payload, ctx| {
+                let f = Arc::clone(&f);
+                match serde_json::from_value(payload) {
+                    Ok(parsed) => Box::pin(f(parsed, ctx)),
+                    Err(e) => Box::pin(async move { Err(format!("failed to deserialize event payload: {}", e)) }),
+                }
+            }),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pane
+// ---------------------------------------------------------------------------
+
+/// A pane type that can be created in a workspace.
+pub struct Pane {
+    pub name: String,
+    pub collection: Option<String>,
+    pub commands: Vec<Command>,
+    pub(crate) on_create: Option<OnCreate>,
+    pub(crate) on_destroy: Option<OnDestroy>,
+    pub(crate) on_attach: Option<OnAttach>,
+    pub(crate) subscribe_output: Option<SubscribeOutput>,
+}
+
+impl Pane {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            collection: None,
+            commands: Vec::new(),
+            on_create: None,
+            on_destroy: None,
+            on_attach: None,
+            subscribe_output: None,
+        }
+    }
+
+    pub fn collection(mut self, collection: &str) -> Self {
+        self.collection = Some(collection.to_string());
+        self
+    }
+
+    pub fn command(mut self, cmd: Command) -> Self {
+        self.commands.push(cmd);
+        self
+    }
+
+    pub fn on_create<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(i32, &str, &serde_json::Value, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        self.on_create = Some(Arc::new(move |pane_id, cwd, extra, ctx| Box::pin(f(pane_id, cwd, extra, ctx))));
+        self
+    }
+
+    pub fn on_destroy<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(i32, &str, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.on_destroy = Some(Arc::new(move |pane_id, reason, ctx| Box::pin(f(pane_id, reason, ctx))));
+        self
+    }
+
+    pub fn on_attach<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(i32, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.on_attach = Some(Arc::new(move |pane_id, ctx| Box::pin(f(pane_id, ctx))));
+        self
+    }
+
+    pub fn subscribe_output<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(i32, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<mpsc::Receiver<OutputEvent>, String>> + Send + 'static,
+    {
+        self.subscribe_output = Some(Arc::new(move |pane_id, ctx| Box::pin(f(pane_id, ctx))));
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Status
+// ---------------------------------------------------------------------------
+
+/// A status item that appears in the addon's status bar.
+pub struct Status {
+    pub id: String,
+    pub action: String,
+}
+
+impl Status {
+    pub fn new(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            action: String::new(),
+        }
+    }
+
+    pub fn action(mut self, action: &str) -> Self {
+        self.action = action.to_string();
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Addon
+// ---------------------------------------------------------------------------
+
+/// The main addon definition.
+pub struct Addon {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub author: String,
+    pub min_zem_version: String,
+    pub platforms: Vec<String>,
+    pub panes: Vec<Pane>,
+    pub global_commands: Vec<Command>,
+    pub app_events: Vec<Event>,
+    pub statuses: Vec<Status>,
+}
+
+impl Addon {
+    pub fn new() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            version: "1.0.0".to_string(),
+            description: String::new(),
+            author: String::new(),
+            min_zem_version: "0.1.0".to_string(),
+            platforms: vec!["macos".into(), "linux".into()],
+            panes: Vec::new(),
+            global_commands: Vec::new(),
+            app_events: Vec::new(),
+            statuses: Vec::new(),
+        }
+    }
+
+    pub fn id(mut self, id: &str) -> Self { self.id = id.to_string(); self }
+    pub fn name(mut self, name: &str) -> Self { self.name = name.to_string(); self }
+    pub fn version(mut self, v: &str) -> Self { self.version = v.to_string(); self }
+    pub fn description(mut self, d: &str) -> Self { self.description = d.to_string(); self }
+    pub fn author(mut self, a: &str) -> Self { self.author = a.to_string(); self }
+    pub fn min_zem_version(mut self, v: &str) -> Self { self.min_zem_version = v.to_string(); self }
+
+    pub fn platform(mut self, p: &str) -> Self {
+        self.platforms.push(p.to_string());
+        self
+    }
+
+    pub fn pane(mut self, pane: Pane) -> Self {
+        self.panes.push(pane);
+        self
+    }
+
+    pub fn command(mut self, cmd: Command) -> Self {
+        self.global_commands.push(cmd);
+        self
+    }
+
+    pub fn event(mut self, event: Event) -> Self {
+        self.app_events.push(event);
+        self
+    }
+
+    pub fn status(mut self, status: Status) -> Self {
+        self.statuses.push(status);
+        self
+    }
+}
