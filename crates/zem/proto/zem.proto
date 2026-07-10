@@ -16,7 +16,9 @@ message Workspace {
   optional int32 active_environment_id = 9;
 }
 
-message ListWorkspacesRequest {}
+message ListWorkspacesRequest {
+  int32 session_id = 1;
+}
 
 message ListWorkspacesResponse {
   repeated Workspace workspaces = 1;

@@ -2,10 +2,13 @@ use super::GrpcClient;
 use buffa::MessageView;
 
 impl GrpcClient {
-    pub async fn list_workspaces(&mut self) -> anyhow::Result<Vec<crate::zem::Workspace>> {
+    pub async fn list_workspaces(&mut self, session_id: i32) -> anyhow::Result<Vec<crate::zem::Workspace>> {
         let client = self.require_client()?;
         let resp = client
-            .list_workspaces(crate::zem::ListWorkspacesRequest { ..Default::default() })
+            .list_workspaces(crate::zem::ListWorkspacesRequest {
+                session_id,
+                ..Default::default()
+            })
             .await?;
         let view = resp.view();
         let mut result = Vec::new();
@@ -20,6 +23,7 @@ impl GrpcClient {
         name: &str,
         cwd: Option<&str>,
         icon: Option<&str>,
+        session_id: i32,
     ) -> anyhow::Result<crate::zem::Workspace> {
         let client = self.require_client()?;
         let resp = client
@@ -27,6 +31,7 @@ impl GrpcClient {
                 name: name.to_string(),
                 cwd: cwd.map(|s| s.to_string()),
                 icon: icon.map(|s| s.to_string()),
+                session_id: Some(session_id),
                 ..Default::default()
             })
             .await?;

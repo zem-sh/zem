@@ -1,0 +1,62 @@
+import { addonApi } from '@/lib/api'
+
+interface AddonCommandDef {
+  name: string
+  description: string
+  pane: string | null
+  addonId: string
+}
+
+class AddonCommandCache {
+  private paneCommands = new Map<string, AddonCommandDef[]>()
+  private loaded = false
+
+  async getCommandsForPane(_paneId: number, paneKind: string): Promise<AddonCommandDef[]> {
+    const cached = this.paneCommands.get(paneKind)
+    if (cached) return cached
+    return []
+  }
+
+  async getCommandsForKind(paneKind: string): Promise<AddonCommandDef[]> {
+    const cached = this.paneCommands.get(paneKind)
+    if (cached) return cached
+    return []
+  }
+
+  async loadAll(): Promise<void> {
+    if (this.loaded) return
+    try {
+      const addons = await addonApi.listInstalled()
+      for (const addon of addons) {
+        for (const cmd of addon.commands) {
+          const pane = cmd.pane || null
+          if (pane) {
+            if (!this.paneCommands.has(pane)) {
+              this.paneCommands.set(pane, [])
+            }
+            this.paneCommands.get(pane)!.push({
+              name: cmd.name,
+              description: cmd.description || '',
+              pane,
+              addonId: addon.id,
+            })
+          }
+        }
+      }
+      this.loaded = true
+    } catch {
+      // Ignore errors during preload
+    }
+  }
+
+  invalidate(): void {
+    this.paneCommands.clear()
+    this.loaded = false
+  }
+
+  invalidateKind(paneKind: string): void {
+    this.paneCommands.delete(paneKind)
+  }
+}
+
+export const addonCache = new AddonCommandCache()

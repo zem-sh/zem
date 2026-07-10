@@ -272,7 +272,7 @@ pub fn run() -> Result<()> {
     let connection_name = match &args.command {
         Commands::Workspace { command } => {
             match command {
-                workspace::WorkspaceCommand::Ls { connection } => connection.clone(),
+                workspace::WorkspaceCommand::Ls { connection, .. } => connection.clone(),
                 workspace::WorkspaceCommand::Create { connection, .. } => connection.clone(),
                 _ => "local".to_string(),
             }

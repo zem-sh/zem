@@ -13,6 +13,10 @@ pub enum WorkspaceCommand {
         /// Connection name to use
         #[arg(long, short = 'c', default_value = "local")]
         connection: String,
+
+        /// Session ID to list workspaces for
+        #[arg(long, short = 's')]
+        session: i32,
     },
 
     /// Create a new workspace
@@ -20,6 +24,10 @@ pub enum WorkspaceCommand {
         /// Connection name to use
         #[arg(long, short = 'c', default_value = "local")]
         connection: String,
+
+        /// Session ID to create the workspace in
+        #[arg(long, short = 's')]
+        session: i32,
 
         /// Workspace name
         #[arg(long, short = 'n')]
@@ -114,8 +122,8 @@ pub enum WorkspaceCommand {
 
 pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
     match cmd {
-        WorkspaceCommand::Ls { connection: _ } => {
-            let workspaces = client.list_workspaces().await?;
+        WorkspaceCommand::Ls { connection: _, session } => {
+            let workspaces = client.list_workspaces(session).await?;
 
             if json {
                 let items: Vec<serde_json::Value> = workspaces
@@ -152,7 +160,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                 }
             }
 
-            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ACTIVE ENV"]);
+            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ENVIRONMENT"]);
                 for w in &workspaces {
                     let active_env = match w.active_environment_id {
                         Some(id) => env_map.get(&(w.id, id)).cloned().unwrap_or_default(),
@@ -170,6 +178,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
 
         WorkspaceCommand::Create {
             connection: _,
+            session,
             name,
             cwd,
             icon,
@@ -179,6 +188,7 @@ pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> 
                     &name,
                     cwd.as_deref(),
                     icon.as_deref(),
+                    session,
                 )
                 .await?;
             if json {

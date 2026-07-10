@@ -34,7 +34,8 @@ export function StatsPane({ paneId }: PaneComponentProps) {
       const result = await addonApi.runPaneCommand('stats', 'get_stats')
       if (!mountedRef.current) return
       if (result) {
-        const r = result as SystemStats
+        const raw = (result as any).data ?? result
+        const r = raw as SystemStats
         const newStats: SystemStats = {}
 
         if (r.cpu) {
@@ -96,7 +97,8 @@ export function StatsPane({ paneId }: PaneComponentProps) {
       const result = await addonApi.runPaneCommand('stats', 'get_processes')
       if (!mountedRef.current) return
       if (result) {
-        const r = result as ProcessInfo[]
+        const raw = (result as any).data ?? result
+        const r = Array.isArray(raw) ? raw as ProcessInfo[] : []
         setProcesses(r)
       }
     } catch (e) {

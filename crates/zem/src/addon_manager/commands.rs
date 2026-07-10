@@ -29,7 +29,12 @@ impl AddonManager {
         pane: Option<&str>,
         pane_id: Option<i32>,
     ) -> Result<serde_json::Value> {
-        let entry = self.entry_for_id(addon_id)?;
+        let entry = if addon_id.is_empty() {
+            let pane_name = pane.unwrap_or("");
+            self.entry_for_pane_name(pane_name)?
+        } else {
+            self.entry_for_id(addon_id)?
+        };
         let client = &entry.client;
         let resp = client
             .send_request("execute_command", serde_json::json!({

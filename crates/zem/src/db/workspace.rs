@@ -74,6 +74,18 @@ impl Database {
         Ok(workspaces)
     }
 
+    pub async fn list_workspaces_by_session(&self, session_id: i32) -> Result<Vec<Workspace>> {
+        let rows = sqlx::query("SELECT id, name, session_id, cwd, icon, position, pinned, active_environment_id, created_at, updated_at FROM workspaces WHERE session_id = ?1 ORDER BY position")
+            .bind(session_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut workspaces = Vec::new();
+        for row in rows {
+            workspaces.push(workspace_from_row(&row)?);
+        }
+        Ok(workspaces)
+    }
+
     pub async fn delete_workspace(&self, id: i32) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         sqlx::query(

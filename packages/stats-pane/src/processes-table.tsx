@@ -29,7 +29,7 @@ export function ProcessesTable({ processes }: ProcessesTableProps) {
     }
   }, [])
 
-  if (processes.length === 0) return null
+  if (!Array.isArray(processes) || processes.length === 0) return null
 
   const sorted = [...processes]
     .sort((a, b) => {

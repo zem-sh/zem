@@ -31,10 +31,14 @@ pub(super) fn workspace_to_proto(ws: Workspace) -> ProtoWorkspace {
 
 pub(super) async fn list_workspaces(
     ctx: &dyn ServiceContext,
-    _request: connectrpc::ServiceRequest<'_, ListWorkspacesRequest>,
+    request: connectrpc::ServiceRequest<'_, ListWorkspacesRequest>,
 ) -> connectrpc::ServiceResult<ListWorkspacesResponse> {
+    let req = request.view();
+    if req.session_id == 0 {
+        return Err(ConnectError::new(ErrorCode::InvalidArgument, "session_id is required".to_string()));
+    }
     let db = ctx.db();
-    let workspaces = db.list_workspaces().await.map_err(internal_err)?;
+    let workspaces = db.list_workspaces_by_session(req.session_id).await.map_err(internal_err)?;
     let proto_workspaces = workspaces.into_iter().map(workspace_to_proto).collect();
     Response::ok(ListWorkspacesResponse {
         workspaces: proto_workspaces,
@@ -48,8 +52,9 @@ pub(super) async fn create_workspace(
 ) -> connectrpc::ServiceResult<CreateWorkspaceResponse> {
     let req = request.view();
     let db = ctx.db();
+    let session_id = req.session_id.ok_or_else(|| ConnectError::new(ErrorCode::InvalidArgument, "session_id is required".to_string()))?;
 
-    let existing = db.list_workspaces().await.map_err(internal_err)?;
+    let existing = db.list_workspaces_by_session(session_id).await.map_err(internal_err)?;
     if let Some(ws) = existing.iter().find(|w| w.name == req.name) {
         return Response::ok(CreateWorkspaceResponse {
             workspace: Some(workspace_to_proto(ws.clone())).into(),
@@ -57,8 +62,6 @@ pub(super) async fn create_workspace(
         });
     }
 
-    // Get or create default session for the workspace
-    let session_id = req.session_id.unwrap_or(1); // Default to session 1 if not provided
     let mut ws = Workspace::new(req.name.to_string(), session_id);
     ws.cwd = req.cwd.as_ref().map(|s| s.to_string());
     ws.icon = req.icon.as_ref().map(|s| s.to_string());

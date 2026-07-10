@@ -3,9 +3,10 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter zem dev",
-    "build": "pnpm --filter theme build:themes && pnpm --filter zem build",
+    "build": "pnpm --filter zem build",
     "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane build",
-    "tauri": "pnpm --filter zem tauri",
+    "tauri:dev": "pnpm --filter @zem/app tauri dev",
+    "tauri:build": "pnpm --filter @zem/app tauri build",
     "build:wasm": "pnpm --filter @zem/terminal build:wasm"
   },
   "dependencies": {

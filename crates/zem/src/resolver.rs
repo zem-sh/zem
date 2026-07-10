@@ -6,7 +6,7 @@ pub async fn resolve_workspace_id(client: &mut GrpcClient, input: &str) -> anyho
         return Ok(id);
     }
 
-    let workspaces = client.list_workspaces().await?;
+    let workspaces = client.list_workspaces(0).await?;
     if let Some(ws) = workspaces.iter().find(|w| w.name == input) {
         return Ok(ws.id);
     }

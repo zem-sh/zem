@@ -11,7 +11,7 @@ export default defineConfig({
       fileName: () => 'index.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@zem/pane', '@zem/terminal'],
+      external: ['react', 'react-dom', '@zem/pane', '@zem/terminal', '@zem/lib/connect-client'],
       output: {
         assetFileNames: (assetInfo) => {
           if (assetInfo.name?.endsWith('.css')) return 'styles.css'

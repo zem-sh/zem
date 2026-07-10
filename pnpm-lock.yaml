@@ -28,7 +28,13 @@ importers:
         specifier: ^2.2.0
         version: 2.2.0
 
-  apps/zem:
+  apps/app:
+    devDependencies:
+      '@tauri-apps/cli':
+        specifier: ^2
+        version: 2.11.2
+
+  apps/web:
     dependencies:
       '@base-ui/react':
         specifier: ^1.4.1
@@ -139,9 +145,6 @@ importers:
         specifier: ^5.0.13
         version: 5.0.13(@types/react@19.2.14)(react@19.2.6)(use-sync-external-store@1.6.0(react@19.2.6))
     devDependencies:
-      '@tauri-apps/cli':
-        specifier: ^2
-        version: 2.11.2
       '@types/node':
         specifier: ^25.8.0
         version: 25.8.0

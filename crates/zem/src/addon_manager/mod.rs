@@ -292,6 +292,13 @@ impl AddonManager {
             .ok_or_else(|| anyhow::anyhow!("no addon with id '{}'", id))
     }
 
+    pub(crate) fn entry_for_pane_name(&self, pane_name: &str) -> Result<&AddonEntry> {
+        let key = self.pane_map.get(pane_name)
+            .ok_or_else(|| anyhow::anyhow!("no addon registered for pane '{}'", pane_name))?;
+        self.addons.get(key)
+            .ok_or_else(|| anyhow::anyhow!("addon not found for key '{}'", key))
+    }
+
     pub fn stream_manager(&self) -> &Arc<PaneStreamManager> {
         &self.stream_manager
     }
