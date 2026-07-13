@@ -34,9 +34,23 @@ export function SettingsSeparator() {
   return <Separator className="my-1" />
 }
 
+function cssColorToHex(cssColor: string): string {
+  const ctx = document.createElement('canvas').getContext('2d')!
+  ctx.fillStyle = '#000'
+  ctx.fillStyle = cssColor
+  const computed = ctx.fillStyle
+  if (computed.startsWith('#')) return computed
+  const m = computed.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  if (!m) return ''
+  const toHex = (n: number) => n.toString(16).padStart(2, '0')
+  return `#${toHex(+m[1])}${toHex(+m[2])}${toHex(+m[3])}`
+}
+
 function getThemeColor(varName: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim()
-  return value || ''
+  if (!value) return ''
+  if (value.startsWith('#')) return value
+  return cssColorToHex(value)
 }
 
 function resolveColorValue(value: string | undefined, themeVar: string): string {

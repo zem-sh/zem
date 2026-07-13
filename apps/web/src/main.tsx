@@ -2,9 +2,6 @@ import { StrictMode, useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
-import '@zem/empty-pane/styles.css'
-import '@zem/explorer-pane/styles.css'
-import '@zem/stats-pane/styles.css'
 
 import { RootLayout } from './routes/__root'
 import { ThemeProvider } from './components/theme-provider'
@@ -26,6 +23,9 @@ import { setQueryClient } from './lib/queries'
 import { WorkspacesProvider } from './components/workspaces-provider'
 import { useConnectionStore } from './store/connection-store'
 import { setBaseUrl, getBaseUrl } from './lib/api-client'
+import { LoadingOverlay } from './components/loading-overlay'
+import { useLoaderStore } from './store/loader-store'
+import './components/dotmatrix-loader.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -69,7 +69,7 @@ function resolveThemeMode(config: ZemConfig): 'dark' | 'light' {
 
 registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) => {
   const colors = getThemeColors('default', resolveThemeMode(config))
-  return colors?.['--card'] ?? ''
+  return colors?.['--pane'] ?? ''
 })
 
 // Border colors default to CSS variable references so they stay theme-reactive
@@ -135,6 +135,16 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
     return () => cleanup?.()
   }, [])
 
+  useEffect(() => {
+    if (!ready) return
+    const startTime = performance.now()
+    const minDisplay = 500
+    requestAnimationFrame(() => {
+      const remaining = Math.max(0, minDisplay - (performance.now() - startTime))
+      setTimeout(() => useLoaderStore.getState().hide(), remaining)
+    })
+  }, [ready])
+
   if (!ready) return null
 
   return <>{children}</>
@@ -149,11 +159,12 @@ function EventsWatcher() {
 const rootElement = document.getElementById('root')!
 if (!(window as any).__zemReactRoot) {
   const root = ReactDOM.createRoot(rootElement)
-  ;(window as any).__zemReactRoot = root
+    ; (window as any).__zemReactRoot = root
 
   initConfig().then(async () => {
     root.render(
       <StrictMode>
+        <LoadingOverlay />
         <QueryClientProvider client={queryClient}>
           <EventsWatcher />
           <ThemeProvider defaultTheme="dark">

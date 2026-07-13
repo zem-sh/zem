@@ -5,46 +5,12 @@ import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
 import { readConfig } from '@/lib/platform'
 
-// ─── Config parser ────────────────────────────────────────────────────────────
-
-interface ConfigAppearance {
-  sidebar_background_transparency: number
-  noise_amount: number
-  active_pane_opacity: number
-  inactive_pane_opacity: number
-}
-
-function parseToml(text: string): Record<string, Record<string, unknown>> {
-  const sections: Record<string, Record<string, unknown>> = {}
-  let currentSection = ''
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const sectionMatch = trimmed.match(/^\[(.+)\]$/)
-    if (sectionMatch) {
-      currentSection = sectionMatch[1]
-      sections[currentSection] = {}
-      continue
-    }
-    const kvMatch = trimmed.match(/^(\w+)\s*=\s*(.+)$/)
-    if (kvMatch && currentSection) {
-      let val: unknown = kvMatch[2].trim()
-      if (val === 'true') val = true
-      else if (val === 'false') val = false
-      else if (/^\d+$/.test(val as string)) val = parseInt(val as string, 10)
-      else if (/^".*"$/.test(val as string)) val = (val as string).slice(1, -1)
-      sections[currentSection][kvMatch[1]] = val
-    }
-  }
-  return sections
-}
-
 export async function loadAppearanceFromConfig(): Promise<void> {
   try {
-    const toml = await readConfig()
-    if (!toml) return
-    const sections = parseToml(toml)
-    const appearance = sections['appearance'] as unknown as ConfigAppearance | undefined
+    const raw = await readConfig()
+    if (!raw) return
+    const config = JSON.parse(raw)
+    const appearance = config?.appearance
     if (!appearance) return
 
     const updates: Record<string, unknown> = {}

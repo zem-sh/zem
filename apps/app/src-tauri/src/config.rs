@@ -5,7 +5,7 @@ pub fn config_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".config")
         .join("zem")
-        .join("config.toml")
+        .join("config.json")
 }
 
 #[tauri::command]

@@ -7,7 +7,7 @@ import { Overview } from '@/components/overview';
 import { useLayoutStore } from '@/store/layout-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { useCommandPaletteStore } from '@/store/command-palette-store';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
 import { createWorkspace } from '@/lib/queries';
 import { ConfirmDialog } from '@/lib/confirm-dialog';
@@ -15,7 +15,6 @@ import { TextEditDialog } from '@/lib/text-edit-dialog';
 import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore } from '@/store/connection-store';
-import { useIsFetching } from '@tanstack/react-query';
 
 export function RootLayout() {
   const {
@@ -29,13 +28,6 @@ export function RootLayout() {
   const activeSession = useConnectionStore(s => s.activeSession)
   const isEmpty = !activeSession
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
-  const fetchingCount = useIsFetching()
-  const dismissedRef = useRef(false)
-  const hasFetchedRef = useRef(false)
-
-  useEffect(() => {
-    if (fetchingCount > 0) hasFetchedRef.current = true
-  }, [fetchingCount])
 
 
 
@@ -101,18 +93,6 @@ export function RootLayout() {
     }
     body.style.backdropFilter = noiseAmount > 0 ? `blur(${noiseAmount}px)` : ''
   }, [backgroundColor, backgroundTransparency, noiseAmount])
-
-  useEffect(() => {
-    if (dismissedRef.current || !hasFetchedRef.current || fetchingCount > 0) return
-    dismissedRef.current = true
-    requestAnimationFrame(() => {
-      const loader = document.getElementById('app-loader')
-      if (loader) {
-        loader.style.opacity = '0'
-        setTimeout(() => loader.remove(), 300)
-      }
-    })
-  }, [fetchingCount])
 
   return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
     {!isEmpty && <AppSidebar />}

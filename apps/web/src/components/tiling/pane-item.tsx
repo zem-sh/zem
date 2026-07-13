@@ -84,7 +84,7 @@ export function PaneItem({
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
             borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
-            borderColor: isFocused ? theme.activeBorderColor : theme.inactiveBorderColor,
+            borderColor: isFocused ? theme.activeBorderColor || 'var(--border)' : theme.inactiveBorderColor || 'var(--border)',
             ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
           }}
         >

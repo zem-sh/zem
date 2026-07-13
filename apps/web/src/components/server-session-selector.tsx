@@ -5,7 +5,7 @@ import { useSessions, useCreateSession } from '@/lib/queries'
 import { setBaseUrl, getBaseUrl } from '@/lib/api-client'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Accordion } from '@/components/accordion'
-import { ChevronRight, ChevronsUpDown, User, CheckCircleOne, Plus } from '@mynaui/icons-react'
+import { ChevronRight, ChevronsUpDown, User, CheckCircleOne, Plus, X } from '@mynaui/icons-react'
 import { cn } from '@/lib/utils'
 import { AddServerDialog } from './dialog/add-server-dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -195,6 +195,19 @@ export function ServerSessionSelector() {
                 </Accordion>
               ))}
             </div>
+
+            {activeSession && (
+              <>
+                <div className="border-t border-border mx-2" />
+                <button
+                  onClick={clearActiveSession}
+                  className="mx-1 mb-1 flex items-center gap-2 p-2 rounded-lg text-xs text-muted-foreground hover:bg-foreground/10 hover:text-destructive transition-colors"
+                >
+                  <X className="size-3.5" />
+                  <span>Close session</span>
+                </button>
+              </>
+            )}
           </div>
         </PopoverContent>
       </Popover>

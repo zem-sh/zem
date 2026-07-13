@@ -36,12 +36,12 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Layout Background" description="Main content area background color">
-          <ColorPickerField value={layoutBackground} onChange={v => useSettingsStore.getState().setLayoutBackground(v)} />
+          <ColorPickerField value={layoutBackground} onChange={v => useSettingsStore.getState().setLayoutBackground(v)} themeVar="--playground" />
         </SettingsItem>
       </SettingsSection>
       <SettingsSection title="BACKGROUND">
         <SettingsItem label="Background Color" description="Custom background color override">
-          <ColorPickerField value={backgroundColor} onChange={v => useSettingsStore.getState().setBackgroundColor(v)} />
+          <ColorPickerField value={backgroundColor} onChange={v => useSettingsStore.getState().setBackgroundColor(v)} themeVar="--background" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Background Transparency" description="Background opacity">
@@ -78,7 +78,7 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Pane Background Color" description="Custom pane background color override">
-          <ColorPickerField value={paneBackgroundColor} onChange={v => useSettingsStore.getState().setPaneBackgroundColor(v)} />
+          <ColorPickerField value={paneBackgroundColor} onChange={v => useSettingsStore.getState().setPaneBackgroundColor(v)} themeVar="--pane" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Border Size" description="Pane border width">
@@ -98,11 +98,11 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Active Border Color" description="Border color of focused pane">
-          <ColorPickerField value={activeBorderColor} onChange={v => useSettingsStore.getState().setActiveBorderColor(v)} />
+          <ColorPickerField value={activeBorderColor} onChange={v => useSettingsStore.getState().setActiveBorderColor(v)} themeVar="--border" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Inactive Border Color" description="Border color of unfocused panes">
-          <ColorPickerField value={inactiveBorderColor} onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)} />
+          <ColorPickerField value={inactiveBorderColor} onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)} themeVar="--border" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Active Pane Opacity" description="Opacity of the focused pane">
