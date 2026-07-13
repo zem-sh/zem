@@ -5,7 +5,7 @@ import type { CellMetrics, GridConfig, GridState } from "./types";
  */
 export type FontMetricsProvider = {
   /** Return the scale factor for a given pixel size and sizing mode. */
-  scaleForSize(sizePx: number, sizeMode?: "em" | "height"): number;
+  scaleForSize(sizePx: number, sizeMode?: "em" | "height" | "width" | "upem"): number;
   /** Look up the glyph ID for a character, or null/undefined if missing. */
   glyphIdForChar(char: string): number | undefined | null;
   /** Return the advance width of a glyph in font units. */

@@ -1,106 +1,102 @@
-use super::context::ServiceContext;
-use super::helpers::internal_err;
-use crate::zem::{
-    ListVariableRequest, ListVariableResponse, GetVariableRequest, GetVariableResponse,
-    SetVariableRequest, SetVariableResponse, RemoveVariableRequest, RemoveVariableResponse,
-    ResolveVariableRequest, ResolveVariableResponse, Variable as ProtoVariable,
-};
-use connectrpc::error::{ConnectError, ErrorCode};
-use connectrpc::response::Response;
+use std::sync::Arc;
+use axum::extract::{Path, Query, Extension};
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use utoipa::IntoParams;
 
-pub(super) fn var_to_proto(v: crate::types::Variable) -> ProtoVariable {
-    ProtoVariable {
-        key: v.key,
-        value: v.value,
-        environment: v.environment,
-        created_at: v.created_at,
-        updated_at: v.updated_at,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    }
+use super::api_types::{ApiResponse, ListResponse, SetVariableBody};
+use super::context::AppContext;
+use super::helpers::{not_found, Result};
+
+use crate::types::Variable;
+
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/by-workspace/{workspace_id}", get(list_variables))
+        .route("/by-workspace/{workspace_id}/resolve", get(resolve_variables))
+        .route("/by-workspace/{workspace_id}/key/{key}", get(get_variable).put(set_variable).delete(remove_variable))
 }
 
-pub(super) async fn list_variable(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, ListVariableRequest>,
-) -> connectrpc::ServiceResult<ListVariableResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let vars = db.list_variables(req.workspace_id, &req.environment).await.map_err(internal_err)?;
-    let proto_vars = vars.into_iter().map(var_to_proto).collect();
-    Response::ok(ListVariableResponse {
-        vars: proto_vars,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[derive(Deserialize, IntoParams)]
+struct VarQuery {
+    environment: Option<String>,
 }
 
-pub(super) async fn get_variable(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, GetVariableRequest>,
-) -> connectrpc::ServiceResult<GetVariableResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let var = db.get_variable(req.workspace_id, &req.environment, &req.key).await.map_err(internal_err)?
-        .ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "variable not found".to_string()))?;
-    Response::ok(GetVariableResponse {
-        var: Some(var_to_proto(var)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/variables/by-workspace/{workspace_id}", tag = "variables",
+    params(("environment" = Option<String>, Query)),
+    responses((status = 200, body = ApiResponse<ListResponse<Variable>>))
+)]
+async fn list_variables(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+    Query(params): Query<VarQuery>,
+) -> Result<Json<ApiResponse<ListResponse<Variable>>>> {
+    let vars = ctx.db.list_variables(workspace_id, params.environment.as_deref().unwrap_or("development")).await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: vars } }))
 }
 
-pub(super) async fn set_variable(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, SetVariableRequest>,
-) -> connectrpc::ServiceResult<SetVariableResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let var = db.set_variable(req.workspace_id, &req.environment, &req.key, &req.value)
-        .await.map_err(internal_err)?;
+#[utoipa::path(get, path = "/api/variables/by-workspace/{workspace_id}/resolve", tag = "variables",
+    params(("environment" = Option<String>, Query)),
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+async fn resolve_variables(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+    Query(params): Query<VarQuery>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let vars = ctx.db.resolve_variable(workspace_id, params.environment.as_deref().unwrap_or("development")).await?;
+    Ok(Json(ApiResponse { data: serde_json::to_value(vars)? }))
+}
 
-    let event_payload = serde_json::json!({
-        "key": var.key,
-        "environment": var.environment,
-        "workspace_id": req.workspace_id,
-    });
-    ctx.addon_manager().fire_app_event("variable_updated", &event_payload).await;
+#[utoipa::path(get, path = "/api/variables/by-workspace/{workspace_id}/key/{key}", tag = "variables",
+    params(("environment" = Option<String>, Query)),
+    responses((status = 200, body = ApiResponse<Variable>), (status = 404))
+)]
+async fn get_variable(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((workspace_id, key)): Path<(i32, String)>,
+    Query(params): Query<VarQuery>,
+) -> Result<Json<ApiResponse<Variable>>> {
+    let var = ctx.db.get_variable(workspace_id, params.environment.as_deref().unwrap_or("development"), &key).await?
+        .ok_or_else(|| not_found("variable not found"))?;
+    Ok(Json(ApiResponse { data: var }))
+}
+
+#[utoipa::path(put, path = "/api/variables/by-workspace/{workspace_id}/key/{key}", tag = "variables",
+    request_body = SetVariableBody,
+    responses((status = 200, body = ApiResponse<Variable>))
+)]
+async fn set_variable(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((workspace_id, key)): Path<(i32, String)>,
+    Json(body): Json<SetVariableBody>,
+) -> Result<Json<ApiResponse<Variable>>> {
+    let env = body.environment.unwrap_or_else(|| "development".to_string());
+    let var = ctx.db.set_variable(workspace_id, &env, &key, &body.value).await?;
+
+    let event_payload = serde_json::json!({ "workspace_id": workspace_id, "key": key });
+    ctx.addon_manager.fire_app_event("variable_updated", &event_payload).await;
     ctx.broadcast_event("variable_updated", &event_payload);
 
-    Response::ok(SetVariableResponse {
-        var: Some(var_to_proto(var)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok(Json(ApiResponse { data: var }))
 }
 
-pub(super) async fn remove_variable(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, RemoveVariableRequest>,
-) -> connectrpc::ServiceResult<RemoveVariableResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    db.remove_variable(req.workspace_id, &req.environment, &req.key).await.map_err(internal_err)?;
+#[utoipa::path(delete, path = "/api/variables/by-workspace/{workspace_id}/key/{key}", tag = "variables",
+    params(("environment" = Option<String>, Query)),
+    responses((status = 204), (status = 404))
+)]
+async fn remove_variable(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((workspace_id, key)): Path<(i32, String)>,
+    Query(params): Query<VarQuery>,
+) -> Result<StatusCode> {
+    ctx.db.remove_variable(workspace_id, params.environment.as_deref().unwrap_or("development"), &key).await?;
 
-    let event_payload = serde_json::json!({
-        "key": req.key,
-        "environment": req.environment,
-        "workspace_id": req.workspace_id,
-    });
-    ctx.addon_manager().fire_app_event("variable_deleted", &event_payload).await;
+    let event_payload = serde_json::json!({ "workspace_id": workspace_id, "key": key });
+    ctx.addon_manager.fire_app_event("variable_deleted", &event_payload).await;
     ctx.broadcast_event("variable_deleted", &event_payload);
 
-    Response::ok(RemoveVariableResponse {
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
-}
-
-pub(super) async fn resolve_variable(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, ResolveVariableRequest>,
-) -> connectrpc::ServiceResult<ResolveVariableResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let vars_map = db.resolve_variable(req.workspace_id, &req.environment).await.map_err(internal_err)?;
-    let vars: buffa::__private::HashMap<String, String> = vars_map.into_iter().collect();
-    Response::ok(ResolveVariableResponse {
-        vars,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::client::GrpcClient;
 use crate::table::DockerTable;
+use crate::resolver::base_url;
 
 #[derive(Subcommand, Clone)]
 pub enum AddonCommand {
@@ -10,65 +10,33 @@ pub enum AddonCommand {
     Ls,
 }
 
-pub async fn run(cmd: AddonCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
+    let url = base_url("local")?;
+    let client = reqwest::Client::new();
+
     match cmd {
         AddonCommand::Ls => {
-            let addons = client.list_addons().await?;
+            let resp = client.get(format!("{}/api/addons", url)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+            let items = body["data"].as_array().cloned().unwrap_or_default();
 
-            if json {
-                let items: Vec<serde_json::Value> = addons
-                    .iter()
-                    .map(|a| {
-                        let commands: Vec<serde_json::Value> = a.commands.iter().map(|c| {
-                            serde_json::json!({
-                                "name": c.name,
-                                "description": c.description,
-                                "pane": c.pane,
-                            })
-                        }).collect();
-                        let collections: Vec<serde_json::Value> = a.collections.iter().map(|c| {
-                            serde_json::json!({
-                                "id": c.id,
-                                "name": c.name,
-                            })
-                        }).collect();
-                        let events: Vec<serde_json::Value> = a.events.iter().map(|e| {
-                            serde_json::json!({
-                                "type": e.r#type,
-                            })
-                        }).collect();
-                        serde_json::json!({
-                            "id": a.id,
-                            "name": a.name,
-                            "version": a.version,
-                            "description": a.description,
-                            "author": a.author,
-                            "panes": a.panes,
-                            "commands": commands,
-                            "collections": collections,
-                            "events": events,
-                        })
-                    })
-                    .collect();
-                println!("{}", serde_json::to_string(&items)?);
-                return Ok(());
-            }
+            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
 
-            if addons.is_empty() {
+            if items.is_empty() {
                 println!("{}", "No addons installed.".dimmed());
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["ID", "NAME", "VERSION", "COMMANDS", "COLLECTIONS"]);
-            for a in &addons {
-                let cmd_names: Vec<String> = a.commands.iter().map(|c| c.name.clone()).collect();
-                let coll_names: Vec<String> = a.collections.iter().map(|c| c.id.clone()).collect();
+            let mut table = DockerTable::new(vec!["ID", "NAME", "VERSION", "COMMANDS"]);
+            for a in &items {
+                let cmds: Vec<String> = a["commands"].as_array()
+                    .map(|arr| arr.iter().filter_map(|c| c["name"].as_str().map(String::from)).collect())
+                    .unwrap_or_default();
                 table.add_row(vec![
-                    a.id.clone(),
-                    a.name.clone(),
-                    a.version.clone(),
-                    cmd_names.join(", "),
-                    coll_names.join(", "),
+                    a["id"].as_str().unwrap_or("").to_string(),
+                    a["name"].as_str().unwrap_or("").to_string(),
+                    a["version"].as_str().unwrap_or("").to_string(),
+                    cmds.join(", "),
                 ]);
             }
             table.print();

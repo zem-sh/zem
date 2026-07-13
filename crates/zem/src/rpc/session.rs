@@ -1,224 +1,162 @@
-use super::context::ServiceContext;
-use super::helpers::internal_err;
-use crate::zem::{
-    CreateSessionRequest, CreateSessionResponse, DeleteSessionRequest, DeleteSessionResponse,
-    GetSessionRequest, GetSessionResponse, ListSessionsRequest, ListSessionsResponse,
-    RenameSessionRequest, RenameSessionResponse, SetSessionFocusRequest, SetSessionFocusResponse,
-    LockSessionRequest, LockSessionResponse, UnlockSessionRequest, UnlockSessionResponse,
-    AddSessionUserRequest, AddSessionUserResponse, RemoveSessionUserRequest, RemoveSessionUserResponse,
-    ListSessionUsersRequest, ListSessionUsersResponse, Session as ProtoSession, SessionUser as ProtoSessionUser,
-};
-use connectrpc::error::{ConnectError, ErrorCode};
-use connectrpc::response::Response;
+use std::sync::Arc;
+use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
+use axum::{Json, Router};
+use axum::routing::{delete, get, post, put};
 
-pub(super) async fn create_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, CreateSessionRequest>,
-) -> connectrpc::ServiceResult<CreateSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
+use super::api_types::*;
+use super::context::AppContext;
+use super::helpers::{not_found, Result};
 
-    // Get the first user as owner
-    let users = db.list_users().await.map_err(internal_err)?;
-    let owner = users.first().ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no users found".to_string()))?;
+use crate::types::{Session, SessionUser};
 
-    let session = db.create_session(&req.name, &owner.uuid).await.map_err(internal_err)?;
-
-    Response::ok(CreateSessionResponse {
-        session: Some(session_to_proto(session)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/", get(list_sessions).post(create_session))
+        .route("/{id}", get(get_session).delete(delete_session))
+        .route("/{id}/rename", put(rename_session))
+        .route("/{id}/focus", put(set_session_focus))
+        .route("/{id}/lock", post(lock_session))
+        .route("/{id}/unlock", post(unlock_session))
+        .route("/{id}/users", get(list_session_users).post(add_session_user))
+        .route("/{id}/users/{user_id}", delete(remove_session_user))
 }
 
-pub(super) async fn get_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, GetSessionRequest>,
-) -> connectrpc::ServiceResult<GetSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    let session = db.get_session(req.id).await.map_err(internal_err)?
-        .ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "session not found".to_string()))?;
-
-    Response::ok(GetSessionResponse {
-        session: Some(session_to_proto(session)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/sessions", tag = "sessions",
+    responses((status = 200, body = ApiResponse<ListResponse<Session>>))
+)]
+async fn list_sessions(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Result<Json<ApiResponse<ListResponse<Session>>>> {
+    let sessions = ctx.db.list_sessions().await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: sessions } }))
 }
 
-pub(super) async fn list_sessions(
-    ctx: &dyn ServiceContext,
-    _request: connectrpc::ServiceRequest<'_, ListSessionsRequest>,
-) -> connectrpc::ServiceResult<ListSessionsResponse> {
-    let db = ctx.db();
+#[utoipa::path(post, path = "/api/sessions", tag = "sessions",
+    request_body = CreateSessionBody,
+    responses((status = 201, body = ApiResponse<Session>))
+)]
+async fn create_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Json(body): Json<CreateSessionBody>,
+) -> Result<(StatusCode, Json<ApiResponse<Session>>)> {
+    // Get the default user UUID
+    let users = ctx.db.list_users().await.unwrap_or_default();
+    let owner_id = users.first().map(|u| u.uuid.as_str()).unwrap_or("");
 
-    let sessions = db.list_sessions().await.map_err(internal_err)?;
-    let items = sessions.into_iter().map(session_to_proto).collect();
+    let session = ctx.db.create_session(&body.name, owner_id).await?;
 
-    Response::ok(ListSessionsResponse {
-        sessions: items,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    // Create a default workspace for the new session
+    let ws = crate::types::Workspace::new("Workspace".to_string(), session.id);
+    ctx.db.upsert_workspace(&ws).await?;
+
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: session })))
 }
 
-pub(super) async fn delete_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, DeleteSessionRequest>,
-) -> connectrpc::ServiceResult<DeleteSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.delete_session(req.id).await.map_err(internal_err)?;
-
-    Response::ok(DeleteSessionResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/sessions/{id}", tag = "sessions",
+    responses((status = 200, body = ApiResponse<Session>), (status = 404))
+)]
+async fn get_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<Json<ApiResponse<Session>>> {
+    let session = ctx.db.get_session(id).await?
+        .ok_or_else(|| not_found("session not found"))?;
+    Ok(Json(ApiResponse { data: session }))
 }
 
-pub(super) async fn rename_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, RenameSessionRequest>,
-) -> connectrpc::ServiceResult<RenameSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.rename_session(req.id, &req.name).await.map_err(internal_err)?;
-
-    Response::ok(RenameSessionResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(delete, path = "/api/sessions/{id}", tag = "sessions",
+    responses((status = 204), (status = 404))
+)]
+async fn delete_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<StatusCode> {
+    ctx.db.delete_session(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
-pub(super) async fn set_session_focus(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, SetSessionFocusRequest>,
-) -> connectrpc::ServiceResult<SetSessionFocusResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    // Get the current user's active session
-    let users = db.list_users().await.map_err(internal_err)?;
-    let user = users.first().ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no users found".to_string()))?;
-    let session_id = user.active_session_id
-        .ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no active session".to_string()))?;
-
-    if let Some(ws_id) = req.focused_workspace_id {
-        db.set_focused_workspace(session_id, Some(ws_id)).await.map_err(internal_err)?;
-    }
-    if let Some(tab_id) = req.focused_tab_id {
-        db.set_focused_tab(session_id, Some(tab_id)).await.map_err(internal_err)?;
-    }
-    if let Some(pane_id) = req.focused_pane_id {
-        db.set_focused_pane(session_id, Some(pane_id)).await.map_err(internal_err)?;
-    }
-
-    Response::ok(SetSessionFocusResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(put, path = "/api/sessions/{id}/rename", tag = "sessions",
+    request_body = RenameSessionBody,
+    responses((status = 200), (status = 404))
+)]
+async fn rename_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    Json(body): Json<RenameSessionBody>,
+) -> Result<StatusCode> {
+    ctx.db.rename_session(id, &body.name).await?;
+    Ok(StatusCode::OK)
 }
 
-pub(super) async fn lock_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, LockSessionRequest>,
-) -> connectrpc::ServiceResult<LockSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.lock_session(req.id).await.map_err(internal_err)?;
-
-    Response::ok(LockSessionResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(put, path = "/api/sessions/{id}/focus", tag = "sessions",
+    request_body = SetSessionFocusBody,
+    responses((status = 200), (status = 404))
+)]
+async fn set_session_focus(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    Json(body): Json<SetSessionFocusBody>,
+) -> Result<StatusCode> {
+    ctx.db.set_focused_workspace(id, body.focused_workspace_id).await?;
+    ctx.db.set_focused_tab(id, body.focused_tab_id).await?;
+    ctx.db.set_focused_pane(id, body.focused_pane_id).await?;
+    Ok(StatusCode::OK)
 }
 
-pub(super) async fn unlock_session(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, UnlockSessionRequest>,
-) -> connectrpc::ServiceResult<UnlockSessionResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.unlock_session(req.id).await.map_err(internal_err)?;
-
-    Response::ok(UnlockSessionResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(post, path = "/api/sessions/{id}/lock", tag = "sessions",
+    responses((status = 200), (status = 404))
+)]
+async fn lock_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<StatusCode> {
+    ctx.db.lock_session(id).await?;
+    Ok(StatusCode::OK)
 }
 
-pub(super) async fn add_session_user(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, AddSessionUserRequest>,
-) -> connectrpc::ServiceResult<AddSessionUserResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.add_session_user(req.session_id, &req.user_id, &req.role).await.map_err(internal_err)?;
-
-    Response::ok(AddSessionUserResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(post, path = "/api/sessions/{id}/unlock", tag = "sessions",
+    responses((status = 200), (status = 404))
+)]
+async fn unlock_session(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<StatusCode> {
+    ctx.db.unlock_session(id).await?;
+    Ok(StatusCode::OK)
 }
 
-pub(super) async fn remove_session_user(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, RemoveSessionUserRequest>,
-) -> connectrpc::ServiceResult<RemoveSessionUserResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    db.remove_session_user(req.session_id, &req.user_id).await.map_err(internal_err)?;
-
-    Response::ok(RemoveSessionUserResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/sessions/{id}/users", tag = "sessions",
+    responses((status = 200, body = ApiResponse<ListResponse<SessionUser>>))
+)]
+async fn list_session_users(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<Json<ApiResponse<ListResponse<SessionUser>>>> {
+    let users = ctx.db.list_session_users(id).await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: users } }))
 }
 
-pub(super) async fn list_session_users(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, ListSessionUsersRequest>,
-) -> connectrpc::ServiceResult<ListSessionUsersResponse> {
-    let req = request.view();
-    let db = ctx.db();
-
-    let users = db.list_session_users(req.session_id).await.map_err(internal_err)?;
-    let items = users.into_iter().map(session_user_to_proto).collect();
-
-    Response::ok(ListSessionUsersResponse {
-        users: items,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(post, path = "/api/sessions/{id}/users", tag = "sessions",
+    request_body = AddSessionUserBody,
+    responses((status = 201), (status = 404))
+)]
+async fn add_session_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    Json(body): Json<AddSessionUserBody>,
+) -> Result<StatusCode> {
+    ctx.db.add_session_user(id, &body.user_id, &body.role).await?;
+    Ok(StatusCode::CREATED)
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────
-
-fn session_to_proto(session: crate::types::Session) -> ProtoSession {
-    ProtoSession {
-        id: session.id,
-        name: session.name,
-        owner_user_id: session.owner_user_id,
-        focused_workspace_id: session.focused_workspace_id,
-        focused_tab_id: session.focused_tab_id,
-        focused_pane_id: session.focused_pane_id,
-        locked: session.locked,
-        created_at: session.created_at,
-        last_active_at: session.last_active_at,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    }
-}
-
-fn session_user_to_proto(user: crate::types::SessionUser) -> ProtoSessionUser {
-    ProtoSessionUser {
-        session_id: user.session_id,
-        user_id: user.user_id,
-        role: user.role.as_str().to_string(),
-        joined_at: user.joined_at,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    }
+#[utoipa::path(delete, path = "/api/sessions/{id}/users/{user_id}", tag = "sessions",
+    responses((status = 204), (status = 404))
+)]
+async fn remove_session_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((id, user_id)): Path<(i32, String)>,
+) -> Result<StatusCode> {
+    ctx.db.remove_session_user(id, &user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

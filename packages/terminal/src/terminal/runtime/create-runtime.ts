@@ -330,8 +330,10 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   let lastCursorForCpr = { row: 1, col: 1 };
   function resolveCursorForCpr() {
     if (wasmHandle && wasmExports?.terminal_active_cursor_x && wasmExports?.terminal_active_cursor_y) {
-      const activeCol = wasmExports.terminal_active_cursor_x(wasmHandle);
-      const activeRow = wasmExports.terminal_active_cursor_y(wasmHandle);
+      const getActiveCol = wasmExports.terminal_active_cursor_x;
+      const getActiveRow = wasmExports.terminal_active_cursor_y;
+      const activeCol = getActiveCol(wasmHandle);
+      const activeRow = getActiveRow(wasmHandle);
       const cols = lastRenderState?.cols ?? 0;
       const rows = lastRenderState?.rows ?? 0;
       const inBounds =
@@ -514,9 +516,9 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     positionToCell,
     positionToPixel,
     getDefaultColors: () => ({
-      fg: floatsToRgb(defaultFg),
-      bg: floatsToRgb(defaultBg),
-      cursor: floatsToRgb(cursorFallback),
+      fg: floatsToRgb([...defaultFg]),
+      bg: floatsToRgb([...defaultBg]),
+      cursor: floatsToRgb([...cursorFallback]),
     }),
     getWindowMetrics: () => {
       const cols = Math.max(1, gridState.cols || 1);

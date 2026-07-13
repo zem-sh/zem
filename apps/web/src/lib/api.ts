@@ -1,11 +1,4 @@
-import { getClient, hasClient } from "./connect-client";
-
-function client() {
-  if (!hasClient()) {
-    throw new Error("No server connected. Please add a server first.");
-  }
-  return getClient();
-}
+import { apiFetch, apiPost, apiPut, apiDelete, WsConnection, decodeJson, encodeJson } from './api-client'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,164 +17,258 @@ export interface CreatePaneArgs {
   extra?: string
 }
 
+export interface Pane {
+  id: number
+  tab_id: number
+  kind: string
+  name: string
+  icon: string | null
+  description: string | null
+  cwd: string | null
+  status: string
+  width: number | null
+  height: number | null
+  position: number
+  column_idx: number
+  row_idx: number
+  extra: any
+  collection: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Workspace {
+  id: number
+  name: string
+  session_id: number
+  cwd: string | null
+  icon: string | null
+  position: number
+  pinned: boolean
+  active_environment_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Tab {
+  id: number
+  workspace_id: number
+  name: string
+  icon: string | null
+  position: number
+  pinned: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface Task {
+  name: string
+  command: string
+  description: string
+  depends: string[]
+  status: string
+  last_exit_code: number | null
+  last_output: string
+  last_run_at: string | null
+  last_run_by: string
+  allowed_runners: string[]
+}
+
+export interface TaskRun {
+  id: number
+  workspace_id: number
+  task_name: string
+  status: string
+  exit_code: number
+  output: string
+  started_at: string
+  finished_at: string | null
+  duration_secs: number | null
+  run_by: string
+}
+
+export interface Variable {
+  key: string
+  value: string
+  environment: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Environment {
+  id: number
+  workspace_id: number
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Notification {
+  id: number
+  title: string
+  body: string
+  level: string
+  source: string
+  scope_type: string
+  scope_id: number | null
+  read: boolean
+  created_at: string
+}
+
+export interface AddonInfo {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+  commands: any[]
+  collections: any[]
+  panes: string[]
+  events: any[]
+  statuses: any[]
+}
+
+export interface RunTaskResponse {
+  exit_code: number
+  output: string
+  run_id: number
+}
+
+export type EnvVar = Variable
+
 // ─── Workspace API ────────────────────────────────────────────────────────────
 
 export const workspaceApi = {
   list: async (sessionId?: number) => {
-    const res = await client().listWorkspaces({ sessionId: sessionId ?? 0 });
-    return res.workspaces;
+    const params = sessionId ? `?session_id=${sessionId}` : ''
+    const res = await apiFetch<{ data: { items: Workspace[] } }>(`/api/workspaces${params}`)
+    return res.data.items
   },
 
   create: async (name: string, cwd?: string, icon?: string) => {
-    const res = await client().createWorkspace({ name, cwd, icon });
-    return res.workspace!;
+    const res = await apiPost<{ data: Workspace }>('/api/workspaces', { name, cwd, icon })
+    return res.data
   },
 
   update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) => {
-    const res = await client().updateWorkspace({
-      id,
-      name,
-      cwd,
-      icon,
-      pinned,
-      activeEnvironmentId: activeEnvironment,
-    });
-    return res.workspace!;
+    const res = await apiPut<{ data: Workspace }>(`/api/workspaces/${id}`, {
+      name, cwd, icon, pinned, active_environment_id: activeEnvironment,
+    })
+    return res.data
   },
 
   delete: (id: number) =>
-    client().deleteWorkspace({ id }),
+    apiDelete(`/api/workspaces/${id}`),
 }
 
 // ─── Tab API ────────────────────────────────────────────────────────────────
 
 export const tabApi = {
   list: async (workspaceId: number) => {
-    const res = await client().listTabs({ workspaceId });
-    return res.tabs;
+    const res = await apiFetch<{ data: { items: Tab[] } }>(`/api/tabs/by-workspace/${workspaceId}`)
+    return res.data.items
   },
 
   create: async (workspaceId: number, name: string, icon?: string) => {
-    const res = await client().createTab({ workspaceId, name, icon });
-    return res.tab!;
+    const res = await apiPost<{ data: Tab }>('/api/tabs', { workspace_id: workspaceId, name, icon })
+    return res.data
   },
 
   update: async (id: number, name?: string, icon?: string, position?: number, pinned?: boolean) => {
-    const res = await client().updateTab({ id, name, icon, position, pinned });
-    return res.tab!;
+    const res = await apiPut<{ data: Tab }>(`/api/tabs/${id}`, { name, icon, position, pinned })
+    return res.data
   },
 
   delete: (id: number) =>
-    client().deleteTab({ id }),
+    apiDelete(`/api/tabs/${id}`),
 }
 
-// ─── Pane API ─────────────────────────────────────────────────────────────
+// ─── Pane API ─────────────────────────────────────────────────────────────────
 
 export const paneApi = {
   listByTab: async (tabId: number) => {
-    const res = await client().listPanes({ tabId });
-    return res.panes;
+    const res = await apiFetch<{ data: { items: Pane[] } }>(`/api/panes/by-tab/${tabId}`)
+    return res.data.items
   },
 
   listByWorkspace: async (workspaceId: number) => {
-    const res = await client().listPanes({ workspaceId });
-    return res.panes;
+    const res = await apiFetch<{ data: { items: Pane[] } }>(`/api/panes/by-workspace/${workspaceId}`)
+    return res.data.items
   },
 
   create: async (args: {
-    tabId: number;
-    kind: string;
-    name: string;
-    cwd?: string;
-    icon?: string;
-    description?: string;
-    width: number;
-    height: number;
-    position: number;
-    columnIdx: number;
-    rowIdx: number;
-    extra?: string;
+    tabId: number; kind: string; name: string; cwd?: string; icon?: string;
+    description?: string; width: number; height: number; position: number;
+    columnIdx: number; rowIdx: number; extra?: string;
   }) => {
-    const res = await client().createPane({
-      tabId: args.tabId,
-      kind: args.kind,
-      name: args.name,
-      cwd: args.cwd,
-      icon: args.icon,
-      description: args.description,
-      width: args.width,
-      height: args.height,
-      position: args.position,
-      columnIdx: args.columnIdx,
-      rowIdx: args.rowIdx,
-      extra: args.extra,
-    });
-    return res.pane!;
+    const res = await apiPost<{ data: Pane }>('/api/panes', {
+      tab_id: args.tabId, kind: args.kind, name: args.name, cwd: args.cwd,
+      icon: args.icon, description: args.description, width: args.width,
+      height: args.height, position: args.position, column_idx: args.columnIdx,
+      row_idx: args.rowIdx, extra: args.extra,
+    })
+    return res.data
   },
 
   update: async (id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; columnIdx?: number; rowIdx?: number; position?: number }) => {
-    const res = await client().updatePane({
-      id,
-      name: args?.name,
-      cwd: args?.cwd,
-      status: args?.status,
-      width: args?.width,
-      height: args?.height,
-      columnIdx: args?.columnIdx,
-      rowIdx: args?.rowIdx,
+    const res = await apiPut<{ data: Pane }>(`/api/panes/${id}`, {
+      name: args?.name, cwd: args?.cwd, status: args?.status, width: args?.width,
+      height: args?.height, column_idx: args?.columnIdx, row_idx: args?.rowIdx,
       position: args?.position,
-    });
-    return res.pane!;
+    })
+    return res.data
   },
 
   delete: (id: number) =>
-    client().deletePane({ id }),
+    apiDelete(`/api/panes/${id}`),
 }
 
 // ─── Env API ──────────────────────────────────────────────────────────────────
 
 export const envApi = {
   list: async (workspaceId: number, environment?: string) => {
-    const res = await client().listVariable({ workspaceId, environment });
-    return res.vars;
+    const params = environment ? `?environment=${encodeURIComponent(environment)}` : ''
+    const res = await apiFetch<{ data: { items: Variable[] } }>(`/api/variables/by-workspace/${workspaceId}${params}`)
+    return res.data.items
   },
 
   get: async (workspaceId: number, key: string, environment?: string) => {
-    const res = await client().getVariable({ workspaceId, environment, key });
-    return res.var;
+    const params = environment ? `?environment=${encodeURIComponent(environment)}` : ''
+    const res = await apiFetch<{ data: Variable }>(`/api/variables/by-workspace/${workspaceId}/key/${key}${params}`)
+    return res.data
   },
 
   set: async (workspaceId: number, key: string, value: string, environment: string = 'development') =>
-    client().setVariable({ workspaceId, environment, key, value }),
+    apiPut(`/api/variables/by-workspace/${workspaceId}/key/${key}`, { value, environment }),
 
-  remove: async (workspaceId: number, key: string, environment?: string) =>
-    client().removeVariable({ workspaceId, environment, key }),
+  remove: async (workspaceId: number, key: string, environment?: string) => {
+    const params = environment ? `?environment=${encodeURIComponent(environment)}` : ''
+    await apiDelete(`/api/variables/by-workspace/${workspaceId}/key/${key}${params}`)
+  },
 }
 
 export const environmentApi = {
   list: async (workspaceId: number) => {
-    const res = await client().listEnvironments({ workspaceId });
-    return res.environments;
+    const res = await apiFetch<{ data: { items: Environment[] } }>(`/api/environments/by-workspace/${workspaceId}`)
+    return res.data.items
   },
 
   create: async (workspaceId: number, name: string) => {
-    const res = await client().createEnvironment({ workspaceId, name });
-    return res.environment!;
+    const res = await apiPost<{ data: Environment }>(`/api/environments/by-workspace/${workspaceId}`, { name })
+    return res.data
   },
 
   delete: (id: number) =>
-    client().deleteEnvironment({ id }),
+    apiDelete(`/api/environments/${id}`),
 
   getActive: async (workspaceId: number) => {
-    const res = await client().getWorkspace({ id: workspaceId });
-    const ws = res.workspace!;
-    return { workspaceId: ws.id, activeEnvironmentId: ws.activeEnvironmentId };
+    const res = await apiFetch<{ data: Workspace }>(`/api/workspaces/${workspaceId}`)
+    return { workspaceId: res.data.id, activeEnvironmentId: res.data.active_environment_id }
   },
 
   setActive: async (workspaceId: number, environmentId: number) => {
-    const res = await client().updateWorkspace({ id: workspaceId, activeEnvironmentId: environmentId });
-    const ws = res.workspace!;
-    return { workspaceId: ws.id, activeEnvironmentId: ws.activeEnvironmentId };
+    const res = await apiPut<{ data: Workspace }>(`/api/workspaces/${workspaceId}`, { active_environment_id: environmentId })
+    return { workspaceId: res.data.id, activeEnvironmentId: res.data.active_environment_id }
   },
 }
 
@@ -189,44 +276,44 @@ export const environmentApi = {
 
 export const tasksApi = {
   list: async (workspaceId: number) => {
-    const res = await client().listTasks({ workspaceId });
-    return res.tasks;
+    const res = await apiFetch<{ data: { items: Task[] } }>(`/api/tasks/by-workspace/${workspaceId}`)
+    return res.data.items
   },
 
   get: async (workspaceId: number, name: string) => {
-    const res = await client().getTask({ workspaceId, name });
-    return res.task;
+    const res = await apiFetch<{ data: Task }>(`/api/tasks/${workspaceId}/${name}`)
+    return res.data
   },
 
   add: async (workspaceId: number, name: string, command: string, description?: string, depends?: string[]) => {
-    const res = await client().addTask({ workspaceId, name, command, description, depends: depends ?? [] });
-    return res.task!;
+    const res = await apiPost<{ data: Task }>('/api/tasks', {
+      workspace_id: workspaceId, name, command, description, depends: depends ?? [],
+    })
+    return res.data
   },
 
   run: async (workspaceId: number, name: string) => {
-    const res = await client().runTask({ workspaceId, name });
-    return { exitCode: res.exitCode, output: res.output };
+    const res = await apiPost<{ data: RunTaskResponse }>(`/api/tasks/${workspaceId}/${name}/run`, { user_id: '' })
+    return { exitCode: res.data.exit_code, output: res.data.output }
   },
 
   remove: async (workspaceId: number, name: string) =>
-    client().removeTask({ workspaceId, name }),
+    apiDelete(`/api/tasks/${workspaceId}/${name}`),
 }
 
-// ─── User API ──────────────────────────────────────────────────────────────
+// ─── User API ──────────────────────────────────────────────────────────────────
 
 export const userApi = {
   getUserInfo: async () => {
     try {
-      const res = await client().getUserInfo({ uuid: "" });
+      const res = await apiFetch<{ data: { uuid: string; username: string; active_session_id: number | null } }>('/api/user/info')
       return {
-        uuid: res.uuid,
-        username: res.username,
-        focusedWorkspaceId: res.focusedWorkspaceId,
-        focusedTabId: res.focusedTabId,
-        focusedPaneId: res.focusedPaneId,
-      };
+        uuid: res.data.uuid,
+        username: res.data.username,
+        activeSessionId: res.data.active_session_id,
+      }
     } catch {
-      return null;
+      return null
     }
   },
 
@@ -235,11 +322,11 @@ export const userApi = {
     focusedTabId?: number;
     focusedPaneId?: number;
   }) => {
-    await client().setFocus({
-      focusedWorkspaceId: focus.focusedWorkspaceId,
-      focusedTabId: focus.focusedTabId,
-      focusedPaneId: focus.focusedPaneId,
-    });
+    await apiPost('/api/user/focus', {
+      focused_workspace_id: focus.focusedWorkspaceId,
+      focused_tab_id: focus.focusedTabId,
+      focused_pane_id: focus.focusedPaneId,
+    })
   },
 }
 
@@ -247,8 +334,8 @@ export const userApi = {
 
 export const addonApi = {
   listInstalled: async () => {
-    const res = await client().listAddons({});
-    return res.addons;
+    const res = await apiFetch<{ data: AddonInfo[] }>('/api/addons')
+    return res.data
   },
 }
 
@@ -256,24 +343,16 @@ export const addonApi = {
 
 export const commandApi = {
   run: async (command: string, opts?: { addon?: string; pane?: string; params?: string }) => {
-    const stream = client().executeAddonCommand({
-      addonId: opts?.addon ?? "",
-      command,
-      params: opts?.params ?? "",
-      paneId: 0,
-      pane: opts?.pane ?? "",
-    });
-    const results: Array<{ isFinal: boolean; result: string; error: string }> = [];
-    for await (const msg of stream) {
-      results.push({ isFinal: msg.isFinal, result: msg.result, error: msg.error });
-      if (msg.isFinal) break;
-    }
-    const last = results[results.length - 1];
+    const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
+      `/api/addons/${opts?.addon ?? ''}/commands/${command}`,
+      { params: opts?.params ?? '', pane: opts?.pane ?? '' },
+    )
+    const result = res.data
     return {
-      success: !last?.error,
-      data: (() => { try { return JSON.parse(last?.result ?? "{}"); } catch { return {}; } })(),
-      error: last?.error || undefined,
-    };
+      success: !result.error,
+      data: (() => { try { return JSON.parse(result.result ?? '{}'); } catch { return {}; } })(),
+      error: result.error || undefined,
+    }
   },
 }
 
@@ -281,30 +360,48 @@ export const commandApi = {
 
 export const sessionApi = {
   list: async () => {
-    const res = await client().listSessions({});
-    return res.sessions;
+    const res = await apiFetch<{ data: { items: any[] } }>('/api/sessions')
+    return res.data.items
   },
 
   get: async (id: number) => {
-    const res = await client().getSession({ id });
-    return res.session;
+    const res = await apiFetch<{ data: any }>(`/api/sessions/${id}`)
+    return res.data
+  },
+
+  setFocus: async (id: number, focus: {
+    focused_workspace_id?: number | null;
+    focused_tab_id?: number | null;
+    focused_pane_id?: number | null;
+  }) => {
+    await apiPut(`/api/sessions/${id}/focus`, focus)
   },
 
   create: async (name: string) => {
-    const res = await client().createSession({ name });
-    return res.session!;
+    const res = await apiPost<{ data: any }>('/api/sessions', { name })
+    return res.data
   },
 
   delete: async (id: number) => {
-    await client().deleteSession({ id });
+    await apiDelete(`/api/sessions/${id}`)
   },
 
   rename: async (id: number, name: string) => {
-    await client().renameSession({ id, name });
+    await apiPut(`/api/sessions/${id}/rename`, { name })
   },
 }
 
-// ─── Utility ──────────────────────────────────────────────────────────────
+export interface Event {
+  event_type: string
+  payload: string
+  timestamp: number
+}
+
+// ─── WebSocket Streaming ────────────────────────────────────────────────────
+
+export { WsConnection, decodeJson, encodeJson }
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
 
 export function timeAgo(dateStr: string): string {
   if (!dateStr) return '-'
@@ -324,18 +421,3 @@ export function timeAgo(dateStr: string): string {
     return '-'
   }
 }
-
-// ─── Re-export types from proto ───────────────────────────────────────────
-
-export type {
-  Workspace,
-  Tab,
-  Pane,
-  Environment,
-  Variable,
-  Task,
-  RunTaskResponse,
-  AddonInfo,
-} from "@zem/proto/zem_pb";
-
-export type EnvVar = import("@zem/proto/zem_pb").Variable;

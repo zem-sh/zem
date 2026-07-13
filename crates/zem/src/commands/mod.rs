@@ -25,7 +25,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::constant::defaults::{DEFAULT_HOST, DEFAULT_PORT};
-pub(crate) use crate::constant::paths::get_admin_socket_path;
 use crate::constant::paths::{get_pid_file, get_server_info_file};
 
 #[derive(Parser)]
@@ -100,6 +99,42 @@ pub enum Commands {
     Preset {
         #[command(subcommand)]
         command: preset::PresetCommand,
+    },
+
+    /// User management
+    User {
+        #[command(subcommand)]
+        command: user::UserCommand,
+    },
+
+    /// Task management
+    Task {
+        #[command(subcommand)]
+        command: task::TaskCommand,
+    },
+
+    /// Tab management
+    Tab {
+        #[command(subcommand)]
+        command: tab::TabCommand,
+    },
+
+    /// Pane management
+    Pane {
+        #[command(subcommand)]
+        command: pane::PaneCommand,
+    },
+
+    /// Environment management
+    Environment {
+        #[command(subcommand)]
+        command: environment::EnvironmentCommand,
+    },
+
+    /// Variable management
+    Variable {
+        #[command(subcommand)]
+        command: variable::VariableCommand,
     },
 }
 
@@ -282,34 +317,42 @@ pub fn run() -> Result<()> {
         Commands::Addon { .. } => "local".to_string(),
         Commands::Command { .. } => "local".to_string(),
         Commands::Event { .. } => "local".to_string(),
+        Commands::User { .. } => "local".to_string(),
+        Commands::Task { .. } => "local".to_string(),
+        Commands::Tab { .. } => "local".to_string(),
+        Commands::Pane { .. } => "local".to_string(),
+        Commands::Environment { .. } => "local".to_string(),
+        Commands::Variable { .. } => "local".to_string(),
         _ => unreachable!(),
     };
 
-    let server_entry = connection::get_server_by_name(&connection_name)
+    let _server_entry = connection::get_server_by_name(&connection_name)
         .unwrap_or_else(|| {
             eprintln!("Error: connection '{}' not found. Run 'zem connection add' first.", connection_name);
             std::process::exit(1);
         });
 
-    let server_addr = format!("http://{}", server_entry.address);
-
     let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
     rt.block_on(async {
-        let mut conn = crate::client::GrpcClient::connect(&server_addr).await?;
-
         match &args.command {
             Commands::Workspace { command } => {
-                workspace::run(command.clone(), &mut conn, args.json).await
+                workspace::run(command.clone(), args.json).await
             }
             Commands::Session { command } => {
-                session::run(command.clone(), &mut conn, args.json).await
+                session::run(command.clone(), args.json).await
             }
             Commands::Notification { command } => {
-                notification::run(command.clone(), &mut conn, args.json).await
+                notification::run(command.clone(), args.json).await
             }
-            Commands::Addon { command } => addon::run(command.clone(), &mut conn, args.json).await,
-            Commands::Command { command } => command::run(command.clone(), &mut conn, args.json).await,
-            Commands::Event { command } => event::run(command.clone(), &mut conn, args.json).await,
+            Commands::Addon { command } => addon::run(command.clone(), args.json).await,
+            Commands::Command { command } => command::run(command.clone(), args.json).await,
+            Commands::Event { command } => event::run(command.clone(), args.json).await,
+            Commands::User { command } => user::run(command.clone(), args.json).await,
+            Commands::Task { command } => task::run(command.clone(), args.json).await,
+            Commands::Tab { command } => tab::run(command.clone(), args.json).await,
+            Commands::Pane { command } => pane::run(command.clone(), args.json).await,
+            Commands::Environment { command } => environment::run(command.clone(), args.json).await,
+            Commands::Variable { command } => variable::run(command.clone(), args.json).await,
             _ => unreachable!(),
         }
     })

@@ -1,75 +1,62 @@
-use super::context::ServiceContext;
-use super::helpers::internal_err;
-use crate::zem::{
-    CreateEnvironmentRequest, CreateEnvironmentResponse, DeleteEnvironmentRequest,
-    DeleteEnvironmentResponse, ListEnvironmentsRequest, ListEnvironmentsResponse,
-    Environment as ProtoEnvironment,
-};
-use serde_json::json;
-use connectrpc::response::Response;
+use std::sync::Arc;
+use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
+use axum::routing::{delete, get};
+use axum::{Json, Router};
 
-pub(super) fn env_to_proto(e: crate::db::Environment) -> ProtoEnvironment {
-    ProtoEnvironment {
-        id: e.id,
-        workspace_id: e.workspace_id,
-        name: e.name,
-        created_at: e.created_at,
-        updated_at: e.updated_at,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    }
+use super::api_types::{ApiResponse, CreateEnvironmentBody, ListResponse};
+use super::context::AppContext;
+use super::helpers::Result;
+
+use crate::db::Environment;
+
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/by-workspace/{workspace_id}", get(list_environments).post(create_environment))
+        .route("/{id}", delete(delete_environment))
 }
 
-pub(super) async fn list_environments(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, ListEnvironmentsRequest>,
-) -> connectrpc::ServiceResult<ListEnvironmentsResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let envs = db.list_environments(req.workspace_id).await.map_err(internal_err)?;
-    let proto_envs = envs.into_iter().map(env_to_proto).collect();
-    Response::ok(ListEnvironmentsResponse {
-        environments: proto_envs,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/environments/by-workspace/{workspace_id}", tag = "environments",
+    responses((status = 200, body = ApiResponse<ListResponse<Environment>>))
+)]
+async fn list_environments(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+) -> Result<Json<ApiResponse<ListResponse<Environment>>>> {
+    let envs = ctx.db.list_environments(workspace_id).await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: envs } }))
 }
 
-pub(super) async fn create_environment(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, CreateEnvironmentRequest>,
-) -> connectrpc::ServiceResult<CreateEnvironmentResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let env = db.create_environment(req.workspace_id, &req.name).await.map_err(internal_err)?;
+#[utoipa::path(post, path = "/api/environments/by-workspace/{workspace_id}", tag = "environments",
+    request_body = CreateEnvironmentBody,
+    responses((status = 201, body = ApiResponse<Environment>))
+)]
+async fn create_environment(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+    Json(body): Json<CreateEnvironmentBody>,
+) -> Result<(StatusCode, Json<ApiResponse<Environment>>)> {
+    let env = ctx.db.create_environment(workspace_id, &body.name).await?;
 
-    let event_payload = json!({
-        "environment_id": env.id,
-        "workspace_id": env.workspace_id,
-        "name": env.name,
-    });
-    ctx.addon_manager().fire_app_event("environment_created", &event_payload).await;
+    let event_payload = serde_json::json!({ "environment_id": env.id, "workspace_id": workspace_id });
+    ctx.addon_manager.fire_app_event("environment_created", &event_payload).await;
     ctx.broadcast_event("environment_created", &event_payload);
 
-    Response::ok(CreateEnvironmentResponse {
-        environment: Some(env_to_proto(env)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: env })))
 }
 
-pub(super) async fn delete_environment(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, DeleteEnvironmentRequest>,
-) -> connectrpc::ServiceResult<DeleteEnvironmentResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    db.delete_environment(req.id).await.map_err(internal_err)?;
+#[utoipa::path(delete, path = "/api/environments/{id}", tag = "environments",
+    responses((status = 204), (status = 404))
+)]
+async fn delete_environment(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<StatusCode> {
+    ctx.db.delete_environment(id).await?;
 
-    let event_payload = json!({
-        "environment_id": req.id,
-    });
-    ctx.addon_manager().fire_app_event("environment_deleted", &event_payload).await;
+    let event_payload = serde_json::json!({ "environment_id": id });
+    ctx.addon_manager.fire_app_event("environment_deleted", &event_payload).await;
     ctx.broadcast_event("environment_deleted", &event_payload);
 
-    Response::ok(DeleteEnvironmentResponse {
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok(StatusCode::NO_CONTENT)
 }

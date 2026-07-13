@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { userApi } from '@/lib/api'
+import { userApi, sessionApi } from '@/lib/api'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
 import { readConfig } from '@/lib/platform'
@@ -200,7 +200,7 @@ export const useConnectionStore = create<ConnectionState>()(
 
 export interface SessionData {
   version: 5
-  focusedWs: number
+  focusedWsId: number | null
   focusedTabId: number | null
   focusedPaneId: number | null
 }
@@ -208,10 +208,12 @@ export interface SessionData {
 export async function saveSession(): Promise<void> {
   try {
     const s = useLayoutStore.getState()
-    await userApi.setFocus({
-      focusedWorkspaceId: s.workspaces[s.focusedWs]?.id ?? undefined,
-      focusedTabId: s.workspaces[s.focusedWs]?.focusedTabId ?? undefined,
-      focusedPaneId: s.focusedPaneId ?? undefined,
+    const session = useConnectionStore.getState().activeSession
+    if (!session?.sessionId) return
+    await sessionApi.setFocus(session.sessionId, {
+      focused_workspace_id: s.workspaces[s.focusedWs]?.id ?? null,
+      focused_tab_id: s.workspaces[s.focusedWs]?.focusedTabId ?? null,
+      focused_pane_id: s.focusedPaneId ?? null,
     })
   } catch (e) {
     console.warn('[session] save failed:', e)
@@ -223,18 +225,16 @@ export async function loadSession(): Promise<SessionData | null> {
     const result = await userApi.getUserInfo()
     if (!result) return null
 
-    const s = useLayoutStore.getState()
-    let focusedWs = 0
-    if (result.focusedWorkspaceId) {
-      const idx = s.workspaces.findIndex(w => w.id === result.focusedWorkspaceId)
-      if (idx >= 0) focusedWs = idx
-    }
+    if (!result.activeSessionId) return null
+
+    const session = await sessionApi.get(result.activeSessionId)
+    if (!session) return null
 
     return {
       version: 5,
-      focusedWs,
-      focusedTabId: result.focusedTabId ?? null,
-      focusedPaneId: result.focusedPaneId ?? null,
+      focusedWsId: session.focused_workspace_id ?? null,
+      focusedTabId: session.focused_tab_id ?? null,
+      focusedPaneId: session.focused_pane_id ?? null,
     }
   } catch {
     return null
@@ -242,14 +242,61 @@ export async function loadSession(): Promise<SessionData | null> {
 }
 
 export async function loadSessionIntoStore(data: SessionData): Promise<void> {
-  const focusedPaneId = data.focusedPaneId ?? null
+  // Try to apply immediately. If workspaces haven't loaded yet, retry.
+  if (applySessionFocus(data)) {
+    await loadAppearanceFromConfig()
+    return
+  }
 
-  useLayoutStore.setState({
-    focusedWs: data.focusedWs,
-    focusedPaneId,
+  // Workspaces not loaded yet — poll until they are (max 5s)
+  await new Promise<void>(resolve => {
+    let attempts = 0
+    const interval = setInterval(() => {
+      attempts++
+      if (applySessionFocus(data) || attempts > 50) {
+        clearInterval(interval)
+        resolve()
+      }
+    }, 100)
   })
 
   await loadAppearanceFromConfig()
+}
+
+function applySessionFocus(data: SessionData): boolean {
+  const { workspaces } = useLayoutStore.getState()
+  if (workspaces.length === 0) return false
+
+  let focusedWs = 0
+  if (data.focusedWsId != null) {
+    const idx = workspaces.findIndex(w => w.id === data.focusedWsId)
+    if (idx >= 0) focusedWs = idx
+  }
+
+  const ws = workspaces[focusedWs]
+  if (!ws) return false
+
+  let focusedTabId = ws.focusedTabId ?? ws.tabs[0]?.id ?? null
+  if (data.focusedTabId != null && ws.tabs.some(t => t.id === data.focusedTabId)) {
+    focusedTabId = data.focusedTabId
+  }
+
+  let focusedPaneId = useLayoutStore.getState().focusedPaneId
+  if (data.focusedPaneId != null) {
+    const allPanes = ws.tabs.flatMap(t => t.panes)
+    if (allPanes.some(p => p.id === data.focusedPaneId)) {
+      focusedPaneId = data.focusedPaneId
+    }
+  }
+  if (focusedPaneId == null) {
+    const tab = ws.tabs.find(t => t.id === focusedTabId) ?? ws.tabs[0]
+    focusedPaneId = tab?.panes[0]?.id ?? null
+  }
+
+  // Update workspace focusedTabId
+  const updatedWorkspaces = workspaces.map((w, i) => i === focusedWs ? { ...w, focusedTabId } : w)
+  useLayoutStore.setState({ workspaces: updatedWorkspaces, focusedWs, focusedPaneId })
+  return true
 }
 
 export async function deleteSession(): Promise<void> {

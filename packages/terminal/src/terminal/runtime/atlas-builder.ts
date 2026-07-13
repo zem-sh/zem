@@ -1,6 +1,6 @@
 import type { Font, FontAtlas, FontEntry, FontSizeMode } from "../fonts";
 import type {
-  AtlasOptions,
+  MsdfAtlasOptions as AtlasOptions,
   GlyphRasterizeOptions,
   Matrix2D,
   Matrix3x3,
@@ -79,9 +79,6 @@ type BuildGlyphAtlasWithConstraintsOptions = {
   padding: number;
   maxWidth: number;
   maxHeight: number;
-  pixelMode: number;
-  hinting: boolean;
-  hintTarget?: AtlasOptions["hintTarget"];
   rasterizeGlyph?: RasterizeGlyphFn;
   rasterizeGlyphWithTransform?: RasterizeGlyphWithTransformFn;
   glyphMeta?: Map<number, GlyphConstraintMeta>;
@@ -126,7 +123,6 @@ type BuildAtlasDeps = {
   rasterizeGlyph?: RasterizeGlyphFn;
   rasterizeGlyphWithTransform?: RasterizeGlyphWithTransformFn;
   hinting: boolean;
-  hintTarget?: AtlasOptions["hintTarget"];
   nerdConstraintSignature: (
     glyphMeta: Map<number, GlyphConstraintMeta> | undefined,
     constraintContext: AtlasConstraintContext | null | undefined,
@@ -214,76 +210,13 @@ export function buildFontAtlasIfNeeded(params: BuildFontAtlasParams): BuildFontA
     rasterizeGlyph,
     rasterizeGlyphWithTransform,
     hinting,
-    hintTarget,
     nerdConstraintSignature,
     constants,
     resolvePreferNearest,
   } = deps;
-  const resolvedHintTarget = hintTarget ?? "auto";
-
-  const scaleOverride = fontScaleOverride(entry, fontScaleOverrides);
-  const effectiveFontSizePx = Math.max(
-    1,
-    Math.round(fontSizePx * (atlasScale || 1) * scaleOverride),
-  );
-
-  let needsRebuild =
-    !entry.atlas ||
-    entry.fontSizePx !== effectiveFontSizePx ||
-    entry.atlasScale !== (atlasScale || 1) ||
-    entry.atlasHinting !== hinting ||
-    (entry.atlasHintTarget ?? "auto") !== resolvedHintTarget;
-
-  const isSymbol = isSymbolFont(entry);
-  const constraintSignature = isSymbol ? nerdConstraintSignature(glyphMeta, constraintContext) : "";
-
-  if (!needsRebuild && isSymbol && (entry.constraintSignature ?? "") !== constraintSignature) {
-    needsRebuild = true;
-  }
-
-  if (!needsRebuild) {
-    for (const glyphId of neededGlyphIds) {
-      if (!entry.glyphIds.has(glyphId)) {
-        needsRebuild = true;
-        break;
-      }
-    }
-  }
-
-  if (!needsRebuild && glyphMeta && glyphMeta.size && isSymbol) {
-    const widthMaps = entry.atlas?.glyphsByWidth;
-    if (!widthMaps) {
-      needsRebuild = true;
-    } else {
-      for (const [glyphId, meta] of glyphMeta.entries()) {
-        const widths = meta.widths ?? new Set([meta.constraintWidth ?? 1]);
-        for (const width of widths) {
-          if (!widthMaps.get(width)?.has(glyphId)) {
-            needsRebuild = true;
-            break;
-          }
-        }
-        if (needsRebuild) break;
-      }
-    }
-  }
-
-  if (!needsRebuild) {
-    return {
-      rebuilt: false,
-      atlas: entry.atlas ?? null,
-      rgba: null,
-      preferNearest: false,
-    };
-  }
-
-  const union = new Set(entry.glyphIds);
-  for (const glyphId of neededGlyphIds) union.add(glyphId);
-  if (union.size === 0) {
-    return { rebuilt: false, atlas: null, rgba: null, preferNearest: false };
-  }
 
   const useHinting = hinting;
+  const isSymbol = isSymbolFont(entry);
   const atlasPadding = isSymbol
     ? Math.max(constants.atlasPadding, constants.symbolAtlasPadding)
     : constants.atlasPadding;
@@ -291,6 +224,10 @@ export function buildFontAtlasIfNeeded(params: BuildFontAtlasParams): BuildFontA
   const glyphPixelMode = resolveGlyphPixelMode(entry);
   const colorGlyphAtlas = glyphPixelMode === constants.pixelModeRgbaValue || glyphPixelMode === 4;
   const useCanvasColorAtlas = colorGlyphAtlas;
+  const union = new Set(neededGlyphIds);
+  const effectiveFontSizePx = fontSizePx;
+  const constraintSignature = nerdConstraintSignature(glyphMeta, constraintContext);
+  const resolvedHintTarget = "auto";
 
   let atlas: FontAtlas | null = null;
   if (isSymbol && rasterizeGlyph && rasterizeGlyphWithTransform && constraintContext && glyphMeta) {
@@ -300,9 +237,6 @@ export function buildFontAtlasIfNeeded(params: BuildFontAtlasParams): BuildFontA
       fontSize: effectiveFontSizePx,
       sizeMode,
       padding: atlasPadding,
-      pixelMode: glyphPixelMode,
-      hinting: useHinting,
-      hintTarget: resolvedHintTarget,
       maxWidth: atlasMaxSize,
       maxHeight: atlasMaxSize,
       rasterizeGlyph,
@@ -351,9 +285,6 @@ export function buildFontAtlasIfNeeded(params: BuildFontAtlasParams): BuildFontA
       fontSize: effectiveFontSizePx,
       sizeMode,
       padding: atlasPadding,
-      pixelMode: glyphPixelMode,
-      hinting: useHinting,
-      hintTarget: resolvedHintTarget,
       maxWidth: atlasMaxSize,
       maxHeight: atlasMaxSize,
     });

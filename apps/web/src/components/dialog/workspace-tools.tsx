@@ -239,7 +239,7 @@ function EnvVarsTab() {
                   <TableCell className="font-mono text-xs">{v.key}</TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">{v.value}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{v.environment}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updatedAt)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger>

@@ -1,0 +1,255 @@
+import type { PtyTransport } from '@zem/terminal'
+
+// ─── Shared server URL state ───────────────────────────────────────────────
+
+let _serverUrl: string = ''
+
+export function setServerUrl(url: string) {
+  _serverUrl = url.replace(/^http/, 'ws')
+}
+
+export function getServerUrl(): string {
+  return _serverUrl
+}
+
+// ─── Self-contained WsConnection ──────────────────────────────────────────
+
+class WsConnection {
+  private ws: WebSocket | null = null
+  private path: string
+
+  constructor(path: string) {
+    this.path = path
+  }
+
+  private getUrl(): string {
+    return `${_serverUrl}${this.path}`
+  }
+
+  connect(
+    onMessage: (data: string) => void,
+    onOpen?: () => void,
+    onClose?: () => void,
+    onError?: (e: Event) => void,
+  ) {
+    const url = this.getUrl()
+    this.ws = new WebSocket(url)
+    this.ws.onmessage = (e) => onMessage(e.data as string)
+    this.ws.onopen = () => onOpen?.()
+    this.ws.onclose = () => onClose?.()
+    this.ws.onerror = (e) => onError?.(e)
+  }
+
+  send(data: string) {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(data)
+    }
+  }
+
+  close() {
+    this.ws?.close()
+    this.ws = null
+  }
+
+  get connected(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN
+  }
+}
+
+// ─── Pane types ─────────────────────────────────────────────────────────────
+
+interface PaneOutput {
+  pane_id: number
+  data: number[]
+  kind: string
+}
+
+interface PaneInput {
+  pane_id: number
+  data: number[]
+  kind: string
+}
+
+// State for WebSocket PTY connection
+interface WsPtyState {
+  paneId: number | null
+  connected: boolean
+  ws: WsConnection | null
+}
+
+// Track all active transports for cleanup on app close
+const activeTransports = new Map<number, WsPtyState>()
+
+// Global cleanup on app close
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    for (const [, state] of activeTransports) {
+      if (state.connected && state.ws) {
+        state.ws.close()
+      }
+    }
+    activeTransports.clear()
+  })
+}
+
+// ─── Create PTY transport ──────────────────────────────────────────────────
+
+// Create a PtyTransport backed by WebSocket bidirectional streaming
+export function createGrpcPtyTransport(
+  fixedPaneId?: number,
+  state: WsPtyState = { paneId: null, connected: false, ws: null }
+): PtyTransport {
+  let onDataCallback: ((data: string) => void) | null = null
+  let onExitCallback: ((code: number) => void) | null = null
+  let onErrorCallback: ((message: string) => void) | null = null
+  let onConnectCallback: (() => void) | null = null
+  let onDisconnectCallback: (() => void) | null = null
+
+  // Pending input queue for messages before stream is ready
+  let inputQueue: Array<{ kind: string; data: Uint8Array }> = []
+
+  return {
+    connect: async (options) => {
+      const paneId = fixedPaneId ?? (options as any).paneId ?? 0
+      const cwd = options.cwd
+
+      // Store callbacks
+      if (options.callbacks) {
+        onDataCallback = options.callbacks.onData ?? null
+        onExitCallback = options.callbacks.onExit ?? null
+        onErrorCallback = options.callbacks.onError ?? null
+        onConnectCallback = options.callbacks.onConnect ?? null
+        onDisconnectCallback = options.callbacks.onDisconnect ?? null
+      }
+
+      // Close existing connection if any
+      if (state.paneId !== null && state.paneId !== paneId && state.ws) {
+        state.ws.close()
+      }
+
+      const ws = new WsConnection(`/ws/panes/${paneId}/stream`)
+      state.ws = ws
+      state.paneId = paneId
+
+      // Connect and handle messages
+      ws.connect(
+        // onMessage
+        (data) => {
+          const msg = JSON.parse(data) as PaneOutput
+          if (!msg) return
+
+          switch (msg.kind) {
+            case 'output':
+              onDataCallback?.(new TextDecoder().decode(new Uint8Array(msg.data)))
+              break
+            case 'exit': {
+              try {
+                const exitData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                onExitCallback?.(exitData.code ?? 0)
+              } catch {
+                onExitCallback?.(0)
+              }
+              break
+            }
+            case 'error': {
+              try {
+                const errData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                onErrorCallback?.(errData.message ?? 'unknown error')
+              } catch {
+                onErrorCallback?.('unknown error')
+              }
+              break
+            }
+          }
+        },
+        // onOpen
+        () => {
+          state.connected = true
+          onConnectCallback?.()
+          options.callbacks?.onConnect?.()
+
+          // Send init message
+          const initData = new TextEncoder().encode(JSON.stringify({ cwd }))
+          const initMsg: PaneInput = { pane_id: paneId, data: Array.from(initData), kind: 'init' }
+          ws.send(JSON.stringify(initMsg))
+
+          // Flush queued messages
+          for (const msg of inputQueue) {
+            const paneMsg: PaneInput = { pane_id: paneId, data: Array.from(msg.data), kind: msg.kind }
+            ws.send(JSON.stringify(paneMsg))
+          }
+          inputQueue = []
+        },
+        // onClose
+        () => {
+          state.connected = false
+          state.ws = null
+          state.paneId = null
+          activeTransports.delete(paneId)
+          onDisconnectCallback?.()
+        },
+        // onError
+        (e) => {
+          if (state.connected) {
+            onErrorCallback?.(String(e))
+          }
+        },
+      )
+
+      activeTransports.set(paneId, state)
+    },
+
+    disconnect: () => {
+      if (state.ws) {
+        state.ws.close()
+      }
+      if (state.paneId !== null) {
+        activeTransports.delete(state.paneId)
+      }
+      state.connected = false
+      state.paneId = null
+      state.ws = null
+      onDisconnectCallback?.()
+    },
+
+    sendInput: (data: string) => {
+      if (state.paneId === null || !state.connected || !state.ws) {
+        inputQueue.push({ kind: 'input', data: new TextEncoder().encode(data) })
+        return true
+      }
+      const msg: PaneInput = { pane_id: state.paneId, data: Array.from(new TextEncoder().encode(data)), kind: 'input' }
+      state.ws.send(JSON.stringify(msg))
+      return true
+    },
+
+    resize: (cols: number, rows: number, meta?: Record<string, unknown>) => {
+      const resizeData = new TextEncoder().encode(JSON.stringify({
+        cols,
+        rows,
+        widthPx: (meta as any)?.widthPx ?? cols * 8,
+        heightPx: (meta as any)?.heightPx ?? rows * 16,
+      }))
+      if (state.paneId === null || !state.connected || !state.ws) {
+        inputQueue.push({ kind: 'resize', data: resizeData })
+        return true
+      }
+      const msg: PaneInput = { pane_id: state.paneId, data: Array.from(resizeData), kind: 'resize' }
+      state.ws.send(JSON.stringify(msg))
+      return true
+    },
+
+    isConnected: () => state.connected,
+
+    destroy: () => {
+      if (state.ws) {
+        state.ws.close()
+      }
+      if (state.paneId !== null) {
+        activeTransports.delete(state.paneId)
+      }
+      state.connected = false
+      state.paneId = null
+      state.ws = null
+    },
+  }
+}

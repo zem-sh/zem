@@ -1,208 +1,75 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::client::GrpcClient;
 use crate::table::DockerTable;
+use crate::resolver::base_url;
 
 #[derive(Subcommand, Clone)]
 pub enum NotificationCommand {
     /// List notifications
-    Ls {
-        /// Filter by scope: global, workspace, pane
-        #[arg(long, short = 's')]
-        scope: Option<String>,
-
-        /// Filter by workspace or pane ID
-        #[arg(long)]
-        scope_id: Option<i32>,
-
-        /// Only show unread notifications
-        #[arg(long, short = 'u')]
-        unread: bool,
-    },
-
-    /// Push a new notification
+    Ls,
+    /// Push a notification
     Push {
-        /// Notification title
-        #[arg(long, short = 't')]
         title: String,
-
-        /// Notification body
-        #[arg(long, short = 'b')]
         body: String,
-
-        /// Notification level: info, warning, error
-        #[arg(long, short = 'l', default_value = "info")]
+        #[arg(short, long, default_value = "info")]
         level: String,
-
-        /// Source identifier (e.g., addon name, system)
-        #[arg(long, default_value = "user")]
-        source: String,
-
-        /// Scope type: global, workspace, pane
-        #[arg(long, short = 's', default_value = "global")]
-        scope: String,
-
-        /// Scope ID (required for workspace/pane scope)
-        #[arg(long)]
-        scope_id: Option<i32>,
     },
-
-    /// Get a notification
-    Get {
-        /// Notification ID
-        id: i32,
-    },
-
-    /// Mark a notification as read
-    MarkRead {
-        /// Notification ID
-        id: i32,
-    },
-
-    /// Delete a notification
-    Delete {
-        /// Notification ID
-        id: i32,
-    },
+    /// Mark notification as read
+    Read { id: i32 },
+    /// Remove a notification
+    Rm { id: i32 },
 }
 
-pub async fn run(cmd: NotificationCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
+    let url = base_url("local")?;
+    let client = reqwest::Client::new();
+
     match cmd {
-        NotificationCommand::Ls { scope, scope_id, unread, .. } => {
-            let notifications = client
-                .list_notifications(
-                    scope.as_deref(),
-                    scope_id,
-                    if unread { Some(true) } else { None },
-                )
-                .await?;
+        NotificationCommand::Ls => {
+            let resp = client.get(format!("{}/api/notifications", url)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
 
-            if json {
-                let items: Vec<serde_json::Value> = notifications
-                    .iter()
-                    .map(|n| serde_json::json!({
-                        "id": n.id,
-                        "title": n.title,
-                        "body": n.body,
-                        "level": n.level,
-                        "source": n.source,
-                        "scope_type": n.scope_type,
-                        "scope_id": n.scope_id,
-                        "read": n.read,
-                        "created_at": n.created_at,
-                    }))
-                    .collect();
-                println!("{}", serde_json::to_string(&items)?);
-                return Ok(());
-            }
+            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
 
-            if notifications.is_empty() {
+            if items.is_empty() {
                 println!("{}", "No notifications.".dimmed());
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["ID", "TITLE", "LEVEL", "SCOPE", "READ", "TIME"]);
-                for n in &notifications {
-                    let level = match n.level.as_str() {
-                        "error" => "error".red().to_string(),
-                        "warning" => "warning".yellow().to_string(),
-                        _ => "info".green().to_string(),
-                    };
-                    let scope = if let Some(sid) = n.scope_id {
-                        format!("{}:{}", n.scope_type, sid)
-                    } else {
-                        n.scope_type.clone()
-                    };
-                    let time = chrono::DateTime::from_timestamp(n.created_at, 0)
-                        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
-                        .unwrap_or_default();
-                    table.add_row(vec![
-                        n.id.to_string(),
-                        if n.title.chars().count() > 30 {
-                            format!("{}...", n.title.chars().take(27).collect::<String>())
-                        } else {
-                            n.title.clone()
-                        },
-                        level,
-                        scope,
-                        if n.read { "yes".dimmed().to_string() } else { "no".bold().to_string() },
-                        time,
-                    ]);
-                }
-                table.print();
+            let mut table = DockerTable::new(vec!["ID", "TITLE", "LEVEL", "READ"]);
+            for n in &items {
+                table.add_row(vec![
+                    n["id"].to_string(),
+                    n["title"].as_str().unwrap_or("").to_string(),
+                    n["level"].as_str().unwrap_or("").to_string(),
+                    if n["read"].as_bool().unwrap_or(false) { "✓" } else { " " }.to_string(),
+                ]);
+            }
+            table.print();
         }
 
-        NotificationCommand::Push { title, body, level, source, scope, scope_id, .. } => {
-            let notification = client
-                .push_notification(&title, &body, &level, &source, &scope, scope_id)
-                .await?;
+        NotificationCommand::Push { title, body, level } => {
+            let resp = client.post(format!("{}/api/notifications", url))
+                .json(&serde_json::json!({ "title": title, "body": body, "level": level, "source": "cli" }))
+                .send().await?;
+            let resp_body: serde_json::Value = resp.json().await?;
 
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "id": notification.id,
-                    "title": notification.title,
-                    "body": notification.body,
-                    "level": notification.level,
-                    "scope_type": notification.scope_type,
-                    "scope_id": notification.scope_id,
-                }))?);
-                return Ok(());
-            }
+            if json { println!("{}", serde_json::to_string(&resp_body["data"])?); return Ok(()); }
 
-            println!(
-                "{} Notification pushed (id: {})",
-                "✓".green().bold(),
-                notification.id.to_string().dimmed()
-            );
+            println!("{} Notification pushed", "✓".green().bold());
         }
 
-        NotificationCommand::Get { id } => {
-            let notification = client.read_notification(id).await?;
-
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "id": notification.id,
-                    "title": notification.title,
-                    "body": notification.body,
-                    "level": notification.level,
-                    "source": notification.source,
-                    "scope_type": notification.scope_type,
-                    "scope_id": notification.scope_id,
-                    "read": notification.read,
-                    "created_at": notification.created_at,
-                }))?);
-                return Ok(());
-            }
-
-            println!("{}: {}", "Title".bold(), notification.title);
-            println!("{}: {}", "Level".bold(), notification.level);
-            println!("{}: {}", "Source".bold(), notification.source);
-            println!("{}: {}{}", "Scope".bold(), notification.scope_type,
-                notification.scope_id.map(|id| format!(":{}", id)).unwrap_or_default());
-            println!("{}: {}", "Read".bold(), notification.read);
-            println!("{}: {}", "Body".bold(), notification.body);
-        }
-
-        NotificationCommand::MarkRead { id } => {
-            client.mark_notification_read(id).await?;
-
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
-                return Ok(());
-            }
-
+        NotificationCommand::Read { id } => {
+            client.put(format!("{}/api/notifications/{}/read", url, id)).send().await?;
+            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Notification marked as read", "✓".green().bold());
         }
 
-        NotificationCommand::Delete { id } => {
-            client.remove_notification(id).await?;
-
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
-                return Ok(());
-            }
-
+        NotificationCommand::Rm { id } => {
+            client.delete(format!("{}/api/notifications/{}", url, id)).send().await?;
+            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Notification removed", "✓".green().bold());
         }
     }

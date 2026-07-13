@@ -1,112 +1,89 @@
-use super::context::ServiceContext;
-use super::helpers::internal_err;
-use crate::zem::{
-    ListTabsRequest, ListTabsResponse, CreateTabRequest, CreateTabResponse,
-    UpdateTabRequest, UpdateTabResponse, DeleteTabRequest, DeleteTabResponse,
-    Tab as ProtoTab,
-};
+use std::sync::Arc;
+use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
+use axum::{Json, Router};
+use axum::routing::{get, post, put};
+
+use super::api_types::{ApiResponse, CreateTabBody, ListResponse, UpdateTabBody};
+use super::context::AppContext;
+use super::helpers::{not_found, Result};
+
 use crate::types::Tab;
-use serde_json::json;
-use connectrpc::error::{ConnectError, ErrorCode};
-use connectrpc::response::Response;
 
-pub(super) fn tab_to_proto(t: Tab) -> ProtoTab {
-    ProtoTab {
-        id: t.id,
-        workspace_id: t.workspace_id,
-        name: t.name,
-        icon: None,
-        position: t.position,
-        pinned: false,
-        created_at: t.created_at,
-        updated_at: t.updated_at,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    }
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/by-workspace/{workspace_id}", get(list_tabs))
+        .route("/", post(create_tab))
+        .route("/{id}", put(update_tab).delete(delete_tab))
 }
 
-pub(super) async fn list_tabs(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, ListTabsRequest>,
-) -> connectrpc::ServiceResult<ListTabsResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let tabs = db.list_tabs(req.workspace_id).await.map_err(internal_err)?;
-    let proto_tabs = tabs.into_iter().map(tab_to_proto).collect();
-    Response::ok(ListTabsResponse {
-        tabs: proto_tabs,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(get, path = "/api/tabs/by-workspace/{workspace_id}", tag = "tabs",
+    responses((status = 200, body = ApiResponse<ListResponse<Tab>>))
+)]
+async fn list_tabs(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+) -> Result<Json<ApiResponse<ListResponse<Tab>>>> {
+    let tabs = ctx.db.list_tabs(workspace_id).await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: tabs } }))
 }
 
-pub(super) async fn create_tab(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, CreateTabRequest>,
-) -> connectrpc::ServiceResult<CreateTabResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let tab = db.create_tab(req.workspace_id, &req.name, None).await.map_err(internal_err)?;
+#[utoipa::path(post, path = "/api/tabs", tag = "tabs",
+    request_body = CreateTabBody,
+    responses((status = 201, body = ApiResponse<Tab>))
+)]
+async fn create_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Json(body): Json<CreateTabBody>,
+) -> Result<(StatusCode, Json<ApiResponse<Tab>>)> {
+    let tab = ctx.db.create_tab(body.workspace_id, &body.name, body.icon.as_deref()).await?;
 
-    let event_payload = json!({
-        "tab_id": tab.id,
-        "workspace_id": tab.workspace_id,
-        "name": tab.name,
-    });
-    ctx.addon_manager().fire_app_event("tab_created", &event_payload).await;
+    let event_payload = serde_json::json!({ "tab_id": tab.id, "workspace_id": tab.workspace_id, "name": tab.name });
+    ctx.addon_manager.fire_app_event("tab_created", &event_payload).await;
     ctx.broadcast_event("tab_created", &event_payload);
 
-    Response::ok(CreateTabResponse {
-        tab: Some(tab_to_proto(tab)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: tab })))
 }
 
-pub(super) async fn update_tab(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, UpdateTabRequest>,
-) -> connectrpc::ServiceResult<UpdateTabResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let mut tab = db.get_tab(req.id).await.map_err(internal_err)?
-        .ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "tab not found".to_string()))?;
+#[utoipa::path(put, path = "/api/tabs/{id}", tag = "tabs",
+    request_body = UpdateTabBody,
+    responses((status = 200, body = ApiResponse<Tab>), (status = 404))
+)]
+async fn update_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    Json(body): Json<UpdateTabBody>,
+) -> Result<Json<ApiResponse<Tab>>> {
+    let original = ctx.db.get_tab(id).await?
+        .ok_or_else(|| not_found("tab not found"))?;
 
-    if let Some(name) = &req.name {
-        tab.name = name.to_string();
-    }
-    if let Some(position) = req.position {
-        tab.position = position;
-    }
+    let mut tab = original.clone();
+    if let Some(name) = body.name { tab.name = name; }
+    if let Some(icon) = body.icon { tab.icon = Some(icon); }
+    if let Some(pos) = body.position { tab.position = pos; }
+    if let Some(pinned) = body.pinned { tab.pinned = pinned; }
 
-    let tab = db.update_tab(req.id, Some(&tab.name), None, Some(tab.position), Some(tab.pinned)).await.map_err(internal_err)?;
+    let tab = ctx.db.update_tab(id, Some(&tab.name), tab.icon.as_deref(), Some(tab.position), Some(tab.pinned)).await?;
 
-    let event_payload = json!({
-        "tab_id": tab.id,
-        "workspace_id": tab.workspace_id,
-        "name": tab.name,
-    });
-    ctx.addon_manager().fire_app_event("tab_updated", &event_payload).await;
+    let event_payload = serde_json::json!({ "tab_id": tab.id, "name": tab.name });
+    ctx.addon_manager.fire_app_event("tab_updated", &event_payload).await;
     ctx.broadcast_event("tab_updated", &event_payload);
 
-    Response::ok(UpdateTabResponse {
-        tab: Some(tab_to_proto(tab)).into(),
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok(Json(ApiResponse { data: tab }))
 }
 
-pub(super) async fn delete_tab(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, DeleteTabRequest>,
-) -> connectrpc::ServiceResult<DeleteTabResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    db.delete_tab(req.id).await.map_err(internal_err)?;
+#[utoipa::path(delete, path = "/api/tabs/{id}", tag = "tabs",
+    responses((status = 204), (status = 404))
+)]
+async fn delete_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<StatusCode> {
+    ctx.db.delete_tab(id).await?;
 
-    let event_payload = json!({
-        "tab_id": req.id,
-    });
-    ctx.addon_manager().fire_app_event("tab_deleted", &event_payload).await;
+    let event_payload = serde_json::json!({ "tab_id": id });
+    ctx.addon_manager.fire_app_event("tab_deleted", &event_payload).await;
     ctx.broadcast_event("tab_deleted", &event_payload);
 
-    Response::ok(DeleteTabResponse {
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+    Ok(StatusCode::NO_CONTENT)
 }

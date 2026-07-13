@@ -1,338 +1,147 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::client::GrpcClient;
-use crate::resolver::resolve_workspace_id;
 use crate::table::DockerTable;
-use super::{environment, task, tab, pane, variable};
+use crate::resolver::base_url;
 
 #[derive(Subcommand, Clone)]
 pub enum WorkspaceCommand {
-    /// List workspaces on a server
+    /// List workspaces
     Ls {
-        /// Connection name to use
-        #[arg(long, short = 'c', default_value = "local")]
-        connection: String,
-
-        /// Session ID to list workspaces for
-        #[arg(long, short = 's')]
+        #[arg(short, long)]
         session: i32,
+        #[arg(short, long, default_value = "local")]
+        connection: String,
     },
-
-    /// Create a new workspace
+    /// Create a workspace
     Create {
-        /// Connection name to use
-        #[arg(long, short = 'c', default_value = "local")]
-        connection: String,
-
-        /// Session ID to create the workspace in
-        #[arg(long, short = 's')]
-        session: i32,
-
-        /// Workspace name
-        #[arg(long, short = 'n')]
         name: String,
-
-        /// Working directory
-        #[arg(long, short = 'd')]
+        #[arg(short, long)]
+        session: i32,
+        #[arg(long)]
         cwd: Option<String>,
-
-        /// Icon (emoji or icon name)
-        #[arg(long, short = 'i')]
-        icon: Option<String>,
+        #[arg(short, long, default_value = "local")]
+        connection: String,
     },
-
     /// Get workspace details
     Get {
-        /// Workspace ID or name
-        #[arg(value_name = "WORKSPACE")]
-        workspace: String,
+        id: i32,
     },
-
     /// Update a workspace
     Update {
-        /// Workspace ID or name
-        #[arg(value_name = "WORKSPACE")]
-        workspace: String,
-
-        /// New name
-        #[arg(long, short = 'n')]
+        id: i32,
+        #[arg(short, long)]
         name: Option<String>,
-
-        /// New working directory
-        #[arg(long, short = 'd')]
+        #[arg(short, long)]
         cwd: Option<String>,
-
-        /// New icon
-        #[arg(long, short = 'i')]
-        icon: Option<String>,
-
-        /// Pin or unpin the workspace
-        #[arg(long)]
-        pinned: Option<bool>,
-
-        /// Set active environment ID
-        #[arg(long, short = 'e')]
-        active_environment: Option<i32>,
     },
-
     /// Delete a workspace
-    Delete {
-        /// Workspace ID or name
-        #[arg(value_name = "WORKSPACE")]
-        workspace: String,
-    },
-
-    /// Clone a workspace with all its contents
-    Clone {
-        /// Workspace name to clone
-        name: String,
-    },
-
-    /// Tab management
-    Tab {
-        #[command(subcommand)]
-        command: tab::TabCommand,
-    },
-
-    /// Pane management
-    Pane {
-        #[command(subcommand)]
-        command: pane::PaneCommand,
-    },
-
-    /// Environment management (create, list, delete environments)
-    Environment {
-        #[command(subcommand)]
-        command: environment::EnvironmentCommand,
-    },
-
-    /// Environment variables management
-    Variable {
-        #[command(subcommand)]
-        command: variable::VariableCommand,
-    },
-
-    /// Task management
-    Task {
-        #[command(subcommand)]
-        command: task::TaskCommand,
+    Rm {
+        id: i32,
     },
 }
 
-pub async fn run(cmd: WorkspaceCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        WorkspaceCommand::Ls { connection: _, session } => {
-            let workspaces = client.list_workspaces(session).await?;
+        WorkspaceCommand::Ls { session, connection } => {
+            let url = base_url(&connection)?;
+            let client = reqwest::Client::new();
+            let resp = client.get(format!("{}/api/workspaces?session_id={}", url, session)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
 
             if json {
-                let items: Vec<serde_json::Value> = workspaces
-                    .iter()
-                    .map(|w| serde_json::json!({
-                        "id": w.id,
-                        "name": w.name,
-                        "cwd": w.cwd,
-                        "icon": w.icon,
-                        "pinned": w.pinned,
-                        "position": w.position,
-                        "active_environment_id": w.active_environment_id,
-                        "created_at": w.created_at,
-                        "updated_at": w.updated_at,
-                    }))
-                    .collect();
                 println!("{}", serde_json::to_string(&items)?);
                 return Ok(());
             }
 
-            if workspaces.is_empty() {
-                println!("{}", "No workspaces on this server.".dimmed());
+            if items.is_empty() {
+                println!("{}", "No workspaces.".dimmed());
                 return Ok(());
             }
 
-            // Fetch all environments once for all workspaces
-            let mut env_map: std::collections::HashMap<(i32, i32), String> = std::collections::HashMap::new();
-            for w in &workspaces {
-                if let Some(env_id) = w.active_environment_id {
-                    let envs = client.list_environments(w.id).await.unwrap_or_default();
-                    if let Some(env) = envs.iter().find(|e| e.id == env_id) {
-                        env_map.insert((w.id, env_id), env.name.clone());
-                    }
-                }
+            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD"]);
+            for ws in &items {
+                table.add_row(vec![
+                    ws["id"].to_string(),
+                    ws["name"].as_str().unwrap_or("").to_string(),
+                    ws["cwd"].as_str().unwrap_or("").to_string(),
+                ]);
             }
-
-            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "ENVIRONMENT"]);
-                for w in &workspaces {
-                    let active_env = match w.active_environment_id {
-                        Some(id) => env_map.get(&(w.id, id)).cloned().unwrap_or_default(),
-                        None => String::new(),
-                    };
-                    table.add_row(vec![
-                        w.id.to_string(),
-                        w.name.clone(),
-                        w.cwd.clone().unwrap_or_default(),
-                        active_env,
-                    ]);
-                }
-                table.print();
+            table.print();
         }
 
-        WorkspaceCommand::Create {
-            connection: _,
-            session,
-            name,
-            cwd,
-            icon,
-        } => {
-            let ws = client
-                .create_workspace(
-                    &name,
-                    cwd.as_deref(),
-                    icon.as_deref(),
-                    session,
-                )
+        WorkspaceCommand::Create { name, session, cwd, connection } => {
+            let url = base_url(&connection)?;
+            let client = reqwest::Client::new();
+            let resp = client
+                .post(format!("{}/api/workspaces", url))
+                .json(&serde_json::json!({ "name": name, "session_id": session, "cwd": cwd }))
+                .send()
                 .await?;
+            let body: serde_json::Value = resp.json().await?;
+
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "id": ws.id,
-                    "name": ws.name,
-                    "cwd": ws.cwd,
-                    "icon": ws.icon,
-                    "pinned": ws.pinned,
-                    "position": ws.position,
-                    "active_environment_id": ws.active_environment_id,
-                    "created_at": ws.created_at,
-                    "updated_at": ws.updated_at,
-                }))?);
+                println!("{}", serde_json::to_string(&body["data"])?);
                 return Ok(());
             }
+
+            let ws = &body["data"];
             println!(
-                "{} Workspace '{}' created (id: {})",
+                "{} Created workspace '{}' (id: {})",
                 "✓".green().bold(),
-                ws.name.cyan(),
-                ws.id.to_string().dimmed()
+                ws["name"].as_str().unwrap_or("").cyan(),
+                ws["id"].to_string().dimmed(),
             );
         }
 
-        WorkspaceCommand::Get { workspace } => {
-            let ws_id = resolve_workspace_id(client, &workspace).await?;
-            let ws = client.get_workspace(ws_id).await?;
-            let active_env_name = match ws.active_environment_id {
-                Some(id) => {
-                    let envs = client.list_environments(ws_id).await?;
-                    envs.iter().find(|e| e.id == id).map(|e| e.name.clone())
-                }
-                None => None,
-            };
+        WorkspaceCommand::Get { id } => {
+            let url = base_url("local")?;
+            let client = reqwest::Client::new();
+            let resp = client.get(format!("{}/api/workspaces/{}", url, id)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "id": ws.id,
-                    "name": ws.name,
-                    "cwd": ws.cwd,
-                    "icon": ws.icon,
-                    "pinned": ws.pinned,
-                    "position": ws.position,
-                    "active_environment_id": ws.active_environment_id,
-                    "active_environment": active_env_name,
-                    "created_at": ws.created_at,
-                    "updated_at": ws.updated_at,
-                }))?);
+                println!("{}", serde_json::to_string(&body["data"])?);
                 return Ok(());
             }
-            println!("{}:         {}", "ID".bold(), ws.id);
-            println!("{}:       {}", "Name".bold(), ws.name.cyan());
-            println!("{}:        {}", "CWD".bold(), ws.cwd.unwrap_or_default());
-            println!("{}:       {}", "Icon".bold(), ws.icon.unwrap_or_default());
-            println!("{}:     {}", "Pinned".bold(), ws.pinned);
-            println!("{}:   {}", "Position".bold(), ws.position);
-            println!("{}: {}", "Active Env".bold(), active_env_name.unwrap_or_else(|| "none".to_string()));
-            println!("{}:    {}", "Created".bold(), ws.created_at);
-            println!("{}:    {}", "Updated".bold(), ws.updated_at);
+
+            let ws = &body["data"];
+            println!("Workspace: {}", ws["name"].as_str().unwrap_or("").cyan());
+            println!("  ID: {}", ws["id"]);
+            println!("  CWD: {}", ws["cwd"].as_str().unwrap_or("-"));
+            println!("  Pinned: {}", ws["pinned"]);
         }
 
-        WorkspaceCommand::Update {
-            workspace,
-            name,
-            cwd,
-            icon,
-            pinned,
-            active_environment,
-        } => {
-            let ws_id = resolve_workspace_id(client, &workspace).await?;
-            let ws = client
-                .update_workspace(
-                    ws_id,
-                    name.as_deref(),
-                    cwd.as_deref(),
-                    icon.as_deref(),
-                    pinned,
-                    active_environment,
-                )
+        WorkspaceCommand::Update { id, name, cwd } => {
+            let url = base_url("local")?;
+            let client = reqwest::Client::new();
+            let resp = client
+                .put(format!("{}/api/workspaces/{}", url, id))
+                .json(&serde_json::json!({ "name": name, "cwd": cwd }))
+                .send()
                 .await?;
+            let body: serde_json::Value = resp.json().await?;
+
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "id": ws.id,
-                    "name": ws.name,
-                    "cwd": ws.cwd,
-                    "icon": ws.icon,
-                    "pinned": ws.pinned,
-                    "position": ws.position,
-                    "active_environment_id": ws.active_environment_id,
-                    "created_at": ws.created_at,
-                    "updated_at": ws.updated_at,
-                }))?);
+                println!("{}", serde_json::to_string(&body["data"])?);
                 return Ok(());
             }
-            println!(
-                "{} Workspace '{}' updated",
-                "✓".green().bold(),
-                ws.name.cyan()
-            );
+
+            println!("{} Workspace updated", "✓".green().bold());
         }
 
-        WorkspaceCommand::Delete { workspace } => {
-            let ws_id = resolve_workspace_id(client, &workspace).await?;
-            let ws = client.get_workspace(ws_id).await?;
-            client.delete_workspace(ws_id).await?;
+        WorkspaceCommand::Rm { id } => {
+            let url = base_url("local")?;
+            let client = reqwest::Client::new();
+            client.delete(format!("{}/api/workspaces/{}", url, id)).send().await?;
+
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
                 return Ok(());
             }
-            println!(
-                "{} Workspace '{}' deleted",
-                "✓".green().bold(),
-                ws.name.cyan()
-            );
-        }
 
-        WorkspaceCommand::Clone { name } => {
-            let data_dir = super::get_data_dir(None);
-            let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
-            let new_id = crate::commands::clone::clone_workspace(&db, &name, None).await?;
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "workspace_id": new_id}))?);
-            } else {
-                println!("{} Cloned workspace '{}' as workspace {}", "✓".green().bold(), name.cyan(), new_id.to_string().dimmed());
-            }
-        }
-
-        WorkspaceCommand::Tab { command } => {
-            return tab::run(command, client, json).await;
-        }
-
-        WorkspaceCommand::Pane { command } => {
-            return pane::run(command, client, json).await;
-        }
-
-        WorkspaceCommand::Environment { command } => {
-            return environment::run(command, client, json).await;
-        }
-
-        WorkspaceCommand::Variable { command } => {
-            return variable::run(command, client, json).await;
-        }
-
-        WorkspaceCommand::Task { command } => {
-            return task::run(command, client, json).await;
+            println!("{} Workspace deleted", "✓".green().bold());
         }
     }
 

@@ -22,6 +22,7 @@ import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { useConnectionStore } from '@/store/connection-store'
+import { ServerSessionSelector } from './server-session-selector'
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
@@ -190,8 +191,10 @@ export function AppSidebar() {
           </div>
         </div>
 
+        <ServerSessionSelector />
+
         <div
-          className="bg-foreground/5 mx-2  justify-between flex rounded-lg items-center text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+          className="bg-foreground/5 mx-2 mt-2  justify-between flex rounded-lg items-center text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
           onClick={toggleCommandPalette}
         >
           <div className='flex items-center gap-2'>

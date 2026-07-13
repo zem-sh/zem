@@ -1,13 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   workspaceApi,
   paneApi,
   tabApi,
   sessionApi,
+  WsConnection,
+  decodeJson,
   type CreatePaneArgs,
+  type Event,
 } from './api'
-import { getClient, hasClient } from './connect-client'
+import { getBaseUrl } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
 
 // ─── Module-level QueryClient (set by main.tsx at boot) ───────────────────────
@@ -29,21 +32,25 @@ export function useEventsWatcher() {
 
   useEffect(() => {
     let cancelled = false
-    let stream: any = null
+    let ws: WsConnection | null = null
 
-    async function watchEvents() {
-      if (!hasClient()) return
+    function tryConnect() {
+      if (cancelled) return
+      const baseUrl = getBaseUrl()
+      if (!baseUrl) {
+        setTimeout(tryConnect, 500)
+        return
+      }
 
-      try {
-        const client = getClient()
-        stream = client.watchEvents({})
-        for await (const response of stream) {
-          if (cancelled) break
-          const event = response.event
-          if (!event) continue
+      ws = new WsConnection('/ws/events')
+      ws.connect(
+        (data) => {
+          try {
+            const event = decodeJson<Event>(data as unknown as string)
+          if (!event) return
 
-          const eventType = event.eventType
-          if (eventType.endsWith('_focused')) continue
+          const eventType = event.event_type
+          if (eventType.endsWith('_focused')) return
 
           if (eventType.startsWith('workspace')) {
             qc.invalidateQueries({ queryKey: ['workspaces'] })
@@ -51,32 +58,34 @@ export function useEventsWatcher() {
           if (eventType.startsWith('tab')) {
             qc.invalidateQueries({ queryKey: ['tabs'] })
           }
-          if (eventType.startsWith('pane')) {
-            try {
-              const payload = JSON.parse(event.payload)
-              const tabId = payload?.tab_id
-              if (tabId != null && eventType !== 'pane_deleted') {
-                qc.invalidateQueries({ queryKey: queryKeys.panes(tabId) })
-              } else {
-                qc.invalidateQueries({ queryKey: ['panes'] })
-              }
-            } catch {
-              qc.invalidateQueries({ queryKey: ['panes'] })
-            }
+        } catch (e) {
+          console.error('[events] failed to decode event:', e)
+        }
+      },
+      undefined,
+      () => {
+        console.log('[events] WebSocket closed, reconnecting in 2s...')
+        setTimeout(() => {
+          if (!cancelled && getBaseUrl()) {
+            ws = new WsConnection('/ws/events')
+            ws.connect(
+              () => {},
+              undefined,
+              () => {
+                if (!cancelled) setTimeout(tryConnect, 2000)
+              },
+            )
           }
-        }
-      } catch (e) {
-        if (!cancelled) {
-          console.error('[events] watch failed:', e)
-        }
-      }
+        }, 2000)
+      },
+    )
     }
 
-    watchEvents()
+    tryConnect()
 
     return () => {
       cancelled = true
-      stream?.return?.()
+      ws?.close()
     }
   }, [qc])
 }
@@ -118,7 +127,6 @@ export async function updatePane(id: number, args?: { name?: string; cwd?: strin
     rowIdx: args.row_idx,
     position: args.position,
   } : undefined)
-  invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
@@ -137,13 +145,12 @@ export async function createPane(args: CreatePaneArgs) {
     rowIdx: args.row_idx,
     extra: args.extra,
   })
-  invalidateQueries({ queryKey: ['panes'] })
+  invalidateQueries({ queryKey: queryKeys.panes(args.tab_id) })
   return result
 }
 
 export async function deletePane(id: number) {
   await paneApi.delete(id)
-  invalidateQueries({ queryKey: ['panes'] })
 }
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
@@ -162,14 +169,14 @@ export function useWorkspaces() {
   const activeSession = useConnectionStore(s => s.activeSession)
   const sessionId = activeSession?.sessionId
   return useQuery({
-    queryKey: queryKeys.workspaces,
+    queryKey: [...queryKeys.workspaces, sessionId],
     queryFn: async () => {
-      if (!hasClient()) return []
+      if (!getBaseUrl()) return []
       return workspaceApi.list(sessionId)
     },
-    enabled: !!sessionId && hasClient(),
-    staleTime: 0,
-    refetchOnMount: true,
+    enabled: !!sessionId && !!getBaseUrl(),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
 }
 
@@ -213,16 +220,19 @@ export interface TreeWorkspace {
 export function useWorkspacesTree() {
   const { data: allWorkspaces, isLoading: workspacesLoading } = useWorkspaces()
 
-  const wsIds = (allWorkspaces ?? []).map((w: any) => w.id)
+  const wsIds = useMemo(() => (allWorkspaces ?? []).map((w: any) => w.id), [allWorkspaces])
 
-  const tabQueries = useQueries({
-    queries: wsIds.map((wId: number) => ({
-      queryKey: queryKeys.tabs(wId),
-      queryFn: () => tabApi.list(wId),
-      enabled: hasClient() && wsIds.length > 0,
-      staleTime: 30_000,
-    })),
-  })
+  const tabQueryConfigs = useMemo(() => wsIds.map((wId: number) => ({
+    queryKey: queryKeys.tabs(wId),
+    queryFn: () => tabApi.list(wId),
+    enabled: !!getBaseUrl() && wsIds.length > 0,
+    staleTime: 30_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })), [wsIds])
+
+  const tabQueries = useQueries({ queries: tabQueryConfigs })
 
   const tabsByWs = new Map<number, typeof allWorkspaces extends (infer T)[] | undefined ? T[] : never>()
   for (let i = 0; i < wsIds.length; i++) {
@@ -231,16 +241,19 @@ export function useWorkspacesTree() {
   }
 
   const allTabs = Array.from(tabsByWs.values()).flat()
-  const tabIds = allTabs.map((t: any) => t.id)
+  const tabIds = useMemo(() => allTabs.map((t: any) => t.id), [allTabs])
 
-  const paneQueries = useQueries({
-    queries: tabIds.map(tId => ({
-      queryKey: queryKeys.panes(tId),
-      queryFn: () => paneApi.listByTab(tId),
-      enabled: hasClient() && tabIds.length > 0,
-      staleTime: 30_000,
-    })),
-  })
+  const paneQueryConfigs = useMemo(() => tabIds.map(tId => ({
+    queryKey: queryKeys.panes(tId),
+    queryFn: () => paneApi.listByTab(tId),
+    enabled: !!getBaseUrl() && tabIds.length > 0,
+    staleTime: 30_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })), [tabIds])
+
+  const paneQueries = useQueries({ queries: paneQueryConfigs })
 
   const panesByTab = new Map<number, any[]>()
   for (let i = 0; i < tabIds.length; i++) {
@@ -260,15 +273,16 @@ export function useWorkspacesTree() {
 
       const tileMap = new Map<number, any[]>()
       for (const p of tabPanes) {
-        const list = tileMap.get(p.columnIdx) ?? []
+        const colIdx = p.column_idx ?? p.columnIdx ?? 0
+        const list = tileMap.get(colIdx) ?? []
         list.push(p)
-        tileMap.set(p.columnIdx, list)
+        tileMap.set(colIdx, list)
       }
 
       const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
       const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
         const panesInTile = tileMap.get(tileIdx)!
-        panesInTile.sort((a: any, b: any) => a.rowIdx - b.rowIdx)
+        panesInTile.sort((a: any, b: any) => (a.row_idx ?? a.rowIdx ?? 0) - (b.row_idx ?? b.rowIdx ?? 0))
         return {
           id: `${tab.id}-${tileIdx}`,
           panes: panesInTile.map((p: any) => ({
@@ -279,7 +293,7 @@ export function useWorkspacesTree() {
             cwd: p.cwd || null,
             collection: p.collection || null,
             status: p.status || 'unknown',
-            updated_at: p.updatedAt || '',
+            updated_at: p.updated_at || p.updatedAt || '',
           })),
           focusedPane: 0,
           paneHeights: panesInTile.map((p: any) => p.height ?? 1),
@@ -355,7 +369,6 @@ export function usePanes(tabId: number | undefined) {
     queryKey: queryKeys.panes(tabId ?? 0),
     queryFn: () => paneApi.listByTab(tabId!),
     enabled: !!tabId,
-    staleTime: 10_000,
   })
 }
 
@@ -389,8 +402,8 @@ export function useCreatePane() {
       rowIdx: params.row_idx,
       extra: params.extra,
     }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['panes'] })
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.panes(variables.tab_id) })
     },
   })
 }
@@ -418,9 +431,7 @@ export function useUpdatePane() {
       rowIdx: params.row_idx,
       position: params.position,
     }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['panes'] })
-    },
+    onSuccess: () => {},
   })
 }
 
@@ -428,9 +439,7 @@ export function useDeletePane() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => paneApi.delete(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['panes'] })
-    },
+    onSuccess: () => {},
   })
 }
 
@@ -556,7 +565,7 @@ export function useSessions() {
       const res = await sessionApi.list()
       return res ?? []
     },
-    enabled: hasClient(),
+    enabled: !!getBaseUrl(),
     staleTime: 0,
   })
 }

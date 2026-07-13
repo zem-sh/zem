@@ -32,18 +32,19 @@ export function PaneHeader({
     if (!ws) return
     const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
     if (!tab) return
-    const newColId = Math.random().toString(36).slice(2, 10)
+    const columns = getActiveColumns(ws)
+    const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
     createPane({
       tab_id: tab.id,
       kind,
       name: '',
-      width: 0.5,
+      width: newWidth,
       height: 1,
-      position: getActiveColumns(ws).length,
-      column_idx: getActiveColumns(ws).length,
+      position: columns.length,
+      column_idx: columns.length,
       row_idx: 0,
     }).then(created => {
-      useLayoutStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
+      useLayoutStore.getState().focusNewPane(ws.id, Math.random().toString(36).slice(2, 10), 0, created.id)
     }).catch(() => { })
   }
 
@@ -57,11 +58,12 @@ export function PaneHeader({
     const colPanes = tab.panes.filter(p => p.columnId === colId)
     const totalPanesInColumn = colPanes.length
     const colIdx = tab.columns.findIndex(c => c.id === colId)
+    const col = tab.columns[colIdx]
     createPane({
       tab_id: tab.id,
       kind,
       name: '',
-      width: 1,
+      width: col?.width ?? 1,
       height: 1,
       position: totalPanesInColumn,
       column_idx: colIdx,
@@ -109,12 +111,8 @@ export function PaneHeader({
             <Columns className="size-4" />
           </button>
           <DropdownMenu>
-            <DropdownMenuTrigger >
-              <button
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ChevronDown className="size-3" />
-              </button>
+            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
+              <ChevronDown className="size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2}>
               {allPanes.map(p => (
@@ -145,12 +143,8 @@ export function PaneHeader({
             <Rows className='size-4' />
           </button>
           <DropdownMenu>
-            <DropdownMenuTrigger>
-              <button
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ChevronDown className="size-2.5" />
-              </button>
+            <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
+              <ChevronDown className="size-2.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2}>
               {allPanes.map(p => (

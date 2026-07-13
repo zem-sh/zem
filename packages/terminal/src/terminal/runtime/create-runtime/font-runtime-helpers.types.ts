@@ -11,7 +11,7 @@ import type { PtyTransport } from "../../pty";
 import type { TerminalWasm } from "../../wasm";
 import type { TerminalAppCallbacks, TerminalFontHintTarget } from "../types";
 import type {
-  AtlasOptions,
+  MsdfAtlasOptions as AtlasOptions,
   GlyphBuffer,
   GlyphRasterizeOptions,
   Matrix2D,
@@ -110,6 +110,7 @@ export type CreateRuntimeFontRuntimeHelpersOptions = {
   ptyTransport: PtyTransport;
   setNeedsRender: () => void;
   markSearchDirty?: () => void;
+  getLigatures?: () => boolean;
   getFontHinting: () => boolean;
   getFontHintTarget: () => TerminalFontHintTarget;
   fontScaleOverrides: Array<{ match: RegExp; scale: number }>;

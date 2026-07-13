@@ -45,7 +45,7 @@ export async function tryLocalFontBuffer(matchers: string[]): Promise<ArrayBuffe
   const queryPermission = nav.permissions?.query;
   if (queryPermission) {
     try {
-      const status = await queryPermission({ name: "local-fonts" });
+      const status = await queryPermission({ name: "local-fonts" as PermissionName });
       if (status?.state === "denied") return null;
     } catch {
       // Ignore permissions API errors and attempt queryLocalFonts directly.

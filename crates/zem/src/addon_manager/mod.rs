@@ -15,44 +15,6 @@ use manifest::AddonManifest;
 
 use crate::PaneOutputEvent;
 
-#[derive(Clone)]
-pub struct UnixTransport {
-    path: String,
-}
-
-impl UnixTransport {
-    pub fn new(path: String) -> Self {
-        Self { path }
-    }
-}
-
-impl connectrpc::client::ClientTransport for UnixTransport {
-    type ResponseBody = hyper::body::Incoming;
-    type Error = connectrpc::ConnectError;
-
-    fn send(
-        &self,
-        request: http::Request<connectrpc::client::ClientBody>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<http::Response<Self::ResponseBody>, Self::Error>> + Send>> {
-        let path = self.path.clone();
-        Box::pin(async move {
-            let stream = tokio::net::UnixStream::connect(&path)
-                .await
-                .map_err(|e| connectrpc::ConnectError::new(connectrpc::error::ErrorCode::Internal, e.to_string()))?;
-            let io = hyper_util::rt::TokioIo::new(stream);
-            let executor = hyper_util::rt::TokioExecutor::new();
-            let (mut sender, conn) = hyper::client::conn::http2::handshake(executor, io)
-                .await
-                .map_err(|e| connectrpc::ConnectError::new(connectrpc::error::ErrorCode::Internal, e.to_string()))?;
-            tokio::spawn(async move {
-                let _ = conn.await;
-            });
-            sender.send_request(request).await
-                .map_err(|e| connectrpc::ConnectError::new(connectrpc::error::ErrorCode::Internal, e.to_string()))
-        })
-    }
-}
-
 pub struct AddonEntry {
     pub manifest: AddonManifest,
     #[allow(dead_code)]
@@ -278,6 +240,16 @@ impl AddonManager {
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
         })
+    }
+
+    pub fn empty() -> Self {
+        Self {
+            addons: HashMap::new(),
+            pane_map: HashMap::new(),
+            active_sessions: Arc::new(Mutex::new(HashMap::new())),
+            stream_manager: Arc::new(PaneStreamManager::new()),
+            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<&AddonEntry> {

@@ -1,5 +1,5 @@
 /** RGBA color tuple with components in 0-1 range. */
-export type Color = [number, number, number, number];
+export type Color = readonly [number, number, number, number] | [number, number, number, number];
 /** Flat array of rect instance data (x, y, w, h, r, g, b, a per rect). */
 export type RectData = number[];
 

@@ -203,20 +203,25 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
             let server_entry = file.servers.iter().find(|s| s.name == connection);
 
             let user_info = if let Some(entry) = server_entry {
-                if let Some(ref uuid) = entry.user {
-                    // Try to connect to server and get user info
-                    let addr = format!("http://{}", entry.address);
-                    match crate::client::GrpcClient::connect(&addr).await {
-                        Ok(mut client) => match client.get_user_info(uuid).await {
-                            Ok(info) => Some((uuid.clone(), info.username)),
-                            Err(_) => {
-                                Some((uuid.clone(), "unknown (connection failed)".to_string()))
-                            }
-                        },
-                        Err(_) => Some((uuid.clone(), "unknown (server unreachable)".to_string())),
+                let addr = format!("http://{}", entry.address);
+                match reqwest::Client::new()
+                    .get(format!("{}/api/user/info", addr))
+                    .timeout(std::time::Duration::from_secs(3))
+                    .send()
+                    .await
+                {
+                    Ok(resp) => {
+                        if let Ok(body) = resp.json::<serde_json::Value>().await {
+                            let data = &body["data"];
+                            Some((
+                                data["uuid"].as_str().unwrap_or("").to_string(),
+                                data["username"].as_str().unwrap_or("unknown").to_string(),
+                            ))
+                        } else {
+                            None
+                        }
                     }
-                } else {
-                    None
+                    Err(_) => None,
                 }
             } else {
                 None

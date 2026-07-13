@@ -1,3 +1,4 @@
+mod event;
 mod pane;
 pub mod preset;
 mod session;
@@ -6,6 +7,7 @@ mod task;
 mod variable;
 mod workspace;
 
+pub use event::*;
 pub use pane::*;
 pub use preset::*;
 pub use session::*;

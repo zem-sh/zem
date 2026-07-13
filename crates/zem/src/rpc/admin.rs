@@ -1,87 +1,50 @@
 use std::sync::Arc;
+use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
+use axum::routing::{delete, get};
+use axum::{Json, Router};
 
-use connectrpc::response::Response;
+use super::api_types::{AddUserBody, ApiResponse, ListResponse};
+use super::context::AppContext;
+use super::helpers::Result;
 
-use crate::zem::admin::AdminService;
-use crate::zem::admin::{
-    AddUserRequest, AddUserResponse, ListUsersRequest, ListUsersResponse, RemoveUserRequest,
-    RemoveUserResponse, UserInfo,
-};
+use crate::db::User;
 
-use super::helpers::internal_err;
-use crate::db::Database;
-
-pub struct AdminServiceImpl {
-    db: Arc<Database>,
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/users", get(list_users).post(add_user))
+        .route("/users/{identifier}", delete(remove_user))
 }
 
-impl AdminServiceImpl {
-    pub fn new(db: Arc<Database>) -> Self {
-        Self { db }
-    }
+#[utoipa::path(get, path = "/api/admin/users", tag = "admin",
+    responses((status = 200, body = ApiResponse<ListResponse<User>>))
+)]
+async fn list_users(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Result<Json<ApiResponse<ListResponse<User>>>> {
+    let users = ctx.db.list_users().await.unwrap_or_default();
+    Ok(Json(ApiResponse { data: ListResponse { items: users } }))
 }
 
-impl AdminService for AdminServiceImpl {
-    fn add_user<'a>(
-        &'a self,
-        _ctx: connectrpc::RequestContext,
-        request: connectrpc::ServiceRequest<'_, AddUserRequest>,
-    ) -> impl std::future::Future<Output = connectrpc::ServiceResult<AddUserResponse>> + Send {
-        async move {
-            let req = request.view();
-            let db = self.db.clone();
-            let user = db.add_user(&req.username).await.map_err(internal_err)?;
-            Response::ok(AddUserResponse {
-                uuid: user.uuid,
-                username: user.username,
-                __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-            })
-        }
-    }
+#[utoipa::path(post, path = "/api/admin/users", tag = "admin",
+    request_body = AddUserBody,
+    responses((status = 201, body = ApiResponse<User>))
+)]
+async fn add_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Json(body): Json<AddUserBody>,
+) -> Result<(StatusCode, Json<ApiResponse<User>>)> {
+    let user = ctx.db.add_user(&body.username).await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: user })))
+}
 
-    fn remove_user<'a>(
-        &'a self,
-        _ctx: connectrpc::RequestContext,
-        request: connectrpc::ServiceRequest<'_, RemoveUserRequest>,
-    ) -> impl std::future::Future<Output = connectrpc::ServiceResult<RemoveUserResponse>> + Send {
-        async move {
-            let req = request.view();
-            let db = self.db.clone();
-            let user = if req.identifier.parse::<uuid::Uuid>().is_ok() {
-                db.remove_user(&req.identifier)
-                    .await
-                    .map_err(internal_err)?
-            } else {
-                db.remove_user_by_username(&req.identifier)
-                    .await
-                    .map_err(internal_err)?
-            };
-            Response::ok(RemoveUserResponse {
-                uuid: user.uuid,
-                username: user.username,
-                __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-            })
-        }
-    }
-
-    fn list_users<'a>(
-        &'a self,
-        _ctx: connectrpc::RequestContext,
-        _request: connectrpc::ServiceRequest<'_, ListUsersRequest>,
-    ) -> impl std::future::Future<Output = connectrpc::ServiceResult<ListUsersResponse>> + Send {
-        async move {
-            let db = self.db.clone();
-            let users = db.list_users().await.map_err(internal_err)?;
-            let items = users
-                .into_iter()
-                .map(|u| UserInfo {
-                    uuid: u.uuid,
-                    username: u.username,
-                    active_session_id: u.active_session_id,
-                    __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-                })
-                .collect();
-            Response::ok(ListUsersResponse { users: items, __buffa_unknown_fields: ::buffa::UnknownFields::default() })
-        }
-    }
+#[utoipa::path(delete, path = "/api/admin/users/{identifier}", tag = "admin",
+    responses((status = 200, body = ApiResponse<User>), (status = 404))
+)]
+async fn remove_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(identifier): Path<String>,
+) -> Result<Json<ApiResponse<User>>> {
+    let user = ctx.db.remove_user(&identifier).await?;
+    Ok(Json(ApiResponse { data: user }))
 }

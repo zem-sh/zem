@@ -25,7 +25,7 @@ import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
-import { createGrpcPtyTransport } from './grpc-pty-transport'
+import { createGrpcPtyTransport } from './ws-pty-transport'
 
 // Import addon API - will be provided by the app at runtime
 let addonApi: {

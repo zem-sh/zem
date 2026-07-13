@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { useConnectionStore } from '@/store/connection-store'
-import { createClient } from '@/lib/connect-client'
+import { setBaseUrl } from '@/lib/api-client'
 
 interface AddServerDialogProps {
   open: boolean
@@ -44,7 +44,7 @@ export function AddServerDialog({ open, onOpenChange, onServerAdded }: AddServer
     setError(null)
 
     try {
-      createClient(address.trim())
+      setBaseUrl(address.trim())
 
       const serverId = addServer({
         name: name.trim(),

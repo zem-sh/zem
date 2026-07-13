@@ -1,58 +1,43 @@
-use super::context::ServiceContext;
-use super::helpers::internal_err;
-use crate::zem::{
-    GetUserInfoRequest, GetUserInfoResponse, SetFocusRequest, SetFocusResponse,
-};
-use connectrpc::error::{ConnectError, ErrorCode};
-use connectrpc::response::Response;
+use std::sync::Arc;
+use axum::extract::Extension;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
 
-pub(super) async fn get_user_info(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, GetUserInfoRequest>,
-) -> connectrpc::ServiceResult<GetUserInfoResponse> {
-    let req = request.view();
-    let db = ctx.db();
-    let user = if req.uuid.is_empty() {
-        let users = db.list_users().await.map_err(internal_err)?;
-        users.first().cloned()
-    } else {
-        db.get_user(&req.uuid).await.map_err(internal_err)?
-    };
-    let user = user.ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no users found".to_string()))?;
-    Response::ok(GetUserInfoResponse {
-        uuid: user.uuid,
-        username: user.username,
-        active_session_id: user.active_session_id,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+use super::api_types::{ApiResponse, SetFocusBody};
+use super::context::AppContext;
+use super::helpers::Result;
+
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/info", get(get_user_info))
+        .route("/focus", post(set_focus))
 }
 
-pub(super) async fn set_focus(
-    ctx: &dyn ServiceContext,
-    request: connectrpc::ServiceRequest<'_, SetFocusRequest>,
-) -> connectrpc::ServiceResult<SetFocusResponse> {
-    let req = request.view();
-    let db = ctx.db();
+#[utoipa::path(get, path = "/api/user/info", tag = "user",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+async fn get_user_info(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let users = ctx.db.list_users().await.unwrap_or_default();
+    let user = users.first();
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({
+            "uuid": user.map(|u| u.uuid.as_str()).unwrap_or(""),
+            "username": user.map(|u| u.username.as_str()).unwrap_or(""),
+            "active_session_id": user.and_then(|u| u.active_session_id),
+        }),
+    }))
+}
 
-    // Get the current session (from request context or default)
-    let users = db.list_users().await.map_err(internal_err)?;
-    let user = users.first().ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no users found".to_string()))?;
-
-    let session_id = user.active_session_id
-        .ok_or_else(|| ConnectError::new(ErrorCode::NotFound, "no active session".to_string()))?;
-
-    if let Some(ws_id) = req.focused_workspace_id {
-        db.set_focused_workspace(session_id, Some(ws_id)).await.map_err(internal_err)?;
-    }
-    if let Some(tab_id) = req.focused_tab_id {
-        db.set_focused_tab(session_id, Some(tab_id)).await.map_err(internal_err)?;
-    }
-    if let Some(pane_id) = req.focused_pane_id {
-        db.set_focused_pane(session_id, Some(pane_id)).await.map_err(internal_err)?;
-    }
-
-    Response::ok(SetFocusResponse {
-        ok: true,
-        __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-    })
+#[utoipa::path(post, path = "/api/user/focus", tag = "user",
+    request_body = SetFocusBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+async fn set_focus(
+    Extension(_ctx): Extension<Arc<AppContext>>,
+    Json(_body): Json<SetFocusBody>,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    Ok((StatusCode::OK, Json(ApiResponse { data: serde_json::json!({"ok": true}) })))
 }

@@ -1,59 +1,51 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::client::GrpcClient;
+use crate::resolver::base_url;
 
 #[derive(Subcommand, Clone)]
 pub enum UserCommand {
     /// Get user info
     Get,
-
     /// Set focus state
     SetFocus {
-        /// Focused workspace ID
         #[arg(long)]
         workspace_id: Option<i32>,
-
-        /// Focused tab ID
         #[arg(long)]
         tab_id: Option<i32>,
-
-        /// Focused pane ID
         #[arg(long)]
         pane_id: Option<i32>,
     },
 }
 
-pub async fn run(cmd: UserCommand, client: &mut GrpcClient, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
+    let url = base_url("local")?;
+    let client = reqwest::Client::new();
+
     match cmd {
         UserCommand::Get => {
-            let uuid = "00000000-0000-0000-0000-000000000000";
-            let resp = client.get_user_info(uuid).await?;
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": resp.uuid,
-                    "username": resp.username,
-                    "active_session_id": resp.active_session_id,
-                }))?);
-                return Ok(());
-            }
-            println!("{}:     {}", "UUID".bold(), resp.uuid);
-            println!("{}: {}", "Username".bold(), resp.username);
-            if let Some(session_id) = resp.active_session_id {
-                println!("{}:  {}", "Session".bold(), session_id);
-            }
+            let resp = client.get(format!("{}/api/user/info", url)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+
+            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+
+            let data = &body["data"];
+            println!("UUID:      {}", data["uuid"].as_str().unwrap_or("").cyan());
+            println!("Username:  {}", data["username"].as_str().unwrap_or(""));
         }
 
-        UserCommand::SetFocus {
-            workspace_id,
-            tab_id,
-            pane_id,
-        } => {
-            client.set_focus(workspace_id, tab_id, pane_id).await?;
-            if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
-                return Ok(());
-            }
+        UserCommand::SetFocus { workspace_id, tab_id, pane_id } => {
+            client.post(format!("{}/api/user/focus", url))
+                .json(&serde_json::json!({
+                    "focused_workspace_id": workspace_id,
+                    "focused_tab_id": tab_id,
+                    "focused_pane_id": pane_id,
+                }))
+                .send()
+                .await?;
+
+            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+
             println!("{} Focus state updated", "✓".green().bold());
         }
     }

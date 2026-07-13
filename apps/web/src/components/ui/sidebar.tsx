@@ -643,7 +643,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex py-2 flex-col gap-2", className)}
+      className={cn("flex py-2 flex-col", className)}
       {...props}
     />
   )

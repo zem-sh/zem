@@ -16,7 +16,7 @@ export default function TilingLayout() {
     workspaces, focusedWs, focusedPaneId,
     paneResizeDrag, columnResizeDrag,
     focusPaneById,
-    setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize,
+    setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize, commitResize,
     dragState, dragTarget,
   } = useLayoutStore()
   const {
@@ -45,6 +45,7 @@ export default function TilingLayout() {
 
   // ── Mouse resize ─────────────────────────────────────────────────────────────
   useEffect(() => {
+    if (!paneResizeDrag && !columnResizeDrag) return
     const onMove = (e: MouseEvent) => {
       if (paneResizeDrag) {
         const { wsIdx, paneId, columnId, startY, startHeights } = paneResizeDrag
@@ -74,7 +75,7 @@ export default function TilingLayout() {
       }
     }
     const onUp = () => {
-      useLayoutStore.getState().flushResizePersists()
+      commitResize()
       setPaneResizeDrag(null)
       setColumnResizeDrag(null)
     }
@@ -84,7 +85,7 @@ export default function TilingLayout() {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [paneResizeDrag, columnResizeDrag, applyPaneResize, applyColumnResize, setPaneResizeDrag, setColumnResizeDrag])
+  }, [paneResizeDrag, columnResizeDrag, applyPaneResize, applyColumnResize, setPaneResizeDrag, setColumnResizeDrag, commitResize])
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -109,14 +110,16 @@ export default function TilingLayout() {
       const newColId = Math.random().toString(36).slice(2, 10)
       const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
       if (!tabId) return
+      const columns = getActiveColumns(ws)
+      const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
       createPane({
         tab_id: tabId,
         kind,
         name: '',
-        width: 0.5,
+        width: newWidth,
         height: 1,
-        position: getActiveColumns(ws).length,
-        column_idx: getActiveColumns(ws).length,
+        position: columns.length,
+        column_idx: columns.length,
         row_idx: 0,
       }).then(created => {
         useLayoutStore.getState().focusNewPane(ws.id, newColId, 0, created.id)

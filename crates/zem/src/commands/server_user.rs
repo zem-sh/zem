@@ -1,84 +1,92 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
 
-use crate::zem::admin::{AdminServiceClient, AddUserRequest, ListUsersRequest, RemoveUserRequest};
-use crate::addon_manager::UnixTransport;
 use crate::table::DockerTable;
 
-use super::{get_admin_socket_path, get_data_dir, ServerUserCommand};
+use super::{get_data_dir, read_server_info, ServerUserCommand};
 
 pub(crate) async fn handle_user_command(cmd: &ServerUserCommand, json: bool) -> Result<()> {
     let data_dir = get_data_dir(None);
-    let socket_path = get_admin_socket_path(&data_dir);
-    if !socket_path.exists() {
-        anyhow::bail!("Server is not running. Start it first with: zem server start");
-    }
-
-    let transport = UnixTransport::new(socket_path.to_str().unwrap_or_default().to_string());
-    let config = connectrpc::client::ClientConfig::new("http://localhost".parse().unwrap());
-    let client = AdminServiceClient::new(transport, config);
+    let server_info = read_server_info(&data_dir)
+        .context("Server is not running. Start it first with: zem server start")?;
+    let host = server_info
+        .get("host")
+        .and_then(|h| h.as_str())
+        .unwrap_or("127.0.0.1");
+    let port = server_info
+        .get("port")
+        .and_then(|p| p.as_u64())
+        .map(|p| p as u16)
+        .unwrap_or(50051);
+    let base_url = format!("http://{}:{}", host, port);
 
     match cmd {
         ServerUserCommand::Add { username } => {
+            let client = reqwest::Client::new();
             let resp = client
-                .add_user(AddUserRequest {
-                    username: username.clone(),
-                    __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-                })
+                .post(format!("{}/api/admin/users", base_url))
+                .json(&serde_json::json!({ "username": username }))
+                .send()
                 .await
-                .context("failed to add user")?;
-            let view = resp.view();
+                .context("failed to connect to server")?;
+            let body: serde_json::Value = resp.json().await.context("failed to parse response")?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": view.uuid,
-                    "username": view.username,
-                }))?);
+                println!("{}", serde_json::to_string(&body)?);
                 return Ok(());
             }
-            println!("{} Created user: {} ({})", "✓".green().bold(), view.username.cyan(), view.uuid.dimmed());
+            let user = &body["data"];
+            println!(
+                "{} Created user: {} ({})",
+                "✓".green().bold(),
+                user["username"].as_str().unwrap_or("").cyan(),
+                user["uuid"].as_str().unwrap_or("").dimmed()
+            );
         }
         ServerUserCommand::Rm { user: identifier } => {
+            let client = reqwest::Client::new();
             let resp = client
-                .remove_user(RemoveUserRequest {
-                    identifier: identifier.clone(),
-                    __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-                })
+                .delete(format!("{}/api/admin/users/{}", base_url, identifier))
+                .send()
                 .await
-                .context("failed to remove user")?;
-            let view = resp.view();
+                .context("failed to connect to server")?;
+            let body: serde_json::Value = resp.json().await.context("failed to parse response")?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": view.uuid,
-                    "username": view.username,
-                }))?);
+                println!("{}", serde_json::to_string(&body)?);
                 return Ok(());
             }
-            println!("{} Removed user: {} ({})", "✓".green().bold(), view.username.cyan(), view.uuid.dimmed());
+            let user = &body["data"];
+            println!(
+                "{} Removed user: {} ({})",
+                "✓".green().bold(),
+                user["username"].as_str().unwrap_or("").cyan(),
+                user["uuid"].as_str().unwrap_or("").dimmed()
+            );
         }
         ServerUserCommand::Ls => {
+            let client = reqwest::Client::new();
             let resp = client
-                .list_users(ListUsersRequest {
-                    __buffa_unknown_fields: ::buffa::UnknownFields::default(),
-                })
+                .get(format!("{}/api/admin/users", base_url))
+                .send()
                 .await
-                .context("failed to list users")?;
-            let view = resp.view();
+                .context("failed to connect to server")?;
+            let body: serde_json::Value = resp.json().await.context("failed to parse response")?;
+            let users = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             if json {
-                let items: Vec<_> = view.users.iter().map(|u| {
-                    serde_json::json!({
-                        "uuid": u.uuid,
-                        "username": u.username,
-                    })
-                }).collect();
-                println!("{}", serde_json::to_string(&items)?);
+                println!("{}", serde_json::to_string(&users)?);
                 return Ok(());
             }
-            if view.users.is_empty() {
+            if users.is_empty() {
                 println!("{}", "No users configured.".dimmed());
             } else {
                 let mut table = DockerTable::new(vec!["Username", "UUID"]);
-                for user in &view.users {
-                    table.add_row(vec![user.username.to_string(), user.uuid.to_string()]);
+                for user in &users {
+                    table.add_row(vec![
+                        user["username"].as_str().unwrap_or("").to_string(),
+                        user["uuid"].as_str().unwrap_or("").to_string(),
+                    ]);
                 }
                 table.print();
             }

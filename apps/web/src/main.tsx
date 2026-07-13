@@ -25,13 +25,14 @@ import { commandApi } from './lib/api'
 import { setQueryClient } from './lib/queries'
 import { WorkspacesProvider } from './components/workspaces-provider'
 import { useConnectionStore } from './store/connection-store'
-import { createClient, hasClient } from './lib/connect-client'
+import { setBaseUrl, getBaseUrl } from './lib/api-client'
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
+      staleTime: 10_000,
     },
   },
 })
@@ -111,9 +112,9 @@ function SessionLoader({ children }: { children: React.ReactNode }) {
     void (async () => {
       // Initialize client from active server if available
       const activeServer = useConnectionStore.getState().getActiveServer()
-      if (activeServer && !hasClient()) {
+      if (activeServer && !getBaseUrl()) {
         try {
-          createClient(activeServer.address)
+          setBaseUrl(activeServer.address)
         } catch (e) {
           console.warn('[session] Failed to connect to active server:', e)
         }
@@ -146,8 +147,9 @@ function EventsWatcher() {
 
 // Initialize config and render the app
 const rootElement = document.getElementById('root')!
-if (!rootElement.innerHTML) {
+if (!(window as any).__zemReactRoot) {
   const root = ReactDOM.createRoot(rootElement)
+  ;(window as any).__zemReactRoot = root
 
   initConfig().then(async () => {
     root.render(

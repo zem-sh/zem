@@ -176,7 +176,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let db = Arc::new(database);
 
     // Shared event broadcast channel for real-time updates
-    let (event_tx, _) = tokio::sync::broadcast::channel::<crate::zem::Event>(256);
+    let (event_tx, _) = tokio::sync::broadcast::channel::<crate::types::Event>(256);
 
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
     let internal_socket = std::env::temp_dir().join("zem-internal.sock");

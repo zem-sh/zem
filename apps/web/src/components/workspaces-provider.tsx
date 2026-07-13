@@ -64,7 +64,7 @@ function treeToStore(
             kind: p.kind,
             icon: p.icon,
             cwd: p.cwd ?? undefined,
-            columnId: existing?.columnId ?? tile.id,
+            columnId: tile.id,
             rowIndex: existing?.rowIndex ?? ri,
             height: existing?.height ?? (tile.paneHeights[ri] ?? 1),
           })
@@ -94,13 +94,16 @@ function treeToStore(
 export function WorkspacesProvider({ children }: { children: React.ReactNode }) {
   const { tree, isReady } = useWorkspacesTree()
   const isInitialMount = useRef(true)
-  const prevTreeRef = useRef(tree)
+  const prevTreeJsonRef = useRef<string>('')
 
   useLayoutEffect(() => {
     if (!isReady) return
 
+    const nextJson = JSON.stringify(tree)
+
     if (isInitialMount.current) {
       isInitialMount.current = false
+      prevTreeJsonRef.current = nextJson
       const store = useLayoutStore.getState()
       const next = treeToStore(tree, store.workspaces)
       const currentFocused = store.focusedPaneId
@@ -118,12 +121,11 @@ export function WorkspacesProvider({ children }: { children: React.ReactNode }) 
       }
 
       useLayoutStore.setState({ workspaces: next, focusedWs, focusedPaneId })
-      prevTreeRef.current = tree
       return
     }
 
-    if (tree === prevTreeRef.current) return
-    prevTreeRef.current = tree
+    if (nextJson === prevTreeJsonRef.current) return
+    prevTreeJsonRef.current = nextJson
 
     const prevState = useLayoutStore.getState()
     const next = treeToStore(tree, prevState.workspaces)

@@ -29,13 +29,17 @@ impl Database {
     pub async fn new(database_path: &str) -> Result<Self> {
         let url = format!("sqlite:{}?mode=rwc", database_path);
         let pool = SqlitePoolOptions::new()
+            .after_connect(|conn, _meta| {
+                Box::pin(async move {
+                    sqlx::raw_sql("PRAGMA foreign_keys = ON")
+                        .execute(conn)
+                        .await?;
+                    Ok(())
+                })
+            })
             .connect(&url)
             .await
             .context("failed to open database")?;
-        sqlx::raw_sql("PRAGMA foreign_keys = ON")
-            .execute(&pool)
-            .await
-            .context("failed to enable foreign keys")?;
         let (notification_tx, _) = broadcast::channel(NOTIFICATION_CHANNEL_BUFFER);
         Ok(Self {
             pool,
@@ -83,14 +87,17 @@ pub async fn open_database(database_path: &std::path::Path) -> Result<Database> 
 
 // ── Domain Types ──────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone)]
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct User {
     pub uuid: String,
     pub username: String,
     pub active_session_id: Option<i32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Environment {
     pub id: i32,
     pub workspace_id: i32,
@@ -99,7 +106,7 @@ pub struct Environment {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Notification {
     pub id: i32,
     pub title: String,

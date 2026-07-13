@@ -1,5 +1,7 @@
 import type { InputHandlerConfig } from "@zem/keyboard";
 
+export type { InputHandlerConfig };
+
 /**
  * 1-based cursor position (terminal coordinates).
  */

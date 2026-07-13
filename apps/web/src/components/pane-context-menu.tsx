@@ -1,7 +1,7 @@
 import { useLayoutStore } from '@/store/layout-store'
 import { paneRegistry } from '@zem/pane'
 import { paneApi } from '@/lib/api'
-import { invalidateQueries, createPane, deletePane } from '@/lib/queries'
+import { createPane, deletePane } from '@/lib/queries'
 import { useContextMenuStore } from '@/store/context-menu-store'
 
 export function showPaneContextMenu(
@@ -89,9 +89,7 @@ export function showPaneContextMenu(
         const currentName = focusedTab.panes.find(p => p.id === pane.id)?.title ?? ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
-          paneApi.update(pane.id, { name: newName }).then(() => {
-            invalidateQueries({ queryKey: ['panes'] })
-          }).catch(console.error)
+          paneApi.update(pane.id, { name: newName }).catch(console.error)
         }
       },
     },

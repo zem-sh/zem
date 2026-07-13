@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Settings, Plus, Trash2, ChevronRight, Users, UserPlus, Pencil } from 'lucide-react'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
-import { createClient, getClient, hasClient, getCurrentAddress } from '@/lib/connect-client'
+import { setBaseUrl, getBaseUrl } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { TrafficLights } from './traffic-lights'
@@ -39,12 +39,12 @@ export function WelcomeScreen() {
 
   const fetchUserName = async (server: ServerConfig) => {
     try {
-      const currentAddress = getCurrentAddress()
-      if (currentAddress !== server.address) return
+      const currentUrl = getBaseUrl()
+      if (currentUrl !== server.address) return
 
-      const client = getClient()
-      const res = await client.getUserInfo({ uuid: server.uuid })
-      setUserNames(prev => ({ ...prev, [server.id]: res.username || server.uuid }))
+      const { apiFetch } = await import('@/lib/api-client')
+      const res = await apiFetch<{ data: { username: string } }>('/api/user/info')
+      setUserNames(prev => ({ ...prev, [server.id]: res.data.username || server.uuid }))
     } catch {
       setUserNames(prev => ({ ...prev, [server.id]: server.uuid }))
     }
@@ -67,14 +67,14 @@ export function WelcomeScreen() {
 
   useEffect(() => {
     // Initialize client from active server first, or first available server
-    if (!hasClient()) {
+    if (!getBaseUrl()) {
       const serverToConnect = activeServerId
         ? servers.find(s => s.id === activeServerId)
         : servers[0]
 
       if (serverToConnect) {
         try {
-          createClient(serverToConnect.address)
+          setBaseUrl(serverToConnect.address)
         } catch (e) {
           console.error('Failed to connect to server:', e)
         }
@@ -92,11 +92,11 @@ export function WelcomeScreen() {
     try {
       // Ensure client is connected
       const activeServer = servers.find(s => s.id === activeServerId)
-      if (activeServer && !hasClient()) {
-        createClient(activeServer.address)
+      if (activeServer && !getBaseUrl()) {
+        setBaseUrl(activeServer.address)
       }
 
-      if (!hasClient()) return
+      if (!getBaseUrl()) return
 
       // Set active session in store
       setActiveSession({
