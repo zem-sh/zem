@@ -3,92 +3,62 @@ use anyhow::{Context, Result};
 use crate::db::Database;
 use crate::preset;
 
-pub async fn clone_session(db: &Database, session_name: &str) -> Result<i32> {
-    let sessions = db.list_sessions().await?;
-    let session = sessions
+pub async fn clone_workspace(db: &Database, workspace_name: &str) -> Result<i32> {
+    let workspaces = db.list_workspaces().await?;
+    let workspace = workspaces
         .iter()
-        .find(|s| s.name == *session_name)
-        .context(format!("session '{}' not found", session_name))?;
+        .find(|s| s.name == *workspace_name)
+        .context(format!("workspace '{}' not found", workspace_name))?;
 
-    let owner_user_id = &session.owner_user_id;
-    let new_session = db
-        .create_session(&format!("{} (clone)", session.name), owner_user_id)
+    let owner_user_id = &workspace.owner_user_id;
+    let new_workspace = db
+        .create_workspace(&format!("{} (clone)", workspace.name), owner_user_id)
         .await?;
 
-    let workspaces = db.list_workspaces().await?;
-    let session_workspaces: Vec<_> = workspaces
+    let projects = db.list_projects().await?;
+    let workspace_projects: Vec<_> = projects
         .iter()
-        .filter(|w| w.session_id == session.id)
+        .filter(|p| p.workspace_id == workspace.id)
         .collect();
 
-    for ws in &session_workspaces {
-        let preset_ws = preset::build_preset_workspace(db, ws).await?;
-        preset::create_workspace_from_preset(db, new_session.id, &preset_ws).await?;
+    for project in &workspace_projects {
+        let preset_project = preset::build_preset_project(db, project).await?;
+        preset::create_project_from_preset(db, new_workspace.id, &preset_project).await?;
     }
 
-    Ok(new_session.id)
+    Ok(new_workspace.id)
 }
 
-pub async fn clone_workspace(db: &Database, ws_name: &str, target_session_id: Option<i32>) -> Result<i32> {
-    let all_workspaces = db.list_workspaces().await?;
-    let ws = all_workspaces
+pub async fn clone_project(db: &Database, project_name: &str, target_workspace_id: Option<i32>) -> Result<i32> {
+    let all_projects = db.list_projects().await?;
+    let project = all_projects
         .iter()
-        .find(|w| w.name == *ws_name)
-        .context(format!("workspace '{}' not found", ws_name))?;
+        .find(|p| p.name == *project_name)
+        .context(format!("project '{}' not found", project_name))?;
 
-    let session_id = target_session_id.unwrap_or(ws.session_id);
-    let preset_ws = preset::build_preset_workspace(db, ws).await?;
+    let mut preset_project = preset::build_preset_project(db, project).await?;
+    preset_project.name = format!("{} (clone)", preset_project.name);
 
-    let mut new_ws = crate::Workspace::new(
-        format!("{} (clone)", preset_ws.name),
-        session_id,
-    );
-    new_ws.cwd = preset_ws.cwd.clone();
-    new_ws.icon = preset_ws.icon.clone();
-    new_ws.position = preset_ws.position;
-    new_ws.pinned = preset_ws.pinned;
-    let new_ws = db.upsert_workspace(&new_ws).await?;
+    let workspace_id = if let Some(wid) = target_workspace_id {
+        wid
+    } else {
+        let workspaces = db.list_workspaces().await?;
+        let owner_user_id = workspaces.first().map(|s| s.owner_user_id.as_str()).unwrap_or("default");
+        let ws = db.create_workspace(&format!("{} clone", preset_project.name), owner_user_id).await?;
+        ws.id
+    };
 
-    for preset_tab in &preset_ws.tabs {
-        let tab = db
-            .create_tab(new_ws.id, &preset_tab.name, preset_tab.icon.as_deref())
-            .await?;
-        for preset_pane in &preset_tab.panes {
-            preset::create_pane_from_preset(db, tab.id, preset_pane).await?;
-        }
-    }
+    preset::create_project_from_preset(db, workspace_id, &preset_project).await?;
 
-    for preset_env in &preset_ws.environments {
-        let env = db
-            .create_environment(new_ws.id, &preset_env.name)
-            .await?;
-        for preset_var in &preset_env.variables {
-            db.set_variable(new_ws.id, &env.name, &preset_var.key, &preset_var.value)
-                .await?;
-        }
-    }
-
-    for preset_task in &preset_ws.tasks {
-        let depends: Vec<String> = serde_json::from_str(&preset_task.depends).unwrap_or_default();
-        db.upsert_task(
-            new_ws.id,
-            &preset_task.name,
-            &preset_task.command,
-            &preset_task.description,
-            &depends,
-            &Vec::new(),
-        )
-        .await?;
-    }
-
-    Ok(new_ws.id)
+    let projects = db.list_projects_by_workspace(workspace_id).await?;
+    Ok(projects.first().map(|p| p.id).unwrap_or(0))
 }
 
-pub async fn clone_tab(db: &Database, tab_name: &str, target_ws_id: Option<i32>) -> Result<i32> {
-    let all_workspaces = db.list_workspaces().await?;
+pub async fn clone_tab(db: &Database, tab_name: &str, target_project_id: Option<i32>) -> Result<i32> {
+    let all_projects = db.list_projects().await?;
     let mut all_tabs = Vec::new();
-    for ws in &all_workspaces {
-        let tabs = db.list_tabs(ws.id).await?;
+    for project in &all_projects {
+        let tabs = db.list_tabs(project.id).await?;
         all_tabs.extend(tabs);
     }
 
@@ -97,11 +67,11 @@ pub async fn clone_tab(db: &Database, tab_name: &str, target_ws_id: Option<i32>)
         .find(|t| t.name == *tab_name)
         .context(format!("tab '{}' not found", tab_name))?;
 
-    let ws_id = target_ws_id.unwrap_or(tab.workspace_id);
+    let project_id = target_project_id.unwrap_or(tab.project_id);
     let panes = db.list_panes_by_tab(tab.id).await?;
 
     let new_tab = db
-        .create_tab(ws_id, &format!("{} (clone)", tab.name), tab.icon.as_deref())
+        .create_tab(project_id, &format!("{} (clone)", tab.name), tab.icon.as_deref())
         .await?;
 
     for pane in &panes {
@@ -113,10 +83,10 @@ pub async fn clone_tab(db: &Database, tab_name: &str, target_ws_id: Option<i32>)
 }
 
 pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i32>) -> Result<i32> {
-    let all_workspaces = db.list_workspaces().await?;
+    let all_projects = db.list_projects().await?;
     let mut all_panes = Vec::new();
-    for ws in &all_workspaces {
-        let panes = db.list_panes(ws.id).await?;
+    for project in &all_projects {
+        let panes = db.list_panes(project.id).await?;
         all_panes.extend(panes);
     }
 

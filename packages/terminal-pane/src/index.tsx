@@ -476,6 +476,7 @@ export function registerTerminalPane(): void {
 }
 
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
+export { setTokenProvider } from './ws-pty-transport'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
 export { paneMetaRegistry as paneMeta } from '@zem/pane'
 export type { ShaderPreset, DemoKind } from '@zem/terminal'

@@ -42,9 +42,22 @@ impl std::fmt::Display for PaneStatus {
     }
 }
 
+impl std::str::FromStr for PaneStatus {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "running" => Ok(PaneStatus::Running),
+            "error" => Ok(PaneStatus::Error),
+            "success" => Ok(PaneStatus::Success),
+            _ => Ok(PaneStatus::Idle),
+        }
+    }
+}
+
 impl Pane {
     pub fn new(tab_id: i32, kind: String, name: String) -> Self {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = crate::util::time::now_rfc3339();
         Self {
             id: 0,
             tab_id,

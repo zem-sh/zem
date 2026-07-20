@@ -2,20 +2,20 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::table::DockerTable;
-use crate::resolver::{base_url, resolve_workspace_id};
+use crate::resolver::{api_client, resolve_project_id};
 
 #[derive(Subcommand, Clone)]
 pub enum TabCommand {
-    /// List tabs in a workspace
+    /// List tabs in a project
     Ls {
-        #[arg(long, short = 'w')]
-        workspace: String,
+        #[arg(long, short = 'p')]
+        project: String,
     },
 
     /// Create a new tab
     Create {
-        #[arg(long, short = 'w')]
-        workspace: String,
+        #[arg(long, short = 'p')]
+        project: String,
         #[arg(long, short = 'n')]
         name: String,
         #[arg(long, short = 'i')]
@@ -50,20 +50,19 @@ pub enum TabCommand {
 }
 
 pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
-        TabCommand::Ls { workspace } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            let resp = client.get(format!("{}/api/tabs/by-workspace/{}", url, ws_id)).send().await?;
+        TabCommand::Ls { project } => {
+            let pid = resolve_project_id(&client, &url, &project).await?;
+            let resp = client.get(format!("{}/api/tab?pid={}", url, pid)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
 
             if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
 
             if items.is_empty() {
-                println!("{}", "No tabs in this workspace.".dimmed());
+                println!("{}", "No tabs in this project.".dimmed());
                 return Ok(());
             }
 
@@ -78,10 +77,10 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        TabCommand::Create { workspace, name, icon } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            let resp = client.post(format!("{}/api/tabs", url))
-                .json(&serde_json::json!({ "workspace_id": ws_id, "name": name, "icon": icon }))
+        TabCommand::Create { project, name, icon } => {
+            let pid = resolve_project_id(&client, &url, &project).await?;
+            let resp = client.post(format!("{}/api/tab", url))
+                .json(&serde_json::json!({ "project_id": pid, "name": name, "icon": icon }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
@@ -93,7 +92,7 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TabCommand::Update { tab, name, icon, position, pinned } => {
-            let resp = client.put(format!("{}/api/tabs/{}", url, tab))
+            let resp = client.put(format!("{}/api/tab/{}", url, tab))
                 .json(&serde_json::json!({ "name": name, "icon": icon, "position": position, "pinned": pinned }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
@@ -104,7 +103,7 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TabCommand::Delete { tab } => {
-            client.delete(format!("{}/api/tabs/{}", url, tab)).send().await?;
+            client.delete(format!("{}/api/tab/{}", url, tab)).send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Tab deleted", "✓".green().bold());
         }

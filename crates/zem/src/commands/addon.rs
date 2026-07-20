@@ -2,21 +2,43 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::table::DockerTable;
-use crate::resolver::base_url;
+use crate::resolver::api_client;
 
 #[derive(Subcommand, Clone)]
 pub enum AddonCommand {
     /// List installed addons
     Ls,
+    /// Install an addon (e.g., "owner/repo" or "owner/repo@0.2.1")
+    Install {
+        /// Addon source: owner/repo or owner/repo@version
+        source: String,
+    },
+    /// Uninstall an addon
+    Uninstall {
+        /// Addon ID
+        id: String,
+        /// Skip confirmation
+        #[arg(long)]
+        force: bool,
+    },
+    /// Update an addon to latest version
+    Update {
+        /// Addon ID (or "all" for all addons)
+        id: String,
+    },
+    /// Show addon details
+    Info {
+        /// Addon ID
+        id: String,
+    },
 }
 
 pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
         AddonCommand::Ls => {
-            let resp = client.get(format!("{}/api/addons", url)).send().await?;
+            let resp = client.get(format!("{}/api/addon", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let items = body["data"].as_array().cloned().unwrap_or_default();
 
@@ -40,6 +62,89 @@ pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
                 ]);
             }
             table.print();
+        }
+        AddonCommand::Install { source } => {
+            println!("{} {}", "Installing addon:".dimmed(), source);
+            
+            let resp = client
+                .post(format!("{}/api/addon/install", url))
+                .json(&serde_json::json!({ "source": source }))
+                .send()
+                .await?;
+            
+            let body: serde_json::Value = resp.json().await?;
+            
+            if let Some(error) = body.get("error") {
+                println!("{} {}", "Error:".red(), error.as_str().unwrap_or("Unknown error"));
+                return Ok(());
+            }
+            
+            let data = &body["data"];
+            println!("{} {} v{}", "Installed:".green().bold(), 
+                data["name"].as_str().unwrap_or("unknown"),
+                data["version"].as_str().unwrap_or("unknown"));
+            println!("  {} {}", "ID:".dimmed(), data["id"].as_str().unwrap_or(""));
+            println!("  {} {}", "Author:".dimmed(), data["author"].as_str().unwrap_or(""));
+        }
+        AddonCommand::Uninstall { id, force } => {
+            if !force {
+                println!("{} {}", "Uninstalling addon:".dimmed(), id);
+                println!("{}", "Use --force to skip confirmation".dimmed());
+                return Ok(());
+            }
+            
+            let resp = client
+                .delete(format!("{}/api/addon/{}", url, id))
+                .send()
+                .await?;
+            
+            let body: serde_json::Value = resp.json().await?;
+            
+            if let Some(error) = body.get("error") {
+                println!("{} {}", "Error:".red(), error.as_str().unwrap_or("Unknown error"));
+                return Ok(());
+            }
+            
+            println!("{} {}", "Uninstalled:".green().bold(), id);
+        }
+        AddonCommand::Update { id } => {
+            println!("{} {}", "Updating addon:".dimmed(), id);
+            
+            let resp = client
+                .post(format!("{}/api/addon/{}/update", url, id))
+                .send()
+                .await?;
+            
+            let body: serde_json::Value = resp.json().await?;
+            
+            if let Some(error) = body.get("error") {
+                println!("{} {}", "Error:".red(), error.as_str().unwrap_or("Unknown error"));
+                return Ok(());
+            }
+            
+            let data = &body["data"];
+            println!("{} {} v{}", "Updated:".green().bold(), 
+                data["name"].as_str().unwrap_or("unknown"),
+                data["version"].as_str().unwrap_or("unknown"));
+        }
+        AddonCommand::Info { id } => {
+            let resp = client.get(format!("{}/api/addon/{}", url, id)).send().await?;
+            let body: serde_json::Value = resp.json().await?;
+            
+            if let Some(error) = body.get("error") {
+                println!("{} {}", "Error:".red(), error.as_str().unwrap_or("Unknown error"));
+                return Ok(());
+            }
+            
+            let data = &body["data"];
+            println!("{}", "Addon Details:".bold());
+            println!("  {} {}", "ID:".dimmed(), data["id"].as_str().unwrap_or(""));
+            println!("  {} {}", "Name:".dimmed(), data["name"].as_str().unwrap_or(""));
+            println!("  {} {}", "Version:".dimmed(), data["version"].as_str().unwrap_or(""));
+            println!("  {} {}", "Description:".dimmed(), data["description"].as_str().unwrap_or(""));
+            println!("  {} {}", "Author:".dimmed(), data["author"].as_str().unwrap_or(""));
+            println!("  {} {}", "License:".dimmed(), data["license"].as_str().unwrap_or(""));
+            println!("  {} {}", "Source:".dimmed(), data["source"].as_str().unwrap_or(""));
         }
     }
 

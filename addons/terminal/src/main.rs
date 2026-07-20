@@ -5,7 +5,7 @@ mod session;
 
 
 use zem_addon_sdk::AddonContext;
-use zem_addon_sdk::{init, Addon, Pane};
+use zem_addon_sdk::{init, Addon, Pane, ConfigField};
 
 use session::SessionManager;
 
@@ -31,6 +31,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .version("1.0.0")
         .description("Terminal pane with PTY support")
         .author("zem")
+        .config(
+            ConfigField::new("max_scrollback_size")
+                .label("Max Scrollback Size (MB)")
+                .field_type("number")
+                .default("10")
+                .description("Maximum scrollback buffer size in megabytes. Default is 10MB."),
+        )
+        .config(
+            ConfigField::new("pinned")
+                .label("Pinned by Default")
+                .field_type("boolean")
+                .default("false")
+                .description("Whether new terminal panes are pinned by default."),
+        )
         .pane(
             Pane::new("terminal")
                 .collection("agent")

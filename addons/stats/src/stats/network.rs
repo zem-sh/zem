@@ -19,8 +19,8 @@ impl Tracker {
     pub fn stats(&mut self) -> Value {
         let networks = Networks::new_with_refreshed_list();
         let (total_sent, total_recv): (u64, u64) = networks
-            .iter()
-            .map(|(_, n)| (n.total_transmitted(), n.total_received()))
+            .values()
+            .map(|n| (n.total_transmitted(), n.total_received()))
             .fold((0, 0), |(acc_s, acc_r), (s, r)| (acc_s + s, acc_r + r));
 
         let now = std::time::Instant::now();

@@ -12,6 +12,14 @@ export function getServerUrl(): string {
   return _serverUrl
 }
 
+// ─── Token provider ─────────────────────────────────────────────────────────
+
+let _tokenProvider: ((kind: string, resourceId?: number) => Promise<string>) | null = null
+
+export function setTokenProvider(provider: (kind: string, resourceId?: number) => Promise<string>) {
+  _tokenProvider = provider
+}
+
 // ─── Self-contained WsConnection ──────────────────────────────────────────
 
 class WsConnection {
@@ -22,17 +30,20 @@ class WsConnection {
     this.path = path
   }
 
-  private getUrl(): string {
-    return `${_serverUrl}${this.path}`
+  private getUrl(token: string): string {
+    const url = new URL(`${_serverUrl}${this.path}`)
+    url.searchParams.set('token', token)
+    return url.toString()
   }
 
   connect(
+    token: string,
     onMessage: (data: string) => void,
     onOpen?: () => void,
     onClose?: () => void,
     onError?: (e: Event) => void,
   ) {
-    const url = this.getUrl()
+    const url = this.getUrl(token)
     this.ws = new WebSocket(url)
     this.ws.onmessage = (e) => onMessage(e.data as string)
     this.ws.onopen = () => onOpen?.()
@@ -127,12 +138,27 @@ export function createGrpcPtyTransport(
         state.ws.close()
       }
 
+      // Get token for pane stream
+      if (!_tokenProvider) {
+        onErrorCallback?.('Token provider not configured')
+        return
+      }
+
+      let token: string
+      try {
+        token = await _tokenProvider('pane', paneId)
+      } catch (e) {
+        onErrorCallback?.(`Failed to get token: ${e}`)
+        return
+      }
+
       const ws = new WsConnection(`/ws/panes/${paneId}/stream`)
       state.ws = ws
       state.paneId = paneId
 
       // Connect and handle messages
       ws.connect(
+        token,
         // onMessage
         (data) => {
           const msg = JSON.parse(data) as PaneOutput

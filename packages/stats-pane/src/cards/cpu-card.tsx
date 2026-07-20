@@ -14,7 +14,7 @@ export function CpuCard({ cpu, load }: CpuCardProps) {
       title="CPU"
       icon={<CpuIcon />}
       badges={[
-        { text: cpu.temp != null ? `${cpu.temp.toFixed(1)}°C` : '0 °C', color: '#fdba74' }
+        { text: cpu.temp != null ? `${cpu.temp.toFixed(1)}°C` : '', color: '#fdba74' }
       ]}
       number={cpu.usage != null ? Math.round(cpu.usage) : 0}
       footer={[`${load?.one.toFixed(2)} / ${cpu.cores} Cores`]}
@@ -23,7 +23,7 @@ export function CpuCard({ cpu, load }: CpuCardProps) {
         <BarChart
           data={cpu.per_core.map((usage, i) => ({ core: `C${i}`, usage }))}
           xDataKey="core"
-          height={100}
+          height={80}
         >
           <Bar dataKey="usage" fill="#3b82f6" radius={2} />
         </BarChart>

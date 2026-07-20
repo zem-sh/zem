@@ -67,7 +67,7 @@ export function PaneItem({
 
       <div
         className={cn(
-          'w-full h-full pr-3 pb-3 overflow-hidden relative',
+          'w-full h-full pr-2 pb-2 overflow-hidden relative',
         )}
         onClick={() => onFocus(pane.id)}
         onContextMenu={e => {
@@ -79,13 +79,11 @@ export function PaneItem({
         }}
       >
         <div
-          className="w-full h-full rounded-lg flex flex-col overflow-hidden"
+          className="w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane border-border"
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
             borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
-            borderColor: isFocused ? theme.activeBorderColor || 'var(--border)' : theme.inactiveBorderColor || 'var(--border)',
-            ...(theme.paneBackgroundColor ? { backgroundColor: theme.paneBackgroundColor } : {}),
           }}
         >
           {showHeader && (
@@ -95,7 +93,7 @@ export function PaneItem({
               onFocus={onFocus}
             />
           )}
-          <div className="flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 w-full min-h-0 overflow-hidden">
             <PaneViewRenderer
               kind={pane.kind}
               paneId={pane.id}

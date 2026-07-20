@@ -1,31 +1,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use base64::Engine;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::Mutex;
 
 use crate::builders::{
     AppEventHandler, CommandHandler, OnAttach, OnDestroy, OnCreate, SubscribeOutput,
 };
 use crate::context::AddonContext;
-
-// ---------------------------------------------------------------------------
-// JSON protocol messages (internal)
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct JsonMessage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub params: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub result: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
+use crate::types::JsonMessage;
 
 // ---------------------------------------------------------------------------
 // PaneLifecycle (internal)
@@ -60,7 +44,6 @@ pub(crate) struct JsonServer {
     pub app_events: HashMap<String, AppEventHandler>,
     pub ctx: Arc<Mutex<AddonContext>>,
     pub panes: Arc<Mutex<HashMap<i32, String>>>,
-    pub output_tx: Arc<mpsc::Sender<crate::types::OutputEvent>>,
 }
 
 impl JsonServer {
@@ -233,16 +216,19 @@ impl JsonServer {
         let command = params.get("command").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
 
-        use base64::Engine;
         let payload = base64::engine::general_purpose::STANDARD.decode(payload_b64).unwrap_or_default();
 
-        if pane.is_empty() {
-            return Err("pane is required".to_string());
-        }
-
-        let key = format!("{}.{}", pane, command);
-        let handler = self.commands.get(&key).cloned()
-            .ok_or_else(|| format!("unknown command: {}.{}", pane, command))?;
+        // Try global command first, then pane command
+        let handler = if pane.is_empty() {
+            // Global command - no pane prefix
+            self.commands.get(&command).cloned()
+                .ok_or_else(|| format!("unknown command: {}", command))?
+        } else {
+            // Pane command - has pane prefix
+            let key = format!("{}.{}", pane, command);
+            self.commands.get(&key).cloned()
+                .ok_or_else(|| format!("unknown command: {}.{}", pane, command))?
+        };
 
         let ctx_clone = self.ctx.clone();
         let pane_clone = pane.clone();
@@ -265,7 +251,6 @@ impl JsonServer {
         match result {
             Ok(v) => {
                 let payload = serde_json::to_vec(&v).unwrap_or_default();
-                use base64::Engine;
                 Ok(serde_json::json!({
                     "is_final": true,
                     "payload": base64::engine::general_purpose::STANDARD.encode(&payload),
@@ -296,18 +281,10 @@ impl JsonServer {
         if let Some(ref lc) = lifecycle {
             if let Some(ref subscribe) = lc.subscribe_output {
                 let rt = tokio::runtime::Handle::current();
-                let rx = rt.block_on(async {
+                let _rx = rt.block_on(async {
                     let mut ctx = ctx_clone.lock().await;
                     subscribe(pane_id, &mut ctx).await
                 })?;
-
-                let output_tx = self.output_tx.clone();
-                tokio::spawn(async move {
-                    let mut rx = rx;
-                    while let Some(event) = rx.recv().await {
-                        let _ = output_tx.send(event).await;
-                    }
-                });
 
                 return Ok(serde_json::json!({}));
             }

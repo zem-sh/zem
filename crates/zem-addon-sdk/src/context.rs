@@ -1,25 +1,10 @@
 use std::sync::Arc;
+use base64::Engine;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
-// ---------------------------------------------------------------------------
-// JSON protocol messages (internal)
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-struct JsonMessage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    method: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    params: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
-}
+use crate::types::JsonMessage;
 
 // ---------------------------------------------------------------------------
 // JSON client (internal)
@@ -184,36 +169,12 @@ impl AddonContext {
 
     /// Append data to persistent storage
     pub async fn append_data(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        use base64::Engine;
-        self.send_request("append_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "pane_id": self.pane_id,
-            "key": key,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
-        })).await?;
-        Ok(())
+        self.append_data_inner(Some(self.pane_id), key, data).await
     }
 
     /// Get data from persistent storage
     pub async fn get_data(&self, key: &str) -> anyhow::Result<Vec<u8>> {
-        use base64::Engine;
-        let resp = self.send_request("get_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "pane_id": self.pane_id,
-            "key": key,
-            "from_seq": 0,
-            "limit": 0,
-        })).await?;
-        let rows = resp.get("rows").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-        let mut data = Vec::new();
-        for row in rows {
-            if let Some(d) = row.get("data").and_then(|v| v.as_str()) {
-                if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(d) {
-                    data.extend_from_slice(&decoded);
-                }
-            }
-        }
-        Ok(data)
+        self.get_data_inner(Some(self.pane_id), key).await
     }
 
     /// Send a notification to the user
@@ -249,27 +210,33 @@ impl AddonContext {
     /// Set addon settings (stored under key "settings" in addon data, no pane scope)
     pub async fn set_settings(&self, settings: &serde_json::Value) -> anyhow::Result<()> {
         let data = serde_json::to_vec(settings).unwrap_or_default();
-        self.append_data_global("settings", &data).await
-    }
-
-    /// Append data to global (non-pane-scoped) persistent storage
-    async fn append_data_global(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        use base64::Engine;
-        self.send_request("append_data", serde_json::json!({
+        self.send_request("set_addon_data", serde_json::json!({
             "addon_id": self.addon_id,
-            "pane_id": null,
-            "key": key,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
+            "key": "settings",
+            "data": base64::engine::general_purpose::STANDARD.encode(&data),
         })).await?;
         Ok(())
     }
 
     /// Get data from global (non-pane-scoped) persistent storage
     async fn get_data_global(&self, key: &str) -> anyhow::Result<Vec<u8>> {
-        use base64::Engine;
+        self.get_data_inner(None, key).await
+    }
+
+    async fn append_data_inner(&self, pane_id: Option<i32>, key: &str, data: &[u8]) -> anyhow::Result<()> {
+        self.send_request("append_data", serde_json::json!({
+            "addon_id": self.addon_id,
+            "pane_id": pane_id,
+            "key": key,
+            "data": base64::engine::general_purpose::STANDARD.encode(data),
+        })).await?;
+        Ok(())
+    }
+
+    async fn get_data_inner(&self, pane_id: Option<i32>, key: &str) -> anyhow::Result<Vec<u8>> {
         let resp = self.send_request("get_data", serde_json::json!({
             "addon_id": self.addon_id,
-            "pane_id": null,
+            "pane_id": pane_id,
             "key": key,
             "from_seq": 0,
             "limit": 0,

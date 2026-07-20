@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use tokio::sync::{mpsc, Mutex};
 
 use json_protocol::JsonAddonClient;
@@ -26,6 +26,7 @@ pub struct RuntimeStatus {
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,
+    pub action: Option<serde_json::Value>,
 }
 
 pub struct AddonManager {
@@ -91,22 +92,23 @@ impl Default for PaneStreamManager {
 }
 
 impl AddonManager {
-    pub async fn load_all(addons_dir: &Path, db_endpoint: &str) -> Result<Self> {
-        let mut addons = HashMap::new();
-        let mut pane_map = HashMap::new();
+    fn new(addons: HashMap<String, AddonEntry>, pane_map: HashMap<String, String>) -> Self {
+        Self {
+            addons,
+            pane_map,
+            active_sessions: Arc::new(Mutex::new(HashMap::new())),
+            stream_manager: Arc::new(PaneStreamManager::new()),
+            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
 
+    pub async fn load_all(addons_dir: &Path, db_endpoint: &str) -> Result<Self> {
         if !addons_dir.exists() {
             tracing::info!(
                 "Addon directory {} does not exist, skipping",
                 addons_dir.display()
             );
-            return Ok(Self {
-                addons,
-                pane_map,
-                active_sessions: Arc::new(Mutex::new(HashMap::new())),
-                stream_manager: Arc::new(PaneStreamManager::new()),
-                runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
-            });
+            return Ok(Self::new(HashMap::new(), HashMap::new()));
         }
 
         let entries = match tokio::fs::read_dir(addons_dir).await {
@@ -117,15 +119,12 @@ impl AddonManager {
                     addons_dir.display(),
                     e
                 );
-                return Ok(Self {
-                    addons,
-                    pane_map,
-                    active_sessions: Arc::new(Mutex::new(HashMap::new())),
-                    stream_manager: Arc::new(PaneStreamManager::new()),
-                    runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
-                });
+                return Ok(Self::new(HashMap::new(), HashMap::new()));
             }
         };
+
+        let mut addons = HashMap::new();
+        let mut pane_map = HashMap::new();
 
         let mut entries_stream = entries;
         while let Some(entry) = entries_stream.next_entry().await? {
@@ -133,146 +132,36 @@ impl AddonManager {
             if !path.is_dir() {
                 continue;
             }
-
-            let manifest = match AddonManifest::load(&path) {
-                Ok(m) => m,
-                Err(e) => {
-                    tracing::warn!("Failed to load addon manifest in {}: {}", path.display(), e);
-                    continue;
-                }
-            };
-
-            let short_key = manifest.short_key().to_string();
-            let exec_path = manifest.executable_path(&path);
-
-            if !exec_path.exists() {
-                tracing::warn!(
-                    "Addon executable not found: {} (id: {})",
-                    exec_path.display(),
-                    manifest.id
-                );
-                continue;
+            if let Some(entry) = load_single_addon(&path, db_endpoint, &mut pane_map).await? {
+                addons.insert(entry.0, entry.1);
             }
-
-            let addon_dir = std::env::temp_dir().join("zem-addons");
-            let socket_path = addon_dir.join(format!("{}.sock", short_key));
-            if let Err(e) = tokio::fs::remove_file(&socket_path).await {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    tracing::warn!("Failed to remove stale socket {}: {}", socket_path.display(), e);
-                }
-            }
-
-            if let Err(e) = tokio::fs::create_dir_all(&addon_dir).await {
-                tracing::error!("Failed to create addon socket directory {}: {}", addon_dir.display(), e);
-                continue;
-            }
-
-            let mut child = match tokio::process::Command::new(&exec_path)
-                .env("ADDON_SOCKET", socket_path.to_str().unwrap_or_default())
-                .env("ADDON_DB_ENDPOINT", db_endpoint)
-                .env("ADDON_ID", manifest.short_key())
-                .env("ADDON_LOG_LEVEL", "info")
-                .kill_on_drop(true)
-                .spawn()
-            {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::error!(
-                        "Failed to spawn addon {} (id: {}): {}",
-                        manifest.name,
-                        manifest.id,
-                        e
-                    );
-                    continue;
-                }
-            };
-
-            let connected = wait_for_socket(socket_path.to_str().unwrap_or_default(), 5000).await;
-            if !connected {
-                tracing::error!(
-                    "Addon {} (id: {}) did not create socket {} within 5s",
-                    manifest.name,
-                    manifest.id,
-                    socket_path.display()
-                );
-                let _ = child.kill().await;
-                continue;
-            }
-
-            let client = JsonAddonClient::new(socket_path.to_str().unwrap_or_default().to_string());
-
-            for pane_def in &manifest.pane {
-                if let Some(existing) = pane_map.get(&pane_def.name) {
-                    tracing::error!(
-                        "Pane name '{}' in addon {} conflicts with existing addon {}",
-                        pane_def.name,
-                        manifest.id,
-                        existing
-                    );
-                    let _ = child.kill().await;
-                    continue;
-                }
-                pane_map.insert(pane_def.name.clone(), short_key.clone());
-            }
-
-            tracing::info!(
-                "Loaded addon: {} (id: {}, version: {}, panes: [{}])",
-                manifest.name,
-                manifest.id,
-                manifest.version,
-                manifest.pane.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
-            );
-
-            addons.insert(
-                short_key.clone(),
-                AddonEntry {
-                    manifest,
-                    child: Some(child),
-                    client,
-                },
-            );
         }
 
-        Ok(Self {
-            addons,
-            pane_map,
-            active_sessions: Arc::new(Mutex::new(HashMap::new())),
-            stream_manager: Arc::new(PaneStreamManager::new()),
-            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
-        })
+        Ok(Self::new(addons, pane_map))
     }
 
     pub fn empty() -> Self {
-        Self {
-            addons: HashMap::new(),
-            pane_map: HashMap::new(),
-            active_sessions: Arc::new(Mutex::new(HashMap::new())),
-            stream_manager: Arc::new(PaneStreamManager::new()),
-            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
-        }
+        Self::new(HashMap::new(), HashMap::new())
     }
 
     pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<&AddonEntry> {
         let key = self.pane_map.get(pane)
-            .ok_or_else(|| anyhow::anyhow!("no addon registered for pane '{}'", pane))?;
+            .ok_or_else(|| anyhow!("no addon registered for pane '{}'", pane))?;
         self.addons.get(key)
-            .ok_or_else(|| anyhow::anyhow!("addon not found for key '{}'", key))
+            .ok_or_else(|| anyhow!("addon not found for key '{}'", key))
     }
 
     pub(crate) fn entry_for_id(&self, id: &str) -> Result<&AddonEntry> {
         self.addons.values().find(|e| e.manifest.id == id || e.manifest.short_key() == id)
-            .ok_or_else(|| anyhow::anyhow!("no addon with id '{}'", id))
-    }
-
-    pub(crate) fn entry_for_pane_name(&self, pane_name: &str) -> Result<&AddonEntry> {
-        let key = self.pane_map.get(pane_name)
-            .ok_or_else(|| anyhow::anyhow!("no addon registered for pane '{}'", pane_name))?;
-        self.addons.get(key)
-            .ok_or_else(|| anyhow::anyhow!("addon not found for key '{}'", key))
+            .ok_or_else(|| anyhow!("no addon with id '{}'", id))
     }
 
     pub fn stream_manager(&self) -> &Arc<PaneStreamManager> {
         &self.stream_manager
+    }
+
+    pub fn is_core_addon(id: &str) -> bool {
+        id.starts_with("com.zem.")
     }
 }
 
@@ -308,6 +197,7 @@ pub struct StatusInfo {
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,
+    pub ui_action: Option<serde_json::Value>,
 }
 
 pub struct StatusElement {
@@ -332,6 +222,125 @@ pub struct AddonInfo {
     pub panes: Vec<String>,
     pub events: Vec<EventInfo>,
     pub statuses: Vec<StatusInfo>,
+    pub config: Vec<ConfigFieldInfo>,
+}
+
+pub struct ConfigFieldInfo {
+    pub name: String,
+    pub label: String,
+    pub field_type: String,
+    pub default_value: String,
+    pub description: String,
+    pub choices: Vec<ConfigFieldChoiceInfo>,
+}
+
+pub struct ConfigFieldChoiceInfo {
+    pub value: String,
+    pub label: String,
+}
+
+async fn load_single_addon(
+    path: &Path,
+    db_endpoint: &str,
+    pane_map: &mut HashMap<String, String>,
+) -> Result<Option<(String, AddonEntry)>> {
+    let manifest = match AddonManifest::load(path) {
+        Ok(m) => m,
+        Err(e) => {
+            tracing::warn!("Failed to load addon manifest in {}: {}", path.display(), e);
+            return Ok(None);
+        }
+    };
+
+    let short_key = manifest.short_key().to_string();
+    let exec_path = manifest.executable_path(path);
+
+    if !exec_path.exists() {
+        tracing::warn!(
+            "Addon executable not found: {} (id: {})",
+            exec_path.display(),
+            manifest.id
+        );
+        return Ok(None);
+    }
+
+    let addon_dir = std::env::temp_dir().join("zem-addons");
+    let socket_path = addon_dir.join(format!("{}.sock", short_key));
+    if let Err(e) = tokio::fs::remove_file(&socket_path).await {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!("Failed to remove stale socket {}: {}", socket_path.display(), e);
+        }
+    }
+
+    if let Err(e) = tokio::fs::create_dir_all(&addon_dir).await {
+        tracing::error!("Failed to create addon socket directory {}: {}", addon_dir.display(), e);
+        return Ok(None);
+    }
+
+    let mut child = match tokio::process::Command::new(&exec_path)
+        .env("ADDON_SOCKET", socket_path.to_str().unwrap_or_default())
+        .env("ADDON_DB_ENDPOINT", db_endpoint)
+        .env("ADDON_ID", manifest.short_key())
+        .env("ADDON_LOG_LEVEL", "info")
+        .kill_on_drop(true)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!(
+                "Failed to spawn addon {} (id: {}): {}",
+                manifest.name,
+                manifest.id,
+                e
+            );
+            return Ok(None);
+        }
+    };
+
+    let connected = wait_for_socket(socket_path.to_str().unwrap_or_default(), 5000).await;
+    if !connected {
+        tracing::error!(
+            "Addon {} (id: {}) did not create socket {} within 5s",
+            manifest.name,
+            manifest.id,
+            socket_path.display()
+        );
+        let _ = child.kill().await;
+        return Ok(None);
+    }
+
+    let client = JsonAddonClient::new(socket_path.to_str().unwrap_or_default().to_string());
+
+    for pane_def in &manifest.pane {
+        if let Some(existing) = pane_map.get(&pane_def.name) {
+            tracing::error!(
+                "Pane name '{}' in addon {} conflicts with existing addon {}",
+                pane_def.name,
+                manifest.id,
+                existing
+            );
+            let _ = child.kill().await;
+            return Ok(None);
+        }
+        pane_map.insert(pane_def.name.clone(), short_key.clone());
+    }
+
+    tracing::info!(
+        "Loaded addon: {} (id: {}, version: {}, panes: [{}])",
+        manifest.name,
+        manifest.id,
+        manifest.version,
+        manifest.pane.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+    );
+
+    Ok(Some((
+        short_key,
+        AddonEntry {
+            manifest,
+            child: Some(child),
+            client,
+        },
+    )))
 }
 
 async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {

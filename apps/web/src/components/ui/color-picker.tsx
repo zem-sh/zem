@@ -43,6 +43,14 @@ const INPUT_NAME = "ColorPickerInput";
 
 const colorFormats = ["hex", "rgb", "hsl", "hsb"] as const;
 
+function detectColorFormat(value: string): ColorFormat {
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed.startsWith("hsl")) return "hsl";
+  if (trimmed.startsWith("hsb")) return "hsb";
+  if (trimmed.startsWith("rgb")) return "rgb";
+  return "hex";
+}
+
 interface DivProps extends React.ComponentProps<"div"> {
   asChild?: boolean;
 }
@@ -84,14 +92,19 @@ interface HSVColorValue {
 
 function hexToRgb(hex: string, alpha?: number): ColorValue {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result
-    ? {
+  if (result) {
+    return {
       r: Number.parseInt(result[1] ?? "0", 16),
       g: Number.parseInt(result[2] ?? "0", 16),
       b: Number.parseInt(result[3] ?? "0", 16),
       a: alpha ?? 1,
-    }
-    : { r: 0, g: 0, b: 0, a: alpha ?? 1 };
+    };
+  }
+  const parsed = parseColorString(hex);
+  if (parsed) {
+    return { ...parsed, a: alpha ?? parsed.a };
+  }
+  return { r: 0, g: 0, b: 0, a: alpha ?? 1 };
 }
 
 function rgbToHex(color: ColorValue): string {
@@ -340,17 +353,17 @@ function parseColorString(value: string): ColorValue | null {
     };
   }
 
-  // Parse hsl/hsla colors
+  // Parse hsl/hsla colors - supports both comma and space separated, with or without deg/rad/turn
   const hslMatch = trimmed.match(
-    /^hsla?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(?:,\s*([\d.]+))?\s*\)$/,
+    /^hsla?\(\s*([\d.]+)(?:deg|rad|turn|grad)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%\s*(?:[,\s]\s*([\d.]+))?\s*\)$/,
   );
   if (hslMatch) {
-    const h = Number.parseInt(hslMatch[1] ?? "0", 10);
-    const s = Number.parseInt(hslMatch[2] ?? "0", 10) / 100;
-    const l = Number.parseInt(hslMatch[3] ?? "0", 10) / 100;
+    const hRaw = Number.parseFloat(hslMatch[1] ?? "0");
+    const h = hRaw % 360;
+    const s = Number.parseFloat(hslMatch[2] ?? "0") / 100;
+    const l = Number.parseFloat(hslMatch[3] ?? "0") / 100;
     const a = hslMatch[4] ? Number.parseFloat(hslMatch[4]) : 1;
 
-    // Convert HSL to RGB
     const c = (1 - Math.abs(2 * l - 1)) * s;
     const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
     const m = l - c / 2;
@@ -395,12 +408,12 @@ function parseColorString(value: string): ColorValue | null {
 
   // Parse hsb/hsba colors
   const hsbMatch = trimmed.match(
-    /^hsba?\(\s*(\d+)\s*,\s*(\d+)%\s*,\s*(\d+)%\s*(?:,\s*([\d.]+))?\s*\)$/,
+    /^hsba?\(\s*([\d.]+)(?:deg|rad|turn|grad)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%\s*(?:[,\s]\s*([\d.]+))?\s*\)$/,
   );
   if (hsbMatch) {
-    const h = Number.parseInt(hsbMatch[1] ?? "0", 10);
-    const s = Number.parseInt(hsbMatch[2] ?? "0", 10);
-    const v = Number.parseInt(hsbMatch[3] ?? "0", 10);
+    const h = Number.parseFloat(hsbMatch[1] ?? "0") % 360;
+    const s = Number.parseFloat(hsbMatch[2] ?? "0");
+    const v = Number.parseFloat(hsbMatch[3] ?? "0");
     const a = hsbMatch[4] ? Number.parseFloat(hsbMatch[4]) : 1;
 
     return hsvToRgb({ h, s, v, a });
@@ -518,7 +531,7 @@ function ColorPicker(props: ColorPickerProps) {
       color,
       hsv: rgbToHsv(color),
       open: openProp ?? defaultOpen ?? false,
-      format: formatProp ?? defaultFormat,
+      format: formatProp ?? detectColorFormat(colorString),
     };
   });
 

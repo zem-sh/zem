@@ -14,10 +14,10 @@ export function showPaneContextMenu(
 
   const s = useLayoutStore.getState()
   const wsIdx = s.focusedWs
-  const ws = s.workspaces[wsIdx]
-  if (!ws) return
+  const project = s.projects[wsIdx]
+  if (!project) return
 
-  const focusedTab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+  const focusedTab= project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
   if (!focusedTab) return
 
   const columnId = (() => {
@@ -49,7 +49,7 @@ export function showPaneContextMenu(
         column_idx: focusedTab.columns.length,
         row_idx: 0,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
+        useLayoutStore.getState().focusNewPane(project.id, newColId, 0, created.id)
       }).catch(() => {})
     },
   }))
@@ -68,7 +68,7 @@ export function showPaneContextMenu(
         column_idx: colIdx,
         row_idx: totalPanesInColumn,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(ws.id, columnId!, totalPanesInColumn, created.id)
+        useLayoutStore.getState().focusNewPane(project.id, columnId!, totalPanesInColumn, created.id)
       }).catch(() => {})
     },
   }))

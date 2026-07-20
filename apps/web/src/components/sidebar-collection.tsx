@@ -3,13 +3,13 @@ import { SidebarGroup, SidebarGroupLabel } from "@/components/ui/sidebar"
 import { Accordion } from "./accordion"
 import { useLayoutStore } from "@/store/layout-store"
 import { ScrollFade } from "./scroll-fade"
-import { PaneItem } from './sidebar-workspace'
-import type { TreeWorkspace } from '@/lib/queries'
+import { PaneItem } from './sidebar-project'
+import type { TreeProject } from '@/lib/queries'
 
 export function Collection({
   collection,
   panes,
-  workspaces,
+  projects,
   isEmpty,
   onOpenChange,
   style,
@@ -17,7 +17,7 @@ export function Collection({
 }: {
   collection: { id: string; name: string }
   panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>
-  workspaces: TreeWorkspace[]
+  projects: TreeProject[]
   isEmpty: boolean
   onOpenChange?: (open: boolean) => void
   style?: React.CSSProperties
@@ -49,7 +49,7 @@ export function Collection({
         <div className="flex flex-col text-sm min-h-0">
           <ScrollFade>
             {panes.map((pane) => {
-              const ws = workspaces.find(w =>
+              const project = projects.find(w =>
                 w.tabs.some(t =>
                   t.tiles.some(tile =>
                     tile.panes.some(p => p.id === pane.id)
@@ -63,8 +63,8 @@ export function Collection({
                   isFocused={focusedPaneId === pane.id}
                   isHovered={false}
                   onHover={() => {}}
-                  showWorkspaceName
-                  workspaceName={ws?.name}
+                  showProjectName
+                  projectName={project?.name}
                   onFocusPane={() => focusPaneById(pane.id)}
                 />
               )

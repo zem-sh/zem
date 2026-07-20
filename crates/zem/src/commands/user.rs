@@ -1,7 +1,7 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::resolver::base_url;
+use crate::resolver::api_client;
 
 #[derive(Subcommand, Clone)]
 pub enum UserCommand {
@@ -10,7 +10,7 @@ pub enum UserCommand {
     /// Set focus state
     SetFocus {
         #[arg(long)]
-        workspace_id: Option<i32>,
+        project_id: Option<i32>,
         #[arg(long)]
         tab_id: Option<i32>,
         #[arg(long)]
@@ -19,8 +19,7 @@ pub enum UserCommand {
 }
 
 pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
         UserCommand::Get => {
@@ -32,12 +31,13 @@ pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
             let data = &body["data"];
             println!("UUID:      {}", data["uuid"].as_str().unwrap_or("").cyan());
             println!("Username:  {}", data["username"].as_str().unwrap_or(""));
+            println!("Role:      {}", data["role"].as_str().unwrap_or("user"));
         }
 
-        UserCommand::SetFocus { workspace_id, tab_id, pane_id } => {
+        UserCommand::SetFocus { project_id, tab_id, pane_id } => {
             client.post(format!("{}/api/user/focus", url))
                 .json(&serde_json::json!({
-                    "focused_workspace_id": workspace_id,
+                    "focused_project_id": project_id,
                     "focused_tab_id": tab_id,
                     "focused_pane_id": pane_id,
                 }))

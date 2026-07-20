@@ -1,10 +1,9 @@
-#![allow(refining_impl_trait, refining_impl_trait_reachable, refining_impl_trait_internal)]
-
 pub mod commands;
 pub mod db;
-pub mod rpc;
+pub mod api;
 pub mod pane_addon;
 pub mod preset;
+pub mod registry;
 pub mod resolver;
 pub mod shell_integration;
 pub mod table;

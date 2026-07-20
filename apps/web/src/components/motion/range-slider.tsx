@@ -156,7 +156,7 @@ export function RangeSlider({
     >
       {/* fill — runs from the left edge to the thumb, consistent tone */}
       <motion.div
-        className="absolute inset-y-0 left-0 bg-foreground/15"
+        className="absolute inset-y-0 left-0 bg-primary/5"
         style={{ width: left }}
       />
 
@@ -167,7 +167,7 @@ export function RangeSlider({
           return (
             <span
               key={t}
-              className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/25"
+              className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/40"
               style={{ left: `${tp}%` }}
             />
           );
@@ -186,7 +186,7 @@ export function RangeSlider({
         onKeyDown={onKeyDown}
         animate={reduce ? undefined : { scaleY: active ? 1.35 : 1 }}
         transition={SPRING_BOUNCY}
-        className="absolute top-1/2 h-5 w-1.5 rounded-sm bg-foreground shadow-sm outline-none ring-foreground/30 focus-visible:ring-4"
+        className="absolute top-1/2 h-5 w-1.5 rounded-sm bg-primary shadow-sm outline-none ring-foreground/30 focus-visible:ring-4"
         style={{ left, x: thumbX, y: "-50%" }}
       />
     </div>

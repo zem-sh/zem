@@ -5,30 +5,47 @@ use utoipa::ToSchema;
 pub struct Workspace {
     pub id: i32,
     pub name: String,
-    pub session_id: i32,
-    pub cwd: Option<String>,
-    pub icon: Option<String>,
-    pub position: u32,
-    pub pinned: bool,
-    pub active_environment_id: Option<i32>,
+    pub owner_user_id: String,
+    pub focused_project_id: Option<i32>,
+    pub focused_tab_id: Option<i32>,
+    pub focused_pane_id: Option<i32>,
+    pub locked: bool,
     pub created_at: String,
-    pub updated_at: String,
+    pub last_active_at: String,
 }
 
-impl Workspace {
-    pub fn new(name: String, session_id: i32) -> Self {
-        let now = chrono::Utc::now().to_rfc3339();
-        Self {
-            id: 0,
-            name,
-            session_id,
-            cwd: None,
-            icon: None,
-            position: 0,
-            pinned: false,
-            active_environment_id: None,
-            created_at: now.clone(),
-            updated_at: now,
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WorkspaceUser {
+    pub workspace_id: i32,
+    pub user_id: String,
+    pub role: WorkspaceRole,
+    pub joined_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
+pub enum WorkspaceRole {
+    Owner,
+    Editor,
+    Viewer,
+}
+
+impl WorkspaceRole {
+    pub fn as_str(&self) -> &str {
+        match self {
+            WorkspaceRole::Owner => "owner",
+            WorkspaceRole::Editor => "editor",
+            WorkspaceRole::Viewer => "viewer",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "owner" => Some(WorkspaceRole::Owner),
+            "editor" => Some(WorkspaceRole::Editor),
+            "viewer" => Some(WorkspaceRole::Viewer),
+            _ => None,
         }
     }
 }

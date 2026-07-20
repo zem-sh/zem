@@ -35,6 +35,7 @@ export interface GpuStats {
   model: string
   vram: string
   utilization?: number
+  temperature?: number
 }
 
 export interface BatteryStats {

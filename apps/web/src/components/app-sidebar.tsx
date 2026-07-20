@@ -8,21 +8,19 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Button } from "./ui/button"
 import { useSettingsStore } from "@/store/settings-store"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { Bell, CogFour, Plus, Search, X } from '@mynaui/icons-react'
-import { useWorkspacesTree } from '@/lib/queries'
-import { SidebarWorkspace } from './sidebar-workspace'
+import { CogFour, Search, X } from '@mynaui/icons-react'
+import { useProjectsTree } from '@/lib/queries'
+import { SidebarProject } from './sidebar-project'
 import { SidebarCollections } from './sidebar-collections'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
-import { useConnectionStore } from '@/store/connection-store'
-import { ServerSessionSelector } from './server-session-selector'
+import { ServerWorkspaceSelector } from './server-workspace-selector'
+import { CreateMenu, NotificationPopover } from './popover'
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
@@ -30,8 +28,7 @@ export function AppSidebar() {
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
 
-  const { tree: workspaces } = useWorkspacesTree()
-  const clearActiveSession = useConnectionStore(s => s.clearActiveSession)
+  const { tree: projects } = useProjectsTree()
 
   const { data: addons } = useQuery({
     queryKey: ['addons'],
@@ -56,8 +53,8 @@ export function AppSidebar() {
   const { collectionPanes, groupsWithItems } = useMemo(() => {
     const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>()
     const hasItems = new Set<string>()
-    for (const ws of workspaces) {
-      for (const tab of ws.tabs) {
+    for (const project of projects) {
+      for (const tab of project.tabs) {
         for (const tile of tab.tiles) {
           for (const pane of tile.panes) {
             if (pane.collection) {
@@ -71,7 +68,7 @@ export function AppSidebar() {
       }
     }
     return { collectionPanes: panesMap, groupsWithItems: hasItems }
-  }, [workspaces])
+  }, [projects])
 
   const groupCount = 1 + collectionGroups.length
   const [ratios, setRatios] = useState<number[]>([0.3])
@@ -162,36 +159,27 @@ export function AppSidebar() {
 
   return (
     <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
-      <SidebarHeader className=''>
-        <div data-tauri-drag-region className='flex px-1 justify-between'>
+      <SidebarHeader>
+        <div data-tauri-drag-region className='flex px-1.5 pb-1 justify-between'>
           <div className='flex  items-center    gap-2'>
             {sidebarSide === 'left' && <TrafficLights />}
             {sidebarSide === 'left' ? <SidebarTrigger /> : (
               <>
-                <Button size={"icon-lg"} variant={"ghost"}>
-                  <Bell strokeWidth={2.5} />
-                </Button>
-                <Button size={"icon-lg"} variant={"ghost"}>
-                  <Bell strokeWidth={2.5} />
-                </Button>
+                <NotificationPopover />
               </>
             )}
           </div>
           <div className='flex items-center'>
             {sidebarSide === 'left' ? (
               <>
-                <Button size={"icon-lg"} variant={"ghost"}>
-                  <Plus strokeWidth={2.5} />
-                </Button>
-                <Button size={"icon-lg"} variant={"ghost"}>
-                  <Bell strokeWidth={2.5} />
-                </Button>
+                <CreateMenu />
+                <NotificationPopover />
               </>
             ) : <SidebarTrigger />}
           </div>
         </div>
 
-        <ServerSessionSelector />
+        <ServerWorkspaceSelector />
 
         <div
           className="bg-foreground/5 mx-2 mt-2  justify-between flex rounded-lg items-center text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
@@ -208,13 +196,13 @@ export function AppSidebar() {
       <SidebarContent>
         <>
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-            <SidebarWorkspace style={{ flex: groupFlex(0, stableRatios[0]) }} />
+            <SidebarProject style={{ flex: groupFlex(0, stableRatios[0]) }} />
 
             <SidebarCollections
               collectionGroups={collectionGroups}
               groupsWithItems={groupsWithItems}
               collectionPanes={collectionPanes}
-              workspaces={workspaces}
+              projects={projects}
               stableRatios={stableRatios}
               isGroupCollapsed={isGroupCollapsed}
               onCollectionOpenChange={handleCollectionOpenChange}
@@ -224,36 +212,14 @@ export function AppSidebar() {
         </>
       </SidebarContent>
 
-      <SidebarFooter className='flex-row justify-between '>
+      <SidebarFooter className='flex-row justify-between items-center text-muted-foreground '>
         <SidebarMenuButton
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
-          <CogFour strokeWidth={2.5} />
+          <CogFour strokeWidth={2.5} className='size-3' />
+          <span>Settings</span>
         </SidebarMenuButton>
-        <div className='w-full flex justify-center gap-3 items-center overflow-x-auto scrollbar-none'>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  className='shrink-0 inline-flex items-center justify-center rounded-md p-2 hover:bg-accent hover:text-accent-foreground transition-colors'
-                />
-              }
-            >
-              <span className='size-2 rounded-full bg-green-400'></span>
-            </TooltipTrigger>
-            <TooltipContent side='top'>
-              <p>Active Session</p>
-            </TooltipContent>
-          </Tooltip>
-        </div>
-
-        <SidebarMenuButton
-          onClick={() => {
-            clearActiveSession()
-          }}
-        >
-          <X strokeWidth={2.5} />
-        </SidebarMenuButton>
+        <CreateMenu />
       </SidebarFooter>
     </Sidebar>
   )

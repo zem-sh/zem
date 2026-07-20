@@ -19,9 +19,9 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { addonCache } from "@/store/addon-cache"
 import { commandApi } from "@/lib/api"
-import { createWorkspace, updateWorkspace, deleteWorkspace, createPane, deletePane } from "@/lib/queries"
-import { WorkspaceToolsDialog } from "@/components/dialog"
-import { WorkspaceSettingsDialog } from "@/components/dialog"
+import { createProject, updateProject, deleteProject, createPane, deletePane } from "@/lib/queries"
+import { ProjectToolsDialog } from "@/components/dialog"
+import { ProjectSettingsDialog } from "@/components/dialog"
 import {
   ArrowUpFromLine,
   ArrowUp,
@@ -108,12 +108,12 @@ export function CommandPalette() {
           }}
         />
       </CommandDialog>
-      <WorkspaceToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
-      <WorkspaceSettingsDialog
+      <ProjectToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
+      <ProjectSettingsDialog
         open={wsSettingsOpen}
         onOpenChange={setWsSettingsOpen}
-        workspaceId={wsSettingsData.wsId}
-        workspaceName={wsSettingsData.wsName}
+        projectId={wsSettingsData.wsId}
+        projectName={wsSettingsData.wsName}
       />
     </>
   )
@@ -156,11 +156,11 @@ function CommandPaletteContent({
   const [addonCommands, setAddonCommands] = useState<Array<{ name: string; description: string; pane: string | null; addonId: string }>>([])
 
   const {
-    workspaces,
+    projects,
     focusedWs,
     focusedPaneId,
     focusPaneById,
-    selectWorkspace,
+    selectProject,
     toggleOverview,
     movePaneUp,
     movePaneDown,
@@ -171,7 +171,7 @@ function CommandPaletteContent({
   // Load addon commands for active pane
   useEffect(() => {
     if (!focusedPaneId) return
-    const currentWs = workspaces[focusedWs]
+    const currentWs = projects[focusedWs]
     if (!currentWs) return
 
     const activePane = getActivePanes(currentWs).find(p => p.id === focusedPaneId)
@@ -180,7 +180,7 @@ function CommandPaletteContent({
     addonCache.getCommandsForPane(activePane.id, activePane.kind).then(cmds => {
       setAddonCommands(cmds)
     }).catch(() => setAddonCommands([]))
-  }, [focusedPaneId, focusedWs, workspaces])
+  }, [focusedPaneId, focusedWs, projects])
 
   // ── Build groups ──────────────────────────────────────────────────────────
 
@@ -197,11 +197,11 @@ function CommandPaletteContent({
       icon: <p.icon className="size-4 text-muted-foreground/80" />,
       run: () => {
         const state = useLayoutStore.getState()
-        const ws = state.workspaces[state.focusedWs]
-        if (!ws) return
-        const colCount = getActiveColumns(ws).length
+        const project = state.projects[state.focusedWs]
+        if (!project) return
+        const colCount = getActiveColumns(project).length
         const newColId = Math.random().toString(36).slice(2, 10)
-        const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+        const tabId = project.focusedTabId ?? project.tabs[0]?.id
         if (!tabId) return
         createPane({
           tab_id: tabId,
@@ -213,39 +213,39 @@ function CommandPaletteContent({
           column_idx: colCount,
           row_idx: 0,
         }).then(created => {
-          useLayoutStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
+          useLayoutStore.getState().focusNewPane(project.id, newColId, 0, created.id)
         }).catch(() => { })
         setOpen(false)
       },
     }))
 
     const actions: CommandItemData[] = [
-      // Workspace commands
+      // Project commands
       {
         kind: "action",
-        value: "new-workspace",
-        searchTerms: ["new workspace", "create workspace", "add workspace"],
-        title: "New workspace",
-        description: "Create a new workspace",
+        value: "new-project",
+        searchTerms: ["new project", "create project", "add project"],
+        title: "New project",
+        description: "Create a new project",
         icon: <Plus className="size-4 text-muted-foreground/80" />,
         run: () => {
-          createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => { })
+          createProject(`untitled ${projects.length + 1}`).catch(() => { })
           setOpen(false)
         },
       },
       {
         kind: "action",
-        value: "rename-workspace",
-        searchTerms: ["rename workspace", "change workspace name"],
-        title: "Rename workspace",
-        description: "Rename the current workspace",
+        value: "rename-project",
+        searchTerms: ["rename project", "change project name"],
+        title: "Rename project",
+        description: "Rename the current project",
         icon: <Pencil className="size-4 text-muted-foreground/80" />,
         run: () => {
-          const ws = workspaces[focusedWs]
-          if (ws) {
-            const name = prompt("New workspace name:", ws.name)
-            if (name && name !== ws.name) {
-              updateWorkspace(ws.id, name).catch(() => { })
+          const project = projects[focusedWs]
+          if (project) {
+            const name = prompt("New project name:", project.name)
+            if (name && name !== project.name) {
+              updateProject(project.id, name).catch(() => { })
             }
           }
           setOpen(false)
@@ -253,15 +253,15 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
-        value: "delete-workspace",
-        searchTerms: ["delete workspace", "remove workspace", "close workspace"],
-        title: "Delete workspace",
-        description: "Delete the current workspace",
+        value: "delete-project",
+        searchTerms: ["delete project", "remove project", "close project"],
+        title: "Delete project",
+        description: "Delete the current project",
         icon: <Trash2 className="size-4 text-muted-foreground/80" />,
         run: () => {
-          const ws = workspaces[focusedWs]
-          if (ws && confirm(`Delete workspace "${ws.name}"?`)) {
-            deleteWorkspace(ws.id).catch(() => { })
+          const project = projects[focusedWs]
+          if (project && confirm(`Delete project "${project.name}"?`)) {
+            deleteProject(project.id).catch(() => { })
           }
           setOpen(false)
         },
@@ -278,13 +278,13 @@ function CommandPaletteContent({
         shortcut: "⌘S",
         run: () => {
           const state = useLayoutStore.getState()
-          const ws = state.workspaces[state.focusedWs]
-          if (!ws) return
-          const pane = getActivePanes(ws).find(p => p.id === state.focusedPaneId)
+          const project = state.projects[state.focusedWs]
+          if (!project) return
+          const pane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
           if (!pane) return
-          const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
-          const colIdx = getActiveColumns(ws).findIndex(c => c.id === pane.columnId)
-          const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+          const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
+          const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
+          const tabId = project.focusedTabId ?? project.tabs[0]?.id
           if (!tabId) return
           createPane({
             tab_id: tabId,
@@ -296,7 +296,7 @@ function CommandPaletteContent({
             column_idx: colIdx,
             row_idx: colPanes.length,
           }).then(created => {
-            useLayoutStore.getState().focusNewPane(ws.id, pane.columnId, colPanes.length, created.id)
+            useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
           }).catch(() => { })
           setOpen(false)
         },
@@ -318,18 +318,18 @@ function CommandPaletteContent({
       {
         kind: "action",
         value: "close-tile",
-        searchTerms: ["close tile", "remove tile", "delete tile", "close workspace tab"],
+        searchTerms: ["close tile", "remove tile", "delete tile", "close project tab"],
         title: "Close tile",
         description: "Close the focused tile and all its panes",
         icon: <ArrowUpFromLine className="size-4 text-muted-foreground/80" />,
         shortcut: "⌘⇧C",
         run: () => {
           const state = useLayoutStore.getState()
-          const ws = state.workspaces[state.focusedWs]
-          if (!ws) return
-          const pane = getActivePanes(ws).find(p => p.id === state.focusedPaneId)
+          const project = state.projects[state.focusedWs]
+          if (!project) return
+          const pane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
           if (!pane) return
-          const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
+          const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
           for (const p of colPanes) {
             deletePane(p.id).catch(() => { })
           }
@@ -408,9 +408,9 @@ function CommandPaletteContent({
       {
         kind: "action",
         value: "open-overview",
-        searchTerms: ["overview", "mission control", "zoom out", "all workspaces", "niri"],
+        searchTerms: ["overview", "mission control", "zoom out", "all projects", "niri"],
         title: "Open overview",
-        description: "Zoomed-out view of all workspaces",
+        description: "Zoomed-out view of all projects",
         icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
         shortcut: "⌘O",
         run: () => {
@@ -433,7 +433,7 @@ function CommandPaletteContent({
         icon: <Zap className="size-4 text-muted-foreground/80" />,
         run: async () => {
           const state = useLayoutStore.getState()
-          const w = state.workspaces[state.focusedWs]
+          const w = state.projects[state.focusedWs]
           const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
           if (activePane) {
             try {
@@ -448,7 +448,7 @@ function CommandPaletteContent({
       result.push({ value: "addon-commands", label: "Addon Commands", items: addonItems })
     }
 
-    // ── Workspace Tools group ────────────────────────────────────────────
+    // ── Project Tools group ────────────────────────────────────────────
     const wsTools: CommandItemData[] = [
       {
         kind: "action",
@@ -475,7 +475,7 @@ function CommandPaletteContent({
         },
       },
     ]
-    result.push({ value: "workspace-tools", label: "Workspace Tools", items: wsTools })
+    result.push({ value: "project-tools", label: "Project Tools", items: wsTools })
 
     // ── Navigation group ─────────────────────────────────────────────────
     const nav: CommandItemData[] = [
@@ -519,16 +519,16 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
-        value: "workspace-settings",
-        searchTerms: ["workspace settings", "workspace config", "workspace configuration"],
-        title: "Workspace Settings",
-        description: "Configure current workspace",
+        value: "project-settings",
+        searchTerms: ["project settings", "project config", "project configuration"],
+        title: "Project Settings",
+        description: "Configure current project",
         icon: <Settings className="size-4 text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
-          const ws = state.workspaces[state.focusedWs]
-          if (ws) {
-            onOpenWsSettings(ws.id, ws.name)
+          const project = state.projects[state.focusedWs]
+          if (project) {
+            onOpenWsSettings(project.id, project.name)
           }
           setOpen(false)
         },
@@ -537,25 +537,25 @@ function CommandPaletteContent({
 
     result.push({ value: "navigation", label: "Navigation", items: nav })
 
-    // ── Workspaces group ────────────────────────────────────────────────
-    if (workspaces.length > 0) {
-      const wsItems: CommandItemData[] = workspaces.map((ws, i) => ({
+    // ── Projects group ────────────────────────────────────────────────
+    if (projects.length > 0) {
+      const wsItems: CommandItemData[] = projects.map((project, i) => ({
         kind: "action",
-        value: `workspace:${ws.id}`,
-        searchTerms: [ws.name, `workspace ${i + 1}`, `ws ${i + 1}`],
-        title: ws.name,
-        description: `${getActiveColumns(ws).length} column${getActiveColumns(ws).length !== 1 ? "s" : ""}`,
+        value: `project:${project.id}`,
+        searchTerms: [project.name, `project ${i + 1}`, `project ${i + 1}`],
+        title: project.name,
+        description: `${getActiveColumns(project).length} column${getActiveColumns(project).length !== 1 ? "s" : ""}`,
         icon: <FolderKanban className="size-4 text-muted-foreground/80" />,
         run: () => {
-          selectWorkspace(i)
+          selectProject(i)
           setOpen(false)
         },
       }))
-      result.push({ value: "workspaces", label: "Workspaces", items: wsItems })
+      result.push({ value: "projects", label: "Projects", items: wsItems })
     }
 
-    // ── Panes in current workspace ──────────────────────────────────────
-    const currentWs = workspaces[focusedWs]
+    // ── Panes in current project ──────────────────────────────────────
+    const currentWs = projects[focusedWs]
     if (currentWs) {
       const paneItems: CommandItemData[] = getActivePanes(currentWs).map((pane) => {
         const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
@@ -595,12 +595,12 @@ function CommandPaletteContent({
 
     return result
   }, [
-    workspaces,
+    projects,
     focusedWs,
     focusedPaneId,
     addonCommands,
     focusPaneById,
-    selectWorkspace,
+    selectProject,
     toggleOverview,
     toggleSidebar,
     onOpenTools,
@@ -647,18 +647,18 @@ function CommandPaletteContent({
           placeholder={
             isActionsOnly
               ? "Search actions..."
-              : "Search commands, workspaces, and panes..."
+              : "Search commands, projects, and panes..."
           }
           onKeyDown={handleKeyDown}
         />
-        <CommandPanel>
-          <CommandList>
+        <CommandPanel className="p-0">
+          <CommandList className="p-0">
             {filtered.length === 0 ? (
               <CommandEmpty>
                 <span className="py-10 text-center text-sm text-muted-foreground block">
                   {isActionsOnly
                     ? "No matching actions."
-                    : "No matching commands, workspaces, or panes."}
+                    : "No matching commands, projects, or panes."}
                 </span>
               </CommandEmpty>
             ) : (
@@ -709,7 +709,7 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "-mx-px not-has-[+[data-slot=command-footer]]:-mb-px relative min-h-0 overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl border border-b-0 bg-popover bg-clip-padding shadow-xs/5 [clip-path:inset(0_1px)] not-has-[+[data-slot=command-footer]]:[clip-path:inset(0_1px_1px_1px_round_0_0_calc(var(--radius-2xl)-1px)_calc(var(--radius-2xl)-1px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-t-[calc(var(--radius-xl)-1px)] **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y] border-border bg-playground",
+        " not-has-[+[data-slot=command-footer]]:-mb-px relative min-h-0 overflow-hidden rounded-t-xl not-has-[+[data-slot=command-footer]]:rounded-b-2xl border border-b-0 bg-popover bg-clip-padding shadow-xs/5 [clip-path:inset(0_1px)] not-has-[+[data-slot=command-footer]]:[clip-path:inset(0_1px_1px_1px_round_0_0_calc(var(--radius-2xl)-1px)_calc(var(--radius-2xl)-1px))] before:pointer-events-none before:absolute before:inset-0 before:rounded-t-[calc(var(--radius-xl)-1px)] **:data-[slot=scroll-area-scrollbar]:mt-2 [touch-action:pan-y] border-border bg-secondary",
         className,
       )}
       {...props}

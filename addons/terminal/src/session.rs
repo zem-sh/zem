@@ -49,7 +49,7 @@ impl SessionManager {
         let settings = self.settings.blocking_lock();
         settings.get("max_scrollback_size")
             .and_then(|v| v.as_u64())
-            .map(|v| v as usize)
+            .map(|v| (v * 1024 * 1024) as usize)
             .unwrap_or(DEFAULT_SCROLLBACK_SIZE)
     }
 

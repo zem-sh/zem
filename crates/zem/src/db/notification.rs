@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use sqlx::QueryBuilder;
 
 use super::{notification_from_row, Database, Notification};
 
@@ -35,60 +36,36 @@ impl Database {
         scope_id: Option<i32>,
         unread_only: Option<bool>,
     ) -> Result<Vec<Notification>> {
-        let rows = match (scope_type, scope_id, unread_only) {
-            (Some(st), Some(si), Some(true)) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_type = ?1 AND scope_id = ?2 AND read = FALSE ORDER BY created_at DESC")
-                    .bind(st)
-                    .bind(si)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (Some(st), Some(si), _) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_type = ?1 AND scope_id = ?2 ORDER BY created_at DESC")
-                    .bind(st)
-                    .bind(si)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (Some(st), None, Some(true)) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_type = ?1 AND read = FALSE ORDER BY created_at DESC")
-                    .bind(st)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (Some(st), None, _) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_type = ?1 ORDER BY created_at DESC")
-                    .bind(st)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (None, Some(si), Some(true)) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_id = ?1 AND read = FALSE ORDER BY created_at DESC")
-                    .bind(si)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (None, Some(si), _) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE scope_id = ?1 ORDER BY created_at DESC")
-                    .bind(si)
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (None, None, Some(true)) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE read = FALSE ORDER BY created_at DESC")
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-            (None, None, _) => {
-                sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications ORDER BY created_at DESC")
-                    .fetch_all(&self.pool)
-                    .await?
-            }
-        };
-        let mut notifications = Vec::new();
-        for row in rows {
-            notifications.push(notification_from_row(&row)?);
+        let mut query = QueryBuilder::new(
+            "SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE 1=1"
+        );
+
+        if let Some(st) = scope_type {
+            query.push(" AND scope_type = ").push_bind(st);
         }
+        if let Some(si) = scope_id {
+            query.push(" AND scope_id = ").push_bind(si);
+        }
+        if unread_only == Some(true) {
+            query.push(" AND read = FALSE");
+        }
+        query.push(" ORDER BY created_at DESC");
+
+        let rows = query.build_query_as::<(i32, String, String, String, String, String, Option<i32>, bool, String)>()
+            .fetch_all(&self.pool)
+            .await?;
+
+        let notifications: Vec<Notification> = rows.into_iter().map(|row| Notification {
+            id: row.0,
+            title: row.1,
+            body: row.2,
+            level: row.3,
+            source: row.4,
+            scope_type: row.5,
+            scope_id: row.6,
+            read: row.7,
+            created_at: row.8,
+        }).collect();
         Ok(notifications)
     }
 

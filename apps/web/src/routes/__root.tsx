@@ -9,29 +9,23 @@ import { useSettingsStore } from '@/store/settings-store';
 import { useCommandPaletteStore } from '@/store/command-palette-store';
 import { useEffect, useState } from 'react';
 import { registerGlobalActions, globalShortcuts } from '@/lib/shortcuts';
-import { createWorkspace } from '@/lib/queries';
+import { createProject, useWorkspace } from '@/lib/queries';
 import { ConfirmDialog } from '@/lib/confirm-dialog';
 import { TextEditDialog } from '@/lib/text-edit-dialog';
 import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
-import { useConnectionStore } from '@/store/connection-store';
+import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
 
 export function RootLayout() {
   const {
-    workspaces,
-    toggleOverview, selectWorkspaceByIndex,
+    projects,
+    toggleOverview, selectProjectByIndex,
   } = useLayoutStore()
-  const backgroundColor = useSettingsStore(s => s.backgroundColor)
-  const backgroundTransparency = useSettingsStore(s => s.backgroundTransparency)
-  const noiseAmount = useSettingsStore(s => s.noiseAmount)
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
-  const activeSession = useConnectionStore(s => s.activeSession)
-  const isEmpty = !activeSession
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const isEmpty = !activeWorkspace
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
 
-
-
-  // Register global shortcut actions with the centralized registry
   useEffect(() => {
     const { setSettingsOpen, setSettingsTab } = useSettingsStore.getState()
     registerGlobalActions({
@@ -39,29 +33,23 @@ export function RootLayout() {
       setSettingsOpen,
       setSettingsTab,
       setKeybindingsOpen,
-      newWorkspace: () => createWorkspace(`untitled ${workspaces.length + 1}`).catch(() => { }),
-      selectWorkspaceByIndex,
+      newProject: () => createProject(`untitled ${projects.length + 1}`).catch(() => { }),
+      selectProjectByIndex: selectProjectByIndex,
       toggleCommandPalette,
     })
-  }, [toggleOverview, selectWorkspaceByIndex, toggleCommandPalette, workspaces.length])
+  }, [toggleOverview, selectProjectByIndex, toggleCommandPalette, projects.length])
 
-  // Global shortcuts: dispatched from centralized registry
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       const meta = e.metaKey || e.ctrlKey
       if (!meta) return
-
-      // ⌘O always toggles overview, even when it's already open
       if (e.key.toLowerCase() === 'o' && !e.shiftKey) {
         e.preventDefault()
         toggleOverview()
         return
       }
-
-      // Skip other shortcuts while overview owns the keyboard
       if (useLayoutStore.getState().overviewOpen) return
-
       for (const s of globalShortcuts) {
         if (!s.match(e)) continue
         e.preventDefault()
@@ -73,28 +61,21 @@ export function RootLayout() {
     return () => window.removeEventListener('keydown', handler)
   }, [toggleOverview])
 
-  useEffect(() => {
-    const root = document.documentElement
-    root.classList.add('backdrop-blur-xl')
-    return () => {
-      root.classList.remove('backdrop-blur-xl')
-    }
-  }, [])
+  const { data: activeWorkspaceData } = useWorkspace(
+    !isEmpty ? activeWorkspace!.workspaceId : undefined
+  )
 
   useEffect(() => {
-    const body = document.body
-    if (backgroundColor) {
-      const r = parseInt(backgroundColor.slice(1, 3), 16)
-      const g = parseInt(backgroundColor.slice(3, 5), 16)
-      const b = parseInt(backgroundColor.slice(5, 7), 16)
-      body.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${backgroundTransparency / 100})`
-    } else {
-      body.style.backgroundColor = 'rgb(10, 10, 10)'
-    }
-    body.style.backdropFilter = noiseAmount > 0 ? `blur(${noiseAmount}px)` : ''
-  }, [backgroundColor, backgroundTransparency, noiseAmount])
+    if (!activeWorkspaceData || !activeWorkspace) return
+    loadWorkspaceIntoStore({
+      version: 5,
+      focusedWsId: activeWorkspaceData.focused_project_id ?? null,
+      focusedTabId: activeWorkspaceData.focused_tab_id ?? null,
+      focusedPaneId: activeWorkspaceData.focused_pane_id ?? null,
+    })
+  }, [activeWorkspaceData?.id])
 
-  return <div className='relative w-full flex h-screen backdrop-blur-sm  overflow-hidden'>
+  return <div className='relative w-full flex h-screen backdrop-blur-sm overflow-hidden'>
     {!isEmpty && <AppSidebar />}
     <div className="relative z-30 flex-1 h-full">
       {isEmpty ? <WelcomeScreen /> : <Index />}

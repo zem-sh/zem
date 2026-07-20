@@ -8,5 +8,5 @@ mod types;
 // Public API
 pub use context::AddonContext;
 pub use types::OutputEvent;
-pub use builders::{Addon, Pane, Command, CommandOption, CommandOptionChoice, Event, Status};
+pub use builders::{Addon, Pane, Command, CommandOption, CommandOptionChoice, Event, Status, ConfigField, ConfigFieldChoice};
 pub use init::init;

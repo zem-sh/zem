@@ -1,0 +1,122 @@
+use std::sync::Arc;
+use axum::extract::{Extension, Path, Query};
+use axum::http::StatusCode;
+use axum::{Json, Router};
+use axum::routing::{get, put};
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use super::api_types::{ApiResponse, CreateTabBody, ListResponse, UpdateTabBody};
+use super::context::AppContext;
+use super::guard::{check_workspace_access, Permission};
+use super::helpers::{not_found, Result, get_workspace_id_for_project, get_workspace_id_for_tab};
+use super::middleware::AuthUser;
+
+use crate::types::Tab;
+
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/", get(list_tabs).post(create_tab))
+        .route("/{id}", put(update_tab).delete(delete_tab))
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct TabQuery {
+    pid: Option<i32>,
+}
+
+#[utoipa::path(get, path = "/api/tab", tag = "tabs",
+    params(("pid" = Option<i32>, Query)),
+    responses((status = 200, body = ApiResponse<ListResponse<Tab>>))
+)]
+pub async fn list_tabs(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<TabQuery>,
+) -> Result<Json<ApiResponse<ListResponse<Tab>>>> {
+    let pid = params.pid.unwrap_or(0);
+    let tabs = ctx.db.list_tabs(pid).await?;
+    Ok(Json(ApiResponse { data: ListResponse { items: tabs } }))
+}
+
+#[utoipa::path(post, path = "/api/tab", tag = "tabs",
+    request_body = CreateTabBody,
+    responses((status = 201, body = ApiResponse<Tab>))
+)]
+pub async fn create_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<CreateTabBody>,
+) -> Result<(StatusCode, Json<ApiResponse<Tab>>)> {
+    let ws_id = get_workspace_id_for_project(&ctx.db, body.project_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+    let tab = ctx.db.create_tab(body.project_id, &body.name, body.icon.as_deref()).await?;
+    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
+
+    let event_payload = serde_json::json!({ "tab_id": tab.id, "project_id": tab.project_id, "name": tab.name, "workspace_id": ws_id });
+    ctx.addon_manager.fire_app_event("tab_created", &event_payload).await;
+    ctx.broadcast_event("tab_created", &event_payload, ws_id);
+
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: tab })))
+}
+
+#[utoipa::path(put, path = "/api/tab/{id}", tag = "tabs",
+    request_body = UpdateTabBody,
+    responses((status = 200, body = ApiResponse<Tab>), (status = 404))
+)]
+pub async fn update_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<UpdateTabBody>,
+) -> Result<Json<ApiResponse<Tab>>> {
+    let original = ctx.db.get_tab(id).await?
+        .ok_or_else(|| not_found("tab not found"))?;
+    let ws_id = get_workspace_id_for_project(&ctx.db, original.project_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+
+    let mut tab = original.clone();
+    if let Some(name) = body.name { tab.name = name; }
+    if let Some(icon) = body.icon { tab.icon = Some(icon); }
+    if let Some(pos) = body.position { tab.position = pos; }
+    if let Some(pinned) = body.pinned { tab.pinned = pinned; }
+
+    let tab = ctx.db.update_tab(id, Some(&tab.name), tab.icon.as_deref(), Some(tab.position), Some(tab.pinned)).await?;
+    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
+
+    let event_payload = serde_json::json!({ "tab_id": tab.id, "name": tab.name, "workspace_id": ws_id });
+    ctx.addon_manager.fire_app_event("tab_updated", &event_payload).await;
+    ctx.broadcast_event("tab_updated", &event_payload, ws_id);
+
+    Ok(Json(ApiResponse { data: tab }))
+}
+
+#[utoipa::path(delete, path = "/api/tab/{id}", tag = "tabs",
+    responses((status = 204), (status = 404))
+)]
+pub async fn delete_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    let ws_id = get_workspace_id_for_tab(&ctx.db, id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+    ctx.db.delete_tab(id).await?;
+
+    let event_payload = serde_json::json!({ "tab_id": id, "workspace_id": ws_id });
+    ctx.addon_manager.fire_app_event("tab_deleted", &event_payload).await;
+    ctx.broadcast_event("tab_deleted", &event_payload, ws_id);
+
+    Ok(StatusCode::NO_CONTENT)
+}

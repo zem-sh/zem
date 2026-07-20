@@ -1,7 +1,7 @@
 use anyhow::Result;
 use base64::Engine;
 
-use super::{AddonManager, AddonInfo, CommandInfo, CommandOption, CommandOptionChoice, EventInfo, StatusInfo, StatusElement, RuntimeStatus};
+use super::{AddonManager, AddonInfo, CommandInfo, CommandOption, CommandOptionChoice, EventInfo, StatusInfo, StatusElement, RuntimeStatus, ConfigFieldInfo, ConfigFieldChoiceInfo};
 
 impl AddonManager {
     pub async fn fire_app_event(&self, event_type: &str, payload: &serde_json::Value) {
@@ -31,7 +31,7 @@ impl AddonManager {
     ) -> Result<serde_json::Value> {
         let entry = if addon_id.is_empty() {
             let pane_name = pane.unwrap_or("");
-            self.entry_for_pane_name(pane_name)?
+            self.entry_for_pane(pane_name)?
         } else {
             self.entry_for_id(addon_id)?
         };
@@ -48,7 +48,7 @@ impl AddonManager {
         Ok(resp)
     }
 
-    pub async fn update_status(&self, addon_id: &str, status_id: &str, view: Vec<StatusElement>, options_json: &str) -> Result<()> {
+    pub async fn update_status(&self, addon_id: &str, status_id: &str, view: Vec<StatusElement>, options_json: &str, action: Option<&serde_json::Value>) -> Result<()> {
         let entry = self.addons.values().find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)
             .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
 
@@ -58,12 +58,14 @@ impl AddonManager {
         }
 
         let mut statuses = self.runtime_statuses.lock().await;
+        // Always use manifest.id as the key (consistent with list_addons)
         statuses.insert(
-            (addon_id.to_string(), status_id.to_string()),
+            (entry.manifest.id.clone(), status_id.to_string()),
             RuntimeStatus {
                 view,
                 options_json: options_json.to_string(),
                 badge: None,
+                action: action.cloned(),
             },
         );
         Ok(())
@@ -150,7 +152,19 @@ impl AddonManager {
                                 value: b.value.clone(),
                                 color: b.color.clone(),
                             }),
+                            ui_action: runtime_status.and_then(|v| v.action.clone()),
                         }
+                    }).collect(),
+                    config: entry.manifest.config.iter().map(|f| ConfigFieldInfo {
+                        name: f.name.clone(),
+                        label: f.label.clone(),
+                        field_type: f.r#type.clone(),
+                        default_value: f.default.clone(),
+                        description: f.description.clone(),
+                        choices: f.choice.iter().map(|ch| ConfigFieldChoiceInfo {
+                            value: ch.value.clone(),
+                            label: ch.label.clone(),
+                        }).collect(),
                     }).collect(),
                 }
             })

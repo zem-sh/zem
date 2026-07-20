@@ -27,14 +27,9 @@ export function LoadingOverlay() {
 
   return (
     <div
+      className='fixed inset-0 bg-background flex justify-center items-center z-50'
+
       style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'lch(0 0 0)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
         opacity: fading ? 0 : 1,
         transition: 'opacity 0.4s ease-out',
         pointerEvents: fading ? 'none' : 'auto',

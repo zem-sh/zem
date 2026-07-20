@@ -71,6 +71,32 @@ pub struct AddonStatus {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct AddonConfigChoice {
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AddonConfigField {
+    pub name: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default = "default_config_type")]
+    pub r#type: String,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub choice: Vec<AddonConfigChoice>,
+}
+
+fn default_config_type() -> String {
+    "string".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct AddonManifest {
     pub id: String,
     pub name: String,
@@ -97,6 +123,8 @@ pub struct AddonManifest {
     pub event: Vec<AddonEvent>,
     #[serde(default)]
     pub status: Vec<AddonStatus>,
+    #[serde(default)]
+    pub config: Vec<AddonConfigField>,
 }
 
 impl AddonManifest {
@@ -115,5 +143,9 @@ impl AddonManifest {
 
     pub fn executable_path(&self, base_dir: &Path) -> PathBuf {
         base_dir.join(DEFAULT_EXECUTABLE)
+    }
+
+    pub fn is_core(&self) -> bool {
+        self.id.starts_with("com.zem.")
     }
 }

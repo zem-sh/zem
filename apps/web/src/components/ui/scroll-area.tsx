@@ -33,6 +33,7 @@ function ScrollArea({
           hideScrollbars &&
           "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         )}
+        style={{ padding: 0 }}
         data-slot="scroll-area-viewport"
       >
         {children}

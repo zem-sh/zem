@@ -9,7 +9,6 @@ export type PaneTheme = {
   borderSize: number
   activeBorderColor: string
   inactiveBorderColor: string
-  paneBackgroundColor: string
 }
 
 export type DragInfo = {

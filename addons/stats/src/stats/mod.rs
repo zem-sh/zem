@@ -31,13 +31,13 @@ impl State {
         let net = self.net.clone();
         let (gpu, disk, net_stats, battery, load) = tokio::join!(
             gpu::stats(),
-            tokio::task::spawn_blocking(|| disk::stats()),
+            tokio::task::spawn_blocking(disk::stats),
             tokio::task::spawn_blocking(move || {
                 let mut tracker = net.blocking_lock();
                 tracker.stats()
             }),
-            tokio::task::spawn_blocking(|| battery::stats()),
-            tokio::task::spawn_blocking(|| cpu::load()),
+            tokio::task::spawn_blocking(battery::stats),
+            tokio::task::spawn_blocking(cpu::load),
         );
 
         json!({

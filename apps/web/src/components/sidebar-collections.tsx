@@ -1,11 +1,11 @@
 import { Collection } from './sidebar-collection'
-import type { TreeWorkspace } from '@/lib/queries'
+import type { TreeProject } from '@/lib/queries'
 
 export function SidebarCollections({
   collectionGroups,
   groupsWithItems,
   collectionPanes,
-  workspaces,
+  projects,
   stableRatios,
   isGroupCollapsed,
   onCollectionOpenChange,
@@ -14,7 +14,7 @@ export function SidebarCollections({
   collectionGroups: Array<{ id: string; name: string }>
   groupsWithItems: Set<string>
   collectionPanes: Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>
-  workspaces: TreeWorkspace[]
+  projects: TreeProject[]
   stableRatios: number[]
   isGroupCollapsed: (i: number) => boolean
   onCollectionOpenChange: (groupIdx: number, open: boolean) => void
@@ -44,7 +44,7 @@ export function SidebarCollections({
             <Collection
               collection={col}
               panes={collectionPanes.get(col.id) ?? []}
-              workspaces={workspaces}
+              projects={projects}
               isEmpty={!groupsWithItems.has(col.id)}
               onOpenChange={(open) => onCollectionOpenChange(groupIdx, open)}
               style={{ flex: groupFlex(groupIdx, stableRatios[groupIdx]) }}

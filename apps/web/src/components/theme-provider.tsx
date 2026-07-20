@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react"
 import { applyTheme, themeVariantToTerminalTheme } from "@/lib/theme"
 import { useTerminalSettings } from "@zem/terminal-pane"
 import { updateConfig, getConfig } from "@/lib/config"
+import { useThemeVariantStore } from "@/store/theme-store"
 
 type Theme = "dark" | "light" | "system"
 
@@ -15,12 +16,17 @@ type ThemeProviderState = {
   setTheme: (theme: Theme) => void
 }
 
-const initialState: ThemeProviderState = {
+const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "system",
   setTheme: () => null,
-}
+})
 
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
+function resolveTheme(theme: Theme): 'dark' | 'light' {
+  if (theme === 'system') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  return theme
+}
 
 export function ThemeProvider({
   children,
@@ -28,40 +34,39 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const config = getConfig()
-    return (config.general.theme as Theme) || defaultTheme
+    return (getConfig().general.theme as Theme) || defaultTheme
   })
 
+  const variant = useThemeVariantStore(s => s.variant)
+
   useEffect(() => {
-    const root = window.document.documentElement
+    const root = document.documentElement
+    const resolved = resolveTheme(theme)
 
     root.classList.remove("light", "dark")
-
-    let resolved = theme as 'dark' | 'light'
-    if (theme === "system") {
-      resolved = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-    }
-
     root.classList.add(resolved)
-    applyTheme('default', resolved)
 
-    const terminalTheme = themeVariantToTerminalTheme['default']?.[resolved]
+    applyTheme(variant, resolved)
+
+    const terminalTheme = themeVariantToTerminalTheme[variant]?.[resolved]
     if (terminalTheme !== undefined) {
       useTerminalSettings.getState().setActiveTheme(terminalTheme)
     }
-  }, [theme])
+  }, [theme, variant])
 
   useEffect(() => {
     if (theme !== "system") return
     const mq = window.matchMedia("(prefers-color-scheme: dark)")
     const handler = () => {
-      const resolved = mq.matches ? "dark" : "light"
-      document.documentElement.classList.remove("dark", "light")
-      document.documentElement.classList.add(resolved)
-      applyTheme('default', resolved)
-      const terminalTheme = themeVariantToTerminalTheme['default']?.[resolved]
+      const resolved = mq.matches ? 'dark' : 'light'
+      const root = document.documentElement
+      root.classList.remove("dark", "light")
+      root.classList.add(resolved)
+
+      const v = useThemeVariantStore.getState()
+      applyTheme(v.variant, resolved)
+
+      const terminalTheme = themeVariantToTerminalTheme[v.variant]?.[resolved]
       if (terminalTheme !== undefined) {
         useTerminalSettings.getState().setActiveTheme(terminalTheme)
       }
@@ -70,26 +75,24 @@ export function ThemeProvider({
     return () => mq.removeEventListener("change", handler)
   }, [theme])
 
-  const value = {
-    theme,
-    setTheme: (theme: Theme) => {
-      updateConfig('general', 'theme', theme)
-      setTheme(theme)
-    },
-  }
-
   return (
-    <ThemeProviderContext.Provider {...props} value={value}>
+    <ThemeProviderContext.Provider
+      {...props}
+      value={{
+        theme,
+        setTheme: (t) => {
+          updateConfig('general', 'theme', t)
+          setTheme(t)
+        },
+      }}
+    >
       {children}
     </ThemeProviderContext.Provider>
   )
 }
 
 export const useTheme = () => {
-  const context = useContext(ThemeProviderContext)
-
-  if (context === undefined)
-    throw new Error("useTheme must be used within a ThemeProvider")
-
-  return context
+  const ctx = useContext(ThemeProviderContext)
+  if (!ctx) throw new Error("useTheme must be used within a ThemeProvider")
+  return ctx
 }

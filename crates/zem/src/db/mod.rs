@@ -3,17 +3,20 @@ use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
 use tokio::sync::broadcast;
 
 use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
+use crate::types::UserRole;
 
+pub(crate) mod addon;
+pub(crate) mod addon_ui;
 pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;
 pub(crate) mod rows;
-pub(crate) mod session;
+pub(crate) mod workspace;
 pub(crate) mod tab;
 pub(crate) mod task;
 pub(crate) mod user;
 pub(crate) mod variable;
-pub(crate) mod workspace;
+pub(crate) mod project;
 
 #[derive(Clone)]
 pub struct Database {
@@ -94,13 +97,13 @@ use utoipa::ToSchema;
 pub struct User {
     pub uuid: String,
     pub username: String,
-    pub active_session_id: Option<i32>,
+    pub role: UserRole,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Environment {
     pub id: i32,
-    pub workspace_id: i32,
+    pub project_id: i32,
     pub name: String,
     pub created_at: String,
     pub updated_at: String,

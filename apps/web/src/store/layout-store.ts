@@ -29,13 +29,14 @@ export interface Tab {
   panes: Pane[]
 }
 
-export interface Workspace {
+export interface Project {
   id: number
   name: string
   customName: boolean
   tabs: Tab[]
   focusedTabId?: number | null
   focusedPaneId?: number | null
+  activeEnvironmentId?: number | null
 }
 
 export type DropZone = 'top' | 'bottom' | 'left' | 'right'
@@ -92,32 +93,32 @@ function getColumnPanes(panes: Pane[], columnId: string): Pane[] {
     .sort((a, b) => a.rowIndex - b.rowIndex)
 }
 
-function getActiveTab(ws: Workspace): Tab | undefined {
-  if (ws.tabs.length === 0) return undefined
-  const tabId = ws.focusedTabId
+function getActiveTab(project: Project): Tab | undefined {
+  if (project.tabs.length === 0) return undefined
+  const tabId= project.focusedTabId
   if (tabId != null) {
-    return ws.tabs.find(t => t.id === tabId) ?? ws.tabs[0]
+    return project.tabs.find(t => t.id === tabId) ?? project.tabs[0]
   }
-  return ws.tabs[0]
+  return project.tabs[0]
 }
 
 /** Get the active tab's columns. For backward compatibility in components. */
-export function getActiveColumns(ws: Workspace): Column[] {
-  return getActiveTab(ws)?.columns ?? []
+export function getActiveColumns(project: Project): Column[] {
+  return getActiveTab(project)?.columns ?? []
 }
 
 /** Get the active tab's panes. For backward compatibility in components. */
-export function getActivePanes(ws: Workspace): Pane[] {
-  return getActiveTab(ws)?.panes ?? []
+export function getActivePanes(project: Project): Pane[] {
+  return getActiveTab(project)?.panes ?? []
 }
 
 // ─── Persist helpers ──────────────────────────────────────────────────────────
 
 function persistTabPanes(tabId: number, paneIds: number[]) {
   const s = useLayoutStore.getState()
-  const ws = s.workspaces[s.focusedWs]
-  if (!ws) return
-  const tab = getActiveTab(ws)
+  const project = s.projects[s.focusedWs]
+  if (!project) return
+  const tab = getActiveTab(project)
   if (!tab || tab.id !== tabId) return
   for (const pid of paneIds) {
     const pane = tab.panes.find(p => p.id === pid)
@@ -137,9 +138,9 @@ function persistTabPanes(tabId: number, paneIds: number[]) {
 
 function persistColumnWidth(tabId: number, columnId: string) {
   const s = useLayoutStore.getState()
-  const ws = s.workspaces[s.focusedWs]
-  if (!ws) return
-  const tab = getActiveTab(ws)
+  const project = s.projects[s.focusedWs]
+  if (!project) return
+  const tab = getActiveTab(project)
   if (!tab || tab.id !== tabId) return
   const col = tab.columns.find(c => c.id === columnId)
   if (!col) return
@@ -163,7 +164,7 @@ export const makePane = (kind: PaneKind = 'terminal', title?: string): Pane => (
 // ─── Store interface ──────────────────────────────────────────────────────────
 
 interface LayoutState {
-  workspaces: Workspace[]
+  projects: Project[]
   focusedWs: number
   focusedPaneId: number | null
 
@@ -174,15 +175,15 @@ interface LayoutState {
   columnResizeDrag: ColumnResizeDrag | null
   resizingPaneIds: Set<number>
 
-  // ── Workspace actions
-  selectWorkspace: (wsIdx: number) => void
+  // ── Project actions
+  selectProject: (wsIdx: number) => void
 
   // ── Tab actions
   selectTab: (tabId: number) => void
 
   // ── Pane actions
   focusPaneById: (paneId: number) => void
-  focusNewPane: (workspaceId: number, columnId: string, rowIndex: number, paneId: number) => void
+  focusNewPane: (projectId: number, columnId: string, rowIndex: number, paneId: number) => void
 
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
@@ -199,7 +200,7 @@ interface LayoutState {
   movePaneRight: (wsIdx: number, paneId: number) => void
 
   // ── Drag reorder actions
-  reorderWorkspaces: (fromIndex: number, toIndex: number) => void
+  reorderProjects: (fromIndex: number, toIndex: number) => void
   reorderInColumn: (wsIdx: number, columnId: string, fromRow: number, toRow: number) => void
 
   // ── Drag & drop
@@ -215,15 +216,15 @@ interface LayoutState {
   closeOverview: (commit?: boolean) => void
   setOverviewSelection: (sel: { wsIdx: number; columnId: string; rowIdx: number } | null) => void
   moveOverviewSelection: (axis: 'ws' | 'column' | 'pane', dir: -1 | 1) => void
-  selectPrevWorkspace: () => void
-  selectNextWorkspace: () => void
-  selectWorkspaceByIndex: (idx: number) => void
+  selectPrevProject: () => void
+  selectNextProject: () => void
+  selectProjectByIndex: (idx: number) => void
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
 export const useLayoutStore = create<LayoutState>((set, get) => ({
-  workspaces: [],
+  projects: [],
   focusedWs: 0,
   focusedPaneId: null,
   dragState: null,
@@ -234,13 +235,13 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   overviewOpen: false,
   overviewSelection: null,
 
-  // ── Workspace ─────────────────────────────────────────────────────────────
+  // ── Project ─────────────────────────────────────────────────────────────
 
-  selectWorkspace: (wsIdx) =>
+  selectProject: (wsIdx) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       const pane = tab?.panes[0]
       const focusedPaneId = pane?.id ?? null
       return { focusedWs: wsIdx, focusedPaneId }
@@ -248,14 +249,14 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   selectTab: (tabId) =>
     set(s => {
-      const ws = s.workspaces[s.focusedWs]
-      if (!ws) return s
-      const tab = ws.tabs.find(t => t.id === tabId)
+      const project = s.projects[s.focusedWs]
+      if (!project) return s
+      const tab= project.tabs.find(t => t.id === tabId)
       if (!tab) return s
       const pane = tab.panes[0]
       const focusedPaneId = pane?.id ?? null
       return {
-        workspaces: s.workspaces.map((w, wi) =>
+        projects: s.projects.map((w, wi) =>
           wi === s.focusedWs ? { ...w, focusedTabId: tabId } : w
         ),
         focusedPaneId,
@@ -267,22 +268,22 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   focusPaneById: (paneId) =>
     set(s => {
       if (s.focusedPaneId === paneId) return s
-      for (let wi = 0; wi < s.workspaces.length; wi++) {
-        const w = s.workspaces[wi]
+      for (let wi = 0; wi < s.projects.length; wi++) {
+        const w = s.projects[wi]
         if (!w) continue
         for (const tab of w.tabs) {
           const pi = tab.panes.findIndex(p => p.id === paneId)
           if (pi !== -1) {
-            return { focusedWs: wi, focusedPaneId: paneId, workspaces: s.workspaces.map((ww, wii) => wii === wi ? { ...ww, focusedTabId: tab.id } : ww) }
+            return { focusedWs: wi, focusedPaneId: paneId, projects: s.projects.map((ww, wii) => wii === wi ? { ...ww, focusedTabId: tab.id } : ww) }
           }
         }
       }
       return s
     }),
 
-  focusNewPane: (workspaceId, _columnId, _rowIndex, paneId) =>
+  focusNewPane: (projectId, _columnId, _rowIndex, paneId) =>
     set(s => {
-      const wsIdx = s.workspaces.findIndex(w => w.id === workspaceId)
+      const wsIdx = s.projects.findIndex(w => w.id === projectId)
       if (wsIdx === -1) return { focusedPaneId: paneId }
       return { focusedWs: wsIdx, focusedPaneId: paneId }
     }),
@@ -292,9 +293,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   setPaneResizeDrag: (drag) => {
     if (drag) {
       const s = useLayoutStore.getState()
-      const ws = s.workspaces[drag.wsIdx]
-      if (ws) {
-        const tab = getActiveTab(ws)
+      const project = s.projects[drag.wsIdx]
+      if (project) {
+        const tab = getActiveTab(project)
         if (tab) {
           const colPanes = getColumnPanes(tab.panes, drag.columnId)
           const ids = colPanes.map(p => p.id)
@@ -314,9 +315,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     if (resizingPaneIds.size > 0) {
       const drag = paneResizeDrag || columnResizeDrag
       if (drag) {
-        const ws = get().workspaces[drag.wsIdx]
-        if (ws) {
-          const tab = getActiveTab(ws)
+        const project = get().projects[drag.wsIdx]
+        if (project) {
+          const tab = getActiveTab(project)
           if (tab) {
             for (const pid of resizingPaneIds) {
               persistTabPanes(tab.id, [pid])
@@ -333,9 +334,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
     // Column-only resize: persist column width to all panes in that column
     if (!paneResizeDrag && columnResizeDrag) {
-      const ws = get().workspaces[columnResizeDrag.wsIdx]
-      if (ws) {
-        const tab = getActiveTab(ws)
+      const project = get().projects[columnResizeDrag.wsIdx]
+      if (project) {
+        const tab = getActiveTab(project)
         if (tab) {
           persistColumnWidth(tab.id, columnResizeDrag.columnId)
         }
@@ -345,7 +346,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   applyPaneResize: (wsIdx, paneId, newHeight) => {
     set(s => ({
-      workspaces: s.workspaces.map((w, wi) => {
+      projects: s.projects.map((w, wi) => {
         if (wi !== wsIdx) return w
         const tab = getActiveTab(w)
         if (!tab) return w
@@ -361,7 +362,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   applyColumnResize: (wsIdx, columnId, newWidth) => {
     set(s => ({
-      workspaces: s.workspaces.map((w, wi) => {
+      projects: s.projects.map((w, wi) => {
         if (wi !== wsIdx) return w
         const tab = getActiveTab(w)
         if (!tab) return w
@@ -377,9 +378,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   adjustPaneHeight: (wsIdx, paneId, delta) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
@@ -398,9 +399,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       panes[pi] = { ...pane, height: newVal }
       panes[pi2] = { ...adjPane, height: adjPane.height - delta }
       const newTab = { ...tab, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       setTimeout(() => persistTabPanes(tab.id, [paneId, adjPane.id]), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs) }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs) }
     }),
 
   // ── Drag & drop ───────────────────────────────────────────────────────────
@@ -409,7 +410,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   setDragTarget: (target) => set({ dragTarget: target }),
 
   dropPane: () => {
-    const { dragState, dragTarget, workspaces } = get()
+    const { dragState, dragTarget, projects } = get()
     if (!dragState || !dragTarget) {
       set({ dragState: null, dragTarget: null })
       return
@@ -423,9 +424,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       return
     }
 
-    const ws = workspaces[sWs]
-    if (!ws) { set({ dragState: null, dragTarget: null }); return }
-    const tab = getActiveTab(ws)
+    const project = projects[sWs]
+    if (!project) { set({ dragState: null, dragTarget: null }); return }
+    const tab = getActiveTab(project)
     if (!tab) { set({ dragState: null, dragTarget: null }); return }
 
     const srcPi = tab.panes.findIndex(p => p.id === paneId)
@@ -456,9 +457,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
         const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
         const newTab = { ...tab, columns: newColumns, panes }
-        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
-        set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+        set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
         persistTabPanes(tab.id, affectedIds)
         return
       }
@@ -494,8 +495,8 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }
 
       const newTab = { ...tab, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
-      set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
+      set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
       persistTabPanes(tab.id, affectedIds)
       return
     }
@@ -527,9 +528,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }
 
       const newTab = { ...tab, columns: newColumns, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, ...remaining.map(p => p.id)]
-      set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+      set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
       persistTabPanes(tab.id, affectedIds)
       return
     }
@@ -570,8 +571,8 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     }
 
     const newTab = { ...tab, columns: newColumns, panes }
-    const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
-    set({ workspaces: [...workspaces.slice(0, sWs), newWs, ...workspaces.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
+    const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
+    set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
     persistTabPanes(tab.id, affectedIds)
   },
 
@@ -579,9 +580,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   movePaneUp: (wsIdx, paneId) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
@@ -595,17 +596,17 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       const ai = panes.findIndex(p => p.id === above.id)
       panes[ai] = { ...above, rowIndex: rowIdx }
       const newTab = { ...tab, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, above.id]
       setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
 
   movePaneDown: (wsIdx, paneId) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
@@ -619,17 +620,17 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       const bi = panes.findIndex(p => p.id === below.id)
       panes[bi] = { ...below, rowIndex: rowIdx }
       const newTab = { ...tab, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, below.id]
       setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
 
   movePaneLeft: (wsIdx, paneId) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
@@ -650,10 +651,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
         }
         const newTab = { ...tab, columns: newColumns, panes }
-        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
       if (colIdx <= 0) return s
       const targetCol = tab.columns[colIdx - 1]!
@@ -669,17 +670,17 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }
       const columns = tab.columns.filter(c => c.id !== pane.columnId)
       const newTab = { ...tab, columns, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
 
   movePaneRight: (wsIdx, paneId) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const pi = tab.panes.findIndex(p => p.id === paneId)
       if (pi === -1) return s
@@ -700,10 +701,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
         }
         const newTab = { ...tab, columns: newColumns, panes }
-        const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
         const affectedIds = [paneId, ...remaining.map(p => p.id)]
         setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
       }
       if (colIdx >= tab.columns.length - 1) return s
       const targetCol = tab.columns[colIdx + 1]!
@@ -719,19 +720,19 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }
       const columns = tab.columns.filter(c => c.id !== pane.columnId)
       const newTab = { ...tab, columns, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
       setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
     }),
 
   // ── Drag reorder ──────────────────────────────────────────────────────────
 
-  reorderWorkspaces: (fromIndex, toIndex) =>
+  reorderProjects: (fromIndex, toIndex) =>
     set(s => {
-      const workspaces = [...s.workspaces]
-      const [moved] = workspaces.splice(fromIndex, 1)
-      workspaces.splice(toIndex, 0, moved)
+      const projects = [...s.projects]
+      const [moved] = projects.splice(fromIndex, 1)
+      projects.splice(toIndex, 0, moved)
       const focusedWs = s.focusedWs === fromIndex
         ? toIndex
         : s.focusedWs > fromIndex && s.focusedWs <= toIndex
@@ -739,14 +740,14 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           : s.focusedWs < fromIndex && s.focusedWs >= toIndex
             ? s.focusedWs + 1
             : s.focusedWs
-      return { workspaces, focusedWs }
+      return { projects, focusedWs }
     }),
 
   reorderInColumn: (wsIdx, columnId, fromRow, toRow) =>
     set(s => {
-      const ws = s.workspaces[wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
       const panes = [...tab.panes]
       const colPanes = getColumnPanes(panes, columnId)
@@ -764,10 +765,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         panes[idx] = { ...panes[idx]!, rowIndex: i, height: existing?.height ?? 1 }
       }
       const newTab = { ...tab, panes }
-      const newWs = { ...ws, tabs: ws.tabs.map(t => t.id === tab.id ? newTab : t) }
+      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
       const affectedIds = [movedPane.id, displacedPane.id]
       setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-      return { workspaces: s.workspaces.map((w, wi) => wi !== wsIdx ? w : newWs) }
+      return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs) }
     }),
 
   // ── Overview ──────────────────────────────────────────────────────────────
@@ -775,9 +776,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
   toggleOverview: () =>
     set(s => {
       if (s.overviewOpen) return { overviewOpen: false, overviewSelection: null }
-      if (s.workspaces.length === 0) return s
-      const ws = s.workspaces[s.focusedWs]!
-      const tab = getActiveTab(ws)
+      if (s.projects.length === 0) return s
+      const project = s.projects[s.focusedWs]!
+      const tab = getActiveTab(project)
       const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
       const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
       const rowIdx = focusedPane?.rowIndex ?? 0
@@ -786,9 +787,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
   openOverview: () =>
     set(s => {
-      if (s.overviewOpen || s.workspaces.length === 0) return s
-      const ws = s.workspaces[s.focusedWs]!
-      const tab = getActiveTab(ws)
+      if (s.overviewOpen || s.projects.length === 0) return s
+      const project = s.projects[s.focusedWs]!
+      const tab = getActiveTab(project)
       const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
       const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
       const rowIdx = focusedPane?.rowIndex ?? 0
@@ -800,8 +801,8 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     if (!overviewOpen) return
     if (commit && overviewSelection) {
       const { wsIdx, columnId, rowIdx } = overviewSelection
-      const ws = get().workspaces[wsIdx]
-      const tab = ws ? getActiveTab(ws) : undefined
+      const project = get().projects[wsIdx]
+      const tab = project ? getActiveTab(project) : undefined
       const pane = tab?.panes.find(p => p.columnId === columnId && p.rowIndex === rowIdx)
       if (!pane) {
         set({ overviewOpen: false, overviewSelection: null })
@@ -819,15 +820,15 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     set(s => {
       if (!s.overviewSelection) return s
       const sel = { ...s.overviewSelection }
-      const ws = s.workspaces[sel.wsIdx]
-      if (!ws) return s
-      const tab = getActiveTab(ws)
+      const project = s.projects[sel.wsIdx]
+      if (!project) return s
+      const tab = getActiveTab(project)
       if (!tab) return s
 
       if (axis === 'ws') {
         const next = sel.wsIdx + dir
-        if (next < 0 || next >= s.workspaces.length) return s
-        const newWs = s.workspaces[next]!
+        if (next < 0 || next >= s.projects.length) return s
+        const newWs = s.projects[next]!
         const newTab = getActiveTab(newWs)
         sel.wsIdx = next
         sel.columnId = newTab?.columns[0]?.id ?? ''
@@ -847,31 +848,31 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       return { overviewSelection: sel }
     }),
 
-  selectPrevWorkspace: () => {
-    const { focusedWs, workspaces } = get()
+  selectPrevProject: () => {
+    const { focusedWs, projects } = get()
     if (focusedWs <= 0) return
-    const ws = workspaces[focusedWs - 1]!
-    const tab = getActiveTab(ws)
+    const project = projects[focusedWs - 1]!
+    const tab = getActiveTab(project)
     const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: focusedWs - 1, focusedPaneId })
   },
 
-  selectNextWorkspace: () => {
-    const { focusedWs, workspaces } = get()
-    if (focusedWs >= workspaces.length - 1) return
-    const ws = workspaces[focusedWs + 1]!
-    const tab = getActiveTab(ws)
+  selectNextProject: () => {
+    const { focusedWs, projects } = get()
+    if (focusedWs >= projects.length - 1) return
+    const project = projects[focusedWs + 1]!
+    const tab = getActiveTab(project)
     const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: focusedWs + 1, focusedPaneId })
   },
 
-  selectWorkspaceByIndex: (idx) => {
-    const { workspaces } = get()
-    if (idx < 0 || idx >= workspaces.length) return
-    const ws = workspaces[idx]!
-    const tab = getActiveTab(ws)
+  selectProjectByIndex: (idx) => {
+    const { projects } = get()
+    if (idx < 0 || idx >= projects.length) return
+    const project = projects[idx]!
+    const tab = getActiveTab(project)
     const pane = tab?.panes[0]
     const focusedPaneId = pane?.id ?? null
     set({ focusedWs: idx, focusedPaneId })

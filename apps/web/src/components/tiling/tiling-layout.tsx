@@ -13,7 +13,7 @@ import type { PaneTheme, DragInfo } from '@/types/tiling'
 
 export default function TilingLayout() {
   const {
-    workspaces, focusedWs, focusedPaneId,
+    projects, focusedWs, focusedPaneId,
     paneResizeDrag, columnResizeDrag,
     focusPaneById,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize, commitResize,
@@ -21,7 +21,7 @@ export default function TilingLayout() {
   } = useLayoutStore()
   const {
     activeBorderColor, inactiveBorderColor,
-    activePaneOpacity, inactivePaneOpacity, paneBackgroundColor,
+    activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
   } = useSettingsStore()
 
@@ -33,8 +33,7 @@ export default function TilingLayout() {
     borderSize,
     activeBorderColor,
     inactiveBorderColor,
-    paneBackgroundColor,
-  }), [activePaneOpacity, inactivePaneOpacity, borderSize, activeBorderColor, inactiveBorderColor, paneBackgroundColor])
+  }), [activePaneOpacity, inactivePaneOpacity, borderSize, activeBorderColor, inactiveBorderColor])
 
   const drag: DragInfo = useMemo(() => ({
     dragState,
@@ -50,9 +49,9 @@ export default function TilingLayout() {
       if (paneResizeDrag) {
         const { wsIdx, paneId, columnId, startY, startHeights } = paneResizeDrag
         const state = useLayoutStore.getState()
-        const ws = state.workspaces[wsIdx]
-        if (!ws) return
-        const colPanes = getColumnPanes(getActivePanes(ws), columnId)
+        const project = state.projects[wsIdx]
+        if (!project) return
+        const colPanes = getColumnPanes(getActivePanes(project), columnId)
         const pi = colPanes.findIndex(p => p.id === paneId)
         if (pi === -1 || pi >= colPanes.length - 1) return
         const containerH = containerRef.current?.clientHeight ?? 600
@@ -105,12 +104,12 @@ export default function TilingLayout() {
     const onNewTile = (e: Event) => {
       const kind = (e as CustomEvent).detail?.kind ?? 'terminal'
       const state = useLayoutStore.getState()
-      const ws = state.workspaces[state.focusedWs]
-      if (!ws) return
+      const project = state.projects[state.focusedWs]
+      if (!project) return
       const newColId = Math.random().toString(36).slice(2, 10)
-      const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+      const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
-      const columns = getActiveColumns(ws)
+      const columns = getActiveColumns(project)
       const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
       createPane({
         tab_id: tabId,
@@ -122,8 +121,8 @@ export default function TilingLayout() {
         column_idx: columns.length,
         row_idx: 0,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(ws.id, newColId, 0, created.id)
-      }).catch(() => {})
+        useLayoutStore.getState().focusNewPane(project.id, newColId, 0, created.id)
+      }).catch(() => { })
     }
 
     window.addEventListener('keydown', onKey)
@@ -134,7 +133,7 @@ export default function TilingLayout() {
     }
   }, [])
 
-  // ── Scroll focused pane into view within its workspace ──
+  // ── Scroll focused pane into view within its project ──
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
@@ -165,7 +164,7 @@ export default function TilingLayout() {
       e.preventDefault()
       const direction = e.deltaY > 0 ? 1 : -1
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w) return
       const ids = getActivePanes(w).map(p => p.id)
       if (!ids.length) return
@@ -234,9 +233,9 @@ export default function TilingLayout() {
         zone = 'bottom'
       }
 
-      const ws = s.workspaces[s.focusedWs]
+      const project = s.projects[s.focusedWs]
       const targetPaneId = parseInt(paneEl.dataset.paneId!)
-      const targetPane = ws ? getActivePanes(ws).find(p => p.id === targetPaneId) : undefined
+      const targetPane = project ? getActivePanes(project).find(p => p.id === targetPaneId) : undefined
 
       if (targetPane) {
         s.setDragTarget({
@@ -273,9 +272,9 @@ export default function TilingLayout() {
     columnId: string,
   ) => {
     const state = useLayoutStore.getState()
-    const ws = state.workspaces[state.focusedWs]
-    if (!ws) return
-    const colPanes = getColumnPanes(getActivePanes(ws), columnId)
+    const project = state.projects[state.focusedWs]
+    if (!project) return
+    const colPanes = getColumnPanes(getActivePanes(project), columnId)
     setPaneResizeDrag({
       wsIdx: state.focusedWs,
       paneId,
@@ -308,14 +307,14 @@ export default function TilingLayout() {
 
   return (
     <div className="relative h-full w-full overflow-hidden" ref={containerRef}>
-      {workspaces.map((w, wsIdx) => {
+      {projects.map((w, wsIdx) => {
         const isActive = wsIdx === focusedWs
         const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
 
         return (
           <div
             key={w.id}
-            data-ws-idx={wsIdx}
+            data-p-idx={wsIdx}
             className={cn(
               'w-full h-full transition-all duration-200 relative',
               !isActive && 'pointer-events-none hidden',
@@ -325,7 +324,7 @@ export default function TilingLayout() {
             <div className="absolute inset-0 rounded-lg overflow-hidden">
               {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                  <span>no panes in this workspace.</span>
+                  <span>no panes in this tab.</span>
                 </div>
               )}
 

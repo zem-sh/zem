@@ -1,20 +1,22 @@
 use anyhow::{Context, Result};
 
 use super::{user_from_row, Database};
+use crate::types::UserRole;
 
 impl Database {
-    pub async fn add_user(&self, username: &str) -> Result<super::User> {
+    pub async fn add_user(&self, username: &str, role: UserRole) -> Result<super::User> {
         let uuid = uuid::Uuid::new_v4().to_string();
-        sqlx::query("INSERT INTO users (uuid, username) VALUES (?1, ?2)")
+        sqlx::query("INSERT INTO users (uuid, username, role) VALUES (?1, ?2, ?3)")
             .bind(uuid.as_str())
             .bind(username)
+            .bind(role.as_str())
             .execute(&self.pool)
             .await
             .context("failed to insert user")?;
         Ok(super::User {
             uuid,
             username: username.to_string(),
-            active_session_id: None,
+            role,
         })
     }
 
@@ -32,7 +34,7 @@ impl Database {
 
     pub async fn remove_user_by_username(&self, username: &str) -> Result<super::User> {
         let user = {
-            let row = sqlx::query("SELECT uuid, username, active_session_id FROM users WHERE username = ?1")
+            let row = sqlx::query("SELECT uuid, username, role FROM users WHERE username = ?1")
                 .bind(username)
                 .fetch_optional(&self.pool)
                 .await?;
@@ -49,7 +51,7 @@ impl Database {
     }
 
     pub async fn get_user(&self, uuid: &str) -> Result<Option<super::User>> {
-        let row = sqlx::query("SELECT uuid, username, active_session_id FROM users WHERE uuid = ?1")
+        let row = sqlx::query("SELECT uuid, username, role FROM users WHERE uuid = ?1")
             .bind(uuid)
             .fetch_optional(&self.pool)
             .await?;
@@ -60,7 +62,7 @@ impl Database {
     }
 
     pub async fn list_users(&self) -> Result<Vec<super::User>> {
-        let rows = sqlx::query("SELECT uuid, username, active_session_id FROM users ORDER BY username")
+        let rows = sqlx::query("SELECT uuid, username, role FROM users ORDER BY username")
             .fetch_all(&self.pool)
             .await?;
         let mut users = Vec::new();
@@ -69,4 +71,5 @@ impl Database {
         }
         Ok(users)
     }
+
 }

@@ -1,8 +1,8 @@
 mod process;
 mod stats;
 
-use zem_addon_sdk::{init, Addon, Command, Pane};
 use serde_json::json;
+use zem_addon_sdk::{init, Addon, Command, Pane};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

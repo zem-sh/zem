@@ -18,7 +18,7 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct TaskRun {
     pub id: i32,
-    pub workspace_id: i32,
+    pub project_id: i32,
     pub task_name: String,
     pub status: String,
     pub exit_code: Option<i32>,
@@ -29,19 +29,4 @@ pub struct TaskRun {
     pub run_by: String,
 }
 
-impl Task {
-    pub fn new(name: String, command: String) -> Self {
-        Self {
-            name,
-            command,
-            description: String::new(),
-            depends: Vec::new(),
-            status: "idle".to_string(),
-            last_exit_code: None,
-            last_output: String::new(),
-            last_run_at: None,
-            last_run_by: String::new(),
-            allowed_runners: Vec::new(),
-        }
-    }
-}
+

@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react"
-import { Circle, Plus, Pencil, Trash2, Loader2, GitCommitHorizontal, GitBranch } from "lucide-react"
+import { Circle, Plus, Pencil, Trash2, GitCommitHorizontal, GitBranch } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FileIcon } from "@react-symbols/icons/utils"
 import { ScrollFade } from "./scroll-fade"
 import { isTauri } from "@/lib/platform"
+import { LoadingIndicator } from "@/components/loading-indicator"
 
 interface GitFileStatus {
   path: string
@@ -104,7 +105,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
   if (loading) {
     return (
       <div className="flex items-center justify-center py-4">
-        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        <LoadingIndicator size="md" />
       </div>
     )
   }
@@ -120,7 +121,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
           className="flex items-center gap-2 px-3 py-1.5 bg-sidebar-accent rounded-md hover:bg-sidebar-accent/80 transition-colors disabled:opacity-50"
         >
           {initLoading ? (
-            <Loader2 className="size-3.5 animate-spin" />
+            <LoadingIndicator size="sm" />
           ) : (
             <GitBranch className="size-3.5" />
           )}
@@ -166,7 +167,7 @@ export function SourceControl({ onBranch }: { onBranch?: (branch: string) => voi
             className="flex items-center gap-1 py-2 bg-sidebar-accent rounded hover:bg-sidebar-accent/80 transition-colors disabled:opacity-50 shrink-0"
           >
             {committing ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <LoadingIndicator size="sm" />
             ) : (
               <GitCommitHorizontal className="size-3.5" />
             )}

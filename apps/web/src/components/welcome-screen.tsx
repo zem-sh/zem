@@ -1,117 +1,187 @@
 import { useState, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Settings, Plus, Trash2, ChevronRight, Users, UserPlus, Pencil } from 'lucide-react'
+import { Settings, Plus, Trash2, ChevronRight, Users, UserPlus, Pencil, RefreshCw } from 'lucide-react'
 import { useSettingsStore } from '@/store/settings-store'
-import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
-import { setBaseUrl, getBaseUrl } from '@/lib/api-client'
+import { useConnectionStore, type ServerConfig, resetWorkspaceLoaded } from '@/store/connection-store'
+import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { TrafficLights } from './traffic-lights'
 import { Accordion } from './accordion'
-import { AddServerDialog } from './dialog/add-server-dialog'
-import { EditServerDialog } from './dialog/edit-server-dialog'
-import { useSessions, useCreateSession, useDeleteSession } from '@/lib/queries'
+import { ServerDialog } from './dialog/server-dialog'
+import { AdminDialog } from './dialog/admin-dialog'
+import { useWorkspaces, useCreateWorkspace, useDeleteWorkspace } from '@/lib/queries'
 import { useDialogStore } from '@/store/dialog-store'
+import { timeAgo } from '@/lib/api'
+import { useLoaderStore } from '@/store/loader-store'
+import { LayersOne, LayersThree } from '@mynaui/icons-react'
 
-interface Session {
+interface Workspace {
   id: number
   name: string
-  lastActiveAt: string
+  last_active_at: string
 }
 
 export function WelcomeScreen() {
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
+  const { servers, activeServerId, removeServer } = useConnectionStore()
   const [addServerOpen, setAddServerOpen] = useState(false)
   const [editServerOpen, setEditServerOpen] = useState(false)
   const [editServer, setEditServer] = useState<ServerConfig | null>(null)
   const [expandedServers, setExpandedServers] = useState<Set<string>>(new Set())
-  const [userNames, setUserNames] = useState<Record<string, string>>({})
-  const [serverHealth, setServerHealth] = useState<Record<string, 'connected' | 'connecting' | 'error'>>({})
+  const [serverHealth, setServerHealth] = useState<Record<string, 'connected' | 'connecting' | 'error'>>(() =>
+    Object.fromEntries(servers.map(s => [s.id, 'connecting']))
+  )
+  const [retryCount, setRetryCount] = useState<Record<string, number>>({})
+  const [retrying, setRetrying] = useState<Record<string, boolean>>({})
+  const [serverUsername, setServerUsername] = useState<Record<string, string>>({})
+  const [serverRole, setServerRole] = useState<Record<string, string>>({})
+  const [adminDialogServer, setAdminDialogServer] = useState<ServerConfig | null>(null)
   const qc = useQueryClient()
 
-  const { servers, activeServerId, removeServer } = useConnectionStore()
-  const { data: sessions } = useSessions()
-  const createSession = useCreateSession()
-  const deleteSession = useDeleteSession()
+  const { data: workspaces } = useWorkspaces(expandedServers.size > 0)
+  const createWorkspace = useCreateWorkspace()
+  const deleteWorkspace = useDeleteWorkspace()
   const showTextEdit = useDialogStore(s => s.showTextEdit)
-  const setActiveSession = useConnectionStore(s => s.setActiveSession)
-
-  const fetchUserName = async (server: ServerConfig) => {
-    try {
-      const currentUrl = getBaseUrl()
-      if (currentUrl !== server.address) return
-
-      const { apiFetch } = await import('@/lib/api-client')
-      const res = await apiFetch<{ data: { username: string } }>('/api/user/info')
-      setUserNames(prev => ({ ...prev, [server.id]: res.data.username || server.uuid }))
-    } catch {
-      setUserNames(prev => ({ ...prev, [server.id]: server.uuid }))
-    }
-  }
+  const setActiveWorkspace = useConnectionStore(s => s.setActiveWorkspace)
 
   const checkServerHealth = async (server: ServerConfig) => {
-    setServerHealth(prev => ({ ...prev, [server.id]: 'connecting' }))
     try {
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 3000)
-      const isDev = import.meta.env.DEV
-      const url = isDev ? '/' : server.address
-      await fetch(url, { method: 'HEAD', signal: controller.signal })
+      const res = await fetch(`${server.address}/api/user/info`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-UUID': server.uuid,
+        },
+        signal: controller.signal,
+      })
       clearTimeout(timeout)
+      if (!res.ok) throw new Error('not ok')
+      const data = await res.json()
+      const wasConnected = serverHealth[server.id] === 'connected'
       setServerHealth(prev => ({ ...prev, [server.id]: 'connected' }))
+      setRetryCount(prev => ({ ...prev, [server.id]: 0 }))
+      if (data?.data?.username) {
+        setServerUsername(prev => ({ ...prev, [server.id]: data.data.username }))
+      }
+      if (data?.data?.role) {
+        setServerRole(prev => ({ ...prev, [server.id]: data.data.role }))
+      }
+      return true
     } catch {
+      setRetryCount(prev => {
+        const next = (prev[server.id] ?? 0) + 1
+        return { ...prev, [server.id]: next }
+      })
       setServerHealth(prev => ({ ...prev, [server.id]: 'error' }))
+      return false
     }
   }
 
-  useEffect(() => {
-    // Initialize client from active server first, or first available server
-    if (!getBaseUrl()) {
-      const serverToConnect = activeServerId
-        ? servers.find(s => s.id === activeServerId)
-        : servers[0]
+  const checkServerHealthSilent = async (server: ServerConfig) => {
+    try {
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 3000)
+      const res = await fetch(`${server.address}/api/user/info`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-UUID': server.uuid,
+        },
+        signal: controller.signal,
+      })
+      clearTimeout(timeout)
+      if (!res.ok) throw new Error('not ok')
+      const data = await res.json()
+      if (serverHealth[server.id] !== 'connected') {
+        setServerHealth(prev => ({ ...prev, [server.id]: 'connected' }))
+      }
+      setRetryCount(prev => ({ ...prev, [server.id]: 0 }))
+      if (data?.data?.username) {
+        setServerUsername(prev => ({ ...prev, [server.id]: data.data.username }))
+      }
+      if (data?.data?.role) {
+        setServerRole(prev => ({ ...prev, [server.id]: data.data.role }))
+      }
+    } catch {
+      setRetryCount(prev => {
+        const next = (prev[server.id] ?? 0) + 1
+        return { ...prev, [server.id]: next }
+      })
+      if (serverHealth[server.id] !== 'error') {
+        setServerHealth(prev => ({ ...prev, [server.id]: 'error' }))
+      }
+    }
+  }
 
-      if (serverToConnect) {
-        try {
-          setBaseUrl(serverToConnect.address)
-        } catch (e) {
-          console.error('Failed to connect to server:', e)
+  const handleRetryServer = async (server: ServerConfig, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setRetryCount(prev => ({ ...prev, [server.id]: 0 }))
+    setRetrying(prev => ({ ...prev, [server.id]: true }))
+    await checkServerHealth(server)
+    setRetrying(prev => ({ ...prev, [server.id]: false }))
+  }
+
+  useEffect(() => {
+    // Always check health for all servers, set base URL from first healthy one
+    const initServer = async () => {
+      for (const server of servers) {
+        const healthy = await checkServerHealth(server)
+        if (healthy && !getBaseUrl()) {
+          setBaseUrl(server.address)
+          setCurrentUserUuid(server.uuid)
+          break
         }
       }
     }
-
-    // Fetch usernames and check health for all servers
-    servers.forEach(server => {
-      fetchUserName(server)
-      checkServerHealth(server)
-    })
+    initServer()
   }, [servers, activeServerId])
 
-  const handleSessionClick = async (session: Session) => {
+  // Poll server health every 5s, stop after 1 failure per server
+  useEffect(() => {
+    if (servers.length === 0) return
+    const interval = setInterval(() => {
+      servers.forEach(server => {
+        if ((retryCount[server.id] ?? 0) < 1) {
+          checkServerHealthSilent(server)
+        }
+      })
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [servers, retryCount])
+
+  const handleWorkspaceClick = async (workspace: Workspace) => {
     try {
-      // Ensure client is connected
       const activeServer = servers.find(s => s.id === activeServerId)
-      if (activeServer && !getBaseUrl()) {
+      if (!activeServer) return
+
+      const isHealthy = await checkServerHealth(activeServer)
+      if (!isHealthy) return
+
+      if (!getBaseUrl()) {
         setBaseUrl(activeServer.address)
+        setCurrentUserUuid(activeServer.uuid)
       }
 
       if (!getBaseUrl()) return
 
-      // Set active session in store
-      setActiveSession({
-        sessionId: session.id,
-        sessionName: session.name,
-        focusedWorkspaceId: null,
+      useLoaderStore.getState().show()
+      resetWorkspaceLoaded()
+
+      setActiveWorkspace({
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        focusedProjectId: null,
         focusedTabId: null,
         focusedPaneId: null,
       })
 
-      // Invalidate all queries to force refetch with the connected client
-      // This will trigger WorkspacesProvider to update the tiling store
       await qc.invalidateQueries()
     } catch (e) {
-      console.error('Failed to open session:', e)
+      console.error('Failed to open workspace:', e)
     }
   }
 
@@ -127,8 +197,10 @@ export function WelcomeScreen() {
   }
 
   const getServerSubtext = (server: ServerConfig) => {
-    const userName = userNames[server.id] || server.uuid
-    return `${server.address} (${userName})`
+    if (serverHealth[server.id] !== 'connected') return server.address
+    const name = serverUsername[server.id]
+    if (!name) return server.address
+    return `${server.address} (${name})`
   }
 
   return (
@@ -137,12 +209,12 @@ export function WelcomeScreen() {
         <TrafficLights />
       </div>
       <div className="relative h-full w-full flex items-center justify-center overflow-hidden">
-        <div className="relative z-10 max-w-lg w-full mx-auto py-6 text-center">
+        <div className="relative z-10 max-w-xl w-full mx-auto py-6 text-center">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs px-2 font-medium text-muted-foreground uppercase tracking-wider">Servers</span>
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => setAddServerOpen(true)}
               >
                 <Plus className="size-3" />
@@ -150,7 +222,7 @@ export function WelcomeScreen() {
               </Button>
             </div>
 
-            {servers.length > 0 ? (
+            {servers && servers.length > 0 ? (
               <div className="space-y-2">
                 {servers.map((server) => (
                   <Accordion
@@ -178,13 +250,23 @@ export function WelcomeScreen() {
                         />
                         <div className={cn("size-2 rounded-full shrink-0 transition-colors",
                           serverHealth[server.id] === 'connected' ? "bg-green-400" :
-                          serverHealth[server.id] === 'connecting' ? "bg-yellow-400 animate-pulse" :
-                          "bg-red-500"
+                            serverHealth[server.id] === 'connecting' ? "bg-yellow-400 animate-pulse" :
+                              "bg-red-500"
                         )} />
                         <div className="flex-1 flex flex-col items-start min-w-0">
                           <div className="text-sm font-medium truncate">{server.name}</div>
                           <div className="text-xs text-muted-foreground truncate">{getServerSubtext(server)}</div>
                         </div>
+                        {serverHealth[server.id] === 'error' && (retryCount[server.id] ?? 0) >= 1 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => handleRetryServer(server, e)}
+                            className="h-7 w-7 p-0 text-destructive hover:text-destructive shrink-0"
+                          >
+                            <RefreshCw className={cn("size-3.5", retrying[server.id] && "animate-spin")} />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -193,6 +275,20 @@ export function WelcomeScreen() {
                         >
                           <Pencil className="size-3.5" />
                         </Button>
+                        {serverRole[server.id] === 'admin' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setAdminDialogServer(server)
+                            }}
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+                            title="Server settings"
+                          >
+                            <Settings className="size-3.5" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -204,69 +300,77 @@ export function WelcomeScreen() {
                       </div>
                     }
                   >
-                    <div className="border-t border-border/40 bg-playground rounded-2xl m-1 p-2">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="text-xs font-medium px-2 text-muted-foreground uppercase tracking-wider">
-                            Sessions
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size={"sm"}
-                            onClick={async () => {
-                              const name = await showTextEdit({
-                                title: 'New Session',
-                                defaultValue: `Session ${Date.now()}`,
-                                confirmLabel: 'Create',
-                              })
-                              if (name) {
-                                createSession.mutate({ name })
-                              }
-                            }}
-                          >
-                            <UserPlus className="size-3" />
-                            New Session
-                          </Button>
+                    {serverHealth[server.id] === 'error' ? (
+                      <div className="border-t border-border/40 bg-secondary rounded-2xl m-1 p-4">
+                        <div className="flex flex-col items-center gap-2 text-center">
+                          <div className="text-xs text-destructive font-medium">Server unavailable</div>
+                          <div className="text-[10px] text-muted-foreground">Unable to connect to {server.address}</div>
                         </div>
-
-                        {sessions && sessions.length > 0 ? (
-                          <div className="space-y-2">
-                            {sessions.map((session: Session) => (
-                              <div
-                                key={session.id}
-                                className="flex items-center gap-2 p-2 rounded-lg bg-accent/30 hover:bg-accent/50"
-                              >
-                                <button
-                                  onClick={() => handleSessionClick(session)}
-                                  className="flex-1 flex items-center gap-2 text-left transition-colors rounded p-1 -m-1"
-                                >
-                                  <Users className="size-3.5 text-green-400" />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-medium truncate">{session.name}</div>
-                                    <div className="text-[10px] text-muted-foreground">
-                                      Last active: {session.lastActiveAt ? new Date(session.lastActiveAt).toLocaleDateString() : 'Never'}
-                                    </div>
-                                  </div>
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    deleteSession.mutate(session.id)
-                                  }}
-                                  className="p-1 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-muted-foreground py-2 px-1">
-                            No sessions yet
-                          </div>
-                        )}
                       </div>
-                    </div>
+                    ) : (
+                      <div className="border-t border-border/40 bg-secondary rounded-2xl m-1 p-2">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="text-xs  px-2 text-muted-foreground uppercase tracking-wider">
+                              Workspaces
+                            </div>
+                            <Button
+                              variant="ghost"
+                              onClick={async () => {
+                                const name = await showTextEdit({
+                                  title: 'New Workspace',
+                                  defaultValue: `Workspace ${Date.now()}`,
+                                  confirmLabel: 'Create',
+                                })
+                                if (name) {
+                                  createWorkspace.mutate({ name })
+                                }
+                              }}
+                            >
+                              <Plus className="size-3.5" />
+                              New Workspace
+                            </Button>
+                          </div>
+
+                          {workspaces && workspaces.length > 0 ? (
+                            <div className="space-y-2">
+                              {workspaces.map((workspace: Workspace) => (
+                                <div
+                                  key={workspace.id}
+                                  className="flex items-center gap-2 p-2 rounded-lg bg-accent/30 hover:bg-accent/50"
+                                >
+                                  <button
+                                    onClick={() => handleWorkspaceClick(workspace)}
+                                    className="flex-1 flex items-center gap-2 text-left transition-colors rounded px-1"
+                                  >
+                                    <LayersThree className="size-5 stroke-2" />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-xs font-medium truncate">{workspace.name}</div>
+                                      <div className="text-[10px] text-muted-foreground">
+                                        Last active: {workspace.last_active_at ? timeAgo(workspace.last_active_at) : 'Never'}
+                                      </div>
+                                    </div>
+                                  </button>
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      deleteWorkspace.mutate(workspace.id)
+                                    }}
+                                    className="p-1 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-xs text-muted-foreground py-2 px-1">
+                              No workspaces yet
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </Accordion>
                 ))}
               </div>
@@ -279,16 +383,25 @@ export function WelcomeScreen() {
         </div>
       </div>
 
-      <AddServerDialog
+      <ServerDialog
         open={addServerOpen}
         onOpenChange={setAddServerOpen}
       />
 
-      <EditServerDialog
+      <ServerDialog
         open={editServerOpen}
         onOpenChange={setEditServerOpen}
         server={editServer}
       />
+
+      {adminDialogServer && (
+        <AdminDialog
+          open={!!adminDialogServer}
+          onOpenChange={(open) => { if (!open) setAdminDialogServer(null) }}
+          serverAddress={adminDialogServer.address}
+          serverUuid={adminDialogServer.uuid}
+        />
+      )}
 
       <Button
         variant="ghost"

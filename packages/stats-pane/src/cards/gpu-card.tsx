@@ -16,7 +16,8 @@ export function GpuCard({ gpu, history }: GpuCardProps) {
       icon={<GpuIcon />}
       number={gpu.utilization ?? 0}
       badges={[
-        { text: gpu.vram && gpu.vram !== 'Unknown' ? gpu.vram : '', color: '#c084fc' }
+        { text: gpu.vram && gpu.vram !== 'Unknown' ? gpu.vram : '', color: '#c084fc' },
+        { text: gpu.temperature != null ? `${gpu.temperature.toFixed(1)}°C` : '', color: '#fdba74' }
       ]}
       footer={[gpu.model]}
     >

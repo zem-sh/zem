@@ -3,6 +3,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload::Layer as ReloadLayer;
+use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
 use crate::addon_manager::AddonManager;
@@ -10,8 +13,12 @@ use crate::constant::paths::{
     get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE,
 };
 use crate::db::open_database;
-use crate::rpc;
-use crate::rpc::addon_db::AddonDbServiceImpl;
+use crate::api;
+use crate::api::addon_db::{self, AddonDbServiceImpl};
+use crate::api::context::LogRecord;
+use crate::api::log_layer::BroadcastLayer;
+use crate::registry::Registry;
+use crate::types::UserRole;
 
 use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
 
@@ -145,10 +152,19 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     write_pid_file(data_dir, std::process::id())?;
     write_server_info(data_dir, host, port)?;
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
+    let (log_tx, _) = tokio::sync::broadcast::channel::<LogRecord>(512);
+    let log_buffer: crate::api::context::LogBuffer = std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::VecDeque::new()));
+    let log_layer = BroadcastLayer::new(log_tx.clone(), log_buffer.clone());
+
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info"));
+
+    let (reload_filter, log_level_handle) = ReloadLayer::new(env_filter);
+
+    tracing_subscriber::registry()
+        .with(reload_filter)
+        .with(tracing_subscriber::fmt::layer())
+        .with(log_layer)
         .init();
 
     tracing::info!("Starting zem-server (data dir: {})", data_dir.display());
@@ -161,16 +177,16 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // On fresh start: create default "local" user and connection
     let users = database.list_users().await.unwrap_or_default();
     if users.is_empty() {
-        let user = database.add_user("local").await?;
-        tracing::info!("Created default user: {} ({})", user.username, user.uuid);
+        let user = database.add_user("local", UserRole::Admin).await?;
+        tracing::info!("Created default user: {} (role: admin)", user.username);
 
         let addr = format!("{}:{}", host, port);
         let _ = super::connection::add_server("local", &addr, &user.uuid);
         tracing::info!("Created default connection 'local' -> {}", addr);
 
-        // Create default session
-        let session = database.ensure_default_session(&user.uuid).await?;
-        tracing::info!("Created default session: {} (id: {})", session.name, session.id);
+        // Create default workspace
+        let workspace = database.ensure_default_workspace(&user.uuid).await?;
+        tracing::info!("Created default workspace: {} (id: {})", workspace.name, workspace.id);
     }
 
     let db = Arc::new(database);
@@ -178,15 +194,29 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Shared event broadcast channel for real-time updates
     let (event_tx, _) = tokio::sync::broadcast::channel::<crate::types::Event>(256);
 
+    // Load addons from directory
+    let addon_dir = data_dir.join("addon");
+    tracing::info!("Loading addons from {}", addon_dir.display());
+
     // Start internal AddonDb service on Unix socket BEFORE spawning addons
     let internal_socket = std::env::temp_dir().join("zem-internal.sock");
     let _ = fs::remove_file(&internal_socket);
 
-    let addon_db_service = AddonDbServiceImpl::new(db.clone(), event_tx.clone());
+    let db_endpoint = format!("unix://{}", internal_socket.display());
+
+    // Load addons first to get addon_manager
+    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
+        .await
+        .context("failed to load addons")?;
+
+    let addon_manager = Arc::new(addon_manager);
+
+    // Now create addon_db_service with addon_manager
+    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone());
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
-            if let Err(e) = rpc::serve_addon_db(addon_db_service, &internal_socket).await {
+            if let Err(e) = addon_db::serve_addon_db(addon_db_service, &internal_socket).await {
                 tracing::error!("AddonDb socket error: {}", e);
             }
         })
@@ -195,35 +225,16 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Give the socket a moment to be ready
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
 
-    // Load addons from directory
-    let addon_dir = data_dir.join("addon");
-    tracing::info!("Loading addons from {}", addon_dir.display());
-
-    let db_endpoint = format!("unix://{}", internal_socket.display());
-
-    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
-        .await
-        .context("failed to load addons")?;
-
-    let addon_manager = Arc::new(addon_manager);
+    // Initialize registry
+    let registry = Arc::new(Registry::new(addon_dir));
 
     // Fire server_started event to all addons
     addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
 
-    let admin_db = db.clone();
-    let admin_handle = {
-        let admin_socket = admin_socket.clone();
-        tokio::spawn(async move {
-            if let Err(e) = rpc::serve_admin(admin_db, admin_socket.to_str().unwrap_or("")).await {
-                tracing::error!("Admin socket error: {}", e);
-            }
-        })
-    };
-
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    rpc::serve(db, addon_manager.clone(), &addr, event_tx)
+    api::serve(db, addon_manager.clone(), registry, &addr, event_tx, log_tx, log_buffer, log_level_handle)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
 
@@ -233,7 +244,6 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Fire server_stopped event to all addons
     addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;
 
-    admin_handle.abort();
     addon_db_handle.abort();
     let _ = fs::remove_file(&admin_socket);
     let _ = fs::remove_file(&internal_socket);

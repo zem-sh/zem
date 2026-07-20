@@ -1,7 +1,7 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::resolver::base_url;
+use crate::resolver::api_client;
 
 #[derive(Subcommand, Clone)]
 pub enum CommandCommand {
@@ -29,12 +29,11 @@ pub enum CommandCommand {
 }
 
 pub async fn run(cmd: CommandCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
         CommandCommand::Ls => {
-            let resp = client.get(format!("{}/api/addons", url)).send().await?;
+            let resp = client.get(format!("{}/api/addon", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let addons = body["data"].as_array().cloned().unwrap_or_default();
 
@@ -68,7 +67,7 @@ pub async fn run(cmd: CommandCommand, json: bool) -> anyhow::Result<()> {
         CommandCommand::Run { command, addon, pane, params } => {
             let addon_id = addon.unwrap_or_default();
             let resp = client
-                .post(format!("{}/api/addons/{}/commands/{}", url, addon_id, command))
+                .post(format!("{}/api/addon/{}/commands/{}", url, addon_id, command))
                 .json(&serde_json::json!({ "params": params, "pane": pane }))
                 .send()
                 .await?;

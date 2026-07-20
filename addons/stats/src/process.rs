@@ -7,7 +7,8 @@ pub async fn stats(system: Arc<tokio::sync::Mutex<System>>) -> Value {
         let mut sys = system.blocking_lock();
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
-        let mut processes: Vec<Value> = sys.processes()
+        let mut processes: Vec<Value> = sys
+            .processes()
             .iter()
             .map(|(pid, p)| {
                 json!({
@@ -24,7 +25,9 @@ pub async fn stats(system: Arc<tokio::sync::Mutex<System>>) -> Value {
         processes.sort_by(|a, b| {
             let cpu_a = a["cpu_usage"].as_f64().unwrap_or(0.0);
             let cpu_b = b["cpu_usage"].as_f64().unwrap_or(0.0);
-            cpu_b.partial_cmp(&cpu_a).unwrap_or(std::cmp::Ordering::Equal)
+            cpu_b
+                .partial_cmp(&cpu_a)
+                .unwrap_or(std::cmp::Ordering::Equal)
         });
 
         json!({ "success": true, "data": processes })

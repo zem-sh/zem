@@ -1,3 +1,3 @@
 export { SettingsDialog } from './settings'
-export { WorkspaceSettingsDialog } from './workspace-settings'
-export { WorkspaceToolsDialog } from './workspace-tools'
+export { ProjectSettingsDialog } from './project-settings'
+export { ProjectToolsDialog } from './project-tools'

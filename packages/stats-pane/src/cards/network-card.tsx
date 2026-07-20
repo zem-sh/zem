@@ -23,7 +23,7 @@ export function NetworkCard({ network, history }: NetworkCardProps) {
       <LineChart
         data={history.map(d => ({ date: new Date(d.time * 1000), sent: d.sent, recv: d.recv }))}
         xDataKey="date"
-        style={{ height: 160 }}
+        style={{ height: 120 }}
       >
         <Grid horizontal />
         <Line dataKey="sent" stroke="#60a5fa" />

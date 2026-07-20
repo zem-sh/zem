@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::Mutex;
 
 use crate::builders::Addon;
 use crate::server::PaneLifecycle;
 use crate::context::AddonContext;
 use crate::manifest::generate_manifest;
 use crate::server::{handle_connection, JsonServer};
-use crate::types::OutputEvent;
 
 /// Initialize and run the addon.
 ///
@@ -49,22 +48,34 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
 
     // Build context and server
     let ctx = AddonContext::new(&db_endpoint, 0, &addon.id);
-    let server = build_server(addon, ctx);
+    let (server, addon_name) = build_server(addon, ctx);
+
+    // Start listener first so server can connect
+    let listener = tokio::net::UnixListener::bind(&socket_path)?;
+    tracing::info!("Addon '{}' listening on {}", addon_name, socket_path);
+
+    // Wait for addon_db socket to be ready before firing startup
+    let db_socket = std::env::temp_dir().join("zem-internal.sock");
+    for _ in 0..50 {
+        if tokio::fs::metadata(&db_socket).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    // Fire startup event to populate initial status
+    {
+        let ctx_clone = server.ctx.clone();
+        let handler = server.app_events.get("startup").cloned();
+        if let Some(ref handler) = handler {
+            let mut ctx = ctx_clone.lock().await;
+            if let Err(e) = handler(serde_json::Value::Null, &mut ctx).await {
+                tracing::warn!("startup event handler failed: {}", e);
+            }
+        }
+    }
 
     // Start listener
-    let listener = tokio::net::UnixListener::bind(&socket_path)?;
-    tracing::info!("Addon '{}' listening on {}", server.1, socket_path);
-
-    // Forward output events (placeholder)
-    let (_, mut output_rx) = mpsc::channel::<OutputEvent>(256);
-    tokio::spawn(async move {
-        while let Some(event) = output_rx.recv().await {
-            tracing::debug!("output event: exited={}", event.exited);
-        }
-    });
-
-    // Accept loop
-    let server = server.0;
     loop {
         let (stream, _) = listener.accept().await?;
         let server = server.clone();
@@ -92,6 +103,11 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         app_events.insert(event.event_type.clone(), event.handler.clone());
     }
 
+    // Register on_startup handler
+    if let Some(startup_handler) = addon.on_startup {
+        app_events.insert("startup".to_string(), startup_handler);
+    }
+
     // Register pane commands and lifecycle
     for pane in &addon.panes {
         for cmd in &pane.commands {
@@ -108,8 +124,6 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         });
     }
 
-    let (output_tx, _output_rx) = mpsc::channel::<OutputEvent>(256);
-
     let server = Arc::new(JsonServer {
         commands,
         pane_lifecycle,
@@ -117,7 +131,6 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         app_events,
         ctx: Arc::new(Mutex::new(ctx)),
         panes: Arc::new(Mutex::new(HashMap::new())),
-        output_tx: Arc::new(output_tx),
     });
 
     (server, addon.name)

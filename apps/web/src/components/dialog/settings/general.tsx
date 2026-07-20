@@ -4,27 +4,58 @@ import { RangeSlider } from '@/components/motion/range-slider'
 import { useSettingsStore } from '@/store/settings-store'
 import { Switch } from '@/components/ui/switch'
 import { SettingsSection, SettingsItem, SettingsSeparator, ColorPickerField, borderSizeLabels } from './shared'
+import { useThemeVariantStore } from '@/store/theme-store'
+import { themeVariants } from '@/lib/theme'
+
+function getCssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+function setCssVar(name: string, value: string) {
+  document.documentElement.style.setProperty(name, value)
+}
+
+function saveCustomColor(varName: string, value: string) {
+  useThemeVariantStore.getState().setCustomColor(varName, value)
+}
 
 export function GeneralSettings() {
   const { theme, setTheme } = useTheme()
+  const variant = useThemeVariantStore(s => s.variant)
+  const setVariant = useThemeVariantStore(s => s.setVariant)
   const borderSize = useSettingsStore(s => s.borderSize)
   const backgroundTransparency = useSettingsStore(s => s.backgroundTransparency)
-  const backgroundColor = useSettingsStore(s => s.backgroundColor)
   const noiseAmount = useSettingsStore(s => s.noiseAmount)
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
-  const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
-  const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
-  const paneBackgroundColor = useSettingsStore(s => s.paneBackgroundColor)
-  const layoutBackground = useSettingsStore(s => s.layoutBackground)
+
+  const handleColorChange = (cssVar: string) => (v: string) => {
+    setCssVar(cssVar, v)
+    saveCustomColor(cssVar, v)
+  }
 
   return (
     <div className="space-y-2">
       <SettingsSection title="GENERAL">
-        <SettingsItem label="Theme" description="Choose how the app looks across the app.">
+        <SettingsItem label="Theme Variant" description="Color scheme preset">
+          <Select value={variant} onValueChange={setVariant}>
+            <SelectTrigger className="w-45">
+              <SelectValue placeholder="Theme Variant" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {themeVariants.map(v => (
+                  <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </SettingsItem>
+        <SettingsSeparator />
+        <SettingsItem label="Mode" description="Dark or light appearance">
           <Select value={theme} onValueChange={(value) => setTheme(value as any)}>
             <SelectTrigger className="w-45">
-              <SelectValue placeholder="Theme" />
+              <SelectValue placeholder="Mode" />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
@@ -36,12 +67,12 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Layout Background" description="Main content area background color">
-          <ColorPickerField value={layoutBackground} onChange={v => useSettingsStore.getState().setLayoutBackground(v)} themeVar="--playground" />
+          <ColorPickerField value={getCssVar('--secondary')} onChange={handleColorChange('--secondary')} themeVar="--secondary" />
         </SettingsItem>
       </SettingsSection>
       <SettingsSection title="BACKGROUND">
         <SettingsItem label="Background Color" description="Custom background color override">
-          <ColorPickerField value={backgroundColor} onChange={v => useSettingsStore.getState().setBackgroundColor(v)} themeVar="--background" />
+          <ColorPickerField value={getCssVar('--background')} onChange={handleColorChange('--background')} themeVar="--background" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Background Transparency" description="Background opacity">
@@ -78,7 +109,7 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Pane Background Color" description="Custom pane background color override">
-          <ColorPickerField value={paneBackgroundColor} onChange={v => useSettingsStore.getState().setPaneBackgroundColor(v)} themeVar="--pane" />
+          <ColorPickerField value={getCssVar('--pane')} onChange={handleColorChange('--pane')} themeVar="--pane" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Border Size" description="Pane border width">
@@ -98,11 +129,11 @@ export function GeneralSettings() {
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Active Border Color" description="Border color of focused pane">
-          <ColorPickerField value={activeBorderColor} onChange={v => useSettingsStore.getState().setActiveBorderColor(v)} themeVar="--border" />
+          <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Inactive Border Color" description="Border color of unfocused panes">
-          <ColorPickerField value={inactiveBorderColor} onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)} themeVar="--border" />
+          <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
         </SettingsItem>
         <SettingsSeparator />
         <SettingsItem label="Active Pane Opacity" description="Opacity of the focused pane">

@@ -14,9 +14,10 @@ import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
+import { TabbarActions } from './tabbar-actions'
 
 interface TabBarProps {
-  workspaceId: number
+  projectId: number
   tabs: Tab[]
   focusedTabId?: number | null
   mode: 'normal' | 'floating'
@@ -24,10 +25,10 @@ interface TabBarProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabel }: {
+function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel }: {
   tabs: Tab[]
   focusedTabId?: number | null
-  workspaceId: number
+  projectId: number
   onToggleMode: () => void
   modeLabel: string
 }) {
@@ -57,7 +58,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
       {
         type: 'item' as const,
         label: 'New Tab',
-        onClick: () => createTab.mutate({ workspaceId, name: 'New Tab' }),
+        onClick: () => createTab.mutate({ projectId, name: 'New Tab' }),
       },
       { type: 'separator' as const },
       {
@@ -65,11 +66,11 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
         label: 'Close Tab',
         danger: true,
         onClick: async () => {
-          const ws = useLayoutStore.getState().workspaces.find(w => w.id === workspaceId)
-          if (ws && ws.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                      const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
+          if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
             const confirmed = await showConfirm({
-              title: 'Delete Workspace',
-              message: `This will delete the workspace "${ws.name}" and all its contents. Continue?`
+              title: 'Delete Project',
+              message: `This will delete the project "${project.name}" and all its contents. Continue?`
             })
             if (confirmed) deleteTab.mutate(tab.id)
           } else {
@@ -99,7 +100,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   const commitRename = () => {
     if (renamingId != null && renameValue.trim()) {
       tabApi.update(renamingId, renameValue.trim()).then(() => {
-        qc.invalidateQueries({ queryKey: ['tabs', workspaceId] })
+        qc.invalidateQueries({ queryKey: ['tabs', projectId] })
       })
     }
     setRenamingId(null)
@@ -124,30 +125,27 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
             sensors={sensors}
             onValueChange={(newTabs) => {
               useLayoutStore.setState(s => ({
-                workspaces: s.workspaces.map(ws =>
-                  ws.id === workspaceId
-                    ? { ...ws, tabs: newTabs }
-                    : ws
+                projects: s.projects.map(project =>
+                  project.id === projectId
+                    ? { ...project, tabs: newTabs }
+                    : project
                 ),
               }))
               Promise.all(
                 newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
               ).then(() => {
-                qc.invalidateQueries({ queryKey: ['tabs', workspaceId] })
+                qc.invalidateQueries({ queryKey: ['tabs', projectId] })
               })
             }}
           >
             <SortableContent className="flex items-center gap-2">
               {tabs.map(tab => (
-                <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-[dragging]:z-50 data-[dragging]:opacity-100">
+                <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
                   <button
                     onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
                     onContextMenu={(e) => showTabContextMenu(e, tab)}
-                    style={{
-                      backgroundColor: paneBackgroundColor
-                    }}
                     className={cn(
-                      'px-2.5 py-1 text-start border border-border shadow-lg w-52 text-sm rounded-md transition-colors',
+                      'px-2.5 py-1 text-start border border-border w-52 text-sm rounded-md transition-colors bg-pane',
                       tab.id === focusedTabId
                         ? `text-foreground`
                         : 'text-muted-foreground hover:text-foreground opacity-75',
@@ -177,11 +175,11 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
                   <button
                     onClick={async (e) => {
                       e.stopPropagation()
-                      const ws = useLayoutStore.getState().workspaces.find(w => w.id === workspaceId)
-                      if (ws && ws.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                      const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
+          if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
                         const confirmed = await showConfirm({
-                          title: 'Delete Workspace',
-                          message: `This will delete the workspace "${ws.name}" and all its contents. Continue?`
+                          title: 'Delete Project',
+                          message: `This will delete the project "${project.name}" and all its contents. Continue?`
                         })
                         if (confirmed) deleteTab.mutate(tab.id)
                       } else {
@@ -197,14 +195,15 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
             </SortableContent>
           </Sortable>
           <Button
-            onClick={(e) => { e.stopPropagation(); createTab.mutate({ workspaceId, name: 'New Tab' }) }}
+            onClick={(e) => { e.stopPropagation(); createTab.mutate({ projectId, name: 'New Tab' }) }}
             variant="ghost"
             size={"icon-sm"}
           >
             <Plus />
           </Button>
         </div>
-        <div className='flex items-center'>
+        <div className='flex items-center gap-2'>
+          <TabbarActions />
           <Button
             onClick={(e) => { e.stopPropagation(); onToggleMode() }}
             title={modeLabel}
@@ -219,7 +218,7 @@ function TabBarContent({ tabs, focusedTabId, workspaceId, onToggleMode, modeLabe
   )
 }
 
-export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
+export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
   const toggleTabBarMode = useSettingsStore(s => s.toggleTabBarMode)
 
   if (mode === 'normal') {
@@ -227,7 +226,7 @@ export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHover
       <TabBarContent
         tabs={tabs}
         focusedTabId={focusedTabId}
-        workspaceId={workspaceId}
+        projectId={projectId}
         onToggleMode={toggleTabBarMode}
         modeLabel="Float tab bar"
       />
@@ -241,13 +240,13 @@ export function TabBar({ workspaceId, tabs, focusedTabId, mode, hovered, onHover
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform bg-background duration-200 px-2 pt-2 ease-out"
+        className="transition-transform bg-secondary mx-0.5 duration-200 ease-out px-1.5"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent
           tabs={tabs}
           focusedTabId={focusedTabId}
-          workspaceId={workspaceId}
+          projectId={projectId}
           onToggleMode={toggleTabBarMode}
           modeLabel="Pin tab bar"
         />

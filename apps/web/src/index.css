@@ -49,7 +49,6 @@
   --font-sans: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-playground: var(--playground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -67,6 +66,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-pane: var(--pane);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -102,13 +102,16 @@
 
 
 
+html, body {
+  background: var(--background);
+}
+
 @layer base {
 
   * {
     @apply border-border;
   }
 
-  /* rounded-[18px] */
   html,
   body {
     @apply h-screen w-full overflow-hidden text-foreground;

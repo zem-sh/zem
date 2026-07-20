@@ -1,0 +1,221 @@
+use std::sync::Arc;
+
+use axum::extract::{Extension, Path};
+use axum::http::StatusCode;
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use utoipa::ToSchema;
+
+use super::api_types::{ApiResponse, ListResponse, validate_name};
+use super::context::AppContext;
+use super::guard::{check_workspace_access, Permission};
+use super::helpers::{bad_request, not_found, Result};
+use super::middleware::AuthUser;
+
+use crate::types::{Workspace, WorkspaceUser};
+
+pub fn router(ctx: Arc<AppContext>) -> Router<()> {
+    Router::new()
+        .route("/", get(list_workspaces).post(create_workspace))
+        .route("/{id}", get(get_workspace).delete(delete_workspace))
+        .route("/{id}/rename", put(rename_workspace))
+        .route("/{id}/focus", put(set_workspace_focus))
+        .route("/{id}/lock", post(lock_workspace))
+        .route("/{id}/unlock", post(unlock_workspace))
+        .route("/{id}/users", get(list_workspace_users).post(add_workspace_user))
+        .route("/{id}/users/{user_id}", delete(remove_workspace_user))
+        .layer(Extension(ctx))
+}
+
+async fn list_workspaces(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<ListResponse<Workspace>>>> {
+    let workspaces = ctx.db.list_user_workspaces(&auth.uuid).await?;
+
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: workspaces },
+    }))
+}
+
+async fn create_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<CreateWorkspaceRequest>,
+) -> Result<(StatusCode, Json<ApiResponse<Workspace>>)> {
+    validate_name(&body.name).map_err(bad_request)?;
+    let owner_id = &auth.uuid;
+
+    let workspace = ctx.db.create_workspace(&body.name, owner_id).await?;
+
+    let project = crate::types::Project::new("Project".to_string(), workspace.id);
+    let _ = ctx.db.upsert_project(&project).await?;
+
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: workspace })))
+}
+
+async fn get_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<Workspace>>> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Read).await?;
+
+    let workspace = ctx
+        .db
+        .get_workspace(id)
+        .await?
+        .ok_or_else(|| not_found("workspace not found"))?;
+    Ok(Json(ApiResponse { data: workspace }))
+}
+
+async fn delete_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    ctx.db.delete_workspace(id).await?;
+
+    let event_payload = serde_json::json!({ "workspace_id": id });
+    ctx.broadcast_event("workspace_deleted", &event_payload, Some(id));
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn rename_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<RenameWorkspaceRequest>,
+) -> Result<StatusCode> {
+    validate_name(&body.name).map_err(bad_request)?;
+    check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
+
+    ctx.db.rename_workspace(id, &body.name).await?;
+    Ok(StatusCode::OK)
+}
+
+async fn set_workspace_focus(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<SetWorkspaceFocusRequest>,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
+
+    let current = ctx
+        .db
+        .get_workspace(id)
+        .await?
+        .ok_or_else(|| not_found("workspace not found"))?;
+
+    if let Some(project_id) = body.focused_project_id {
+        if current.focused_project_id != Some(project_id) {
+            ctx.db.set_focused_project(id, Some(project_id)).await?;
+            let event_payload =
+                serde_json::json!({ "workspace_id": id, "project_id": project_id });
+            ctx.broadcast_event("project_focused", &event_payload, Some(id));
+        }
+    }
+    if let Some(tab_id) = body.focused_tab_id {
+        if current.focused_tab_id != Some(tab_id) {
+            ctx.db.set_focused_tab(id, Some(tab_id)).await?;
+            let event_payload = serde_json::json!({ "workspace_id": id, "tab_id": tab_id });
+            ctx.broadcast_event("tab_focused", &event_payload, Some(id));
+        }
+    }
+    if let Some(pane_id) = body.focused_pane_id {
+        if current.focused_pane_id != Some(pane_id) {
+            ctx.db.set_focused_pane(id, Some(pane_id)).await?;
+            let event_payload = serde_json::json!({ "workspace_id": id, "pane_id": pane_id });
+            ctx.broadcast_event("pane_focused", &event_payload, Some(id));
+        }
+    }
+    Ok(StatusCode::OK)
+}
+
+async fn lock_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    ctx.db.lock_workspace(id).await?;
+    Ok(StatusCode::OK)
+}
+
+async fn unlock_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    ctx.db.unlock_workspace(id).await?;
+    Ok(StatusCode::OK)
+}
+
+async fn list_workspace_users(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<ListResponse<WorkspaceUser>>>> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Read).await?;
+
+    let users = ctx.db.list_workspace_users(id).await?;
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: users },
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddWorkspaceUserRequest {
+    pub user_id: String,
+    pub role: String,
+}
+
+async fn add_workspace_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<AddWorkspaceUserRequest>,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    ctx.db
+        .add_workspace_user(id, &body.user_id, &body.role)
+        .await?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn remove_workspace_user(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((id, user_id)): Path<(i32, String)>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    ctx.db.remove_workspace_user(id, &user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateWorkspaceRequest {
+    pub name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RenameWorkspaceRequest {
+    pub name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetWorkspaceFocusRequest {
+    pub focused_project_id: Option<i32>,
+    pub focused_tab_id: Option<i32>,
+    pub focused_pane_id: Option<i32>,
+}

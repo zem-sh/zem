@@ -66,9 +66,9 @@ impl Database {
         }
     }
 
-    pub async fn list_panes(&self, workspace_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.workspace_id = ?1 ORDER BY p.column_idx, p.row_idx")
-            .bind(workspace_id)
+    pub async fn list_panes(&self, project_id: i32) -> Result<Vec<Pane>> {
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+            .bind(project_id)
             .fetch_all(&self.pool)
             .await?;
         let mut panes = Vec::new();
@@ -120,6 +120,86 @@ impl Database {
         Ok(())
     }
 
+    pub async fn get_addon_data(&self, addon_id: &str, pane_id: Option<i32>, key: &str, from_seq: i64, limit: i64) -> Result<Vec<(i64, Vec<u8>)>> {
+        let rows = if limit > 0 {
+            sqlx::query_as::<_, (i64, Vec<u8>)>(
+                "SELECT seq, data FROM addon_data WHERE addon_id = ?1 AND pane_id IS ?2 AND key = ?3 AND seq >= ?4 ORDER BY seq DESC LIMIT ?5",
+            )
+            .bind(addon_id)
+            .bind(pane_id)
+            .bind(key)
+            .bind(from_seq)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?
+        } else {
+            sqlx::query_as::<_, (i64, Vec<u8>)>(
+                "SELECT seq, data FROM addon_data WHERE addon_id = ?1 AND pane_id IS ?2 AND key = ?3 AND seq >= ?4 ORDER BY seq DESC",
+            )
+            .bind(addon_id)
+            .bind(pane_id)
+            .bind(key)
+            .bind(from_seq)
+            .fetch_all(&self.pool)
+            .await?
+        };
+        Ok(rows)
+    }
+
+    pub async fn get_addon_settings(&self, addon_id: &str) -> Result<serde_json::Value> {
+        let rows = sqlx::query_as::<_, (i64, Vec<u8>)>(
+            "SELECT seq, data FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = 'settings' ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(addon_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match rows {
+            Some((_seq, data)) => {
+                Ok(serde_json::from_slice(&data).unwrap_or(serde_json::Value::Object(serde_json::Map::new())))
+            }
+            None => Ok(serde_json::Value::Object(serde_json::Map::new())),
+        }
+    }
+
+    pub async fn set_addon_settings(&self, addon_id: &str, settings: &serde_json::Value) -> Result<()> {
+        let data = serde_json::to_vec(settings)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = 'settings'")
+            .bind(addon_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, 'settings', ?2)")
+            .bind(addon_id)
+            .bind(&data)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn cleanup_old_addon_data(&self, max_per_key: i64) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        
+        let result = sqlx::query(
+            r#"
+            DELETE FROM addon_data WHERE seq NOT IN (
+                SELECT seq FROM (
+                    SELECT seq, ROW_NUMBER() OVER (PARTITION BY addon_id, pane_id, key ORDER BY seq DESC) as rn
+                    FROM addon_data
+                    WHERE key != 'settings'
+                ) WHERE rn <= ?1
+            ) AND key != 'settings'
+            "#,
+        )
+        .bind(max_per_key)
+        .execute(&mut *tx)
+        .await?;
+        
+        let deleted = result.rows_affected();
+        tx.commit().await?;
+        Ok(deleted)
+    }
+
     pub async fn set_pane_cwd(&self, pane_id: i32, cwd: &str) -> Result<()> {
         sqlx::query("UPDATE panes SET cwd = ?1 WHERE id = ?2")
             .bind(cwd)
@@ -132,6 +212,15 @@ impl Database {
     pub async fn set_pane_status(&self, pane_id: i32, status: &str) -> Result<()> {
         sqlx::query("UPDATE panes SET status = ?1 WHERE id = ?2")
             .bind(status)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_pane_extra(&self, pane_id: i32, extra: &str) -> Result<()> {
+        sqlx::query("UPDATE panes SET extra = ?1 WHERE id = ?2")
+            .bind(extra)
             .bind(pane_id)
             .execute(&self.pool)
             .await?;

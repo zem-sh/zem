@@ -1,14 +1,46 @@
 import { Separator } from '@/components/ui/separator'
 import { ColorPicker, ColorPickerTrigger, ColorPickerContent, ColorPickerArea, ColorPickerHueSlider, ColorPickerAlphaSlider, ColorPickerSwatch, ColorPickerEyeDropper, ColorPickerFormatSelect, ColorPickerInput } from '@/components/ui/color-picker'
+import { cn } from '@/lib/utils';
+import { LoadingIndicator } from '@/components/loading-indicator';
 
 export const borderSizeLabels: Record<string, string> = { '0': 'None', '1': 'Thin', '2': 'Normal', '3': 'Thick' }
 
-export function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+interface SettingsSectionProps {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  className?: string;
+  actions?: React.ReactNode;
+  loading?: boolean;
+  fullHeight?: boolean;
+}
+
+export function SettingsSection({ title, description, children, className, actions, loading, fullHeight }: SettingsSectionProps) {
   return (
-    <div>
-      <h1 className="text-muted-foreground  pb-3 px-2 overflow-hidden text-[11px]">{title}</h1>
-      <div className="bg-card border border-border p-2 mb-6 rounded-xl space-y-3">
-        {children}
+    <div className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>
+      <div className="flex items-center justify-between p-2 pr-8 overflow-hidden">
+        <div>
+          <h1 className="text-muted-foreground text-[11px] py-1.5">{title}</h1>
+          {description && (
+            <p className="text-[10px] text-muted-foreground/70 -mt-0.5">{description}</p>
+          )}
+        </div>
+        {actions && (
+          <div className="flex items-center gap-2">
+            {actions}
+          </div>
+        )}
+      </div>
+      <div className={cn(
+        "bg-card p-2 border border-border rounded-xl space-y-3",
+        fullHeight ? "flex-1 flex flex-col overflow-hidden min-h-0" : "mb-6",
+        className
+      )}>
+        {loading ? (
+          <div className="flex items-center justify-center p-8">
+            <LoadingIndicator size="md" />
+          </div>
+        ) : children}
       </div>
     </div>
   )
@@ -34,7 +66,7 @@ export function SettingsSeparator() {
   return <Separator className="my-1" />
 }
 
-function cssColorToHex(cssColor: string): string {
+export function cssColorToHex(cssColor: string): string {
   const ctx = document.createElement('canvas').getContext('2d')!
   ctx.fillStyle = '#000'
   ctx.fillStyle = cssColor

@@ -1,0 +1,186 @@
+use std::sync::Arc;
+use axum::extract::{Path, Query, Extension};
+use axum::http::StatusCode;
+use axum::{Json, Router};
+use axum::routing::get;
+use serde::Deserialize;
+use utoipa::IntoParams;
+
+use super::api_types::{ApiResponse, CreatePaneBody, ListResponse, UpdatePaneBody};
+use super::context::AppContext;
+use super::guard::{check_workspace_access, Permission};
+use super::helpers::{not_found, Result, get_workspace_id_for_tab};
+use super::middleware::AuthUser;
+
+use crate::constant::strings::PANE_KIND_TERMINAL;
+use crate::types::{Pane, PaneStatus};
+
+pub fn router() -> Router<()> {
+    Router::new()
+        .route("/", get(list_panes).post(create_pane))
+        .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct PaneQuery {
+    pid: Option<i32>,
+    tid: Option<i32>,
+}
+
+#[utoipa::path(get, path = "/api/pane", tag = "panes",
+    params(("pid" = Option<i32>, Query), ("tid" = Option<i32>, Query)),
+    responses((status = 200, body = ApiResponse<ListResponse<Pane>>))
+)]
+pub async fn list_panes(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<PaneQuery>,
+) -> Result<Json<ApiResponse<ListResponse<Pane>>>> {
+    let panes = if let Some(tid) = params.tid {
+        ctx.db.list_panes_by_tab(tid).await?
+    } else if let Some(pid) = params.pid {
+        ctx.db.list_panes(pid).await?
+    } else {
+        Vec::new()
+    };
+    Ok(Json(ApiResponse { data: ListResponse { items: panes } }))
+}
+
+#[utoipa::path(post, path = "/api/pane", tag = "panes",
+    request_body = CreatePaneBody,
+    responses((status = 201, body = ApiResponse<Pane>))
+)]
+pub async fn create_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<CreatePaneBody>,
+) -> Result<(StatusCode, Json<ApiResponse<Pane>>)> {
+    let ws_id = get_workspace_id_for_tab(&ctx.db, body.tab_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+    let mut pane = Pane::new(body.tab_id, body.kind, body.name);
+    pane.icon = body.icon;
+    pane.description = body.description;
+    pane.cwd = body.cwd;
+    pane.width = body.width;
+    pane.height = body.height;
+    pane.column_idx = body.column_idx.unwrap_or(0);
+    pane.row_idx = body.row_idx.unwrap_or(0);
+    pane.position = body.position.unwrap_or(0);
+    pane.collection = body.collection;
+    if let Some(extra_str) = &body.extra {
+        if let Ok(extra_val) = serde_json::from_str(extra_str) {
+            pane.extra = extra_val;
+        }
+    }
+
+    let pane = ctx.db.upsert_pane(&pane).await?;
+    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
+
+    let event_payload = serde_json::json!({
+        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+    });
+    ctx.addon_manager.fire_app_event("pane_created", &event_payload).await;
+    ctx.broadcast_event("pane_created", &event_payload, ws_id);
+
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: pane })))
+}
+
+#[utoipa::path(get, path = "/api/pane/{id}", tag = "panes",
+    responses((status = 200, body = ApiResponse<Pane>), (status = 404))
+)]
+pub async fn get_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<Pane>>> {
+    let pane = ctx.db.get_pane(id).await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Read).await?;
+        }
+    }
+    Ok(Json(ApiResponse { data: pane }))
+}
+
+#[utoipa::path(put, path = "/api/pane/{id}", tag = "panes",
+    request_body = UpdatePaneBody,
+    responses((status = 200, body = ApiResponse<Pane>), (status = 404))
+)]
+pub async fn update_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<UpdatePaneBody>,
+) -> Result<Json<ApiResponse<Pane>>> {
+    let original = ctx.db.get_pane(id).await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let ws_id = get_workspace_id_for_tab(&ctx.db, original.tab_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+
+    let mut pane = original.clone();
+    if let Some(name) = body.name { pane.name = name; }
+    if let Some(icon) = body.icon { pane.icon = Some(icon); }
+    if let Some(desc) = body.description { pane.description = Some(desc); }
+    if let Some(cwd) = body.cwd { pane.cwd = Some(cwd); }
+    if let Some(status) = body.status {
+        pane.status = status.parse().unwrap_or(PaneStatus::Idle);
+    }
+    if let Some(w) = body.width { pane.width = Some(w); }
+    if let Some(h) = body.height { pane.height = Some(h); }
+    if let Some(p) = body.position { pane.position = p; }
+    if let Some(c) = body.column_idx { pane.column_idx = c; }
+    if let Some(r) = body.row_idx { pane.row_idx = r; }
+    if let Some(extra_str) = body.extra {
+        if let Ok(extra) = serde_json::from_str(&extra_str) { pane.extra = extra; }
+    }
+    if let Some(collection) = body.collection { pane.collection = Some(collection); }
+
+    let pane = ctx.db.upsert_pane(&pane).await?;
+    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
+
+    let event_payload = serde_json::json!({
+        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+    });
+    ctx.addon_manager.fire_app_event("pane_updated", &event_payload).await;
+    ctx.broadcast_event("pane_updated", &event_payload, ws_id);
+
+    Ok(Json(ApiResponse { data: pane }))
+}
+
+#[utoipa::path(delete, path = "/api/pane/{id}", tag = "panes",
+    responses((status = 204), (status = 404))
+)]
+pub async fn delete_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    let (pane_kind, tab_id) = match ctx.db.get_pane(id).await {
+        Ok(Some(pane)) => (pane.kind, pane.tab_id),
+        _ => (PANE_KIND_TERMINAL.to_string(), 0),
+    };
+    let ws_id = get_workspace_id_for_tab(&ctx.db, tab_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+
+    let _ = ctx.addon_manager.on_destroy(&pane_kind, id, "user").await;
+    ctx.db.delete_pane(id).await?;
+
+    let event_payload = serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });
+    ctx.addon_manager.fire_app_event("pane_deleted", &event_payload).await;
+    ctx.broadcast_event("pane_deleted", &event_payload, ws_id);
+
+    Ok(StatusCode::NO_CONTENT)
+}

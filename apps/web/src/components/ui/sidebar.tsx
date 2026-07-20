@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useSettingsStore } from "@/store/settings-store"
 import {
   Tooltip,
   TooltipContent,
@@ -285,8 +284,6 @@ function FloatingSidebar({
 }) {
   const { open, setOpen, modeChanged, sidebarSide } = useSidebar()
   const effectiveSide = side ?? sidebarSide
-  const backgroundColor = useSettingsStore(s => s.backgroundColor)
-  const backgroundTransparency = useSettingsStore(s => s.backgroundTransparency)
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
 
@@ -362,7 +359,7 @@ function FloatingSidebar({
       >
         <div
           className={cn(
-            "relative ring ring-border z-40",
+            "relative ring ring-border z-40 bg-background",
             "shadow-2xl rounded-xl text-sidebar-foreground",
             "flex flex-col w-full h-full overflow-hidden",
             "backdrop-blur-xl",
@@ -370,9 +367,6 @@ function FloatingSidebar({
           )}
           {...props}
           style={{
-            backgroundColor: backgroundColor
-              ? `rgba(${parseInt(backgroundColor.slice(1, 3), 16)}, ${parseInt(backgroundColor.slice(3, 5), 16)}, ${parseInt(backgroundColor.slice(5, 7), 16)}, ${backgroundTransparency / 100})`
-              : undefined,
             ...sidebarStyle,
             ...props.style,
           }}
@@ -643,7 +637,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex py-2 flex-col", className)}
+      className={cn("flex pb-2 pt-1 flex-col", className)}
       {...props}
     />
   )
@@ -654,7 +648,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex border-t  px-2 mt-2 py-1 border-border flex-col gap-2 ", className)}
+      className={cn("flex border-t p-1 mt-2 border-border flex-col gap-2 ", className)}
       {...props}
     />
   )

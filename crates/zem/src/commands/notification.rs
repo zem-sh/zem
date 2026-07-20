@@ -2,7 +2,7 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::table::DockerTable;
-use crate::resolver::base_url;
+use crate::resolver::api_client;
 
 #[derive(Subcommand, Clone)]
 pub enum NotificationCommand {
@@ -22,12 +22,11 @@ pub enum NotificationCommand {
 }
 
 pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
         NotificationCommand::Ls => {
-            let resp = client.get(format!("{}/api/notifications", url)).send().await?;
+            let resp = client.get(format!("{}/api/notification", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
 
@@ -51,7 +50,7 @@ pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
         }
 
         NotificationCommand::Push { title, body, level } => {
-            let resp = client.post(format!("{}/api/notifications", url))
+            let resp = client.post(format!("{}/api/notification", url))
                 .json(&serde_json::json!({ "title": title, "body": body, "level": level, "source": "cli" }))
                 .send().await?;
             let resp_body: serde_json::Value = resp.json().await?;
@@ -62,13 +61,13 @@ pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
         }
 
         NotificationCommand::Read { id } => {
-            client.put(format!("{}/api/notifications/{}/read", url, id)).send().await?;
+            client.put(format!("{}/api/notification/{}/read", url, id)).send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Notification marked as read", "✓".green().bold());
         }
 
         NotificationCommand::Rm { id } => {
-            client.delete(format!("{}/api/notifications/{}", url, id)).send().await?;
+            client.delete(format!("{}/api/notification/{}", url, id)).send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Notification removed", "✓".green().bold());
         }

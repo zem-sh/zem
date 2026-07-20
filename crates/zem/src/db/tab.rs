@@ -4,11 +4,11 @@ use crate::types::Tab;
 use super::{tab_from_row, Database};
 
 impl Database {
-    pub async fn list_tabs(&self, workspace_id: i32) -> Result<Vec<Tab>> {
+    pub async fn list_tabs(&self, project_id: i32) -> Result<Vec<Tab>> {
         let rows = sqlx::query(
-            "SELECT id, workspace_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE workspace_id = ?1 ORDER BY position",
+            "SELECT id, project_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE project_id = ?1 ORDER BY position",
         )
-        .bind(workspace_id)
+        .bind(project_id)
         .fetch_all(&self.pool)
         .await?;
         let mut tabs = Vec::new();
@@ -20,7 +20,7 @@ impl Database {
 
     pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
         let row = sqlx::query(
-            "SELECT id, workspace_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE id = ?1",
+            "SELECT id, project_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE id = ?1",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -33,27 +33,27 @@ impl Database {
 
     pub async fn create_tab(
         &self,
-        workspace_id: i32,
+        project_id: i32,
         name: &str,
         icon: Option<&str>,
     ) -> Result<Tab> {
         let max_pos: i32 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(position), 0) FROM tabs WHERE workspace_id = ?1",
+            "SELECT COALESCE(MAX(position), 0) FROM tabs WHERE project_id = ?1",
         )
-        .bind(workspace_id)
+        .bind(project_id)
         .fetch_one(&self.pool)
         .await?;
 
         let row = sqlx::query(
-            "INSERT INTO tabs (workspace_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, workspace_id, name, icon, position, pinned, created_at, updated_at",
+            "INSERT INTO tabs (project_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, project_id, name, icon, position, pinned, created_at, updated_at",
         )
-        .bind(workspace_id)
+        .bind(project_id)
         .bind(name)
         .bind(icon)
         .bind(max_pos + 1)
         .fetch_one(&self.pool)
         .await?;
-        Ok(tab_from_row(&row)?)
+        tab_from_row(&row)
     }
 
     pub async fn update_tab(
@@ -77,7 +77,7 @@ impl Database {
         let new_position = position.unwrap_or(existing.position);
         let new_pinned = pinned.unwrap_or(existing.pinned);
         let row = sqlx::query(
-            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, workspace_id, name, icon, position, pinned, created_at, updated_at",
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, project_id, name, icon, position, pinned, created_at, updated_at",
         )
         .bind(new_name)
         .bind(new_icon)
@@ -94,7 +94,7 @@ impl Database {
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {
         let tab = self.get_tab(id).await?.ok_or_else(|| anyhow::anyhow!("tab not found"))?;
-        let workspace_id = tab.workspace_id;
+        let project_id = tab.project_id;
 
         let mut tx = self.pool.begin().await?;
         sqlx::query(
@@ -110,15 +110,15 @@ impl Database {
             .await?;
 
         let count: i32 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM tabs WHERE workspace_id = ?1",
+            "SELECT COUNT(*) FROM tabs WHERE project_id = ?1",
         )
-        .bind(workspace_id)
+        .bind(project_id)
         .fetch_one(&mut *tx)
         .await?;
 
         if count == 0 {
-            sqlx::query("DELETE FROM workspaces WHERE id = ?1")
-                .bind(workspace_id)
+            sqlx::query("DELETE FROM projects WHERE id = ?1")
+                .bind(project_id)
                 .execute(&mut *tx)
                 .await?;
         }

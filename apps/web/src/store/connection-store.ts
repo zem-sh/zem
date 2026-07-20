@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { userApi, sessionApi } from '@/lib/api'
+import { userApi, workspaceApi } from '@/lib/api'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
 import { readConfig } from '@/lib/platform'
@@ -38,22 +38,24 @@ export interface ServerConfig {
   lastConnected?: string
 }
 
-// ─── Active Session ───────────────────────────────────────────────────────────
+// ─── Active Workspace ──────────────────────────────────────────────────────
 
-export interface ActiveSession {
-  sessionId: number
-  sessionName: string
-  focusedWorkspaceId: number | null
+export interface ActiveWorkspace {
+  workspaceId: number
+  workspaceName: string
+  focusedProjectId: number | null
   focusedTabId: number | null
   focusedPaneId: number | null
 }
 
-// ─── Store ────────────────────────────────────────────────────────────────────
+// ─── Store ────────────────────────────────────────────────────────────────
 
 interface ConnectionState {
   servers: ServerConfig[]
   activeServerId: string | null
-  activeSession: ActiveSession | null
+  activeWorkspace: ActiveWorkspace | null
+  username: string | null
+  wsConnected: boolean
 
   addServer: (server: Omit<ServerConfig, 'id' | 'connected'>) => string
   updateServer: (id: string, updates: Partial<ServerConfig>) => void
@@ -62,11 +64,12 @@ interface ConnectionState {
   getActiveServer: () => ServerConfig | null
   setConnected: (id: string, connected: boolean) => void
 
-  setActiveSession: (session: ActiveSession) => void
-  clearActiveSession: () => void
-  setFocusedWorkspace: (workspaceId: number) => void
+  setActiveWorkspace: (workspace: ActiveWorkspace) => void
+  clearActiveWorkspace: () => void
+  setFocusedProject: (projectId: number) => void
   setFocusedTab: (tabId: number) => void
   setFocusedPane: (paneId: number | null) => void
+  setWsConnected: (connected: boolean) => void
 }
 
 export const useConnectionStore = create<ConnectionState>()(
@@ -74,7 +77,9 @@ export const useConnectionStore = create<ConnectionState>()(
     (set, get) => ({
       servers: [],
       activeServerId: null,
-      activeSession: null,
+      activeWorkspace: null,
+      username: null,
+      wsConnected: false,
 
       addServer: (server) => {
         const id = crypto.randomUUID()
@@ -123,103 +128,116 @@ export const useConnectionStore = create<ConnectionState>()(
         }))
       },
 
-      setActiveSession: (session) => set({ activeSession: session }),
+      setActiveWorkspace: (workspace) => set({ activeWorkspace: workspace }),
 
-      clearActiveSession: () => set({ activeSession: null }),
+      clearActiveWorkspace: () => set({ activeWorkspace: null }),
 
-      setFocusedWorkspace: (workspaceId) =>
+      setFocusedProject: (projectId) =>
         set((state) => {
-          if (!state.activeSession) return state
+          if (!state.activeWorkspace) return state
           return {
-            activeSession: { ...state.activeSession, focusedWorkspaceId: workspaceId },
+            activeWorkspace: { ...state.activeWorkspace, focusedProjectId: projectId },
           }
         }),
 
       setFocusedTab: (tabId) =>
         set((state) => {
-          if (!state.activeSession) return state
+          if (!state.activeWorkspace) return state
           return {
-            activeSession: { ...state.activeSession, focusedTabId: tabId },
+            activeWorkspace: { ...state.activeWorkspace, focusedTabId: tabId },
           }
         }),
 
       setFocusedPane: (paneId) =>
         set((state) => {
-          if (!state.activeSession) return state
+          if (!state.activeWorkspace) return state
           return {
-            activeSession: { ...state.activeSession, focusedPaneId: paneId },
+            activeWorkspace: { ...state.activeWorkspace, focusedPaneId: paneId },
           }
         }),
+
+      setWsConnected: (connected) => set({ wsConnected: connected }),
     }),
     {
       name: 'zem-connection',
       partialize: (state) => ({
         servers: state.servers,
         activeServerId: state.activeServerId,
-        activeSession: state.activeSession,
+        activeWorkspace: state.activeWorkspace,
       }),
     }
   )
 )
 
-// ─── Session helpers (standalone functions, not store methods) ─────────────────
+// ─── Workspace helpers (standalone functions, not store methods) ────────────
 
-export interface SessionData {
+export interface WorkspaceData {
   version: 5
   focusedWsId: number | null
   focusedTabId: number | null
   focusedPaneId: number | null
 }
 
-export async function saveSession(): Promise<void> {
+export async function saveWorkspace(): Promise<void> {
   try {
     const s = useLayoutStore.getState()
-    const session = useConnectionStore.getState().activeSession
-    if (!session?.sessionId) return
-    await sessionApi.setFocus(session.sessionId, {
-      focused_workspace_id: s.workspaces[s.focusedWs]?.id ?? null,
-      focused_tab_id: s.workspaces[s.focusedWs]?.focusedTabId ?? null,
+    const workspace = useConnectionStore.getState().activeWorkspace
+    if (!workspace?.workspaceId) return
+    await workspaceApi.setFocus(workspace.workspaceId, {
+      focused_project_id: s.projects[s.focusedWs]?.id ?? null,
+      focused_tab_id: s.projects[s.focusedWs]?.focusedTabId ?? null,
       focused_pane_id: s.focusedPaneId ?? null,
     })
   } catch (e) {
-    console.warn('[session] save failed:', e)
+    console.warn('[workspace] save failed:', e)
   }
 }
 
-export async function loadSession(): Promise<SessionData | null> {
+let _workspaceLoaded = false
+
+export function resetWorkspaceLoaded() {
+  _workspaceLoaded = false
+}
+
+export async function loadWorkspace(): Promise<WorkspaceData | null> {
+  if (_workspaceLoaded) return null
+  _workspaceLoaded = true
   try {
     const result = await userApi.getUserInfo()
     if (!result) return null
 
-    if (!result.activeSessionId) return null
+    useConnectionStore.setState({ username: result.username })
 
-    const session = await sessionApi.get(result.activeSessionId)
-    if (!session) return null
+    const activeWorkspace = useConnectionStore.getState().activeWorkspace
+    if (!activeWorkspace?.workspaceId) return null
+
+    const workspace = await workspaceApi.get(activeWorkspace.workspaceId)
+    if (!workspace) return null
 
     return {
       version: 5,
-      focusedWsId: session.focused_workspace_id ?? null,
-      focusedTabId: session.focused_tab_id ?? null,
-      focusedPaneId: session.focused_pane_id ?? null,
+      focusedWsId: workspace.focused_project_id ?? null,
+      focusedTabId: workspace.focused_tab_id ?? null,
+      focusedPaneId: workspace.focused_pane_id ?? null,
     }
   } catch {
     return null
   }
 }
 
-export async function loadSessionIntoStore(data: SessionData): Promise<void> {
-  // Try to apply immediately. If workspaces haven't loaded yet, retry.
-  if (applySessionFocus(data)) {
+export async function loadWorkspaceIntoStore(data: WorkspaceData): Promise<void> {
+  // Try to apply immediately. If projects haven't loaded yet, retry.
+  if (applyWorkspaceFocus(data)) {
     await loadAppearanceFromConfig()
     return
   }
 
-  // Workspaces not loaded yet — poll until they are (max 5s)
+  // Projects not loaded yet — poll until they are (max 5s)
   await new Promise<void>(resolve => {
     let attempts = 0
     const interval = setInterval(() => {
       attempts++
-      if (applySessionFocus(data) || attempts > 50) {
+      if (applyWorkspaceFocus(data) || attempts > 50) {
         clearInterval(interval)
         resolve()
       }
@@ -229,43 +247,50 @@ export async function loadSessionIntoStore(data: SessionData): Promise<void> {
   await loadAppearanceFromConfig()
 }
 
-function applySessionFocus(data: SessionData): boolean {
-  const { workspaces } = useLayoutStore.getState()
-  if (workspaces.length === 0) return false
+function applyWorkspaceFocus(data: WorkspaceData): boolean {
+  const { projects } = useLayoutStore.getState()
+  if (projects.length === 0) return false
 
   let focusedWs = 0
   if (data.focusedWsId != null) {
-    const idx = workspaces.findIndex(w => w.id === data.focusedWsId)
+    const idx = projects.findIndex(w => w.id === data.focusedWsId)
     if (idx >= 0) focusedWs = idx
   }
 
-  const ws = workspaces[focusedWs]
-  if (!ws) return false
+  const project = projects[focusedWs]
+  if (!project) return false
 
-  let focusedTabId = ws.focusedTabId ?? ws.tabs[0]?.id ?? null
-  if (data.focusedTabId != null && ws.tabs.some(t => t.id === data.focusedTabId)) {
+  let focusedTabId= project.focusedTabId ?? project.tabs[0]?.id ?? null
+  if (data.focusedTabId != null && project.tabs.some(t => t.id === data.focusedTabId)) {
     focusedTabId = data.focusedTabId
   }
 
   let focusedPaneId = useLayoutStore.getState().focusedPaneId
   if (data.focusedPaneId != null) {
-    const allPanes = ws.tabs.flatMap(t => t.panes)
+    const allPanes= project.tabs.flatMap(t => t.panes)
     if (allPanes.some(p => p.id === data.focusedPaneId)) {
       focusedPaneId = data.focusedPaneId
+    } else {
+      const currentWs = useConnectionStore.getState().activeWorkspace
+      if (currentWs && currentWs.focusedPaneId !== data.focusedPaneId) {
+        useConnectionStore.setState({
+          activeWorkspace: { ...currentWs, focusedPaneId: data.focusedPaneId }
+        })
+      }
     }
   }
   if (focusedPaneId == null) {
-    const tab = ws.tabs.find(t => t.id === focusedTabId) ?? ws.tabs[0]
+    const tab= project.tabs.find(t => t.id === focusedTabId) ?? project.tabs[0]
     focusedPaneId = tab?.panes[0]?.id ?? null
   }
 
-  // Update workspace focusedTabId
-  const updatedWorkspaces = workspaces.map((w, i) => i === focusedWs ? { ...w, focusedTabId } : w)
-  useLayoutStore.setState({ workspaces: updatedWorkspaces, focusedWs, focusedPaneId })
+  // Update project focusedTabId
+  const updatedProjects = projects.map((w, i) => i === focusedWs ? { ...w, focusedTabId } : w)
+  useLayoutStore.setState({ projects: updatedProjects, focusedWs, focusedPaneId })
   return true
 }
 
-export async function deleteSession(): Promise<void> {
+export async function deleteWorkspace(): Promise<void> {
   try {
     await userApi.setFocus({})
   } catch {
@@ -282,7 +307,7 @@ export function scheduleSave(): void {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     debounceTimer = null
-    saveSession()
+    saveWorkspace()
   }, SAVE_DEBOUNCE_MS)
 }
 

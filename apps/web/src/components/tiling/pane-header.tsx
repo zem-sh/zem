@@ -2,8 +2,7 @@ import { useLayoutStore, type Pane, getActiveColumns } from '@/store/layout-stor
 import { createPane, deletePane } from '@/lib/queries'
 import { resolvePaneIcon } from '@/lib/pane-icons'
 import { paneRegistry } from '../pane-views'
-import { GripVertical, X, ChevronDown } from 'lucide-react'
-import { Columns, Rows, Square } from '@mynaui/icons-react'
+import { GripVertical, X, ChevronDown, Columns, Rows, Square } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -28,11 +27,11 @@ export function PaneHeader({
 
   const handleNewPane = (kind: string) => {
     const s = useLayoutStore.getState()
-    const ws = s.workspaces[s.focusedWs]
-    if (!ws) return
-    const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+    const project = s.projects[s.focusedWs]
+    if (!project) return
+    const tab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
     if (!tab) return
-    const columns = getActiveColumns(ws)
+    const columns = getActiveColumns(project)
     const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
     createPane({
       tab_id: tab.id,
@@ -44,15 +43,15 @@ export function PaneHeader({
       column_idx: columns.length,
       row_idx: 0,
     }).then(created => {
-      useLayoutStore.getState().focusNewPane(ws.id, Math.random().toString(36).slice(2, 10), 0, created.id)
+      useLayoutStore.getState().focusNewPane(project.id, Math.random().toString(36).slice(2, 10), 0, created.id)
     }).catch(() => { })
   }
 
   const handleSplitDown = (kind: string) => {
     const s = useLayoutStore.getState()
-    const ws = s.workspaces[s.focusedWs]
-    if (!ws) return
-    const tab = ws.tabs.find(t => t.id === ws.focusedTabId) ?? ws.tabs[0]
+    const project = s.projects[s.focusedWs]
+    if (!project) return
+    const tab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
     if (!tab) return
     const colId = pane.columnId
     const colPanes = tab.panes.filter(p => p.columnId === colId)
@@ -69,7 +68,7 @@ export function PaneHeader({
       column_idx: colIdx,
       row_idx: totalPanesInColumn,
     }).then(created => {
-      useLayoutStore.getState().focusNewPane(ws.id, colId, totalPanesInColumn, created.id)
+      useLayoutStore.getState().focusNewPane(project.id, colId, totalPanesInColumn, created.id)
     }).catch(() => { })
   }
 
@@ -100,7 +99,7 @@ export function PaneHeader({
       </div>
       <div className='flex items-center gap-2'>
         {/* New Pane button group */}
-        <div className="shrink-0  items-center gap-2 flex px-2  rounded-md  bg-secondary/40">
+        <div className="items-center flex px-2 py-0.5  rounded-md ring ring-border ">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -110,6 +109,7 @@ export function PaneHeader({
           >
             <Columns className="size-4" />
           </button>
+          <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <ChevronDown className="size-3" />
@@ -132,7 +132,7 @@ export function PaneHeader({
         </div>
 
         {/* Split Down button group */}
-        <div className="shrink-0  items-center gap-2 flex px-2  rounded-md  bg-secondary">
+        <div className="items-center flex px-2 py-0.5  rounded-md ring ring-border ">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -142,6 +142,7 @@ export function PaneHeader({
           >
             <Rows className='size-4' />
           </button>
+          <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <ChevronDown className="size-2.5" />
@@ -167,6 +168,7 @@ export function PaneHeader({
         <Button
           variant="ghost"
           size="icon-sm"
+          className='mx-1'
           onClick={(e) => {
             e.stopPropagation()
             deletePane(pane.id).catch(() => { })

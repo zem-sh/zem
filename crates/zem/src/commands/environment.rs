@@ -2,18 +2,18 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::table::DockerTable;
-use crate::resolver::{base_url, resolve_workspace_id};
+use crate::resolver::{api_client, resolve_project_id};
 
 #[derive(Subcommand, Clone)]
 pub enum EnvironmentCommand {
-    /// List environments for a workspace
+    /// List environments for a project
     Ls {
-        workspace: String,
+        project: String,
     },
 
     /// Create a new environment
     Create {
-        workspace: String,
+        project: String,
         name: String,
     },
 
@@ -22,26 +22,25 @@ pub enum EnvironmentCommand {
         id: i32,
     },
 
-    /// Show current active environment for a workspace
+    /// Show current active environment for a project
     Current {
-        workspace: String,
+        project: String,
     },
 
-    /// Change the active environment for a workspace
+    /// Change the active environment for a project
     Change {
-        workspace: String,
+        project: String,
         id: i32,
     },
 }
 
 pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
-        EnvironmentCommand::Ls { workspace } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            let resp = client.get(format!("{}/api/environments/by-workspace/{}", url, ws_id)).send().await?;
+        EnvironmentCommand::Ls { project } => {
+            let project_id = resolve_project_id(&client, &url, &project).await?;
+            let resp = client.get(format!("{}/api/environment?pid={}", url, project_id)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
 
@@ -63,9 +62,9 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        EnvironmentCommand::Create { workspace, name } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            let resp = client.post(format!("{}/api/environments/by-workspace/{}", url, ws_id))
+        EnvironmentCommand::Create { project, name } => {
+            let project_id = resolve_project_id(&client, &url, &project).await?;
+            let resp = client.post(format!("{}/api/environment?wid={}", url, project_id))
                 .json(&serde_json::json!({ "name": name }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
@@ -78,20 +77,20 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
         }
 
         EnvironmentCommand::Delete { id } => {
-            client.delete(format!("{}/api/environments/{}", url, id)).send().await?;
+            client.delete(format!("{}/api/environment/{}", url, id)).send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Environment deleted", "✓".green().bold());
         }
 
-        EnvironmentCommand::Current { workspace } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            let resp = client.get(format!("{}/api/workspaces/{}", url, ws_id)).send().await?;
+        EnvironmentCommand::Current { project } => {
+            let project_id = resolve_project_id(&client, &url, &project).await?;
+            let resp = client.get(format!("{}/api/project/{}", url, project_id)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let ws = &body["data"];
 
             if json {
                 println!("{}", serde_json::to_string(&serde_json::json!({
-                    "workspace_id": ws["id"],
+                    "project_id": ws["id"],
                     "active_environment_id": ws["active_environment_id"],
                 }))?);
                 return Ok(());
@@ -99,7 +98,7 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
 
             match ws["active_environment_id"].as_i64() {
                 Some(active_id) => {
-                    let resp = client.get(format!("{}/api/environments/by-workspace/{}", url, ws_id)).send().await?;
+                    let resp = client.get(format!("{}/api/environment?pid={}", url, project_id)).send().await?;
                     let env_body: serde_json::Value = resp.json().await?;
                     let envs = env_body["data"]["items"].as_array().cloned().unwrap_or_default();
                     let name = envs.iter().find(|e| e["id"].as_i64() == Some(active_id))
@@ -112,15 +111,15 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             }
         }
 
-        EnvironmentCommand::Change { workspace, id } => {
-            let ws_id = resolve_workspace_id(&url, &workspace).await?;
-            client.put(format!("{}/api/workspaces/{}", url, ws_id))
+        EnvironmentCommand::Change { project, id } => {
+            let project_id = resolve_project_id(&client, &url, &project).await?;
+            client.put(format!("{}/api/project/{}", url, project_id))
                 .json(&serde_json::json!({ "active_environment_id": id }))
                 .send().await?;
 
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
 
-            let resp = client.get(format!("{}/api/environments/by-workspace/{}", url, ws_id)).send().await?;
+            let resp = client.get(format!("{}/api/environment?pid={}", url, project_id)).send().await?;
             let env_body: serde_json::Value = resp.json().await?;
             let envs = env_body["data"]["items"].as_array().cloned().unwrap_or_default();
             let name = envs.iter().find(|e| e["id"].as_i64() == Some(id as i64))

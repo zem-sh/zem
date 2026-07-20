@@ -157,7 +157,7 @@ impl Event {
 // Pane
 // ---------------------------------------------------------------------------
 
-/// A pane type that can be created in a workspace.
+/// A pane type that can be created in a project.
 pub struct Pane {
     pub name: String,
     pub collection: Option<String>,
@@ -253,6 +253,67 @@ impl Status {
 }
 
 // ---------------------------------------------------------------------------
+// ConfigField — declarative addon settings schema
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct ConfigField {
+    pub name: String,
+    pub label: String,
+    pub field_type: String,
+    pub default: String,
+    pub description: String,
+    pub choices: Vec<ConfigFieldChoice>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConfigFieldChoice {
+    pub value: String,
+    pub label: String,
+}
+
+impl ConfigField {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            label: name.to_string(),
+            field_type: "string".to_string(),
+            default: String::new(),
+            description: String::new(),
+            choices: Vec::new(),
+        }
+    }
+
+    pub fn label(mut self, label: &str) -> Self {
+        self.label = label.to_string();
+        self
+    }
+
+    pub fn field_type(mut self, t: &str) -> Self {
+        self.field_type = t.to_string();
+        self
+    }
+
+    pub fn default(mut self, d: &str) -> Self {
+        self.default = d.to_string();
+        self
+    }
+
+    pub fn description(mut self, d: &str) -> Self {
+        self.description = d.to_string();
+        self
+    }
+
+    pub fn choice(mut self, value: &str, label: &str) -> Self {
+        self.choices.push(ConfigFieldChoice {
+            value: value.to_string(),
+            label: label.to_string(),
+        });
+        self
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Addon
 // ---------------------------------------------------------------------------
 
@@ -269,6 +330,14 @@ pub struct Addon {
     pub global_commands: Vec<Command>,
     pub app_events: Vec<Event>,
     pub statuses: Vec<Status>,
+    pub config_fields: Vec<ConfigField>,
+    pub on_startup: Option<AppEventHandler>,
+}
+
+impl Default for Addon {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Addon {
@@ -285,15 +354,40 @@ impl Addon {
             global_commands: Vec::new(),
             app_events: Vec::new(),
             statuses: Vec::new(),
+            config_fields: Vec::new(),
+            on_startup: None,
         }
     }
 
-    pub fn id(mut self, id: &str) -> Self { self.id = id.to_string(); self }
-    pub fn name(mut self, name: &str) -> Self { self.name = name.to_string(); self }
-    pub fn version(mut self, v: &str) -> Self { self.version = v.to_string(); self }
-    pub fn description(mut self, d: &str) -> Self { self.description = d.to_string(); self }
-    pub fn author(mut self, a: &str) -> Self { self.author = a.to_string(); self }
-    pub fn min_zem_version(mut self, v: &str) -> Self { self.min_zem_version = v.to_string(); self }
+    pub fn id(mut self, id: &str) -> Self {
+        self.id = id.to_string();
+        self
+    }
+
+    pub fn name(mut self, name: &str) -> Self {
+        self.name = name.to_string();
+        self
+    }
+
+    pub fn version(mut self, v: &str) -> Self {
+        self.version = v.to_string();
+        self
+    }
+
+    pub fn description(mut self, d: &str) -> Self {
+        self.description = d.to_string();
+        self
+    }
+
+    pub fn author(mut self, a: &str) -> Self {
+        self.author = a.to_string();
+        self
+    }
+
+    pub fn min_zem_version(mut self, v: &str) -> Self {
+        self.min_zem_version = v.to_string();
+        self
+    }
 
     pub fn platform(mut self, p: &str) -> Self {
         self.platforms.push(p.to_string());
@@ -317,6 +411,24 @@ impl Addon {
 
     pub fn status(mut self, status: Status) -> Self {
         self.statuses.push(status);
+        self
+    }
+
+    pub fn config(mut self, field: ConfigField) -> Self {
+        self.config_fields.push(field);
+        self
+    }
+
+    pub fn on_startup<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(serde_json::Value, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let f = Arc::new(f);
+        self.on_startup = Some(Arc::new(move |payload, ctx| {
+            let f = Arc::clone(&f);
+            Box::pin(f(payload, ctx))
+        }));
         self
     }
 }

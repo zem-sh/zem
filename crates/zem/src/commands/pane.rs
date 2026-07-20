@@ -2,14 +2,14 @@ use clap::Subcommand;
 use colored::Colorize;
 
 use crate::table::DockerTable;
-use crate::resolver::base_url;
+use crate::resolver::api_client;
 
 #[derive(Subcommand, Clone)]
 pub enum PaneCommand {
-    /// List panes in a workspace or tab
+    /// List panes in a project or tab
     Ls {
-        #[arg(long, short = 'w')]
-        workspace_id: Option<i32>,
+        #[arg(long, short = 'p')]
+        project_id: Option<i32>,
         #[arg(long, short = 't')]
         tab_id: Option<i32>,
     },
@@ -28,17 +28,16 @@ pub enum PaneCommand {
 }
 
 pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
-    let url = base_url("local")?;
-    let client = reqwest::Client::new();
+    let (client, url) = api_client("local")?;
 
     match cmd {
-        PaneCommand::Ls { workspace_id, tab_id } => {
+        PaneCommand::Ls { project_id, tab_id } => {
             let resp = if let Some(tid) = tab_id {
-                client.get(format!("{}/api/panes/by-tab/{}", url, tid)).send().await?
-            } else if let Some(wid) = workspace_id {
-                client.get(format!("{}/api/panes/by-workspace/{}", url, wid)).send().await?
+                client.get(format!("{}/api/pane?tid={}", url, tid)).send().await?
+            } else if let Some(pid) = project_id {
+                client.get(format!("{}/api/pane?pid={}", url, pid)).send().await?
             } else {
-                anyhow::bail!("must specify either --workspace-id or --tab-id");
+                anyhow::bail!("must specify either --project-id or --tab-id");
             };
 
             let body: serde_json::Value = resp.json().await?;
@@ -64,7 +63,7 @@ pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
         }
 
         PaneCommand::Create { tab_id, kind, name } => {
-            let resp = client.post(format!("{}/api/panes", url))
+            let resp = client.post(format!("{}/api/pane", url))
                 .json(&serde_json::json!({ "tab_id": tab_id, "kind": kind, "name": name }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
@@ -77,7 +76,7 @@ pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
         }
 
         PaneCommand::Get { id } => {
-            let resp = client.get(format!("{}/api/panes/{}", url, id)).send().await?;
+            let resp = client.get(format!("{}/api/pane/{}", url, id)).send().await?;
             let body: serde_json::Value = resp.json().await?;
 
             if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
@@ -90,7 +89,7 @@ pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
         }
 
         PaneCommand::Rm { id } => {
-            client.delete(format!("{}/api/panes/{}", url, id)).send().await?;
+            client.delete(format!("{}/api/pane/{}", url, id)).send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Pane deleted", "✓".green().bold());
         }

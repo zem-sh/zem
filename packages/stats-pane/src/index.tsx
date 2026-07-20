@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useRef, useState, useEffect, useCallback } from 'react'
 import { paneRegistry, type PaneComponentProps } from '@zem/pane'
 import { StatsIcon } from './icons'
 import { CpuCard, MemoryCard, GpuCard, DiskCard, NetworkCard, BatteryCard } from './cards'
 import { ProcessesTable } from './processes-table'
-import type { SystemStats, LiveLinePoint, NetHistoryPoint, ProcessInfo } from './types'
+import { useStatsData } from './hooks/use-stats-data'
+import { StatsCardSkeleton, ProcessTableSkeleton } from './components/ui/stats-card-skeleton'
 import './styles.css'
 
 let addonApi: {
@@ -14,123 +15,77 @@ export function setAddonApi(api: typeof addonApi) {
   addonApi = api
 }
 
-export function StatsPane({ paneId }: PaneComponentProps) {
-  const [stats, setStats] = useState<SystemStats>({})
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const cpuHistoryRef = useRef<LiveLinePoint[]>([])
-  const [cpuHistory, setCpuHistory] = useState<LiveLinePoint[]>([])
-  const gpuHistoryRef = useRef<LiveLinePoint[]>([])
-  const [gpuHistory, setGpuHistory] = useState<LiveLinePoint[]>([])
-  const memHistoryRef = useRef<LiveLinePoint[]>([])
-  const [memHistory, setMemHistory] = useState<LiveLinePoint[]>([])
-  const netHistoryRef = useRef<NetHistoryPoint[]>([])
-  const [netHistory, setNetHistory] = useState<NetHistoryPoint[]>([])
-  const [processes, setProcesses] = useState<ProcessInfo[]>([])
-  const mountedRef = useRef(true)
+const CARD_MIN_WIDTH = 280
+const GAP = 8
+const MAX_COLUMNS = 3
 
-  const fetchStats = useCallback(async () => {
-    try {
-      const result = await addonApi.runPaneCommand('stats', 'get_stats')
-      if (!mountedRef.current) return
-      if (result) {
-        const raw = (result as any).data ?? result
-        const r = raw as SystemStats
-        const newStats: SystemStats = {}
+function useGridColumns(containerRef: React.RefObject<HTMLDivElement | null>) {
+  const [columns, setColumns] = useState(1)
 
-        if (r.cpu) {
-          newStats.cpu = r.cpu
-          const now = Date.now() / 1000
-          cpuHistoryRef.current.push({ time: now, value: r.cpu.usage })
-          if (cpuHistoryRef.current.length > 60) cpuHistoryRef.current.shift()
-          setCpuHistory([...cpuHistoryRef.current])
-        }
-
-        if (r.memory) {
-          newStats.memory = r.memory
-          const now = Date.now() / 1000
-          memHistoryRef.current.push({ time: now, value: r.memory.usage })
-          if (memHistoryRef.current.length > 60) memHistoryRef.current.shift()
-          setMemHistory([...memHistoryRef.current])
-        }
-
-        if (r.disk) newStats.disk = r.disk
-
-        if (r.network) {
-          newStats.network = r.network
-          const now = Date.now() / 1000
-          netHistoryRef.current.push({
-            time: now,
-            sent: r.network.bytes_sent,
-            recv: r.network.bytes_recv
-          })
-          if (netHistoryRef.current.length > 60) netHistoryRef.current.shift()
-          setNetHistory([...netHistoryRef.current])
-        }
-
-        if (r.uptime) newStats.uptime = r.uptime
-        if (r.load) newStats.load = r.load
-
-        if (r.gpu) {
-          newStats.gpu = r.gpu
-          const now = Date.now() / 1000
-          gpuHistoryRef.current.push({ time: now, value: r.gpu.utilization ?? 0 })
-          if (gpuHistoryRef.current.length > 60) gpuHistoryRef.current.shift()
-          setGpuHistory([...gpuHistoryRef.current])
-        }
-
-        if (r.battery) newStats.battery = r.battery
-
-        setStats(newStats)
-        setLoading(false)
-        setError(null)
-      }
-    } catch (e) {
-      if (!mountedRef.current) return
-      setError(String(e))
-      setLoading(false)
-    }
-  }, [])
-
-  const fetchProcesses = useCallback(async () => {
-    try {
-      const result = await addonApi.runPaneCommand('stats', 'get_processes')
-      if (!mountedRef.current) return
-      if (result) {
-        const raw = (result as any).data ?? result
-        const r = Array.isArray(raw) ? raw as ProcessInfo[] : []
-        setProcesses(r)
-      }
-    } catch (e) {
-      console.error('Failed to fetch processes:', e)
-    }
-  }, [])
+  const recalc = useCallback(() => {
+    const el = containerRef.current
+    if (!el) return
+    const w = el.clientWidth
+    const cols = Math.min(MAX_COLUMNS, Math.max(1, Math.floor((w + GAP) / (CARD_MIN_WIDTH + GAP))))
+    setColumns(cols)
+  }, [containerRef])
 
   useEffect(() => {
-    mountedRef.current = true
-    fetchStats()
-    fetchProcesses()
-    const statsInterval = setInterval(fetchStats, 5000)
-    const processInterval = setInterval(fetchProcesses, 10000)
-    return () => {
-      mountedRef.current = false
-      clearInterval(statsInterval)
-      clearInterval(processInterval)
-    }
-  }, [fetchStats, fetchProcesses])
+    recalc()
+    const el = containerRef.current
+    if (!el) return
+    const ro = new ResizeObserver(recalc)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [recalc])
+
+  return columns
+}
+
+function StatsSkeleton() {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const columns = useGridColumns(containerRef)
+
+  return (
+    <div className="w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
+      <div ref={containerRef} className="grid gap-2" style={{
+        gridTemplateColumns: `repeat(${columns}, 1fr)`,
+        gridAutoRows: 'minmax(200px, auto)',
+        gap: `${GAP}px`,
+      }}>
+        <StatsCardSkeleton />
+        <StatsCardSkeleton />
+        <StatsCardSkeleton />
+        <StatsCardSkeleton />
+        <StatsCardSkeleton />
+        <StatsCardSkeleton />
+      </div>
+      <div className="flex-1 min-h-0">
+        <ProcessTableSkeleton />
+      </div>
+    </div>
+  )
+}
+
+export function StatsPane({ paneId }: PaneComponentProps) {
+  const {
+    stats,
+    cpuHistory,
+    gpuHistory,
+    memHistory,
+    netHistory,
+    processes,
+    loading,
+    error,
+  } = useStatsData(addonApi)
 
   if (loading) {
-    return (
-      <div className="w-full h-full flex items-center justify-center gap-2 text-muted-foreground text-sm font-mono">
-        <div className="w-4 h-4 border-2 border-border border-t-primary rounded-full animate-spin" />
-        <span>Loading system stats...</span>
-      </div>
-    )
+    return <StatsSkeleton />
   }
 
   if (error) {
     return (
-      <div className="w-full h-full flex items-center justify-center gap-2 text-destructive text-sm font-mono">
+      <div className="w-full h-dvh flex items-center justify-center gap-2 text-destructive text-sm font-mono">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="10" />
           <line x1="15" y1="9" x2="9" y2="15" />
@@ -141,30 +96,35 @@ export function StatsPane({ paneId }: PaneComponentProps) {
     )
   }
 
+  const visibleCards = [
+    stats.cpu && cpuHistory.length > 0 && <CpuCard key="cpu" cpu={stats.cpu} load={stats.load} />,
+    stats.memory && memHistory.length > 0 && <MemoryCard key="mem" memory={stats.memory} history={memHistory} />,
+    stats.gpu && gpuHistory.length > 0 && <GpuCard key="gpu" gpu={stats.gpu} history={gpuHistory} />,
+    stats.disk && <DiskCard key="disk" disk={stats.disk} />,
+    stats.network && netHistory.length > 0 && <NetworkCard key="net" network={stats.network} history={netHistory} />,
+    stats.battery && stats.battery.has_battery && <BatteryCard key="bat" battery={stats.battery} uptime={stats.uptime} />,
+  ].filter(Boolean)
+
+  return <StatsPaneInner cards={visibleCards} processes={processes} />
+}
+
+function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; processes: unknown }) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const columns = useGridColumns(containerRef)
+
   return (
-    <div className="w-full h-full flex flex-col gap-3 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
-      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
-        {stats.cpu && cpuHistory.length > 1 && (
-          <CpuCard cpu={stats.cpu} load={stats.load} />
-        )}
-        {stats.memory && memHistory.length > 1 && (
-          <MemoryCard memory={stats.memory} history={memHistory} />
-        )}
-        {stats.gpu && gpuHistory.length > 1 && (
-          <GpuCard gpu={stats.gpu} history={gpuHistory} />
-        )}
-        {stats.disk && (
-          <DiskCard disk={stats.disk} />
-        )}
-        {stats.network && netHistory.length > 1 && (
-          <NetworkCard network={stats.network} history={netHistory} />
-        )}
-        {stats.battery && stats.battery.has_battery && (
-          <BatteryCard battery={stats.battery} uptime={stats.uptime} />
-        )}
+    <div className="w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
+      <div ref={containerRef} className="grid gap-2" style={{
+        gridTemplateColumns: `repeat(${columns}, 1fr)`,
+        gridAutoRows: 'minmax(200px, auto)',
+        gap: `${GAP}px`,
+      }}>
+        {cards}
       </div>
 
-      <ProcessesTable processes={processes} />
+      <div className="flex-1 min-h-0">
+        <ProcessesTable processes={processes} />
+      </div>
     </div>
   )
 }

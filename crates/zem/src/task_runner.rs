@@ -9,8 +9,11 @@ use tokio::sync::{mpsc, watch, Mutex};
 use crate::db::Database;
 use crate::TaskRun;
 
+type CancelSender = watch::Sender<bool>;
+type ActiveRuns = Arc<Mutex<HashMap<(i32, String), CancelSender>>>;
+
 pub struct TaskRunner {
-    active_runs: Arc<Mutex<HashMap<(i32, String), watch::Sender<bool>>>>,
+    active_runs: ActiveRuns,
 }
 
 impl TaskRunner {
@@ -23,13 +26,13 @@ impl TaskRunner {
     pub async fn run_task(
         &self,
         db: &Arc<Database>,
-        workspace_id: i32,
+        project_id: i32,
         task_name: &str,
         user_id: &str,
         output_tx: mpsc::Sender<String>,
     ) -> Result<TaskRun> {
         let task = db
-            .get_task(workspace_id, task_name)
+            .get_task(project_id, task_name)
             .await?
             .context("task not found")?;
 
@@ -37,23 +40,23 @@ impl TaskRunner {
             anyhow::bail!("user '{}' is not allowed to run task '{}'", user_id, task_name);
         }
 
-        let run = db.create_task_run(workspace_id, task_name, user_id).await?;
-        db.update_task_status(workspace_id, task_name, "running", None, "", user_id)
+        let run = db.create_task_run(project_id, task_name, user_id).await?;
+        db.update_task_status(project_id, task_name, "running", None, "", user_id)
             .await?;
 
-        let cwd = db.get_task_cwd(workspace_id).await?.unwrap_or_default();
+        let cwd = db.get_task_cwd(project_id).await?.unwrap_or_default();
 
-        let resolved_command = self.resolve_variables(db, workspace_id, &task.command).await;
+        let resolved_command = self.resolve_variables(db, project_id, &task.command).await;
 
         let (cancel_tx, cancel_rx) = watch::channel(false);
         {
             let mut runs = self.active_runs.lock().await;
-            runs.insert((workspace_id, task_name.to_string()), cancel_tx);
+            runs.insert((project_id, task_name.to_string()), cancel_tx);
         }
 
         let db_clone = db.clone();
         let task_name_owned = task_name.to_string();
-        let workspace_id_owned = workspace_id;
+        let project_id_owned = project_id;
         let run_id = run.id;
         let user_id_owned = user_id.to_string();
         let active_runs_clone = self.active_runs.clone();
@@ -69,8 +72,8 @@ impl TaskRunner {
                     .spawn()
                     .context("failed to spawn command")?;
 
-                let stdout = child.stdout.take().unwrap();
-                let stderr = child.stderr.take().unwrap();
+                let stdout = child.stdout.take().context("failed to capture stdout")?;
+                let stderr = child.stderr.take().context("failed to capture stderr")?;
 
                 let mut output = String::new();
                 let mut stdout_reader = BufReader::new(stdout).lines();
@@ -124,7 +127,7 @@ impl TaskRunner {
                     .await?;
                 db_clone
                     .update_task_status(
-                        workspace_id_owned,
+                        project_id_owned,
                         &task_name_owned,
                         status_str,
                         Some(exit_code),
@@ -139,7 +142,7 @@ impl TaskRunner {
 
             {
                 let mut runs = active_runs_clone.lock().await;
-                runs.remove(&(workspace_id_owned, task_name_owned));
+                runs.remove(&(project_id_owned, task_name_owned));
             }
 
             if let Err(e) = result {
@@ -150,9 +153,9 @@ impl TaskRunner {
         Ok(run)
     }
 
-    pub async fn cancel_task(&self, workspace_id: i32, task_name: &str) -> Result<()> {
+    pub async fn cancel_task(&self, project_id: i32, task_name: &str) -> Result<()> {
         let mut runs = self.active_runs.lock().await;
-        if let Some(tx) = runs.remove(&(workspace_id, task_name.to_string())) {
+        if let Some(tx) = runs.remove(&(project_id, task_name.to_string())) {
             let _ = tx.send(true);
             Ok(())
         } else {
@@ -160,13 +163,13 @@ impl TaskRunner {
         }
     }
 
-    async fn resolve_variables(&self, db: &Arc<Database>, workspace_id: i32, command: &str) -> String {
+    async fn resolve_variables(&self, db: &Arc<Database>, project_id: i32, command: &str) -> String {
         let env_name = "development";
-        let vars = db.resolve_variable(workspace_id, env_name).await.unwrap_or_default();
+        let vars = db.resolve_variable(project_id, env_name).await.unwrap_or_default();
 
-        let ws = db.get_workspace(workspace_id).await.ok().flatten();
-        let ws_name = ws.as_ref().map(|w| w.name.as_str()).unwrap_or("");
-        let cwd = ws.as_ref().and_then(|w| w.cwd.as_deref()).unwrap_or("");
+        let project = db.get_project(project_id).await.ok().flatten();
+        let project_name = project.as_ref().map(|p| p.name.as_str()).unwrap_or("");
+        let cwd = project.as_ref().and_then(|p| p.cwd.as_deref()).unwrap_or("");
 
         let mut result = command.to_string();
 
@@ -175,7 +178,7 @@ impl TaskRunner {
             result = result.replace(&placeholder, value);
         }
 
-        result = result.replace("[[WORKSPACE_NAME]]", ws_name);
+        result = result.replace("[[PROJECT_NAME]]", project_name);
         result = result.replace("[[CWD]]", cwd);
 
         result

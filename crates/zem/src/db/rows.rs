@@ -1,26 +1,30 @@
 use anyhow::Result;
 use sqlx::Row;
 use crate::types::Tab;
-use crate::{Variable, Pane, PaneStatus, Task, Workspace};
+use crate::{Variable, Pane, PaneStatus, Task, Project};
 
 use crate::util::json::parse_json_or_default;
 use crate::util::row::{row_int, row_optional_int, row_optional_text, row_text, row_uint};
 
 use super::{Environment, Notification, User};
+use crate::types::UserRole;
 
 pub(crate) fn user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<User> {
+    let role_str = row_text(row, 2)?;
+    let role = UserRole::parse(&role_str)
+        .ok_or_else(|| anyhow::anyhow!("invalid user role: {}", role_str))?;
     Ok(User {
         uuid: row_text(row, 0)?,
         username: row_text(row, 1)?,
-        active_session_id: row_optional_int(row, 2)?,
+        role,
     })
 }
 
-pub(crate) fn workspace_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Workspace> {
-    Ok(Workspace {
+pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project> {
+    Ok(Project {
         id: row_int(row, 0)?,
         name: row_text(row, 1)?,
-        session_id: row_int(row, 2)?,
+        workspace_id: row_int(row, 2)?,
         cwd: row_optional_text(row, 3)?,
         icon: row_optional_text(row, 4)?,
         position: row_uint(row, 5)?,
@@ -34,7 +38,7 @@ pub(crate) fn workspace_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Worksp
 pub(crate) fn environment_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Environment> {
     Ok(Environment {
         id: row_int(row, 0)?,
-        workspace_id: row_int(row, 1)?,
+        project_id: row_int(row, 1)?,
         name: row_text(row, 2)?,
         created_at: row_text(row, 3)?,
         updated_at: row_text(row, 4)?,
@@ -81,7 +85,7 @@ pub(crate) fn task_run_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<crate::
     let duration_secs = row.try_get::<Option<f32>, _>(8)?;
     Ok(crate::TaskRun {
         id: row_int(row, 0)?,
-        workspace_id: row_int(row, 1)?,
+        project_id: row_int(row, 1)?,
         task_name: row_text(row, 2)?,
         status: row_text(row, 3)?,
         exit_code,
@@ -96,7 +100,7 @@ pub(crate) fn task_run_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<crate::
 pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
     Ok(Tab {
         id: row_int(row, 0)?,
-        workspace_id: row_int(row, 1)?,
+        project_id: row_int(row, 1)?,
         name: row_text(row, 2)?,
         icon: row_optional_text(row, 3)?,
         position: row_uint(row, 4)?,
@@ -108,12 +112,7 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
 
 pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     let status_str = row_text(row, 7)?;
-    let status = match status_str.as_str() {
-        "running" => PaneStatus::Running,
-        "error" => PaneStatus::Error,
-        "success" => PaneStatus::Success,
-        _ => PaneStatus::Idle,
-    };
+    let status = status_str.parse().unwrap_or(PaneStatus::Idle);
     let extra_str = row_text(row, 13)?;
     let extra = parse_json_or_default(&extra_str);
     Ok(Pane {

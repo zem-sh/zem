@@ -55,14 +55,11 @@ pub struct ServersFile {
     pub servers: Vec<ServerEntry>,
 }
 
-pub fn get_home_dir() -> PathBuf {
+pub fn get_servers_file() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".zem")
-}
-
-pub fn get_servers_file() -> PathBuf {
-    get_home_dir().join("connections.json")
+        .join("connections.json")
 }
 
 pub fn load_servers() -> Result<ServersFile> {
@@ -198,14 +195,20 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
         }
 
         ConnectionCommand::Status { connection } => {
-            // Get connection info from config
             let file = load_servers()?;
             let server_entry = file.servers.iter().find(|s| s.name == connection);
 
             let user_info = if let Some(entry) = server_entry {
                 let addr = format!("http://{}", entry.address);
+                let mut headers = reqwest::header::HeaderMap::new();
+                if let Some(ref uuid) = entry.user {
+                    if let Ok(val) = uuid.parse() {
+                        headers.insert("X-User-UUID", val);
+                    }
+                }
                 match reqwest::Client::new()
                     .get(format!("{}/api/user/info", addr))
+                    .headers(headers)
                     .timeout(std::time::Duration::from_secs(3))
                     .send()
                     .await
@@ -216,6 +219,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                             Some((
                                 data["uuid"].as_str().unwrap_or("").to_string(),
                                 data["username"].as_str().unwrap_or("unknown").to_string(),
+                                data["role"].as_str().unwrap_or("").to_string(),
                             ))
                         } else {
                             None
@@ -232,17 +236,21 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                     "{}",
                     serde_json::to_string(&serde_json::json!({
                         "connection": connection,
-                        "user_id": user_info.as_ref().map(|(id, _)| id),
-                        "username": user_info.as_ref().map(|(_, name)| name),
+                        "user_id": user_info.as_ref().map(|(id, _, _)| id),
+                        "username": user_info.as_ref().map(|(_, name, _)| name),
+                        "role": user_info.as_ref().map(|(_, _, role)| role),
                     }))?
                 );
                 return Ok(());
             }
 
             println!("Connection: {}", connection.cyan());
-            if let Some((id, name)) = user_info {
+            if let Some((id, name, role)) = user_info {
                 println!("User:    {}", name);
                 println!("ID:      {}", id);
+                if !role.is_empty() {
+                    println!("Role:    {}", role);
+                }
             } else {
                 println!("User:    {}", "not configured".dimmed());
             }

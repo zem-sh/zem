@@ -8,7 +8,7 @@ edition = "2021"
 axum = { version = "0.8", features = ["ws", "macros"] }
 utoipa = { version = "5", features = ["axum_extras"] }
 utoipa-axum = "0.2"
-tower-http = { version = "0.6", features = ["cors", "trace"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "limit", "set-header"] }
 tower = "0.5"
 hyper = "1"
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
@@ -43,3 +43,4 @@ libc = "0.2"
 daemonize = "0.5"
 toml = "0.8"
 base64 = "0.22"
+zstd = "0.13"

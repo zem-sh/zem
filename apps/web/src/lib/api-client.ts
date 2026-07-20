@@ -1,4 +1,5 @@
 let _baseUrl: string = ''
+let _currentUserUuid: string = ''
 
 export function setBaseUrl(url: string) {
   _baseUrl = url
@@ -12,10 +13,19 @@ export function getBaseUrl(): string {
   return _baseUrl
 }
 
+export function setCurrentUserUuid(uuid: string) {
+  _currentUserUuid = uuid
+}
+
+export function getCurrentUserUuid(): string {
+  return _currentUserUuid
+}
+
 export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(`${_baseUrl}${path}`, {
     headers: {
       'Content-Type': 'application/json',
+      'X-User-UUID': _currentUserUuid,
       ...opts?.headers,
     },
     ...opts,
@@ -24,7 +34,9 @@ export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> 
     const text = await res.text()
     throw new Error(`API error ${res.status}: ${text}`)
   }
-  return res.json()
+  const text = await res.text()
+  if (!text) return undefined as T
+  return JSON.parse(text)
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
@@ -53,9 +65,32 @@ export function encodeJson(obj: unknown): string {
   return JSON.stringify(obj)
 }
 
+export interface WsTokenRequest {
+  kind: 'events' | 'pane' | 'task' | 'admin'
+  resource_id?: number
+  workspace_id?: number
+}
+
+export async function requestWsToken(req: WsTokenRequest): Promise<string> {
+  const res = await fetch(`${_baseUrl}/api/auth/ws-token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-UUID': _currentUserUuid,
+    },
+    body: JSON.stringify(req),
+  })
+  if (!res.ok) {
+    throw new Error(`Failed to get WebSocket token: ${res.status}`)
+  }
+  const data = await res.json()
+  return data.token
+}
+
 export class WsConnection {
   private ws: WebSocket | null = null
   private path: string
+  private token?: string
 
   constructor(path: string) {
     this.path = path
@@ -63,15 +98,21 @@ export class WsConnection {
 
   private getUrl(): string {
     const base = _baseUrl.replace(/^http/, 'ws')
-    return `${base}${this.path}`
+    const url = new URL(`${base}${this.path}`)
+    if (this.token) {
+      url.searchParams.set('token', this.token)
+    }
+    return url.toString()
   }
 
   connect(
+    token: string,
     onMessage: (data: ArrayBuffer) => void,
     onOpen?: () => void,
     onClose?: () => void,
     onError?: (e: Event) => void,
   ) {
+    this.token = token
     const url = this.getUrl()
     this.ws = new WebSocket(url)
     this.ws.binaryType = 'arraybuffer'

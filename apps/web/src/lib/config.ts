@@ -3,6 +3,7 @@ import { readConfig as platformReadConfig, writeConfig as platformWriteConfig } 
 export interface ZemConfig {
   general: {
     theme: string
+    theme_variant: string
   }
   layout: {
     padding: number
@@ -36,7 +37,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark' },
+  general: { theme: 'dark', theme_variant: 'default' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true },
   appearance: {
     noise_amount: 0,

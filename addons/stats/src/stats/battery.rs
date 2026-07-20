@@ -1,11 +1,18 @@
 use serde_json::{json, Value};
 use starship_battery::units::{ratio::percent, thermodynamic_temperature::degree_celsius, time::second};
+use std::sync::OnceLock;
+
+static MANAGER: OnceLock<Option<starship_battery::Manager>> = OnceLock::new();
+
+fn get_manager() -> Option<&'static starship_battery::Manager> {
+    MANAGER.get_or_init(|| starship_battery::Manager::new().ok()).as_ref()
+}
 
 pub fn stats() -> Value {
-    let Some(manager) = starship_battery::Manager::new().ok() else {
+    let Some(manager) = get_manager() else {
         return json!({ "has_battery": false });
     };
-    let Some(batteries) = manager.batteries().ok() else {
+    let Ok(batteries) = manager.batteries() else {
         return json!({ "has_battery": false });
     };
 

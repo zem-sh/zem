@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 pub struct Preset {
     pub preset: PresetMeta,
     #[serde(default)]
-    pub sessions: Vec<PresetSession>,
-    #[serde(default)]
     pub workspaces: Vec<PresetWorkspace>,
+    #[serde(default)]
+    pub projects: Vec<PresetProject>,
     #[serde(default)]
     pub tabs: Vec<PresetTab>,
     #[serde(default)]
@@ -30,14 +30,14 @@ fn default_version() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PresetSession {
+pub struct PresetWorkspace {
     pub name: String,
     #[serde(default)]
-    pub workspaces: Vec<PresetWorkspace>,
+    pub projects: Vec<PresetProject>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PresetWorkspace {
+pub struct PresetProject {
     pub name: String,
     #[serde(default)]
     pub cwd: Option<String>,
@@ -121,7 +121,7 @@ pub struct PresetTask {
 }
 
 impl Preset {
-    pub fn new_session(name: &str, id: &str) -> Self {
+    pub fn new_workspace(name: &str, id: &str) -> Self {
         Self {
             preset: PresetMeta {
                 id: id.to_string(),
@@ -130,8 +130,8 @@ impl Preset {
                 description: String::new(),
                 author: String::new(),
             },
-            sessions: Vec::new(),
             workspaces: Vec::new(),
+            projects: Vec::new(),
             tabs: Vec::new(),
             panes: Vec::new(),
         }

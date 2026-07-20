@@ -1,6 +1,6 @@
 import { paneRegistry } from '@zem/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns } from '@/store/layout-store'
-import { createPane, deletePane, deleteWorkspace } from '@/lib/queries'
+import { createPane, deletePane, deleteProject } from '@/lib/queries'
 
 export interface Shortcut {
   displayKey: string | RegExp
@@ -32,8 +32,8 @@ let _toggleOverview: () => void
 let _setSettingsOpen: (v: boolean) => void
 let _setSettingsTab: (v: string) => void
 let _setKeybindingsOpen: (v: boolean | ((p: boolean) => boolean)) => void
-let _newWorkspace: () => void
-let _selectWorkspaceByIndex: (i: number) => void
+let _newProject: () => void
+let _selectProjectByIndex: (i: number) => void
 let _toggleCommandPalette: () => void
 
 export function registerGlobalActions(deps: {
@@ -41,16 +41,16 @@ export function registerGlobalActions(deps: {
   setSettingsOpen: (v: boolean) => void
   setSettingsTab: (v: string) => void
   setKeybindingsOpen: (v: boolean | ((p: boolean) => boolean)) => void
-  newWorkspace: () => void
-  selectWorkspaceByIndex: (i: number) => void
+  newProject: () => void
+  selectProjectByIndex: (i: number) => void
   toggleCommandPalette: () => void
 }) {
   _toggleOverview = deps.toggleOverview
   _setSettingsOpen = deps.setSettingsOpen
   _setSettingsTab = deps.setSettingsTab
   _setKeybindingsOpen = deps.setKeybindingsOpen
-  _newWorkspace = deps.newWorkspace
-  _selectWorkspaceByIndex = deps.selectWorkspaceByIndex
+  _newProject = deps.newProject
+  _selectProjectByIndex = deps.selectProjectByIndex
   _toggleCommandPalette = deps.toggleCommandPalette
 }
 
@@ -61,9 +61,9 @@ export const globalShortcuts: Shortcut[] = [
     action: () => _toggleOverview?.(),
   },
   {
-    displayKey: 'n', meta: true, shift: true, description: 'New workspace', group: 'Global',
+    displayKey: 'n', meta: true, shift: true, description: 'New project', group: 'Global',
     match: (e) => e.key.toLowerCase() === 'n' && e.shiftKey,
-    action: () => _newWorkspace?.(),
+    action: () => _newProject?.(),
   },
   {
     displayKey: ',', meta: true, description: 'Open settings', group: 'Global',
@@ -76,9 +76,9 @@ export const globalShortcuts: Shortcut[] = [
     action: () => _setKeybindingsOpen?.((p: boolean) => !p),
   },
   {
-    displayKey: /^[1-9]$/, meta: true, description: 'Jump to workspace', group: 'Global',
+    displayKey: /^[1-9]$/, meta: true, description: 'Jump to project', group: 'Global',
     match: (e) => /^[1-9]$/.test(e.key) && !e.shiftKey,
-    action: (e) => _selectWorkspaceByIndex?.(parseInt(e.key, 10) - 1),
+    action: (e) => _selectProjectByIndex?.(parseInt(e.key, 10) - 1),
   },
   {
     displayKey: 'p', meta: true, description: 'Toggle command palette', group: 'Global',
@@ -95,13 +95,13 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 's' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const ws = s.workspaces[s.focusedWs]
-      if (!ws) return
-      const pane = getActivePanes(ws).find(p => p.id === s.focusedPaneId)
+      const project = s.projects[s.focusedWs]
+      if (!project) return
+      const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
-      const colIdx = getActiveColumns(ws).findIndex(c => c.id === pane.columnId)
-      const tabId = ws.focusedTabId ?? ws.tabs[0]?.id
+      const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
+      const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
+      const tabId= project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
       createPane({
         tab_id: tabId,
@@ -113,7 +113,7 @@ export const layoutShortcuts: Shortcut[] = [
         column_idx: colIdx,
         row_idx: colPanes.length,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(ws.id, pane.columnId, colPanes.length, created.id)
+        useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
       }).catch(() => {})
     },
   },
@@ -122,17 +122,17 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'w' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (w && s.focusedPaneId) deletePane(s.focusedPaneId).catch(() => {})
     },
   },
   {
-    displayKey: 'w', meta: true, shift: true, description: 'Close workspace', group: 'Layout',
+    displayKey: 'w', meta: true, shift: true, description: 'Close project', group: 'Layout',
     match: (e) => e.key.toLowerCase() === 'w' && e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const ws = s.workspaces[s.focusedWs]
-      if (ws) deleteWorkspace(ws.id).catch(() => {})
+      const project = s.projects[s.focusedWs]
+      if (project) deleteProject(project.id).catch(() => {})
     },
   },
   {
@@ -140,11 +140,11 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'c' && e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const ws = s.workspaces[s.focusedWs]
-      if (!ws || !s.focusedPaneId) return
-      const pane = getActivePanes(ws).find(p => p.id === s.focusedPaneId)
+      const project = s.projects[s.focusedWs]
+      if (!project || !s.focusedPaneId) return
+      const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
       if (!pane) return
-      const colPanes = getActivePanes(ws).filter(p => p.columnId === pane.columnId)
+      const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
       for (const p of colPanes) {
         deletePane(p.id).catch(() => {})
       }
@@ -155,7 +155,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'h' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -172,7 +172,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'l' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -189,7 +189,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'k' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -199,7 +199,7 @@ export const layoutShortcuts: Shortcut[] = [
         s.focusPaneById(colPanes[ri - 1]!.id)
       } else {
         const prev = s.focusedWs - 1
-        if (prev >= 0) s.selectWorkspace(prev)
+        if (prev >= 0) s.selectProject(prev)
       }
     },
   },
@@ -208,7 +208,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'j' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -218,7 +218,7 @@ export const layoutShortcuts: Shortcut[] = [
         s.focusPaneById(colPanes[ri + 1]!.id)
       } else {
         const next = s.focusedWs + 1
-        if (next < s.workspaces.length) s.selectWorkspace(next)
+        if (next < s.projects.length) s.selectProject(next)
       }
     },
   },
@@ -259,7 +259,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key === '[' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -272,7 +272,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key === ']' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -301,7 +301,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'f' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return
@@ -322,7 +322,7 @@ export const layoutShortcuts: Shortcut[] = [
     match: (e) => e.key.toLowerCase() === 'r' && !e.shiftKey,
     action: () => {
       const s = useLayoutStore.getState()
-      const w = s.workspaces[s.focusedWs]
+      const w = s.projects[s.focusedWs]
       if (!w || !s.focusedPaneId) return
       const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
       if (!pane) return

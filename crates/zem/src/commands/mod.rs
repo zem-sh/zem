@@ -8,16 +8,16 @@ pub mod logs;
 pub mod notification;
 pub mod pane;
 pub mod preset;
+pub mod project;
 pub mod server_user;
-pub mod session;
+pub mod user;
+pub mod workspace;
 pub mod start;
 pub mod status;
 pub mod stop;
 pub mod tab;
 pub mod task;
-pub mod user;
 pub mod variable;
-pub mod workspace;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -30,7 +30,7 @@ use crate::constant::paths::{get_pid_file, get_server_info_file};
 #[derive(Parser)]
 #[command(
     name = "zem",
-    about = "Zem - Remote workspace management system",
+    about = "Zem - Remote project management system",
     version
 )]
 pub struct Args {
@@ -59,16 +59,16 @@ pub enum Commands {
         command: ServerCommand,
     },
 
-    /// Session management
-    Session {
-        #[command(subcommand)]
-        command: session::SessionCommand,
-    },
-
     /// Workspace management
     Workspace {
         #[command(subcommand)]
         command: workspace::WorkspaceCommand,
+    },
+
+    /// Project management
+    Project {
+        #[command(subcommand)]
+        command: project::ProjectCommand,
     },
 
     /// Notification management
@@ -105,36 +105,6 @@ pub enum Commands {
     User {
         #[command(subcommand)]
         command: user::UserCommand,
-    },
-
-    /// Task management
-    Task {
-        #[command(subcommand)]
-        command: task::TaskCommand,
-    },
-
-    /// Tab management
-    Tab {
-        #[command(subcommand)]
-        command: tab::TabCommand,
-    },
-
-    /// Pane management
-    Pane {
-        #[command(subcommand)]
-        command: pane::PaneCommand,
-    },
-
-    /// Environment management
-    Environment {
-        #[command(subcommand)]
-        command: environment::EnvironmentCommand,
-    },
-
-    /// Variable management
-    Variable {
-        #[command(subcommand)]
-        command: variable::VariableCommand,
     },
 }
 
@@ -189,7 +159,12 @@ pub enum ServerCommand {
 #[derive(Subcommand, Clone)]
 pub enum ServerUserCommand {
     /// Add a new user
-    Add { username: String },
+    Add {
+        username: String,
+        /// User role (admin, user, read_only)
+        #[arg(long, default_value = "user")]
+        role: String,
+    },
     /// Remove a user by UUID or username
     Rm {
         /// UUID or username
@@ -253,7 +228,7 @@ pub fn run() -> Result<()> {
             println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
-        Commands::Connection { command, .. } => {
+        Commands::Connection { command } => {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(connection::run(command.clone(), args.json));
         }
@@ -300,29 +275,28 @@ pub fn run() -> Result<()> {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(preset::run(command.clone(), args.json));
         }
+        Commands::User { command } => {
+            let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+            return rt.block_on(user::run(command.clone(), args.json));
+        }
         _ => {}
     }
 
     // For commands that need server connection, resolve connection config
     let connection_name = match &args.command {
-        Commands::Workspace { command } => {
+        Commands::Project { command } => {
             match command {
-                workspace::WorkspaceCommand::Ls { connection, .. } => connection.clone(),
-                workspace::WorkspaceCommand::Create { connection, .. } => connection.clone(),
+                project::ProjectCommand::Ls { connection, .. } => connection.clone(),
+                project::ProjectCommand::Create { connection, .. } => connection.clone(),
                 _ => "local".to_string(),
             }
         }
-        Commands::Session { .. } => "local".to_string(),
+        Commands::Workspace { .. } => "local".to_string(),
         Commands::Notification { .. } => "local".to_string(),
         Commands::Addon { .. } => "local".to_string(),
         Commands::Command { .. } => "local".to_string(),
         Commands::Event { .. } => "local".to_string(),
         Commands::User { .. } => "local".to_string(),
-        Commands::Task { .. } => "local".to_string(),
-        Commands::Tab { .. } => "local".to_string(),
-        Commands::Pane { .. } => "local".to_string(),
-        Commands::Environment { .. } => "local".to_string(),
-        Commands::Variable { .. } => "local".to_string(),
         _ => unreachable!(),
     };
 
@@ -335,11 +309,11 @@ pub fn run() -> Result<()> {
     let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
     rt.block_on(async {
         match &args.command {
+            Commands::Project { command } => {
+                project::run(command.clone(), args.json).await
+            }
             Commands::Workspace { command } => {
                 workspace::run(command.clone(), args.json).await
-            }
-            Commands::Session { command } => {
-                session::run(command.clone(), args.json).await
             }
             Commands::Notification { command } => {
                 notification::run(command.clone(), args.json).await
@@ -347,12 +321,6 @@ pub fn run() -> Result<()> {
             Commands::Addon { command } => addon::run(command.clone(), args.json).await,
             Commands::Command { command } => command::run(command.clone(), args.json).await,
             Commands::Event { command } => event::run(command.clone(), args.json).await,
-            Commands::User { command } => user::run(command.clone(), args.json).await,
-            Commands::Task { command } => task::run(command.clone(), args.json).await,
-            Commands::Tab { command } => tab::run(command.clone(), args.json).await,
-            Commands::Pane { command } => pane::run(command.clone(), args.json).await,
-            Commands::Environment { command } => environment::run(command.clone(), args.json).await,
-            Commands::Variable { command } => variable::run(command.clone(), args.json).await,
             _ => unreachable!(),
         }
     })
