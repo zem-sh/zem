@@ -137,16 +137,14 @@ async fn set_workspace_focus(
                 serde_json::json!({ "workspace_id": id, "project_id": project_id });
             ctx.broadcast_event("project_focused", &event_payload, Some(id));
             // Notify addons of the new CWD for reactive status updates (e.g. git_branch)
-            if let Ok(Some(project)) = ctx.db.get_project(project_id).await {
-                if let Some(ref cwd) = project.cwd {
-                    if !cwd.is_empty() {
-                        ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-                            "pane_id": 0,
-                            "cwd": cwd,
-                        })).await;
-                    }
-                }
-            }
+            let cwd = ctx.db.get_project(project_id).await
+                .ok().flatten()
+                .and_then(|p| p.cwd)
+                .unwrap_or_default();
+            ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+                "pane_id": 0,
+                "cwd": cwd,
+            })).await;
         }
     }
     if let Some(tab_id) = body.focused_tab_id {

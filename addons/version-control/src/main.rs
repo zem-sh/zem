@@ -2,7 +2,10 @@ mod git;
 mod github;
 
 use serde_json::json;
+use std::sync::Mutex as StdMutex;
 use zem_addon_sdk::{init, Addon, Command, ConfigField, Event, Pane, Status};
+
+static CURRENT_CWD: StdMutex<String> = StdMutex::new(String::new());
 
 macro_rules! cmd {
     ($name:expr, $handler:ident) => {
@@ -39,6 +42,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     if let Some(cwd) = payload.get("cwd").and_then(|v| v.as_str()) {
                         if !cwd.is_empty() {
                             update_status_bar(&ctx, cwd).await;
+                        } else {
+                            set_idle_status(&ctx).await;
                         }
                     }
                     Ok(())
@@ -48,19 +53,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .on_startup(|_payload, ctx| {
             let ctx = ctx.clone();
             async move {
-                let _ = ctx.set_addon_status("git_branch", &serde_json::json!({
-                    "view": [
-                        {"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"},
-                        {"type": "text", "value": "idle", "color": "#6B7280"}
-                    ],
-                    "action": {"type": "click", "command": "open_version_control_pane"}
-                })).await;
-                let _ = ctx.set_addon_status("git_changes", &serde_json::json!({
-                    "view": [
-                        {"type": "text", "value": "", "color": "#6B7280"}
-                    ],
-                    "action": {"type": "click", "command": "open_version_control_pane"}
-                })).await;
+                set_idle_status(&ctx).await;
                 Ok(())
             }
         })
@@ -94,6 +87,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .command(cmd!("pop_stash", handle_pop_stash).title("Pop Stash").icon("📦"))
         .command(cmd!("drop_stash", handle_drop_stash).title("Drop Stash").icon("🗑️"))
         .command(cmd!("refresh_status", handle_refresh_status, ctx).title("Refresh Status").icon("🔄"))
+        .command(Command::new("open_version_control_pane", |_payload, _ctx| {
+            async move { Ok(json!({"success": true})) }
+        }).title("Version Control").icon("🔀"))
+        .command(Command::new("checkout_branch_from_status", |payload, ctx| {
+            let payload = payload.map(|s| s.to_string());
+            let mut ctx = ctx.clone();
+            async move { handle_checkout_branch_from_status(payload.as_deref(), &mut ctx).await }
+        }).title("Checkout Branch").icon("🔀"))
         // GitHub commands
         .command(cmd!("github_check_auth", handle_github_check_auth, ctx).title("Check GitHub Auth").icon("🔑"))
         .command(cmd!("github_list_prs", handle_github_list_prs, ctx).title("List PRs").icon("📋"))
@@ -151,14 +152,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     init(addon).await
 }
 
-// ---------------------------------------------------------------------------
-// Status bar
-// ---------------------------------------------------------------------------
+async fn set_idle_status(ctx: &zem_addon_sdk::AddonContext) {
+    let _ = ctx.set_addon_status("git_branch", &serde_json::json!({
+        "view": [
+            {"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"},
+            {"type": "text", "value": "idle", "color": "#6B7280"}
+        ],
+        "action": {"type": "click", "command": "open_version_control_pane"}
+    })).await;
+    let _ = ctx.set_addon_status("git_changes", &serde_json::json!({
+        "view": [
+            {"type": "text", "value": "", "color": "#6B7280"}
+        ],
+        "action": {"type": "click", "command": "open_version_control_pane"}
+    })).await;
+}
 
 async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
     if cwd.is_empty() {
         return;
     }
+
+    let _ = CURRENT_CWD.lock().map(|mut c| *c = cwd.to_string());
+
+    let branches = git::git_branches(cwd.to_string()).unwrap_or_default();
 
     match git::git_status(cwd.to_string()) {
         Ok(status) => {
@@ -174,6 +191,11 @@ async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 .filter(|f| !f.staged && matches!(f.status, git::FileStatus::Untracked))
                 .count();
 
+            let branch_options: Vec<serde_json::Value> = branches.iter().map(|b| json!({
+                "value": b,
+                "label": b
+            })).collect();
+
             let _ = ctx
                 .set_addon_status(
                     "git_branch",
@@ -182,7 +204,12 @@ async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                             {"type": "icon", "value": "nerd:code-branch"},
                             {"type": "text", "value": &status.branch}
                         ],
-                        "action": {"type": "click", "command": "open_version_control_pane"}
+                        "action": {
+                            "type": "select",
+                            "command": "checkout_branch_from_status",
+                            "current_value": &status.branch,
+                            "options": branch_options
+                        }
                     }),
                 )
                 .await;
@@ -466,6 +493,27 @@ async fn handle_create_branch(payload: Option<&str>) -> Result<serde_json::Value
 async fn handle_checkout_branch(payload: Option<&str>) -> Result<serde_json::Value, String> {
     let p: BranchPayload = parse_payload(payload)?;
     let result = git::git_checkout(p.cwd, p.branch)?;
+    serde_json::to_value(result).map_err(|e| e.to_string())
+}
+
+async fn handle_checkout_branch_from_status(
+    payload: Option<&str>,
+    ctx: &mut zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    let p: serde_json::Value = serde_json::from_str(payload.unwrap_or("{}"))
+        .map_err(|e| format!("invalid payload: {}", e))?;
+    let branch = p.get("format").and_then(|v| v.as_str()).unwrap_or("");
+    if branch.is_empty() {
+        return Err("branch name is required".to_string());
+    }
+
+    let cwd = CURRENT_CWD.lock().map_err(|e| e.to_string())?.clone();
+    if cwd.is_empty() {
+        return Err("no working directory".to_string());
+    }
+
+    let result = git::git_checkout(cwd.clone(), branch.to_string())?;
+    update_status_bar(ctx, &cwd).await;
     serde_json::to_value(result).map_err(|e| e.to_string())
 }
 

@@ -307,7 +307,7 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
         value={statusData.action.current_value || ''}
         onValueChange={(val) => handleSelect(String(val))}
       >
-        <SelectTrigger className="h-auto p-0 border-none bg-transparent hover:bg-accent/20 min-w-0">
+        <SelectTrigger size="sm" className="py-0 px-0 border-none bg-transparent hover:bg-accent/20 min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0 }}>
           <div className="flex items-center gap-1">
             {statusData.view.map((element, i) => renderViewElement(element, i))}
           </div>
