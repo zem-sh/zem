@@ -1,0 +1,103 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+pub struct GitStatus {
+    pub branch: String,
+    pub ahead: i32,
+    pub behind: i32,
+    pub files: Vec<GitFile>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileStatus {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Untracked,
+}
+
+#[derive(Serialize)]
+pub struct GitFile {
+    pub path: String,
+    pub status: FileStatus,
+    pub staged: bool,
+}
+
+#[derive(Serialize)]
+pub struct GitCommit {
+    pub hash: String,
+    pub message: String,
+    pub description: Option<String>,
+    pub author: String,
+    pub email: String,
+    pub date: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffLineType {
+    Added,
+    Removed,
+    Context,
+    Header,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct GitDiffLine {
+    pub line_type: DiffLineType,
+    pub content: String,
+    pub old_line_number: Option<u32>,
+    pub new_line_number: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct GitDiff {
+    pub file_path: String,
+    pub old_path: Option<String>,
+    pub new_path: Option<String>,
+    pub is_new: bool,
+    pub is_deleted: bool,
+    pub is_renamed: bool,
+    pub is_binary: bool,
+    pub is_image: bool,
+    pub old_blob_base64: Option<String>,
+    pub new_blob_base64: Option<String>,
+    pub lines: Vec<GitDiffLine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raw_patch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub additions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deletions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_truncated: Option<bool>,
+}
+
+#[derive(Serialize)]
+pub struct GitDiffStat {
+    pub file_path: String,
+    pub staged: bool,
+    pub additions: usize,
+    pub deletions: usize,
+}
+
+#[derive(Serialize)]
+pub struct GitRemote {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Serialize)]
+pub struct GitStash {
+    pub index: usize,
+    pub message: String,
+    pub date: String,
+}
+
+#[derive(Deserialize)]
+pub struct GitHunk {
+    pub file_path: String,
+    pub lines: Vec<GitDiffLine>,
+}

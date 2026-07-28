@@ -14,6 +14,12 @@ pub enum NotificationCommand {
         body: String,
         #[arg(short, long, default_value = "info")]
         level: String,
+        #[arg(long)]
+        silent: bool,
+        #[arg(long)]
+        for_user: Option<Vec<String>>,
+        #[arg(long)]
+        action: Option<String>,
     },
     /// Mark notification as read
     Read { id: i32 },
@@ -49,9 +55,9 @@ pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        NotificationCommand::Push { title, body, level } => {
+        NotificationCommand::Push { title, body, level, silent, for_user, action } => {
             let resp = client.post(format!("{}/api/notification", url))
-                .json(&serde_json::json!({ "title": title, "body": body, "level": level, "source": "cli" }))
+                .json(&serde_json::json!({ "title": title, "body": body, "level": level, "source": "cli", "silent": silent, "for_user": for_user, "action": action }))
                 .send().await?;
             let resp_body: serde_json::Value = resp.json().await?;
 

@@ -3,8 +3,10 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { TasksTab } from './tasks'
 import { EnvVarsTab } from './env'
 import { EnvironmentsTab } from './environments'
+import { DirectoryTab } from './directory'
 import { useLayoutStore } from '@/store/layout-store'
 import { invalidateQueries } from '@/lib/queries'
+import { projectApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
 
 interface TaskDef {
@@ -30,6 +32,7 @@ interface ProjectSettingsDialogProps {
 }
 
 const settingsNav = [
+  { value: 'directory', label: 'Directory' },
   { value: 'tasks', label: 'Tasks' },
   { value: 'environments', label: 'Environments' },
   { value: 'variables', label: 'Variables' },
@@ -49,14 +52,25 @@ export function ProjectSettingsDialog({
   const [loadingTasks, setLoadingTasks] = useState(true)
   const [loadingEnvironments, setLoadingEnvironments] = useState(true)
   const [loadingEnv, setLoadingEnv] = useState(true)
+  const [projectCwd, setProjectCwd] = useState<string | null>(null)
   const currentProject = useLayoutStore(s => s.projects.find(w => w.id === projectId))
 
   useEffect(() => {
     if (open && projectId) {
+      loadProject()
       loadTasks()
       loadEnvironments()
     }
   }, [open, projectId])
+
+  const loadProject = async () => {
+    try {
+      const p = await projectApi.get(projectId)
+      setProjectCwd(p.cwd)
+    } catch {
+      setProjectCwd(null)
+    }
+  }
 
   useEffect(() => {
     if (open && projectId && environments.length > 0) {
@@ -253,6 +267,9 @@ export function ProjectSettingsDialog({
           ))}
         </nav>
         <div className="flex-1 overflow-auto scrollbar-none p-4">
+          {tab === 'directory' && (
+            <DirectoryTab projectId={projectId} currentCwd={projectCwd} />
+          )}
           {tab === 'tasks' && (
             <TasksTab
               tasks={tasks}

@@ -13,12 +13,14 @@ use super::helpers::{not_found, Result, get_workspace_id_for_tab};
 use super::middleware::AuthUser;
 
 use crate::constant::strings::PANE_KIND_TERMINAL;
-use crate::types::{Pane, PaneStatus};
+use crate::types::{Pane, PaneMeta, PaneStatus};
 
 pub fn router() -> Router<()> {
     Router::new()
         .route("/", get(list_panes).post(create_pane))
         .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
+        .route("/{id}/extra", get(get_pane_extra))
+        .route("/{id}/status", get(get_pane_status))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -29,20 +31,44 @@ pub struct PaneQuery {
 
 #[utoipa::path(get, path = "/api/pane", tag = "panes",
     params(("pid" = Option<i32>, Query), ("tid" = Option<i32>, Query)),
-    responses((status = 200, body = ApiResponse<ListResponse<Pane>>))
+    responses((status = 200, body = ApiResponse<ListResponse<PaneMeta>>))
 )]
 pub async fn list_panes(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<PaneQuery>,
-) -> Result<Json<ApiResponse<ListResponse<Pane>>>> {
+) -> Result<Json<ApiResponse<ListResponse<PaneMeta>>>> {
     let panes = if let Some(tid) = params.tid {
-        ctx.db.list_panes_by_tab(tid).await?
+        ctx.db.list_pane_meta_by_tab(tid).await?
     } else if let Some(pid) = params.pid {
-        ctx.db.list_panes(pid).await?
+        ctx.db.list_pane_meta(pid).await?
     } else {
         Vec::new()
     };
     Ok(Json(ApiResponse { data: ListResponse { items: panes } }))
+}
+
+#[utoipa::path(get, path = "/api/pane/{id}/extra", tag = "panes",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn get_pane_extra(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let pane = ctx.db.get_pane(id).await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    Ok(Json(ApiResponse { data: pane.extra }))
+}
+
+#[utoipa::path(get, path = "/api/pane/{id}/status", tag = "panes",
+    responses((status = 200, body = ApiResponse<String>), (status = 404))
+)]
+pub async fn get_pane_status(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+) -> Result<Json<ApiResponse<String>>> {
+    let pane = ctx.db.get_pane(id).await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    Ok(Json(ApiResponse { data: pane.status.to_string() }))
 }
 
 #[utoipa::path(post, path = "/api/pane", tag = "panes",

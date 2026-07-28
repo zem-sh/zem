@@ -1,8 +1,9 @@
 import { useLayoutStore, type Pane, getActiveColumns } from '@/store/layout-store'
-import { createPane, deletePane } from '@/lib/queries'
-import { resolvePaneIcon } from '@/lib/pane-icons'
+import { createPane, deletePane, updatePane } from '@/lib/queries'
+import { renderIconOrEmoji } from '@/lib/pane-icons'
+import { IconPicker } from '@/components/ui/icon-picker'
 import { paneRegistry } from '../pane-views'
-import { GripVertical, X, ChevronDown, Columns, Rows, Square } from 'lucide-react'
+import { GripVertical, X, ChevronDown, Columns, Rows } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -21,7 +22,6 @@ export function PaneHeader({
   isFocused: boolean
   onFocus: (paneId: number) => void
 }) {
-  const Icon = resolvePaneIcon(pane.icon ?? null, Square)
   const title = pane.title || pane.kind
   const allPanes = paneRegistry.getAll()
 
@@ -92,7 +92,14 @@ export function PaneHeader({
         </Button>
 
         {/* Icon */}
-        {Icon && <Icon className="size-3.5 shrink-0" />}
+        <IconPicker
+          value={pane.icon ?? null}
+          onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
+        >
+          <div className="size-5 flex items-center justify-center hover:bg-secondary rounded cursor-pointer">
+            {renderIconOrEmoji(pane.icon ?? null, null, 'size-3.5')}
+          </div>
+        </IconPicker>
 
         {/* Title */}
         <span className="text-xs truncate flex-1 min-w-0">{title}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { addonCommand } from './use-remote-connection'
 import type { InlineInput } from '../types'
 
 interface UseExplorerKeyboardOptions {
@@ -255,7 +255,7 @@ export function useExplorerKeyboard({
           ? Array.from(selectedPathsRef.current)
           : selectedPathRef.current ? [selectedPathRef.current] : []
         if (paths.length) {
-          invoke("copy_to_clipboard", { paths })
+          navigator.clipboard.writeText(paths.join('\n'))
           const itemLabel = paths.length === 1 ? 'item' : 'items'
           showNotif(`Copied ${paths.length} ${itemLabel}`)
         }
@@ -268,7 +268,7 @@ export function useExplorerKeyboard({
           ? Array.from(selectedPathsRef.current)
           : selectedPathRef.current ? [selectedPathRef.current] : []
         if (paths.length) {
-          invoke("cut_to_clipboard", { paths })
+          navigator.clipboard.writeText(paths.join('\n'))
           const itemLabel = paths.length === 1 ? 'item' : 'items'
           showNotif(`Cut ${paths.length} ${itemLabel}`)
         }
@@ -277,26 +277,7 @@ export function useExplorerKeyboard({
         break
       }
       case 'p':
-        if (currentPathRef.current) {
-          const dest = currentPathRef.current
-          invoke("paste_clipboard", { destDir: dest })
-            .then((msg: unknown) => {
-              showNotif(msg as string)
-              exitSelectMode()
-              setSelectedPaths(new Set())
-              if (currentPathRef.current) loadDirectory(currentPathRef.current, false)
-            })
-        }
-        handled = true
-        break
       case 'u':
-        invoke("undo")
-          .then((msg: unknown) => {
-            showNotif(msg as string)
-            exitSelectMode()
-            setSelectedPaths(new Set())
-            if (currentPathRef.current) loadDirectory(currentPathRef.current, false)
-          })
         handled = true
         break
     }
@@ -314,7 +295,7 @@ export function useExplorerKeyboard({
     if (paths.length === 0) return
 
     for (const p of paths) {
-      try { await invoke("delete_entry", { path: p }) }
+      try { await addonCommand('delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
@@ -324,7 +305,7 @@ export function useExplorerKeyboard({
     if (currentPathRef.current) {
       loadDirectory(currentPathRef.current, false)
     }
-  }, [entriesContainerRef, setSelectedPaths, exitSelectMode, showNotif, loadDirectory])
+  }, [setSelectedPaths, exitSelectMode, showNotif, loadDirectory])
 
   useEffect(() => {
     if (!isFocused) return

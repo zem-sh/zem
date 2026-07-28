@@ -56,6 +56,7 @@ pub struct ListResponse<T> {
 pub struct CreateProjectBody {
     pub name: String,
     pub cwd: Option<String>,
+    pub base_directory: Option<String>,
     pub icon: Option<String>,
     pub workspace_id: Option<i32>,
 }
@@ -64,6 +65,7 @@ pub struct CreateProjectBody {
 pub struct UpdateProjectBody {
     pub name: Option<String>,
     pub cwd: Option<String>,
+    pub base_directory: Option<String>,
     pub icon: Option<String>,
     pub pinned: Option<bool>,
     pub active_environment_id: Option<i32>,
@@ -172,6 +174,9 @@ pub struct PushNotificationBody {
     pub source: String,
     pub scope_type: Option<String>,
     pub scope_id: Option<i32>,
+    pub for_user: Option<Vec<String>>,
+    pub silent: Option<bool>,
+    pub action: Option<String>,
 }
 
 // ─── User ──────────────────────────────────────────────────────────────────
@@ -282,6 +287,40 @@ pub struct SetLogLevelBody {
     pub level: String,
 }
 
+// ─── Addon Collection Settings ────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AddonCollectionSettingBody {
+    pub addon_id: String,
+    pub collection_id: String,
+    pub enabled: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateAddonCollectionSettingsBody {
+    pub settings: Vec<AddonCollectionSettingBody>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddonCollectionOverrideBody {
+    pub addon_id: String,
+    pub collection_id: String,
+    pub enabled: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateAddonCollectionOverridesBody {
+    pub overrides: Vec<AddonCollectionOverrideBody>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct EffectiveAddonCollectionResponse {
+    pub addon_id: String,
+    pub collection_id: String,
+    pub enabled: bool,
+    pub is_global: bool,
+}
+
 // ─── Addon UI Settings ─────────────────────────────────────────────────
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -321,3 +360,5 @@ pub struct EffectiveAddonUiItemResponse {
     pub sort_order: i32,
     pub is_global: bool,
 }
+
+

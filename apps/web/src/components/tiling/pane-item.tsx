@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { type Pane } from '@/store/layout-store'
 import { PaneViewRenderer } from '../pane-views'
+import { paneMetaRegistry } from '@zem/pane'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import type { PaneRect, PaneTheme, DragInfo } from '@/types/tiling'
@@ -29,6 +31,12 @@ export function PaneItem({
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
   onFocus: (paneId: number) => void
 }) {
+  useEffect(() => {
+    if (pane.cwd) {
+      paneMetaRegistry.set(pane.id, { cwd: pane.cwd })
+    }
+  }, [pane.id, pane.cwd])
+
   const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
   const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
   const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex

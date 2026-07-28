@@ -38,9 +38,14 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-dirs = "6"
 libc = "0.2"
 daemonize = "0.5"
 toml = "0.8"
 base64 = "0.22"
 zstd = "0.13"
+
+# File system
+walkdir = "2"
+regex = "1"
+ignore = "0.4"
+dirs = "6"

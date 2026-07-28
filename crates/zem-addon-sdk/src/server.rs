@@ -217,6 +217,7 @@ impl JsonServer {
         let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
 
         let payload = base64::engine::general_purpose::STANDARD.decode(payload_b64).unwrap_or_default();
+        let payload_str = String::from_utf8_lossy(&payload).to_string();
 
         // Try global command first, then pane command
         let handler = if pane.is_empty() {
@@ -231,7 +232,6 @@ impl JsonServer {
         };
 
         let ctx_clone = self.ctx.clone();
-        let pane_clone = pane.clone();
 
         let (tx, rx) = tokio::sync::oneshot::channel();
         tokio::spawn(async move {
@@ -239,7 +239,7 @@ impl JsonServer {
                 let mut ctx = ctx_clone.lock().await;
                 ctx.set_pane_id(pane_id);
                 ctx.payload = payload;
-                handler(Some(&pane_clone), &mut ctx).await
+                handler(Some(&payload_str), &mut ctx).await
             };
             let _ = tx.send(result);
         });

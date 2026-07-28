@@ -26,23 +26,26 @@ class AddonCommandCache {
   async loadAll(): Promise<void> {
     if (this.loaded) return
     try {
-      const addons = await addonApi.listInstalled()
-      for (const addon of addons) {
-        for (const cmd of addon.commands) {
-          const pane = cmd.pane || null
-          if (pane) {
-            if (!this.paneCommands.has(pane)) {
-              this.paneCommands.set(pane, [])
+      const metas = await addonApi.listInstalled()
+      await Promise.allSettled(metas.map(async (meta) => {
+        try {
+          const manifest = await addonApi.getManifest(meta.id)
+          for (const cmd of manifest.commands ?? []) {
+            const pane = cmd.pane || null
+            if (pane) {
+              if (!this.paneCommands.has(pane)) {
+                this.paneCommands.set(pane, [])
+              }
+              this.paneCommands.get(pane)!.push({
+                name: cmd.name,
+                description: cmd.description || '',
+                pane,
+                addonId: meta.id,
+              })
             }
-            this.paneCommands.get(pane)!.push({
-              name: cmd.name,
-              description: cmd.description || '',
-              pane,
-              addonId: addon.id,
-            })
           }
-        }
-      }
+        } catch {}
+      }))
       this.loaded = true
     } catch {
       // Ignore errors during preload

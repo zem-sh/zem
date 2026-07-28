@@ -5,11 +5,13 @@ import { TerminalSettingsPage } from './terminal'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
 import { WorkspaceUiItemsPanel } from './workspace-ui-items'
+import { WorkspaceCollectionsPanel } from './workspace-collections'
 
 const settingsNav = [
   { value: 'general', label: 'General' },
   { value: 'terminal', label: 'Terminal' },
   { value: 'workspace-ui', label: 'Workspace UI' },
+  { value: 'workspace-collections', label: 'Workspace Collections' },
   { value: 'keybindings', label: 'Keybindings' },
   { value: 'about', label: 'About' },
 ]
@@ -32,6 +34,7 @@ export function SettingsDialog() {
       {tab === 'general' && <GeneralSettings />}
       {tab === 'terminal' && <TerminalSettingsPage />}
       {tab === 'workspace-ui' && <WorkspaceUiItemsPanel />}
+      {tab === 'workspace-collections' && <WorkspaceCollectionsPanel />}
       {tab === 'keybindings' && <KeybindingsSettings />}
       {tab === 'about' && <AboutSettings />}
     </SettingsDialogLayout>

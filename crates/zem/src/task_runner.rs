@@ -46,6 +46,14 @@ impl TaskRunner {
 
         let cwd = db.get_task_cwd(project_id).await?.unwrap_or_default();
 
+        // Validate cwd is within project's base_directory
+        if !cwd.is_empty() {
+            let project = db.get_project(project_id).await?.ok_or_else(|| anyhow::anyhow!("project not found"))?;
+            if let Err(e) = crate::util::path::validate_task_cwd(&cwd, project.base_directory.as_deref()) {
+                anyhow::bail!("task cwd validation failed: {}", e);
+            }
+        }
+
         let resolved_command = self.resolve_variables(db, project_id, &task.command).await;
 
         let (cancel_tx, cancel_rx) = watch::channel(false);

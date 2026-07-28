@@ -1,0 +1,38 @@
+// ─── Types (re-export everything from types) ──────────────────────────────────
+export * from './types'
+
+// ─── Domain APIs ──────────────────────────────────────────────────────────────
+export { projectApi } from './project'
+export { tabApi } from './tab'
+export { paneApi } from './pane'
+export { envApi, environmentApi } from './env'
+export { tasksApi } from './tasks'
+export { userApi } from './user'
+export { addonApi, addonUiApi, addonCollectionApi } from './addon'
+export { presetApi } from './preset'
+export { notificationApi } from './notification'
+export { adminApi } from './admin'
+export { commandApi } from './command'
+export { workspaceApi } from './workspace'
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
+export { WsConnection, requestWsToken, decodeJson, encodeJson } from '../api-client'
+
+export function timeAgo(dateStr: string): string {
+  if (!dateStr) return '-'
+  try {
+    const date = new Date(dateStr)
+    if (isNaN(date.getTime())) return '-'
+    const now = new Date()
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+
+    if (seconds < 0) return 'just now'
+    if (seconds < 60) return 'just now'
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
+    if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`
+    return `${Math.floor(seconds / 604800)}w ago`
+  } catch {
+    return '-'
+  }
+}

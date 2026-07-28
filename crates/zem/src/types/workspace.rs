@@ -10,6 +10,7 @@ pub struct Workspace {
     pub focused_tab_id: Option<i32>,
     pub focused_pane_id: Option<i32>,
     pub locked: bool,
+    pub base_directory: Option<String>,
     pub created_at: String,
     pub last_active_at: String,
 }

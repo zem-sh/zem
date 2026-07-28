@@ -1,0 +1,257 @@
+// ─── Domain Types ─────────────────────────────────────────────────────────────
+
+export interface CreatePaneArgs {
+  tab_id: number
+  kind: string
+  name: string
+  cwd?: string
+  icon?: string
+  description?: string
+  width: number
+  height: number
+  position: number
+  column_idx: number
+  row_idx: number
+  extra?: string
+}
+
+export interface Pane {
+  id: number
+  tab_id: number
+  kind: string
+  name: string
+  icon: string | null
+  description: string | null
+  cwd: string | null
+  status: string
+  width: number | null
+  height: number | null
+  position: number
+  column_idx: number
+  row_idx: number
+  extra: any
+  collection: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PaneMeta {
+  id: number
+  tab_id: number
+  kind: string
+  name: string
+  icon: string | null
+  description: string | null
+  cwd: string | null
+  status: string
+  width: number | null
+  height: number | null
+  position: number
+  column_idx: number
+  row_idx: number
+  collection: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Project {
+  id: number
+  name: string
+  workspace_id: number
+  cwd: string | null
+  base_directory: string | null
+  icon: string | null
+  position: number
+  pinned: boolean
+  active_environment_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Tab {
+  id: number
+  project_id: number
+  name: string
+  icon: string | null
+  position: number
+  pinned: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface Task {
+  name: string
+  command: string
+  description: string
+  depends: string[]
+  status: string
+  last_exit_code: number | null
+  last_output: string
+  last_run_at: string | null
+  last_run_by: string
+  allowed_runners: string[]
+}
+
+export interface TaskMeta {
+  name: string
+  command: string
+  description: string
+  depends: string[]
+  status: string
+  last_exit_code: number | null
+  last_run_at: string | null
+  last_run_by: string
+  allowed_runners: string[]
+}
+
+export interface TaskRun {
+  id: number
+  project_id: number
+  task_name: string
+  status: string
+  exit_code: number
+  output: string
+  started_at: string
+  finished_at: string | null
+  duration_secs: number | null
+  run_by: string
+}
+
+export interface Variable {
+  key: string
+  value: string
+  environment: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Environment {
+  id: number
+  project_id: number
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface Notification {
+  id: number
+  title: string
+  body: string
+  level: string
+  source: string
+  scope_type: string
+  scope_id: number | null
+  for_user: string[] | null
+  read_by: Record<string, boolean> | null
+  silent: boolean
+  action: string | null
+  created_at: string
+}
+
+export interface AddonMeta {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+}
+
+export interface AddonInfo {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+  source?: string
+  source_url?: string
+  installed_at?: string
+  updated_at?: string
+}
+
+export interface AddonManifest {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+  commands: any[]
+  collections: any[]
+  panes: string[]
+  events: any[]
+  statuses: any[]
+  config: AddonConfigField[]
+}
+
+export interface AddonConfigField {
+  name: string
+  label: string
+  type: string
+  default: string
+  description: string
+  choices: Array<{ value: string; label: string }>
+}
+
+export interface RunTaskResponse {
+  exit_code: number
+  output: string
+  run_id: number
+}
+
+export type EnvVar = Variable
+
+export interface AddonCollectionSetting {
+  addon_id: string
+  collection_id: string
+  enabled: boolean
+}
+
+export interface EffectiveAddonCollection {
+  addon_id: string
+  collection_id: string
+  enabled: boolean
+  is_global: boolean
+}
+
+export interface AddonCollectionOverride {
+  addon_id: string
+  collection_id: string
+  enabled: boolean
+}
+
+export interface AddonUiSetting {
+  addon_id: string
+  item_type: 'status' | 'command'
+  item_id: string
+  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
+  sort_order: number
+}
+
+export interface EffectiveAddonUiItem {
+  addon_id: string
+  item_id: string
+  item_type: 'status' | 'command'
+  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
+  sort_order: number
+  is_global: boolean
+}
+
+export interface AddonWorkspaceOverride {
+  addon_id: string
+  item_type: 'status' | 'command'
+  item_id: string
+  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
+  sort_order: number
+}
+
+export interface AdminUser {
+  uuid: string
+  username: string
+  role: string
+}
+
+export interface Event {
+  event_type: string
+  payload: string
+  timestamp: number
+  workspace_id?: number
+}

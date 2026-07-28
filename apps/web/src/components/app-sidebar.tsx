@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo } from 'react'
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -19,6 +19,8 @@ import { SidebarCollections } from './sidebar-collections'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
+import { useAddonCollectionStore } from '@/store/addon-collection-store'
+import { useConnectionStore } from '@/store/connection-store'
 import { ServerWorkspaceSelector } from './server-workspace-selector'
 import { CreateMenu, NotificationPopover } from './popover'
 
@@ -36,19 +38,63 @@ export function AppSidebar() {
     staleTime: 60_000,
   })
 
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const enabledCollections = useAddonCollectionStore(s => s.enabledCollections)
+  const collectionSettingsLoaded = useAddonCollectionStore(s => s.loaded)
+  const loadCollectionSettings = useAddonCollectionStore(s => s.loadSettings)
+
+  const { data: manifests } = useQuery({
+    queryKey: ['addon-manifests'],
+    queryFn: async () => {
+      const metas = await addonApi.listInstalled()
+      const result: Record<string, any> = {}
+      await Promise.allSettled(metas.map(async (meta) => {
+        try {
+          result[meta.id] = await addonApi.getManifest(meta.id)
+        } catch {}
+      }))
+      return result
+    },
+    staleTime: 60_000,
+  })
+
+  useEffect(() => {
+    if (activeWorkspace?.workspaceId) {
+      loadCollectionSettings(activeWorkspace.workspaceId)
+    }
+  }, [activeWorkspace?.workspaceId])
+
+  useEffect(() => {
+    const handler = () => {
+      if (activeWorkspace?.workspaceId) {
+        loadCollectionSettings(activeWorkspace.workspaceId)
+      }
+    }
+    window.addEventListener('addon_collection_settings_changed', handler)
+    return () => window.removeEventListener('addon_collection_settings_changed', handler)
+  }, [activeWorkspace?.workspaceId])
+
+  const enabledCollectionIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const c of enabledCollections) {
+      ids.add(c.collection_id)
+    }
+    return ids
+  }, [enabledCollections])
+
   const collectionGroups = useMemo(() => {
     const groups: Array<{ id: string; name: string }> = []
     const seen = new Set<string>()
-    for (const addon of addons ?? []) {
-      for (const col of addon.collections ?? []) {
-        if (!seen.has(col.id)) {
+    for (const manifest of Object.values(manifests ?? {})) {
+      for (const col of (manifest as any)?.collections ?? []) {
+        if (!seen.has(col.id) && enabledCollectionIds.has(col.id)) {
           seen.add(col.id)
           groups.push({ id: col.id, name: col.name })
         }
       }
     }
     return groups
-  }, [addons])
+  }, [manifests, enabledCollectionIds])
 
   const { collectionPanes, groupsWithItems } = useMemo(() => {
     const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>()

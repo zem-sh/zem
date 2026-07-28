@@ -94,7 +94,10 @@ export function Accordion({
         role="button"
         tabIndex={0}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, [data-slot="popover-trigger"]')) return
+          setOpen(!open)
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault()

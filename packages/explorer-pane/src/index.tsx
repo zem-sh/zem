@@ -1,6 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { Spinner, Folder } from '@mynaui/icons-react'
+import { Spinner } from '@mynaui/icons-react'
 import { usePane, paneRegistry, type PaneComponentProps } from '@zem/pane'
 import './styles.css'
 import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
@@ -14,7 +13,7 @@ import { TreeNode } from './components/tree-node'
 import { WelcomeScreen } from './components/welcome-screen'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
-import { useRemoteConnection } from './hooks/use-remote-connection'
+import { useRemoteConnection, fetchHomeDir, setServerUrl, setUserUuid } from './hooks/use-remote-connection'
 import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
@@ -55,21 +54,17 @@ export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
       if (action === 'refresh' && currentPath) {
         loadDirectory(currentPath, false)
       } else if (action === 'copy' && path) {
-        if (remote.remote.type === 'local') {
-          invoke("copy_to_clipboard", { paths: [path] }).then(() => setNotif("Copied"))
-        }
+        navigator.clipboard.writeText(path).then(() => setNotif("Copied"))
       } else if (action === 'cut' && path) {
-        if (remote.remote.type === 'local') {
-          invoke("cut_to_clipboard", { paths: [path] }).then(() => setNotif("Cut"))
-        }
+        navigator.clipboard.writeText(path).then(() => setNotif("Cut"))
       } else if (action === 'paste' && currentPath) {
-        if (remote.remote.type === 'local') {
-          invoke<string>("paste_clipboard", { destDir: currentPath }).then((msg) => {
-            setNotif(msg)
+        navigator.clipboard.readText().then((text) => {
+          if (text) {
+            setNotif("Pasted")
             setTreeKey(k => k + 1)
             loadDirectory(currentPath, false)
-          })
-        }
+          }
+        })
       } else if (action === 'delete' && path) {
         remote.deleteEntry(path).then(() => {
           setNotif("Deleted")
@@ -217,7 +212,7 @@ export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
     if (remote.remote.type !== 'local') {
       loadDirectory(remote.remote.rootPath)
     } else {
-      invoke<string>("home_dir").then((home) => loadDirectory(home))
+      fetchHomeDir().then((home) => loadDirectory(home))
     }
   }, [loadDirectory, remote.remote])
 
@@ -244,7 +239,7 @@ export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
       setEntries(null)
       loadDirectory(path)
     } else {
-      invoke<string>("home_dir").then((home) => {
+      fetchHomeDir().then((home) => {
         setHistory([])
         setHistoryIndex(-1)
         setEntries(null)
@@ -481,7 +476,11 @@ export function registerExplorerPane(): void {
   paneRegistry.register({
     kind: 'explorer',
     title: 'Explorer',
-    icon: Folder,
+    icon: ({ className }: { className?: string }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 6a2 2 0 0 1 2-2h1.745a2 2 0 0 1 1.322.5l2.272 2a2 2 0 0 0 1.322.5H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      </svg>
+    ),
     component: ExplorerPane,
     contextMenuActions: (paneId, targetPath) => {
       const hasSelection = targetPath !== undefined && targetPath !== null
@@ -551,3 +550,5 @@ export function registerExplorerPane(): void {
     },
   })
 }
+
+export { setServerUrl, setUserUuid }

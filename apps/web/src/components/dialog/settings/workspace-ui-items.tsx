@@ -15,7 +15,7 @@ import {
 import { arrayMove } from '@dnd-kit/sortable'
 import { Globe, ChevronDown, ChevronUp, Plus, GripVertical, Clock, Calendar, Zap, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { addonUiApi, addonApi, type AddonInfo, type AddonUiSetting, type AddonWorkspaceOverride } from '@/lib/api'
+import { addonUiApi, addonApi, type AddonMeta, type AddonUiSetting, type AddonWorkspaceOverride } from '@/lib/api'
 import { SettingsSection } from './shared'
 import { useToast } from '@/components/toast-provider'
 import { useAddonUiStore } from '@/store/addon-ui-store'
@@ -26,9 +26,9 @@ function itemKey(item: AddonUiSetting): string {
   return `${item.addon_id}::${item.item_id}`
 }
 
-function getItemDisplayInfo(item: AddonUiSetting, addons: AddonInfo[]) {
-  const addon = addons.find(a => a.id === item.addon_id)
-  const addonName = addon?.name ?? item.addon_id
+function getItemDisplayInfo(item: AddonUiSetting, manifests: Record<string, any>) {
+  const manifest = manifests[item.addon_id]
+  const addonName = manifests[item.addon_id]?.name ?? item.addon_id
 
   if (item.item_type === 'status') {
     const iconMap: Record<string, typeof Clock> = {
@@ -39,17 +39,17 @@ function getItemDisplayInfo(item: AddonUiSetting, addons: AddonInfo[]) {
     return { icon: Icon, label: item.item_id, addonName, color: 'text-blue-500' }
   }
 
-  const cmd = addon?.commands?.find((c: any) => c.name === item.item_id)
+  const cmd = manifest?.commands?.find((c: any) => c.name === item.item_id)
   const iconChar = cmd?.icon || item.item_id.charAt(0).toUpperCase()
   return { iconChar, label: cmd?.title || item.item_id, addonName, color: 'text-purple-500' }
 }
 
-function ItemPill({ item, addons, isDragging }: {
+function ItemPill({ item, manifests, isDragging }: {
   item: AddonUiSetting
-  addons: AddonInfo[]
+  manifests: Record<string, any>
   isDragging?: boolean
 }) {
-  const info = getItemDisplayInfo(item, addons)
+  const info = getItemDisplayInfo(item, manifests)
   return (
     <div className={cn(
       "flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] select-none transition-all",
@@ -69,9 +69,9 @@ function ItemPill({ item, addons, isDragging }: {
   )
 }
 
-function DragItem({ item, addons, zone }: {
+function DragItem({ item, manifests, zone }: {
   item: AddonUiSetting
-  addons: AddonInfo[]
+  manifests: Record<string, any>
   zone: string
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -80,7 +80,7 @@ function DragItem({ item, addons, zone }: {
   })
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
-      <ItemPill item={item} addons={addons} isDragging={isDragging} />
+      <ItemPill item={item} manifests={manifests} isDragging={isDragging} />
     </div>
   )
 }
@@ -106,7 +106,8 @@ function DropSlot({ id, children }: { id: string; children: React.ReactNode }) {
 export function WorkspaceUiItemsPanel() {
   const { showToast } = useToast()
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const [addons, setAddons] = useState<AddonInfo[]>([])
+  const [addonMetas, setAddonMetas] = useState<AddonMeta[]>([])
+  const [manifests, setManifests] = useState<Record<string, any>>({})
   const [globalSettings, setGlobalSettings] = useState<AddonUiSetting[]>([])
   const [workspaceOverrides, setWorkspaceOverrides] = useState<Map<string, string>>(new Map())
   const [loading, setLoading] = useState(true)
@@ -128,8 +129,17 @@ export function WorkspaceUiItemsPanel() {
         addonUiApi.getGlobalSettings(),
         addonUiApi.getEffectiveSettings(workspaceId),
       ])
-      setAddons(addonsData)
+      setAddonMetas(addonsData)
       setGlobalSettings(globalData)
+
+      // Fetch manifests for display info
+      const manifestMap: Record<string, any> = {}
+      await Promise.allSettled(addonsData.map(async (meta) => {
+        try {
+          manifestMap[meta.id] = await addonApi.getManifest(meta.id)
+        } catch {}
+      }))
+      setManifests(manifestMap)
 
       // Build override map from effective data
       const overrides = new Map<string, string>()
@@ -243,7 +253,7 @@ export function WorkspaceUiItemsPanel() {
           <DropZone id="drop:pool" className="bg-background border border-border p-2 min-h-[60px]">
             <div className="flex flex-wrap gap-1.5">
               {poolItems.map(item => (
-                <DragItem key={itemKey(item)} item={item} addons={addons} zone="pool" />
+                <DragItem key={itemKey(item)} item={item} manifests={manifests} zone="pool" />
               ))}
               {poolItems.length === 0 && (
                 <span className="text-[10px] text-muted-foreground italic py-1">All items are in use</span>
@@ -267,7 +277,7 @@ export function WorkspaceUiItemsPanel() {
                 <span className="w-8 shrink-0 text-center">[—]</span>
                 {barLeftItems.map((item, index) => (
                   <DropSlot key={itemKey(item)} id={`slot:bar-left:${index}`}>
-                    <DragItem item={item} addons={addons} zone="bar-left" />
+                    <DragItem item={item} manifests={manifests} zone="bar-left" />
                   </DropSlot>
                 ))}
                 {barLeftItems.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
@@ -276,7 +286,7 @@ export function WorkspaceUiItemsPanel() {
               <DropZone id="drop:bar-right" className="flex items-center gap-1 shrink-0 p-1 rounded">
                 {barRightItems.map((item, index) => (
                   <DropSlot key={itemKey(item)} id={`slot:bar-right:${index}`}>
-                    <DragItem item={item} addons={addons} zone="bar-right" />
+                    <DragItem item={item} manifests={manifests} zone="bar-right" />
                   </DropSlot>
                 ))}
                 {barRightItems.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
@@ -301,7 +311,7 @@ export function WorkspaceUiItemsPanel() {
               </div>
               {tabItems.map((item, index) => (
                 <DropSlot key={itemKey(item)} id={`slot:tab:${index}`}>
-                  <DragItem item={item} addons={addons} zone="tab" />
+                  <DragItem item={item} manifests={manifests} zone="tab" />
                 </DropSlot>
               ))}
               <Button variant="ghost" size="icon-xs"><ChevronUp className="size-3" /></Button>
@@ -314,7 +324,7 @@ export function WorkspaceUiItemsPanel() {
         <DragOverlay dropAnimation={null}>
           {activeDrag && (
             <div className="cursor-grabbing opacity-90">
-              <ItemPill item={activeDrag.item} addons={addons} />
+              <ItemPill item={activeDrag.item} manifests={manifests} />
             </div>
           )}
         </DragOverlay>,

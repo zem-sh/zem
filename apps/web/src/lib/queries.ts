@@ -6,6 +6,7 @@ import {
   paneApi,
   tabApi,
   workspaceApi,
+  notificationApi,
   WsConnection,
   requestWsToken,
   decodeJson,
@@ -98,7 +99,20 @@ export function useEventsWatcher() {
                 }
               }
 
-              // Handle addon status updates - refresh addon status data
+              if (eventType === 'notification_pushed' || eventType === 'notification_removed') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  const wsId = useConnectionStore.getState().activeWorkspace?.workspaceId
+                  const userUuid = getCurrentUserUuid()
+                  if (wsId) {
+                    qc.invalidateQueries({ queryKey: [...queryKeys.notifications, wsId, userUuid] })
+                  }
+                } catch {
+                  qc.invalidateQueries({ queryKey: queryKeys.notifications })
+                }
+              }
+
+              // Handle addon status updates - dispatch DOM event so status bar refreshes
               if (eventType === 'addon_status_updated') {
                 try {
                   const payload = JSON.parse(event.payload)
@@ -106,7 +120,17 @@ export function useEventsWatcher() {
                 } catch {
                   window.dispatchEvent(new CustomEvent('addon_status_updated', { detail: {} }))
                 }
+              }
+
+              // Handle addon list changes (install/uninstall/update) - refresh the lightweight list and manifests
+              if (eventType === 'addon_list_changed') {
                 qc.invalidateQueries({ queryKey: ['addons'] })
+                qc.invalidateQueries({ queryKey: ['addon-manifest'] })
+              }
+
+              // Handle addon collection settings changes - refresh sidebar
+              if (eventType === 'addon_collection_settings_changed') {
+                window.dispatchEvent(new CustomEvent('addon_collection_settings_changed', { detail: {} }))
               }
 
               // Handle addon UI settings changes - refresh status bar and tab bar
@@ -186,10 +210,11 @@ export async function updateTab(id: number, name?: string, icon?: string, positi
   return result
 }
 
-export async function updatePane(id: number, args?: { name?: string; cwd?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string }) {
+export async function updatePane(id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string }) {
   const result = await paneApi.update(id, args ? {
     name: args.name,
     cwd: args.cwd,
+    icon: args.icon,
     status: args.status,
     width: args.width,
     height: args.height,
@@ -197,15 +222,31 @@ export async function updatePane(id: number, args?: { name?: string; cwd?: strin
     rowIdx: args.row_idx,
     position: args.position,
   } : undefined)
+  invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
 export async function createPane(args: CreatePaneArgs) {
+  let cwd = args.cwd
+  if (!cwd) {
+    try {
+      const activeWorkspace = useConnectionStore.getState().activeWorkspace
+      if (activeWorkspace?.focusedProjectId) {
+        const project = await projectApi.get(activeWorkspace.focusedProjectId)
+        if (project.cwd) {
+          cwd = project.cwd
+        } else if (project.workspace_id) {
+          const ws = await workspaceApi.get(project.workspace_id)
+          if (ws.base_directory) cwd = ws.base_directory
+        }
+      }
+    } catch {}
+  }
   const result = await paneApi.create({
     tabId: args.tab_id,
     kind: args.kind,
     name: args.name,
-    cwd: args.cwd,
+    cwd,
     icon: args.icon,
     description: args.description,
     width: args.width,
@@ -231,6 +272,7 @@ export const queryKeys = {
   panes: (tabId: number) => ['panes', tabId] as const,
   env: (projectId: number) => ['env', projectId] as const,
   tasks: (projectId: number) => ['tasks', projectId] as const,
+  notifications: ['notifications'] as const,
 } as const
 
 // ─── Project Queries ────────────────────────────────────────────────────────
@@ -281,6 +323,7 @@ export interface TreeTab {
 export interface TreeProject {
   id: number
   name: string
+  icon: string | null
   customName: boolean
   pinned: boolean
   tabs: TreeTab[]
@@ -393,6 +436,7 @@ export function useProjectsTree() {
     return {
       id: project.id,
       name: project.name,
+      icon: project.icon ?? null,
       customName: true,
       pinned: project.pinned,
       tabs: treeTabs,
@@ -493,6 +537,7 @@ export function useUpdatePane() {
       id: number
       name?: string
       cwd?: string
+      icon?: string
       status?: string
       width?: number
       height?: number
@@ -502,6 +547,7 @@ export function useUpdatePane() {
     }) => paneApi.update(params.id, {
       name: params.name,
       cwd: params.cwd,
+      icon: params.icon,
       status: params.status,
       width: params.width,
       height: params.height,
@@ -509,7 +555,9 @@ export function useUpdatePane() {
       rowIdx: params.row_idx,
       position: params.position,
     }),
-    onSuccess: () => {},
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['panes'] })
+    },
   })
 }
 
@@ -663,8 +711,8 @@ export function useWorkspace(id: number | undefined) {
 export function useCreateWorkspace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: { name: string }) => {
-      return workspaceApi.create(params.name)
+    mutationFn: async (params: { name: string; baseDirectory?: string | null }) => {
+      return workspaceApi.create(params.name, params.baseDirectory)
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
@@ -681,6 +729,152 @@ export function useDeleteWorkspace() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
       qc.invalidateQueries({ queryKey: ['projects'] })
+    },
+  })
+}
+
+export function useRenameWorkspace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (params: { id: number; name: string }) => {
+      await workspaceApi.rename(params.id, params.name)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(variables.id) })
+    },
+  })
+}
+
+export function useSetWorkspaceBaseDirectory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (params: { id: number; baseDirectory: string | null }) => {
+      await workspaceApi.setBaseDirectory(params.id, params.baseDirectory)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(variables.id) })
+    },
+  })
+}
+
+export function useLockWorkspace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await workspaceApi.lock(id)
+    },
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(id) })
+    },
+  })
+}
+
+export function useUnlockWorkspace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await workspaceApi.unlock(id)
+    },
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
+      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(id) })
+    },
+  })
+}
+
+export function useWorkspaceUsers(id: number | undefined) {
+  return useQuery({
+    queryKey: ['workspace-users', id],
+    queryFn: async () => {
+      return workspaceApi.listUsers(id!)
+    },
+    enabled: id != null,
+  })
+}
+
+export function useAddWorkspaceUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (params: { id: number; userId: string; role: string }) => {
+      await workspaceApi.addUser(params.id, params.userId, params.role)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ['workspace-users', variables.id] })
+    },
+  })
+}
+
+export function useRemoveWorkspaceUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (params: { id: number; userId: string }) => {
+      await workspaceApi.removeUser(params.id, params.userId)
+    },
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ['workspace-users', variables.id] })
+    },
+  })
+}
+
+// ─── Notification Queries ─────────────────────────────────────────────────
+
+export function useNotifications() {
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const workspaceId = activeWorkspace?.workspaceId
+  const userUuid = getCurrentUserUuid()
+
+  return useQuery({
+    queryKey: [...queryKeys.notifications, workspaceId, userUuid],
+    queryFn: async () => {
+      if (!workspaceId) return []
+      const scoped = await notificationApi.list({ scope_type: 'workspace', scope_id: workspaceId, for_user: userUuid || undefined })
+      const global = await notificationApi.list({ scope_type: 'global', for_user: userUuid || undefined })
+      return [...scoped, ...global]
+    },
+    enabled: !!workspaceId,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
+export function useMarkNotificationRead() {
+  const qc = useQueryClient()
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const workspaceId = activeWorkspace?.workspaceId
+  const userUuid = getCurrentUserUuid()
+  return useMutation({
+    mutationFn: (id: number) => notificationApi.markRead(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
+    },
+  })
+}
+
+export function useRemoveNotification() {
+  const qc = useQueryClient()
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const workspaceId = activeWorkspace?.workspaceId
+  const userUuid = getCurrentUserUuid()
+  return useMutation({
+    mutationFn: (id: number) => notificationApi.remove(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
+    },
+  })
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient()
+  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const workspaceId = activeWorkspace?.workspaceId
+  const userUuid = getCurrentUserUuid()
+  return useMutation({
+    mutationFn: () => notificationApi.markAllRead(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
     },
   })
 }

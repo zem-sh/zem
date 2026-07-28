@@ -7,6 +7,9 @@ export function setBaseUrl(url: string) {
   import('@zem/terminal-pane').then(m => {
     if ('setServerUrl' in m) (m as any).setServerUrl(url)
   }).catch(() => {})
+  import('@zem/explorer-pane').then(m => {
+    if ('setServerUrl' in m) (m as any).setServerUrl(url)
+  }).catch(() => {})
 }
 
 export function getBaseUrl(): string {
@@ -15,10 +18,42 @@ export function getBaseUrl(): string {
 
 export function setCurrentUserUuid(uuid: string) {
   _currentUserUuid = uuid
+  import('@zem/explorer-pane').then(m => {
+    if ('setUserUuid' in m) (m as any).setUserUuid(uuid)
+  }).catch(() => {})
 }
 
 export function getCurrentUserUuid(): string {
   return _currentUserUuid
+}
+
+export async function addonCommand<T>(addonId: string, command: string, params: Record<string, unknown>, pane?: string): Promise<T> {
+  const body: Record<string, unknown> = {
+    params: JSON.stringify({ ...params, user_uuid: _currentUserUuid }),
+  }
+  if (pane) body.pane = pane
+  const res = await fetch(`${_baseUrl}/api/addon/${addonId}/commands/${command}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-UUID': _currentUserUuid,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(`addon error ${res.status}: ${text}`)
+  }
+  const body_parsed = await res.json()
+  const data = body_parsed.data || body_parsed
+  if (data.error) {
+    throw new Error(data.error)
+  }
+  try {
+    return JSON.parse(data.result || '{}') as T
+  } catch {
+    throw new Error(`failed to parse addon response: raw="${data.result}" body=${JSON.stringify(body_parsed)}`)
+  }
 }
 
 export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {

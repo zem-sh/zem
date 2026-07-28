@@ -1,10 +1,55 @@
 import { useState, useCallback } from 'react'
-import { invoke } from '@tauri-apps/api/core'
 import type {
   RemoteConnectionType,
   RemoteConnectionConfig,
   RemoteFileEntry,
 } from '../types'
+
+let _serverUrl = ''
+let _userUuid = ''
+
+export function setServerUrl(url: string) {
+  _serverUrl = url
+}
+
+export function setUserUuid(uuid: string) {
+  _userUuid = uuid
+}
+
+function getCurrentUserUuid(): string {
+  return _userUuid
+}
+
+export async function addonCommand<T>(command: string, params: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`${_serverUrl}/api/addon/com.zem.explorer/commands/${command}`, {
+    method: 'POST',
+    headers: apiHeaders(),
+    body: JSON.stringify({
+      params: JSON.stringify({ ...params, user_uuid: getCurrentUserUuid() }),
+      pane: 'explorer',
+    }),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(`addon error ${res.status}: ${text}`)
+  }
+  const body = await res.json()
+  const data = body.data || body
+  if (data.error) {
+    throw new Error(data.error)
+  }
+  const raw = data.result || '{}'
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    throw new Error(`failed to parse addon response: raw="${raw}" body=${JSON.stringify(body)}`)
+  }
+}
+
+export async function fetchHomeDir(): Promise<string> {
+  const res = await addonCommand<{ path: string }>('get_home_dir', {})
+  return res.path
+}
 
 export interface RemoteState {
   type: RemoteConnectionType
@@ -18,6 +63,27 @@ const EMPTY_REMOTE: RemoteState = {
   connectionId: null,
   config: null,
   rootPath: '',
+}
+
+function apiHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    ...(_userUuid ? { 'X-User-UUID': _userUuid } : {}),
+  }
+}
+
+async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
+  const res = await fetch(`${_serverUrl}${path}`, {
+    headers: { ...apiHeaders(), ...opts?.headers as Record<string, string> },
+    ...opts,
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(`API error ${res.status}: ${text}`)
+  }
+  const text = await res.text()
+  if (!text) return undefined as T
+  return JSON.parse(text)
 }
 
 export function useRemoteConnection() {
@@ -40,58 +106,66 @@ export function useRemoteConnection() {
     setRemote(EMPTY_REMOTE)
   }, [])
 
-  const listDirectory = useCallback(
-    async (path: string) => {
-      if (remote.type === 'local') {
-        return invoke<import('../types').FileEntry[]>('list_directory', { path })
-      }
-      throw new Error('Remote file browsing not yet supported. Coming soon via addon.')
+  const withConnection = useCallback(
+    (params: Record<string, unknown>): Record<string, unknown> => {
+      if (remote.type === 'local' || !remote.config) return params
+      return { ...params, connection: remote.config }
     },
     [remote],
+  )
+
+  const listDirectory = useCallback(
+    async (path: string) => {
+      const res = await addonCommand<{ items: import('../types').FileEntry[] }>(
+        'list_directory',
+        withConnection({ path, show_hidden: true }),
+      )
+      return res.items
+    },
+    [remote, withConnection],
   )
 
   const readFile = useCallback(
-    async (_path: string) => {
-      throw new Error('Remote file reading not yet supported. Coming soon via addon.')
+    async (path: string) => {
+      const res = await addonCommand<{ content: string; size: number }>(
+        'read_file',
+        withConnection({ path }),
+      )
+      return res.content
     },
-    [remote],
+    [remote, withConnection],
   )
 
   const writeFile = useCallback(
-    async (_path: string, _data: string) => {
-      throw new Error('Remote file writing not yet supported. Coming soon via addon.')
+    async (path: string, data: string) => {
+      await addonCommand('write_file', withConnection({ path, content: data }))
     },
-    [remote],
+    [remote, withConnection],
   )
 
   const deleteEntry = useCallback(
     async (path: string) => {
-      if (remote.type === 'local') {
-        return invoke('delete_entry', { path })
-      }
-      throw new Error('Remote file deletion not yet supported. Coming soon via addon.')
+      await addonCommand('delete_entry', withConnection({ path }))
     },
-    [remote],
+    [remote, withConnection],
   )
 
   const renameEntry = useCallback(
     async (oldPath: string, newPath: string) => {
-      if (remote.type === 'local') {
-        return invoke('rename_entry', { oldPath, newPath })
-      }
-      throw new Error('Remote file rename not yet supported. Coming soon via addon.')
+      await addonCommand('rename_entry', withConnection({ from: oldPath, to: newPath }))
     },
-    [remote],
+    [remote, withConnection],
   )
 
   const createEntry = useCallback(
     async (path: string, isDir: boolean) => {
-      if (remote.type === 'local') {
-        return invoke('create_entry', { path, isDir })
+      if (isDir) {
+        await addonCommand('create_directory', withConnection({ path }))
+      } else {
+        await addonCommand('write_file', withConnection({ path, content: '' }))
       }
-      throw new Error('Remote file creation not yet supported. Coming soon via addon.')
     },
-    [remote],
+    [remote, withConnection],
   )
 
   return {

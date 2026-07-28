@@ -60,9 +60,26 @@ pub async fn create_project(
     let workspace_id = body.workspace_id.unwrap_or(0);
     if workspace_id > 0 {
         check_workspace_access(&ctx, workspace_id, &auth, &Permission::Write).await?;
+
+        // Validate project cwd is within workspace base_directory
+        if let Some(ref cwd) = body.cwd {
+            let workspace = ctx.db.get_workspace(workspace_id).await?
+                .ok_or_else(|| not_found("workspace not found"))?;
+            crate::util::path::validate_project_cwd(cwd, workspace.base_directory.as_deref())
+                .map_err(|e| bad_request(e.to_string()))?;
+        }
+
+        // Validate project base_directory is within workspace base_directory
+        if let Some(ref base_dir) = body.base_directory {
+            let workspace = ctx.db.get_workspace(workspace_id).await?
+                .ok_or_else(|| not_found("workspace not found"))?;
+            crate::util::path::validate_project_base(base_dir, workspace.base_directory.as_deref())
+                .map_err(|e| bad_request(e.to_string()))?;
+        }
     }
     let mut project = Project::new(body.name, workspace_id);
     project.cwd = body.cwd;
+    project.base_directory = body.base_directory;
     project.icon = body.icon;
     let project = ctx.db.upsert_project(&project).await?;
 
@@ -106,11 +123,28 @@ pub async fn update_project(
         .ok_or_else(|| not_found("project not found"))?;
     if original.workspace_id > 0 {
         check_workspace_access(&ctx, original.workspace_id, &auth, &Permission::Write).await?;
+
+        // Validate project cwd is within workspace base_directory
+        if let Some(ref cwd) = body.cwd {
+            let workspace = ctx.db.get_workspace(original.workspace_id).await?
+                .ok_or_else(|| not_found("workspace not found"))?;
+            crate::util::path::validate_project_cwd(cwd, workspace.base_directory.as_deref())
+                .map_err(|e| bad_request(e.to_string()))?;
+        }
+
+        // Validate project base_directory is within workspace base_directory
+        if let Some(ref base_dir) = body.base_directory {
+            let workspace = ctx.db.get_workspace(original.workspace_id).await?
+                .ok_or_else(|| not_found("workspace not found"))?;
+            crate::util::path::validate_project_base(base_dir, workspace.base_directory.as_deref())
+                .map_err(|e| bad_request(e.to_string()))?;
+        }
     }
 
     let mut project = original.clone();
     if let Some(name) = body.name { project.name = name; }
     if let Some(cwd) = body.cwd { project.cwd = Some(cwd); }
+    if let Some(base_dir) = body.base_directory { project.base_directory = Some(base_dir); }
     if let Some(icon) = body.icon { project.icon = Some(icon); }
     if let Some(pinned) = body.pinned { project.pinned = pinned; }
     if let Some(active_env) = body.active_environment_id { project.active_environment_id = Some(active_env); }

@@ -10,11 +10,12 @@ import { TrafficLights } from './traffic-lights'
 import { Accordion } from './accordion'
 import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
+import { NewWorkspaceDialog } from './dialog/new-workspace-dialog'
 import { useWorkspaces, useCreateWorkspace, useDeleteWorkspace } from '@/lib/queries'
-import { useDialogStore } from '@/store/dialog-store'
 import { timeAgo } from '@/lib/api'
 import { useLoaderStore } from '@/store/loader-store'
 import { LayersOne, LayersThree } from '@mynaui/icons-react'
+import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 
 interface Workspace {
   id: number
@@ -38,12 +39,22 @@ export function WelcomeScreen() {
   const [serverUsername, setServerUsername] = useState<Record<string, string>>({})
   const [serverRole, setServerRole] = useState<Record<string, string>>({})
   const [adminDialogServer, setAdminDialogServer] = useState<ServerConfig | null>(null)
+  const [initialAdminTab, setInitialAdminTab] = useState('info')
+  const [initialAdminWorkspaceId, setInitialAdminWorkspaceId] = useState<number | undefined>()
+  const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
   const qc = useQueryClient()
+
+  const handleCreateWorkspace = (name: string, baseDirectory: string | null) => {
+    createWorkspace.mutate({ name, baseDirectory }, {
+      onSuccess: () => {
+        setNewWorkspaceOpen(false)
+      }
+    })
+  }
 
   const { data: workspaces } = useWorkspaces(expandedServers.size > 0)
   const createWorkspace = useCreateWorkspace()
   const deleteWorkspace = useDeleteWorkspace()
-  const showTextEdit = useDialogStore(s => s.showTextEdit)
   const setActiveWorkspace = useConnectionStore(s => s.setActiveWorkspace)
 
   const checkServerHealth = async (server: ServerConfig) => {
@@ -241,7 +252,42 @@ export function WelcomeScreen() {
                       }
                     }}
                     title={
-                      <div className="flex items-center gap-3 w-full p-3 m-1 text-left hover:bg-accent/50 transition-colors rounded-xl">
+                      <div
+                        className="flex items-center gap-3 w-full p-3 m-1 text-left hover:bg-accent/50 transition-colors rounded-xl"
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          const items: ContextMenuEntry[] = [
+                            {
+                              type: 'item',
+                              label: 'Edit',
+                              onClick: () => handleEditServer(server, e)
+                            },
+                            ...(serverRole[server.id] === 'admin' ? [{
+                              type: 'item' as const,
+                              label: 'Settings',
+                              onClick: () => {
+                                setAdminDialogServer(server)
+                                setInitialAdminTab('info')
+                                setInitialAdminWorkspaceId(undefined)
+                              }
+                            }] : []),
+                            { type: 'separator' as const },
+                            {
+                              type: 'item',
+                              label: 'New Workspace',
+                              onClick: () => setNewWorkspaceOpen(true)
+                            },
+                            { type: 'separator' as const },
+                            {
+                              type: 'item',
+                              label: 'Delete',
+                              danger: true,
+                              onClick: () => handleDeleteServer(server.id, e)
+                            },
+                          ]
+                          useContextMenuStore.getState().show(e.clientX, e.clientY, items)
+                        }}
+                      >
                         <ChevronRight
                           className={cn(
                             "size-4 text-muted-foreground transition-transform duration-200 shrink-0",
@@ -282,6 +328,8 @@ export function WelcomeScreen() {
                             onClick={(e) => {
                               e.stopPropagation()
                               setAdminDialogServer(server)
+                              setInitialAdminTab('info')
+                              setInitialAdminWorkspaceId(undefined)
                             }}
                             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
                             title="Server settings"
@@ -316,16 +364,7 @@ export function WelcomeScreen() {
                             </div>
                             <Button
                               variant="ghost"
-                              onClick={async () => {
-                                const name = await showTextEdit({
-                                  title: 'New Workspace',
-                                  defaultValue: `Workspace ${Date.now()}`,
-                                  confirmLabel: 'Create',
-                                })
-                                if (name) {
-                                  createWorkspace.mutate({ name })
-                                }
-                              }}
+                              onClick={() => setNewWorkspaceOpen(true)}
                             >
                               <Plus className="size-3.5" />
                               New Workspace
@@ -338,6 +377,26 @@ export function WelcomeScreen() {
                                 <div
                                   key={workspace.id}
                                   className="flex items-center gap-2 p-2 rounded-lg bg-accent/30 hover:bg-accent/50"
+                                  onContextMenu={(e) => {
+                                    e.preventDefault()
+                                    useContextMenuStore.getState().show(e.clientX, e.clientY, [
+                                      {
+                                        type: 'item',
+                                        label: 'Edit',
+                                        onClick: () => {
+                                          setAdminDialogServer(server)
+                                          setInitialAdminTab('workspaces')
+                                          setInitialAdminWorkspaceId(workspace.id)
+                                        }
+                                      },
+                                      {
+                                        type: 'item',
+                                        label: 'Delete',
+                                        danger: true,
+                                        onClick: () => deleteWorkspace.mutate(workspace.id)
+                                      }
+                                    ])
+                                  }}
                                 >
                                   <button
                                     onClick={() => handleWorkspaceClick(workspace)}
@@ -351,6 +410,20 @@ export function WelcomeScreen() {
                                       </div>
                                     </div>
                                   </button>
+                                  {serverRole[server.id] === 'admin' && (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setAdminDialogServer(server)
+                                        setInitialAdminTab('workspaces')
+                                        setInitialAdminWorkspaceId(workspace.id)
+                                      }}
+                                      className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                                      title="Workspace settings"
+                                    >
+                                      <Settings className="size-3.5" />
+                                    </button>
+                                  )}
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation()
@@ -383,6 +456,13 @@ export function WelcomeScreen() {
         </div>
       </div>
 
+      <NewWorkspaceDialog
+        open={newWorkspaceOpen}
+        onOpenChange={setNewWorkspaceOpen}
+        onCreate={handleCreateWorkspace}
+        loading={createWorkspace.isPending}
+      />
+
       <ServerDialog
         open={addServerOpen}
         onOpenChange={setAddServerOpen}
@@ -397,9 +477,11 @@ export function WelcomeScreen() {
       {adminDialogServer && (
         <AdminDialog
           open={!!adminDialogServer}
-          onOpenChange={(open) => { if (!open) setAdminDialogServer(null) }}
+          onOpenChange={(open) => { if (!open) { setAdminDialogServer(null); setInitialAdminTab('info'); setInitialAdminWorkspaceId(undefined) } }}
           serverAddress={adminDialogServer.address}
           serverUuid={adminDialogServer.uuid}
+          initialTab={initialAdminTab}
+          initialWorkspaceId={initialAdminWorkspaceId}
         />
       )}
 

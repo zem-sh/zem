@@ -256,7 +256,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
 
     if let Some(preset_workspace) = preset.workspaces.first() {
         let workspace = db
-            .create_workspace(&preset_workspace.name, owner_user_id)
+            .create_workspace(&preset_workspace.name, owner_user_id, None)
             .await?;
         for preset_project in &preset_workspace.projects {
             create_project_from_preset(db, workspace.id, preset_project).await?;
@@ -266,7 +266,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
 
     if !preset.projects.is_empty() {
         let workspace = db
-            .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id)
+            .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id, None)
             .await?;
         for preset_project in &preset.projects {
             create_project_from_preset(db, workspace.id, preset_project).await?;
@@ -275,7 +275,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
     }
 
     let workspace = db
-        .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id)
+        .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id, None)
         .await?;
 
     if !preset.tabs.is_empty() {

@@ -6,6 +6,8 @@ members = [
     "addons/general",
     "addons/stats",
     "addons/terminal",
+    "addons/version-control",
+    "addons/explorer",
     "apps/app/src-tauri",
 ]
 

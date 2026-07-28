@@ -4,6 +4,7 @@ import { StatsIcon } from './icons'
 import { CpuCard, MemoryCard, GpuCard, DiskCard, NetworkCard, BatteryCard } from './cards'
 import { ProcessesTable } from './processes-table'
 import { useStatsData } from './hooks/use-stats-data'
+import type { ProcessInfo } from './types'
 import { StatsCardSkeleton, ProcessTableSkeleton } from './components/ui/stats-card-skeleton'
 import './styles.css'
 
@@ -108,7 +109,7 @@ export function StatsPane({ paneId }: PaneComponentProps) {
   return <StatsPaneInner cards={visibleCards} processes={processes} />
 }
 
-function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; processes: unknown }) {
+function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; processes: ProcessInfo[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const columns = useGridColumns(containerRef)
 

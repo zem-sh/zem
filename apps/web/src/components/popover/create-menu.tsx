@@ -82,15 +82,12 @@ export function CreateMenu() {
               <span>New Pane</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="min-w-48">
-              {allPanes.map(p => {
-                const Icon = p.icon
-                return (
-                  <DropdownMenuItem key={p.kind} onClick={() => handleNewPane(p.kind)}>
-                    <Icon className="size-3.5 shrink-0" />
-                    <span>{p.title}</span>
-                  </DropdownMenuItem>
-                )
-              })}
+              {allPanes.map(p => (
+                <DropdownMenuItem key={p.kind} onClick={() => handleNewPane(p.kind)}>
+                  <p.icon className="size-3.5 shrink-0" />
+                  <span>{p.title}</span>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </DropdownMenuContent>

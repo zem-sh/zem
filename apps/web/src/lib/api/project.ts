@@ -1,0 +1,30 @@
+import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
+import type { Project } from './types'
+
+export const projectApi = {
+  list: async (workspaceId?: number) => {
+    const params = workspaceId ? `?workspace_id=${workspaceId}` : ''
+    const res = await apiFetch<{ data: { items: Project[] } }>(`/api/project${params}`)
+    return res.data.items
+  },
+
+  get: async (id: number) => {
+    const res = await apiFetch<{ data: Project }>(`/api/project/${id}`)
+    return res.data
+  },
+
+  create: async (name: string, workspaceId?: number, cwd?: string, icon?: string) => {
+    const res = await apiPost<{ data: Project }>('/api/project', { name, workspace_id: workspaceId, cwd, icon })
+    return res.data
+  },
+
+  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) => {
+    const res = await apiPut<{ data: Project }>(`/api/project/${id}`, {
+      name, cwd, icon, pinned, active_environment_id: activeEnvironment,
+    })
+    return res.data
+  },
+
+  delete: (id: number) =>
+    apiDelete(`/api/project/${id}`),
+}

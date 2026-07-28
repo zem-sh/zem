@@ -1,7 +1,7 @@
 use anyhow::Result;
-use crate::Pane;
+use crate::{Pane, PaneMeta};
 
-use super::{pane_from_row, Database};
+use super::{pane_from_row, pane_meta_from_row, Database};
 
 impl Database {
     pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
@@ -86,6 +86,30 @@ impl Database {
         let mut panes = Vec::new();
         for row in rows {
             panes.push(pane_from_row(&row)?);
+        }
+        Ok(panes)
+    }
+
+    pub async fn list_pane_meta(&self, project_id: i32) -> Result<Vec<PaneMeta>> {
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.collection, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+            .bind(project_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut panes = Vec::new();
+        for row in rows {
+            panes.push(pane_meta_from_row(&row)?);
+        }
+        Ok(panes)
+    }
+
+    pub async fn list_pane_meta_by_tab(&self, tab_id: i32) -> Result<Vec<PaneMeta>> {
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, collection, created_at, updated_at FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+            .bind(tab_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let mut panes = Vec::new();
+        for row in rows {
+            panes.push(pane_meta_from_row(&row)?);
         }
         Ok(panes)
     }

@@ -1,4 +1,5 @@
-import { Bell, Chat, GitMerge, At, CheckCircle } from '@mynaui/icons-react'
+import { Bell } from '@mynaui/icons-react'
+import { useState } from 'react'
 import { ScrollFade } from '../scroll-fade'
 import {
   Popover,
@@ -10,167 +11,114 @@ import {
 } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/lib/queries'
+import { timeAgo, type Notification } from '@/lib/api'
+import { resolvePaneIcon } from '@/lib/pane-icons'
+import { DotmSquare17 } from '@/components/ui/dotm-square-17'
+import { getCurrentUserUuid } from '@/lib/api-client'
+import { useLayoutStore } from '@/store/layout-store'
 
-interface Notification {
-  id: string
-  type: 'mention' | 'comment' | 'update' | 'merge'
-  title: string
-  description: string
-  time: string
-  read: boolean
+const levelIcon: Record<string, string> = {
+  info: 'nerd:info-circle',
+  success: 'nerd:check-circle',
+  warning: 'nerd:warning',
+  error: 'nerd:xmark',
 }
 
-const notifications: Notification[] = [
-  {
-    id: '1',
-    type: 'mention',
-    title: 'Mentioned you in a comment',
-    description: 'on PR #142 — "Refactor auth flow"',
-    time: '2m ago',
-    read: false,
-  },
-  {
-    id: '2',
-    type: 'comment',
-    title: 'New reply on your thread',
-    description: 'Sara left feedback on the design spec',
-    time: '18m ago',
-    read: false,
-  },
-  {
-    id: '3',
-    type: 'update',
-    title: 'Build succeeded',
-    description: 'main #892 passed all checks',
-    time: '1h ago',
-    read: true,
-  },
-  {
-    id: '4',
-    type: 'merge',
-    title: 'PR merged',
-    description: '#138 "Add dark mode toggle" has been merged',
-    time: '3h ago',
-    read: true,
-  },
-  {
-    id: '5',
-    type: 'mention',
-    title: 'Mentioned you in a review',
-    description: 'on issue #207 — "Performance regression in dashboard"',
-    time: '5h ago',
-    read: true,
-  },
-  {
-    id: '6',
-    type: 'comment',
-    title: 'Comment on your PR',
-    description: 'Jake requested changes on #155',
-    time: '6h ago',
-    read: true,
-  },
-  {
-    id: '7',
-    type: 'update',
-    title: 'Deploy completed',
-    description: 'v2.4.1 rolled out to production',
-    time: '8h ago',
-    read: true,
-  },
-  {
-    id: '8',
-    type: 'merge',
-    title: 'PR merged',
-    description: '#149 "Update onboarding copy" has been merged',
-    time: '12h ago',
-    read: true,
-  },
-  {
-    id: '9',
-    type: 'comment',
-    title: 'Thread resolved',
-    description: 'Design review thread marked as resolved',
-    time: '1d ago',
-    read: true,
-  },
-  {
-    id: '10',
-    type: 'update',
-    title: 'CI pipeline fixed',
-    description: 'Flaky test in auth module has been quarantined',
-    time: '1d ago',
-    read: true,
-  },
-  {
-    id: '11',
-    type: 'mention',
-    title: 'Mentioned in standup',
-    description: 'Alex tagged you in the weekly sync notes',
-    time: '2d ago',
-    read: true,
-  },
-  {
-    id: '12',
-    type: 'merge',
-    title: 'PR merged',
-    description: '#131 "Migrate settings to new API" has been merged',
-    time: '3d ago',
-    read: true,
-  },
-]
-
-const unreadCount = notifications.filter(n => !n.read).length
-
-const iconMap = {
-  mention: At,
-  comment: Chat,
-  update: CheckCircle,
-  merge: GitMerge,
+const levelColor: Record<string, string> = {
+  info: 'text-blue-400',
+  success: 'text-emerald-400',
+  warning: 'text-amber-400',
+  error: 'text-red-400',
 }
 
-const iconColor = {
-  mention: 'text-blue-400',
-  comment: 'text-amber-400',
-  update: 'text-emerald-400',
-  merge: 'text-purple-400',
-}
-
-function NotificationItem({ notification }: { notification: Notification }) {
-  const Icon = iconMap[notification.type]
+function NotificationItem({ notification, onMarkRead, onAction }: {
+  notification: Notification
+  onMarkRead: (id: number) => void
+  onAction: (notification: Notification) => void
+}) {
+  const iconKey = levelIcon[notification.level] ?? levelIcon.info
+  const color = levelColor[notification.level] ?? levelColor.info
+  const userUuid = getCurrentUserUuid()
+  const readBy = typeof notification.read_by === 'string' ? JSON.parse(notification.read_by) : (notification.read_by ?? {})
+  const isRead = readBy[userUuid] ?? false
+  const nerdCode = resolvePaneIcon(iconKey)
+  const hasAction = !!notification.action
 
   return (
     <button
       className={cn(
         'flex w-full items-start gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-foreground/5',
-        !notification.read && 'bg-foreground/[0.03]'
+        !isRead && 'bg-foreground/[0.03]',
+        hasAction && 'cursor-pointer'
       )}
+      onClick={() => {
+        if (!isRead) onMarkRead(notification.id)
+        if (hasAction) onAction(notification)
+      }}
     >
-      <div className={cn('mt-0.5 shrink-0', iconColor[notification.type])}>
-        <Icon strokeWidth={2} className="size-4" />
-      </div>
+      {nerdCode && (
+        <span className={cn('mt-0.5 shrink-0', color)} style={{ fontFamily: "'SymbolsNerdFontMono', monospace", fontSize: '1.125rem' }}>
+          {nerdCode}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">
             {notification.title}
           </span>
-          {!notification.read && (
+          {!isRead && (
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
           )}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {notification.description}
-        </p>
+        {notification.body && (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {notification.body}
+          </p>
+        )}
       </div>
-      <span className="shrink-0 text-[11px] text-muted-foreground">
-        {notification.time}
-      </span>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className="text-[11px] text-muted-foreground">
+          {timeAgo(notification.created_at)}
+        </span>
+        {notification.source && (
+          <span className="text-[10px] text-muted-foreground/60">
+            {notification.source}
+          </span>
+        )}
+      </div>
     </button>
   )
 }
 
 export function NotificationPopover() {
+  const { data: notifications = [], isLoading } = useNotifications()
+  const markRead = useMarkNotificationRead()
+  const markAllRead = useMarkAllNotificationsRead()
+  const focusPaneById = useLayoutStore(s => s.focusPaneById)
+  const [open, setOpen] = useState(false)
+
+  const userUuid = getCurrentUserUuid()
+  const unreadCount = notifications.filter(n => {
+    const readBy = typeof n.read_by === 'string' ? JSON.parse(n.read_by) : (n.read_by ?? {})
+    return !(readBy[userUuid]) && !n.silent
+  }).length
+
+  const handleAction = (notification: Notification) => {
+    if (!notification.action) return
+    try {
+      const action = JSON.parse(notification.action)
+      switch (action.type) {
+        case 'pane:open':
+          if (action.pane_id) focusPaneById(action.pane_id)
+          break
+      }
+    } catch {}
+    setOpen(false)
+  }
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button size="icon-lg" variant="ghost" />}>
         <div className="relative">
           <Bell strokeWidth={2.5} />
@@ -185,22 +133,39 @@ export function NotificationPopover() {
         side="bottom"
         align="center"
         sideOffset={10}
-        className="w-96 p-0 gap-0"
+        className="w-86 h-80 p-0 gap-0"
       >
         <PopoverArrow />
         <PopoverHeader className="flex-row items-center justify-between border-b border-border px-3 py-2.5">
           <PopoverTitle>Notifications</PopoverTitle>
-          {unreadCount > 0 && (
-            <button className="text-xs text-muted-foreground transition-colors hover:text-foreground">
-              Mark all read
-            </button>
-          )}
+          <button
+            className="text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:pointer-events-none"
+            disabled={unreadCount === 0}
+            onClick={() => markAllRead.mutate()}
+          >
+            Mark all read
+          </button>
         </PopoverHeader>
 
-        <ScrollFade className="max-h-96 space-y-1.5 p-1.5">
-          {notifications.map(n => (
-            <NotificationItem key={n.id} notification={n} />
-          ))}
+        <ScrollFade className="flex-1 overflow-y-auto space-y-1.5 p-1.5">
+          {isLoading ? (
+            <div className="flex h-full items-center justify-center">
+              <DotmSquare17 size={24} dotSize={4} />
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              No notifications
+            </div>
+          ) : (
+            notifications.map(n => (
+              <NotificationItem
+                key={n.id}
+                notification={n}
+                onMarkRead={(id) => markRead.mutate(id)}
+                onAction={handleAction}
+              />
+            ))
+          )}
         </ScrollFade>
       </PopoverContent>
     </Popover>

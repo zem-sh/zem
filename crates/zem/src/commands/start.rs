@@ -212,7 +212,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addon_manager = Arc::new(addon_manager);
 
     // Now create addon_db_service with addon_manager
-    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone());
+    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone(), data_dir.to_path_buf());
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
@@ -231,10 +231,28 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Fire server_started event to all addons
     addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
 
+    // Notify addons about the focused project's CWD so they can update statuses
+    if let Ok(workspaces) = db.list_workspaces().await {
+        if let Some(ws) = workspaces.first() {
+            if let Some(project_id) = ws.focused_project_id {
+                if let Ok(Some(project)) = db.get_project(project_id).await {
+                    if let Some(ref cwd) = project.cwd {
+                        if !cwd.is_empty() {
+                            addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+                                "pane_id": 0,
+                                "cwd": cwd,
+                            })).await;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    api::serve(db, addon_manager.clone(), registry, &addr, event_tx, log_tx, log_buffer, log_level_handle)
+    api::serve(db, addon_manager.clone(), registry, &addr, data_dir, event_tx, log_tx, log_buffer, log_level_handle)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
 

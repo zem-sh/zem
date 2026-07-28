@@ -35,7 +35,7 @@ export const themes: ThemeDefinition[] = [
         '--ring': 'hsl(300deg 0% 63%)',
       },
       dark: {
-        '--background': 'hsl(0deg 0% 0%)',
+        '--background': 'hsl(0deg 0% 3.1%)',
         '--foreground': 'hsl(0deg 0% 100%)',
         '--card': 'hsl(224.9deg 2.8% 9.1%)',
         '--card-foreground': 'hsl(0deg 0% 98%)',
@@ -43,7 +43,7 @@ export const themes: ThemeDefinition[] = [
         '--popover-foreground': 'hsl(0deg 0% 98%)',
         '--primary': 'hsl(221deg 98.4% 48.4%)',
         '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
-        '--secondary': 'hsl(0deg 0% 3.1%)',
+        '--secondary': 'hsl(0deg 0% 0%)',
         '--secondary-foreground': 'hsl(0deg 0% 98%)',
         '--muted': 'hsl(300deg 0% 14.1%)',
         '--muted-foreground': 'hsl(240deg 0% 60.8%)',

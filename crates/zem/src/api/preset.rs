@@ -14,7 +14,7 @@ use crate::types::UserRole;
 
 pub fn router() -> Router<()> {
     Router::new()
-        .route("/", get(list_presets))
+        .route("/", get(list_presets).post(create_preset))
         .route("/load", post(load_preset))
         .route("/{name}", delete(delete_preset))
 }
@@ -22,6 +22,12 @@ pub fn router() -> Router<()> {
 #[derive(Deserialize, ToSchema)]
 pub struct LoadPresetBody {
     pub name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreatePresetBody {
+    pub name: String,
+    pub content: String,
 }
 
 #[utoipa::path(get, path = "/api/preset", tag = "presets",
@@ -33,6 +39,41 @@ pub async fn list_presets() -> Result<Json<ApiResponse<Vec<String>>>> {
         .map_err(|e| super::helpers::internal_error(format!("Failed to list presets: {}", e)))?;
     
     Ok(Json(ApiResponse { data: presets }))
+}
+
+#[utoipa::path(post, path = "/api/preset", tag = "presets",
+    request_body = CreatePresetBody,
+    responses((status = 200), (status = 400))
+)]
+pub async fn create_preset(
+    auth: AuthUser,
+    Json(body): Json<CreatePresetBody>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    if auth.role != UserRole::Admin {
+        return Err(forbidden("Admin access required to create presets"));
+    }
+
+    let data_dir = get_data_dir(None);
+    
+    // Validate TOML content
+    let _preset: crate::types::preset::Preset = toml::from_str(&body.content)
+        .map_err(|e| super::helpers::bad_request(format!("Invalid TOML content: {}", e)))?;
+    
+    // Write the preset file
+    let presets_dir = crate::constant::paths::get_presets_dir(&data_dir);
+    std::fs::create_dir_all(&presets_dir)
+        .map_err(|e| super::helpers::internal_error(format!("Failed to create presets directory: {}", e)))?;
+    
+    let path = presets_dir.join(format!("{}.toml", body.name));
+    std::fs::write(&path, &body.content)
+        .map_err(|e| super::helpers::internal_error(format!("Failed to write preset file: {}", e)))?;
+    
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({
+            "created": true,
+            "name": body.name,
+        }),
+    }))
 }
 
 #[utoipa::path(post, path = "/api/preset/load", tag = "presets",

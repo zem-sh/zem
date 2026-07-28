@@ -6,6 +6,7 @@ use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
 use crate::types::UserRole;
 
 pub(crate) mod addon;
+pub(crate) mod addon_collection;
 pub(crate) mod addon_ui;
 pub(crate) mod environment;
 pub(crate) mod notification;
@@ -118,8 +119,33 @@ pub struct Notification {
     pub source: String,
     pub scope_type: String,
     pub scope_id: Option<i32>,
-    pub read: bool,
+    pub for_user: Option<String>,
+    pub read_by: Option<String>,
+    pub silent: bool,
+    pub action: Option<String>,
     pub created_at: String,
+}
+
+impl Notification {
+    pub fn is_for_user(&self, user_uuid: &str) -> bool {
+        match &self.for_user {
+            None => true,
+            Some(json) => {
+                let users: Vec<String> = serde_json::from_str(json).unwrap_or_default();
+                users.iter().any(|u| u == user_uuid)
+            }
+        }
+    }
+
+    pub fn is_read_by(&self, user_uuid: &str) -> bool {
+        match &self.read_by {
+            None => false,
+            Some(json) => {
+                let reads: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
+                reads.get(user_uuid).and_then(|v| v.as_bool()).unwrap_or(false)
+            }
+        }
+    }
 }
 
 pub(crate) use rows::*;

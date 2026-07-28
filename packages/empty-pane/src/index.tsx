@@ -66,7 +66,11 @@ export function registerEmptyPane(): void {
   paneRegistry.register({
     kind: 'general',
     title: 'Empty',
-    icon: () => <svg width={12} height={12}></svg>,
+    icon: ({ className }: { className?: string }) => (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+      </svg>
+    ),
     component: EmptyPane,
     contextMenuActions: (paneId) => [
       {

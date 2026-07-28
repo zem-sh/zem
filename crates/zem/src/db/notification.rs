@@ -12,9 +12,12 @@ impl Database {
         source: &str,
         scope_type: &str,
         scope_id: Option<i32>,
+        for_user: Option<&str>,
+        silent: bool,
+        action: Option<&str>,
     ) -> Result<Notification> {
         let row = sqlx::query(
-            "INSERT INTO notifications (title, body, level, source, scope_type, scope_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id, title, body, level, source, scope_type, scope_id, read, created_at",
+            "INSERT INTO notifications (title, body, level, source, scope_type, scope_id, for_user, silent, action) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id, title, body, level, source, scope_type, scope_id, for_user, read_by, silent, action, created_at",
         )
         .bind(title)
         .bind(body)
@@ -22,6 +25,9 @@ impl Database {
         .bind(source)
         .bind(scope_type)
         .bind(scope_id)
+        .bind(for_user)
+        .bind(silent)
+        .bind(action)
         .fetch_one(&self.pool)
         .await
         .context("failed to insert notification")?;
@@ -34,10 +40,11 @@ impl Database {
         &self,
         scope_type: Option<&str>,
         scope_id: Option<i32>,
+        for_user: Option<&str>,
         unread_only: Option<bool>,
     ) -> Result<Vec<Notification>> {
         let mut query = QueryBuilder::new(
-            "SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE 1=1"
+            "SELECT id, title, body, level, source, scope_type, scope_id, for_user, read_by, silent, action, created_at FROM notifications WHERE 1=1"
         );
 
         if let Some(st) = scope_type {
@@ -46,12 +53,15 @@ impl Database {
         if let Some(si) = scope_id {
             query.push(" AND scope_id = ").push_bind(si);
         }
+        if let Some(fu) = for_user {
+            query.push(" AND (for_user IS NULL OR EXISTS (SELECT 1 FROM json_each(for_user) WHERE json_each.value = ").push_bind(fu).push("))");
+        }
         if unread_only == Some(true) {
             query.push(" AND read = FALSE");
         }
         query.push(" ORDER BY created_at DESC");
 
-        let rows = query.build_query_as::<(i32, String, String, String, String, String, Option<i32>, bool, String)>()
+        let rows = query.build_query_as::<(i32, String, String, String, String, String, Option<i32>, Option<String>, Option<String>, bool, Option<String>, String)>()
             .fetch_all(&self.pool)
             .await?;
 
@@ -63,14 +73,17 @@ impl Database {
             source: row.4,
             scope_type: row.5,
             scope_id: row.6,
-            read: row.7,
-            created_at: row.8,
+            for_user: row.7,
+            read_by: row.8,
+            silent: row.9,
+            action: row.10,
+            created_at: row.11,
         }).collect();
         Ok(notifications)
     }
 
     pub async fn get_notification(&self, id: i32) -> Result<Option<Notification>> {
-        let row = sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, read, created_at FROM notifications WHERE id = ?1")
+        let row = sqlx::query("SELECT id, title, body, level, source, scope_type, scope_id, for_user, read_by, silent, action, created_at FROM notifications WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -80,9 +93,20 @@ impl Database {
         }
     }
 
-    pub async fn mark_notification_read(&self, id: i32) -> Result<()> {
-        sqlx::query("UPDATE notifications SET read = TRUE WHERE id = ?1")
+    pub async fn mark_notification_read(&self, id: i32, user_uuid: &str) -> Result<()> {
+        let path = format!("$.\"{}\"", user_uuid);
+        sqlx::query("UPDATE notifications SET read_by = json_set(COALESCE(read_by, '{}'), ?1, 1) WHERE id = ?2")
+            .bind(&path)
             .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_all_notifications_read(&self, user_uuid: &str) -> Result<()> {
+        let path = format!("$.\"{}\"", user_uuid);
+        sqlx::query("UPDATE notifications SET read_by = json_set(COALESCE(read_by, '{}'), ?1, 1)")
+            .bind(&path)
             .execute(&self.pool)
             .await?;
         Ok(())

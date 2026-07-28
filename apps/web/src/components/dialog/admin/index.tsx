@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { adminApi, addonApi, type AdminUser, type AddonInfo } from '@/lib/api'
+import { adminApi, addonApi, type AdminUser, type AddonMeta } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
 import { SettingsDialogLayout } from '../settings-dialog-layout'
 import { ServerLogs } from '../server-logs'
@@ -9,29 +9,35 @@ import { PresetsPanel } from './presets'
 import { ServerInfoPanel } from './server-info'
 import { DatabasePanel } from './database'
 import { UiItemsPanel } from './ui-items'
+import { CollectionsPanel } from './collections'
+import { WorkspacesPanel } from './workspaces'
 
 interface AdminDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   serverAddress: string
   serverUuid: string
+  initialTab?: string
+  initialWorkspaceId?: number
 }
 
 const adminNav = [
-  { value: 'info', label: 'Server Info' },
+  { value: 'info', label: 'Server' },
+  { value: 'workspaces', label: 'Workspaces' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
   { value: 'ui-items', label: 'UI Items' },
+  { value: 'collections', label: 'Collections' },
   { value: 'presets', label: 'Presets' },
   { value: 'database', label: 'Database' },
   { value: 'logs', label: 'Logs' },
 ]
 
-export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid }: AdminDialogProps) {
+export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, initialTab, initialWorkspaceId }: AdminDialogProps) {
   const { showToast } = useToast()
-  const [tab, setTab] = useState('users')
+  const [tab, setTab] = useState(initialTab || 'info')
   const [users, setUsers] = useState<AdminUser[]>([])
-  const [addons, setAddons] = useState<AddonInfo[]>([])
+  const [addons, setAddons] = useState<AddonMeta[]>([])
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -98,7 +104,9 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid }: A
       onTabChange={setTab}
       loading={loading}
     >
-      {tab === 'users' ? (
+      {tab === 'workspaces' ? (
+        <WorkspacesPanel initialWorkspaceId={initialWorkspaceId} />
+      ) : tab === 'users' ? (
         <UsersPanel
           users={users}
           currentUserUuid={serverUuid}
@@ -115,6 +123,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid }: A
         <PresetsPanel />
       ) : tab === 'ui-items' ? (
         <UiItemsPanel addons={addons} />
+      ) : tab === 'collections' ? (
+        <CollectionsPanel addons={addons} />
       ) : (
         <AddonsPanel addons={addons} />
       )}

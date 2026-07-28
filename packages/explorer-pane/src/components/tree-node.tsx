@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import { invoke } from '@tauri-apps/api/core'
 import { Spinner, ChevronRight } from '@mynaui/icons-react'
 import type { FileEntry, ColWidths } from '../types'
 import { cn, formatFileSize, formatRelativeTime, sortEntries } from '../utils'
 import { EntryIcon } from './entry-icon'
 import { setGlobalDragState } from '../hooks/global-drag-state'
+import { addonCommand } from '../hooks/use-remote-connection'
 
 interface TreeNodeProps {
   entry: FileEntry
@@ -44,7 +44,7 @@ export function TreeNode({
   const treeKeyRef = useRef(treeKey)
 
   const loadDir = listDirectory || ((path: string) =>
-    invoke<FileEntry[]>("list_directory", { path })
+    addonCommand<{ items: FileEntry[] }>('list_directory', { path, show_hidden: true }).then(r => r.items)
   )
 
   useEffect(() => {
@@ -66,8 +66,6 @@ export function TreeNode({
       onNavigate(entry.path)
     } else if (onOpenFile) {
       onOpenFile(entry.path)
-    } else {
-      invoke("open_path", { path: entry.path }).catch(() => { })
     }
   }
 

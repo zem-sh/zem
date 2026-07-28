@@ -1,0 +1,23 @@
+[package]
+name = "version-control-addon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "addon"
+path = "src/main.rs"
+
+[dependencies]
+zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+git2 = { version = "0.20", features = ["vendored-libgit2", "vendored-openssl"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+tempfile = "3"
+log = "0.4"

@@ -104,6 +104,7 @@ pub async fn serve(
     addon_manager: Arc<AddonManager>,
     registry: Arc<Registry>,
     addr: &str,
+    _data_dir: &std::path::Path,
     event_tx: broadcast::Sender<Event>,
     log_tx: broadcast::Sender<context::LogRecord>,
     log_buffer: context::LogBuffer,
@@ -143,6 +144,7 @@ pub async fn serve(
         .nest("/api/preset", preset::router())
         .nest("/api/admin", admin::router())
         .nest("/api/auth", token::router())
+
         .nest("/ws", ws::router())
         .route("/api-docs/openapi.json", get(openapi_handler))
         .layer(axum_middleware::from_fn(middleware::auth_middleware))

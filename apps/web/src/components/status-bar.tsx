@@ -5,9 +5,9 @@ import { useStatusBarStore } from '@/store/status-bar-store'
 import { useAddonUiStore } from '@/store/addon-ui-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { Button } from './ui/button'
-import { ChevronDown, ChevronUp, Globe, Square } from 'lucide-react'
+import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
 import { GitBranch } from '@mynaui/icons-react'
-import { resolvePaneIcon } from '@/lib/pane-icons'
+import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
 import {
   DropdownMenu,
@@ -101,7 +101,6 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
       <div className="flex items-center gap-3">
         <span className={statusColor + ' w-20 shrink-0'}>{status}</span>
-        <span className="text-border w-16 shrink-0 text-center">-------</span>
         <DropdownMenu>
           <DropdownMenuTrigger className='flex items-center gap-1 w-36 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />
@@ -125,8 +124,6 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <span className="text-border w-4 shrink-0 text-center">|</span>
-        <span className='w-8 shrink-0 text-center'>[{'—'}]</span>
         {statusBarLeftItems.map((item) => (
           <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}
@@ -135,12 +132,6 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
         {statusBarRightItems.map((item) => (
           <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}
-        <div className='flex items-center gap-1 w-20 shrink-0'>
-          <GitBranch className='size-3 stroke-3' />
-          <span className="truncate">main</span>
-        </div>
-        <span className='text-green-500 w-8 shrink-0 text-right'>+24</span>
-        <span className='text-red-500 w-8 shrink-0 text-right'>+24</span>
         <Button
           onClick={(e) => { e.stopPropagation(); onToggleMode() }}
           title={modeLabel}
@@ -213,21 +204,11 @@ interface StatusData {
 function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [version, setVersion] = useState(0)
 
   const loadAddonStatus = useCallback(async () => {
     try {
       const { addonApi } = await import('@/lib/api')
-      const addons = await addonApi.listInstalled()
-      const addon = addons.find((a: any) => a.id === item.addon_id)
-      
-      if (!addon) {
-        setLoading(false)
-        return
-      }
-
-      const status = addon.statuses?.find((s: any) => s.id === item.item_id)
-      console.log('[AddonStatusItem] Loaded status:', status?.id, 'view:', status?.view)
+      const status = await addonApi.getStatus(item.addon_id, item.item_id)
 
       if (status) {
         setStatusData({
@@ -252,7 +233,6 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
       if (payload?.addon_id === item.addon_id && payload?.status_id === item.item_id) {
-        setVersion(v => v + 1)
         loadAddonStatus()
       }
     }
@@ -287,13 +267,10 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
   }
 
   const renderViewElement = (element: StatusViewElement, index: number) => {
-    // Parse value format: "icon:clock" or "emoji:⏰" or plain text
-    if (element.type === 'icon' || element.value.startsWith('icon:')) {
-      const iconName = element.value.startsWith('icon:') ? element.value.slice(5) : element.value
-      const IconComponent = resolvePaneIcon(iconName, Square)
+    if (element.type === 'icon') {
       return (
-        <span key={index} style={{ color: element.color || undefined }}>
-          <IconComponent className="size-3" />
+        <span key={index} style={{ color: element.color || undefined }} className="inline-flex">
+          {renderIconOrEmoji(element.value, null, 'size-3')}
         </span>
       )
     }
@@ -301,33 +278,18 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
     if (element.value.startsWith('emoji:')) {
       const emoji = element.value.slice(6)
       return (
-        <span
-          key={index}
-          className="text-[11px]"
-          style={{ color: element.color || undefined }}
-        >
+        <span key={index} className="text-[11px]" style={{ color: element.color || undefined }}>
           {emoji}
         </span>
       )
     }
 
     if (element.type === 'separator') {
-      return (
-        <span
-          key={index}
-          className="text-border text-[11px]"
-        >
-          |
-        </span>
-      )
+      return <span key={index} className="text-border text-[11px]">|</span>
     }
 
     return (
-      <span
-        key={index}
-        className="text-[11px]"
-        style={{ color: element.color || undefined }}
-      >
+      <span key={index} className="text-[11px]" style={{ color: element.color || undefined }}>
         {element.value}
       </span>
     )

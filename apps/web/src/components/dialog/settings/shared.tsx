@@ -13,12 +13,13 @@ interface SettingsSectionProps {
   actions?: React.ReactNode;
   loading?: boolean;
   fullHeight?: boolean;
+  firstSection?: boolean;
 }
 
-export function SettingsSection({ title, description, children, className, actions, loading, fullHeight }: SettingsSectionProps) {
+export function SettingsSection({ title, description, children, className, actions, loading, fullHeight, firstSection = true }: SettingsSectionProps) {
   return (
     <div className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>
-      <div className="flex items-center justify-between p-2 pr-8 overflow-hidden">
+      <div className={cn("flex items-center justify-between p-2 overflow-hidden", firstSection && "pr-8")}>
         <div>
           <h1 className="text-muted-foreground text-[11px] py-1.5">{title}</h1>
           {description && (
@@ -100,12 +101,12 @@ export function ColorPickerField({ value, onChange, themeVar = '--card' }: { val
     >
       <div className="flex items-center gap-3">
         <ColorPickerTrigger>
-          <button
+          <span
             className="flex items-center gap-2 px-3"
           >
             <ColorPickerSwatch className="size-4" />
             {value || 'default'}
-          </button>
+          </span>
         </ColorPickerTrigger>
       </div>
       <ColorPickerContent>

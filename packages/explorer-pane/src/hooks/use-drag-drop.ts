@@ -1,7 +1,4 @@
 import { useEffect, useCallback, useState, type RefObject } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import type { DragDropEvent } from '@tauri-apps/api/webview'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { getGlobalDragState, subscribeGlobalDragState } from './global-drag-state'
 
 interface UseDragDropOptions {
@@ -23,14 +20,6 @@ export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, pane
 
   const handleDrop = useCallback(async (paths: string[]) => {
     if (!currentPath) return
-    try {
-      await invoke('copy_files_to_directory', {
-        sources: paths,
-        destination: currentPath,
-      })
-    } catch (e) {
-      console.error('Failed to copy dropped files:', e)
-    }
     onDrop?.(paths)
   }, [currentPath, onDrop])
 
@@ -50,30 +39,6 @@ export function useDragDrop({ enabled, currentPath, rootRef, dropTargetRef, pane
     e.preventDefault()
     e.dataTransfer!.dropEffect = 'copy'
   }, [paneId])
-
-  // OS file drop handler
-  const handleOsDrop = useCallback(async (event: { payload: DragDropEvent }) => {
-    const payload = event.payload
-    if (payload.type !== 'drop') return
-
-    const el = rootRef.current
-    if (!el) return
-
-    const rect = el.getBoundingClientRect()
-    const x = payload.position.x
-    const y = payload.position.y
-    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return
-
-    await handleDrop(payload.paths)
-  }, [rootRef, handleDrop])
-
-  // Listen for OS file drops
-  useEffect(() => {
-    if (!enabled || !currentPath) return
-    const appWindow = getCurrentWebviewWindow()
-    const unlisten = appWindow.onDragDropEvent(handleOsDrop)
-    return () => { unlisten.then(fn => fn()) }
-  }, [enabled, currentPath, handleOsDrop])
 
   // Listen for internal drag and drop on the scroll container
   useEffect(() => {

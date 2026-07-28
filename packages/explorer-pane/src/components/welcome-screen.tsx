@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { Servers, Cloud, Trash, Plus, Folder, Pen, ChevronLeft } from '@mynaui/icons-react'
+import { useState, useEffect, useCallback } from 'react'
+import { Servers, Cloud, Trash, Plus, Folder, ChevronLeft } from '@mynaui/icons-react'
 import type { RemoteConnectionConfig, SftpConnectionConfig, S3ConnectionConfig, LocalConnectionConfig } from '../types'
+import { addonCommand } from '../hooks/use-remote-connection'
 
 import {
   DropdownMenu,
@@ -41,20 +41,35 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   const [s3ForcePathStyle, setS3ForcePathStyle] = useState(false)
 
   useEffect(() => {
-    setSavedConnections([])
-  }, [])
+    (async () => {
+      try {
+        const home = await addonCommand<{ path: string }>('get_home_dir', {})
+        const homeDirPath = home.path
+        setHomeDir(homeDirPath)
+        setLocalPath(homeDirPath)
 
-  useEffect(() => {
-    invoke<string>('home_dir')
-      .then((home) => {
-        setHomeDir(home)
-        setLocalPath(home)
-      })
-      .catch(() => {
+        const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+        let list = res.connections || []
+        if (list.length === 0) {
+          const defaultConn: LocalConnectionConfig = {
+            type: 'local',
+            id: 'default',
+            label: 'Local',
+            path: homeDirPath,
+          }
+          list = [defaultConn]
+          await addonCommand('save_connections', { connections: list })
+        }
+        setSavedConnections(list)
+      } catch {
+        setSavedConnections([])
         setHomeDir('/')
         setLocalPath('/')
-      })
+      }
+    })()
   }, [])
+
+
 
   const resetSftpForm = () => {
     setSftpLabel('')
@@ -100,16 +115,76 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
 
   const generateId = () => crypto.randomUUID()
 
-  const saveConnections = async (configs: RemoteConnectionConfig[]) => {
+  const saveConnections = useCallback(async (configs: RemoteConnectionConfig[]) => {
+    await addonCommand('save_connections', { connections: configs })
     setSavedConnections(configs)
-  }
+  }, [])
 
   const handleConnectSftp = async () => {
-    setError('SFTP connections coming soon via addon')
+    setConnecting(true)
+    setError(null)
+    try {
+      const id = editing?.type === 'sftp' ? editing.id : generateId()
+      const config: SftpConnectionConfig = {
+        type: 'sftp',
+        id,
+        label: sftpLabel || sftpHost,
+        host: sftpHost,
+        port: parseInt(sftpPort, 10) || 22,
+        user: sftpUser,
+        key_path: sftpKeyPath || undefined,
+        password: sftpPassword || undefined,
+      }
+
+      const exists = savedConnections.findIndex(c => c.type === 'sftp' && c.id === id)
+      const updated = [...savedConnections]
+      if (exists >= 0) {
+        updated[exists] = config
+      } else {
+        updated.push(config)
+      }
+      await saveConnections(updated)
+
+      onConnect(config, '/')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setConnecting(false)
+    }
   }
 
   const handleConnectS3 = async () => {
-    setError('S3 connections coming soon via addon')
+    setConnecting(true)
+    setError(null)
+    try {
+      const id = editing?.type === 's3' ? editing.id : generateId()
+      const config: S3ConnectionConfig = {
+        type: 's3',
+        id,
+        label: s3Label || s3Bucket,
+        bucket: s3Bucket,
+        region: s3Region,
+        endpoint: s3Endpoint || undefined,
+        access_key: s3AccessKey,
+        secret_key: s3SecretKey,
+        force_path_style: s3ForcePathStyle,
+      }
+
+      const exists = savedConnections.findIndex(c => c.type === 's3' && c.id === id)
+      const updated = [...savedConnections]
+      if (exists >= 0) {
+        updated[exists] = config
+      } else {
+        updated.push(config)
+      }
+      await saveConnections(updated)
+
+      onConnect(config, '/')
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setConnecting(false)
+    }
   }
 
   const handleConnectLocal = async () => {
@@ -143,7 +218,12 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
 
   const handleDeleteSaved = async (config: RemoteConnectionConfig) => {
     const updated = savedConnections.filter(c => c.id !== config.id)
-    await saveConnections(updated)
+    try {
+      await saveConnections(updated)
+    } catch (e) {
+      setError(String(e))
+      return
+    }
     if (editing?.id === config.id) {
       if (config.type === 'sftp') resetSftpForm()
       else if (config.type === 's3') resetS3Form()
@@ -156,11 +236,8 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   }
 
   const handleConnectSaved = async (config: RemoteConnectionConfig) => {
-    if (config.type === 'local') {
-      onConnect(config, config.path)
-    } else {
-      setError('Remote connections coming soon via addon')
-    }
+    const rootPath = config.type === 'local' ? config.path : '/'
+    onConnect(config, rootPath)
   }
 
   return (

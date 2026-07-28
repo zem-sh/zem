@@ -1,7 +1,7 @@
 use anyhow::Result;
 use sqlx::Row;
 use crate::types::Tab;
-use crate::{Variable, Pane, PaneStatus, Task, Project};
+use crate::{Variable, Pane, PaneMeta, PaneStatus, Task, TaskMeta, Project};
 
 use crate::util::json::parse_json_or_default;
 use crate::util::row::{row_int, row_optional_int, row_optional_text, row_text, row_uint};
@@ -26,12 +26,13 @@ pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project>
         name: row_text(row, 1)?,
         workspace_id: row_int(row, 2)?,
         cwd: row_optional_text(row, 3)?,
-        icon: row_optional_text(row, 4)?,
-        position: row_uint(row, 5)?,
-        pinned: row.try_get::<Option<bool>, _>(6)?.unwrap_or(false),
-        active_environment_id: row_optional_int(row, 7)?,
-        created_at: row_text(row, 8)?,
-        updated_at: row_text(row, 9)?,
+        base_directory: row_optional_text(row, 4)?,
+        icon: row_optional_text(row, 5)?,
+        position: row_uint(row, 6)?,
+        pinned: row.try_get::<Option<bool>, _>(7)?.unwrap_or(false),
+        active_environment_id: row_optional_int(row, 8)?,
+        created_at: row_text(row, 9)?,
+        updated_at: row_text(row, 10)?,
     })
 }
 
@@ -52,6 +53,28 @@ pub(crate) fn variable_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Variabl
         environment: row_text(row, 2)?,
         created_at: row_text(row, 3)?,
         updated_at: row_text(row, 4)?,
+    })
+}
+
+pub(crate) fn task_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TaskMeta> {
+    let depends_str = row_text(row, 3)?;
+    let depends: Vec<String> = serde_json::from_str(&depends_str).unwrap_or_default();
+    let status = row_text(row, 4)?;
+    let last_exit_code = row.try_get::<Option<i32>, _>(5)?;
+    let last_run_at = row.try_get::<Option<String>, _>(6)?;
+    let last_run_by = row_text(row, 7)?;
+    let allowed_runners_str = row_text(row, 8)?;
+    let allowed_runners: Vec<String> = serde_json::from_str(&allowed_runners_str).unwrap_or_default();
+    Ok(TaskMeta {
+        name: row_text(row, 0)?,
+        command: row_text(row, 1)?,
+        description: row_text(row, 2)?,
+        depends,
+        status,
+        last_exit_code,
+        last_run_at,
+        last_run_by,
+        allowed_runners,
     })
 }
 
@@ -110,6 +133,29 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
     })
 }
 
+pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMeta> {
+    let status_str = row_text(row, 7)?;
+    let status = status_str.parse().unwrap_or(PaneStatus::Idle);
+    Ok(PaneMeta {
+        id: row_int(row, 0)?,
+        tab_id: row_int(row, 1)?,
+        kind: row_text(row, 2)?,
+        name: row_text(row, 3)?,
+        icon: row_optional_text(row, 4)?,
+        description: row_optional_text(row, 5)?,
+        cwd: row_optional_text(row, 6)?,
+        status,
+        width: row.try_get::<Option<f64>, _>(8)?,
+        height: row.try_get::<Option<f64>, _>(9)?,
+        position: row_uint(row, 10)?,
+        column_idx: row_uint(row, 11)?,
+        row_idx: row_uint(row, 12)?,
+        collection: row_optional_text(row, 13)?,
+        created_at: row_text(row, 14)?,
+        updated_at: row_text(row, 15)?,
+    })
+}
+
 pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     let status_str = row_text(row, 7)?;
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
@@ -145,7 +191,10 @@ pub(crate) fn notification_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Not
         source: row_text(row, 4)?,
         scope_type: row_text(row, 5)?,
         scope_id: row_optional_int(row, 6)?,
-        read: row.try_get::<Option<bool>, _>(7)?.unwrap_or(false),
-        created_at: row_text(row, 8)?,
+        for_user: row.try_get::<Option<String>, _>(7)?,
+        read_by: row.try_get::<Option<String>, _>(8)?,
+        silent: row.try_get::<Option<bool>, _>(9)?.unwrap_or(false),
+        action: row.try_get::<Option<String>, _>(10)?,
+        created_at: row_text(row, 11)?,
     })
 }

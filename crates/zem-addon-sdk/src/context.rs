@@ -178,13 +178,18 @@ impl AddonContext {
     }
 
     /// Send a notification to the user
-    pub async fn notify(&self, title: &str, body: &str, level: &str) -> anyhow::Result<()> {
-        self.send_request("notify", serde_json::json!({
+    pub async fn notify(&self, title: &str, body: &str, level: &str, silent: bool, action: Option<serde_json::Value>) -> anyhow::Result<()> {
+        let mut params = serde_json::json!({
             "pane_id": self.pane_id,
             "title": title,
             "body": body,
             "level": level,
-        })).await?;
+            "silent": silent,
+        });
+        if let Some(action) = action {
+            params["action"] = action;
+        }
+        self.send_request("notify", params).await?;
         Ok(())
     }
 
@@ -194,6 +199,15 @@ impl AddonContext {
             "addon_id": self.addon_id,
             "status_id": status_id,
             "data": data,
+        })).await?;
+        Ok(())
+    }
+
+    /// Validate that a user has access to a given path
+    pub async fn validate_path_access(&self, path: &str, user_uuid: &str) -> anyhow::Result<()> {
+        self.send_request("validate_path_access", serde_json::json!({
+            "path": path,
+            "user_uuid": user_uuid,
         })).await?;
         Ok(())
     }
@@ -214,6 +228,21 @@ impl AddonContext {
             "addon_id": self.addon_id,
             "key": "settings",
             "data": base64::engine::general_purpose::STANDARD.encode(&data),
+        })).await?;
+        Ok(())
+    }
+
+    /// Get data from global (non-pane-scoped) persistent storage
+    pub async fn get_global_data(&self, key: &str) -> anyhow::Result<Vec<u8>> {
+        self.get_data_global(key).await
+    }
+
+    /// Set data in global (non-pane-scoped) persistent storage (replace semantics)
+    pub async fn set_global_data(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
+        self.send_request("set_addon_data", serde_json::json!({
+            "addon_id": self.addon_id,
+            "key": key,
+            "data": base64::engine::general_purpose::STANDARD.encode(data),
         })).await?;
         Ok(())
     }

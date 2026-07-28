@@ -117,6 +117,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 
 async fn update_time(ctx: &zem_addon_sdk::AddonContext) {
+    tracing::info!("update_time called");
     let settings = ctx.get_settings().await.unwrap_or(json!({}));
     let use_24h = settings.get("time_format").and_then(|v| v.as_str()).unwrap_or("24h") == "24h";
     let color_idx = settings.get("time_color_index")
@@ -136,7 +137,7 @@ async fn update_time(ctx: &zem_addon_sdk::AddonContext) {
             "server_time",
             &json!({
                 "view": [
-                    {"type": "icon", "value": "icon:clock", "color": color},
+                    {"type": "icon", "value": "nerd:clock", "color": color},
                     {"type": "text", "value": &time_str, "color": color}
                 ],
                 "action": {"type": "click", "command": "cycle_time_color"}
@@ -161,7 +162,7 @@ async fn update_date(ctx: &zem_addon_sdk::AddonContext) {
             "server_date",
             &json!({
                 "view": [
-                    {"type": "icon", "value": "icon:calendar", "color": "#888"},
+                    {"type": "icon", "value": "nerd:calendar", "color": "#888"},
                     {"type": "text", "value": &date_str, "color": "#888"}
                 ],
                 "action": {

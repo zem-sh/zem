@@ -13,6 +13,7 @@ pub fn router() -> Router<()> {
     Router::new()
         .route("/", get(list_addons))
         .route("/install", post(install_addon))
+        .route("/statuses", get(get_all_statuses))
         .route(
             "/ui-settings",
             get(get_global_ui_settings).put(update_global_ui_settings),
@@ -22,13 +23,25 @@ pub fn router() -> Router<()> {
             "/ui-settings/{workspace_id}/overrides",
             put(update_workspace_overrides),
         )
+        .route(
+            "/collection-settings",
+            get(get_global_collection_settings).put(update_global_collection_settings),
+        )
+        .route("/collection-settings/{workspace_id}", get(get_effective_collection_settings))
+        .route(
+            "/collection-settings/{workspace_id}/overrides",
+            put(update_workspace_collection_overrides),
+        )
         .route("/{addon_id}", get(get_addon).delete(uninstall_addon))
+        .route("/{addon_id}/manifest", get(get_addon_manifest))
         .route("/{addon_id}/update", post(update_addon))
         .route(
             "/{addon_id}/commands/{command}",
             post(execute_addon_command),
         )
         .route("/{addon_id}/status", put(update_addon_status))
+        .route("/{addon_id}/statuses", get(get_addon_statuses))
+        .route("/{addon_id}/statuses/{status_id}", get(get_addon_status))
         .route(
             "/{addon_id}/settings",
             get(get_addon_settings).put(update_addon_settings),
@@ -41,7 +54,7 @@ pub fn router() -> Router<()> {
 pub async fn list_addons(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let addons = ctx.addon_manager.list_addons().await;
+    let addons = ctx.addon_manager.list_addon_meta().await;
     let result: Vec<serde_json::Value> = addons.into_iter().map(|a| {
         serde_json::json!({
             "id": a.id,
@@ -49,61 +62,161 @@ pub async fn list_addons(
             "version": a.version,
             "description": a.description,
             "author": a.author,
-            "commands": a.commands.into_iter().map(|c| serde_json::json!({
-                "name": c.name,
-                "description": c.description,
-                "pane": c.pane,
-                "title": c.title,
-                "icon": c.icon,
-                "options": c.options.into_iter().map(|o| serde_json::json!({
-                    "name": o.name,
-                    "label": o.label,
-                    "type": o.r#type,
-                    "default_value": o.default_value,
-                    "choices": o.choices.into_iter().map(|ch| serde_json::json!({
-                        "value": ch.value,
-                        "label": ch.label,
-                    })).collect::<Vec<_>>(),
+        })
+    }).collect();
+
+    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+}
+
+pub async fn get_addon_manifest(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(addon_id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let manifest = ctx.addon_manager.get_addon_manifest(&addon_id).await
+        .ok_or_else(|| super::helpers::not_found("Addon not found"))?;
+
+    let result = serde_json::json!({
+        "id": manifest.id,
+        "name": manifest.name,
+        "version": manifest.version,
+        "description": manifest.description,
+        "author": manifest.author,
+        "commands": manifest.commands.into_iter().map(|c| serde_json::json!({
+            "name": c.name,
+            "description": c.description,
+            "pane": c.pane,
+            "title": c.title,
+            "icon": c.icon,
+            "options": c.options.into_iter().map(|o| serde_json::json!({
+                "name": o.name,
+                "label": o.label,
+                "type": o.r#type,
+                "default_value": o.default_value,
+                "choices": o.choices.into_iter().map(|ch| serde_json::json!({
+                    "value": ch.value,
+                    "label": ch.label,
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
-            "collections": a.collections.into_iter().map(|(id, name)| serde_json::json!({
-                "id": id, "name": name,
+        })).collect::<Vec<_>>(),
+        "collections": manifest.collections.into_iter().map(|(id, name)| serde_json::json!({
+            "id": id, "name": name,
+        })).collect::<Vec<_>>(),
+        "panes": manifest.panes,
+        "events": manifest.events.into_iter().map(|e| serde_json::json!({
+            "type": e.event_type,
+        })).collect::<Vec<_>>(),
+        "statuses": manifest.statuses.into_iter().map(|s| {
+            let badge = s.badge.map(|b| serde_json::json!({
+                "value": b.value, "color": b.color,
+            }));
+            let mut status_json = serde_json::json!({
+                "id": s.id,
+                "action": s.action,
+                "view": s.view.into_iter().map(|e| serde_json::json!({
+                    "type": e.element_type, "value": e.value, "color": e.color,
+                })).collect::<Vec<_>>(),
+                "options_json": s.options_json,
+                "badge": badge,
+            });
+            if let Some(ui_action) = s.ui_action {
+                status_json["ui_action"] = ui_action;
+            }
+            status_json
+        }).collect::<Vec<_>>(),
+        "config": manifest.config.into_iter().map(|f| {
+            serde_json::json!({
+                "name": f.name,
+                "label": f.label,
+                "type": f.field_type,
+                "default": f.default_value,
+                "description": f.description,
+                "choices": f.choices.into_iter().map(|ch| serde_json::json!({
+                    "value": ch.value, "label": ch.label,
+                })).collect::<Vec<_>>(),
+            })
+        }).collect::<Vec<_>>(),
+    });
+
+    Ok(Json(ApiResponse { data: result }))
+}
+
+pub async fn get_addon_statuses(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(addon_id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let statuses = ctx.addon_manager.get_addon_statuses(&addon_id).await;
+    let result: Vec<serde_json::Value> = statuses.into_iter().map(|s| {
+        let badge = s.badge.map(|b| serde_json::json!({
+            "value": b.value, "color": b.color,
+        }));
+        let mut status_json = serde_json::json!({
+            "id": s.id,
+            "action": s.action,
+            "view": s.view.into_iter().map(|e| serde_json::json!({
+                "type": e.element_type, "value": e.value, "color": e.color,
             })).collect::<Vec<_>>(),
-            "panes": a.panes,
-            "events": a.events.into_iter().map(|e| serde_json::json!({
-                "type": e.event_type,
-            })).collect::<Vec<_>>(),
-            "statuses": a.statuses.into_iter().map(|s| {
-                let badge = s.badge.map(|b| serde_json::json!({
-                    "value": b.value, "color": b.color,
-                }));
-                let mut status_json = serde_json::json!({
-                    "id": s.id,
-                    "action": s.action,
-                    "view": s.view.into_iter().map(|e| serde_json::json!({
-                        "type": e.element_type, "value": e.value, "color": e.color,
-                    })).collect::<Vec<_>>(),
-                    "options_json": s.options_json,
-                    "badge": badge,
-                });
-                if let Some(ui_action) = s.ui_action {
-                    status_json["ui_action"] = ui_action;
-                }
-                status_json
-            }).collect::<Vec<_>>(),
-            "config": a.config.into_iter().map(|f| {
-                serde_json::json!({
-                    "name": f.name,
-                    "label": f.label,
-                    "type": f.field_type,
-                    "default": f.default_value,
-                    "description": f.description,
-                    "choices": f.choices.into_iter().map(|ch| serde_json::json!({
-                        "value": ch.value, "label": ch.label,
-                    })).collect::<Vec<_>>(),
-                })
-            }).collect::<Vec<_>>(),
-        })
+            "options_json": s.options_json,
+            "badge": badge,
+        });
+        if let Some(ui_action) = s.ui_action {
+            status_json["ui_action"] = ui_action;
+        }
+        status_json
+    }).collect();
+
+    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+}
+
+pub async fn get_addon_status(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((addon_id, status_id)): Path<(String, String)>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let status = ctx.addon_manager.get_addon_status(&addon_id, &status_id).await
+        .ok_or_else(|| super::helpers::not_found("Status not found"))?;
+
+    let badge = status.badge.map(|b| serde_json::json!({
+        "value": b.value, "color": b.color,
+    }));
+    let mut status_json = serde_json::json!({
+        "id": status.id,
+        "action": status.action,
+        "view": status.view.into_iter().map(|e| serde_json::json!({
+            "type": e.element_type, "value": e.value, "color": e.color,
+        })).collect::<Vec<_>>(),
+        "options_json": status.options_json,
+        "badge": badge,
+    });
+    if let Some(ui_action) = status.ui_action {
+        status_json["ui_action"] = ui_action;
+    }
+
+    Ok(Json(ApiResponse { data: status_json }))
+}
+
+pub async fn get_all_statuses(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let all_statuses = ctx.addon_manager.get_all_statuses().await;
+    let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_statuses.into_iter().map(|(addon_id, statuses)| {
+        let items: Vec<serde_json::Value> = statuses.into_iter().map(|s| {
+            let badge = s.badge.map(|b| serde_json::json!({
+                "value": b.value, "color": b.color,
+            }));
+            let mut status_json = serde_json::json!({
+                "id": s.id,
+                "action": s.action,
+                "view": s.view.into_iter().map(|e| serde_json::json!({
+                    "type": e.element_type, "value": e.value, "color": e.color,
+                })).collect::<Vec<_>>(),
+                "options_json": s.options_json,
+                "badge": badge,
+            });
+            if let Some(ui_action) = s.ui_action {
+                status_json["ui_action"] = ui_action;
+            }
+            status_json
+        }).collect();
+        (addon_id, items)
     }).collect();
 
     Ok(Json(ApiResponse { data: serde_json::json!(result) }))
@@ -217,7 +330,12 @@ pub async fn install_addon(
     }
 
     let entry = ctx.registry.install_addon(&body.source, &ctx.db).await?;
-    
+
+    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
+        "action": "installed",
+        "addon_id": entry.id,
+    }), None);
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "id": entry.id,
@@ -257,7 +375,7 @@ pub async fn get_addon(
             }));
         }
     }
-    
+
     if let Ok(addon_info) = ctx.addon_manager.entry_for_id(&addon_id) {
         let manifest = &addon_info.manifest;
         return Ok(Json(ApiResponse {
@@ -275,7 +393,7 @@ pub async fn get_addon(
             }),
         }));
     }
-    
+
     Err(super::helpers::not_found("Addon not found"))
 }
 
@@ -296,7 +414,12 @@ pub async fn uninstall_addon(
     }
 
     ctx.registry.uninstall_addon(&addon_id, &ctx.db).await?;
-    
+
+    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
+        "action": "uninstalled",
+        "addon_id": addon_id,
+    }), None);
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "id": addon_id,
@@ -318,7 +441,12 @@ pub async fn update_addon(
     }
 
     let entry = ctx.registry.update_addon(&addon_id, &ctx.db).await?;
-    
+
+    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
+        "action": "updated",
+        "addon_id": entry.id,
+    }), None);
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "id": entry.id,
@@ -339,27 +467,28 @@ pub async fn get_global_ui_settings(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<Vec<AddonUiSettingBody>>>> {
     let settings = ctx.db.get_global_addon_ui_settings().await?;
-    let addons = ctx.addon_manager.list_addons().await;
-    
-    // Build set of current valid items from addons
+    let addon_metas = ctx.addon_manager.list_addon_meta().await;
+
+    // Build set of current valid items from addon manifests
     let mut current_items: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
-    for addon in &addons {
-        for status in &addon.statuses {
-            current_items.insert((addon.id.clone(), "status".to_string(), status.id.clone()));
-        }
-        for cmd in &addon.commands {
-            // Only include global commands (pane is empty)
-            if cmd.pane.is_empty() {
-                current_items.insert((addon.id.clone(), "command".to_string(), cmd.name.clone()));
+    for meta in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+            for status in &manifest.statuses {
+                current_items.insert((meta.id.clone(), "status".to_string(), status.id.clone()));
+            }
+            for cmd in &manifest.commands {
+                if cmd.pane.is_empty() {
+                    current_items.insert((meta.id.clone(), "command".to_string(), cmd.name.clone()));
+                }
             }
         }
     }
-    
+
     // Sync settings with current items
     let mut synced_settings: Vec<crate::db::addon_ui::AddonUiSetting> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut needs_update = false;
-    
+
     // Keep existing settings that are still valid
     for s in &settings {
         let key = (s.addon_id.clone(), s.item_type.clone(), s.item_id.clone());
@@ -367,37 +496,22 @@ pub async fn get_global_ui_settings(
             seen.insert(key);
             synced_settings.push(s.clone());
         } else {
-            needs_update = true; // Item was removed or is invalid
+            needs_update = true;
         }
     }
-    
+
     // Add new items that don't exist in settings yet (default to "disabled")
     let mut order = synced_settings.len() as i32;
-    for addon in &addons {
-        for status in &addon.statuses {
-            let key = (addon.id.clone(), "status".to_string(), status.id.clone());
-            if !seen.contains(&key) {
-                seen.insert(key);
-                synced_settings.push(crate::db::addon_ui::AddonUiSetting {
-                    addon_id: addon.id.clone(),
-                    item_type: "status".to_string(),
-                    item_id: status.id.clone(),
-                    location: "disabled".to_string(),
-                    sort_order: order,
-                });
-                order += 1;
-                needs_update = true;
-            }
-        }
-        for cmd in &addon.commands {
-            if cmd.pane.is_empty() {
-                let key = (addon.id.clone(), "command".to_string(), cmd.name.clone());
+    for meta in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+            for status in &manifest.statuses {
+                let key = (meta.id.clone(), "status".to_string(), status.id.clone());
                 if !seen.contains(&key) {
                     seen.insert(key);
                     synced_settings.push(crate::db::addon_ui::AddonUiSetting {
-                        addon_id: addon.id.clone(),
-                        item_type: "command".to_string(),
-                        item_id: cmd.name.clone(),
+                        addon_id: meta.id.clone(),
+                        item_type: "status".to_string(),
+                        item_id: status.id.clone(),
                         location: "disabled".to_string(),
                         sort_order: order,
                     });
@@ -405,18 +519,33 @@ pub async fn get_global_ui_settings(
                     needs_update = true;
                 }
             }
+            for cmd in &manifest.commands {
+                if cmd.pane.is_empty() {
+                    let key = (meta.id.clone(), "command".to_string(), cmd.name.clone());
+                    if !seen.contains(&key) {
+                        seen.insert(key);
+                        synced_settings.push(crate::db::addon_ui::AddonUiSetting {
+                            addon_id: meta.id.clone(),
+                            item_type: "command".to_string(),
+                            item_id: cmd.name.clone(),
+                            location: "disabled".to_string(),
+                            sort_order: order,
+                        });
+                        order += 1;
+                        needs_update = true;
+                    }
+                }
+            }
         }
     }
-    
-    // Save if anything changed
+
     if needs_update {
-        // Re-index sort_order
         for (i, s) in synced_settings.iter_mut().enumerate() {
             s.sort_order = i as i32;
         }
         let _ = ctx.db.set_global_addon_ui_settings(&synced_settings).await;
     }
-    
+
     let result: Vec<AddonUiSettingBody> = synced_settings.into_iter().map(|s| AddonUiSettingBody {
         addon_id: s.addon_id,
         item_type: s.item_type,
@@ -444,7 +573,6 @@ pub async fn update_global_ui_settings(
 
     ctx.db.set_global_addon_ui_settings(&settings).await?;
 
-    // Broadcast event for real-time updates
     ctx.broadcast_event("addon_ui_settings_changed", &serde_json::json!({}), None);
 
     Ok(axum::http::StatusCode::OK)
@@ -487,8 +615,125 @@ pub async fn update_workspace_overrides(
 
     ctx.db.set_workspace_addon_overrides(workspace_id, &overrides).await?;
 
-    // Broadcast event for real-time updates (workspace-specific)
     ctx.broadcast_event("addon_ui_settings_changed", &serde_json::json!({
+        "workspace_id": workspace_id,
+    }), Some(workspace_id));
+
+    Ok(axum::http::StatusCode::OK)
+}
+
+// ─── Addon Collection Settings ────────────────────────────────────────────
+
+pub async fn get_global_collection_settings(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Result<Json<ApiResponse<Vec<AddonCollectionSettingBody>>>> {
+    let settings = ctx.db.get_global_addon_collection_settings().await?;
+    let addon_metas = ctx.addon_manager.list_addon_meta().await;
+
+    let mut current_collections: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    for meta in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+            for (id, _name) in &manifest.collections {
+                current_collections.insert((meta.id.clone(), id.clone()));
+            }
+        }
+    }
+
+    let mut synced_settings: Vec<crate::db::addon_collection::AddonCollectionSetting> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut needs_update = false;
+
+    for s in &settings {
+        let key = (s.addon_id.clone(), s.collection_id.clone());
+        if current_collections.contains(&key) && !seen.contains(&key) {
+            seen.insert(key);
+            synced_settings.push(s.clone());
+        } else {
+            needs_update = true;
+        }
+    }
+
+    for meta in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+            for (id, _name) in &manifest.collections {
+                let key = (meta.id.clone(), id.clone());
+                if !seen.contains(&key) {
+                    seen.insert(key);
+                    synced_settings.push(crate::db::addon_collection::AddonCollectionSetting {
+                        addon_id: meta.id.clone(),
+                        collection_id: id.clone(),
+                        enabled: true,
+                    });
+                    needs_update = true;
+                }
+            }
+        }
+    }
+
+    if needs_update {
+        let _ = ctx.db.set_global_addon_collection_settings(&synced_settings).await;
+    }
+
+    let result: Vec<AddonCollectionSettingBody> = synced_settings.into_iter().map(|s| AddonCollectionSettingBody {
+        addon_id: s.addon_id,
+        collection_id: s.collection_id,
+        enabled: s.enabled,
+    }).collect();
+
+    Ok(Json(ApiResponse { data: result }))
+}
+
+pub async fn update_global_collection_settings(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Json(body): Json<UpdateAddonCollectionSettingsBody>,
+) -> Result<axum::http::StatusCode> {
+    let settings: Vec<crate::db::addon_collection::AddonCollectionSetting> = body.settings.into_iter().map(|s| {
+        crate::db::addon_collection::AddonCollectionSetting {
+            addon_id: s.addon_id,
+            collection_id: s.collection_id,
+            enabled: s.enabled,
+        }
+    }).collect();
+
+    ctx.db.set_global_addon_collection_settings(&settings).await?;
+    ctx.broadcast_event("addon_collection_settings_changed", &serde_json::json!({}), None);
+
+    Ok(axum::http::StatusCode::OK)
+}
+
+pub async fn get_effective_collection_settings(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+) -> Result<Json<ApiResponse<Vec<EffectiveAddonCollectionResponse>>>> {
+    let items = ctx.db.get_effective_addon_collection_settings(Some(workspace_id)).await?;
+    let result: Vec<EffectiveAddonCollectionResponse> = items.into_iter().map(|i| {
+        EffectiveAddonCollectionResponse {
+            addon_id: i.addon_id,
+            collection_id: i.collection_id,
+            enabled: i.enabled,
+            is_global: i.is_global,
+        }
+    }).collect();
+
+    Ok(Json(ApiResponse { data: result }))
+}
+
+pub async fn update_workspace_collection_overrides(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(workspace_id): Path<i32>,
+    Json(body): Json<UpdateAddonCollectionOverridesBody>,
+) -> Result<axum::http::StatusCode> {
+    let overrides: Vec<crate::db::addon_collection::AddonCollectionOverride> = body.overrides.into_iter().map(|o| {
+        crate::db::addon_collection::AddonCollectionOverride {
+            workspace_id,
+            addon_id: o.addon_id,
+            collection_id: o.collection_id,
+            enabled: o.enabled,
+        }
+    }).collect();
+
+    ctx.db.set_workspace_addon_collection_overrides(workspace_id, &overrides).await?;
+    ctx.broadcast_event("addon_collection_settings_changed", &serde_json::json!({
         "workspace_id": workspace_id,
     }), Some(workspace_id));
 

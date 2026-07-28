@@ -46,18 +46,28 @@ export function TabbarActions({ className }: TabbarActionsProps) {
 
       try {
         const { addonApi } = await import('@/lib/api')
-        const addons = await addonApi.listInstalled()
         if (cancelled) return
 
         const details = new Map<string, { title: string; icon: string }>()
+        const seenAddons = new Set<string>()
         for (const item of commandItems) {
-          const addon = addons.find((a: any) => a.id === item.addon_id)
-          const cmd = addon?.commands?.find((c: any) => c.name === item.item_id)
-          if (cmd && !cmd.pane) {
-            details.set(`${item.addon_id}::${item.item_id}`, {
-              title: cmd.title || item.item_id,
-              icon: cmd.icon || '',
-            })
+          if (cancelled) break
+          const addonKey = item.addon_id
+          if (!seenAddons.has(addonKey)) {
+            seenAddons.add(addonKey)
+            try {
+              const manifest = await addonApi.getManifest(addonKey)
+              for (const cmd of manifest.commands ?? []) {
+                if (cmd.name === item.item_id && !cmd.pane) {
+                  details.set(`${item.addon_id}::${item.item_id}`, {
+                    title: cmd.title || item.item_id,
+                    icon: cmd.icon || '',
+                  })
+                }
+              }
+            } catch {
+              // Addon may not be running, skip
+            }
           }
         }
         setAddonCommands(details)

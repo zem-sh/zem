@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { addonApi, type AddonInfo, type AddonConfigField } from '@/lib/api'
+import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
 import { apiFetch } from '@/lib/api-client'
 import { SettingsSection } from '../settings/shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
@@ -37,7 +37,7 @@ import { cn } from '@/lib/utils'
 import { useToast } from '@/components/toast-provider'
 
 interface AddonsPanelProps {
-  addons: AddonInfo[]
+  addons: AddonMeta[]
 }
 
 export function AddonsPanel({ addons }: AddonsPanelProps) {
@@ -143,7 +143,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   )
 }
 
-function AddonSettingsPopover({ addon }: { addon: AddonInfo }) {
+function AddonSettingsPopover({ addonId, config }: { addonId: string; config: AddonConfigField[] }) {
   const [resetKey, setResetKey] = useState(0)
   const [isDirty, setIsDirty] = useState(false)
   const [saveFn, setSaveFn] = useState<(() => void) | null>(null)
@@ -193,7 +193,8 @@ function AddonSettingsPopover({ addon }: { addon: AddonInfo }) {
         <div className="p-3">
           <AddonConfigForm
             key={resetKey}
-            addon={addon}
+            addonId={addonId}
+            config={config}
             onDirtyChange={setIsDirty}
             onSaveReady={setSaveFn}
           />
@@ -211,14 +212,26 @@ function AddonSettingsPopover({ addon }: { addon: AddonInfo }) {
   )
 }
 
-function AddonCard({ addon, expanded, onToggle }: { addon: AddonInfo; expanded: boolean; onToggle: () => void }) {
+function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: boolean; onToggle: () => void }) {
   const { showToast } = useToast()
   const queryClient = useQueryClient()
   const [uninstallOpen, setUninstallOpen] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [uninstalling, setUninstalling] = useState(false)
+  const [manifest, setManifest] = useState<any>(null)
+  const [manifestLoading, setManifestLoading] = useState(false)
 
-  const commands = addon.commands ?? []
+  useEffect(() => {
+    if (expanded && !manifest && !manifestLoading) {
+      setManifestLoading(true)
+      addonApi.getManifest(addon.id)
+        .then(m => setManifest(m))
+        .catch(() => {})
+        .finally(() => setManifestLoading(false))
+    }
+  }, [expanded, addon.id])
+
+  const commands = manifest?.commands ?? []
   const paneCommands = commands.filter((c: any) => c.pane)
 
   const paneGroups = new Map<string, any[]>()
@@ -229,7 +242,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonInfo; expanded: 
   }
 
   const isCore = addon.id?.startsWith('com.zem.')
-  const hasSource = addon.source && addon.source !== 'builtin'
+  const hasSource = (addon as any).source && (addon as any).source !== 'builtin'
 
   const handleUpdate = async () => {
     setUpdating(true)
@@ -318,22 +331,27 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonInfo; expanded: 
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {addon.config && addon.config.length > 0 && (
-              <AddonSettingsPopover addon={addon} />
+            {manifest?.config && manifest.config.length > 0 && (
+              <AddonSettingsPopover addonId={addon.id} config={manifest.config} />
             )}
           </div>
         }
       >
         <div className="border-t border-border/40 bg-secondary rounded-2xl m-1 p-3 space-y-3">
-          {addon.description && (
-            <p className="text-[11px] text-muted-foreground leading-relaxed">{addon.description}</p>
+          {manifestLoading && (
+            <div className="text-[11px] text-muted-foreground italic">Loading details...</div>
+          )}
+          {!manifestLoading && manifest && (
+            <>
+          {manifest.description && (
+            <p className="text-[11px] text-muted-foreground leading-relaxed">{manifest.description}</p>
           )}
 
-          {addon.panes && addon.panes.length > 0 && (
+          {manifest.panes && manifest.panes.length > 0 && (
             <div>
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Panes</h3>
               <div className="space-y-2">
-                {addon.panes.map(pane => (
+                {manifest.panes.map(pane => (
                   <div key={pane} className="flex items-center gap-3">
                     <span className="text-[11px] font-medium text-foreground bg-muted/50 px-2 py-1 rounded-md min-w-[60px] text-center">{pane}</span>
                     {paneGroups.has(pane) ? (
@@ -353,26 +371,28 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonInfo; expanded: 
             </div>
           )}
 
-          {addon.events && addon.events.length > 0 && (
+          {manifest.events && manifest.events.length > 0 && (
             <div>
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Events</h3>
               <div className="flex flex-wrap gap-1.5">
-                {addon.events.map((evt: any, i: number) => (
+                {manifest.events.map((evt: any, i: number) => (
                   <span key={i} className="text-[11px] text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">{evt.type}</span>
                 ))}
               </div>
             </div>
           )}
 
-          {addon.collections && addon.collections.length > 0 && (
+          {manifest.collections && manifest.collections.length > 0 && (
             <div>
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Collections</h3>
               <div className="flex flex-wrap gap-1.5">
-                {addon.collections.map((col: any) => (
+                {manifest.collections.map((col: any) => (
                   <span key={col.id} className="text-[11px] text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">{col.name}</span>
                 ))}
               </div>
             </div>
+          )}
+          </>
           )}
         </div>
       </Accordion>
@@ -404,14 +424,14 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonInfo; expanded: 
   )
 }
 
-function AddonConfigForm({ addon, onDirtyChange, onSaveReady }: { addon: AddonInfo; onDirtyChange: (dirty: boolean) => void; onSaveReady: (fn: () => void) => void }) {
+function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addonId: string; config: AddonConfigField[]; onDirtyChange: (dirty: boolean) => void; onSaveReady: (fn: () => void) => void }) {
   const queryClient = useQueryClient()
   const [settings, setSettings] = useState<Record<string, any>>({})
   const [isDirty, setIsDirty] = useState(false)
 
   const { data: savedSettings } = useQuery({
-    queryKey: ['addon-settings', addon.id],
-    queryFn: () => addonApi.getSettings(addon.id),
+    queryKey: ['addon-settings', addonId],
+    queryFn: () => addonApi.getSettings(addonId),
     staleTime: 60_000,
   })
 
@@ -427,9 +447,9 @@ function AddonConfigForm({ addon, onDirtyChange, onSaveReady }: { addon: AddonIn
   const isAdmin = currentUser?.role === 'admin'
 
   const mutation = useMutation({
-    mutationFn: (newSettings: Record<string, any>) => addonApi.updateSettings(addon.id, newSettings),
+    mutationFn: (newSettings: Record<string, any>) => addonApi.updateSettings(addonId, newSettings),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['addon-settings', addon.id] })
+      queryClient.invalidateQueries({ queryKey: ['addon-settings', addonId] })
       setIsDirty(false)
       onDirtyChange(false)
     },
@@ -438,12 +458,12 @@ function AddonConfigForm({ addon, onDirtyChange, onSaveReady }: { addon: AddonIn
   useEffect(() => {
     if (savedSettings) {
       const merged: Record<string, any> = {}
-      for (const field of addon.config) {
+      for (const field of config) {
         merged[field.name] = savedSettings[field.name] ?? field.default
       }
       setSettings(merged)
     }
-  }, [savedSettings, addon.config])
+  }, [savedSettings, config])
 
   useEffect(() => {
     onSaveReady(() => mutation.mutate(settings))
@@ -455,11 +475,11 @@ function AddonConfigForm({ addon, onDirtyChange, onSaveReady }: { addon: AddonIn
     onDirtyChange(true)
   }
 
-  if (addon.config.length === 0) return null
+  if (config.length === 0) return null
 
   return (
     <div className="space-y-3">
-      {addon.config.map(field => (
+      {config.map(field => (
         <ConfigFieldInput
           key={field.name}
           field={field}

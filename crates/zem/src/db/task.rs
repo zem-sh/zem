@@ -1,10 +1,10 @@
 use anyhow::{Context, Result};
 use sqlx::Row;
-use crate::{Task, TaskRun};
+use crate::{Task, TaskMeta, TaskRun};
 
 use crate::util::time::now_rfc3339;
 
-use super::{task_from_row, task_run_from_row, Database};
+use super::{task_from_row, task_meta_from_row, task_run_from_row, Database};
 
 impl Database {
     pub async fn list_tasks(&self, project_id: i32) -> Result<Vec<Task>> {
@@ -17,6 +17,20 @@ impl Database {
         let mut tasks = Vec::new();
         for row in rows {
             tasks.push(task_from_row(&row)?);
+        }
+        Ok(tasks)
+    }
+
+    pub async fn list_task_meta(&self, project_id: i32) -> Result<Vec<TaskMeta>> {
+        let rows = sqlx::query(
+            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners FROM tasks WHERE project_id = ?1 ORDER BY name",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut tasks = Vec::new();
+        for row in rows {
+            tasks.push(task_meta_from_row(&row)?);
         }
         Ok(tasks)
     }
@@ -183,6 +197,23 @@ impl Database {
         .await?;
         match row {
             Some(row) => Ok(Some(task_run_from_row(&row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn get_task_output(&self, project_id: i32, name: &str) -> Result<Option<String>> {
+        let row = sqlx::query(
+            "SELECT last_output FROM tasks WHERE project_id = ?1 AND name = ?2",
+        )
+        .bind(project_id)
+        .bind(name)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some(row) => {
+                let output: String = row.try_get(0)?;
+                Ok(Some(output))
+            }
             None => Ok(None),
         }
     }

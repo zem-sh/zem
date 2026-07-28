@@ -12,7 +12,7 @@ pub async fn clone_workspace(db: &Database, workspace_name: &str) -> Result<i32>
 
     let owner_user_id = &workspace.owner_user_id;
     let new_workspace = db
-        .create_workspace(&format!("{} (clone)", workspace.name), owner_user_id)
+        .create_workspace(&format!("{} (clone)", workspace.name), owner_user_id, None)
         .await?;
 
     let projects = db.list_projects().await?;
@@ -44,7 +44,7 @@ pub async fn clone_project(db: &Database, project_name: &str, target_workspace_i
     } else {
         let workspaces = db.list_workspaces().await?;
         let owner_user_id = workspaces.first().map(|s| s.owner_user_id.as_str()).unwrap_or("default");
-        let ws = db.create_workspace(&format!("{} clone", preset_project.name), owner_user_id).await?;
+        let ws = db.create_workspace(&format!("{} clone", preset_project.name), owner_user_id, None).await?;
         ws.id
     };
 

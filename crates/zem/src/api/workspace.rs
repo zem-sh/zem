@@ -20,6 +20,7 @@ pub fn router(ctx: Arc<AppContext>) -> Router<()> {
         .route("/", get(list_workspaces).post(create_workspace))
         .route("/{id}", get(get_workspace).delete(delete_workspace))
         .route("/{id}/rename", put(rename_workspace))
+        .route("/{id}/base-directory", put(set_workspace_base_directory))
         .route("/{id}/focus", put(set_workspace_focus))
         .route("/{id}/lock", post(lock_workspace))
         .route("/{id}/unlock", post(unlock_workspace))
@@ -47,7 +48,7 @@ async fn create_workspace(
     validate_name(&body.name).map_err(bad_request)?;
     let owner_id = &auth.uuid;
 
-    let workspace = ctx.db.create_workspace(&body.name, owner_id).await?;
+    let workspace = ctx.db.create_workspace(&body.name, owner_id, body.base_directory.as_deref()).await?;
 
     let project = crate::types::Project::new("Project".to_string(), workspace.id);
     let _ = ctx.db.upsert_project(&project).await?;
@@ -98,6 +99,23 @@ async fn rename_workspace(
     Ok(StatusCode::OK)
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct SetWorkspaceBaseDirectoryRequest {
+    pub base_directory: Option<String>,
+}
+
+async fn set_workspace_base_directory(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<SetWorkspaceBaseDirectoryRequest>,
+) -> Result<StatusCode> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
+
+    ctx.db.set_workspace_base_directory(id, body.base_directory.as_deref()).await?;
+    Ok(StatusCode::OK)
+}
+
 async fn set_workspace_focus(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<i32>,
@@ -118,6 +136,17 @@ async fn set_workspace_focus(
             let event_payload =
                 serde_json::json!({ "workspace_id": id, "project_id": project_id });
             ctx.broadcast_event("project_focused", &event_payload, Some(id));
+            // Notify addons of the new CWD for reactive status updates (e.g. git_branch)
+            if let Ok(Some(project)) = ctx.db.get_project(project_id).await {
+                if let Some(ref cwd) = project.cwd {
+                    if !cwd.is_empty() {
+                        ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+                            "pane_id": 0,
+                            "cwd": cwd,
+                        })).await;
+                    }
+                }
+            }
         }
     }
     if let Some(tab_id) = body.focused_tab_id {
@@ -206,6 +235,7 @@ async fn remove_workspace_user(
 #[derive(Deserialize, ToSchema)]
 pub struct CreateWorkspaceRequest {
     pub name: String,
+    pub base_directory: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

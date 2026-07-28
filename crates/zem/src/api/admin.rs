@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 
 use super::api_types::{AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogRecord};
+use serde::Deserialize;
 use super::context::AppContext;
 use super::helpers::Result;
 use super::middleware::AuthUser;
@@ -26,6 +27,7 @@ pub fn router() -> Router<()> {
         .route("/ws/logs", get(ws_admin_logs))
         .route("/log-level", get(get_log_level).post(set_log_level))
         .route("/server-info", get(get_server_info))
+        .route("/base-directory", get(get_base_directory).put(set_base_directory))
         .route("/database", get(get_database_info))
         .route("/database/export", post(export_database))
         .route("/database/cleanup", post(cleanup_database))
@@ -185,6 +187,18 @@ pub async fn get_server_info(
         uptime.as_secs() % 60
     );
     
+    // Read base directory from config file
+    let config_path = data_dir.join("server.json");
+    let base_directory = if config_path.exists() {
+        std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| v.get("base_directory").cloned())
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+    } else {
+        None
+    };
+    
     Ok(Json(serde_json::json!({
         "data": {
             "version": env!("CARGO_PKG_VERSION"),
@@ -193,6 +207,76 @@ pub async fn get_server_info(
             "platform": std::env::consts::OS,
             "pid": std::process::id(),
             "address": "127.0.0.1:50051",
+            "base_directory": base_directory,
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct SetBaseDirectoryBody {
+    pub base_directory: Option<String>,
+}
+
+pub async fn get_base_directory(
+    auth: AuthUser,
+) -> Result<Json<serde_json::Value>> {
+    require_admin(&auth).await?;
+    
+    let data_dir = get_data_dir(None);
+    let config_path = data_dir.join("server.json");
+    
+    let base_directory = if config_path.exists() {
+        std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| v.get("base_directory").cloned())
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+    } else {
+        None
+    };
+    
+    Ok(Json(serde_json::json!({
+        "data": {
+            "base_directory": base_directory,
+        }
+    })))
+}
+
+pub async fn set_base_directory(
+    auth: AuthUser,
+    Json(body): Json<SetBaseDirectoryBody>,
+) -> Result<Json<serde_json::Value>> {
+    require_admin(&auth).await?;
+    
+    let data_dir = get_data_dir(None);
+    let config_path = data_dir.join("server.json");
+    
+    // Read existing config or create new
+    let mut config: serde_json::Value = if config_path.exists() {
+        std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or(serde_json::json!({}))
+    } else {
+        serde_json::json!({})
+    };
+    
+    // Update base_directory
+    if let Some(base_dir) = &body.base_directory {
+        config["base_directory"] = serde_json::json!(base_dir);
+        tracing::info!("Server base directory set to: {}", base_dir);
+    } else {
+        config.as_object_mut().map(|m| m.remove("base_directory"));
+        tracing::info!("Server base directory cleared");
+    }
+    
+    // Write config back
+    std::fs::write(&config_path, serde_json::to_string_pretty(&config).unwrap_or_default())
+        .map_err(|e| super::helpers::internal_error(format!("Failed to write config: {}", e)))?;
+    
+    Ok(Json(serde_json::json!({
+        "data": {
+            "ok": true,
         }
     })))
 }

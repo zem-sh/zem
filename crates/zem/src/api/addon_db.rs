@@ -1,22 +1,27 @@
 // AddonDb service - internal Unix socket service for addon processes.
 // Addons communicate via JSON-over-UnixSocket protocol (see zem-addon-sdk).
 
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Mutex;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
 use crate::addon_manager::json_protocol::JsonMessage;
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
+use crate::types::UserRole;
 
 pub struct AddonDbServiceImpl {
     pub db: std::sync::Arc<Database>,
     pub addon_manager: std::sync::Arc<AddonManager>,
     pub event_tx: tokio::sync::broadcast::Sender<crate::types::Event>,
+    pub data_dir: std::path::PathBuf,
 }
 
 impl AddonDbServiceImpl {
-    pub fn new(db: std::sync::Arc<Database>, addon_manager: std::sync::Arc<AddonManager>, event_tx: tokio::sync::broadcast::Sender<crate::types::Event>) -> Self {
-        Self { db, addon_manager, event_tx }
+    pub fn new(db: std::sync::Arc<Database>, addon_manager: std::sync::Arc<AddonManager>, event_tx: tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: std::path::PathBuf) -> Self {
+        Self { db, addon_manager, event_tx, data_dir }
     }
 }
 
@@ -26,12 +31,15 @@ pub async fn serve_addon_db(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = UnixListener::bind(socket_path)?;
     tracing::info!("AddonDb socket listening on {}", socket_path);
+    let last_broadcast: std::sync::Arc<Mutex<HashMap<String, String>>> = Default::default();
 
     loop {
         let (stream, _addr) = listener.accept().await?;
         let db = service.db.clone();
         let addon_manager = service.addon_manager.clone();
         let event_tx = service.event_tx.clone();
+        let data_dir = service.data_dir.clone();
+            let throttle = last_broadcast.clone();
 
         tokio::spawn(async move {
             let (reader, mut writer) = stream.into_split();
@@ -51,7 +59,7 @@ pub async fn serve_addon_db(
                             }
                         };
 
-                        let response = handle_request(&db, &addon_manager, &event_tx, msg).await;
+                        let response = handle_request(&db, &addon_manager, &event_tx, &data_dir, &throttle, msg).await;
                         let mut response_line = serde_json::to_string(&response)?;
                         response_line.push('\n');
                         writer.write_all(response_line.as_bytes()).await?;
@@ -68,7 +76,7 @@ pub async fn serve_addon_db(
     }
 }
 
-async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, msg: JsonMessage) -> JsonMessage {
+async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, msg: JsonMessage) -> JsonMessage {
     let method = match &msg.method {
         Some(m) => m.as_str(),
         None => {
@@ -90,9 +98,10 @@ async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &
         "set_status" => handle_set_status(db, &params).await,
         "set_extra" => handle_set_extra(db, &params).await,
         "get_extra" => handle_get_extra(db, &params).await,
-        "set_cwd" => handle_set_cwd(db, &params).await,
+        "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
         "notify" => handle_notify(db, &params).await,
-        "update_addon_status" => handle_update_addon_status(addon_manager, event_tx, &params).await,
+        "update_addon_status" => handle_update_addon_status(addon_manager, event_tx, last_broadcast, &params).await,
+        "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
     };
 
@@ -187,13 +196,18 @@ async fn handle_get_extra(db: &Database, params: &serde_json::Value) -> Result<s
     Ok(serde_json::json!({ "extra": extra }))
 }
 
-async fn handle_set_cwd(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_cwd(db: &Database, addon_manager: &AddonManager, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
 
     db.set_pane_cwd(pane_id, cwd)
         .await
         .map_err(|e| e.to_string())?;
+
+    addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+        "pane_id": pane_id,
+        "cwd": cwd,
+    })).await;
 
     Ok(serde_json::Value::Null)
 }
@@ -227,18 +241,27 @@ async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Res
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_notify(_db: &Database, _params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    // Notifications are handled via the event system
-    Ok(serde_json::Value::Null)
+async fn handle_notify(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+    let level = params.get("level").and_then(|v| v.as_str()).unwrap_or("info");
+    let silent = params.get("silent").and_then(|v| v.as_bool()).unwrap_or(false);
+    let action = params.get("action").map(|v| v.to_string());
+
+    let notif = db.push_notification(title, body, level, "", "global", None, None, silent, action.as_deref())
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(serde_json::json!({ "id": notif.id }))
 }
 
-async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
     let status_id = params.get("status_id").and_then(|v| v.as_str()).unwrap_or("");
     let data = params.get("data").cloned().unwrap_or(serde_json::Value::Null);
 
     // Extract view from data
-    let view = data.get("view")
+    let view: Vec<crate::addon_manager::StatusElement> = data.get("view")
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter().filter_map(|e| {
@@ -247,7 +270,7 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
                     value: e.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     color: e.get("color").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                 })
-            }).collect()
+            }).collect::<Vec<_>>()
         })
         .unwrap_or_default();
 
@@ -258,17 +281,37 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
 
     let action = data.get("action").cloned();
 
+    let view_data: Vec<serde_json::Value> = view.iter().map(|e| {
+        serde_json::json!({
+            "type": e.element_type,
+            "value": e.value,
+            "color": e.color,
+        })
+    }).collect();
+
     addon_manager.update_status(addon_id, status_id, view, &options_json, action.as_ref())
         .await
         .map_err(|e| e.to_string())?;
 
-    // Broadcast addon_status_updated event
+    // Build broadcast payload and skip if identical to last broadcast (content dedup)
+    let payload_str = serde_json::json!({
+        "addon_id": addon_id,
+        "status_id": status_id,
+        "view": view_data,
+        "action": action,
+    }).to_string();
+
+    let dedup_key = format!("{}:{}", addon_id, status_id);
+    {
+        let mut last = last_broadcast.lock().map_err(|e| e.to_string())?;
+        if last.get(&dedup_key) == Some(&payload_str) {
+            return Ok(serde_json::Value::Null);
+        }
+        last.insert(dedup_key, payload_str.clone());
+    }
     let _ = event_tx.send(crate::types::Event {
         event_type: "addon_status_updated".to_string(),
-        payload: serde_json::json!({
-            "addon_id": addon_id,
-            "status_id": status_id,
-        }).to_string(),
+        payload: payload_str,
         timestamp: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -277,4 +320,39 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
     });
 
     Ok(serde_json::Value::Null)
+}
+
+async fn handle_validate_path_access(db: &Database, data_dir: &Path, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    let user_uuid = params.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
+
+    if path.is_empty() {
+        return Err("path is required".to_string());
+    }
+    if user_uuid.is_empty() {
+        return Err("user_uuid is required".to_string());
+    }
+
+    // Admins have unrestricted access
+    let user = db.get_user(user_uuid)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if let Some(user) = user {
+        if user.role == UserRole::Admin {
+            return Ok(serde_json::Value::Null);
+        }
+    } else {
+        return Err("user not found".to_string());
+    }
+
+    // Non-admin: path must be within data_dir
+    let canonical = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
+    let canonical_data = std::fs::canonicalize(data_dir).map_err(|e| e.to_string())?;
+
+    if canonical.starts_with(&canonical_data) {
+        Ok(serde_json::Value::Null)
+    } else {
+        Err("access denied: path is outside data directory".to_string())
+    }
 }

@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useLayoutStore } from '@/store/layout-store'
-import { tasksApi, envApi, type Task, type EnvVar } from '@/lib/api'
+import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
 import {
   Table,
   TableBody,
@@ -68,7 +68,7 @@ export function ProjectToolsDialog({ open, onOpenChange, tab: initialTab = 'task
 }
 
 function TasksTab() {
-  const [tasks, setTasks] = useState<Task[]>([])
+  const [tasks, setTasks] = useState<TaskMeta[]>([])
   const [loading, setLoading] = useState(true)
   const [running, setRunning] = useState<string | null>(null)
   const [result, setResult] = useState<{ name: string; exitCode: number; output: string } | null>(null)
@@ -93,7 +93,7 @@ function TasksTab() {
     if (projectId) loadTasks()
   }, [projectId, loadTasks])
 
-  const runTask = async (task: Task) => {
+  const runTask = async (task: TaskMeta) => {
     if (!projectId) return
     setRunning(task.name)
     setResult(null)

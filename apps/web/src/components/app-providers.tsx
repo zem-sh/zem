@@ -1,0 +1,61 @@
+import { type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ThemeProvider } from './theme-provider'
+import { TooltipProvider } from './ui/tooltip'
+import { SidebarProvider } from './ui/sidebar'
+import { PaneProvider } from '@zem/pane'
+import { useLayoutStore } from '@/store/layout-store'
+import { ProjectsProvider } from './projects-provider'
+import { ToastProvider } from './toast-provider'
+import { useEventsWatcher, setQueryClient } from '@/lib/queries'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 10_000,
+    },
+  },
+})
+
+setQueryClient(queryClient)
+
+function PaneProviderWrapper({ children }: { children: ReactNode }) {
+  const focusPaneById = useLayoutStore(s => s.focusPaneById)
+  return <PaneProvider focusPaneById={focusPaneById}>{children}</PaneProvider>
+}
+
+function EventsWatcher() {
+  useEventsWatcher()
+  return null
+}
+
+interface AppProvidersProps {
+  children: ReactNode
+}
+
+/**
+ * Composes all application-level providers into a single wrapper.
+ * Keeps the provider tree declarative and easy to reorder.
+ */
+export function AppProviders({ children }: AppProvidersProps) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <EventsWatcher />
+      <ThemeProvider defaultTheme="dark">
+        <TooltipProvider>
+          <ToastProvider>
+            <SidebarProvider>
+              <PaneProviderWrapper>
+                <ProjectsProvider>
+                  {children}
+                </ProjectsProvider>
+              </PaneProviderWrapper>
+            </SidebarProvider>
+          </ToastProvider>
+        </TooltipProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
+  )
+}

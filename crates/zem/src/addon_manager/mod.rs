@@ -15,6 +15,8 @@ use manifest::AddonManifest;
 
 use crate::PaneOutputEvent;
 
+pub use commands::AddonMeta;
+
 pub struct AddonEntry {
     pub manifest: AddonManifest,
     #[allow(dead_code)]

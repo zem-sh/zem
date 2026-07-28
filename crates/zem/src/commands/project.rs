@@ -21,6 +21,8 @@ pub enum ProjectCommand {
         workspace: i32,
         #[arg(long)]
         cwd: Option<String>,
+        #[arg(long)]
+        base_directory: Option<String>,
         #[arg(short, long, default_value = "local")]
         connection: String,
     },
@@ -35,6 +37,8 @@ pub enum ProjectCommand {
         name: Option<String>,
         #[arg(short, long)]
         cwd: Option<String>,
+        #[arg(long)]
+        base_directory: Option<String>,
     },
     /// Delete a project
     Rm {
@@ -91,23 +95,24 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD"]);
+            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "BASE_DIR"]);
             for project in &items {
                 table.add_row(vec![
                     project["id"].to_string(),
                     project["name"].as_str().unwrap_or("").to_string(),
                     project["cwd"].as_str().unwrap_or("").to_string(),
+                    project["base_directory"].as_str().unwrap_or("").to_string(),
                 ]);
             }
             table.print();
             Ok(())
         }
 
-        ProjectCommand::Create { name, workspace, cwd, connection } => {
+        ProjectCommand::Create { name, workspace, cwd, base_directory, connection } => {
             let (client, url) = api_client(&connection)?;
             let resp = client
                 .post(format!("{}/api/project", url))
-                .json(&serde_json::json!({ "name": name, "workspace_id": workspace, "cwd": cwd }))
+                .json(&serde_json::json!({ "name": name, "workspace_id": workspace, "cwd": cwd, "base_directory": base_directory }))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -141,15 +146,16 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
             println!("Project: {}", project["name"].as_str().unwrap_or("").cyan());
             println!("  ID: {}", project["id"]);
             println!("  CWD: {}", project["cwd"].as_str().unwrap_or("-"));
+            println!("  Base Directory: {}", project["base_directory"].as_str().unwrap_or("-"));
             println!("  Pinned: {}", project["pinned"]);
             Ok(())
         }
 
-        ProjectCommand::Update { id, name, cwd } => {
+        ProjectCommand::Update { id, name, cwd, base_directory } => {
             let (client, url) = api_client("local")?;
             let resp = client
                 .put(format!("{}/api/project/{}", url, id))
-                .json(&serde_json::json!({ "name": name, "cwd": cwd }))
+                .json(&serde_json::json!({ "name": name, "cwd": cwd, "base_directory": base_directory }))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;

@@ -7,7 +7,12 @@ use crate::resolver::api_client;
 #[derive(Subcommand, Clone)]
 pub enum WorkspaceCommand {
     /// Create a new workspace
-    Create { name: String },
+    Create {
+        name: String,
+        /// Base directory for the workspace (optional)
+        #[arg(long)]
+        base_directory: Option<String>,
+    },
     /// List all workspaces
     Ls,
     /// Get workspace info
@@ -16,6 +21,16 @@ pub enum WorkspaceCommand {
     Delete { id: i32 },
     /// Rename a workspace
     Rename { id: i32, name: String },
+    /// Set workspace base directory
+    SetBaseDirectory {
+        id: i32,
+        /// Base directory path (use --clear to remove)
+        #[arg(long)]
+        directory: Option<String>,
+        /// Clear the base directory
+        #[arg(long)]
+        clear: bool,
+    },
     /// Lock a workspace
     Lock { id: i32 },
     /// Unlock a workspace
@@ -82,9 +97,9 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        WorkspaceCommand::Create { name } => {
+        WorkspaceCommand::Create { name, base_directory } => {
             let resp = client.post(format!("{}/api/workspace", url))
-                .json(&serde_json::json!({ "name": name }))
+                .json(&serde_json::json!({ "name": name, "base_directory": base_directory }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
@@ -126,6 +141,20 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
                 .send().await?;
             if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
             println!("{} Workspace renamed to '{}'", "✓".green().bold(), name.cyan());
+        }
+
+        WorkspaceCommand::SetBaseDirectory { id, directory, clear } => {
+            let base_directory = if clear { None } else { directory.clone() };
+            client.put(format!("{}/api/workspace/{}/base-directory", url, id))
+                .json(&serde_json::json!({ "base_directory": base_directory }))
+                .send().await?;
+            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            if clear {
+                println!("{} Workspace base directory cleared", "✓".green().bold());
+            } else {
+                println!("{} Workspace base directory set to '{}'", "✓".green().bold(),
+                    directory.as_deref().unwrap_or("").cyan());
+            }
         }
 
         WorkspaceCommand::Lock { id } => {

@@ -1,0 +1,21 @@
+[package]
+name = "explorer-addon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "addon"
+path = "src/main.rs"
+
+[dependencies]
+zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+rust-s3 = { version = "0.37.2", features = ["tokio"] }
+russh = "0.46"
+russh-keys = "0.46"
+russh-sftp = "2.3"
+async-trait = "0.1"
+anyhow = "1"

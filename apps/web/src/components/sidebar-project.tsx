@@ -11,9 +11,10 @@ import { useLayoutStore } from "@/store/layout-store"
 import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { FolderOne, X, FolderOneSolid, Square, DotsSolid } from '@mynaui/icons-react'
+import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight } from '@mynaui/icons-react'
 import { useProjectsTree, createProject, deleteProject, createPane, deletePane, updateProject, updateTab, updatePane } from '@/lib/queries'
-import { resolvePaneIcon } from '@/lib/pane-icons'
+import { renderIconOrEmoji } from '@/lib/pane-icons'
+import { IconPicker } from '@/components/ui/icon-picker'
 import { ProjectSettingsDialog } from '@/components/dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
@@ -79,13 +80,15 @@ export function PaneItem({
           isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
         )}
       >
-        <div className='relative z-10 flex gap-2 items-center min-w-0 flex-1'>
-          {(() => {
-            const Icon = resolvePaneIcon(pane.icon, Square)
-            return <div className='size-4.5 shrink-0'>
-              <Icon className="size-full stroke-2" />
+        <div className='relative  z-10 flex gap-2 items-center min-w-0 flex-1'>
+          <IconPicker
+            value={pane.icon}
+            onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
+          >
+            <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
+              {renderIconOrEmoji(pane.icon, Square)}
             </div>
-          })()}
+          </IconPicker>
           <span className="truncate">{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
           {showProjectName && projectName && (
             <span className='text-muted-foreground text-xs shrink-0'>({projectName})</span>
@@ -281,18 +284,16 @@ function ProjectItem({
           title={
             <div className='relative   pl-1.5 justify-between w-full flex items-center text-foreground  min-w-0'>
               <div className='flex items-center gap-2 px-2'>
-                <span
-                  className='text-muted-foreground'
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setCollapseOpen(!collapseOpen)
-                  }}
+                <IconPicker
+                  value={project.icon}
+                  onSelect={(iconValue) => updateProject(project.id, undefined, undefined, iconValue ?? undefined).catch(() => {})}
                 >
-                  {collapseOpen ?
-                    <FolderOne className="size-5 stroke-3" /> :
-                    <FolderOneSolid className="size-5 stroke-3" />
-                  }
-                </span>
+                  <span
+                    className='text-muted-foreground hover:bg-secondary rounded size-4 shrink-0 cursor-pointer flex items-center justify-center'
+                  >
+                    {renderIconOrEmoji(project.icon, collapseOpen ? FolderOne : FolderOneSolid)}
+                  </span>
+                </IconPicker>
                 <span
                   className="truncate min-w-0 flex-1 cursor-pointer"
                   onClick={(e) => {
@@ -300,6 +301,17 @@ function ProjectItem({
                     onSelectProject(origIdx)
                   }}
                 >{project.name}</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setCollapseOpen(!collapseOpen)
+                  }}
+                  className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
+                >
+                  <ChevronRight
+                    className={cn('size-4 transition-transform duration-200', collapseOpen && 'rotate-90')}
+                  />
+                </button>
               </div>
               <div>
                 <button
@@ -453,7 +465,7 @@ export function SidebarProject({
   return (
     <>
       <SidebarGroup className={cn("min-h-0 p-0 overflow-hidden text-sm t-resize", className)} style={style}>
-        <SidebarGroupLabel items={3}>projects</SidebarGroupLabel>
+        <SidebarGroupLabel items={projects.length}>projects</SidebarGroupLabel>
         <ScrollFade>
           <Sortable
             value={wsOrder}

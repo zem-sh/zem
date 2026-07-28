@@ -2,6 +2,19 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TaskMeta {
+    pub name: String,
+    pub command: String,
+    pub description: String,
+    pub depends: Vec<String>,
+    pub status: String,
+    pub last_exit_code: Option<i32>,
+    pub last_run_at: Option<String>,
+    pub last_run_by: String,
+    pub allowed_runners: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Task {
     pub name: String,
     pub command: String,

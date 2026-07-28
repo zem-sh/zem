@@ -11,7 +11,7 @@ use super::context::AppContext;
 use super::helpers::{bad_request, too_many_requests, not_found, Result};
 use super::middleware::AuthUser;
 
-use crate::types::{Task, TaskRun};
+use crate::types::{Task, TaskMeta, TaskRun};
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -19,6 +19,7 @@ pub fn router() -> Router<()> {
         .route("/run", post(run_task))
         .route("/runs", get(list_task_runs))
         .route("/run/{run_id}", get(get_task_run))
+        .route("/{name}/output", get(get_task_output))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -40,15 +41,30 @@ pub struct ListTaskRunsQuery {
 
 #[utoipa::path(get, path = "/api/task", tag = "tasks",
     params(("pid" = Option<i32>, Query), ("name" = Option<String>, Query)),
-    responses((status = 200, body = ApiResponse<ListResponse<Task>>))
+    responses((status = 200, body = ApiResponse<ListResponse<TaskMeta>>))
 )]
 pub async fn list_tasks(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<TaskQuery>,
-) -> Result<Json<ApiResponse<ListResponse<Task>>>> {
+) -> Result<Json<ApiResponse<ListResponse<TaskMeta>>>> {
     let pid = params.pid.unwrap_or(0);
-    let tasks = ctx.db.list_tasks(pid).await?;
+    let tasks = ctx.db.list_task_meta(pid).await?;
     Ok(Json(ApiResponse { data: ListResponse { items: tasks } }))
+}
+
+#[utoipa::path(get, path = "/api/task/{name}/output", tag = "tasks",
+    params(("pid" = Option<i32>, Query)),
+    responses((status = 200, body = ApiResponse<String>), (status = 404))
+)]
+pub async fn get_task_output(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(name): Path<String>,
+    Query(params): Query<TaskQuery>,
+) -> Result<Json<ApiResponse<String>>> {
+    let pid = params.pid.unwrap_or(0);
+    let output = ctx.db.get_task_output(pid, &name).await?
+        .ok_or_else(|| not_found("task not found"))?;
+    Ok(Json(ApiResponse { data: output }))
 }
 
 #[utoipa::path(post, path = "/api/task", tag = "tasks",

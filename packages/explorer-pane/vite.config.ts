@@ -21,7 +21,6 @@ export default defineConfig({
         'react',
         'react-dom',
         '@zem/pane',
-        '@tauri-apps/api/core',
       ],
       output: {
         assetFileNames: (assetInfo) => {
