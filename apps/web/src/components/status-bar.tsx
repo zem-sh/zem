@@ -17,6 +17,7 @@ import {
 } from './ui/dropdown-menu'
 import type { Environment, EffectiveAddonUiItem } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useToast } from '@/components/toast-provider'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -202,6 +203,7 @@ interface StatusData {
 }
 
 function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
+  const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -244,25 +246,28 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
     if (!statusData?.action || statusData.action.type !== 'click') return
     try {
       const { commandApi } = await import('@/lib/api')
-      await commandApi.run(statusData.action.command, { addon: item.addon_id })
+      const result = await commandApi.run(statusData.action.command, { addon: item.addon_id })
+      if (!result.success && result.error) {
+        showToast({ title: result.error, status: 'error', duration: 5000 })
+      }
     } catch (e) {
-      console.error('[AddonStatusItem] Command failed:', e)
+      showToast({ title: String(e), status: 'error', duration: 5000 })
     }
   }
 
   const handleSelect = async (value: string) => {
-    console.log('[AddonStatusItem] Select changed:', value)
     if (!statusData?.action || statusData.action.type !== 'select') return
     try {
       const { commandApi } = await import('@/lib/api')
-      console.log('[AddonStatusItem] Running command:', statusData.action.command, { format: value })
       const result = await commandApi.run(statusData.action.command, {
         addon: item.addon_id,
         params: JSON.stringify({ format: value }),
       })
-      console.log('[AddonStatusItem] Command result:', result)
+      if (!result.success && result.error) {
+        showToast({ title: result.error, status: 'error', duration: 5000 })
+      }
     } catch (e) {
-      console.error('[AddonStatusItem] Command failed:', e)
+      showToast({ title: String(e), status: 'error', duration: 5000 })
     }
   }
 
