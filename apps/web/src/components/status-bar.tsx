@@ -264,7 +264,7 @@ function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
         params: JSON.stringify({ format: value }),
       })
       if (!result.success && result.error) {
-        showToast({ title: result.error, status: 'error', duration: 5000 })
+        showToast({ title: 'Checkout Branch Error', description: result.error, status: 'error', duration: 5000 })
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })

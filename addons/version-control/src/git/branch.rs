@@ -53,13 +53,7 @@ fn _git_checkout(repo_path: String, branch_name: String) -> Result<CheckoutResul
     });
 
     if has_changes {
-        return Ok(CheckoutResult {
-            success: false,
-            has_changes: true,
-            message: "You have unstaged changes. Please stash or commit them before switching \
-                      branches."
-                .to_string(),
-        });
+        anyhow::bail!("You have unstaged changes. Please stash or commit them before switching branches.")
     }
 
     let obj = repo

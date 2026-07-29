@@ -19,6 +19,7 @@ export function Index() {
     <div className="pl-2 flex border-l flex-col border-border h-full bg-secondary">
       {project && (
         <TabBar
+
           projectId={project.id}
           tabs={project.tabs}
           focusedTabId={project.focusedTabId}
