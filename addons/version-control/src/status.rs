@@ -1,6 +1,8 @@
 use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
+use std::path::Path;
 use std::sync::Mutex as StdMutex;
+use std::time::Duration;
 
 use crate::git;
 
@@ -21,8 +23,7 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
 
     *GIT_WATCHER.lock().unwrap() = None;
 
-    let git_head = std::path::Path::new(&cwd).join(".git").join("HEAD");
-    if !git_head.exists() {
+    if !Path::new(&cwd).join(".git").exists() {
         return;
     }
 
@@ -31,7 +32,7 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
     let mut watcher = match RecommendedWatcher::new(
         move |res: Result<notify::Event, notify::Error>| {
             if let Ok(event) = res {
-                if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+                if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)) {
                     let _ = tx.send(());
                 }
             }
@@ -45,7 +46,8 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
         }
     };
 
-    if watcher.watch(&git_head, RecursiveMode::NonRecursive).is_err() {
+    if watcher.watch(Path::new(&cwd), RecursiveMode::Recursive).is_err() {
+        tracing::warn!("Failed to watch project directory: {} (may be too large)", cwd);
         return;
     }
 
@@ -53,6 +55,8 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
 
     tokio::spawn(async move {
         while rx.recv().await.is_some() {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            while rx.try_recv().is_ok() {}
             update_status_bar(&ctx, &cwd).await;
         }
     });
