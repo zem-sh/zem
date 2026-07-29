@@ -8,7 +8,7 @@ import { AddonsPanel } from './addons'
 import { PresetsPanel } from './presets'
 import { ServerInfoPanel } from './server-info'
 import { DatabasePanel } from './database'
-import { ActionPositionsPanel } from './action-positions'
+import { ActionPanel } from './action'
 import { CollectionsPanel } from './collections'
 import { WorkspacesPanel } from './workspaces'
 
@@ -122,7 +122,7 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
       ) : tab === 'presets' ? (
         <PresetsPanel />
         ) : tab === 'actions' ? (
-                <ActionPositionsPanel addons={addons} />
+                <ActionPanel />
       ) : tab === 'collections' ? (
         <CollectionsPanel addons={addons} />
       ) : (

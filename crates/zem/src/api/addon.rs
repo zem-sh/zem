@@ -465,17 +465,34 @@ pub async fn update_addon(
 
 pub async fn get_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
-) -> Result<Json<ApiResponse<Vec<ActionPositionBody>>>> {
+) -> Result<Json<ApiResponse<Vec<ActionGroup>>>> {
     let positions = ctx.db.get_global_positions().await?;
     let addon_metas = ctx.addon_manager.list_addon_meta().await;
 
-    let mut current_items: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
-    for meta in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> = std::collections::HashMap::new();
+    for m in &addon_metas {
+        addon_meta_map.insert(m.id.clone(), AddonMetaBody {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            version: m.version.clone(),
+            description: m.description.clone(),
+            author: m.author.clone(),
+        });
+    }
+
+    // Build manifest metadata lookup: (addon_id, action_id) -> (title, icon, description)
+    let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
+    for meta_entry in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
             for action in &manifest.actions {
-                current_items.insert((meta.id.clone(), "action".to_string(), action.id.clone()));
+                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
             }
         }
+    }
+
+    let mut current_items: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
+    for (addon_id, action_id) in meta.keys() {
+        current_items.insert((addon_id.clone(), "action".to_string(), action_id.clone()));
     }
 
     let mut synced: Vec<crate::db::action_positions::ActionPosition> = Vec::new();
@@ -493,23 +510,19 @@ pub async fn get_global_positions(
     }
 
     let mut order = synced.len() as i32;
-    for meta in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
-            for action in &manifest.actions {
-                let key = (meta.id.clone(), "action".to_string(), action.id.clone());
-                if !seen.contains(&key) {
-                    seen.insert(key);
-                    synced.push(crate::db::action_positions::ActionPosition {
-                        addon_id: meta.id.clone(),
-                        item_type: "action".to_string(),
-                        item_id: action.id.clone(),
-                        location: "disabled".to_string(),
-                        sort_order: order,
-                    });
-                    order += 1;
-                    needs_update = true;
-                }
-            }
+    for (addon_id, action_id) in meta.keys() {
+        let key = (addon_id.clone(), "action".to_string(), action_id.clone());
+        if !seen.contains(&key) {
+            seen.insert(key);
+            synced.push(crate::db::action_positions::ActionPosition {
+                addon_id: addon_id.clone(),
+                item_type: "action".to_string(),
+                item_id: action_id.clone(),
+                location: "disabled".to_string(),
+                sort_order: order,
+            });
+            order += 1;
+            needs_update = true;
         }
     }
 
@@ -520,13 +533,33 @@ pub async fn get_global_positions(
         let _ = ctx.db.set_global_positions(&synced).await;
     }
 
-    let result: Vec<ActionPositionBody> = synced.into_iter().map(|p| ActionPositionBody {
-        addon_id: p.addon_id,
-        item_type: p.item_type,
-        item_id: p.item_id,
-        location: p.location,
-        sort_order: p.sort_order,
-    }).collect();
+    let mut groups: std::collections::BTreeMap<String, ActionGroup> = std::collections::BTreeMap::new();
+    for p in &synced {
+        let addon_meta = addon_meta_map.get(&p.addon_id).cloned().unwrap_or_else(|| AddonMetaBody {
+            id: p.addon_id.clone(),
+            name: p.addon_id.clone(),
+            version: String::new(),
+            description: String::new(),
+            author: String::new(),
+        });
+        let group = groups.entry(p.addon_id.clone()).or_insert(ActionGroup {
+            addon: addon_meta,
+            actions: Vec::new(),
+        });
+        let m = meta.get(&(p.addon_id.clone(), p.item_id.clone()));
+        group.actions.push(ActionPositionBody {
+            addon_id: p.addon_id.clone(),
+            item_type: p.item_type.clone(),
+            item_id: p.item_id.clone(),
+            title: m.map(|t| t.0.clone()).unwrap_or_default(),
+            icon: m.map(|t| t.1.clone()).unwrap_or_default(),
+            description: m.map(|t| t.2.clone()).unwrap_or_default(),
+            location: p.location.clone(),
+            sort_order: p.sort_order,
+        });
+    }
+
+    let result: Vec<ActionGroup> = groups.into_values().collect();
 
     Ok(Json(ApiResponse { data: result }))
 }
@@ -562,18 +595,59 @@ pub async fn update_global_positions(
 pub async fn get_effective_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(workspace_id): Path<i32>,
-) -> Result<Json<ApiResponse<Vec<EffectiveActionPositionResponse>>>> {
+) -> Result<Json<ApiResponse<Vec<EffectiveActionGroup>>>> {
     let items = ctx.db.get_effective_positions(Some(workspace_id)).await?;
-    let result: Vec<EffectiveActionPositionResponse> = items.into_iter().map(|i| {
-        EffectiveActionPositionResponse {
-            addon_id: i.addon_id,
-            item_id: i.item_id,
-            item_type: i.item_type,
-            location: i.location,
+    let addon_metas = ctx.addon_manager.list_addon_meta().await;
+
+    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> = std::collections::HashMap::new();
+    for m in &addon_metas {
+        addon_meta_map.insert(m.id.clone(), AddonMetaBody {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            version: m.version.clone(),
+            description: m.description.clone(),
+            author: m.author.clone(),
+        });
+    }
+
+    // Build metadata lookup from manifests
+    let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
+    for meta_entry in &addon_metas {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
+            for action in &manifest.actions {
+                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
+            }
+        }
+    }
+
+    let mut groups: std::collections::BTreeMap<String, EffectiveActionGroup> = std::collections::BTreeMap::new();
+    for i in &items {
+        let addon_meta = addon_meta_map.get(&i.addon_id).cloned().unwrap_or_else(|| AddonMetaBody {
+            id: i.addon_id.clone(),
+            name: i.addon_id.clone(),
+            version: String::new(),
+            description: String::new(),
+            author: String::new(),
+        });
+        let group = groups.entry(i.addon_id.clone()).or_insert(EffectiveActionGroup {
+            addon: addon_meta,
+            actions: Vec::new(),
+        });
+        let m = meta.get(&(i.addon_id.clone(), i.item_id.clone()));
+        group.actions.push(EffectiveActionPositionResponse {
+            addon_id: i.addon_id.clone(),
+            item_id: i.item_id.clone(),
+            item_type: i.item_type.clone(),
+            title: m.map(|t| t.0.clone()).unwrap_or_default(),
+            icon: m.map(|t| t.1.clone()).unwrap_or_default(),
+            description: m.map(|t| t.2.clone()).unwrap_or_default(),
+            location: i.location.clone(),
             sort_order: i.sort_order,
             is_global: i.is_global,
-        }
-    }).collect();
+        });
+    }
+
+    let result: Vec<EffectiveActionGroup> = groups.into_values().collect();
 
     Ok(Json(ApiResponse { data: result }))
 }

@@ -257,19 +257,19 @@ export function ServerWorkspaceSelector() {
                             >
                               <div className={cn('size-2 rounded-full shrink-0', activeWorkspace?.workspaceId === workspace.id ? 'bg-green-500' : 'bg-muted-foreground/20')}></div>
                               <span className="text-xs flex-1 truncate">{workspace.name}</span>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setAdminDialogServer({ address: server.address, uuid: server.uuid })
-                                  setInitialAdminTab('workspaces')
-                                  setInitialAdminWorkspaceId(workspace.id)
-                                }}
-                                className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-foreground/10 text-muted-foreground hover:text-foreground transition-all ml-auto"
-                                title="Workspace settings"
-                              >
-                                <Settings className="size-3" />
-                              </button>
-                            </button>
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setAdminDialogServer({ address: server.address, uuid: server.uuid })
+                                setInitialAdminTab('workspaces')
+                                setInitialAdminWorkspaceId(workspace.id)
+                              }}
+                              className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-foreground/10 text-muted-foreground hover:text-foreground transition-all ml-auto cursor-pointer"
+                              title="Workspace settings"
+                            >
+                              <Settings className="size-3" />
+                            </div>
+                          </button>
                           </div>
                         ))}
                       </div>

@@ -47,6 +47,7 @@ export function renderIconOrEmoji(
     return <FallbackIcon className={cn('size-full stroke-2', className)} />
   }
   if (typeof fallback === 'object' && fallback !== null && '$$typeof' in fallback) {
+    if ('type' in fallback) return fallback
     const FallbackIcon = fallback as React.ComponentType<{ className?: string }>
     return <FallbackIcon className={cn('size-full stroke-2', className)} />
   }

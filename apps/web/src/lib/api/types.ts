@@ -222,17 +222,41 @@ export interface ActionPosition {
   addon_id: string
   item_type: 'action'
   item_id: string
+  title: string
+  icon: string
+  description: string
   location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
   sort_order: number
+}
+
+export interface AddonMetaBody {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+}
+
+export interface ActionPositionGroup {
+  addon: AddonMetaBody
+  actions: ActionPosition[]
 }
 
 export interface EffectiveActionPosition {
   addon_id: string
   item_id: string
   item_type: 'action'
+  title: string
+  icon: string
+  description: string
   location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
   sort_order: number
   is_global: boolean
+}
+
+export interface EffectiveActionPositionGroup {
+  addon: AddonMetaBody
+  actions: EffectiveActionPosition[]
 }
 
 export interface ActionWorkspaceOverride {

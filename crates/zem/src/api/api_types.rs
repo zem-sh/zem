@@ -322,13 +322,31 @@ pub struct EffectiveAddonCollectionResponse {
 
 // ─── Action Positions ──────────────────────────────────────────────
 
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct AddonMetaBody {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub author: String,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct ActionPositionBody {
     pub addon_id: String,
     pub item_type: String,
     pub item_id: String,
+    pub title: String,
+    pub icon: String,
+    pub description: String,
     pub location: String,
     pub sort_order: i32,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ActionGroup {
+    pub addon: AddonMetaBody,
+    pub actions: Vec<ActionPositionBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -355,9 +373,18 @@ pub struct EffectiveActionPositionResponse {
     pub addon_id: String,
     pub item_id: String,
     pub item_type: String,
+    pub title: String,
+    pub icon: String,
+    pub description: String,
     pub location: String,
     pub sort_order: i32,
     pub is_global: bool,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct EffectiveActionGroup {
+    pub addon: AddonMetaBody,
+    pub actions: Vec<EffectiveActionPositionResponse>,
 }
 
 

@@ -20,7 +20,7 @@ export const useActionStore = create<ActionState>((set) => ({
 
   loadSettings: async (workspaceId: number) => {
     try {
-      const items = await actionApi.getEffectivePositions(workspaceId)
+      const items = await actionApi.getEffectivePositionsFlat(workspaceId)
       const statusBarLeftItems = items
         .filter(i => i.location === 'statusbar-left')
         .sort((a, b) => a.sort_order - b.sort_order)

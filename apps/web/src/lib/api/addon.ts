@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, EffectiveActionPosition, ActionWorkspaceOverride, AddonCollectionSetting, EffectiveAddonCollection, AddonCollectionOverride } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup, ActionWorkspaceOverride, AddonCollectionSetting, EffectiveAddonCollection, AddonCollectionOverride } from './types'
 
 export const addonApi = {
   listInstalled: async () => {
@@ -58,8 +58,13 @@ export const addonApi = {
 
 export const actionApi = {
   getPositions: async () => {
-    const res = await apiFetch<{ data: ActionPosition[] }>('/api/addon/actions/positions')
+    const res = await apiFetch<{ data: ActionPositionGroup[] }>('/api/addon/actions/positions')
     return res.data
+  },
+
+  getPositionsFlat: async () => {
+    const groups = await actionApi.getPositions()
+    return groups.flatMap(g => g.actions)
   },
 
   updatePositions: async (positions: ActionPosition[]) => {
@@ -67,8 +72,13 @@ export const actionApi = {
   },
 
   getEffectivePositions: async (workspaceId: number) => {
-    const res = await apiFetch<{ data: EffectiveActionPosition[] }>(`/api/addon/actions/positions/${workspaceId}`)
+    const res = await apiFetch<{ data: EffectiveActionPositionGroup[] }>(`/api/addon/actions/positions/${workspaceId}`)
     return res.data
+  },
+
+  getEffectivePositionsFlat: async (workspaceId: number) => {
+    const groups = await actionApi.getEffectivePositions(workspaceId)
+    return groups.flatMap(g => g.actions)
   },
 
   updateWorkspaceOverrides: async (workspaceId: number, overrides: ActionWorkspaceOverride[]) => {

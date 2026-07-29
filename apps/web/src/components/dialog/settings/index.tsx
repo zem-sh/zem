@@ -4,7 +4,7 @@ import { GeneralSettings } from './general'
 import { TerminalSettingsPage } from './terminal'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
-import { WorkspaceActionPositionsPanel } from './workspace-action-positions'
+import { WorkspaceActionPanel } from './workspace-action'
 import { WorkspaceCollectionsPanel } from './workspace-collections'
 
 const settingsNav = [
@@ -33,7 +33,7 @@ export function SettingsDialog() {
     >
       {tab === 'general' && <GeneralSettings />}
       {tab === 'terminal' && <TerminalSettingsPage />}
-      {tab === 'workspace-ui' && <WorkspaceActionPositionsPanel />}
+      {tab === 'workspace-ui' && <WorkspaceActionPanel />}
       {tab === 'workspace-collections' && <WorkspaceCollectionsPanel />}
       {tab === 'keybindings' && <KeybindingsSettings />}
       {tab === 'about' && <AboutSettings />}

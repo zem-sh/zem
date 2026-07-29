@@ -411,18 +411,18 @@ export function WelcomeScreen() {
                                     </div>
                                   </button>
                                   {serverRole[server.id] === 'admin' && (
-                                    <button
+                                    <div
                                       onClick={(e) => {
                                         e.stopPropagation()
                                         setAdminDialogServer(server)
                                         setInitialAdminTab('workspaces')
                                         setInitialAdminWorkspaceId(workspace.id)
                                       }}
-                                      className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+                                      className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                                       title="Workspace settings"
                                     >
                                       <Settings className="size-3.5" />
-                                    </button>
+                                    </div>
                                   )}
                                   <button
                                     onClick={(e) => {

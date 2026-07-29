@@ -20,8 +20,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .description("General purpose addon with time and date status items")
         .min_zem_version("0.0.1")
         .author("zem")
-        .action(Action::new("server_time"))
-        .action(Action::new("server_date"))
+        .action(Action::new("server_time").title("Server Time").icon("nerd:clock").description("Current server time"))
+        .action(Action::new("server_date").title("Server Date").icon("nerd:calendar").description("Current server date"))
         .on_startup(|_payload, ctx| {
             let ctx = ctx.clone();
             async move {

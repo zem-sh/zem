@@ -23,7 +23,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
 
   const loadSettings = async () => {
     try {
-      const data = await actionApi.getEffectivePositions(workspaceId)
+      const data = await actionApi.getEffectivePositionsFlat(workspaceId)
       setItems(data)
     } catch (e: any) {
       showToast({
