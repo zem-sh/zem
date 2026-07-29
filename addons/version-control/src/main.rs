@@ -5,7 +5,7 @@ mod status;
 mod types;
 
 use serde_json::json;
-use zem_addon_sdk::{init, Addon, Command, ConfigField, Event, Pane, Status};
+use zem_addon_sdk::{init, Addon, Command, ConfigField, Event, Pane, Action};
 
 use handlers::*;
 use status::{set_idle_status, setup_git_watcher, update_status_bar};
@@ -35,8 +35,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .description("Git and GitHub integration")
         .min_zem_version("0.1.0")
         .author("zem")
-        .status(Status::new("git_branch"))
-        .status(Status::new("git_changes"))
+        .action(Action::new("git_branch"))
+        .action(Action::new("git_changes"))
         .event(Event::on(
             "cwd_changed",
             |payload: serde_json::Value, ctx| {

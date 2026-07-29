@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, AddonUiSetting, EffectiveAddonUiItem, AddonWorkspaceOverride, AddonCollectionSetting, EffectiveAddonCollection, AddonCollectionOverride } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, EffectiveActionPosition, ActionWorkspaceOverride, AddonCollectionSetting, EffectiveAddonCollection, AddonCollectionOverride } from './types'
 
 export const addonApi = {
   listInstalled: async () => {
@@ -17,18 +17,18 @@ export const addonApi = {
     return res.data
   },
 
-  getStatuses: async (addonId: string) => {
-    const res = await apiFetch<{ data: any[] }>(`/api/addon/${addonId}/statuses`)
+  getActions: async (addonId: string) => {
+    const res = await apiFetch<{ data: any[] }>(`/api/addon/${addonId}/actions`)
     return res.data
   },
 
-  getStatus: async (addonId: string, statusId: string) => {
-    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/statuses/${statusId}`)
+  getAction: async (addonId: string, actionId: string) => {
+    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}`)
     return res.data
   },
 
-  getAllStatuses: async () => {
-    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/statuses')
+  getAllActions: async () => {
+    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/actions')
     return res.data
   },
 
@@ -56,23 +56,23 @@ export const addonApi = {
   },
 }
 
-export const addonUiApi = {
-  getGlobalSettings: async () => {
-    const res = await apiFetch<{ data: AddonUiSetting[] }>('/api/addon/ui-settings')
+export const actionApi = {
+  getPositions: async () => {
+    const res = await apiFetch<{ data: ActionPosition[] }>('/api/addon/actions/positions')
     return res.data
   },
 
-  updateGlobalSettings: async (settings: AddonUiSetting[]) => {
-    await apiPut('/api/addon/ui-settings', { settings })
+  updatePositions: async (positions: ActionPosition[]) => {
+    await apiPut('/api/addon/actions/positions', { positions })
   },
 
-  getEffectiveSettings: async (workspaceId: number) => {
-    const res = await apiFetch<{ data: EffectiveAddonUiItem[] }>(`/api/addon/ui-settings/${workspaceId}`)
+  getEffectivePositions: async (workspaceId: number) => {
+    const res = await apiFetch<{ data: EffectiveActionPosition[] }>(`/api/addon/actions/positions/${workspaceId}`)
     return res.data
   },
 
-  updateWorkspaceOverrides: async (workspaceId: number, overrides: AddonWorkspaceOverride[]) => {
-    await apiPut(`/api/addon/ui-settings/${workspaceId}/overrides`, { overrides })
+  updateWorkspaceOverrides: async (workspaceId: number, overrides: ActionWorkspaceOverride[]) => {
+    await apiPut(`/api/addon/actions/positions/${workspaceId}/overrides`, { overrides })
   },
 }
 

@@ -1,38 +1,38 @@
 import { create } from 'zustand'
-import { addonUiApi, type EffectiveAddonUiItem } from '@/lib/api'
+import { actionApi, type EffectiveActionPosition } from '@/lib/api'
 
-interface AddonUiState {
-  statusBarLeftItems: EffectiveAddonUiItem[]
-  statusBarRightItems: EffectiveAddonUiItem[]
-  commandItems: EffectiveAddonUiItem[]
+interface ActionState {
+  statusBarLeftItems: EffectiveActionPosition[]
+  statusBarRightItems: EffectiveActionPosition[]
+  tabBarItems: EffectiveActionPosition[]
   loaded: boolean
   lastRefresh: number
   loadSettings: (workspaceId: number) => Promise<void>
   refresh: () => void
 }
 
-export const useAddonUiStore = create<AddonUiState>((set) => ({
+export const useActionStore = create<ActionState>((set) => ({
   statusBarLeftItems: [],
   statusBarRightItems: [],
-  commandItems: [],
+  tabBarItems: [],
   loaded: false,
   lastRefresh: 0,
 
   loadSettings: async (workspaceId: number) => {
     try {
-      const items = await addonUiApi.getEffectiveSettings(workspaceId)
+      const items = await actionApi.getEffectivePositions(workspaceId)
       const statusBarLeftItems = items
         .filter(i => i.location === 'statusbar-left')
         .sort((a, b) => a.sort_order - b.sort_order)
       const statusBarRightItems = items
         .filter(i => i.location === 'statusbar-right')
         .sort((a, b) => a.sort_order - b.sort_order)
-      const commandItems = items
+      const tabBarItems = items
         .filter(i => i.location === 'tabbar')
         .sort((a, b) => a.sort_order - b.sort_order)
-      set({ statusBarLeftItems, statusBarRightItems, commandItems, loaded: true, lastRefresh: Date.now() })
+      set({ statusBarLeftItems, statusBarRightItems, tabBarItems, loaded: true, lastRefresh: Date.now() })
     } catch {
-      set({ statusBarLeftItems: [], statusBarRightItems: [], commandItems: [], loaded: true, lastRefresh: Date.now() })
+      set({ statusBarLeftItems: [], statusBarRightItems: [], tabBarItems: [], loaded: true, lastRefresh: Date.now() })
     }
   },
 

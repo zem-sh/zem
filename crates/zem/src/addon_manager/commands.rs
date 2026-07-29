@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use base64::Engine;
 
-use super::{AddonManager, AddonInfo, CommandInfo, CommandOption, CommandOptionChoice, EventInfo, StatusInfo, StatusElement, RuntimeStatus, ConfigFieldInfo, ConfigFieldChoiceInfo};
+use super::{AddonManager, AddonInfo, CommandInfo, CommandOption, CommandOptionChoice, EventInfo, ActionInfo, StatusElement, RuntimeAction, ConfigFieldInfo, ConfigFieldChoiceInfo};
 
 pub struct AddonMeta {
     pub id: String,
@@ -58,20 +58,18 @@ impl AddonManager {
         Ok(resp)
     }
 
-    pub async fn update_status(&self, addon_id: &str, status_id: &str, view: Vec<StatusElement>, options_json: &str, action: Option<&serde_json::Value>) -> Result<()> {
+    pub async fn update_action(&self, addon_id: &str, action_id: &str, view: Vec<StatusElement>, options_json: &str, action: Option<&serde_json::Value>) -> Result<()> {
         let entry = self.addons.values().find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)
             .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
 
-        // Check if status exists in manifest
-        if !entry.manifest.status.iter().any(|s| s.id == status_id) {
-            anyhow::bail!("status '{}' not found in addon '{}'", status_id, addon_id);
+        if !entry.manifest.action.iter().any(|a| a.id == action_id) {
+            anyhow::bail!("action '{}' not found in addon '{}'", action_id, addon_id);
         }
 
-        let mut statuses = self.runtime_statuses.lock().await;
-        // Always use manifest.id as the key (consistent with list_addons)
-        statuses.insert(
-            (entry.manifest.id.clone(), status_id.to_string()),
-            RuntimeStatus {
+        let mut actions = self.runtime_actions.lock().await;
+        actions.insert(
+            (entry.manifest.id.clone(), action_id.to_string()),
+            RuntimeAction {
                 view,
                 options_json: options_json.to_string(),
                 badge: None,
@@ -94,107 +92,97 @@ impl AddonManager {
             .collect()
     }
 
-    pub async fn get_addon_statuses(&self, addon_id: &str) -> Vec<StatusInfo> {
-        let runtime_statuses = self.runtime_statuses.lock().await;
+    pub async fn get_addon_actions(&self, addon_id: &str) -> Vec<ActionInfo> {
+        let runtime_actions = self.runtime_actions.lock().await;
         let entry = match self.addons.values().find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id) {
             Some(e) => e,
             None => return Vec::new(),
         };
-        entry.manifest.status.iter().map(|s| {
-            let key = (entry.manifest.id.clone(), s.id.clone());
-            let runtime_status = runtime_statuses.get(&key);
-            StatusInfo {
-                id: s.id.clone(),
-                action: s.action.clone(),
-                view: runtime_status.map(|v| v.view.iter().map(|e| StatusElement {
+        entry.manifest.action.iter().map(|a| {
+            let key = (entry.manifest.id.clone(), a.id.clone());
+            let runtime_action = runtime_actions.get(&key);
+            ActionInfo {
+                id: a.id.clone(),
+                title: a.title.clone(),
+                icon: a.icon.clone(),
+                description: a.description.clone(),
+                action: a.action.clone(),
+                view: runtime_action.map(|v| v.view.iter().map(|e| StatusElement {
                     element_type: e.element_type.clone(),
                     value: e.value.clone(),
                     color: e.color.clone(),
                 }).collect()).unwrap_or_default(),
-                options_json: runtime_status.map(|v| v.options_json.clone()).unwrap_or_default(),
-                badge: runtime_status.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
+                options_json: runtime_action.map(|v| v.options_json.clone()).unwrap_or_default(),
+                badge: runtime_action.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
                     value: b.value.clone(),
                     color: b.color.clone(),
                 }),
-                ui_action: runtime_status.and_then(|v| v.action.clone()),
+                ui_action: runtime_action.and_then(|v| v.action.clone()),
             }
         }).collect()
     }
 
-    pub async fn get_addon_status(&self, addon_id: &str, status_id: &str) -> Option<StatusInfo> {
-        let runtime_statuses = self.runtime_statuses.lock().await;
+    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str) -> Option<ActionInfo> {
+        let runtime_actions = self.runtime_actions.lock().await;
         let entry = self.addons.values().find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)?;
-        let s = entry.manifest.status.iter().find(|s| s.id == status_id)?;
-        let key = (entry.manifest.id.clone(), s.id.clone());
-        let runtime_status = runtime_statuses.get(&key);
-        Some(StatusInfo {
-            id: s.id.clone(),
-            action: s.action.clone(),
-            view: runtime_status.map(|v| v.view.iter().map(|e| StatusElement {
+        let a = entry.manifest.action.iter().find(|a| a.id == action_id)?;
+        let key = (entry.manifest.id.clone(), a.id.clone());
+        let runtime_action = runtime_actions.get(&key);
+        Some(ActionInfo {
+            id: a.id.clone(),
+            title: a.title.clone(),
+            icon: a.icon.clone(),
+            description: a.description.clone(),
+            action: a.action.clone(),
+            view: runtime_action.map(|v| v.view.iter().map(|e| StatusElement {
                 element_type: e.element_type.clone(),
                 value: e.value.clone(),
                 color: e.color.clone(),
             }).collect()).unwrap_or_default(),
-            options_json: runtime_status.map(|v| v.options_json.clone()).unwrap_or_default(),
-            badge: runtime_status.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
+            options_json: runtime_action.map(|v| v.options_json.clone()).unwrap_or_default(),
+            badge: runtime_action.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
                 value: b.value.clone(),
                 color: b.color.clone(),
             }),
-            ui_action: runtime_status.and_then(|v| v.action.clone()),
+            ui_action: runtime_action.and_then(|v| v.action.clone()),
         })
     }
 
-    pub async fn get_all_statuses(&self) -> HashMap<String, Vec<StatusInfo>> {
-        let runtime_statuses = self.runtime_statuses.lock().await;
+    pub async fn get_all_actions(&self) -> HashMap<String, Vec<ActionInfo>> {
+        let runtime_actions = self.runtime_actions.lock().await;
         let mut result = HashMap::new();
         for entry in self.addons.values() {
-            let statuses: Vec<StatusInfo> = entry.manifest.status.iter().map(|s| {
-                let key = (entry.manifest.id.clone(), s.id.clone());
-                let runtime_status = runtime_statuses.get(&key);
-                StatusInfo {
-                    id: s.id.clone(),
-                    action: s.action.clone(),
-                    view: runtime_status.map(|v| v.view.iter().map(|e| StatusElement {
+            let actions: Vec<ActionInfo> = entry.manifest.action.iter().map(|a| {
+                let key = (entry.manifest.id.clone(), a.id.clone());
+                let runtime_action = runtime_actions.get(&key);
+                    ActionInfo {
+                        id: a.id.clone(),
+                        title: a.title.clone(),
+                        icon: a.icon.clone(),
+                        description: a.description.clone(),
+                        action: a.action.clone(),
+                        view: runtime_action.map(|v| v.view.iter().map(|e| StatusElement {
                         element_type: e.element_type.clone(),
                         value: e.value.clone(),
                         color: e.color.clone(),
                     }).collect()).unwrap_or_default(),
-                    options_json: runtime_status.map(|v| v.options_json.clone()).unwrap_or_default(),
-                    badge: runtime_status.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
+                    options_json: runtime_action.map(|v| v.options_json.clone()).unwrap_or_default(),
+                    badge: runtime_action.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
                         value: b.value.clone(),
                         color: b.color.clone(),
                     }),
-                    ui_action: runtime_status.and_then(|v| v.action.clone()),
+                    ui_action: runtime_action.and_then(|v| v.action.clone()),
                 }
             }).collect();
-            result.insert(entry.manifest.id.clone(), statuses);
+            result.insert(entry.manifest.id.clone(), actions);
         }
         result
     }
 
     pub async fn get_addon_manifest(&self, addon_id: &str) -> Option<AddonInfo> {
-        let runtime_statuses = self.runtime_statuses.lock().await;
+        let runtime_actions = self.runtime_actions.lock().await;
         let entry = self.addons.values().find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)?;
-        let mut commands: Vec<CommandInfo> = entry.manifest.command.iter().map(|c| {
-            let options = c.option.iter().map(|o| CommandOption {
-                name: o.name.clone(),
-                label: o.label.clone(),
-                r#type: o.r#type.clone(),
-                default_value: o.default.clone(),
-                choices: o.choice.iter().map(|ch| CommandOptionChoice {
-                    value: ch.value.clone(),
-                    label: ch.label.clone(),
-                }).collect(),
-            }).collect();
-            CommandInfo {
-                name: c.name.clone(),
-                description: c.description.clone(),
-                pane: String::new(),
-                title: c.title.clone(),
-                icon: c.icon.clone(),
-                options,
-            }
-        }).collect();
+        let mut commands: Vec<CommandInfo> = Vec::new();
         let mut collections: Vec<(String, String)> = entry.manifest.collection.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         for pane in &entry.manifest.pane {
             for cmd in &pane.command {
@@ -235,23 +223,26 @@ impl AddonManager {
             events: entry.manifest.event.iter().map(|e| EventInfo {
                 event_type: e.event_type.clone(),
             }).collect(),
-            statuses: entry.manifest.status.iter().map(|s| {
-                let key = (entry.manifest.id.clone(), s.id.clone());
-                let runtime_status = runtime_statuses.get(&key);
-                StatusInfo {
-                    id: s.id.clone(),
-                    action: s.action.clone(),
-                    view: runtime_status.map(|v| v.view.iter().map(|e| StatusElement {
+            actions: entry.manifest.action.iter().map(|a| {
+                let key = (entry.manifest.id.clone(), a.id.clone());
+                let runtime_action = runtime_actions.get(&key);
+                ActionInfo {
+                    id: a.id.clone(),
+                    title: a.title.clone(),
+                    icon: a.icon.clone(),
+                    description: a.description.clone(),
+                    action: a.action.clone(),
+                    view: runtime_action.map(|v| v.view.iter().map(|e| StatusElement {
                         element_type: e.element_type.clone(),
                         value: e.value.clone(),
                         color: e.color.clone(),
                     }).collect()).unwrap_or_default(),
-                    options_json: runtime_status.map(|v| v.options_json.clone()).unwrap_or_default(),
-                    badge: runtime_status.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
+                    options_json: runtime_action.map(|v| v.options_json.clone()).unwrap_or_default(),
+                    badge: runtime_action.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
                         value: b.value.clone(),
                         color: b.color.clone(),
                     }),
-                    ui_action: runtime_status.and_then(|v| v.action.clone()),
+                    ui_action: runtime_action.and_then(|v| v.action.clone()),
                 }
             }).collect(),
             config: entry.manifest.config.iter().map(|f| ConfigFieldInfo {
@@ -269,30 +260,11 @@ impl AddonManager {
     }
 
     pub async fn list_addons(&self) -> Vec<AddonInfo> {
-        let runtime_statuses = self.runtime_statuses.lock().await;
+        let runtime_actions = self.runtime_actions.lock().await;
         self.addons
             .values()
             .map(|entry| {
-                let mut commands: Vec<CommandInfo> = entry.manifest.command.iter().map(|c| {
-                    let options = c.option.iter().map(|o| CommandOption {
-                        name: o.name.clone(),
-                        label: o.label.clone(),
-                        r#type: o.r#type.clone(),
-                        default_value: o.default.clone(),
-                        choices: o.choice.iter().map(|ch| CommandOptionChoice {
-                            value: ch.value.clone(),
-                            label: ch.label.clone(),
-                        }).collect(),
-                    }).collect();
-                    CommandInfo {
-                        name: c.name.clone(),
-                        description: c.description.clone(),
-                        pane: String::new(),
-                        title: c.title.clone(),
-                        icon: c.icon.clone(),
-                        options,
-                    }
-                }).collect();
+                let mut commands: Vec<CommandInfo> = Vec::new();
                 let mut collections: Vec<(String, String)> = entry.manifest.collection.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
                 for pane in &entry.manifest.pane {
                     for cmd in &pane.command {
@@ -333,23 +305,26 @@ impl AddonManager {
                     events: entry.manifest.event.iter().map(|e| EventInfo {
                         event_type: e.event_type.clone(),
                     }).collect(),
-                    statuses: entry.manifest.status.iter().map(|s| {
-                        let key = (entry.manifest.id.clone(), s.id.clone());
-                        let runtime_status = runtime_statuses.get(&key);
-                        StatusInfo {
-                            id: s.id.clone(),
-                            action: s.action.clone(),
-                            view: runtime_status.map(|v| v.view.iter().map(|e| StatusElement {
+                    actions: entry.manifest.action.iter().map(|a| {
+                        let key = (entry.manifest.id.clone(), a.id.clone());
+                        let runtime_action = runtime_actions.get(&key);
+                ActionInfo {
+                    id: a.id.clone(),
+                    title: a.title.clone(),
+                    icon: a.icon.clone(),
+                    description: a.description.clone(),
+                    action: a.action.clone(),
+                    view: runtime_action.map(|v| v.view.iter().map(|e| StatusElement {
                                 element_type: e.element_type.clone(),
                                 value: e.value.clone(),
                                 color: e.color.clone(),
                             }).collect()).unwrap_or_default(),
-                            options_json: runtime_status.map(|v| v.options_json.clone()).unwrap_or_default(),
-                            badge: runtime_status.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
+                            options_json: runtime_action.map(|v| v.options_json.clone()).unwrap_or_default(),
+                            badge: runtime_action.and_then(|v| v.badge.as_ref()).map(|b| super::StatusBadge {
                                 value: b.value.clone(),
                                 color: b.color.clone(),
                             }),
-                            ui_action: runtime_status.and_then(|v| v.action.clone()),
+                            ui_action: runtime_action.and_then(|v| v.action.clone()),
                         }
                     }).collect(),
                     config: entry.manifest.config.iter().map(|f| ConfigFieldInfo {

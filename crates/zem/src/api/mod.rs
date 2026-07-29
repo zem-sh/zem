@@ -79,7 +79,7 @@ pub use context::AppContext;
         user::set_focus,
         addon::list_addons,
         addon::execute_addon_command,
-        addon::update_addon_status,
+        addon::update_action,
         addon::get_addon_settings,
         addon::update_addon_settings,
         preset::list_presets,

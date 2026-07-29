@@ -193,11 +193,11 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Update an addon status item (view, options, and optional badge)
-    pub async fn set_addon_status(&self, status_id: &str, data: &serde_json::Value) -> anyhow::Result<()> {
-        self.send_request("update_addon_status", serde_json::json!({
+    /// Update an addon action item (view, options, and optional badge)
+    pub async fn set_action(&self, action_id: &str, data: &serde_json::Value) -> anyhow::Result<()> {
+        self.send_request("update_action", serde_json::json!({
             "addon_id": self.addon_id,
-            "status_id": status_id,
+            "action_id": action_id,
             "data": data,
         })).await?;
         Ok(())

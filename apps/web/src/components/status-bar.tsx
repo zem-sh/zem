@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
-import { useAddonUiStore } from '@/store/addon-ui-store'
+import { useActionStore } from '@/store/action-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { Button } from './ui/button'
 import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
-import type { Environment, EffectiveAddonUiItem } from '@/lib/api'
+import type { Environment, EffectiveActionPosition } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/components/toast-provider'
 
@@ -33,7 +33,7 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const status = useStatusBarStore(s => s.status)
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
-  const { statusBarLeftItems, statusBarRightItems, loadSettings } = useAddonUiStore()
+  const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const loadedWorkspaceRef = useRef<number | null>(null)
 
@@ -61,8 +61,8 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
     const handler = () => {
       if (workspaceId) loadSettings(workspaceId)
     }
-    window.addEventListener('addon_ui_settings_changed', handler)
-    return () => window.removeEventListener('addon_ui_settings_changed', handler)
+    window.addEventListener('action_positions_changed', handler)
+    return () => window.removeEventListener('action_positions_changed', handler)
   }, [workspaceId, loadSettings])
 
   const loadEnvironments = async () => {
@@ -126,12 +126,12 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
           </DropdownMenuContent>
         </DropdownMenu>
         {statusBarLeftItems.map((item) => (
-          <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+          <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}
       </div>
       <div className='flex items-center gap-4'>
         {statusBarRightItems.map((item) => (
-          <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+          <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}
         <Button
           onClick={(e) => { e.stopPropagation(); onToggleMode() }}
@@ -202,45 +202,45 @@ interface StatusData {
   action?: StatusAction
 }
 
-function AddonStatusItem({ item }: { item: EffectiveAddonUiItem }) {
+function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const loadAddonStatus = useCallback(async () => {
+  const loadAddonAction = useCallback(async () => {
     try {
       const { addonApi } = await import('@/lib/api')
-      const status = await addonApi.getStatus(item.addon_id, item.item_id)
+      const action = await addonApi.getAction(item.addon_id, item.item_id)
 
-      if (status) {
+      if (action) {
         setStatusData({
-          view: status.view || [],
-          badge: status.badge || undefined,
-          action: status.ui_action || undefined,
+          view: action.view || [],
+          badge: action.badge || undefined,
+          action: action.ui_action || undefined,
         })
       }
     } catch (e) {
-      console.error('[AddonStatusItem] Error:', e)
+      console.error('[AddonActionItem] Error:', e)
     } finally {
       setLoading(false)
     }
   }, [item.addon_id, item.item_id])
 
   useEffect(() => {
-    loadAddonStatus()
-  }, [loadAddonStatus])
+    loadAddonAction()
+  }, [loadAddonAction])
 
-  // Listen for addon_status_updated events
+  // Listen for addon_action_updated events
   useEffect(() => {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
-      if (payload?.addon_id === item.addon_id && payload?.status_id === item.item_id) {
-        loadAddonStatus()
+      if (payload?.addon_id === item.addon_id && payload?.action_id === item.item_id) {
+        loadAddonAction()
       }
     }
-    window.addEventListener('addon_status_updated', handler)
-    return () => window.removeEventListener('addon_status_updated', handler)
-  }, [item.addon_id, item.item_id, loadAddonStatus])
+    window.addEventListener('addon_action_updated', handler)
+    return () => window.removeEventListener('addon_action_updated', handler)
+  }, [item.addon_id, item.item_id, loadAddonAction])
 
   const handleClick = async () => {
     if (!statusData?.action || statusData.action.type !== 'click') return

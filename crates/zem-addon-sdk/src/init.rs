@@ -98,6 +98,13 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         commands.insert(cmd.name.clone(), cmd.handler.clone());
     }
 
+    // Register action handlers
+    for action in &addon.actions {
+        if let Some(ref handler) = action.handler {
+            commands.insert(action.id.clone(), handler.clone());
+        }
+    }
+
     // Register app event handlers
     for event in &addon.app_events {
         app_events.insert(event.event_type.clone(), event.handler.clone());

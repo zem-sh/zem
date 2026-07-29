@@ -229,25 +229,58 @@ impl Pane {
 }
 
 // ---------------------------------------------------------------------------
-// Status
+// Action
 // ---------------------------------------------------------------------------
 
-/// A status item that appears in the addon's status bar.
-pub struct Status {
+/// An action item that appears in the addon's status bar or tab bar.
+/// Can be a simple status indicator or a command button with a handler.
+pub struct Action {
     pub id: String,
     pub action: String,
+    pub title: String,
+    pub icon: String,
+    pub description: String,
+    pub(crate) handler: Option<CommandHandler>,
 }
 
-impl Status {
+impl Action {
     pub fn new(id: &str) -> Self {
         Self {
             id: id.to_string(),
             action: String::new(),
+            title: String::new(),
+            icon: String::new(),
+            description: String::new(),
+            handler: None,
         }
     }
 
     pub fn action(mut self, action: &str) -> Self {
         self.action = action.to_string();
+        self
+    }
+
+    pub fn title(mut self, title: &str) -> Self {
+        self.title = title.to_string();
+        self
+    }
+
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.to_string();
+        self
+    }
+
+    pub fn description(mut self, desc: &str) -> Self {
+        self.description = desc.to_string();
+        self
+    }
+
+    pub fn handler<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        self.handler = Some(Arc::new(move |payload, ctx| Box::pin(f(payload, ctx))));
         self
     }
 }
@@ -327,9 +360,9 @@ pub struct Addon {
     pub min_zem_version: String,
     pub platforms: Vec<String>,
     pub panes: Vec<Pane>,
-    pub global_commands: Vec<Command>,
+    pub(crate) global_commands: Vec<Command>,
     pub app_events: Vec<Event>,
-    pub statuses: Vec<Status>,
+    pub actions: Vec<Action>,
     pub config_fields: Vec<ConfigField>,
     pub on_startup: Option<AppEventHandler>,
 }
@@ -353,7 +386,7 @@ impl Addon {
             panes: Vec::new(),
             global_commands: Vec::new(),
             app_events: Vec::new(),
-            statuses: Vec::new(),
+            actions: Vec::new(),
             config_fields: Vec::new(),
             on_startup: None,
         }
@@ -409,8 +442,8 @@ impl Addon {
         self
     }
 
-    pub fn status(mut self, status: Status) -> Self {
-        self.statuses.push(status);
+    pub fn action(mut self, action: Action) -> Self {
+        self.actions.push(action);
         self
     }
 

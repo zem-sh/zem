@@ -1,5 +1,5 @@
 use serde_json::json;
-use zem_addon_sdk::{init, Addon, Command, ConfigField, Pane, Status};
+use zem_addon_sdk::{init, Addon, Command, ConfigField, Pane, Action};
 
 const TIME_COLORS: &[&str] = &[
     "#10B981", // green
@@ -20,8 +20,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .description("General purpose addon with time and date status items")
         .min_zem_version("0.0.1")
         .author("zem")
-        .status(Status::new("server_time"))
-        .status(Status::new("server_date"))
+        .action(Action::new("server_time"))
+        .action(Action::new("server_date"))
         .on_startup(|_payload, ctx| {
             let ctx = ctx.clone();
             async move {
@@ -133,7 +133,7 @@ async fn update_time(ctx: &zem_addon_sdk::AddonContext) {
     };
 
     let _ = ctx
-        .set_addon_status(
+        .set_action(
             "server_time",
             &json!({
                 "view": [
@@ -158,7 +158,7 @@ async fn update_date(ctx: &zem_addon_sdk::AddonContext) {
     };
 
     if let Err(e) = ctx
-        .set_addon_status(
+        .set_action(
             "server_date",
             &json!({
                 "view": [

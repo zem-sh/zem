@@ -24,7 +24,7 @@ pub struct AddonEntry {
     pub(crate) client: JsonAddonClient,
 }
 
-pub struct RuntimeStatus {
+pub struct RuntimeAction {
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,
@@ -36,7 +36,7 @@ pub struct AddonManager {
     pub(crate) pane_map: HashMap<String, String>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
-    pub(crate) runtime_statuses: Arc<Mutex<HashMap<(String, String), RuntimeStatus>>>,
+    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
 }
 
 pub struct PaneStreamManager {
@@ -100,7 +100,7 @@ impl AddonManager {
             pane_map,
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
             stream_manager: Arc::new(PaneStreamManager::new()),
-            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
+            runtime_actions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -193,8 +193,11 @@ pub struct EventInfo {
     pub event_type: String,
 }
 
-pub struct StatusInfo {
+pub struct ActionInfo {
     pub id: String,
+    pub title: String,
+    pub icon: String,
+    pub description: String,
     pub action: String,
     pub view: Vec<StatusElement>,
     pub options_json: String,
@@ -223,7 +226,7 @@ pub struct AddonInfo {
     pub collections: Vec<(String, String)>,
     pub panes: Vec<String>,
     pub events: Vec<EventInfo>,
-    pub statuses: Vec<StatusInfo>,
+    pub actions: Vec<ActionInfo>,
     pub config: Vec<ConfigFieldInfo>,
 }
 

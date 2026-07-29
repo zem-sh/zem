@@ -13,14 +13,14 @@ pub fn router() -> Router<()> {
     Router::new()
         .route("/", get(list_addons))
         .route("/install", post(install_addon))
-        .route("/statuses", get(get_all_statuses))
+        .route("/actions", get(get_all_actions))
         .route(
-            "/ui-settings",
-            get(get_global_ui_settings).put(update_global_ui_settings),
+            "/actions/positions",
+            get(get_global_positions).put(update_global_positions),
         )
-        .route("/ui-settings/{workspace_id}", get(get_effective_ui_settings))
+        .route("/actions/positions/{workspace_id}", get(get_effective_positions))
         .route(
-            "/ui-settings/{workspace_id}/overrides",
+            "/actions/positions/{workspace_id}/overrides",
             put(update_workspace_overrides),
         )
         .route(
@@ -39,9 +39,9 @@ pub fn router() -> Router<()> {
             "/{addon_id}/commands/{command}",
             post(execute_addon_command),
         )
-        .route("/{addon_id}/status", put(update_addon_status))
-        .route("/{addon_id}/statuses", get(get_addon_statuses))
-        .route("/{addon_id}/statuses/{status_id}", get(get_addon_status))
+        .route("/{addon_id}/actions/{action_id}", put(update_action))
+        .route("/{addon_id}/actions", get(get_addon_actions))
+        .route("/{addon_id}/actions/{action_id}", get(get_addon_action))
         .route(
             "/{addon_id}/settings",
             get(get_addon_settings).put(update_addon_settings),
@@ -105,23 +105,23 @@ pub async fn get_addon_manifest(
         "events": manifest.events.into_iter().map(|e| serde_json::json!({
             "type": e.event_type,
         })).collect::<Vec<_>>(),
-        "statuses": manifest.statuses.into_iter().map(|s| {
-            let badge = s.badge.map(|b| serde_json::json!({
+        "actions": manifest.actions.into_iter().map(|a| {
+            let badge = a.badge.map(|b| serde_json::json!({
                 "value": b.value, "color": b.color,
             }));
-            let mut status_json = serde_json::json!({
-                "id": s.id,
-                "action": s.action,
-                "view": s.view.into_iter().map(|e| serde_json::json!({
+            let mut action_json = serde_json::json!({
+                "id": a.id,
+                "action": a.action,
+                "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
-                "options_json": s.options_json,
+                "options_json": a.options_json,
                 "badge": badge,
             });
-            if let Some(ui_action) = s.ui_action {
-                status_json["ui_action"] = ui_action;
+            if let Some(ui_action) = a.ui_action {
+                action_json["ui_action"] = ui_action;
             }
-            status_json
+            action_json
         }).collect::<Vec<_>>(),
         "config": manifest.config.into_iter().map(|f| {
             serde_json::json!({
@@ -140,81 +140,81 @@ pub async fn get_addon_manifest(
     Ok(Json(ApiResponse { data: result }))
 }
 
-pub async fn get_addon_statuses(
+pub async fn get_addon_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let statuses = ctx.addon_manager.get_addon_statuses(&addon_id).await;
-    let result: Vec<serde_json::Value> = statuses.into_iter().map(|s| {
-        let badge = s.badge.map(|b| serde_json::json!({
+    let actions = ctx.addon_manager.get_addon_actions(&addon_id).await;
+    let result: Vec<serde_json::Value> = actions.into_iter().map(|a| {
+        let badge = a.badge.map(|b| serde_json::json!({
             "value": b.value, "color": b.color,
         }));
-        let mut status_json = serde_json::json!({
-            "id": s.id,
-            "action": s.action,
-            "view": s.view.into_iter().map(|e| serde_json::json!({
+        let mut action_json = serde_json::json!({
+            "id": a.id,
+            "action": a.action,
+            "view": a.view.into_iter().map(|e| serde_json::json!({
                 "type": e.element_type, "value": e.value, "color": e.color,
             })).collect::<Vec<_>>(),
-            "options_json": s.options_json,
+            "options_json": a.options_json,
             "badge": badge,
         });
-        if let Some(ui_action) = s.ui_action {
-            status_json["ui_action"] = ui_action;
+        if let Some(ui_action) = a.ui_action {
+            action_json["ui_action"] = ui_action;
         }
-        status_json
+        action_json
     }).collect();
 
     Ok(Json(ApiResponse { data: serde_json::json!(result) }))
 }
 
-pub async fn get_addon_status(
+pub async fn get_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Path((addon_id, status_id)): Path<(String, String)>,
+    Path((addon_id, action_id)): Path<(String, String)>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let status = ctx.addon_manager.get_addon_status(&addon_id, &status_id).await
-        .ok_or_else(|| super::helpers::not_found("Status not found"))?;
+    let action = ctx.addon_manager.get_addon_action(&addon_id, &action_id).await
+        .ok_or_else(|| super::helpers::not_found("Action not found"))?;
 
-    let badge = status.badge.map(|b| serde_json::json!({
+    let badge = action.badge.map(|b| serde_json::json!({
         "value": b.value, "color": b.color,
     }));
-    let mut status_json = serde_json::json!({
-        "id": status.id,
-        "action": status.action,
-        "view": status.view.into_iter().map(|e| serde_json::json!({
+    let mut action_json = serde_json::json!({
+        "id": action.id,
+        "action": action.action,
+        "view": action.view.into_iter().map(|e| serde_json::json!({
             "type": e.element_type, "value": e.value, "color": e.color,
         })).collect::<Vec<_>>(),
-        "options_json": status.options_json,
+        "options_json": action.options_json,
         "badge": badge,
     });
-    if let Some(ui_action) = status.ui_action {
-        status_json["ui_action"] = ui_action;
+    if let Some(ui_action) = action.ui_action {
+        action_json["ui_action"] = ui_action;
     }
 
-    Ok(Json(ApiResponse { data: status_json }))
+    Ok(Json(ApiResponse { data: action_json }))
 }
 
-pub async fn get_all_statuses(
+pub async fn get_all_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let all_statuses = ctx.addon_manager.get_all_statuses().await;
-    let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_statuses.into_iter().map(|(addon_id, statuses)| {
-        let items: Vec<serde_json::Value> = statuses.into_iter().map(|s| {
-            let badge = s.badge.map(|b| serde_json::json!({
+    let all_actions = ctx.addon_manager.get_all_actions().await;
+    let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_actions.into_iter().map(|(addon_id, actions)| {
+        let items: Vec<serde_json::Value> = actions.into_iter().map(|a| {
+            let badge = a.badge.map(|b| serde_json::json!({
                 "value": b.value, "color": b.color,
             }));
-            let mut status_json = serde_json::json!({
-                "id": s.id,
-                "action": s.action,
-                "view": s.view.into_iter().map(|e| serde_json::json!({
+            let mut action_json = serde_json::json!({
+                "id": a.id,
+                "action": a.action,
+                "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
-                "options_json": s.options_json,
+                "options_json": a.options_json,
                 "badge": badge,
             });
-            if let Some(ui_action) = s.ui_action {
-                status_json["ui_action"] = ui_action;
+            if let Some(ui_action) = a.ui_action {
+                action_json["ui_action"] = ui_action;
             }
-            status_json
+            action_json
         }).collect();
         (addon_id, items)
     }).collect();
@@ -261,14 +261,14 @@ pub async fn execute_addon_command(
     }))
 }
 
-#[utoipa::path(put, path = "/api/addon/{addon_id}/status", tag = "addons",
-    request_body = UpdateAddonStatusBody,
+#[utoipa::path(put, path = "/api/addon/{addon_id}/actions/{action_id}", tag = "addons",
+    request_body = UpdateActionBody,
     responses((status = 200), (status = 404))
 )]
-pub async fn update_addon_status(
+pub async fn update_action(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Path(addon_id): Path<String>,
-    Json(body): Json<UpdateAddonStatusBody>,
+    Path((addon_id, action_id)): Path<(String, String)>,
+    Json(body): Json<UpdateActionBody>,
 ) -> Result<axum::http::StatusCode> {
     let view: Vec<crate::addon_manager::StatusElement> = body.view.into_iter().map(|e| {
         crate::addon_manager::StatusElement {
@@ -278,8 +278,8 @@ pub async fn update_addon_status(
         }
     }).collect();
 
-    ctx.addon_manager.update_status(
-        &addon_id, &body.status_id, view, &body.options_json.unwrap_or_default(), None,
+    ctx.addon_manager.update_action(
+        &addon_id, &action_id, view, &body.options_json.unwrap_or_default(), None,
     ).await?;
 
     Ok(axum::http::StatusCode::OK)
@@ -461,57 +461,48 @@ pub async fn update_addon(
     }))
 }
 
-// ─── Addon UI Settings ─────────────────────────────────────────────────
+// ─── Action Positions ──────────────────────────────────────────────
 
-pub async fn get_global_ui_settings(
+pub async fn get_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
-) -> Result<Json<ApiResponse<Vec<AddonUiSettingBody>>>> {
-    let settings = ctx.db.get_global_addon_ui_settings().await?;
+) -> Result<Json<ApiResponse<Vec<ActionPositionBody>>>> {
+    let positions = ctx.db.get_global_positions().await?;
     let addon_metas = ctx.addon_manager.list_addon_meta().await;
 
-    // Build set of current valid items from addon manifests
     let mut current_items: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
     for meta in &addon_metas {
         if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
-            for status in &manifest.statuses {
-                current_items.insert((meta.id.clone(), "status".to_string(), status.id.clone()));
-            }
-            for cmd in &manifest.commands {
-                if cmd.pane.is_empty() {
-                    current_items.insert((meta.id.clone(), "command".to_string(), cmd.name.clone()));
-                }
+            for action in &manifest.actions {
+                current_items.insert((meta.id.clone(), "action".to_string(), action.id.clone()));
             }
         }
     }
 
-    // Sync settings with current items
-    let mut synced_settings: Vec<crate::db::addon_ui::AddonUiSetting> = Vec::new();
+    let mut synced: Vec<crate::db::action_positions::ActionPosition> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut needs_update = false;
 
-    // Keep existing settings that are still valid
-    for s in &settings {
-        let key = (s.addon_id.clone(), s.item_type.clone(), s.item_id.clone());
+    for p in &positions {
+        let key = (p.addon_id.clone(), p.item_type.clone(), p.item_id.clone());
         if current_items.contains(&key) && !seen.contains(&key) {
             seen.insert(key);
-            synced_settings.push(s.clone());
+            synced.push(p.clone());
         } else {
             needs_update = true;
         }
     }
 
-    // Add new items that don't exist in settings yet (default to "disabled")
-    let mut order = synced_settings.len() as i32;
+    let mut order = synced.len() as i32;
     for meta in &addon_metas {
         if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
-            for status in &manifest.statuses {
-                let key = (meta.id.clone(), "status".to_string(), status.id.clone());
+            for action in &manifest.actions {
+                let key = (meta.id.clone(), "action".to_string(), action.id.clone());
                 if !seen.contains(&key) {
                     seen.insert(key);
-                    synced_settings.push(crate::db::addon_ui::AddonUiSetting {
+                    synced.push(crate::db::action_positions::ActionPosition {
                         addon_id: meta.id.clone(),
-                        item_type: "status".to_string(),
-                        item_id: status.id.clone(),
+                        item_type: "action".to_string(),
+                        item_id: action.id.clone(),
                         location: "disabled".to_string(),
                         sort_order: order,
                     });
@@ -519,72 +510,62 @@ pub async fn get_global_ui_settings(
                     needs_update = true;
                 }
             }
-            for cmd in &manifest.commands {
-                if cmd.pane.is_empty() {
-                    let key = (meta.id.clone(), "command".to_string(), cmd.name.clone());
-                    if !seen.contains(&key) {
-                        seen.insert(key);
-                        synced_settings.push(crate::db::addon_ui::AddonUiSetting {
-                            addon_id: meta.id.clone(),
-                            item_type: "command".to_string(),
-                            item_id: cmd.name.clone(),
-                            location: "disabled".to_string(),
-                            sort_order: order,
-                        });
-                        order += 1;
-                        needs_update = true;
-                    }
-                }
-            }
         }
     }
 
     if needs_update {
-        for (i, s) in synced_settings.iter_mut().enumerate() {
-            s.sort_order = i as i32;
+        for (i, p) in synced.iter_mut().enumerate() {
+            p.sort_order = i as i32;
         }
-        let _ = ctx.db.set_global_addon_ui_settings(&synced_settings).await;
+        let _ = ctx.db.set_global_positions(&synced).await;
     }
 
-    let result: Vec<AddonUiSettingBody> = synced_settings.into_iter().map(|s| AddonUiSettingBody {
-        addon_id: s.addon_id,
-        item_type: s.item_type,
-        item_id: s.item_id,
-        location: s.location,
-        sort_order: s.sort_order,
+    let result: Vec<ActionPositionBody> = synced.into_iter().map(|p| ActionPositionBody {
+        addon_id: p.addon_id,
+        item_type: p.item_type,
+        item_id: p.item_id,
+        location: p.location,
+        sort_order: p.sort_order,
     }).collect();
 
     Ok(Json(ApiResponse { data: result }))
 }
 
-pub async fn update_global_ui_settings(
+pub async fn update_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Json(body): Json<UpdateAddonUiSettingsBody>,
+    Json(body): Json<UpdateActionPositionsBody>,
 ) -> Result<axum::http::StatusCode> {
-    let settings: Vec<crate::db::addon_ui::AddonUiSetting> = body.settings.into_iter().map(|s| {
-        crate::db::addon_ui::AddonUiSetting {
-            addon_id: s.addon_id,
-            item_type: s.item_type,
-            item_id: s.item_id,
-            location: s.location,
+    let mut incoming: std::collections::HashMap<(String, String, String), crate::db::action_positions::ActionPosition> = std::collections::HashMap::new();
+    for s in &body.positions {
+        incoming.insert((s.addon_id.clone(), s.item_type.clone(), s.item_id.clone()), crate::db::action_positions::ActionPosition {
+            addon_id: s.addon_id.clone(),
+            item_type: s.item_type.clone(),
+            item_id: s.item_id.clone(),
+            location: s.location.clone(),
             sort_order: s.sort_order,
-        }
-    }).collect();
+        });
+    }
 
-    ctx.db.set_global_addon_ui_settings(&settings).await?;
+    let existing = ctx.db.get_global_positions().await?;
+    let mut merged: Vec<crate::db::action_positions::ActionPosition> = existing.into_iter()
+        .filter(|p| p.location == "disabled" && !incoming.contains_key(&(p.addon_id.clone(), p.item_type.clone(), p.item_id.clone())))
+        .collect();
+    merged.extend(incoming.into_values());
 
-    ctx.broadcast_event("addon_ui_settings_changed", &serde_json::json!({}), None);
+    ctx.db.set_global_positions(&merged).await?;
+
+    ctx.broadcast_event("action_positions_changed", &serde_json::json!({}), None);
 
     Ok(axum::http::StatusCode::OK)
 }
 
-pub async fn get_effective_ui_settings(
+pub async fn get_effective_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(workspace_id): Path<i32>,
-) -> Result<Json<ApiResponse<Vec<EffectiveAddonUiItemResponse>>>> {
-    let items = ctx.db.get_effective_addon_ui_settings(Some(workspace_id)).await?;
-    let result: Vec<EffectiveAddonUiItemResponse> = items.into_iter().map(|i| {
-        EffectiveAddonUiItemResponse {
+) -> Result<Json<ApiResponse<Vec<EffectiveActionPositionResponse>>>> {
+    let items = ctx.db.get_effective_positions(Some(workspace_id)).await?;
+    let result: Vec<EffectiveActionPositionResponse> = items.into_iter().map(|i| {
+        EffectiveActionPositionResponse {
             addon_id: i.addon_id,
             item_id: i.item_id,
             item_type: i.item_type,
@@ -600,10 +581,10 @@ pub async fn get_effective_ui_settings(
 pub async fn update_workspace_overrides(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(workspace_id): Path<i32>,
-    Json(body): Json<UpdateAddonWorkspaceOverridesBody>,
+    Json(body): Json<UpdateActionWorkspaceOverridesBody>,
 ) -> Result<axum::http::StatusCode> {
-    let overrides: Vec<crate::db::addon_ui::AddonWorkspaceOverride> = body.overrides.into_iter().map(|o| {
-        crate::db::addon_ui::AddonWorkspaceOverride {
+    let overrides: Vec<crate::db::action_positions::ActionWorkspaceOverride> = body.overrides.into_iter().map(|o| {
+        crate::db::action_positions::ActionWorkspaceOverride {
             workspace_id,
             addon_id: o.addon_id,
             item_type: o.item_type,
@@ -613,9 +594,9 @@ pub async fn update_workspace_overrides(
         }
     }).collect();
 
-    ctx.db.set_workspace_addon_overrides(workspace_id, &overrides).await?;
+    ctx.db.set_workspace_overrides(workspace_id, &overrides).await?;
 
-    ctx.broadcast_event("addon_ui_settings_changed", &serde_json::json!({
+    ctx.broadcast_event("action_positions_changed", &serde_json::json!({
         "workspace_id": workspace_id,
     }), Some(workspace_id));
 

@@ -38,8 +38,6 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         addon.id, addon.name, addon.version, addon.description, addon.author, addon.min_zem_version, platforms,
     );
 
-    serialize_commands(&addon.global_commands, "[[command]]", &mut toml);
-
     for pane in &addon.panes {
         toml.push_str(&format!("\n[[pane]]\nname = \"{}\"\n", pane.name));
         if let Some(ref collection) = pane.collection {
@@ -52,11 +50,34 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         toml.push_str(&format!("\n[[event]]\ntype = \"{}\"\n", event.event_type));
     }
 
-    for status in &addon.statuses {
-        toml.push_str(&format!("\n[[status]]\nid = \"{}\"\n", status.id));
-        if !status.action.is_empty() {
-            toml.push_str(&format!("action = \"{}\"\n", status.action));
+    for action in &addon.actions {
+        toml.push_str(&format!("\n[[action]]\nid = \"{}\"\n", action.id));
+        if !action.title.is_empty() {
+            toml.push_str(&format!("title = \"{}\"\n", action.title));
         }
+        if !action.icon.is_empty() {
+            toml.push_str(&format!("icon = \"{}\"\n", action.icon));
+        }
+        if !action.description.is_empty() {
+            toml.push_str(&format!("description = \"{}\"\n", action.description));
+        }
+        if !action.action.is_empty() {
+            toml.push_str(&format!("action = \"{}\"\n", action.action));
+        }
+    }
+
+    for cmd in &addon.global_commands {
+        toml.push_str(&format!("\n[[action]]\nid = \"{}\"\n", cmd.name));
+        if !cmd.title.is_empty() {
+            toml.push_str(&format!("title = \"{}\"\n", cmd.title));
+        }
+        if !cmd.icon.is_empty() {
+            toml.push_str(&format!("icon = \"{}\"\n", cmd.icon));
+        }
+        if !cmd.description.is_empty() {
+            toml.push_str(&format!("description = \"{}\"\n", cmd.description));
+        }
+        toml.push_str(&format!("action = \"{}\"\n", cmd.name));
     }
 
     for field in &addon.config_fields {

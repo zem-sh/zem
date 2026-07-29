@@ -64,10 +64,16 @@ pub struct AddonEvent {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct AddonStatus {
+pub struct AddonAction {
     pub id: String,
     #[serde(default)]
     pub action: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -114,15 +120,13 @@ pub struct AddonManifest {
     #[serde(default)]
     pub platforms: Vec<String>,
     #[serde(default)]
-    pub command: Vec<AddonCommand>,
-    #[serde(default)]
     pub pane: Vec<AddonPane>,
     #[serde(default)]
     pub collection: Vec<AddonCollection>,
     #[serde(default)]
     pub event: Vec<AddonEvent>,
     #[serde(default)]
-    pub status: Vec<AddonStatus>,
+    pub action: Vec<AddonAction>,
     #[serde(default)]
     pub config: Vec<AddonConfigField>,
 }

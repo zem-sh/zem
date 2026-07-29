@@ -13,77 +13,71 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
-import { Globe, ChevronDown, ChevronUp, Plus, GripVertical, Clock, Calendar, Zap, GitBranch } from 'lucide-react'
+import { Globe, ChevronDown, ChevronUp, Plus, GripVertical, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { addonUiApi, addonApi, type AddonMeta, type AddonUiSetting } from '@/lib/api'
+import { actionApi, addonApi, type AddonMeta, type ActionPosition } from '@/lib/api'
 import { SettingsSection } from '../settings/shared'
 import { useToast } from '@/components/toast-provider'
-import { useAddonUiStore } from '@/store/addon-ui-store'
+import { useActionStore } from '@/store/action-store'
 import { cn } from '@/lib/utils'
 
-interface UiItemsPanelProps {
+interface ActionPositionsPanelProps {
   addons: AddonMeta[]
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────
-
-function itemKey(item: AddonUiSetting): string {
+function itemKey(item: ActionPosition): string {
   return `${item.addon_id}::${item.item_id}`
 }
 
-function getItemDisplayInfo(item: AddonUiSetting, manifests: Record<string, any>) {
+function getItemDisplayInfo(item: ActionPosition, manifests: Record<string, any>) {
   const manifest = manifests[item.addon_id]
   const addonName = manifests[item.addon_id]?.name ?? item.addon_id
 
-  if (item.item_type === 'status') {
-    const iconMap: Record<string, typeof Clock> = {
-      server_time: Clock,
-      server_date: Calendar,
-    }
-    const Icon = iconMap[item.item_id] || Zap
-    return { icon: Icon, label: item.item_id, addonName, color: 'text-blue-500' }
+  const action = manifest?.actions?.find((a: any) => a.id === item.item_id)
+  if (action) {
+    return { iconChar: action.icon || item.item_id.charAt(0).toUpperCase(), label: action.title || action.id, addonName, itemType: 'action' as const, color: 'text-purple-500' }
   }
 
-  // Command
   const cmd = manifest?.commands?.find((c: any) => c.name === item.item_id)
   const iconChar = cmd?.icon || item.item_id.charAt(0).toUpperCase()
-  return { iconChar, label: cmd?.title || item.item_id, addonName, color: 'text-purple-500' }
+  return { iconChar, label: cmd?.title || item.item_id, addonName, itemType: 'action' as const, color: 'text-purple-500' }
 }
 
 // ─── Item Pill ────────────────────────────────────────────────────────
 
-function ItemPill({ item, manifests, isDragging }: {
-  item: AddonUiSetting
+function ItemPill({ item, manifests, isDragging, compact }: {
+  item: ActionPosition
   manifests: Record<string, any>
   isDragging?: boolean
+  compact?: boolean
 }) {
   const info = getItemDisplayInfo(item, manifests)
-
   return (
     <div className={cn(
       "flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] select-none transition-all",
-      "bg-card border border-border hover:border-border/80",
+      "bg-card border border-border hover:border-border/80 border-l-2 border-l-purple-500",
       isDragging && "opacity-40 shadow-sm"
     )}>
-      {'icon' in info ? (
-        <info.icon className={cn("size-3 shrink-0", info.color)} />
-      ) : (
-        <span className={cn("size-3 shrink-0 flex items-center justify-center text-[9px] font-bold", info.color)}>
-          {info.iconChar}
+      <span className={cn("size-3 shrink-0 flex items-center justify-center text-[9px] font-bold", info.color)}>
+        {info.iconChar}
+      </span>
+      <span className="text-foreground truncate max-w-[100px]">{info.label}</span>
+      {!compact && (
+        <span className={cn("text-[9px] font-medium px-1 py-0.5 rounded text-purple-400 bg-purple-500/10")}>
+          {info.itemType}
         </span>
       )}
-      <span className="text-foreground truncate max-w-[100px]">{info.label}</span>
-      <span className="text-muted-foreground text-[9px] truncate max-w-[60px]">{info.addonName}</span>
     </div>
   )
 }
 
 // ─── Draggable Wrapper ────────────────────────────────────────────────
 
-function DragItem({ item, manifests, zone }: {
-  item: AddonUiSetting
+function DragItem({ item, manifests, zone, compact }: {
+  item: ActionPosition
   manifests: Record<string, any>
   zone: string
+  compact?: boolean
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `drag:${zone}:${itemKey(item)}`,
@@ -91,13 +85,8 @@ function DragItem({ item, manifests, zone }: {
   })
 
   return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      className="cursor-grab active:cursor-grabbing"
-    >
-      <ItemPill item={item} manifests={manifests} isDragging={isDragging} />
+    <div ref={setNodeRef} {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
+      <ItemPill item={item} manifests={manifests} isDragging={isDragging} compact={compact} />
     </div>
   )
 }
@@ -117,8 +106,8 @@ function DropZone({ id, children, className, label }: {
       ref={setNodeRef}
       className={cn(
         "transition-all rounded-lg",
-        isOver && "ring-2 ring-primary/40 bg-primary/5",
-        className
+        className,
+        isOver && "ring-2 ring-primary/40 bg-primary/5"
       )}
     >
       {label && isOver && (
@@ -143,11 +132,11 @@ function DropSlot({ id, children }: { id: string; children: React.ReactNode }) {
 
 // ─── Main Component ───────────────────────────────────────────────────
 
-export function UiItemsPanel({ addons }: UiItemsPanelProps) {
+export function ActionPositionsPanel({ addons }: ActionPositionsPanelProps) {
   const { showToast } = useToast()
-  const [settings, setSettings] = useState<AddonUiSetting[]>([])
+  const [positions, setPositions] = useState<ActionPosition[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeDrag, setActiveDrag] = useState<{ item: AddonUiSetting; zone: string } | null>(null)
+  const [activeDrag, setActiveDrag] = useState<{ item: ActionPosition; zone: string } | null>(null)
   const [manifests, setManifests] = useState<Record<string, any>>({})
 
   const sensors = useSensors(
@@ -161,10 +150,10 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
   const loadSettings = async () => {
     try {
       const [data, manifestMap] = await Promise.all([
-        addonUiApi.getGlobalSettings(),
+        actionApi.getPositions(),
         loadManifests(),
       ])
-      setSettings(data)
+      setPositions(data)
       setManifests(manifestMap)
     } catch (e: any) {
       showToast({ title: 'Failed to load', status: 'error' })
@@ -183,24 +172,24 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
     return result
   }
 
-  const save = async (newSettings: AddonUiSetting[]) => {
+  const save = async (newPositions: ActionPosition[]) => {
     try {
-      await addonUiApi.updateGlobalSettings(newSettings)
-      setSettings(newSettings)
-      useAddonUiStore.getState().refresh()
+      const active = newPositions.filter(s => s.location !== 'disabled')
+      await actionApi.updatePositions(active)
+      setPositions(newPositions)
+      useActionStore.getState().refresh()
     } catch (e: any) {
       showToast({ title: 'Failed to save', status: 'error' })
     }
   }
 
-  // Split items
-  const poolItems = settings.filter(s => s.location === 'disabled').sort((a, b) => a.sort_order - b.sort_order)
-  const barLeftItems = settings.filter(s => s.location === 'statusbar-left').sort((a, b) => a.sort_order - b.sort_order)
-  const barRightItems = settings.filter(s => s.location === 'statusbar-right').sort((a, b) => a.sort_order - b.sort_order)
-  const tabItems = settings.filter(s => s.location === 'tabbar').sort((a, b) => a.sort_order - b.sort_order)
+  const poolItems = positions.filter(s => s.location === 'disabled').sort((a, b) => a.sort_order - b.sort_order)
+  const barLeftItems = positions.filter(s => s.location === 'statusbar-left').sort((a, b) => a.sort_order - b.sort_order)
+  const barRightItems = positions.filter(s => s.location === 'statusbar-right').sort((a, b) => a.sort_order - b.sort_order)
+  const tabItems = positions.filter(s => s.location === 'tabbar').sort((a, b) => a.sort_order - b.sort_order)
 
   const handleDragStart = (event: DragStartEvent) => {
-    const data = event.active.data.current as { item: AddonUiSetting; zone: string } | undefined
+    const data = event.active.data.current as { item: ActionPosition; zone: string } | undefined
     if (data) setActiveDrag(data)
   }
 
@@ -208,22 +197,21 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
     const { active, over } = event
     setActiveDrag(null)
 
-    const activeData = active.data.current as { item: AddonUiSetting; zone: string } | undefined
+    const activeData = active.data.current as { item: ActionPosition; zone: string } | undefined
     if (!activeData) return
 
     const draggedItem = activeData.item
 
-    // Dropped on nothing - remove from zone if it was in one
     if (!over) {
       const loc = draggedItem.location
       if (loc.startsWith('statusbar') || loc === 'tabbar') {
-        const newSettings = settings.map(s => {
+        const newPositions = positions.map(s => {
           if (itemKey(s) === itemKey(draggedItem)) {
             return { ...s, location: 'disabled' as const, sort_order: 0 }
           }
           return s
         })
-        save(newSettings)
+        save(newPositions)
       }
       return
     }
@@ -267,30 +255,29 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
 
       if (fromIndex >= 0 && fromIndex !== targetIndex) {
         const reordered = arrayMove(zoneItems, fromIndex, targetIndex)
-        const newSettings = settings.map(s => {
+        const newPositions = positions.map(s => {
           if (s.location !== targetZone) return s
           const idx = reordered.findIndex(r => itemKey(r) === itemKey(s))
           return idx >= 0 ? { ...s, sort_order: idx } : s
         })
-        save(newSettings)
+        save(newPositions)
         return
       }
     }
 
-    // Move to different zone
     const targetZoneItems = targetZone === 'statusbar-left' ? barLeftItems
       : targetZone === 'statusbar-right' ? barRightItems
         : targetZone === 'tabbar' ? tabItems
           : []
     const sort_order = targetIndex >= 0 ? targetIndex : targetZoneItems.length
 
-    const newSettings = settings.map(s => {
+    const newPositions = positions.map(s => {
       if (itemKey(s) === itemKey(draggedItem)) {
         return { ...s, location: targetZone, sort_order }
       }
       return s
     })
-    save(newSettings)
+    save(newPositions)
   }
 
   return (
@@ -307,15 +294,36 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
           description="Drag items to the status bar or tab bar below."
           className="p-1"
         >
-          <DropZone id="drop:pool" className="bg-background border border-border p-2">
-            <div className="flex flex-wrap gap-1.5">
-              {poolItems.map(item => (
-                <DragItem key={itemKey(item)} item={item} manifests={manifests} zone="pool" />
-              ))}
-              {poolItems.length === 0 && (
-                <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
-              )}
-            </div>
+          <DropZone id="drop:pool">
+            {poolItems.length === 0 ? (
+              <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
+            ) : (
+              (() => {
+                const grouped = new Map<string, ActionPosition[]>()
+                const addonOrder: string[] = []
+                for (const item of poolItems) {
+                  if (!grouped.has(item.addon_id)) {
+                    grouped.set(item.addon_id, [])
+                    addonOrder.push(item.addon_id)
+                  }
+                  grouped.get(item.addon_id)!.push(item)
+                }
+                return addonOrder.map(addonId => {
+                  const items = grouped.get(addonId)!
+                  const addonName = manifests[addonId]?.name ?? addonId
+                  return (
+                    <div key={addonId} className="mb-2 last:mb-0">
+                      <span className="text-xs px-2 uppercase text-muted-foreground/60 shrink-0 w-10 ">{addonName}</span>
+                      <div className="flex flex-wrap gap-1.5 bg-background p-2 rounded-lg">
+                        {items.map(item => (
+                          <DragItem key={itemKey(item)} item={item} manifests={manifests} zone="pool" />
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })
+              })()
+            )}
           </DropZone>
         </SettingsSection>
 
@@ -325,45 +333,31 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
           description="Items shown in the bottom status bar. Drop on left or right side."
           className="p-1"
         >
-          <div className="bg-background border border-border p-1.5 flex items-center text-xs rounded-lg text-muted-foreground">
-            {/* Left side drop zone */}
-            <DropZone id="drop:bar-left" className="flex items-center gap-2 flex-1 min-w-0 p-1">
-              <span className="shrink-0">NORMAL</span>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <Globe className="size-3" />
-                <span className="text-foreground">dev</span>
-                <ChevronDown className="size-2.5" />
-              </div>
-              {barLeftItems.map((item, index) => (
-                <DropSlot key={itemKey(item)} id={`slot:bar-left:${index}`}>
-                  <DragItem item={item} manifests={manifests} zone="bar-left" />
-                </DropSlot>
-              ))}
-
-              {barLeftItems.length === 0 && (
-                <span className="text-[10px] text-muted-foreground italic">Drop here</span>
-              )}
-            </DropZone>
-            {/* Right side drop zone */}
-            <DropZone id="drop:bar-right" className="flex items-center gap-2 shrink-0">
-              {barRightItems.map((item, index) => (
-                <DropSlot key={itemKey(item)} id={`slot:bar-right:${index}`}>
-                  <DragItem item={item} manifests={manifests} zone="bar-right" />
-                </DropSlot>
-              ))}
-
-              {barRightItems.length === 0 && (
-                <span className="text-[10px] text-muted-foreground italic">Drop here</span>
-              )}
-
-              <div className="flex items-center gap-0.5 shrink-0">
-                <GitBranch className="size-3" />
-                <span className="truncate">main</span>
-              </div>
-              <span className="text-green-500 shrink-0 text-right">+24</span>
-              <span className="text-red-500 shrink-0 text-right">-12</span>
-            </DropZone>
-          </div>
+          <span className="text-xs px-2  uppercase text-muted-foreground/60 shrink-0 w-10">Left</span>
+          <DropZone id="drop:bar-left" className="flex bg-background mt-2  items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
+            <span className="shrink-0">NORMAL</span>
+            <div className="flex items-center gap-1 shrink-0">
+              <Globe className="size-3" />
+              <span className="text-foreground">dev</span>
+              <ChevronDown className="size-2.5" />
+            </div>
+            {barLeftItems.map((item, index) => (
+              <DropSlot key={itemKey(item)} id={`slot:bar-left:${index}`}>
+                <DragItem item={item} manifests={manifests} zone="bar-left" compact />
+              </DropSlot>
+            ))}
+            {barLeftItems.length === 0 && <span className="text-[10px] flex-1 text-center text-muted-foreground italic">Drop here</span>}
+          </DropZone>
+          <span className="text-xs px-2 uppercase text-muted-foreground/60 shrink-0 w-10 ">Right</span>
+          <DropZone id="drop:bar-right" className="flex bg-background mt-2  h-10  items-center gap-2 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50 justify-end">
+            {barRightItems.map((item, index) => (
+              <DropSlot key={itemKey(item)} id={`slot:bar-right:${index}`}>
+                <DragItem item={item} manifests={manifests} zone="bar-right" compact />
+              </DropSlot>
+            ))}
+            {barRightItems.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
+            <ChevronDown className="size-3 text-muted-foreground/60 shrink-0" />
+          </DropZone>
         </SettingsSection>
 
         {/* Tab Bar */}
@@ -372,20 +366,18 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
           description="Items shown on the right side of the tab bar."
           className="p-1"
         >
-          <DropZone id="drop:tab" className="bg-background border border-border p-3">
+          <DropZone id="drop:tab" className="bg-background border border-border  p-1 h-10">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <div className="flex-1 flex items-center gap-2">
-                <div className="px-2.5 py-1 border border-border rounded-md text-foreground">Tab 1</div>
-                <div className="px-2.5 py-1 border border-border rounded-md opacity-75">Tab 2</div>
+                <div className="px-4 py-0.5 border border-border bg-pane rounded-sm text-foreground">Tab 1</div>
+                <div className="px-4 py-0.5 border border-border bg-pane rounded-sm opacity-75">Tab 2</div>
                 <Button variant="ghost" size="icon-sm"><Plus className="size-3" /></Button>
               </div>
-
               {tabItems.map((item, index) => (
                 <DropSlot key={itemKey(item)} id={`slot:tab:${index}`}>
-                  <DragItem item={item} manifests={manifests} zone="tab" />
+                  <DragItem item={item} manifests={manifests} zone="tab" compact />
                 </DropSlot>
               ))}
-
               <Button variant="ghost" size="icon-xs"><ChevronUp className="size-3" /></Button>
             </div>
           </DropZone>
@@ -396,7 +388,7 @@ export function UiItemsPanel({ addons }: UiItemsPanelProps) {
         <DragOverlay dropAnimation={null}>
           {activeDrag && (
             <div className="cursor-grabbing opacity-90">
-              <ItemPill item={activeDrag.item} manifests={manifests} />
+              <ItemPill item={activeDrag.item} manifests={manifests} compact={activeDrag.zone !== 'pool'} />
             </div>
           )}
         </DragOverlay>,

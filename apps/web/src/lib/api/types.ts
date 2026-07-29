@@ -178,7 +178,7 @@ export interface AddonManifest {
   collections: any[]
   panes: string[]
   events: any[]
-  statuses: any[]
+  actions: any[]
   config: AddonConfigField[]
 }
 
@@ -218,26 +218,26 @@ export interface AddonCollectionOverride {
   enabled: boolean
 }
 
-export interface AddonUiSetting {
+export interface ActionPosition {
   addon_id: string
-  item_type: 'status' | 'command'
+  item_type: 'action'
   item_id: string
   location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
   sort_order: number
 }
 
-export interface EffectiveAddonUiItem {
+export interface EffectiveActionPosition {
   addon_id: string
   item_id: string
-  item_type: 'status' | 'command'
+  item_type: 'action'
   location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
   sort_order: number
   is_global: boolean
 }
 
-export interface AddonWorkspaceOverride {
+export interface ActionWorkspaceOverride {
   addon_id: string
-  item_type: 'status' | 'command'
+  item_type: 'action'
   item_id: string
   location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
   sort_order: number

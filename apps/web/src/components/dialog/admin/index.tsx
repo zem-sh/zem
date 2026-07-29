@@ -8,7 +8,7 @@ import { AddonsPanel } from './addons'
 import { PresetsPanel } from './presets'
 import { ServerInfoPanel } from './server-info'
 import { DatabasePanel } from './database'
-import { UiItemsPanel } from './ui-items'
+import { ActionPositionsPanel } from './action-positions'
 import { CollectionsPanel } from './collections'
 import { WorkspacesPanel } from './workspaces'
 
@@ -26,7 +26,7 @@ const adminNav = [
   { value: 'workspaces', label: 'Workspaces' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
-  { value: 'ui-items', label: 'UI Items' },
+      { value: 'actions', label: 'Actions' },
   { value: 'collections', label: 'Collections' },
   { value: 'presets', label: 'Presets' },
   { value: 'database', label: 'Database' },
@@ -121,8 +121,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
         <ServerLogs />
       ) : tab === 'presets' ? (
         <PresetsPanel />
-      ) : tab === 'ui-items' ? (
-        <UiItemsPanel addons={addons} />
+        ) : tab === 'actions' ? (
+                <ActionPositionsPanel addons={addons} />
       ) : tab === 'collections' ? (
         <CollectionsPanel addons={addons} />
       ) : (

@@ -39,7 +39,7 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
             if let Some(ws_id) = workspace_id {
                 match event.workspace_id {
                     Some(id) if id == ws_id => {}
-                    None => {} // Allow events without workspace_id (like addon_status_updated)
+                    None => {} // Allow events without workspace_id (like addon_action_updated)
                     _ => continue,
                 }
             }

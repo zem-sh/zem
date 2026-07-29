@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { addonUiApi, type EffectiveAddonUiItem, type AddonWorkspaceOverride } from '@/lib/api'
+import { actionApi, type EffectiveActionPosition, type ActionWorkspaceOverride } from '@/lib/api'
 import { Button } from './ui/button'
 import { useToast } from '@/components/toast-provider'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,7 @@ interface WorkspaceSettingsProps {
 
 export function WorkspaceSettings({ workspaceId, open, onOpenChange }: WorkspaceSettingsProps) {
   const { showToast } = useToast()
-  const [items, setItems] = useState<EffectiveAddonUiItem[]>([])
+  const [items, setItems] = useState<EffectiveActionPosition[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
 
   const loadSettings = async () => {
     try {
-      const data = await addonUiApi.getEffectiveSettings(workspaceId)
+      const data = await actionApi.getEffectivePositions(workspaceId)
       setItems(data)
     } catch (e: any) {
       showToast({
@@ -36,7 +36,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
     }
   }
 
-  const moveToLocation = (item: EffectiveAddonUiItem, newLocation: 'statusbar-left' | 'statusbar-right' | 'tabbar') => {
+  const moveToLocation = (item: EffectiveActionPosition, newLocation: 'statusbar-left' | 'statusbar-right' | 'tabbar') => {
     const newItems = items.map(i =>
       i.addon_id === item.addon_id && i.item_type === item.item_type && i.item_id === item.item_id
         ? { ...i, location: newLocation }
@@ -46,7 +46,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
     saveOverrides(newItems)
   }
 
-  const removeFromLocation = (item: EffectiveAddonUiItem) => {
+  const removeFromLocation = (item: EffectiveActionPosition) => {
     const newItems = items.map(i =>
       i.addon_id === item.addon_id && i.item_type === item.item_type && i.item_id === item.item_id
         ? { ...i, location: 'disabled' as const }
@@ -56,8 +56,8 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
     saveOverrides(newItems)
   }
 
-  const saveOverrides = async (newItems: EffectiveAddonUiItem[]) => {
-    const overrides: AddonWorkspaceOverride[] = newItems
+  const saveOverrides = async (newItems: EffectiveActionPosition[]) => {
+    const overrides: ActionWorkspaceOverride[] = newItems
       .filter(i => !i.is_global)
       .map(i => ({
         addon_id: i.addon_id,
@@ -68,7 +68,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
       }))
 
     try {
-      await addonUiApi.updateWorkspaceOverrides(workspaceId, overrides)
+      await actionApi.updateWorkspaceOverrides(workspaceId, overrides)
     } catch (e: any) {
       showToast({
         title: 'Failed to save',
@@ -80,7 +80,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
 
   const resetToGlobal = async () => {
     try {
-      await addonUiApi.updateWorkspaceOverrides(workspaceId, [])
+      await actionApi.updateWorkspaceOverrides(workspaceId, [])
       await loadSettings()
       showToast({ title: 'Reset to global settings', status: 'success' })
     } catch (e: any) {
@@ -121,7 +121,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
               <div className="space-y-2">
                 <h3 className="text-[11px] font-medium text-muted-foreground uppercase">Status Bar Items</h3>
                 <div className="space-y-1">
-                  {items.filter(i => i.item_type === 'status').map((item) => (
+                  {items.filter(i => i.location !== 'tabbar').map((item) => (
                     <div
                       key={`${item.addon_id}:${item.item_id}`}
                       className={cn(
@@ -169,7 +169,7 @@ export function WorkspaceSettings({ workspaceId, open, onOpenChange }: Workspace
               <div className="space-y-2">
                 <h3 className="text-[11px] font-medium text-muted-foreground uppercase">Tab Bar Items</h3>
                 <div className="space-y-1">
-                  {items.filter(i => i.item_type === 'command').map((item) => (
+                  {items.filter(i => i.location === 'tabbar').map((item) => (
                     <div
                       key={`${item.addon_id}:${item.item_id}`}
                       className={cn(

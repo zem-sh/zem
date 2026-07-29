@@ -63,14 +63,14 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
 }
 
 pub async fn set_idle_status(ctx: &zem_addon_sdk::AddonContext) {
-    let _ = ctx.set_addon_status("git_branch", &json!({
+    let _ = ctx.set_action("git_branch", &json!({
         "view": [
             {"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"},
             {"type": "text", "value": "idle", "color": "#6B7280"}
         ],
         "action": {"type": "click", "command": "open_version_control_pane"}
     })).await;
-    let _ = ctx.set_addon_status("git_changes", &json!({
+    let _ = ctx.set_action("git_changes", &json!({
         "view": [
             {"type": "text", "value": "", "color": "#6B7280"}
         ],
@@ -107,7 +107,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
             })).collect();
 
             let _ = ctx
-                .set_addon_status(
+                .set_action(
                     "git_branch",
                     &json!({
                         "view": [
@@ -149,7 +149,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
             }
 
             let _ = ctx
-                .set_addon_status(
+                .set_action(
                     "git_changes",
                     &json!({
                         "view": changes_view,
@@ -160,7 +160,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
         }
         Err(_) => {
             let _ = ctx
-                .set_addon_status(
+                .set_action(
                     "git_branch",
                     &json!({
                         "view": [
@@ -173,7 +173,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 .await;
 
             let _ = ctx
-                .set_addon_status(
+                .set_action(
                     "git_changes",
                     &json!({
                         "view": [

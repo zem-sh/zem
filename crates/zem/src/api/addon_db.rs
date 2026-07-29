@@ -100,7 +100,7 @@ async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &
         "get_extra" => handle_get_extra(db, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
         "notify" => handle_notify(db, &params).await,
-        "update_addon_status" => handle_update_addon_status(addon_manager, event_tx, last_broadcast, &params).await,
+        "update_action" => handle_update_action(addon_manager, event_tx, last_broadcast, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
     };
@@ -255,9 +255,9 @@ async fn handle_notify(db: &Database, params: &serde_json::Value) -> Result<serd
     Ok(serde_json::json!({ "id": notif.id }))
 }
 
-async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
-    let status_id = params.get("status_id").and_then(|v| v.as_str()).unwrap_or("");
+    let action_id = params.get("action_id").and_then(|v| v.as_str()).unwrap_or("");
     let data = params.get("data").cloned().unwrap_or(serde_json::Value::Null);
 
     // Extract view from data
@@ -281,7 +281,8 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
 
     let action = data.get("action").cloned();
 
-    let view_data: Vec<serde_json::Value> = view.iter().map(|e| {
+    // Build broadcast payload (before moving view)
+    let view_json: Vec<serde_json::Value> = view.iter().map(|e| {
         serde_json::json!({
             "type": e.element_type,
             "value": e.value,
@@ -289,19 +290,18 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
         })
     }).collect();
 
-    addon_manager.update_status(addon_id, status_id, view, &options_json, action.as_ref())
+    addon_manager.update_action(addon_id, action_id, view, &options_json, action.as_ref())
         .await
         .map_err(|e| e.to_string())?;
 
-    // Build broadcast payload and skip if identical to last broadcast (content dedup)
     let payload_str = serde_json::json!({
         "addon_id": addon_id,
-        "status_id": status_id,
-        "view": view_data,
+        "action_id": action_id,
+        "view": view_json,
         "action": action,
     }).to_string();
 
-    let dedup_key = format!("{}:{}", addon_id, status_id);
+    let dedup_key = format!("{}:{}", addon_id, action_id);
     {
         let mut last = last_broadcast.lock().map_err(|e| e.to_string())?;
         if last.get(&dedup_key) == Some(&payload_str) {
@@ -310,7 +310,7 @@ async fn handle_update_addon_status(addon_manager: &AddonManager, event_tx: &tok
         last.insert(dedup_key, payload_str.clone());
     }
     let _ = event_tx.send(crate::types::Event {
-        event_type: "addon_status_updated".to_string(),
+        event_type: "addon_action_updated".to_string(),
         payload: payload_str,
         timestamp: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

@@ -28,4 +28,4 @@ export { useStatusBarStore } from './status-bar-store'
 export { useLoaderStore } from './loader-store'
 
 // ─── Addon UI Store ──────────────────────────────────────────────────────────
-export { useAddonUiStore } from './addon-ui-store'
+export { useActionStore } from './action-store'

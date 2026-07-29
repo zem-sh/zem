@@ -216,8 +216,7 @@ pub struct ExecuteAddonCommandResponse {
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateAddonStatusBody {
-    pub status_id: String,
+pub struct UpdateActionBody {
     pub view: Vec<StatusElementBody>,
     pub options_json: Option<String>,
 }
@@ -321,42 +320,42 @@ pub struct EffectiveAddonCollectionResponse {
     pub is_global: bool,
 }
 
-// ─── Addon UI Settings ─────────────────────────────────────────────────
+// ─── Action Positions ──────────────────────────────────────────────
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct AddonUiSettingBody {
+pub struct ActionPositionBody {
     pub addon_id: String,
     pub item_type: String,
     pub item_id: String,
-    pub location: String,  // "statusbar", "tabbar", or "disabled"
+    pub location: String,
     pub sort_order: i32,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateAddonUiSettingsBody {
-    pub settings: Vec<AddonUiSettingBody>,
+pub struct UpdateActionPositionsBody {
+    pub positions: Vec<ActionPositionBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct AddonWorkspaceOverrideBody {
+pub struct ActionWorkspaceOverrideBody {
     pub addon_id: String,
     pub item_type: String,
     pub item_id: String,
-    pub location: String,  // "statusbar", "tabbar", or "disabled"
+    pub location: String,
     pub sort_order: i32,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateAddonWorkspaceOverridesBody {
-    pub overrides: Vec<AddonWorkspaceOverrideBody>,
+pub struct UpdateActionWorkspaceOverridesBody {
+    pub overrides: Vec<ActionWorkspaceOverrideBody>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct EffectiveAddonUiItemResponse {
+pub struct EffectiveActionPositionResponse {
     pub addon_id: String,
     pub item_id: String,
     pub item_type: String,
-    pub location: String,  // "statusbar", "tabbar", or "disabled"
+    pub location: String,
     pub sort_order: i32,
     pub is_global: bool,
 }

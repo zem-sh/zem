@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useAddonUiStore } from '@/store/addon-ui-store'
+import { useActionStore } from '@/store/action-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
@@ -10,7 +10,7 @@ interface TabbarActionsProps {
 }
 
 export function TabbarActions({ className }: TabbarActionsProps) {
-  const { commandItems, loadSettings } = useAddonUiStore()
+  const { tabBarItems: commandItems, loadSettings } = useActionStore()
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const [addonCommands, setAddonCommands] = useState<Map<string, { title: string; icon: string }>>(new Map())
   const loadedRef = useRef<number | null>(null)
@@ -30,8 +30,8 @@ export function TabbarActions({ className }: TabbarActionsProps) {
     const handler = () => {
       if (workspaceId) loadSettings(workspaceId)
     }
-    window.addEventListener('addon_ui_settings_changed', handler)
-    return () => window.removeEventListener('addon_ui_settings_changed', handler)
+    window.addEventListener('action_positions_changed', handler)
+    return () => window.removeEventListener('action_positions_changed', handler)
   }, [workspaceId, loadSettings])
 
   // Load addon command details when commandItems change
@@ -57,6 +57,14 @@ export function TabbarActions({ className }: TabbarActionsProps) {
             seenAddons.add(addonKey)
             try {
               const manifest = await addonApi.getManifest(addonKey)
+              for (const action of manifest.actions ?? []) {
+                if (action.id === item.item_id) {
+                  details.set(`${item.addon_id}::${item.item_id}`, {
+                    title: action.title || action.id,
+                    icon: action.icon || '',
+                  })
+                }
+              }
               for (const cmd of manifest.commands ?? []) {
                 if (cmd.name === item.item_id && !cmd.pane) {
                   details.set(`${item.addon_id}::${item.item_id}`, {

@@ -7,7 +7,7 @@ use crate::types::UserRole;
 
 pub(crate) mod addon;
 pub(crate) mod addon_collection;
-pub(crate) mod addon_ui;
+pub(crate) mod action_positions;
 pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;

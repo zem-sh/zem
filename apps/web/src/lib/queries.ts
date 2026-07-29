@@ -112,13 +112,13 @@ export function useEventsWatcher() {
                 }
               }
 
-              // Handle addon status updates - dispatch DOM event so status bar refreshes
-              if (eventType === 'addon_status_updated') {
+              // Handle addon action updates - dispatch DOM event so status bar refreshes
+              if (eventType === 'addon_action_updated') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  window.dispatchEvent(new CustomEvent('addon_status_updated', { detail: payload }))
+                  window.dispatchEvent(new CustomEvent('addon_action_updated', { detail: payload }))
                 } catch {
-                  window.dispatchEvent(new CustomEvent('addon_status_updated', { detail: {} }))
+                  window.dispatchEvent(new CustomEvent('addon_action_updated', { detail: {} }))
                 }
               }
 
@@ -133,13 +133,13 @@ export function useEventsWatcher() {
                 window.dispatchEvent(new CustomEvent('addon_collection_settings_changed', { detail: {} }))
               }
 
-              // Handle addon UI settings changes - refresh status bar and tab bar
-              if (eventType === 'addon_ui_settings_changed') {
+              // Handle action position changes - refresh status bar and tab bar
+              if (eventType === 'action_positions_changed') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  window.dispatchEvent(new CustomEvent('addon_ui_settings_changed', { detail: payload }))
+                  window.dispatchEvent(new CustomEvent('action_positions_changed', { detail: payload }))
                 } catch {
-                  window.dispatchEvent(new CustomEvent('addon_ui_settings_changed', { detail: {} }))
+                  window.dispatchEvent(new CustomEvent('action_positions_changed', { detail: {} }))
                 }
               }
             } catch (e) {
