@@ -1,11 +1,13 @@
 mod git;
 mod github;
 
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
 use std::sync::Mutex as StdMutex;
 use zem_addon_sdk::{init, Addon, Command, ConfigField, Event, Pane, Status};
 
 static CURRENT_CWD: StdMutex<String> = StdMutex::new(String::new());
+static GIT_WATCHER: StdMutex<Option<RecommendedWatcher>> = StdMutex::new(None);
 
 macro_rules! cmd {
     ($name:expr, $handler:ident) => {
@@ -42,6 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     if let Some(cwd) = payload.get("cwd").and_then(|v| v.as_str()) {
                         if !cwd.is_empty() {
                             update_status_bar(&ctx, cwd).await;
+                            setup_git_watcher(cwd, &ctx);
                         } else {
                             set_idle_status(&ctx).await;
                         }
@@ -150,6 +153,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         );
 
     init(addon).await
+}
+
+fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
+    let ctx = ctx.clone();
+    let cwd = cwd.to_string();
+
+    *GIT_WATCHER.lock().unwrap() = None;
+
+    let git_head = std::path::Path::new(&cwd).join(".git").join("HEAD");
+    if !git_head.exists() {
+        return;
+    }
+
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+    let mut watcher = match RecommendedWatcher::new(
+        move |res: Result<notify::Event, notify::Error>| {
+            if let Ok(event) = res {
+                if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+                    let _ = tx.send(());
+                }
+            }
+        },
+        Config::default(),
+    ) {
+        Ok(w) => w,
+        Err(e) => {
+            tracing::warn!("Failed to create git watcher: {}", e);
+            return;
+        }
+    };
+
+    if watcher.watch(&git_head, RecursiveMode::NonRecursive).is_err() {
+        return;
+    }
+
+    *GIT_WATCHER.lock().unwrap() = Some(watcher);
+
+    tokio::spawn(async move {
+        while rx.recv().await.is_some() {
+            update_status_bar(&ctx, &cwd).await;
+        }
+    });
 }
 
 async fn set_idle_status(ctx: &zem_addon_sdk::AddonContext) {
