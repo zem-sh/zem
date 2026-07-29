@@ -1,15 +1,6 @@
 use crate::git::IntoStringError;
 use anyhow::{Context, Result};
-use git2::{BranchType, Repository, Status};
-use serde::Serialize;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckoutResult {
-    pub success: bool,
-    pub has_changes: bool,
-    pub message: String,
-}
+use git2::{BranchType, Repository};
 
 pub fn git_branches(repo_path: String) -> Result<Vec<String>, String> {
     _git_branches(repo_path).into_string_error()
@@ -32,45 +23,24 @@ fn _git_branches(repo_path: String) -> Result<Vec<String>> {
     Ok(branch_names)
 }
 
-pub fn git_checkout(repo_path: String, branch_name: String) -> Result<CheckoutResult, String> {
+pub fn git_checkout(repo_path: String, branch_name: String) -> Result<String, String> {
     _git_checkout(repo_path, branch_name).into_string_error()
 }
 
-fn _git_checkout(repo_path: String, branch_name: String) -> Result<CheckoutResult> {
+fn _git_checkout(repo_path: String, branch_name: String) -> Result<String> {
     let repo = Repository::open(&repo_path).context("Failed to open repository")?;
-
-    let statuses = repo
-        .statuses(None)
-        .context("Failed to get repository status")?;
-
-    let has_changes = statuses.iter().any(|entry| {
-        let flags = entry.status();
-        flags.contains(Status::WT_NEW)
-            || flags.contains(Status::WT_MODIFIED)
-            || flags.contains(Status::WT_DELETED)
-            || flags.contains(Status::WT_RENAMED)
-            || flags.contains(Status::WT_TYPECHANGE)
-    });
-
-    if has_changes {
-        anyhow::bail!("You have unstaged changes. Please stash or commit them before switching branches.")
-    }
 
     let obj = repo
         .revparse_single(&format!("refs/heads/{}", branch_name))
         .context("Failed to find branch")?;
 
     repo.checkout_tree(&obj, None)
-        .context("Failed to checkout tree")?;
+        .context("Failed to checkout branch")?;
 
     repo.set_head(&format!("refs/heads/{}", branch_name))
         .context("Failed to update HEAD")?;
 
-    Ok(CheckoutResult {
-        success: true,
-        has_changes: false,
-        message: format!("Successfully checked out to branch '{}'", branch_name),
-    })
+    Ok(format!("Switched to branch '{}'", branch_name))
 }
 
 pub fn git_create_branch(
