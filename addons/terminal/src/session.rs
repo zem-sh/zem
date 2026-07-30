@@ -99,6 +99,13 @@ impl SessionManager {
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
         let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
 
+        // Load saved scrollback from DB and replay it into the new session's buffer
+        let saved_scrollback = self.load_scrollback_from_db(pane_id).await;
+        if !saved_scrollback.is_empty() {
+            session.scrollback.lock().await.write(&saved_scrollback);
+            tracing::info!("pane {} - loaded {} bytes of scrollback from DB", pane_id, saved_scrollback.len());
+        }
+
         // Set up channels for background tasks
         let (_cwd_tx, cwd_rx) = mpsc::channel::<String>(4);
         let (_status_tx, status_rx) = mpsc::channel::<Osc1337Event>(16);
@@ -300,39 +307,93 @@ impl SessionManager {
         mut rx: mpsc::Receiver<Osc1337Event>,
     ) {
         let mut last_cmd = String::new();
+        // Commands shorter than this won't trigger the "running" status (e.g. `ls`, `pwd`).
+        let debounce = std::time::Duration::from_millis(100);
+
         while let Some(event) = rx.recv().await {
-            let mut ctx = ctx.lock().await;
-            ctx.set_pane_id(pane_id);
             match event {
                 Osc1337Event::CmdText(text) => {
                     last_cmd = text;
                 }
                 Osc1337Event::CmdStart => {
-                    let _ = ctx.set_status("running").await;
-                    let extra =
-                        serde_json::json!({"last_command": last_cmd, "running": true});
-                    let _ = ctx.set_extra(&extra).await;
+                    // Debounce: wait before marking as "running".
+                    // If CmdEnd arrives before the timer fires (e.g. a quick `ls`),
+                    // skip the "running" intermediate state entirely.
+                    let timer = tokio::time::sleep(debounce);
+                    tokio::pin!(timer);
+
+                    loop {
+                        tokio::select! {
+                            _ = &mut timer => {
+                                // Debounce window expired — mark as running
+                                let mut ctx = ctx.lock().await;
+                                ctx.set_pane_id(pane_id);
+                                let _ = ctx.set_status("running").await;
+                                let extra = serde_json::json!({"last_command": last_cmd, "running": true});
+                                let _ = ctx.set_extra(&extra).await;
+                                break;
+                            }
+                            event = rx.recv() => {
+                                match event {
+                                    Some(Osc1337Event::CmdEnd(exit_code)) => {
+                                        // Command finished within the debounce window
+                                        Self::finalize_status(&ctx, pane_id, &last_cmd, exit_code).await;
+                                        break; // Return to the main event loop for future commands
+                                    }
+                                    Some(Osc1337Event::CmdText(text)) => {
+                                        last_cmd = text;
+                                        // Continue the debounce wait
+                                    }
+                                    Some(Osc1337Event::CmdStart) => {
+                                        // A new command started — restart the debounce window
+                                        timer.as_mut().reset(tokio::time::Instant::now() + debounce);
+                                    }
+                                    None => return,
+                                }
+                            }
+                        }
+                    }
                 }
                 Osc1337Event::CmdEnd(exit_code) => {
-                    let status = if exit_code == 0 { "idle" } else { "error" };
-                    let _ = ctx.set_status(status).await;
-                    let extra = serde_json::json!({
-                        "last_command": last_cmd,
-                        "running": false,
-                        "exit_code": exit_code
-                    });
-                    let _ = ctx.set_extra(&extra).await;
-                    if exit_code != 0 {
-                        let _ = ctx.notify(
-                            "Command Failed",
-                            &format!("`{}` exited with code {}", last_cmd, exit_code),
-                            "error",
-                            false,
-                            None,
-                        ).await;
-                    }
+                    Self::finalize_status(&ctx, pane_id, &last_cmd, exit_code).await;
                 }
             }
         }
+    }
+
+    /// Handle a CmdEnd event: set final status (idle/cancelled/error) and optionally notify.
+    async fn finalize_status(
+        ctx: &Arc<Mutex<AddonContext>>,
+        pane_id: i32,
+        last_cmd: &str,
+        exit_code: i32,
+    ) {
+        let mut ctx = ctx.lock().await;
+        ctx.set_pane_id(pane_id);
+        let is_cancel = Self::is_cancellation(exit_code);
+        let status = if exit_code == 0 || is_cancel { "idle" } else { "error" };
+        let _ = ctx.set_status(status).await;
+        let extra = serde_json::json!({
+            "last_command": last_cmd,
+            "running": false,
+            "exit_code": exit_code
+        });
+        let _ = ctx.set_extra(&extra).await;
+        // Only notify on actual failures, not user-cancelled commands (Ctrl+C)
+        if exit_code != 0 && !is_cancel {
+            let _ = ctx.notify(
+                "Command Failed",
+                &format!("`{}` exited with code {}", last_cmd, exit_code),
+                "error",
+                false,
+                None,
+            ).await;
+        }
+    }
+
+    /// Returns `true` when the exit code corresponds to a user-initiated cancellation.
+    /// 130 = 128 + SIGINT, which is what Ctrl+C sends to the foreground process.
+    fn is_cancellation(exit_code: i32) -> bool {
+        exit_code == 130
     }
 }

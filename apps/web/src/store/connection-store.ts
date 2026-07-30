@@ -56,6 +56,8 @@ interface ConnectionState {
   activeWorkspace: ActiveWorkspace | null
   username: string | null
   wsConnected: boolean
+  reconnecting: boolean
+  retryCount: number
 
   addServer: (server: Omit<ServerConfig, 'id' | 'connected'>) => string
   updateServer: (id: string, updates: Partial<ServerConfig>) => void
@@ -70,16 +72,18 @@ interface ConnectionState {
   setFocusedTab: (tabId: number) => void
   setFocusedPane: (paneId: number | null) => void
   setWsConnected: (connected: boolean) => void
+  setReconnecting: (reconnecting: boolean, retryCount?: number) => void
 }
 
-export const useConnectionStore = create<ConnectionState>()(
-  persist(
+export const useConnectionStore = create<ConnectionState>()(    persist(
     (set, get) => ({
       servers: [],
       activeServerId: null,
       activeWorkspace: null,
       username: null,
       wsConnected: false,
+      reconnecting: false,
+      retryCount: 0,
 
       addServer: (server) => {
         const id = crypto.randomUUID()
@@ -130,7 +134,7 @@ export const useConnectionStore = create<ConnectionState>()(
 
       setActiveWorkspace: (workspace) => set({ activeWorkspace: workspace }),
 
-      clearActiveWorkspace: () => set({ activeWorkspace: null }),
+      clearActiveWorkspace: () => set({ activeWorkspace: null, reconnecting: false, retryCount: 0 }),
 
       setFocusedProject: (projectId) =>
         set((state) => {
@@ -157,6 +161,12 @@ export const useConnectionStore = create<ConnectionState>()(
         }),
 
       setWsConnected: (connected) => set({ wsConnected: connected }),
+
+      setReconnecting: (reconnecting, retryCount) =>
+        set((state) => ({
+          reconnecting,
+          retryCount: retryCount ?? state.retryCount,
+        })),
     }),
     {
       name: 'zem-connection',

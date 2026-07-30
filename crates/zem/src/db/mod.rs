@@ -86,6 +86,26 @@ pub async fn open_database(database_path: &std::path::Path) -> Result<Database> 
         .await
         .context("failed to run database migrations")?;
 
+    // Clean up any orphaned addon_data whose pane_id no longer exists in the panes table.
+    // This can happen when panes are deleted via SQLite cascade (e.g. tab → panes cascade)
+    // without the manual addon_data cleanup being triggered.
+    if let Ok(deleted) = database.cleanup_orphaned_addon_data().await {
+        if deleted > 0 {
+            tracing::info!("Cleaned up {} orphaned addon_data rows", deleted);
+        }
+    }
+
+    // Create a trigger so future pane deletions (including cascades) always clean up addon_data.
+    let _ = sqlx::query(
+        "CREATE TRIGGER IF NOT EXISTS addon_data_cleanup_on_pane_delete
+         AFTER DELETE ON panes FOR EACH ROW
+         BEGIN
+             DELETE FROM addon_data WHERE pane_id = OLD.id;
+         END;"
+    )
+    .execute(database.pool())
+    .await;
+
     Ok(database)
 }
 

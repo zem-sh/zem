@@ -201,6 +201,17 @@ impl Database {
         Ok(())
     }
 
+    /// Remove addon_data rows whose pane_id references a pane that no longer exists.
+    /// Run at startup to clean up orphaned data left by cascade deletions or previous versions.
+    pub async fn cleanup_orphaned_addon_data(&self) -> Result<u64> {
+        let result = sqlx::query(
+            "DELETE FROM addon_data WHERE pane_id IS NOT NULL AND pane_id NOT IN (SELECT id FROM panes)"
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn cleanup_old_addon_data(&self, max_per_key: i64) -> Result<u64> {
         let mut tx = self.pool.begin().await?;
         

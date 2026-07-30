@@ -43,6 +43,26 @@ export function useEventsWatcher() {
     let ws: WsConnection | null = null
     let retryCount = 0
 
+    // Single retry-scheduling function used by both the WS onClose handler
+    // and the tryConnect catch block. This ensures retryCount is always
+    // incremented consistently and max retries are enforced.
+    function scheduleRetry() {
+      retryCount++
+      useConnectionStore.getState().setReconnecting(true, retryCount)
+      if (retryCount >= MAX_WS_RETRIES) {
+        console.warn(`[events] max retries (${MAX_WS_RETRIES}) reached, disconnecting`)
+        useConnectionStore.getState().setReconnecting(false, 0)
+        useConnectionStore.getState().clearActiveWorkspace()
+        return
+      }
+      console.log(`[events] reconnecting in 2s... (attempt ${retryCount}/${MAX_WS_RETRIES})`)
+      setTimeout(() => {
+        if (!cancelled && getBaseUrl()) {
+          tryConnect()
+        }
+      }, 2000)
+    }
+
     async function tryConnect() {
       if (cancelled) return
       const baseUrl = getBaseUrl()
@@ -107,6 +127,20 @@ export function useEventsWatcher() {
                   if (wsId) {
                     qc.invalidateQueries({ queryKey: [...queryKeys.notifications, wsId, userUuid] })
                   }
+                  // Show a toast for real-time notification (only when full details are present)
+                  if (eventType === 'notification_pushed' && payload.title) {
+                    window.dispatchEvent(new CustomEvent('show-toast', {
+                      detail: {
+                        title: payload.title,
+                        description: payload.body || undefined,
+                        status: payload.level === 'error' ? 'error' as const
+                          : payload.level === 'warning' ? 'info' as const
+                          : payload.level === 'success' ? 'success' as const
+                          : 'info' as const,
+                        duration: 5000,
+                      }
+                    }))
+                  }
                 } catch {
                   qc.invalidateQueries({ queryKey: queryKeys.notifications })
                 }
@@ -148,28 +182,18 @@ export function useEventsWatcher() {
           },
           () => {
             useConnectionStore.getState().setWsConnected(true)
+            useConnectionStore.getState().setReconnecting(false, 0)
             retryCount = 0
           },
           () => {
             useConnectionStore.getState().setWsConnected(false)
-            retryCount++
-            if (retryCount >= MAX_WS_RETRIES) {
-              console.warn(`[events] max retries (${MAX_WS_RETRIES}) reached, disconnecting`)
-              useConnectionStore.getState().clearActiveWorkspace()
-              return
-            }
-            console.log(`[events] WebSocket closed, reconnecting in 2s... (attempt ${retryCount}/${MAX_WS_RETRIES})`)
-            setTimeout(() => {
-              if (!cancelled && getBaseUrl()) {
-                tryConnect()
-              }
-            }, 2000)
+            scheduleRetry()
           },
         )
       } catch (e) {
         console.error('[events] failed to get WebSocket token:', e)
         if (!cancelled) {
-          setTimeout(tryConnect, 2000)
+          scheduleRetry()
         }
       }
     }

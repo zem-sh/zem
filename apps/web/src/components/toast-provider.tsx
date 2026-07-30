@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useContext, useEffect, type ReactNode } from "react"
 import {
   useAnimatedToastStack,
   AnimatedToastStack,
@@ -26,6 +26,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { toasts, showToast, dismissToast } = useAnimatedToastStack({
     defaultDuration: 4000,
   })
+
+  // Listen for custom toast events dispatched from the WebSocket event watcher
+  useEffect(() => {
+    function handleShowToast(e: CustomEvent<ToastInput>) {
+      showToast(e.detail)
+    }
+    window.addEventListener('show-toast', handleShowToast as EventListener)
+    return () => window.removeEventListener('show-toast', handleShowToast as EventListener)
+  }, [showToast])
 
   return (
     <ToastContext.Provider value={{ showToast, dismissToast }}>

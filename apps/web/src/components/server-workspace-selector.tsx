@@ -36,7 +36,6 @@ export function ServerWorkspaceSelector() {
   const [initialAdminWorkspaceId, setInitialAdminWorkspaceId] = useState<number | undefined>()
 
   const activeServer = servers.find(s => s.id === activeServerId)
-  const wsConnected = useConnectionStore(s => s.wsConnected)
 
   const ensureClientConnected = async (serverId: string) => {
     const server = servers.find(s => s.id === serverId)
@@ -113,7 +112,6 @@ export function ServerWorkspaceSelector() {
             />
           }
         >
-          <span className={cn("size-2 shrink-0 rounded-full", wsConnected ? "bg-green-400" : "bg-red-400")} />
           <div className="flex flex-col items-start min-w-0">
             <span className="truncate font-medium text-foreground">{activeServer?.name ?? 'No server'}</span>
             <span className="truncate text-muted-foreground/70">{activeWorkspace?.workspaceName ?? 'No workspace'}</span>

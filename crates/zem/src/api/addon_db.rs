@@ -100,7 +100,7 @@ async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &
         "set_extra" => handle_set_extra(db, event_tx, &params).await,
         "get_extra" => handle_get_extra(db, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
-        "notify" => handle_notify(db, &params).await,
+        "notify" => handle_notify(db, event_tx, &params).await,
         "update_action" => handle_update_action(addon_manager, event_tx, last_broadcast, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
@@ -279,16 +279,46 @@ async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Res
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_notify(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_notify(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
     let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
     let level = params.get("level").and_then(|v| v.as_str()).unwrap_or("info");
     let silent = params.get("silent").and_then(|v| v.as_bool()).unwrap_or(false);
-    let action = params.get("action").map(|v| v.to_string());
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+
+    // Auto-generate a pane:open action when the notification is tied to a pane
+    // but no explicit action was provided by the caller.
+    // This makes the notification clickable so it opens the related pane.
+    let action = params.get("action")
+        .map(|v| v.to_string())
+        .or_else(|| {
+            pane_id.map(|pid| serde_json::json!({
+                "type": "pane:open",
+                "pane_id": pid,
+            }).to_string())
+        });
 
     let notif = db.push_notification(title, body, level, "", "global", None, None, silent, action.as_deref())
         .await
         .map_err(|e| e.to_string())?;
+
+    // Broadcast notification_pushed event so the frontend gets it in real-time
+    let event_payload = serde_json::json!({
+        "notification_id": notif.id,
+        "title": title,
+        "body": body,
+        "level": level,
+        "pane_id": pane_id,
+    });
+    let _ = event_tx.send(crate::types::Event {
+        event_type: "notification_pushed".to_string(),
+        payload: event_payload.to_string(),
+        timestamp: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64,
+        workspace_id: None,
+    });
 
     Ok(serde_json::json!({ "id": notif.id }))
 }
