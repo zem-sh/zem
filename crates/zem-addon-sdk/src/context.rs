@@ -247,6 +247,17 @@ impl AddonContext {
         Ok(())
     }
 
+    /// Set data in per-pane persistent storage (replace semantics)
+    pub async fn set_pane_data(&self, pane_id: i32, key: &str, data: &[u8]) -> anyhow::Result<()> {
+        self.send_request("set_addon_data", serde_json::json!({
+            "addon_id": self.addon_id,
+            "pane_id": pane_id,
+            "key": key,
+            "data": base64::engine::general_purpose::STANDARD.encode(data),
+        })).await?;
+        Ok(())
+    }
+
     /// Get data from global (non-pane-scoped) persistent storage
     async fn get_data_global(&self, key: &str) -> anyhow::Result<Vec<u8>> {
         self.get_data_inner(None, key).await

@@ -130,7 +130,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     }
 
     // Look up pane info
-    let (pane_kind, tab_id, project_id, extra) = {
+    let (pane_kind, tab_id, project_id, extra, saved_cwd) = {
         let pane = match ctx.db.get_pane(pane_id).await {
             Ok(Some(p)) => p,
             _ => {
@@ -155,15 +155,16 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                 return;
             }
         };
-        (pane.kind, pane.tab_id, tab.project_id, pane.extra.to_string())
+        (pane.kind, pane.tab_id, tab.project_id, pane.extra.to_string(), pane.cwd.clone())
     };
 
-    // Parse cwd from init data
-    let cwd = serde_json::from_slice::<serde_json::Value>(&init.data)
-        .ok()
-        .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()));
-
-    // Create addon session
+    // Fall back to frontend-supplied CWD if DB doesn't have one
+    let cwd = saved_cwd.or_else(|| {
+        serde_json::from_slice::<serde_json::Value>(&init.data)
+            .ok()
+            .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
+    });
+    tracing::info!("pane {} reconnect: using cwd={:?}, extra={}", pane_id, cwd, extra);
     let (extra_out, _collection) = match ctx.addon_manager.on_create(
         pane_id, tab_id, project_id, cwd.as_deref(), &extra, &pane_kind,
     ).await {
@@ -224,13 +225,20 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         }
     });
 
+    let explicitly_closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    // Clone for input_reader closure
+    let input_reader_addon_mgr = addon_mgr.clone();
+    let input_reader_pane_kind = pane_kind_clone.clone();
+    let closed_flag = explicitly_closed.clone();
+
     // Input reader: WebSocket -> addon
     let input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
             if let Ok(input) = serde_json::from_str::<super::api_types::WsPaneInput>(&data) {
                 match input.kind.as_str() {
                     "input" => {
-                        if let Err(e) = addon_mgr.write_input(&pane_kind_clone, pane_id, &input.data).await {
+                        if let Err(e) = input_reader_addon_mgr.write_input(&input_reader_pane_kind, pane_id, &input.data).await {
                             tracing::warn!("write_input failed for pane {}: {}", pane_id, e);
                         }
                     }
@@ -240,11 +248,12 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                             let rows = v.get("rows").and_then(|r| r.as_u64()).unwrap_or(24) as u16;
                             let width_px = v.get("width_px").and_then(|w| w.as_u64()).unwrap_or(640) as u16;
                             let height_px = v.get("height_px").and_then(|h| h.as_u64()).unwrap_or(384) as u16;
-                            let _ = addon_mgr.on_resize(&pane_kind_clone, pane_id, cols, rows, width_px, height_px).await;
+                            let _ = input_reader_addon_mgr.on_resize(&input_reader_pane_kind, pane_id, cols, rows, width_px, height_px).await;
                         }
                     }
                     "close" => {
-                        let _ = addon_mgr.on_destroy(&pane_kind_clone, pane_id, "client").await;
+                        closed_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                        let _ = input_reader_addon_mgr.on_destroy(&input_reader_pane_kind, pane_id, "client").await;
                         break;
                     }
                     _ => {}
@@ -262,11 +271,16 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         }
     });
 
-    // Wait for either task to complete
+    // Wait for either task to complete (WebSocket disconnect)
     tokio::select! {
         _ = output_relay => {},
         _ = input_reader => {},
         _ = ws_sender => {},
+    }
+
+    // Only unregister stream; keep addon session alive so it persists across tab switches
+    if !explicitly_closed.load(std::sync::atomic::Ordering::SeqCst) {
+        addon_mgr.stream_manager().unregister(pane_id).await;
     }
 }
 

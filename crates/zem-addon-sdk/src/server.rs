@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::Mutex as StdMutex;
 use base64::Engine;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
@@ -43,7 +44,7 @@ pub(crate) struct JsonServer {
     pub pane_collections: HashMap<String, String>,
     pub app_events: HashMap<String, AppEventHandler>,
     pub ctx: Arc<Mutex<AddonContext>>,
-    pub panes: Arc<Mutex<HashMap<i32, String>>>,
+    pub panes: Arc<StdMutex<HashMap<i32, String>>>,
 }
 
 impl JsonServer {
@@ -68,7 +69,6 @@ impl JsonServer {
             "on_focus" | "on_blur" => Ok(serde_json::Value::Null),
             "on_app_event" => self.handle_on_app_event(params),
             "execute_command" => self.handle_execute_command(params),
-            "subscribe_output" => self.handle_subscribe_output(params),
             _ => Err(format!("unknown method: {}", method)),
         };
 
@@ -108,6 +108,9 @@ impl JsonServer {
 
         let collection = self.pane_collections.get(&pane).cloned().unwrap_or_default();
 
+        // Register pane immediately so subscribe_output can find it
+        self.panes.lock().unwrap().insert(pane_id, pane.clone());
+
         let ctx_clone = self.ctx.clone();
         let lifecycle = self.pane_lifecycle.get(&pane).cloned();
 
@@ -121,12 +124,6 @@ impl JsonServer {
                     }
                 }
             }
-        });
-
-        let panes_clone = self.panes.clone();
-        let pane_for_map = pane.clone();
-        tokio::spawn(async move {
-            panes_clone.lock().await.insert(pane_id, pane_for_map);
         });
 
         Ok(serde_json::json!({
@@ -173,7 +170,7 @@ impl JsonServer {
         let panes_clone = self.panes.clone();
 
         tokio::spawn(async move {
-            panes_clone.lock().await.remove(&pane_id);
+            panes_clone.lock().unwrap().remove(&pane_id);
             let mut ctx = ctx_clone.lock().await;
             if let Some(ref lc) = lifecycle {
                 if let Some(ref on_destroy) = lc.on_destroy {
@@ -219,13 +216,10 @@ impl JsonServer {
         let payload = base64::engine::general_purpose::STANDARD.decode(payload_b64).unwrap_or_default();
         let payload_str = String::from_utf8_lossy(&payload).to_string();
 
-        // Try global command first, then pane command
         let handler = if pane.is_empty() {
-            // Global command - no pane prefix
             self.commands.get(&command).cloned()
                 .ok_or_else(|| format!("unknown command: {}", command))?
         } else {
-            // Pane command - has pane prefix
             let key = format!("{}.{}", pane, command);
             self.commands.get(&key).cloned()
                 .ok_or_else(|| format!("unknown command: {}.{}", pane, command))?
@@ -265,32 +259,42 @@ impl JsonServer {
         }
     }
 
-    fn handle_subscribe_output(&self, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn forward_output_events(
+        &self,
+        params: serde_json::Value,
+        writer: &mut (impl AsyncWriteExt + Unpin),
+    ) -> Result<(), String> {
         let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
 
-        let panes = self.panes.clone();
         let pane_name = {
-            let panes = panes.clone();
-            let rt = tokio::runtime::Handle::current();
-            rt.block_on(async { panes.lock().await.get(&pane_id).cloned().unwrap_or_default() })
+            let panes = self.panes.lock().unwrap();
+            panes.get(&pane_id).cloned().unwrap_or_default()
         };
 
-        let ctx_clone = self.ctx.clone();
         let lifecycle = self.pane_lifecycle.get(&pane_name).cloned();
+        let subscribe = lifecycle.as_ref()
+            .and_then(|lc| lc.subscribe_output.clone())
+            .ok_or_else(|| "subscribe_output not implemented".to_string())?;
 
-        if let Some(ref lc) = lifecycle {
-            if let Some(ref subscribe) = lc.subscribe_output {
-                let rt = tokio::runtime::Handle::current();
-                let _rx = rt.block_on(async {
-                    let mut ctx = ctx_clone.lock().await;
-                    subscribe(pane_id, &mut ctx).await
-                })?;
+        let mut ctx = self.ctx.lock().await;
+        let mut rx = subscribe(pane_id, &mut ctx).await?;
+        drop(ctx);
 
-                return Ok(serde_json::json!({}));
-            }
+        while let Some(event) = rx.recv().await {
+            let msg = JsonMessage {
+                id: None,
+                method: Some("output_event".to_string()),
+                params: Some(serde_json::to_value(&event).unwrap_or_default()),
+                result: None,
+                error: None,
+            };
+            let mut line = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
+            line.push('\n');
+            writer.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
+            writer.flush().await.map_err(|e| e.to_string())?;
         }
 
-        Err("subscribe_output not implemented".to_string())
+        Ok(())
     }
 }
 
@@ -315,6 +319,28 @@ pub(crate) async fn handle_connection(stream: UnixStream, server: Arc<JsonServer
                         continue;
                     }
                 };
+
+                // subscribe_output is a streaming operation that takes over the connection
+                if msg.method.as_deref() == Some("subscribe_output") {
+                    let params = msg.params.unwrap_or(serde_json::Value::Null);
+
+                    let response = JsonMessage {
+                        id: msg.id,
+                        method: None,
+                        params: None,
+                        result: Some(serde_json::json!({})),
+                        error: None,
+                    };
+                    let mut response_line = serde_json::to_string(&response)?;
+                    response_line.push('\n');
+                    writer.write_all(response_line.as_bytes()).await?;
+                    writer.flush().await?;
+
+                    if let Err(e) = server.forward_output_events(params, &mut writer).await {
+                        tracing::warn!("output forwarding failed: {}", e);
+                    }
+                    break;
+                }
 
                 let response = server.handle_message(msg);
 

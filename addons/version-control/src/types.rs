@@ -80,58 +80,6 @@ pub struct LogPayload {
 }
 
 #[derive(Deserialize)]
-pub struct PrNumberPayload {
-    pub cwd: String,
-    pub pr_number: i64,
-}
-
-#[derive(Deserialize)]
-pub struct CreatePrPayload {
-    pub cwd: String,
-    pub title: String,
-    #[serde(default)]
-    pub body: Option<String>,
-    pub head: String,
-    pub base: String,
-}
-
-#[derive(Deserialize)]
-pub struct MergePrPayload {
-    pub cwd: String,
-    pub pr_number: i64,
-    #[serde(default)]
-    pub method: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct PrCommentPayload {
-    pub cwd: String,
-    pub pr_number: i64,
-    pub body: String,
-}
-
-#[derive(Deserialize)]
-pub struct ListPrsPayload {
-    pub cwd: String,
-    #[serde(default)]
-    pub filter: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct ListIssuesPayload {
-    pub cwd: String,
-    #[serde(default)]
-    pub state: Option<String>,
-}
-
-#[derive(Deserialize)]
 pub struct RefreshPayload {
     pub cwd: String,
-}
-
-#[derive(Deserialize)]
-pub struct WorkflowRunsPayload {
-    pub cwd: String,
-    #[serde(default)]
-    pub per_page: Option<u32>,
 }

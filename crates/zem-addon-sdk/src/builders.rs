@@ -28,9 +28,6 @@ pub(crate) type SubscribeOutput = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFutur
 /// A named command that can be executed on a pane.
 pub struct Command {
     pub name: String,
-    pub description: String,
-    pub title: String,
-    pub icon: String,
     pub options: Vec<CommandOption>,
     pub(crate) handler: CommandHandler,
 }
@@ -58,27 +55,9 @@ impl Command {
     {
         Self {
             name: name.to_string(),
-            description: String::new(),
-            title: String::new(),
-            icon: String::new(),
             options: Vec::new(),
             handler: Arc::new(move |pane, ctx| Box::pin(f(pane, ctx))),
         }
-    }
-
-    pub fn description(mut self, desc: &str) -> Self {
-        self.description = desc.to_string();
-        self
-    }
-
-    pub fn title(mut self, title: &str) -> Self {
-        self.title = title.to_string();
-        self
-    }
-
-    pub fn icon(mut self, icon: &str) -> Self {
-        self.icon = icon.to_string();
-        self
     }
 
     pub fn option(mut self, opt: CommandOption) -> Self {
@@ -236,7 +215,6 @@ impl Pane {
 /// Can be a simple status indicator or a command button with a handler.
 pub struct Action {
     pub id: String,
-    pub action: String,
     pub title: String,
     pub icon: String,
     pub description: String,
@@ -247,17 +225,11 @@ impl Action {
     pub fn new(id: &str) -> Self {
         Self {
             id: id.to_string(),
-            action: String::new(),
             title: String::new(),
             icon: String::new(),
             description: String::new(),
             handler: None,
         }
-    }
-
-    pub fn action(mut self, action: &str) -> Self {
-        self.action = action.to_string();
-        self
     }
 
     pub fn title(mut self, title: &str) -> Self {
@@ -275,7 +247,7 @@ impl Action {
         self
     }
 
-    pub fn handler<F, Fut>(mut self, f: F) -> Self
+    pub fn on_execute<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,

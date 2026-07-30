@@ -1,5 +1,5 @@
 use serde_json::json;
-use zem_addon_sdk::{init, Addon, Command, ConfigField, Pane, Action};
+use zem_addon_sdk::{init, Addon, ConfigField, Pane, Command, Action};
 
 const TIME_COLORS: &[&str] = &[
     "#10B981", // green
@@ -20,15 +20,54 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .description("General purpose addon with time and date status items")
         .min_zem_version("0.0.1")
         .author("zem")
-        .action(Action::new("server_time").title("Server Time").icon("nerd:clock").description("Current server time"))
-        .action(Action::new("server_date").title("Server Date").icon("nerd:calendar").description("Current server date"))
+        .action(
+            Action::new("server_time")
+                .title("Server Time")
+                .icon("nerd:clock")
+                .description("Current server time")
+                .on_execute(|_payload, ctx| {
+                    let ctx = ctx.clone();
+                    async move {
+                        let mut settings = ctx.get_settings().await.unwrap_or(json!({}));
+                        let current_idx = settings
+                            .get("time_color_index")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0) as usize;
+                        let next_idx = (current_idx + 1) % TIME_COLORS.len();
+                        settings["time_color_index"] = json!(next_idx);
+                        ctx.set_settings(&settings).await.ok();
+                        update_time(&ctx).await;
+                        Ok(json!({ "color": TIME_COLORS[next_idx] }))
+                    }
+                }),
+        )
+        .action(
+            Action::new("server_date")
+                .title("Server Date")
+                .icon("nerd:calendar")
+                .description("Current server date")
+                .on_execute(|_payload, ctx| {
+                    let ctx = ctx.clone();
+                    async move {
+                        let payload: serde_json::Value = ctx.payload()?;
+                        let format = payload
+                            .get("format")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("long");
+                        let mut settings = ctx.get_settings().await.unwrap_or(json!({}));
+                        settings["date_format"] = json!(format);
+                        ctx.set_settings(&settings).await.ok();
+                        update_date(&ctx).await;
+                        Ok(json!({ "date_format": format }))
+                    }
+                }),
+        )
         .on_startup(|_payload, ctx| {
             let ctx = ctx.clone();
             async move {
                 update_time(&ctx).await;
                 update_date(&ctx).await;
 
-                // Background timer to update time every minute
                 tokio::spawn(async move {
                     let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(60));
                     interval.tick().await;
@@ -41,53 +80,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 Ok(())
             }
         })
-        .command(
-            Command::new("cycle_time_color", |_pane, ctx| {
-                let ctx = ctx.clone();
-                async move {
-                    let mut settings = ctx.get_settings().await.unwrap_or(json!({}));
-                    let current_idx = settings.get("time_color_index")
-                        .and_then(|v| v.as_i64())
-                        .unwrap_or(0) as usize;
-                    let next_idx = (current_idx + 1) % TIME_COLORS.len();
-                    settings["time_color_index"] = json!(next_idx);
-                    ctx.set_settings(&settings).await.ok();
-                    update_time(&ctx).await;
-                    Ok(json!({ "color": TIME_COLORS[next_idx] }))
-                }
-            })
-            .title("Change Color")
-            .icon("🎨"),
-        )
-        .command(
-            Command::new("set_date_format", |_pane, ctx| {
-                let ctx = ctx.clone();
-                async move {
-                    let payload: serde_json::Value = ctx.payload()?;
-                    let format = payload.get("format")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("long");
-                    tracing::info!("set_date_format: format={}", format);
-                    
-                    let mut settings = ctx.get_settings().await.unwrap_or(json!({}));
-                    tracing::info!("set_date_format: before={}", settings);
-                    
-                    settings["date_format"] = json!(format);
-                    
-                    if let Err(e) = ctx.set_settings(&settings).await {
-                        tracing::error!("set_date_format: failed to save settings: {}", e);
-                    }
-                    
-                    let verify = ctx.get_settings().await.unwrap_or(json!({}));
-                    tracing::info!("set_date_format: after={}", verify);
-                    
-                    update_date(&ctx).await;
-                    Ok(json!({ "date_format": format }))
-                }
-            })
-            .title("Date Format")
-            .icon("📅"),
-        )
         .config(
             ConfigField::new("time_format")
                 .label("Time Format")
@@ -117,7 +109,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 
 async fn update_time(ctx: &zem_addon_sdk::AddonContext) {
-    tracing::info!("update_time called");
     let settings = ctx.get_settings().await.unwrap_or(json!({}));
     let use_24h = settings.get("time_format").and_then(|v| v.as_str()).unwrap_or("24h") == "24h";
     let color_idx = settings.get("time_color_index")
@@ -140,7 +131,7 @@ async fn update_time(ctx: &zem_addon_sdk::AddonContext) {
                     {"type": "icon", "value": "nerd:clock", "color": color},
                     {"type": "text", "value": &time_str, "color": color}
                 ],
-                "action": {"type": "click", "command": "cycle_time_color"}
+                "action": {"type": "click", "command": "server_time"}
             }),
         )
         .await;
@@ -157,7 +148,7 @@ async fn update_date(ctx: &zem_addon_sdk::AddonContext) {
         _ => now.format("%Y-%m-%d (%A)").to_string(),
     };
 
-    if let Err(e) = ctx
+    let _ = ctx
         .set_action(
             "server_date",
             &json!({
@@ -167,7 +158,7 @@ async fn update_date(ctx: &zem_addon_sdk::AddonContext) {
                 ],
                 "action": {
                     "type": "select",
-                    "command": "set_date_format",
+                    "command": "server_date",
                     "current_value": format,
                     "options": [
                         {"value": "long", "label": "Long (2024-01-20 Saturday)"},
@@ -177,8 +168,5 @@ async fn update_date(ctx: &zem_addon_sdk::AddonContext) {
                 }
             }),
         )
-        .await
-    {
-        tracing::error!("update_date failed: {}", e);
-    }
+        .await;
 }

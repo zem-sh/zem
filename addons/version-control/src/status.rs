@@ -62,20 +62,39 @@ pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
     });
 }
 
+async fn set_action_simple(ctx: &zem_addon_sdk::AddonContext, id: &str, view: &[serde_json::Value]) {
+    let _ = ctx.set_action(id, &json!({"view": view})).await;
+}
+
+async fn set_action_clickable(ctx: &zem_addon_sdk::AddonContext, id: &str, view: &[serde_json::Value]) {
+    let _ = ctx.set_action(id, &json!({
+        "view": view,
+        "action": {"type": "click", "command": "open_version_control_pane"}
+    })).await;
+}
+
 pub async fn set_idle_status(ctx: &zem_addon_sdk::AddonContext) {
-    let _ = ctx.set_action("git_branch", &json!({
-        "view": [
-            {"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"},
-            {"type": "text", "value": "idle", "color": "#6B7280"}
-        ],
-        "action": {"type": "click", "command": "open_version_control_pane"}
-    })).await;
-    let _ = ctx.set_action("git_changes", &json!({
-        "view": [
-            {"type": "text", "value": "", "color": "#6B7280"}
-        ],
-        "action": {"type": "click", "command": "open_version_control_pane"}
-    })).await;
+    set_status_placeholder(ctx, "idle", "").await;
+}
+
+async fn set_status_placeholder(ctx: &zem_addon_sdk::AddonContext, branch_text: &str, remote_text: &str) {
+    set_action_clickable(ctx, "git_branch", &[
+        json!({"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"}),
+        json!({"type": "text", "value": branch_text, "color": "#6B7280"}),
+    ]).await;
+    set_action_clickable(ctx, "git_changes", &[
+        json!({"type": "text", "value": "", "color": "#6B7280"}),
+    ]).await;
+    if remote_text.is_empty() {
+        set_action_simple(ctx, "git_remote_status", &[
+            json!({"type": "text", "value": "", "color": "#6B7280"}),
+        ]).await;
+    } else {
+        set_action_simple(ctx, "git_remote_status", &[
+            json!({"type": "icon", "value": "nerd:cloud", "color": "#6B7280"}),
+            json!({"type": "text", "value": remote_text, "color": "#6B7280"}),
+        ]).await;
+    }
 }
 
 pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
@@ -106,23 +125,18 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 "label": b
             })).collect();
 
-            let _ = ctx
-                .set_action(
-                    "git_branch",
-                    &json!({
-                        "view": [
-                            {"type": "icon", "value": "nerd:code-branch"},
-                            {"type": "text", "value": &status.branch}
-                        ],
-                        "action": {
-                            "type": "select",
-                            "command": "checkout_branch_from_status",
-                            "current_value": &status.branch,
-                            "options": branch_options
-                        }
-                    }),
-                )
-                .await;
+            let _ = ctx.set_action("git_branch", &json!({
+                "view": [
+                    {"type": "icon", "value": "nerd:code-branch"},
+                    {"type": "text", "value": &status.branch}
+                ],
+                "action": {
+                    "type": "select",
+                    "command": "checkout_branch_from_status",
+                    "current_value": &status.branch,
+                    "options": branch_options
+                }
+            })).await;
 
             let mut changes_view: Vec<serde_json::Value> = Vec::new();
             if staged > 0 {
@@ -148,41 +162,35 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 changes_view.push(json!({"type": "text", "value": "clean", "color": "#10B981"}));
             }
 
-            let _ = ctx
-                .set_action(
-                    "git_changes",
-                    &json!({
-                        "view": changes_view,
-                        "action": {"type": "click", "command": "open_version_control_pane"}
-                    }),
-                )
-                .await;
+            set_action_clickable(ctx, "git_changes", &changes_view).await;
+
+            // Remote status: ahead/behind
+            let mut remote_view: Vec<serde_json::Value> = Vec::new();
+            let has_upstream = status.ahead > 0 || status.behind > 0;
+            if status.ahead > 0 {
+                remote_view.push(json!({"type": "icon", "value": "nerd:cloud-upload-alt", "color": "#F59E0B"}));
+                remote_view.push(json!({"type": "text", "value": format!("↑{}", status.ahead), "color": "#F59E0B"}));
+            }
+            if status.behind > 0 {
+                if !remote_view.is_empty() {
+                    remote_view.push(json!({"type": "text", "value": " ", "color": "#6B7280"}));
+                }
+                remote_view.push(json!({"type": "icon", "value": "nerd:cloud-download-alt", "color": "#3B82F6"}));
+                remote_view.push(json!({"type": "text", "value": format!("↓{}", status.behind), "color": "#3B82F6"}));
+            }
+            if !has_upstream && !branches.is_empty() {
+                remote_view.push(json!({"type": "icon", "value": "nerd:cloud", "color": "#6B7280"}));
+                remote_view.push(json!({"type": "text", "value": "no upstream", "color": "#6B7280"}));
+            }
+            if remote_view.is_empty() {
+                remote_view.push(json!({"type": "icon", "value": "nerd:cloud", "color": "#6B7280"}));
+                remote_view.push(json!({"type": "text", "value": "synced", "color": "#6B7280"}));
+            }
+
+            set_action_clickable(ctx, "git_remote_status", &remote_view).await;
         }
         Err(_) => {
-            let _ = ctx
-                .set_action(
-                    "git_branch",
-                    &json!({
-                        "view": [
-                            {"type": "icon", "value": "nerd:code-branch", "color": "#6B7280"},
-                            {"type": "text", "value": "no repo", "color": "#6B7280"}
-                        ],
-                        "action": {"type": "click", "command": "open_version_control_pane"}
-                    }),
-                )
-                .await;
-
-            let _ = ctx
-                .set_action(
-                    "git_changes",
-                    &json!({
-                        "view": [
-                            {"type": "text", "value": "", "color": "#6B7280"}
-                        ],
-                        "action": {"type": "click", "command": "open_version_control_pane"}
-                    }),
-                )
-                .await;
+            set_status_placeholder(ctx, "no repo", "no repo").await;
         }
     }
 }

@@ -10,6 +10,8 @@ use zem_addon_sdk::OutputEvent;
 use crate::osc::Osc1337Event;
 use crate::pty::{self, PtySession};
 
+const DEFAULT_AUTOSAVE_INTERVAL_SECS: u64 = 10;
+
 pub const DEFAULT_SCROLLBACK_SIZE: usize = 10 * 1024 * 1024;
 
 pub struct SessionManager {
@@ -45,45 +47,55 @@ impl SessionManager {
         }
     }
 
-    pub fn get_scrollback_size(&self) -> usize {
-        let settings = self.settings.blocking_lock();
+    pub async fn get_scrollback_size(&self) -> usize {
+        let settings = self.settings.lock().await;
         settings.get("max_scrollback_size")
             .and_then(|v| v.as_u64())
             .map(|v| (v * 1024 * 1024) as usize)
             .unwrap_or(DEFAULT_SCROLLBACK_SIZE)
     }
 
-    pub fn is_pinned(&self) -> bool {
-        let settings = self.settings.blocking_lock();
-        settings.get("pinned")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
+    pub async fn get_autosave_interval(&self) -> std::time::Duration {
+        let settings = self.settings.lock().await;
+        let secs = settings.get("autosave_interval_seconds")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(DEFAULT_AUTOSAVE_INTERVAL_SECS);
+        std::time::Duration::from_secs(secs.clamp(1, 300))
     }
 
     pub fn sessions(&self) -> Arc<Mutex<HashMap<i32, PtySession>>> {
         self.sessions.clone()
     }
 
+    pub async fn has_session(&self, pane_id: i32) -> bool {
+        self.sessions.lock().await.contains_key(&pane_id)
+    }
+
     pub fn ctx(&self) -> Arc<Mutex<AddonContext>> {
         self.ctx.clone()
     }
 
-    pub async fn create(&self, pane_id: i32, cwd: &str, command: Option<&str>, args: &[String]) -> Result<(), String> {
-        // Stop old session if any (don't save scrollback to DB — it's per-pane)
+    pub async fn create(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
+        // Stop old session if any (save scrollback to DB first)
         {
             let mut sessions = self.sessions.lock().await;
             if let Some(mut old) = sessions.remove(&pane_id) {
                 tracing::info!("pane {} - stopping existing session", pane_id);
+                let scrollback_data = old.scrollback.lock().await.get_all();
                 old.stop();
-                drop(old.writer);
-                drop(old.child);
+                self.save_scrollback_data(pane_id, scrollback_data).await;
             }
         }
 
-        let scrollback_size = self.get_scrollback_size();
+        let scrollback_size = self.get_scrollback_size().await;
 
         // Create new PTY
-        let mut parts = pty::open_pty(pane_id, cwd, command, args)?;
+        let command = extra.get("command").and_then(|v| v.as_str());
+        let args: Vec<String> = extra.get("args")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        let mut parts = pty::open_pty(pane_id, cwd, command, &args)?;
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
         let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
 
@@ -117,9 +129,24 @@ impl SessionManager {
             _status_tx,
         );
 
+        // Spawn periodic scrollback saver
+        let save_interval = self.get_autosave_interval().await;
+        self.spawn_scrollback_saver(pane_id, save_interval);
+
         // Store session
         self.sessions.lock().await.insert(pane_id, session);
         tracing::info!("created PTY session for pane {}", pane_id);
+
+        // Type the last command as PTY input so it actually runs after reconnect
+        if let Some(last_cmd) = extra.get("last_command").and_then(|v| v.as_str()) {
+            if !last_cmd.is_empty() {
+                if let Some(session) = self.sessions.lock().await.get_mut(&pane_id) {
+                    let input = format!("{}", last_cmd);
+                    session.write_input(input.as_bytes());
+                    tracing::info!("typed last command for pane {}: {}", pane_id, last_cmd);
+                }
+            }
+        }
 
         Ok(())
     }
@@ -140,6 +167,8 @@ impl SessionManager {
         tracing::info!("on_destroy pane {} ({})", pane_id, reason);
         let mut sessions = self.sessions.lock().await;
         if let Some(mut session) = sessions.remove(&pane_id) {
+            let scrollback_data = session.scrollback.lock().await.get_all();
+            self.save_scrollback_data(pane_id, scrollback_data).await;
             session.stop();
             drop(session.writer);
             drop(session.child);
@@ -199,8 +228,68 @@ impl SessionManager {
     ) {
         while let Some(new_cwd) = rx.recv().await {
             let mut ctx = ctx.lock().await;
+            ctx.set_pane_id(pane_id);
             if let Err(e) = ctx.set_cwd(&new_cwd).await {
                 tracing::warn!("Failed to save CWD for pane {}: {}", pane_id, e);
+            }
+        }
+    }
+
+    async fn save_scrollback_data(&self, pane_id: i32, data: Vec<u8>) {
+        if data.is_empty() {
+            return;
+        }
+        let mut ctx = self.ctx.lock().await;
+        ctx.set_pane_id(pane_id);
+        if let Err(e) = ctx.set_pane_data(pane_id, "scrollback", &data).await {
+            tracing::warn!("Failed to save scrollback for pane {}: {}", pane_id, e);
+        }
+    }
+
+    async fn load_scrollback_from_db(&self, pane_id: i32) -> Vec<u8> {
+        let mut ctx = self.ctx.lock().await;
+        ctx.set_pane_id(pane_id);
+        ctx.get_data("scrollback").await.unwrap_or_default()
+    }
+
+    fn spawn_scrollback_saver(&self, pane_id: i32, interval: std::time::Duration) {
+        let ctx = self.ctx.clone();
+        let sessions = self.sessions.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(interval).await;
+                let sessions = sessions.lock().await;
+                if let Some(session) = sessions.get(&pane_id) {
+                    if !session.reader_running.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    let scrollback = session.scrollback.lock().await;
+                    let data = scrollback.get_all();
+                    drop(scrollback);
+                    if data.is_empty() {
+                        continue;
+                    }
+                    let mut ctx = ctx.lock().await;
+                    ctx.set_pane_id(pane_id);
+                    if let Err(e) = ctx.set_pane_data(pane_id, "scrollback", &data).await {
+                        tracing::warn!("Scrollback autosave failed for pane {}: {}", pane_id, e);
+                    }
+                } else {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Save scrollback for all active sessions (called on server_stopped)
+    pub async fn save_all_scrollback(&self) {
+        let pane_ids: Vec<i32> = self.sessions.lock().await.keys().copied().collect();
+        for pane_id in pane_ids {
+            let sessions = self.sessions.lock().await;
+            if let Some(session) = sessions.get(&pane_id) {
+                let data = session.scrollback.lock().await.get_all();
+                drop(sessions);
+                self.save_scrollback_data(pane_id, data).await;
             }
         }
     }
@@ -233,6 +322,15 @@ impl SessionManager {
                         "exit_code": exit_code
                     });
                     let _ = ctx.set_extra(&extra).await;
+                    if exit_code != 0 {
+                        let _ = ctx.notify(
+                            "Command Failed",
+                            &format!("`{}` exited with code {}", last_cmd, exit_code),
+                            "error",
+                            false,
+                            None,
+                        ).await;
+                    }
                 }
             }
         }

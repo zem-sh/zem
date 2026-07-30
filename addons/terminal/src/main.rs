@@ -5,7 +5,7 @@ mod session;
 
 
 use zem_addon_sdk::AddonContext;
-use zem_addon_sdk::{init, Addon, Pane, ConfigField};
+use zem_addon_sdk::{init, Addon, Pane, ConfigField, Event};
 
 use session::SessionManager;
 
@@ -24,6 +24,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let subscribe_mgr = mgr.clone();
 
     let input_mgr = mgr.clone();
+    let kill_mgr = mgr.clone();
+    let stop_mgr = mgr.clone();
 
     let addon = Addon::new()
         .id("com.zem.terminal")
@@ -39,11 +41,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .description("Maximum scrollback buffer size in megabytes. Default is 10MB."),
         )
         .config(
-            ConfigField::new("pinned")
-                .label("Pinned by Default")
-                .field_type("boolean")
-                .default("false")
-                .description("Whether new terminal panes are pinned by default."),
+            ConfigField::new("autosave_interval_seconds")
+                .label("Scrollback Autosave Interval (s)")
+                .field_type("number")
+                .default("10")
+                .description("How often to save terminal scrollback to disk. Default is 10 seconds."),
         )
         .pane(
             Pane::new("terminal")
@@ -51,13 +53,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .on_create(move |pane_id, cwd, extra, _ctx| {
                     let mgr = on_create_mgr.clone();
                     let cwd = cwd.to_string();
-                    let command = extra.get("command").and_then(|v| v.as_str()).map(|s| s.to_string());
-                    let args: Vec<String> = extra.get("args")
-                        .and_then(|v| v.as_array())
-                        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
-                        .unwrap_or_default();
+                    let extra = extra.clone();
                     async move {
-                        mgr.create(pane_id, &cwd, command.as_deref(), &args).await.map_err(|e| e.to_string())?;
+                        if mgr.has_session(pane_id).await {
+                            mgr.attach(pane_id).await;
+                        } else {
+                            mgr.create(pane_id, &cwd, &extra).await.map_err(|e| e.to_string())?;
+                        }
                         Ok(serde_json::json!({}))
                     }
                 })
@@ -84,6 +86,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }
                 })
                 .command(
+                    zem_addon_sdk::Command::new("kill", move |_pane, ctx| {
+                        let mgr = kill_mgr.clone();
+                        let pane_id = ctx.pane_id();
+                        let payload = ctx.payload.clone();
+                        async move {
+                            let payload_str = String::from_utf8_lossy(&payload);
+                            let parsed: serde_json::Value = serde_json::from_str(&payload_str).unwrap_or_default();
+                            let id = parsed.get("id").and_then(|v| v.as_i64()).unwrap_or(pane_id as i64) as i32;
+                            mgr.destroy(id, "disconnected").await;
+                            Ok(serde_json::json!({ "ok": true }))
+                        }
+                    }),
+                )
+                .command(
+                    zem_addon_sdk::Command::new("spawn", move |_pane, _ctx| {
+                        async move {
+                            // Session creation is handled by on_create with the correct CWD.
+                            // This command just signals the frontend that the pane is ready.
+                            Ok(serde_json::json!({ "ok": true }))
+                        }
+                    }),
+                )
+                .command(
                     zem_addon_sdk::Command::new("input", move |_pane, ctx| {
                         let mgr = input_mgr.clone();
                         let pane_id = ctx.pane_id();
@@ -92,9 +117,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                             mgr.write_input(pane_id, &payload).await;
                             Ok(serde_json::json!({ "ok": true }))
                         }
-                    }).description("Send input to terminal"),
+                    }),
                 ),
-        );
+        )
+        .event(Event::on::<serde_json::Value, _, _>("server_stopped", move |_payload, _ctx| {
+            let mgr = stop_mgr.clone();
+            async move {
+                mgr.save_all_scrollback().await;
+                Ok(())
+            }
+        }));
 
     init(addon).await
 }

@@ -11,6 +11,7 @@ use crate::addon_manager::json_protocol::JsonMessage;
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::types::UserRole;
+use crate::api::helpers::{build_event, get_workspace_id_for_tab};
 
 pub struct AddonDbServiceImpl {
     pub db: std::sync::Arc<Database>,
@@ -95,8 +96,8 @@ async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &
         "get_data" => handle_get_data(db, &params).await,
         "append_data" => handle_append_data(db, &params).await,
         "set_addon_data" => handle_set_addon_data(db, &params).await,
-        "set_status" => handle_set_status(db, &params).await,
-        "set_extra" => handle_set_extra(db, &params).await,
+        "set_status" => handle_set_status(db, event_tx, &params).await,
+        "set_extra" => handle_set_extra(db, event_tx, &params).await,
         "get_extra" => handle_get_extra(db, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
         "notify" => handle_notify(db, &params).await,
@@ -162,7 +163,7 @@ async fn handle_append_data(db: &Database, params: &serde_json::Value) -> Result
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_set_status(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_status(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let status = params.get("status").and_then(|v| v.as_str()).unwrap_or("idle");
 
@@ -170,16 +171,34 @@ async fn handle_set_status(db: &Database, params: &serde_json::Value) -> Result<
         .await
         .map_err(|e| e.to_string())?;
 
+    // Broadcast pane_updated event so frontend knows to re-fetch pane status
+    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
+        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
+        let payload = serde_json::json!({
+            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+        });
+        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
+    }
+
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_set_extra(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_extra(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let extra = params.get("extra").and_then(|v| v.as_str()).unwrap_or("{}");
 
     db.set_pane_extra(pane_id, extra)
         .await
         .map_err(|e| e.to_string())?;
+
+    // Broadcast pane_updated event so frontend knows to re-fetch pane extra
+    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
+        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
+        let payload = serde_json::json!({
+            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+        });
+        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
+    }
 
     Ok(serde_json::Value::Null)
 }
@@ -214,6 +233,7 @@ async fn handle_set_cwd(db: &Database, addon_manager: &AddonManager, params: &se
 
 async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
     let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("data");
     let data_b64 = params.get("data").and_then(|v| v.as_str()).unwrap_or("");
 
@@ -223,19 +243,37 @@ async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Res
 
     // Delete old data and insert new (replace semantics)
     let mut tx = db.pool().begin().await.map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = ?2")
-        .bind(addon_id)
-        .bind(key)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, ?2, ?3)")
-        .bind(addon_id)
-        .bind(key)
-        .bind(&data)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    if let Some(pid) = pane_id {
+        sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id = ?2 AND key = ?3")
+            .bind(addon_id)
+            .bind(pid)
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, ?2, ?3, ?4)")
+            .bind(addon_id)
+            .bind(pid)
+            .bind(key)
+            .bind(&data)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    } else {
+        sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = ?2")
+            .bind(addon_id)
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, ?2, ?3)")
+            .bind(addon_id)
+            .bind(key)
+            .bind(&data)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     tx.commit().await.map_err(|e| e.to_string())?;
 
     Ok(serde_json::Value::Null)

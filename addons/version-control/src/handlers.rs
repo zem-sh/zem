@@ -1,18 +1,8 @@
 use serde_json::json;
 
 use crate::git;
-use crate::github;
 use crate::status;
 use crate::types::*;
-
-async fn get_github_token(ctx: &zem_addon_sdk::AddonContext) -> Option<String> {
-    let settings = ctx.get_settings().await.unwrap_or(json!({}));
-    settings
-        .get("github_token")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.trim().is_empty())
-        .map(String::from)
-}
 
 pub async fn handle_get_status(payload: Option<&str>) -> Result<serde_json::Value, String> {
     let p: CwdPayload = parse_payload(payload)?;
@@ -172,102 +162,4 @@ pub async fn handle_refresh_status(
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_open_vc_pane(_payload: Option<&str>) -> Result<serde_json::Value, String> {
-    Ok(json!({"success": true}))
-}
 
-pub async fn handle_github_check_auth(
-    _payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let token = get_github_token(ctx).await;
-    let status = github::github_check_auth(token)?;
-    serde_json::to_value(status).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_list_prs(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: ListPrsPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let prs = github::github_list_prs(token, p.cwd, p.filter)?;
-    serde_json::to_value(prs).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_get_pr_details(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: PrNumberPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let pr = github::github_get_pr_details(token, p.cwd, p.pr_number)?;
-    serde_json::to_value(pr).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_create_pr(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: CreatePrPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let pr = github::github_create_pull_request(token, p.cwd, p.title, p.body, p.head, p.base)?;
-    serde_json::to_value(pr).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_merge_pr(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: MergePrPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    github::github_merge_pull_request(token, p.cwd, p.pr_number, p.method)
-}
-
-pub async fn handle_github_close_pr(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: PrNumberPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    github::github_close_pull_request(token, p.cwd, p.pr_number)
-}
-
-pub async fn handle_github_add_pr_comment(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: PrCommentPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    github::github_add_pr_comment(token, p.cwd, p.pr_number, p.body)
-}
-
-pub async fn handle_github_list_issues(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: ListIssuesPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let issues = github::github_list_issues(token, p.cwd, p.state)?;
-    serde_json::to_value(issues).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_list_workflows(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: CwdPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let workflows = github::github_list_workflows(token, p.cwd)?;
-    serde_json::to_value(workflows).map_err(|e| e.to_string())
-}
-
-pub async fn handle_github_list_workflow_runs(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
-) -> Result<serde_json::Value, String> {
-    let p: WorkflowRunsPayload = parse_payload(payload)?;
-    let token = get_github_token(ctx).await;
-    let runs = github::github_list_workflow_runs(token, p.cwd, p.per_page)?;
-    serde_json::to_value(runs).map_err(|e| e.to_string())
-}

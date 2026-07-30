@@ -253,11 +253,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
 
     return () => {
       disposed = true
-      // Kill addon session (non-blocking)
-      addonApi.runPaneCommand('terminal', 'kill', JSON.stringify({
-        id: paneId,
-      })).catch(() => { })
-      // Scrollback is saved server-side, no need to save here
+      // Don't kill addon session on tab switch — it persists until pane is closed
       paneMetaRegistry.delete(paneId)
       demoRef.current?.stop()
       r.destroy()
@@ -476,7 +472,7 @@ export function registerTerminalPane(): void {
 }
 
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
-export { setTokenProvider } from './ws-pty-transport'
+export { setTokenProvider, setServerUrl } from './ws-pty-transport'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
 export { paneMetaRegistry as paneMeta } from '@zem/pane'
 export type { ShaderPreset, DemoKind } from '@zem/terminal'

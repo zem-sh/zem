@@ -1,15 +1,16 @@
 let _baseUrl: string = ''
 let _currentUserUuid: string = ''
 
+type BaseUrlCallback = (url: string) => void
+const _baseUrlCallbacks: BaseUrlCallback[] = []
+
+export function onBaseUrlChange(cb: BaseUrlCallback) {
+  _baseUrlCallbacks.push(cb)
+}
+
 export function setBaseUrl(url: string) {
   _baseUrl = url
-  // Also set the server URL for packages that can't import directly
-  import('@zem/terminal-pane').then(m => {
-    if ('setServerUrl' in m) (m as any).setServerUrl(url)
-  }).catch(() => {})
-  import('@zem/explorer-pane').then(m => {
-    if ('setServerUrl' in m) (m as any).setServerUrl(url)
-  }).catch(() => {})
+  _baseUrlCallbacks.forEach(cb => cb(url))
 }
 
 export function getBaseUrl(): string {

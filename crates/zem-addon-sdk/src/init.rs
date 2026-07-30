@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 
 use crate::builders::Addon;
@@ -77,13 +77,20 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
 
     // Start listener
     loop {
-        let (stream, _) = listener.accept().await?;
-        let server = server.clone();
-        tokio::spawn(async move {
-            if let Err(e) = handle_connection(stream, server).await {
-                tracing::warn!("Connection error: {}", e);
+        match listener.accept().await {
+            Ok((stream, _)) => {
+                let server = server.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = handle_connection(stream, server).await {
+                        tracing::warn!("Connection error: {}", e);
+                    }
+                });
             }
-        });
+            Err(e) => {
+                tracing::error!("Accept error: {}", e);
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        }
     }
 }
 
@@ -137,7 +144,7 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         pane_collections,
         app_events,
         ctx: Arc::new(Mutex::new(ctx)),
-        panes: Arc::new(Mutex::new(HashMap::new())),
+        panes: Arc::new(StdMutex::new(HashMap::new())),
     });
 
     (server, addon.name)

@@ -191,10 +191,8 @@ export function createGrpcPtyTransport(
         // onOpen
         () => {
           state.connected = true
-          onConnectCallback?.()
-          options.callbacks?.onConnect?.()
 
-          // Send init message
+          // Send init message BEFORE any callbacks that might trigger resize
           const initData = new TextEncoder().encode(JSON.stringify({ cwd }))
           const initMsg: PaneInput = { pane_id: paneId, data: Array.from(initData), kind: 'init' }
           ws.send(JSON.stringify(initMsg))
@@ -205,6 +203,10 @@ export function createGrpcPtyTransport(
             ws.send(JSON.stringify(paneMsg))
           }
           inputQueue = []
+
+          // Fire callbacks AFTER init is queued to prevent resize racing ahead
+          onConnectCallback?.()
+          options.callbacks?.onConnect?.()
         },
         // onClose
         () => {

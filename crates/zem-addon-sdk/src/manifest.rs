@@ -3,15 +3,6 @@ use crate::builders::Addon;
 fn serialize_commands(commands: &[crate::builders::Command], prefix: &str, toml: &mut String) {
     for cmd in commands {
         toml.push_str(&format!("\n{}\nname = \"{}\"\n", prefix, cmd.name));
-        if !cmd.title.is_empty() {
-            toml.push_str(&format!("title = \"{}\"\n", cmd.title));
-        }
-        if !cmd.description.is_empty() {
-            toml.push_str(&format!("description = \"{}\"\n", cmd.description));
-        }
-        if !cmd.icon.is_empty() {
-            toml.push_str(&format!("icon = \"{}\"\n", cmd.icon));
-        }
         for opt in &cmd.options {
             toml.push_str(&format!(
                 "\n{}.option\nname = \"{}\"\nlabel = \"{}\"\ntype = \"{}\"\n",
@@ -61,23 +52,6 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         if !action.description.is_empty() {
             toml.push_str(&format!("description = \"{}\"\n", action.description));
         }
-        if !action.action.is_empty() {
-            toml.push_str(&format!("action = \"{}\"\n", action.action));
-        }
-    }
-
-    for cmd in &addon.global_commands {
-        toml.push_str(&format!("\n[[action]]\nid = \"{}\"\n", cmd.name));
-        if !cmd.title.is_empty() {
-            toml.push_str(&format!("title = \"{}\"\n", cmd.title));
-        }
-        if !cmd.icon.is_empty() {
-            toml.push_str(&format!("icon = \"{}\"\n", cmd.icon));
-        }
-        if !cmd.description.is_empty() {
-            toml.push_str(&format!("description = \"{}\"\n", cmd.description));
-        }
-        toml.push_str(&format!("action = \"{}\"\n", cmd.name));
     }
 
     for field in &addon.config_fields {
