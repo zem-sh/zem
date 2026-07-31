@@ -7,7 +7,7 @@ use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
 use crate::builders::{
-    AppEventHandler, CommandHandler, OnAttach, OnDestroy, OnCreate, SubscribeOutput,
+    AppEventHandler, CommandHandler, OnAttach, OnCreate, OnDestroy, OnResize, SubscribeOutput,
 };
 use crate::context::AddonContext;
 use crate::types::JsonMessage;
@@ -20,6 +20,7 @@ pub(crate) struct PaneLifecycle {
     pub on_create: Option<OnCreate>,
     pub on_destroy: Option<OnDestroy>,
     pub on_attach: Option<OnAttach>,
+    pub on_resize: Option<OnResize>,
     pub subscribe_output: Option<SubscribeOutput>,
 }
 
@@ -29,6 +30,7 @@ impl Clone for PaneLifecycle {
             on_create: self.on_create.clone(),
             on_destroy: self.on_destroy.clone(),
             on_attach: self.on_attach.clone(),
+            on_resize: self.on_resize.clone(),
             subscribe_output: self.subscribe_output.clone(),
         }
     }
@@ -184,7 +186,31 @@ impl JsonServer {
         Ok(serde_json::Value::Null)
     }
 
-    fn handle_on_resize(&self, _params: serde_json::Value) -> Result<serde_json::Value, String> {
+    fn handle_on_resize(&self, params: serde_json::Value) -> Result<serde_json::Value, String> {
+        let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+        let pane = params.get("pane").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let cols = params.get("cols").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let rows = params.get("rows").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let width_px = params.get("width_px").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let height_px = params.get("height_px").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+
+        tracing::info!("on_resize pane {} -> {}x{} ({}x{})", pane_id, cols, rows, width_px, height_px);
+
+        let ctx_clone = self.ctx.clone();
+        let lifecycle = self.pane_lifecycle.get(&pane).cloned();
+
+        tokio::spawn(async move {
+            let mut ctx = ctx_clone.lock().await;
+            ctx.set_pane_id(pane_id);
+            if let Some(ref lc) = lifecycle {
+                if let Some(ref on_resize) = lc.on_resize {
+                    if let Err(e) = on_resize(pane_id, cols, rows, width_px, height_px, &mut ctx).await {
+                        tracing::warn!("on_resize failed: {}", e);
+                    }
+                }
+            }
+        });
+
         Ok(serde_json::Value::Null)
     }
 

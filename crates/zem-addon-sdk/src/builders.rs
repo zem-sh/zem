@@ -19,6 +19,7 @@ pub(crate) type AppEventHandler = Arc<dyn Fn(serde_json::Value, &mut AddonContex
 pub(crate) type OnCreate = Arc<dyn Fn(i32, &str, &serde_json::Value, &mut AddonContext) -> BoxFuture<Result<serde_json::Value, String>> + Send + Sync>;
 pub(crate) type OnDestroy = Arc<dyn Fn(i32, &str, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
 pub(crate) type OnAttach = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
+pub(crate) type OnResize = Arc<dyn Fn(i32, u16, u16, u16, u16, &mut AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync>;
 pub(crate) type SubscribeOutput = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, String>> + Send + Sync>;
 
 // ---------------------------------------------------------------------------
@@ -144,6 +145,7 @@ pub struct Pane {
     pub(crate) on_create: Option<OnCreate>,
     pub(crate) on_destroy: Option<OnDestroy>,
     pub(crate) on_attach: Option<OnAttach>,
+    pub(crate) on_resize: Option<OnResize>,
     pub(crate) subscribe_output: Option<SubscribeOutput>,
 }
 
@@ -156,6 +158,7 @@ impl Pane {
             on_create: None,
             on_destroy: None,
             on_attach: None,
+            on_resize: None,
             subscribe_output: None,
         }
     }
@@ -194,6 +197,17 @@ impl Pane {
         Fut: Future<Output = Result<(), String>> + Send + 'static,
     {
         self.on_attach = Some(Arc::new(move |pane_id, ctx| Box::pin(f(pane_id, ctx))));
+        self
+    }
+
+    pub fn on_resize<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(i32, u16, u16, u16, u16, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.on_resize = Some(Arc::new(move |pane_id, cols, rows, width_px, height_px, ctx| {
+            Box::pin(f(pane_id, cols, rows, width_px, height_px, ctx))
+        }));
         self
     }
 

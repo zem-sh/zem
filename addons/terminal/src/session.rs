@@ -18,6 +18,7 @@ pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<i32, PtySession>>>,
     ctx: Arc<Mutex<AddonContext>>,
     settings: Arc<Mutex<serde_json::Value>>,
+    create_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Clone for SessionManager {
@@ -26,6 +27,7 @@ impl Clone for SessionManager {
             sessions: Arc::clone(&self.sessions),
             ctx: Arc::clone(&self.ctx),
             settings: Arc::clone(&self.settings),
+            create_lock: Arc::clone(&self.create_lock),
         }
     }
 }
@@ -36,6 +38,7 @@ impl SessionManager {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             ctx: Arc::new(Mutex::new(ctx)),
             settings: Arc::new(Mutex::new(serde_json::Value::Object(serde_json::Map::new()))),
+            create_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -182,6 +185,23 @@ impl SessionManager {
         }
     }
 
+    /// Reuse an existing session if present, otherwise create one. Serialized
+    /// so concurrent attaches from multiple clients can't double-create.
+    pub async fn create_or_attach(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
+        let _guard = self.create_lock.lock().await;
+        {
+            let mut sessions = self.sessions.lock().await;
+            if let Some(session) = sessions.get_mut(&pane_id) {
+                tracing::info!("pane {} - reusing existing session (concurrent attach)", pane_id);
+                session
+                    .reader_running
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                return Ok(());
+            }
+        }
+        self.create(pane_id, cwd, extra).await
+    }
+
     pub async fn destroy(&self, pane_id: i32, reason: &str) {
         tracing::info!("on_destroy pane {} ({})", pane_id, reason);
         let mut sessions = self.sessions.lock().await;
@@ -237,6 +257,16 @@ impl SessionManager {
             session.write_input(data);
         } else {
             tracing::warn!("no session found for pane {} to write input", pane_id);
+        }
+    }
+
+    pub async fn resize(&self, pane_id: i32, cols: u16, rows: u16, width_px: u16, height_px: u16) {
+        let mut sessions = self.sessions.lock().await;
+        if let Some(session) = sessions.get_mut(&pane_id) {
+            session.resize(cols, rows, width_px, height_px);
+            tracing::info!("pane {} resized to {}x{} ({}x{}px)", pane_id, cols, rows, width_px, height_px);
+        } else {
+            tracing::warn!("no session found for pane {} to resize", pane_id);
         }
     }
 

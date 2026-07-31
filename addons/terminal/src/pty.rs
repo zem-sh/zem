@@ -8,6 +8,7 @@ use crate::scrollback::ScrollbackBuffer;
 
 pub struct PtySession {
     pub writer: Box<dyn Write + Send>,
+    pub master: Box<dyn portable_pty::MasterPty + Send>,
     pub child: Box<dyn portable_pty::Child + Send + Sync>,
     pub output_tx: broadcast::Sender<zem_addon_sdk::OutputEvent>,
     pub reader_running: Arc<std::sync::atomic::AtomicBool>,
@@ -17,6 +18,7 @@ pub struct PtySession {
 
 pub struct PtyParts {
     pub writer: Box<dyn Write + Send>,
+    pub master: Box<dyn portable_pty::MasterPty + Send>,
     pub child: Box<dyn portable_pty::Child + Send + Sync>,
     pub reader: Box<dyn Read + Send>,
 }
@@ -64,9 +66,11 @@ pub fn open_pty(_pane_id: i32, initial_cwd: &str, command: Option<&str>, args: &
         .master
         .try_clone_reader()
         .map_err(|e| format!("failed to clone reader: {}", e))?;
+    let master = pair.master;
 
     Ok(PtyParts {
         writer: Box::new(writer),
+        master,
         child: child,
         reader: Box::new(reader),
     })
@@ -140,6 +144,7 @@ impl PtySession {
 
         Self {
             writer: parts.writer,
+            master: parts.master,
             child: parts.child,
             output_tx,
             reader_running,
@@ -153,6 +158,17 @@ impl PtySession {
             tracing::warn!("Failed to write to PTY: {}", e);
         }
         let _ = self.writer.flush();
+    }
+
+    pub fn resize(&mut self, cols: u16, rows: u16, width_px: u16, height_px: u16) {
+        if let Err(e) = self.master.resize(portable_pty::PtySize {
+            rows,
+            cols,
+            pixel_width: width_px,
+            pixel_height: height_px,
+        }) {
+            tracing::warn!("Failed to resize PTY: {}", e);
+        }
     }
 
     pub fn stop(&mut self) {

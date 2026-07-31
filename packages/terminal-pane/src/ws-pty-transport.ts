@@ -144,87 +144,125 @@ export function createGrpcPtyTransport(
         return
       }
 
-      let token: string
-      try {
-        token = await _tokenProvider('pane', paneId)
-      } catch (e) {
-        onErrorCallback?.(`Failed to get token: ${e}`)
-        return
+      let attempt = 0
+      let lastError: string | null = null
+      const maxAttempts = 4
+
+      while (attempt < maxAttempts) {
+        let token: string
+        try {
+          token = await _tokenProvider('pane', paneId)
+        } catch (e) {
+          onErrorCallback?.(`Failed to get token: ${e}`)
+          return
+        }
+
+        const opened = await new Promise<boolean>((resolve) => {
+          let settled = false
+          let attemptError: string | null = null
+          lastError = null
+
+          const ws = new WsConnection(`/ws/panes/${paneId}/stream`)
+          state.ws = ws
+          state.paneId = paneId
+          activeTransports.set(paneId, state)
+
+          ws.connect(
+            token,
+            // onMessage
+            (data) => {
+              const msg = JSON.parse(data) as PaneOutput
+              if (!msg) return
+
+              switch (msg.kind) {
+                case 'output':
+                  onDataCallback?.(new TextDecoder().decode(new Uint8Array(msg.data)))
+                  break
+                case 'exit': {
+                  try {
+                    const exitData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                    onExitCallback?.(exitData.code ?? 0)
+                  } catch {
+                    onExitCallback?.(0)
+                  }
+                  break
+                }
+                case 'error': {
+                  try {
+                    const errData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                    attemptError = errData.message ?? 'unknown error'
+                  } catch {
+                    attemptError = 'unknown error'
+                  }
+                  if (!settled) {
+                    settled = true
+                    lastError = attemptError ?? null
+                    resolve(false)
+                  }
+                  break
+                }
+              }
+            },
+            // onOpen
+            () => {
+              state.connected = true
+
+              // Send init message BEFORE any callbacks that might trigger resize
+              const initData = new TextEncoder().encode(JSON.stringify({ cwd }))
+              const initMsg: PaneInput = { pane_id: paneId, data: Array.from(initData), kind: 'init' }
+              ws.send(JSON.stringify(initMsg))
+
+              // Flush queued messages
+              for (const msg of inputQueue) {
+                const paneMsg: PaneInput = { pane_id: paneId, data: Array.from(msg.data), kind: msg.kind }
+                ws.send(JSON.stringify(paneMsg))
+              }
+              inputQueue = []
+
+              // Fire callbacks AFTER init is queued to prevent resize racing ahead
+              onConnectCallback?.()
+              options.callbacks?.onConnect?.()
+
+              if (!settled) {
+                settled = true
+                resolve(true)
+              }
+            },
+            // onClose
+            () => {
+              state.connected = false
+              state.ws = null
+              state.paneId = null
+              activeTransports.delete(paneId)
+              onDisconnectCallback?.()
+              if (!settled) {
+                settled = true
+                lastError = attemptError ?? null
+                resolve(false)
+              }
+            },
+            // onError
+            (e) => {
+              if (state.connected) {
+                onErrorCallback?.(String(e))
+              }
+            },
+          )
+        })
+
+        if (opened) {
+          return
+        }
+
+        lastError = lastError ?? 'Failed to connect to pane'
+        attempt++
+        if (attempt < maxAttempts) {
+          const delay = 300 * Math.pow(2, attempt - 1)
+          await new Promise(r => setTimeout(r, delay))
+        }
       }
 
-      const ws = new WsConnection(`/ws/panes/${paneId}/stream`)
-      state.ws = ws
-      state.paneId = paneId
-
-      // Connect and handle messages
-      ws.connect(
-        token,
-        // onMessage
-        (data) => {
-          const msg = JSON.parse(data) as PaneOutput
-          if (!msg) return
-
-          switch (msg.kind) {
-            case 'output':
-              onDataCallback?.(new TextDecoder().decode(new Uint8Array(msg.data)))
-              break
-            case 'exit': {
-              try {
-                const exitData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
-                onExitCallback?.(exitData.code ?? 0)
-              } catch {
-                onExitCallback?.(0)
-              }
-              break
-            }
-            case 'error': {
-              try {
-                const errData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
-                onErrorCallback?.(errData.message ?? 'unknown error')
-              } catch {
-                onErrorCallback?.('unknown error')
-              }
-              break
-            }
-          }
-        },
-        // onOpen
-        () => {
-          state.connected = true
-
-          // Send init message BEFORE any callbacks that might trigger resize
-          const initData = new TextEncoder().encode(JSON.stringify({ cwd }))
-          const initMsg: PaneInput = { pane_id: paneId, data: Array.from(initData), kind: 'init' }
-          ws.send(JSON.stringify(initMsg))
-
-          // Flush queued messages
-          for (const msg of inputQueue) {
-            const paneMsg: PaneInput = { pane_id: paneId, data: Array.from(msg.data), kind: msg.kind }
-            ws.send(JSON.stringify(paneMsg))
-          }
-          inputQueue = []
-
-          // Fire callbacks AFTER init is queued to prevent resize racing ahead
-          onConnectCallback?.()
-          options.callbacks?.onConnect?.()
-        },
-        // onClose
-        () => {
-          state.connected = false
-          state.ws = null
-          state.paneId = null
-          activeTransports.delete(paneId)
-          onDisconnectCallback?.()
-        },
-        // onError
-        (e) => {
-          if (state.connected) {
-            onErrorCallback?.(String(e))
-          }
-        },
-      )
-
-      activeTransports.set(paneId, state)
+      onErrorCallback?.(lastError ?? 'Failed to connect to pane')
     },
 
     disconnect: () => {
@@ -254,8 +292,8 @@ export function createGrpcPtyTransport(
       const resizeData = new TextEncoder().encode(JSON.stringify({
         cols,
         rows,
-        widthPx: (meta as any)?.widthPx ?? cols * 8,
-        heightPx: (meta as any)?.heightPx ?? rows * 16,
+        width_px: (meta as any)?.widthPx ?? cols * 8,
+        height_px: (meta as any)?.heightPx ?? rows * 16,
       }))
       if (state.paneId === null || !state.connected || !state.ws) {
         inputQueue.push({ kind: 'resize', data: resizeData })

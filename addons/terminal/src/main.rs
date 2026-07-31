@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let input_mgr = mgr.clone();
     let kill_mgr = mgr.clone();
     let stop_mgr = mgr.clone();
+    let resize_mgr = mgr.clone();
 
     let addon = Addon::new()
         .id("com.zem.terminal")
@@ -55,11 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     let cwd = cwd.to_string();
                     let extra = extra.clone();
                     async move {
-                        if mgr.has_session(pane_id).await {
-                            mgr.attach(pane_id).await;
-                        } else {
-                            mgr.create(pane_id, &cwd, &extra).await.map_err(|e| e.to_string())?;
-                        }
+                        mgr.create_or_attach(pane_id, &cwd, &extra).await.map_err(|e| e.to_string())?;
                         Ok(serde_json::json!({}))
                     }
                 })
@@ -75,6 +72,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     let mgr = on_attach_mgr.clone();
                     async move {
                         mgr.attach(pane_id).await;
+                        Ok(())
+                    }
+                })
+                .on_resize(move |pane_id, cols, rows, width_px, height_px, _ctx| {
+                    let mgr = resize_mgr.clone();
+                    async move {
+                        mgr.resize(pane_id, cols, rows, width_px, height_px).await;
                         Ok(())
                     }
                 })

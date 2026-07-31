@@ -120,13 +120,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     };
 
     if ctx.addon_manager.stream_manager().has_stream(pane_id).await {
-        let msg = serde_json::to_string(&super::api_types::WsPaneOutput {
-            pane_id,
-            data: b"error: pane already has active stream".to_vec(),
-            kind: "error".to_string(),
-        }).unwrap_or_default();
-        let _ = sender.send(Message::Text(msg.into())).await;
-        return;
+        tracing::info!("pane {} already has active client(s); attaching new client", pane_id);
     }
 
     // Look up pane info
@@ -184,8 +178,8 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     }
 
     // Subscribe to addon output
-    let mut output_rx = match ctx.addon_manager.init_stream(&pane_kind, pane_id).await {
-        Ok(rx) => rx,
+    let (mut output_rx, stream_id) = match ctx.addon_manager.init_stream(&pane_kind, pane_id).await {
+        Ok(v) => v,
         Err(e) => {
             tracing::warn!("init_stream failed for pane {}: {}", pane_id, e);
             return;
@@ -231,6 +225,8 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     let input_reader_addon_mgr = addon_mgr.clone();
     let input_reader_pane_kind = pane_kind_clone.clone();
     let closed_flag = explicitly_closed.clone();
+    let input_reader_stream_mgr = ctx.addon_manager.stream_manager().clone();
+    let input_reader_stream_id = stream_id;
 
     // Input reader: WebSocket -> addon
     let input_reader = tokio::spawn(async move {
@@ -248,7 +244,19 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                             let rows = v.get("rows").and_then(|r| r.as_u64()).unwrap_or(24) as u16;
                             let width_px = v.get("width_px").and_then(|w| w.as_u64()).unwrap_or(640) as u16;
                             let height_px = v.get("height_px").and_then(|h| h.as_u64()).unwrap_or(384) as u16;
-                            let _ = input_reader_addon_mgr.on_resize(&input_reader_pane_kind, pane_id, cols, rows, width_px, height_px).await;
+                            if let Some(size) = input_reader_stream_mgr
+                                .record_resize(pane_id, input_reader_stream_id, cols, rows, width_px, height_px)
+                                .await
+                            {
+                                let _ = input_reader_addon_mgr.on_resize(
+                                    &input_reader_pane_kind,
+                                    pane_id,
+                                    size.cols,
+                                    size.rows,
+                                    size.width_px,
+                                    size.height_px,
+                                ).await;
+                            }
                         }
                     }
                     "close" => {
@@ -276,11 +284,6 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         _ = output_relay => {},
         _ = input_reader => {},
         _ = ws_sender => {},
-    }
-
-    // Only unregister stream; keep addon session alive so it persists across tab switches
-    if !explicitly_closed.load(std::sync::atomic::Ordering::SeqCst) {
-        addon_mgr.stream_manager().unregister(pane_id).await;
     }
 }
 

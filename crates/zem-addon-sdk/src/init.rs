@@ -134,6 +134,7 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
             on_create: pane.on_create.clone(),
             on_destroy: pane.on_destroy.clone(),
             on_attach: pane.on_attach.clone(),
+            on_resize: pane.on_resize.clone(),
             subscribe_output: pane.subscribe_output.clone(),
         });
     }

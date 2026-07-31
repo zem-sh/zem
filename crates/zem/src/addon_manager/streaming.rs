@@ -64,7 +64,7 @@ impl AddonManager {
             tracing::warn!("on_destroy failed for pane {}: {}", pane_id, e);
             return Err(anyhow::anyhow!("on_destroy failed: {}", e));
         }
-        self.stream_manager().unregister(pane_id).await;
+        self.stream_manager().unregister_all(pane_id).await;
         Ok(())
     }
 
@@ -97,7 +97,7 @@ impl AddonManager {
         &self,
         pane: &str,
         pane_id: i32,
-    ) -> Result<mpsc::Receiver<PaneOutputEvent>> {
+    ) -> Result<(mpsc::Receiver<PaneOutputEvent>, u64)> {
         let entry = self.entry_for_pane(pane)?;
         let client = entry.client.clone();
 
@@ -105,12 +105,11 @@ impl AddonManager {
             .map_err(|e| anyhow::anyhow!("subscribe_output failed: {}", e))?;
 
         let (tx, output_rx) = mpsc::channel(256);
-
-        if !self.stream_manager().register(pane_id, tx.clone()).await {
-            anyhow::bail!("pane {} already has an active stream", pane_id);
-        }
+        let stream_id = self.stream_manager().register(pane_id, tx.clone()).await;
 
         let stream_mgr = self.stream_manager().clone();
+        let client_resize = client.clone();
+        let pane_clone = pane.to_string();
         tokio::spawn(async move {
             let mut rx = rx;
             while let Some(event) = rx.recv().await {
@@ -123,10 +122,21 @@ impl AddonManager {
                     break;
                 }
             }
-            stream_mgr.unregister(pane_id).await;
+            if let Some(size) = stream_mgr.unregister(pane_id, stream_id).await {
+                let _ = client_resize
+                    .send_request("on_resize", serde_json::json!({
+                        "pane_id": pane_id,
+                        "pane": pane_clone,
+                        "cols": size.cols,
+                        "rows": size.rows,
+                        "width_px": size.width_px,
+                        "height_px": size.height_px,
+                    }))
+                    .await;
+            }
         });
 
-        Ok(output_rx)
+        Ok((output_rx, stream_id))
     }
 
     pub async fn write_input(&self, pane: &str, pane_id: i32, data: &[u8]) -> Result<()> {
