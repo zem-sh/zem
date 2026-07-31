@@ -107,6 +107,7 @@ export function PaneItem({
               paneId={pane.id}
               isFocused={isFocused}
               sessionId={String(wsId)}
+              params={pane.extra}
             />
           </div>
         </div>

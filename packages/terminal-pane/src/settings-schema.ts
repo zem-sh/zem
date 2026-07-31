@@ -1,0 +1,202 @@
+import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem/pane'
+import type { ShaderPreset } from '@zem/terminal'
+import {
+  useTerminalSettings,
+  type RendererChoice,
+  type FontPresetKey,
+  type FontHintTarget,
+} from './settings-store'
+
+const SHADER_PRESETS: ReadonlyArray<readonly [ShaderPreset, string, string]> = [
+  ['scanline', 'Scanline', 'CRT scanline effect'],
+  ['aurora', 'Aurora', 'Aurora borealis effect'],
+  ['crt-lite', 'CRT Lite', 'CRT vignette + mask'],
+  ['mono-green', 'Mono Green', 'Monochrome green tint'],
+]
+
+function detectLocalFonts(): void {
+  const s = useTerminalSettings.getState()
+  if (typeof window === 'undefined' || !('queryLocalFonts' in window)) {
+    s.setFontHint('Local font picker is not supported in this browser.')
+    return
+  }
+  void (async () => {
+    try {
+      const fonts = await (window as any).queryLocalFonts()
+      const seen = new Set<string>()
+      const detected: string[] = []
+      for (const f of fonts) {
+        const family = String(f.family ?? '').trim()
+        if (!family || seen.has(family.toLowerCase())) continue
+        seen.add(family.toLowerCase())
+        detected.push(family)
+      }
+      const st = useTerminalSettings.getState()
+      st.setLocalFontOptions(detected)
+      st.setFontHint(`Detected ${detected.length} local font families.`)
+    } catch {
+      useTerminalSettings.getState().setFontHint('Local font access denied or unavailable.')
+    }
+  })()
+}
+
+function buildGroups(): PaneSettingsGroup[] {
+  const s = useTerminalSettings.getState()
+
+  const supportsLocalFonts = typeof window !== 'undefined' && 'queryLocalFonts' in window
+
+  const themeOptions = s.themeNames.map(name => ({ value: name, label: name }))
+  if (!s.activeTheme || !s.themeNames.includes(s.activeTheme)) {
+    themeOptions.unshift({ value: '', label: 'Default' })
+  }
+
+  const localFontOptions: { value: string; label: string }[] = [{ value: 'none', label: 'None' }]
+  for (const f of s.localFontOptions) {
+    localFontOptions.push({ value: `local:${f}`, label: f })
+  }
+
+  const terminalFields: PaneSettingsField[] = [
+    {
+      type: 'select',
+      key: 'theme',
+      label: 'Color Theme',
+      description: 'Terminal color scheme',
+      value: s.activeTheme,
+      options: themeOptions,
+      onChange: (v) => useTerminalSettings.getState().setActiveTheme(v),
+    },
+    {
+      type: 'select',
+      key: 'renderer',
+      label: 'Renderer',
+      description: 'WebGPU / WebGL2 / Auto',
+      value: s.renderer,
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'webgpu', label: 'WebGPU' },
+        { value: 'webgl2', label: 'WebGL2' },
+      ],
+      onChange: (v) => useTerminalSettings.getState().setRenderer(v as RendererChoice),
+    },
+    {
+      type: 'number',
+      key: 'fontSize',
+      label: 'Font Size',
+      description: 'Terminal text size (10-64)',
+      value: s.fontSize,
+      min: 10,
+      max: 64,
+      onChange: (v) => useTerminalSettings.getState().setFontSize(v),
+    },
+    {
+      type: 'select',
+      key: 'fontFamily',
+      label: 'Font Family',
+      description: 'Base monospace font',
+      value: s.fontFamily,
+      options: [
+        { value: 'fira-code', label: 'Fira Code' },
+        { value: 'jetbrains', label: 'JetBrains Mono' },
+      ],
+      onChange: (v) => useTerminalSettings.getState().setFontFamily(v as FontPresetKey),
+    },
+    {
+      type: 'toggle',
+      key: 'ligatures',
+      label: 'Ligatures',
+      description: 'Enable font ligatures',
+      value: s.ligatures,
+      onChange: (v) => useTerminalSettings.getState().setLigatures(v),
+    },
+    {
+      type: 'toggle',
+      key: 'fontHinting',
+      label: 'Font Hinting',
+      description: 'Enable font hinting',
+      value: s.fontHinting,
+      onChange: (v) => {
+        const st = useTerminalSettings.getState()
+        st.setFontHinting(v)
+        if (!v) st.setFontHintTarget('auto')
+      },
+    },
+    {
+      type: 'select',
+      key: 'fontHintTarget',
+      label: 'Hint Target',
+      description: 'Auto / Light / Normal',
+      value: s.fontHintTarget,
+      disabled: !s.fontHinting,
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'light', label: 'Light' },
+        { value: 'normal', label: 'Normal' },
+      ],
+      onChange: (v) => useTerminalSettings.getState().setFontHintTarget(v as FontHintTarget),
+    },
+    {
+      type: 'select',
+      key: 'localFont',
+      label: 'Local Font',
+      description: 'Override with a system font',
+      value: s.selectedLocalFont ? `local:${s.selectedLocalFont}` : 'none',
+      disabled: !supportsLocalFonts,
+      options: localFontOptions,
+      onChange: (v) => {
+        const st = useTerminalSettings.getState()
+        if (v === 'none') {
+          st.setSelectedLocalFont('')
+          return
+        }
+        const name = v.slice('local:'.length)
+        st.setSelectedLocalFont(name)
+        if (!st.localFontOptions.includes(name)) {
+          st.setLocalFontOptions([...st.localFontOptions, name])
+        }
+      },
+    },
+    {
+      type: 'action',
+      key: 'detectLocalFonts',
+      label: 'Detect',
+      description: s.fontHint || 'Scan system fonts via the Local Font Access API',
+      disabled: !supportsLocalFonts,
+      onAction: detectLocalFonts,
+    },
+    {
+      type: 'select',
+      key: 'mouseMode',
+      label: 'Mouse Mode',
+      description: 'Terminal mouse tracking',
+      value: s.mouseMode,
+      options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'on', label: 'On' },
+        { value: 'off', label: 'Off' },
+      ],
+      onChange: (v) => useTerminalSettings.getState().setMouseMode(v as 'auto' | 'on' | 'off'),
+    },
+  ]
+
+  const shaderFields: PaneSettingsField[] = SHADER_PRESETS.map(([key, label, desc]) => ({
+    type: 'toggle',
+    key,
+    label,
+    description: desc,
+    value: s.activeShaders.includes(key),
+    onChange: () => useTerminalSettings.getState().toggleShader(key),
+  }))
+
+  return [
+    { title: 'TERMINAL', fields: terminalFields },
+    { title: 'SHADERS', fields: shaderFields },
+  ]
+}
+
+export const terminalSettingsSchema: PaneSettingsSchema = {
+  get groups(): PaneSettingsGroup[] {
+    return buildGroups()
+  },
+  subscribe: (listener) => useTerminalSettings.subscribe(listener),
+  getSnapshot: () => useTerminalSettings.getState(),
+}

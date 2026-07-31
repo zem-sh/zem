@@ -14,6 +14,7 @@ export interface Pane {
   kind: PaneKind
   icon?: string | null
   cwd?: string
+  extra?: Record<string, unknown>
   columnId: string
   rowIndex: number
   height: number

@@ -19,7 +19,7 @@ interface SettingsSectionProps {
 export function SettingsSection({ title, description, children, className, actions, loading, fullHeight, firstSection = true }: SettingsSectionProps) {
   return (
     <div className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>
-      <div className={cn("flex items-center justify-between p-2 overflow-hidden", firstSection && "pr-8")}>
+      <div className={cn("flex items-start justify-between p-2 overflow-hidden", firstSection && "mr-5")}>
         <div>
           <h1 className="text-muted-foreground text-[11px] py-1.5">{title}</h1>
           {description && (
@@ -49,17 +49,14 @@ export function SettingsSection({ title, description, children, className, actio
 
 export function SettingsItem({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
   return (
-    <>
-      <div className="flex p-2 justify-between items-center">
-        <div>
-          <h2 className="text-xs font-semibold">{label}</h2>
-          {description && (
-            <span className="text-xs text-muted-foreground">{description}</span>
-          )}
-        </div>
-        {children}
-      </div>
-    </>
+    <div className="flex p-2 justify-between items-center gap-3">
+      <div>
+        <h2 className="text-xs font-semibold">{label}</h2>
+        {description && (
+          <span className="text-xs text-muted-foreground">{description}</span>
+        )}
+      </div>{children}
+    </div>
   )
 }
 

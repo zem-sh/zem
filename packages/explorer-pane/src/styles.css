@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss/utilities.css";
 @import "tw-animate-css";
 
 @source "../../src";

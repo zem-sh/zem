@@ -7,6 +7,7 @@ import { PaneProvider } from '@zem/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { ProjectsProvider } from './projects-provider'
 import { ToastProvider } from './toast-provider'
+import { useAutoInstallPanes } from '@/hooks/use-auto-install-panes'
 import { useEventsWatcher, setQueryClient } from '@/lib/queries'
 
 const queryClient = new QueryClient({
@@ -28,6 +29,7 @@ function PaneProviderWrapper({ children }: { children: ReactNode }) {
 
 function EventsWatcher() {
   useEventsWatcher()
+  useAutoInstallPanes()
   return null
 }
 

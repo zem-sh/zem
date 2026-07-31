@@ -326,6 +326,7 @@ export interface TreePane {
   cwd: string | null
   collection: string | null
   status: string
+  extra?: Record<string, unknown>
   updated_at: string
 }
 
@@ -436,6 +437,7 @@ export function useProjectsTree() {
             cwd: p.cwd || null,
             collection: p.collection || null,
             status: p.status || 'unknown',
+            extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
             updated_at: p.updated_at || p.updatedAt || '',
           })),
           focusedPane: 0,

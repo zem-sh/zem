@@ -6,18 +6,14 @@ interface PaneViewRendererProps {
   paneId: number
   isFocused: boolean
   sessionId?: string
+  params?: Record<string, unknown>
 }
 
-export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, sessionId }: PaneViewRendererProps) {
+export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, sessionId, params }: PaneViewRendererProps) {
   const descriptor = paneRegistry.get(kind)
   const componentKey = `${paneId}`
 
   if (!descriptor) {
-    const fallback = paneRegistry.get('terminal')
-    if (fallback) {
-      const Component = fallback.component
-      return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} />
-    }
     return (
       <div className="flex items-center justify-center w-full h-full text-muted-foreground text-sm">
         Unknown pane: {kind}
@@ -26,5 +22,5 @@ export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, i
   }
 
   const Component = descriptor.component
-  return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} />
+  return <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} params={params} />
 })

@@ -90,11 +90,23 @@ impl SessionManager {
         let scrollback_size = self.get_scrollback_size().await;
 
         // Create new PTY
-        let command = extra.get("command").and_then(|v| v.as_str());
-        let args: Vec<String> = extra.get("args")
+        let launch = extra.get("launch").unwrap_or(&serde_json::Value::Null);
+        let explicit_args: Vec<String> = launch.get("args")
             .and_then(|v| v.as_array())
             .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
             .unwrap_or_default();
+        let (command, args) = match launch.get("command").and_then(|v| v.as_str()) {
+            Some(raw) => {
+                let mut parts = raw.split_whitespace();
+                let prog = parts.next().unwrap_or_default();
+                let mut split_args: Vec<String> = parts.map(|s| s.to_string()).collect();
+                if !explicit_args.is_empty() {
+                    split_args = explicit_args;
+                }
+                (if prog.is_empty() { None } else { Some(prog) }, split_args)
+            }
+            None => (None, explicit_args),
+        };
         let mut parts = pty::open_pty(pane_id, cwd, command, &args)?;
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
         let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
@@ -148,7 +160,7 @@ impl SessionManager {
         if let Some(last_cmd) = extra.get("last_command").and_then(|v| v.as_str()) {
             if !last_cmd.is_empty() {
                 if let Some(session) = self.sessions.lock().await.get_mut(&pane_id) {
-                    let input = format!("{}", last_cmd);
+                    let input = format!("{}\n", last_cmd);
                     session.write_input(input.as_bytes());
                     tracing::info!("typed last command for pane {}: {}", pane_id, last_cmd);
                 }
@@ -301,6 +313,26 @@ impl SessionManager {
         }
     }
 
+    /// Merge launch params (if any) into the status extra before persisting, so
+    /// the pane's configured launch command survives status updates.
+    async fn set_status_extra_preserving_launch(
+        ctx: &Arc<Mutex<AddonContext>>,
+        pane_id: i32,
+        base: &serde_json::Value,
+    ) {
+        let mut ctx = ctx.lock().await;
+        ctx.set_pane_id(pane_id);
+        let mut merged = base.clone();
+        if let Ok(current) = ctx.get_extra_json().await {
+            if let Some(launch) = current.get("launch") {
+                if let Some(obj) = merged.as_object_mut() {
+                    obj.insert("launch".to_string(), launch.clone());
+                }
+            }
+        }
+        let _ = ctx.set_extra(&merged).await;
+    }
+
     async fn watch_status(
         ctx: Arc<Mutex<AddonContext>>,
         pane_id: i32,
@@ -326,11 +358,15 @@ impl SessionManager {
                         tokio::select! {
                             _ = &mut timer => {
                                 // Debounce window expired — mark as running
-                                let mut ctx = ctx.lock().await;
-                                ctx.set_pane_id(pane_id);
-                                let _ = ctx.set_status("running").await;
-                                let extra = serde_json::json!({"last_command": last_cmd, "running": true});
-                                let _ = ctx.set_extra(&extra).await;
+                                {
+                                    let ctx_lock = ctx.lock().await;
+                                    let _ = ctx_lock.set_status("running").await;
+                                }
+                                Self::set_status_extra_preserving_launch(
+                                    &ctx,
+                                    pane_id,
+                                    &serde_json::json!({"last_command": last_cmd, "running": true}),
+                                ).await;
                                 break;
                             }
                             event = rx.recv() => {
@@ -368,20 +404,22 @@ impl SessionManager {
         last_cmd: &str,
         exit_code: i32,
     ) {
-        let mut ctx = ctx.lock().await;
-        ctx.set_pane_id(pane_id);
+        let mut guard = ctx.lock().await;
+        guard.set_pane_id(pane_id);
         let is_cancel = Self::is_cancellation(exit_code);
         let status = if exit_code == 0 || is_cancel { "idle" } else { "error" };
-        let _ = ctx.set_status(status).await;
+        let _ = guard.set_status(status).await;
+        drop(guard);
         let extra = serde_json::json!({
             "last_command": last_cmd,
             "running": false,
             "exit_code": exit_code
         });
-        let _ = ctx.set_extra(&extra).await;
+        Self::set_status_extra_preserving_launch(ctx, pane_id, &extra).await;
         // Only notify on actual failures, not user-cancelled commands (Ctrl+C)
         if exit_code != 0 && !is_cancel {
-            let _ = ctx.notify(
+            let guard = ctx.lock().await;
+            let _ = guard.notify(
                 "Command Failed",
                 &format!("`{}` exited with code {}", last_cmd, exit_code),
                 "error",

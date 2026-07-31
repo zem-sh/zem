@@ -1,8 +1,7 @@
-import { paneRegistry } from '@zem/pane'
-import { registerTerminalPane, setAddonApi as setTerminalAddonApi, setTokenProvider as setTerminalTokenProvider, setServerUrl as setTerminalServerUrl } from '@zem/terminal-pane'
-import { registerExplorerPane } from '@zem/explorer-pane'
-import { registerEmptyPane, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
-import { registerStatsPane, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
+import { register, setAddonApi as setTerminalAddonApi, setTokenProvider as setTerminalTokenProvider, setServerUrl as setTerminalServerUrl } from '@zem/terminal-pane'
+import { register as registerExplorer, setServerUrl as setExplorerServerUrl } from '@zem/explorer-pane'
+import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
+import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
 import { commandApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
 
@@ -11,10 +10,10 @@ import { requestWsToken, onBaseUrlChange } from './api-client'
  * Call once at app boot.
  */
 export function registerPanes(): void {
-  registerTerminalPane()
-  registerExplorerPane()
-  registerEmptyPane()
-  registerStatsPane()
+  register()
+  registerExplorer()
+  registerEmpty()
+  registerStats()
 
   // Inject addon API into panes
   // Commands are routed by addon ID (short key), not via pane-based fallback
@@ -33,4 +32,5 @@ export function registerPanes(): void {
 
   // Relay base URL changes to pane packages for WebSocket connections
   onBaseUrlChange(url => setTerminalServerUrl(url))
+  onBaseUrlChange(url => setExplorerServerUrl(url))
 }

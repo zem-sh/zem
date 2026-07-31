@@ -23,9 +23,15 @@ import { getBuiltinTheme, type GhosttyTheme } from '@zem/terminal'
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal as TerminalIcon } from 'lucide-react'
 import { useTerminalSettings } from './settings-store'
+import { terminalSettingsSchema } from './settings-schema'
+import { terminalLaunchSchema } from './launch-schema'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
-import { usePane, paneRegistry, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
+import { usePane, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
 import { createGrpcPtyTransport } from './ws-pty-transport'
+
+// Access the shared paneRegistry via the global bridge so CDN-loaded
+// bundles and the host app all use the same singleton.
+const paneRegistry = (window as any).__zemPaneRegistry
 
 // Import addon API - will be provided by the app at runtime
 let addonApi: {
@@ -398,13 +404,15 @@ export function TerminalPane(props: PaneComponentProps) {
   return <TerminalPaneInner {...props} />
 }
 
-export function registerTerminalPane(): void {
+export function register(): void {
   paneRegistry.register({
     kind: 'terminal',
     title: 'Terminal',
     icon: TerminalIcon,
     component: TerminalPane,
-    contextMenuActions: (paneId) => [
+    settingsSchema: terminalSettingsSchema,
+    launchSchema: terminalLaunchSchema,
+    contextMenuActions: (paneId: number) => [
       {
         label: 'Copy', shortcut: '\u2318C', action: () => {
           window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'copy' } }))
@@ -433,21 +441,21 @@ export function registerTerminalPane(): void {
         },
       ]
     },
-    serialize(paneId) {
+    serialize(paneId: number) {
       const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
       if (!meta) return undefined
       const data: Record<string, unknown> = {}
       if (meta.cwd) data.cwd = meta.cwd
       return Object.keys(data).length > 0 ? data : undefined
     },
-    deserialize(paneId, data) {
+    deserialize(paneId: number, data: Record<string, unknown>) {
       const meta: { cwd?: string } = {}
       if (typeof data.cwd === 'string') meta.cwd = data.cwd
       if (Object.keys(meta).length > 0) {
         paneMetaRegistry.set(paneId, meta)
       }
     },
-    onConfigChange(config) {
+    onConfigChange(config: Record<string, unknown>) {
       const terminal = config.terminal as Record<string, unknown> | undefined
       if (!terminal) return
       const s = useTerminalSettings.getState()
@@ -470,6 +478,13 @@ export function registerTerminalPane(): void {
     },
   })
 }
+
+export function unregister(): void {
+  paneRegistry.unregister('terminal')
+}
+
+// Backward compatibility alias
+export const registerTerminalPane = register
 
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
 export { setTokenProvider, setServerUrl } from './ws-pty-transport'

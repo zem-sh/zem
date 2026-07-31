@@ -1,12 +1,20 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
-import { paneRegistry, type PaneComponentProps } from '@zem/pane'
+import { type PaneComponentProps } from '@zem/pane'
+
+// Access the shared paneRegistry via the global bridge
+const paneRegistry = (window as any).__zemPaneRegistry
 import { StatsIcon } from './icons'
 import { CpuCard, MemoryCard, GpuCard, DiskCard, NetworkCard, BatteryCard } from './cards'
 import { ProcessesTable } from './processes-table'
 import { useStatsData } from './hooks/use-stats-data'
 import type { ProcessInfo } from './types'
 import { StatsCardSkeleton, ProcessTableSkeleton } from './components/ui/stats-card-skeleton'
-import './styles.css'
+
+// Self-inject CSS so styles travel with the pane regardless of how it's loaded
+import styles from './styles.css?inline'
+if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="stats"]')) {
+  const s = document.createElement('style'); s.textContent = styles; s.setAttribute('data-pane-css', 'stats'); document.head.appendChild(s)
+}
 
 let addonApi: {
   runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
@@ -48,7 +56,7 @@ function StatsSkeleton() {
   const columns = useGridColumns(containerRef)
 
   return (
-    <div className="w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
+    <div className="stats-pane-root w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
       <div ref={containerRef} className="grid gap-2" style={{
         gridTemplateColumns: `repeat(${columns}, 1fr)`,
         gridAutoRows: 'minmax(200px, auto)',
@@ -86,7 +94,7 @@ export function StatsPane({ paneId }: PaneComponentProps) {
 
   if (error) {
     return (
-      <div className="w-full h-dvh flex items-center justify-center gap-2 text-destructive text-sm font-mono">
+      <div className="stats-pane-root w-full h-dvh flex items-center justify-center gap-2 text-destructive text-sm font-mono">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="10" />
           <line x1="15" y1="9" x2="9" y2="15" />
@@ -114,7 +122,7 @@ function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; proces
   const columns = useGridColumns(containerRef)
 
   return (
-    <div className="w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
+    <div className="stats-pane-root w-full h-dvh flex flex-col gap-2 p-2 overflow-y-auto text-[11px] font-mono text-foreground scrollbar-thin">
       <div ref={containerRef} className="grid gap-2" style={{
         gridTemplateColumns: `repeat(${columns}, 1fr)`,
         gridAutoRows: 'minmax(200px, auto)',
@@ -130,13 +138,13 @@ function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; proces
   )
 }
 
-export function registerStatsPane(): void {
+export function register(): void {
   paneRegistry.register({
     kind: 'stats',
     title: 'Stats',
     icon: StatsIcon,
     component: StatsPane,
-    contextMenuActions: (paneId) => [
+    contextMenuActions: (paneId: number) => [
       {
         label: 'Refresh',
         action: () => {
@@ -158,3 +166,10 @@ export function registerStatsPane(): void {
     },
   })
 }
+
+export function unregister(): void {
+  paneRegistry.unregister('stats')
+}
+
+// Backward compatibility alias
+export const registerStatsPane = register

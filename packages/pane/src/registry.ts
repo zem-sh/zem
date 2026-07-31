@@ -34,3 +34,8 @@ class PaneRegistry {
 }
 
 export const paneRegistry = new PaneRegistry()
+
+// Expose globally so CDN-loaded pane bundles can access the same singleton instance
+if (typeof window !== 'undefined') {
+  (window as any).__zemPaneRegistry = paneRegistry
+}

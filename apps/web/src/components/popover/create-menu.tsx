@@ -4,6 +4,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuSub,
@@ -13,6 +15,7 @@ import {
 import { Kbd } from '@/components/ui/kbd'
 import { paneRegistry } from '@zem/pane'
 import { useLayoutStore } from '@/store/layout-store'
+import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { createProject, createPane, useCreateTab } from '@/lib/queries'
 import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
 import { File, FilePlus, Plus, Layout } from '@mynaui/icons-react'
@@ -23,6 +26,7 @@ export function CreateMenu() {
 
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
+  const presets = useLaunchPresetStore(s => s.presets)
 
   const project = projects[focusedWs]
   const activeTab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
@@ -54,6 +58,24 @@ export function CreateMenu() {
     })
     useLayoutStore.getState().focusNewPane(project.id, String(tileCount), 0, created.id)
   }, [activeTab, project, tileCount])
+
+  const handleNewPaneWithPreset = useCallback(async (preset: LaunchPreset) => {
+    if (!activeTab || !project) return
+    const created = await createPane({
+      tab_id: activeTab.id,
+      kind: preset.kind,
+      name: preset.name,
+      width: 0.5,
+      height: 1,
+      position: tileCount,
+      column_idx: tileCount,
+      row_idx: 0,
+      extra: JSON.stringify({ launch: preset.params }),
+    })
+    useLayoutStore.getState().focusNewPane(project.id, String(tileCount), 0, created.id)
+  }, [activeTab, project, tileCount])
+
+  const presetIcon = (kind: string) => paneRegistry.getIcon(kind)
 
   return (
     <>
@@ -90,6 +112,23 @@ export function CreateMenu() {
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {presets.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Presets</DropdownMenuLabel>
+                {presets.map(preset => {
+                  const Icon = presetIcon(preset.kind)
+                  return (
+                    <DropdownMenuItem key={preset.id} onClick={() => handleNewPaneWithPreset(preset)} disabled={!activeTab}>
+                      {Icon && <Icon className="size-3.5 shrink-0" />}
+                      <span className="truncate">{preset.name}</span>
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuGroup>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <CreateProjectDialog

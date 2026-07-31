@@ -65,6 +65,7 @@ function treeToStore(
             kind: p.kind,
             icon: p.icon,
             cwd: p.cwd ?? undefined,
+            extra: p.extra,
             columnId: tile.id,
             rowIndex: existing?.rowIndex ?? ri,
             height: existing?.height ?? (tile.paneHeights[ri] ?? 1),

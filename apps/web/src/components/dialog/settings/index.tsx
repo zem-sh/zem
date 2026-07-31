@@ -1,15 +1,18 @@
+import { useMemo } from 'react'
 import { useSettingsStore } from '@/store/settings-store'
-import { SettingsDialogLayout } from '../settings-dialog-layout'
+import { SettingsDialogLayout, type NavItem } from '../settings-dialog-layout'
 import { GeneralSettings } from './general'
-import { TerminalSettingsPage } from './terminal'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
 import { WorkspaceActionPanel } from './workspace-action'
 import { WorkspaceCollectionsPanel } from './workspace-collections'
+import { PaneMarketplace } from '@/components/pane-marketplace'
+import { paneRegistry } from '@zem/pane'
+import { PaneSettingsView } from './pane-settings'
 
-const settingsNav = [
+const STATIC_NAV: NavItem[] = [
   { value: 'general', label: 'General' },
-  { value: 'terminal', label: 'Terminal' },
+  { value: 'panes', label: 'Panes' },
   { value: 'workspace-ui', label: 'Workspace UI' },
   { value: 'workspace-collections', label: 'Workspace Collections' },
   { value: 'keybindings', label: 'Keybindings' },
@@ -22,6 +25,59 @@ export function SettingsDialog() {
   const tab = useSettingsStore(s => s.settingsTab)
   const setTab = useSettingsStore(s => s.setSettingsTab)
 
+  // Dynamically build nav: static items + ALL panes under a dedicated 'Pane Settings' section
+  const paneSettingsNav = useMemo(() => {
+    return paneRegistry.getAll().map(p => ({
+      value: `pane-settings:${p.kind}`,
+      label: p.title,
+      section: 'Pane Settings',
+    }))
+  }, [])
+
+  const settingsNav = useMemo(() => {
+    return [...STATIC_NAV, ...paneSettingsNav]
+  }, [paneSettingsNav])
+
+  const renderContent = () => {
+    // Check if this is a pane settings tab
+    if (tab.startsWith('pane-settings:')) {
+      const kind = tab.slice('pane-settings:'.length)
+      const descriptor = paneRegistry.get(kind)
+      if (!descriptor) {
+        return (
+          <div className="space-y-2">
+            <div className="px-3">
+              <div className="bg-card p-2 border border-border rounded-xl mb-6">
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <p className="text-xs text-muted-foreground">This pane is no longer available.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+      return <PaneSettingsView schema={descriptor.settingsSchema} kind={kind} launchSchema={descriptor.launchSchema} />
+    }
+
+    // Static tabs
+    switch (tab) {
+      case 'general':
+        return <GeneralSettings />
+      case 'panes':
+        return <PaneMarketplace />
+      case 'workspace-ui':
+        return <WorkspaceActionPanel />
+      case 'workspace-collections':
+        return <WorkspaceCollectionsPanel />
+      case 'keybindings':
+        return <KeybindingsSettings />
+      case 'about':
+        return <AboutSettings />
+      default:
+        return <GeneralSettings />
+    }
+  }
+
   return (
     <SettingsDialogLayout
       open={open}
@@ -31,12 +87,7 @@ export function SettingsDialog() {
       activeTab={tab}
       onTabChange={setTab}
     >
-      {tab === 'general' && <GeneralSettings />}
-      {tab === 'terminal' && <TerminalSettingsPage />}
-      {tab === 'workspace-ui' && <WorkspaceActionPanel />}
-      {tab === 'workspace-collections' && <WorkspaceCollectionsPanel />}
-      {tab === 'keybindings' && <KeybindingsSettings />}
-      {tab === 'about' && <AboutSettings />}
+      {renderContent()}
     </SettingsDialogLayout>
   )
 }

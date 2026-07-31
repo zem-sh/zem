@@ -1,7 +1,15 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Spinner } from '@mynaui/icons-react'
-import { usePane, paneRegistry, type PaneComponentProps } from '@zem/pane'
-import './styles.css'
+import { usePane, type PaneComponentProps } from '@zem/pane'
+
+// Self-inject CSS so styles travel with the pane regardless of how it's loaded
+import styles from './styles.css?inline'
+if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="explorer"]')) {
+  const s = document.createElement('style'); s.textContent = styles; s.setAttribute('data-pane-css', 'explorer'); document.head.appendChild(s)
+}
+
+// Access the shared paneRegistry via the global bridge
+const paneRegistry = (window as any).__zemPaneRegistry
 import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
 import { sortEntries } from './utils'
 import { setSelectedPath as storeSetSelectedPath } from './store'
@@ -11,14 +19,15 @@ import { InlineInput as InlineInputComponent } from './components/inline-input'
 import { StatusBar } from './components/status-bar'
 import { TreeNode } from './components/tree-node'
 import { WelcomeScreen } from './components/welcome-screen'
+import { explorerLaunchSchema } from './launch-schema'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
-import { useRemoteConnection, fetchHomeDir, setServerUrl, setUserUuid } from './hooks/use-remote-connection'
+import { useRemoteConnection, fetchHomeDir, addonCommand, setServerUrl, setUserUuid } from './hooks/use-remote-connection'
 import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
 
-export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
+export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) {
   const [currentPath, setCurrentPath] = useState<string | null>(null)
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -327,6 +336,23 @@ export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
     }
   }, [entries, handleConnect])
 
+  // ── Auto-connect from launch params (pane opened with a saved preset) ──────
+  useEffect(() => {
+    if (entries !== null) return
+    const launch = (params as { launch?: { connectionId?: string; rootPath?: string } } | undefined)?.launch
+    if (!launch?.connectionId) return
+    ;(async () => {
+      try {
+        const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+        const config = (res.connections || []).find(c => c.id === launch.connectionId)
+        if (config) {
+          const rootPath = launch.rootPath || (config.type === 'local' ? config.path : '/')
+          handleConnect(config, rootPath)
+        }
+      } catch {}
+    })()
+  }, [entries, params, handleConnect])
+
   // ── Selection indicator ────────────────────────────────────────────────────
   useLayoutEffect(() => {
     const el = indicatorRef.current
@@ -472,7 +498,7 @@ export function ExplorerPane({ paneId, isFocused }: PaneComponentProps) {
   )
 }
 
-export function registerExplorerPane(): void {
+export function register(): void {
   paneRegistry.register({
     kind: 'explorer',
     title: 'Explorer',
@@ -482,7 +508,8 @@ export function registerExplorerPane(): void {
       </svg>
     ),
     component: ExplorerPane,
-    contextMenuActions: (paneId, targetPath) => {
+    launchSchema: explorerLaunchSchema,
+    contextMenuActions: (paneId: number, targetPath?: string) => {
       const hasSelection = targetPath !== undefined && targetPath !== null
       return [
         {
@@ -550,5 +577,12 @@ export function registerExplorerPane(): void {
     },
   })
 }
+
+export function unregister(): void {
+  paneRegistry.unregister('explorer')
+}
+
+// Backward compatibility alias
+export const registerExplorerPane = register
 
 export { setServerUrl, setUserUuid }

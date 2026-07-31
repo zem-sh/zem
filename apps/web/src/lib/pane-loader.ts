@@ -1,0 +1,81 @@
+import { paneRegistry } from '@zem/pane'
+
+export interface InstalledPaneInfo {
+  packageName: string
+  version: string
+}
+
+interface InternalPaneInfo extends InstalledPaneInfo {
+  module: any
+}
+
+const installed = new Map<string, InternalPaneInfo>()
+
+/**
+ * Install a pane from npm via esm.sh CDN.
+ * The pane module must export `register()` and `unregister()` functions.
+ */
+export async function installPane(
+  packageName: string,
+  version = 'latest',
+): Promise<void> {
+  if (installed.has(packageName)) {
+    throw new Error(`Pane "${packageName}" is already installed`)
+  }
+
+  const url = `https://esm.sh/${packageName}@${version}`
+  let mod: any
+
+  try {
+    mod = await import(/* @vite-ignore */ url)
+  } catch (err) {
+    throw new Error(
+      `Failed to load pane "${packageName}" from CDN: ${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
+
+  if (typeof mod.register !== 'function') {
+    throw new Error(
+      `Pane "${packageName}" does not export a register() function. The module must export register() to work with this system.`,
+    )
+  }
+
+  // Register the pane — this calls paneRegistry.register() via the global bridge
+  mod.register()
+
+  installed.set(packageName, {
+    packageName,
+    version,
+    module: mod,
+  })
+}
+
+/**
+ * Uninstall a previously installed pane.
+ */
+export async function uninstallPane(packageName: string): Promise<void> {
+  const info = installed.get(packageName)
+  if (!info) {
+    throw new Error(`Pane "${packageName}" is not installed`)
+  }
+
+  if (typeof info.module.unregister === 'function') {
+    info.module.unregister()
+  }
+
+  installed.delete(packageName)
+}
+
+/**
+ * Get all currently installed panes (from the current session).
+ */
+export function getInstalledPanes(): InstalledPaneInfo[] {
+  return Array.from(installed.values()).map(({ module: _m, ...rest }) => rest)
+}
+
+/**
+ * Check if a pane package is currently installed in this session.
+ */
+export function isPaneInstalled(packageName: string): boolean {
+  return installed.has(packageName)
+}

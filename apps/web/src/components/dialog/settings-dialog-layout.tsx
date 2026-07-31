@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { cn } from '@/lib/utils'
@@ -5,6 +6,7 @@ import { cn } from '@/lib/utils'
 export interface NavItem {
   value: string
   label: string
+  section?: string
 }
 
 interface SettingsDialogLayoutProps {
@@ -41,20 +43,30 @@ export function SettingsDialogLayout({
               <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subtitle}</p>
             )}
           </div>
-          {navItems.map(item => (
-            <button
-              key={item.value}
-              onClick={() => onTabChange(item.value)}
-              className={cn(
-                "text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer",
-                activeTab === item.value
-                  ? "text-foreground font-medium"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+          {navItems.map((item, i) => {
+            const prevSection = i > 0 ? navItems[i - 1].section : undefined
+            const showSection = item.section && item.section !== prevSection
+            return (
+              <Fragment key={item.value}>
+                {showSection && (
+                  <div className="px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
+                    {item.section}
+                  </div>
+                )}
+                <button
+                  onClick={() => onTabChange(item.value)}
+                  className={cn(
+                    "text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer",
+                    activeTab === item.value
+                      ? "text-foreground font-medium"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {item.label}
+                </button>
+              </Fragment>
+            )
+          })}
         </nav>
         <div className="flex-1 overflow-auto scrollbar-none">
           {loading ? (

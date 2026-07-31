@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react'
-import { paneRegistry, type PaneComponentProps } from '@zem/pane'
-import './styles.css'
+import { type PaneComponentProps } from '@zem/pane'
+
+// Self-inject CSS so styles travel with the pane regardless of how it's loaded
+import styles from './styles.css?inline'
+if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="general"]')) {
+  const s = document.createElement('style'); s.textContent = styles; s.setAttribute('data-pane-css', 'general'); document.head.appendChild(s)
+}
+
+// Access the shared paneRegistry via the global bridge
+const paneRegistry = (window as any).__zemPaneRegistry
 
 let addonApi: {
   runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
@@ -62,7 +70,7 @@ export function EmptyPane({ paneId }: PaneComponentProps) {
   )
 }
 
-export function registerEmptyPane(): void {
+export function register(): void {
   paneRegistry.register({
     kind: 'general',
     title: 'Empty',
@@ -72,7 +80,7 @@ export function registerEmptyPane(): void {
       </svg>
     ),
     component: EmptyPane,
-    contextMenuActions: (paneId) => [
+    contextMenuActions: (paneId: number) => [
       {
         label: 'Clear',
         action: () => {
@@ -94,3 +102,10 @@ export function registerEmptyPane(): void {
     },
   })
 }
+
+export function unregister(): void {
+  paneRegistry.unregister('general')
+}
+
+// Backward compatibility alias
+export const registerEmptyPane = register

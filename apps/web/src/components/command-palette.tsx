@@ -22,6 +22,7 @@ import { commandApi } from "@/lib/api"
 import { createProject, updateProject, deleteProject, createPane, deletePane } from "@/lib/queries"
 import { ProjectToolsDialog } from "@/components/dialog"
 import { ProjectSettingsDialog } from "@/components/dialog"
+import { PaneLaunchDialog } from "@/components/dialog/pane-launch-dialog"
 import {
   ArrowUpFromLine,
   ArrowUp,
@@ -94,6 +95,7 @@ export function CommandPalette() {
   const [wsSettingsData, setWsSettingsData] = useState<{ wsId: number; wsName: string }>({
     wsId: 0, wsName: '',
   })
+  const [launchKind, setLaunchKind] = useState<string | null>(null)
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
@@ -106,6 +108,10 @@ export function CommandPalette() {
             setWsSettingsData({ wsId, wsName })
             setWsSettingsOpen(true)
           }}
+          onOpenLaunch={(kind) => {
+            setOpen(false)
+            setLaunchKind(kind)
+          }}
         />
       </CommandDialog>
       <ProjectToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
@@ -115,6 +121,11 @@ export function CommandPalette() {
         projectId={wsSettingsData.wsId}
         projectName={wsSettingsData.wsName}
       />
+      <PaneLaunchDialog
+        open={launchKind !== null}
+        onOpenChange={(o) => { if (!o) setLaunchKind(null) }}
+        kind={launchKind ?? ''}
+      />
     </>
   )
 }
@@ -122,9 +133,11 @@ export function CommandPalette() {
 function CommandPaletteDialog({
   onOpenTools,
   onOpenWsSettings,
+  onOpenLaunch,
 }: {
   onOpenTools: (tab: 'tasks' | 'env') => void
   onOpenWsSettings: (wsId: number, wsName: string) => void
+  onOpenLaunch: (kind: string) => void
 }) {
   const open = useCommandPaletteStore((s) => s.open)
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
@@ -137,15 +150,17 @@ function CommandPaletteDialog({
 
   if (!open) return null
 
-  return <CommandPaletteContent onOpenTools={onOpenTools} onOpenWsSettings={onOpenWsSettings} />
+  return <CommandPaletteContent onOpenTools={onOpenTools} onOpenWsSettings={onOpenWsSettings} onOpenLaunch={onOpenLaunch} />
 }
 
 function CommandPaletteContent({
   onOpenTools,
   onOpenWsSettings,
+  onOpenLaunch,
 }: {
   onOpenTools: (tab: 'tasks' | 'env') => void
   onOpenWsSettings: (wsId: number, wsName: string) => void
+  onOpenLaunch: (kind: string) => void
 }) {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
   const [query, setQuery] = useState("")
@@ -268,6 +283,18 @@ function CommandPaletteContent({
       },
       // Pane commands
       ...paneActions,
+      ...paneRegistry.getAll().filter(p => p.launchSchema).map(p => ({
+        kind: "action" as const,
+        value: `new-${p.kind}-with-params`,
+        searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
+        title: `New ${p.title} with parameters`,
+        description: `Open a ${p.title.toLowerCase()} with saved launch parameters`,
+        icon: <Play className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          setOpen(false)
+          onOpenLaunch(p.kind)
+        },
+      })),
       {
         kind: "action",
         value: "split-down",
@@ -605,6 +632,7 @@ function CommandPaletteContent({
     toggleSidebar,
     onOpenTools,
     onOpenWsSettings,
+    onOpenLaunch,
     setOpen,
     setSettingsOpen,
     setSettingsTab,

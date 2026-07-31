@@ -49,6 +49,7 @@ export interface PaneMeta {
   position: number
   column_idx: number
   row_idx: number
+  extra: any
   collection: string | null
   created_at: string
   updated_at: string

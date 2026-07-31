@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// Lightweight pane representation for list endpoints (no `extra` to reduce payload)
+/// Lightweight pane representation for list endpoints (includes `extra`)
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PaneMeta {
     pub id: i32,
@@ -17,6 +17,7 @@ pub struct PaneMeta {
     pub position: u32,
     pub column_idx: u32,
     pub row_idx: u32,
+    pub extra: serde_json::Value,
     pub collection: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -38,6 +39,7 @@ impl From<Pane> for PaneMeta {
             position: p.position,
             column_idx: p.column_idx,
             row_idx: p.row_idx,
+            extra: p.extra,
             collection: p.collection,
             created_at: p.created_at,
             updated_at: p.updated_at,

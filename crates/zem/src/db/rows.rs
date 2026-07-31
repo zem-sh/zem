@@ -136,6 +136,8 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
 pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMeta> {
     let status_str = row_text(row, 7)?;
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
+    let extra_str = row_optional_text(row, 13)?.unwrap_or_default();
+    let extra = parse_json_or_default(&extra_str);
     Ok(PaneMeta {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
@@ -150,9 +152,10 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         position: row_uint(row, 10)?,
         column_idx: row_uint(row, 11)?,
         row_idx: row_uint(row, 12)?,
-        collection: row_optional_text(row, 13)?,
-        created_at: row_text(row, 14)?,
-        updated_at: row_text(row, 15)?,
+        extra,
+        collection: row_optional_text(row, 14)?,
+        created_at: row_text(row, 15)?,
+        updated_at: row_text(row, 16)?,
     })
 }
 
