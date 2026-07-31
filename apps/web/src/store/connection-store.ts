@@ -40,9 +40,16 @@ export interface ServerConfig {
 
 // ─── Active Workspace ──────────────────────────────────────────────────────
 
+export type WorkspaceRole = 'owner' | 'editor' | 'viewer'
+
+export function roleCanEdit(role?: WorkspaceRole | null): boolean {
+  return role !== 'viewer'
+}
+
 export interface ActiveWorkspace {
   workspaceId: number
   workspaceName: string
+  role?: WorkspaceRole
   focusedProjectId: number | null
   focusedTabId: number | null
   focusedPaneId: number | null
@@ -54,6 +61,7 @@ interface ConnectionState {
   servers: ServerConfig[]
   activeServerId: string | null
   activeWorkspace: ActiveWorkspace | null
+  canEdit: boolean
   username: string | null
   wsConnected: boolean
   reconnecting: boolean
@@ -80,6 +88,7 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
       servers: [],
       activeServerId: null,
       activeWorkspace: null,
+      canEdit: true,
       username: null,
       wsConnected: false,
       reconnecting: false,
@@ -132,9 +141,12 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         }))
       },
 
-      setActiveWorkspace: (workspace) => set({ activeWorkspace: workspace }),
+      setActiveWorkspace: (workspace) => set({
+        activeWorkspace: workspace,
+        canEdit: roleCanEdit(workspace.role),
+      }),
 
-      clearActiveWorkspace: () => set({ activeWorkspace: null, reconnecting: false, retryCount: 0 }),
+      clearActiveWorkspace: () => set({ activeWorkspace: null, reconnecting: false, retryCount: 0, canEdit: true }),
 
       setFocusedProject: (projectId) =>
         set((state) => {
@@ -175,6 +187,11 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         activeServerId: state.activeServerId,
         activeWorkspace: state.activeWorkspace,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          useConnectionStore.setState({ canEdit: roleCanEdit(state.activeWorkspace?.role) })
+        }
+      },
     }
   )
 )
@@ -223,6 +240,12 @@ export async function loadWorkspace(): Promise<WorkspaceData | null> {
 
     const workspace = await workspaceApi.get(activeWorkspace.workspaceId)
     if (!workspace) return null
+
+    const role = workspace.role as WorkspaceRole | undefined
+    useConnectionStore.setState({
+      activeWorkspace: { ...activeWorkspace, role },
+      canEdit: roleCanEdit(role),
+    })
 
     return {
       version: 5,

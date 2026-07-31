@@ -17,15 +17,18 @@ export function PaneHeader({
   pane,
   isFocused,
   onFocus,
+  viewer = false,
 }: {
   pane: Pane
   isFocused: boolean
   onFocus: (paneId: number) => void
+  viewer?: boolean
 }) {
   const title = pane.title || pane.kind
   const allPanes = paneRegistry.getAll()
 
   const handleNewPane = (kind: string) => {
+    if (viewer) return
     const s = useLayoutStore.getState()
     const project = s.projects[s.focusedWs]
     if (!project) return
@@ -48,6 +51,7 @@ export function PaneHeader({
   }
 
   const handleSplitDown = (kind: string) => {
+    if (viewer) return
     const s = useLayoutStore.getState()
     const project = s.projects[s.focusedWs]
     if (!project) return
@@ -78,7 +82,7 @@ export function PaneHeader({
         'flex justify-between bg-card mx-2 mt-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
-      onClick={() => onFocus(pane.id)}
+      onClick={() => { if (!viewer) onFocus(pane.id) }}
     >
       <div className='flex items-center gap-2'>
         {/* Drag handle */}
@@ -87,6 +91,7 @@ export function PaneHeader({
           size="icon-xs"
           data-drag-handle
           className="cursor-grab"
+          disabled={viewer}
         >
           <GripVertical className="size-3" />
         </Button>
@@ -94,7 +99,10 @@ export function PaneHeader({
         {/* Icon */}
         <IconPicker
           value={pane.icon ?? null}
-          onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
+          onSelect={(iconValue) => {
+            if (viewer) return
+            updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})
+          }}
         >
           <div className="size-5 flex items-center justify-center hover:bg-secondary rounded cursor-pointer">
             {renderIconOrEmoji(pane.icon ?? null, null, 'size-3.5')}
@@ -110,9 +118,11 @@ export function PaneHeader({
           <button
             onClick={(e) => {
               e.stopPropagation()
+              if (viewer) return
               handleNewPane('terminal')
             }}
             title="New Pane"
+            disabled={viewer}
           >
             <Columns className="size-4" />
           </button>
@@ -127,6 +137,7 @@ export function PaneHeader({
                   key={p.kind}
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (viewer) return
                     handleNewPane(p.kind)
                   }}
                 >
@@ -143,9 +154,11 @@ export function PaneHeader({
           <button
             onClick={(e) => {
               e.stopPropagation()
+              if (viewer) return
               handleSplitDown('terminal')
             }}
             title="Split Down"
+            disabled={viewer}
           >
             <Rows className='size-4' />
           </button>
@@ -160,6 +173,7 @@ export function PaneHeader({
                   key={p.kind}
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (viewer) return
                     handleSplitDown(p.kind)
                   }}
                 >
@@ -176,8 +190,10 @@ export function PaneHeader({
           variant="ghost"
           size="icon-sm"
           className='mx-1'
+          disabled={viewer}
           onClick={(e) => {
             e.stopPropagation()
+            if (viewer) return
             deletePane(pane.id).catch(() => { })
           }}
           title="Close Pane"

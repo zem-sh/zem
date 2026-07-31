@@ -4,7 +4,7 @@ use axum::extract::{Extension, Path};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::api_types::{ApiResponse, ListResponse, validate_name};
@@ -13,7 +13,15 @@ use super::guard::{check_workspace_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
 
-use crate::types::{Workspace, WorkspaceUser};
+use crate::types::{Workspace, WorkspaceRole, WorkspaceUser};
+
+/// Workspace augmented with the calling user's role in it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WorkspaceDetail {
+    #[serde(flatten)]
+    pub workspace: Workspace,
+    pub role: String,
+}
 
 pub fn router(ctx: Arc<AppContext>) -> Router<()> {
     Router::new()
@@ -60,15 +68,24 @@ async fn get_workspace(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<i32>,
     auth: AuthUser,
-) -> Result<Json<ApiResponse<Workspace>>> {
-    check_workspace_access(&ctx, id, &auth, &Permission::Read).await?;
+) -> Result<Json<ApiResponse<WorkspaceDetail>>> {
+    let ws_ctx = check_workspace_access(&ctx, id, &auth, &Permission::Read).await?;
 
     let workspace = ctx
         .db
         .get_workspace(id)
         .await?
         .ok_or_else(|| not_found("workspace not found"))?;
-    Ok(Json(ApiResponse { data: workspace }))
+
+    let role = match ws_ctx.user_role {
+        WorkspaceRole::Owner => "owner",
+        WorkspaceRole::Editor => "editor",
+        WorkspaceRole::Viewer => "viewer",
+    };
+
+    Ok(Json(ApiResponse {
+        data: WorkspaceDetail { workspace, role: role.to_string() },
+    }))
 }
 
 async fn delete_workspace(

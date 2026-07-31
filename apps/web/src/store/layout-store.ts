@@ -17,29 +17,31 @@ import {
 import { paneApi } from '@/lib/api'
 import { invalidateQueries } from '@/lib/queries'
 
-function persistTabPanes(tabId: number, paneIds: number[]) {
+async function persistTabPanes(tabId: number, paneIds: number[]) {
   const s = useLayoutStore.getState()
   const project = s.projects[s.focusedWs]
   if (!project) return
   const tab = getActiveTab(project)
   if (!tab || tab.id !== tabId) return
+  const updates: Promise<unknown>[] = []
   for (const pid of paneIds) {
     const pane = tab.panes.find(p => p.id === pid)
     if (!pane) continue
     const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
     if (colIdx === -1) continue
     const col = tab.columns[colIdx]
-    paneApi.update(pane.id, {
+    updates.push(paneApi.update(pane.id, {
       columnIdx: colIdx,
       rowIdx: pane.rowIndex,
       height: pane.height,
       width: col?.width,
-    }).catch(() => {})
+    }))
   }
+  await Promise.allSettled(updates)
   invalidateQueries({ queryKey: ['panes', tabId] })
 }
 
-function persistColumnWidth(tabId: number, columnId: string) {
+async function persistColumnWidth(tabId: number, columnId: string) {
   const s = useLayoutStore.getState()
   const project = s.projects[s.focusedWs]
   if (!project) return
@@ -48,9 +50,8 @@ function persistColumnWidth(tabId: number, columnId: string) {
   const col = tab.columns.find(c => c.id === columnId)
   if (!col) return
   const colPaneIds = tab.panes.filter(p => p.columnId === columnId).map(p => p.id)
-  for (const pid of colPaneIds) {
-    paneApi.update(pid, { width: col.width }).catch(() => {})
-  }
+  await Promise.allSettled(colPaneIds.map(pid => paneApi.update(pid, { width: col.width })))
+  invalidateQueries({ queryKey: ['panes', tabId] })
 }
 
 // ─── Store interface ──────────────────────────────────────────────────────────

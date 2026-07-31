@@ -14,6 +14,7 @@ import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
+import { useConnectionStore } from '@/store/connection-store'
 import { TabbarActions } from './tabbar-actions'
 
 interface TabBarProps {
@@ -35,6 +36,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const selectTab = useLayoutStore(s => s.selectTab)
   const createTab = useCreateTab()
   const deleteTab = useDeleteTab()
+  const canEdit = useConnectionStore(s => s.canEdit)
   const qc = useQueryClient()
   const { sidebarSide, } = useSidebar()
   const showTrafficLights = sidebarSide === 'right'
@@ -48,6 +50,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const showTabContextMenu = (e: React.MouseEvent, tab: Tab) => {
     e.preventDefault()
     e.stopPropagation()
+    if (!canEdit) return
 
     const items = [
       {
@@ -124,6 +127,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
             orientation="horizontal"
             sensors={sensors}
             onValueChange={(newTabs) => {
+              if (!canEdit) return
               useLayoutStore.setState(s => ({
                 projects: s.projects.map(project =>
                   project.id === projectId
@@ -142,7 +146,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
               {tabs.map(tab => (
                 <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
                   <button
-                    onClick={(e) => { e.stopPropagation(); selectTab(tab.id) }}
+                    onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
                     onContextMenu={(e) => showTabContextMenu(e, tab)}
                     className={cn(
                       'px-2.5 py-1 text-start border border-border w-52 text-sm rounded-md transition-colors bg-pane',
@@ -166,7 +170,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                       />
                     ) : (
                       <span
-                        onDoubleClick={(e) => { e.stopPropagation(); startRename(tab) }}
+                        onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
                       >
                         {tab.name}
                       </span>
@@ -175,6 +179,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                   <button
                     onClick={async (e) => {
                       e.stopPropagation()
+                      if (!canEdit) return
                       const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
           if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
                         const confirmed = await showConfirm({
@@ -195,7 +200,11 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
             </SortableContent>
           </Sortable>
           <Button
-            onClick={(e) => { e.stopPropagation(); createTab.mutate({ projectId, name: 'New Tab' }) }}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!canEdit) return
+              createTab.mutate({ projectId, name: 'New Tab' })
+            }}
             variant="ghost"
             size={"icon-sm"}
           >

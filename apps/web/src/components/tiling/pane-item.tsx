@@ -18,6 +18,7 @@ export function PaneItem({
   onContextMenu,
   onPaneResizeStart,
   onFocus,
+  viewer = false,
 }: {
   pane: Pane
   pos: PaneRect
@@ -30,6 +31,7 @@ export function PaneItem({
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
   onFocus: (paneId: number) => void
+  viewer?: boolean
 }) {
   useEffect(() => {
     if (pane.cwd) {
@@ -77,7 +79,7 @@ export function PaneItem({
         className={cn(
           'w-full h-full pr-2 pb-2 overflow-hidden relative',
         )}
-        onClick={() => onFocus(pane.id)}
+        onClick={() => { if (!viewer) onFocus(pane.id) }}
         onContextMenu={e => {
           if (!isActive) return
           e.preventDefault()
@@ -99,9 +101,10 @@ export function PaneItem({
               pane={pane}
               isFocused={isFocused}
               onFocus={onFocus}
+              viewer={viewer}
             />
           )}
-          <div className="flex-1 w-full min-h-0 overflow-hidden">
+          <div className="flex-1 w-full min-h-0 overflow-hidden relative">
             <PaneViewRenderer
               kind={pane.kind}
               paneId={pane.id}
@@ -109,6 +112,33 @@ export function PaneItem({
               sessionId={String(wsId)}
               params={pane.extra}
             />
+            {viewer && (
+              <div
+                className="absolute inset-0 z-30"
+                title="Read-only"
+                onPointerDown={e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+                onPointerUp={e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+                onKeyDown={e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+                onKeyUp={e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+                onWheel={e => e.stopPropagation()}
+              >
+                <span className="absolute top-1 right-1 text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1.5 py-0.5 rounded bg-pane/80 pointer-events-none">
+                  Read-only
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>

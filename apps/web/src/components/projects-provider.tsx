@@ -67,8 +67,8 @@ function treeToStore(
             cwd: p.cwd ?? undefined,
             extra: p.extra,
             columnId: tile.id,
-            rowIndex: existing?.rowIndex ?? ri,
-            height: existing?.height ?? (tile.paneHeights[ri] ?? 1),
+            rowIndex: ri,
+            height: tile.paneHeights[ri] ?? existing?.height ?? 1,
           })
         })
       }
@@ -81,7 +81,7 @@ function treeToStore(
         const treeIdx = treeTile ? treeTab.tiles.indexOf(treeTile) : -1
         return {
           id: colId,
-          width: existing?.width ?? (treeIdx >= 0 ? (treeTab.tileWidths[treeIdx] ?? 0.5) : 0.5),
+          width: treeIdx >= 0 ? (treeTab.tileWidths[treeIdx] ?? existing?.width ?? 0.5) : (existing?.width ?? 0.5),
         }
       })
 

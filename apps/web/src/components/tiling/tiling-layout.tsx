@@ -9,6 +9,7 @@ import { getColumnPanes, computePaneLayout } from '@/types/tiling'
 import { PaneItem } from './pane-item'
 import { ColumnResizeHandle } from './column-resize-handle'
 import { useSettingsStore } from '@/store/settings-store'
+import { useConnectionStore } from '@/store/connection-store'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 
 export default function TilingLayout() {
@@ -24,6 +25,7 @@ export default function TilingLayout() {
     activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
   } = useSettingsStore()
+  const viewer = !useConnectionStore((s) => s.canEdit)
 
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -89,6 +91,7 @@ export default function TilingLayout() {
   // ── Keyboard shortcuts ────────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!useConnectionStore.getState().canEdit) return
       if (!e.metaKey) return
       if (e.defaultPrevented) return
 
@@ -161,6 +164,7 @@ export default function TilingLayout() {
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       if (!e.metaKey) return
+      if (!useConnectionStore.getState().canEdit) return
       e.preventDefault()
       const direction = e.deltaY > 0 ? 1 : -1
       const s = useLayoutStore.getState()
@@ -183,6 +187,7 @@ export default function TilingLayout() {
   // ── Custom pane drag (Cmd+click, drag handle, move, drop) ─────────────────
   useEffect(() => {
     const startDrag = (paneId: number) => {
+      if (!useConnectionStore.getState().canEdit) return
       const s = useLayoutStore.getState()
       s.setDragState({ wsIdx: s.focusedWs, paneId })
       useStatusBarStore.getState().setStatus('DRAGGING')
@@ -271,6 +276,7 @@ export default function TilingLayout() {
     paneId: number,
     columnId: string,
   ) => {
+    if (viewer) return
     const state = useLayoutStore.getState()
     const project = state.projects[state.focusedWs]
     if (!project) return
@@ -282,7 +288,7 @@ export default function TilingLayout() {
       startY: e.clientY,
       startHeights: colPanes.map(p => p.height),
     })
-  }, [setPaneResizeDrag])
+  }, [setPaneResizeDrag, viewer])
 
   const handleColumnResizeStart = useCallback((
     e: React.MouseEvent,
@@ -290,8 +296,9 @@ export default function TilingLayout() {
     columnId: string,
     startWidth: number,
   ) => {
+    if (viewer) return
     setColumnResizeDrag({ wsIdx, columnId, startX: e.clientX, startWidth })
-  }, [setColumnResizeDrag])
+  }, [setColumnResizeDrag, viewer])
 
   // ── Context menu handler ──────────────────────────────────────────────────
 
@@ -346,6 +353,7 @@ export default function TilingLayout() {
                     onContextMenu={handleContextMenu}
                     onPaneResizeStart={handlePaneResizeStart}
                     onFocus={focusPaneById}
+                    viewer={viewer}
                   />
                 )
               })}
