@@ -21,26 +21,20 @@ export function StatusBar({
         {loading ? 'SYNC' : 'GIT'}
       </span>
       <div className="flex items-center gap-2 shrink-0 px-2 py-1 text-foreground/70 rounded-xl border border-border dark:bg-input/20">
-        {loading ? (
-          <span className="animate-pulse text-muted-foreground">Loading...</span>
-        ) : (
-          <>
-            {stagedCount > 0 && (
-              <span className={cn('shrink-0')}>
-                <span className="text-green-400">{stagedCount}</span> staged
-              </span>
-            )}
-            {unstagedCount > 0 && (
-              <span className={cn('shrink-0')}>
-                <span className="text-yellow-400">{unstagedCount}</span> modified
-              </span>
-            )}
-            {untrackedCount > 0 && (
-              <span className={cn('shrink-0')}>
-                <span className="text-blue-400">{untrackedCount}</span> untracked
-              </span>
-            )}
-          </>
+        {stagedCount > 0 && (
+          <span className={cn('shrink-0')}>
+            <span className="text-green-400">{stagedCount}</span> staged
+          </span>
+        )}
+        {unstagedCount > 0 && (
+          <span className={cn('shrink-0')}>
+            <span className="text-yellow-400">{unstagedCount}</span> modified
+          </span>
+        )}
+        {untrackedCount > 0 && (
+          <span className={cn('shrink-0')}>
+            <span className="text-blue-400">{untrackedCount}</span> untracked
+          </span>
         )}
       </div>
       {!loading && totalChanges > 0 && (

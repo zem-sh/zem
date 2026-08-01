@@ -16,7 +16,6 @@ export function CommitPanel({
   loading,
   disabled,
 }: CommitPanelProps) {
-  const [focused, setFocused] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -44,8 +43,6 @@ export function CommitPanel({
             value={message}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             placeholder="Commit message..."
             className={`w-full resize-none p-1 text-xs outline-none transition-colors disabled:opacity-50`}
             rows={1}

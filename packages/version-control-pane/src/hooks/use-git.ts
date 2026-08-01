@@ -86,7 +86,7 @@ export function useGit() {
 
   const stageFile = useCallback(async (filePath: string) => {
     try {
-      await callPaneMutation('stage_file', { filePath })
+      await callPaneMutation('stage_file', { file: filePath })
       await fetchStatus()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -95,7 +95,7 @@ export function useGit() {
 
   const unstageFile = useCallback(async (filePath: string) => {
     try {
-      await callPaneMutation('unstage_file', { filePath })
+      await callPaneMutation('unstage_file', { file: filePath })
       await fetchStatus()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -122,7 +122,7 @@ export function useGit() {
 
   const discardFile = useCallback(async (filePath: string) => {
     try {
-      await callPaneMutation('discard_file', { filePath })
+      await callPaneMutation('discard_file', { file: filePath })
       await fetchStatus()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -142,7 +142,7 @@ export function useGit() {
 
   const fetchDiff = useCallback(async (filePath: string) => {
     try {
-      const result = await callPaneQuery('get_diff', { filePath })
+      const result = await callPaneQuery('get_diff', { file: filePath })
       return result
     } catch (err) {
       console.error('Failed to fetch diff:', err)
@@ -152,7 +152,7 @@ export function useGit() {
 
   const createBranch = useCallback(async (branchName: string, startPoint?: string) => {
     try {
-      await callPaneMutation('create_branch', { branchName, startPoint })
+      await callPaneMutation('create_branch', { name: branchName, from: startPoint })
       await fetchBranches()
       return true
     } catch (err) {
@@ -163,7 +163,7 @@ export function useGit() {
 
   const checkoutBranch = useCallback(async (branchName: string) => {
     try {
-      await callPaneMutation('checkout_branch', { branchName })
+      await callPaneMutation('checkout_branch', { branch: branchName })
       await fetchStatus()
       await fetchBranches()
       return true
@@ -175,7 +175,7 @@ export function useGit() {
 
   const deleteBranch = useCallback(async (branchName: string) => {
     try {
-      await callPaneMutation('delete_branch', { branchName })
+      await callPaneMutation('delete_branch', { branch: branchName })
       await fetchBranches()
       return true
     } catch (err) {
