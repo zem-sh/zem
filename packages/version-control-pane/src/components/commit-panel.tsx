@@ -69,11 +69,6 @@ export function CommitPanel({
           <div>
             {message.trim() ? `${message.trim().split('\n').filter(Boolean).length} lines` : ''}
           </div>
-          {disabled && (
-            <div>
-              No changes to commit
-            </div>
-          )}
           {message.trim() && !disabled && (
             <div>
               Press ⌘+Enter to commit
