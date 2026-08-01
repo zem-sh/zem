@@ -90,6 +90,14 @@ pub struct GitRemote {
 }
 
 #[derive(Serialize)]
+pub struct GitBranchInfo {
+    pub name: String,
+    pub current: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracking: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct GitStash {
     pub index: usize,
     pub message: String,

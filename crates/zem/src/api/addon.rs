@@ -256,12 +256,23 @@ pub async fn execute_addon_command(
         }
     }
 
+    // Resolve the working directory for the target pane (pane → tab → project
+    // cwd, falling back to the workspace base directory) and forward it to the
+    // addon so commands can run in the project's working directory without the
+    // client passing a cwd.
+    let resolved_cwd = if pane_id > 0 {
+        super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
+    } else {
+        None
+    };
+
     let result = ctx.addon_manager.execute_addon_command(
         &addon_id,
         &command,
         body.params.unwrap_or_default().as_bytes(),
         body.pane.as_deref(),
         if pane_id == 0 { None } else { Some(pane_id) },
+        resolved_cwd.as_deref(),
     ).await?;
 
     let is_final = result.get("is_final").and_then(|v| v.as_bool()).unwrap_or(true);

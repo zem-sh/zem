@@ -6,16 +6,7 @@ use std::time::Duration;
 
 use crate::git;
 
-static CURRENT_CWD: StdMutex<String> = StdMutex::new(String::new());
 static GIT_WATCHER: StdMutex<Option<RecommendedWatcher>> = StdMutex::new(None);
-
-pub fn get_cwd() -> Result<String, String> {
-    CURRENT_CWD.lock().map(|c| c.clone()).map_err(|e| e.to_string())
-}
-
-pub fn set_cwd(cwd: &str) {
-    let _ = CURRENT_CWD.lock().map(|mut c| *c = cwd.to_string());
-}
 
 pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {
     let ctx = ctx.clone();
@@ -101,8 +92,6 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
     if cwd.is_empty() {
         return;
     }
-
-    set_cwd(cwd);
 
     let branches = git::git_branches(cwd.to_string()).unwrap_or_default();
 

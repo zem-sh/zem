@@ -1,26 +1,43 @@
-use crate::git::IntoStringError;
+use crate::git::{GitBranchInfo, IntoStringError};
 use anyhow::{Context, Result};
 use git2::{BranchType, Repository};
 
-pub fn git_branches(repo_path: String) -> Result<Vec<String>, String> {
+pub fn git_branches(repo_path: String) -> Result<Vec<GitBranchInfo>, String> {
     _git_branches(repo_path).into_string_error()
 }
 
-fn _git_branches(repo_path: String) -> Result<Vec<String>> {
+fn _git_branches(repo_path: String) -> Result<Vec<GitBranchInfo>> {
     let repo = Repository::open(&repo_path).context("Failed to open repository")?;
+    let current = repo
+        .head()
+        .ok()
+        .filter(|h| h.is_branch())
+        .and_then(|h| h.shorthand().map(str::to_string))
+        .unwrap_or_default();
+
     let branches = repo
         .branches(Some(BranchType::Local))
         .context("Failed to list branches")?;
 
-    let mut branch_names = Vec::new();
+    let mut branch_infos = Vec::new();
     for branch in branches {
         let (branch, _) = branch.context("Failed to get branch")?;
-        if let Some(name) = branch.name().context("Failed to get branch name")? {
-            branch_names.push(name.to_string());
-        }
+        let name = branch
+            .name()
+            .context("Failed to get branch name")?
+            .ok_or_else(|| anyhow::anyhow!("branch has no name"))?
+            .to_string();
+        let tracking = branch
+            .upstream()
+            .ok()
+            .and_then(|u| u.name().ok().flatten().map(str::to_string));
+        branch_infos.push(GitBranchInfo {
+            current: name == current,
+            name,
+            tracking,
+        });
     }
-
-    Ok(branch_names)
+    Ok(branch_infos)
 }
 
 pub fn git_checkout(repo_path: String, branch_name: String) -> Result<String, String> {

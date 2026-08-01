@@ -2,6 +2,7 @@ import { register, setAddonApi as setTerminalAddonApi, setTokenProvider as setTe
 import { register as registerExplorer, setServerUrl as setExplorerServerUrl, setWorkspaceId as setExplorerWorkspaceId } from '@zem/explorer-pane'
 import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
 import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
+import { register as registerVersionControl, setAddonApi as setVersionControlAddonApi } from '@zem/version-control-pane'
 import { commandApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
@@ -15,16 +16,18 @@ export function registerPanes(): void {
   registerExplorer()
   registerEmpty()
   registerStats()
+  registerVersionControl()
 
   // Inject addon API into panes
   // Commands are routed by addon ID (short key), not via pane-based fallback
   const addonApiImpl = {
-    runPaneCommand: (paneKind: string, command: string, params?: string) =>
-      commandApi.run(command, { addon: paneKind, pane: paneKind, params }).then(r => r.data)
+    runPaneCommand: (paneKind: string, command: string, params?: string, paneId?: number) =>
+      commandApi.run(command, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data)
   }
   setTerminalAddonApi(addonApiImpl)
   setEmptyAddonApi(addonApiImpl)
   setStatsAddonApi(addonApiImpl)
+  setVersionControlAddonApi(addonApiImpl)
 
   // Set up token provider for terminal pane WebSocket connections
   setTerminalTokenProvider(async (kind: string, resourceId?: number) => {

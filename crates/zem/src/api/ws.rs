@@ -152,7 +152,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     }
 
     // Look up pane info
-    let (pane_kind, tab_id, project_id, extra, saved_cwd) = {
+    let (pane_kind, tab_id, project_id, extra) = {
         let pane = match ctx.db.get_pane(pane_id).await {
             Ok(Some(p)) => p,
             _ => {
@@ -177,15 +177,17 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                 return;
             }
         };
-        (pane.kind, pane.tab_id, tab.project_id, pane.extra.to_string(), pane.cwd.clone())
+        (pane.kind, pane.tab_id, tab.project_id, pane.extra.to_string())
     };
 
-    // Fall back to frontend-supplied CWD if DB doesn't have one
-    let cwd = saved_cwd.or_else(|| {
-        serde_json::from_slice::<serde_json::Value>(&init.data)
-            .ok()
-            .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
-    });
+    // Resolve the working directory from the project (pane → tab → project),
+    // falling back to the frontend-supplied CWD for legacy panes.
+    let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
+        .or_else(|| {
+            serde_json::from_slice::<serde_json::Value>(&init.data)
+                .ok()
+                .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
+        });
     tracing::info!("pane {} reconnect: using cwd={:?}, extra={}", pane_id, cwd, extra);
     let (extra_out, _collection) = match ctx.addon_manager.on_create(
         pane_id, tab_id, project_id, cwd.as_deref(), &extra, &pane_kind,

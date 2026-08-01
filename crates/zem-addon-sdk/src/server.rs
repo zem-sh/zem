@@ -237,6 +237,7 @@ impl JsonServer {
         let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
         let pane = params.get("pane").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let command = params.get("command").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
 
         let payload = base64::engine::general_purpose::STANDARD.decode(payload_b64).unwrap_or_default();
@@ -258,6 +259,7 @@ impl JsonServer {
             let result = {
                 let mut ctx = ctx_clone.lock().await;
                 ctx.set_pane_id(pane_id);
+                ctx.set_resolved_cwd(&cwd);
                 ctx.payload = payload;
                 handler(Some(&payload_str), &mut ctx).await
             };

@@ -1,0 +1,285 @@
+import { useEffect } from 'react'
+import { usePane, type PaneComponentProps } from '@zem/pane'
+import { GitBranch } from '@mynaui/icons-react'
+import { useStore } from './store'
+import { useGit, setAddonApi } from './hooks/use-git'
+import { useGitHub } from './hooks/use-github'
+import { Tabs } from './components/tabs'
+import { Toolbar } from './components/toolbar'
+import { ChangesList } from './components/changes-list'
+import { CommitPanel } from './components/commit-panel'
+import { DiffView } from './components/diff-view'
+import { StatusBar } from './components/status-bar'
+import { GithubTab } from './components/github/github-tab'
+import type { DiffInfo } from './types'
+import { versionControlLaunchSchema } from './launch-schema'
+
+// Self-inject CSS
+// @ts-ignore
+import styles from './styles.css?inline'
+if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="version-control"]')) {
+  const s = document.createElement('style')
+  s.textContent = styles
+  s.setAttribute('data-pane-css', 'version-control')
+  document.head.appendChild(s)
+}
+
+const paneRegistry = (window as any).__zemPaneRegistry
+
+// Export setAddonApi for the app to inject the API
+export { setAddonApi }
+
+export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
+  const {
+    status,
+    loading,
+    error,
+    selectedFile,
+    commitMessage,
+    showDiff,
+    diffContent,
+    activeTab,
+    branches,
+    stashes,
+    setActiveTab,
+    setSelectedFile,
+    setCommitMessage,
+    setShowDiff,
+    setDiffContent,
+  } = useStore()
+
+  const git = useGit()
+  const github = useGitHub()
+
+  // Set the pane ID so the addon knows which pane to use
+  useEffect(() => {
+    git.setPaneId(paneId)
+    github.setPaneId(paneId)
+  }, [paneId])
+
+  const { rootRef } = usePane(
+    paneId,
+    isFocused,
+    () => { /* focus handling */ },
+    (action, path) => {
+      if (action === 'refresh') {
+        git.fetchStatus()
+        git.fetchBranches()
+        git.fetchStashes()
+      } else if (action === 'stage' && path) {
+        git.stageFile(path)
+      } else if (action === 'unstage' && path) {
+        git.unstageFile(path)
+      } else if (action === 'discard' && path) {
+        git.discardFile(path)
+      } else if (action === 'commit') {
+        handleCommit()
+      }
+    }
+  )
+
+  const handleCommit = async () => {
+    const success = await git.commit(commitMessage)
+    if (success) {
+      setCommitMessage('')
+    }
+  }
+
+  const handleShowDiff = async (filePath: string) => {
+    const diff = await git.fetchDiff(filePath)
+    if (diff) {
+      setDiffContent(diff as DiffInfo)
+      setShowDiff(true)
+    }
+  }
+
+  const refreshGit = () => {
+    git.fetchStatus()
+    git.fetchBranches()
+    git.fetchStashes()
+  }
+
+  // Initial load
+  useEffect(() => {
+    refreshGit()
+
+    // Refresh when the addon's git watcher detects actual changes. The watcher
+    // updates the git actions (git_branch/git_changes/git_remote_status) which
+    // broadcasts an `addon_action_updated` event. No polling needed.
+    const handler = (e: Event) => {
+      const payload = (e as CustomEvent).detail
+      if (payload?.addon_id === 'com.zem.version-control') {
+        refreshGit()
+        // Push/fetch can change PR state; keep GitHub data fresh when connected.
+        if (useStore.getState().githubStatus?.configured) {
+          github.fetchStatus()
+        }
+      }
+    }
+    window.addEventListener('addon_action_updated', handler)
+
+    return () => {
+      window.removeEventListener('addon_action_updated', handler)
+      git.stopPolling()
+    }
+  }, [])
+
+  const files = status?.files || []
+  const stagedFiles = files.filter((f) => f.staged)
+  const unstagedFiles = files.filter((f) => !f.staged && f.status !== 'untracked')
+  const untrackedFiles = files.filter((f) => f.status === 'untracked')
+  const totalChanges = stagedFiles.length + unstagedFiles.length + untrackedFiles.length
+
+  return (
+    <div ref={rootRef} className="w-full h-full flex flex-col text-xs min-h-0">
+      <div className='flex justify-between'>
+        <Tabs
+          active={activeTab}
+          gitCount={totalChanges}
+          onChange={setActiveTab}
+        />
+
+        {status && (
+          <Toolbar
+            branch={status.branch}
+            loading={loading}
+            ahead={status.ahead}
+            behind={status.behind}
+            branches={branches}
+            stashes={stashes}
+            onRefresh={refreshGit}
+            onPush={git.push}
+            onPull={git.pull}
+            onFetch={git.fetch}
+            onStash={() => git.createStash()}
+            onCheckoutBranch={git.checkoutBranch}
+            onStageAll={git.stageAll}
+            onUnstageAll={git.unstageAll}
+            onPopStash={git.popStash}
+            onDropStash={git.dropStash}
+          />
+        )}
+      </div>
+
+      {activeTab === 'github' ? (
+        <GithubTab currentBranch={status?.branch || ''} />
+      ) : (
+        <>
+          <div className="flex-1 overflow-y-auto vcs-scroll min-h-0">
+            {loading && !status ? (
+              <div className="flex items-center justify-center h-full text-muted-foreground">
+                Loading repository status...
+              </div>
+            ) : error ? (
+              <div className="p-4 text-red-400 text-xs">{error}</div>
+            ) : !status ? (
+              <div className="flex items-center justify-center h-full text-muted-foreground">
+                Not a git repository
+              </div>
+            ) : (
+              <div>
+
+                <CommitPanel
+                  message={commitMessage}
+                  onChange={setCommitMessage}
+                  onCommit={handleCommit}
+                  loading={loading}
+                  disabled={totalChanges === 0}
+                />
+
+                <ChangesList
+                  status={status}
+                  selectedFile={selectedFile}
+                  onSelect={setSelectedFile}
+                  onStage={git.stageFile}
+                  onUnstage={git.unstageFile}
+                  onDiscard={git.discardFile}
+                  onShowDiff={handleShowDiff}
+                />
+              </div>
+            )}
+          </div>
+
+          {showDiff && diffContent && (
+            <DiffView
+              diff={diffContent}
+              onClose={() => {
+                setShowDiff(false)
+                setDiffContent(null)
+              }}
+            />
+          )}
+
+
+          {status && (
+            <StatusBar
+              stagedCount={stagedFiles.length}
+              unstagedCount={unstagedFiles.length}
+              untrackedCount={untrackedFiles.length}
+              loading={loading}
+            />
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function register(): void {
+  paneRegistry.register({
+    kind: 'version-control',
+    title: 'Version Control',
+    icon: ({ className }: { className?: string }) => (
+      <GitBranch className={className} />
+    ),
+    component: VersionControlPane,
+    launchSchema: versionControlLaunchSchema,
+    contextMenuActions: (paneId: number, targetPath?: string) => {
+      return [
+        {
+          label: 'Refresh',
+          shortcut: 'r',
+          action: () => {
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'refresh' } }))
+          }
+        },
+        ...(targetPath ? [
+          {
+            label: 'Stage',
+            shortcut: 's',
+            action: () => {
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'stage', path: targetPath } }))
+            }
+          },
+          {
+            label: 'Discard',
+            shortcut: 'd',
+            danger: true,
+            action: () => {
+              window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'discard', path: targetPath } }))
+            }
+          }
+        ] : [])
+      ]
+    },
+    registerKeyboardShortcuts() {
+      return [
+        {
+          key: 'g',
+          meta: true,
+          shift: true,
+          description: 'Open Version Control pane',
+          action: () => {
+            window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'version-control' } }))
+          },
+        },
+      ]
+    },
+  })
+}
+
+export function unregister(): void {
+  paneRegistry.unregister('version-control')
+}
+
+export const registerVersionControlPane = register

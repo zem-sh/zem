@@ -52,6 +52,7 @@ impl AddonManager {
         payload: &[u8],
         pane: Option<&str>,
         pane_id: Option<i32>,
+        cwd: Option<&str>,
     ) -> Result<serde_json::Value> {
         let entry = if addon_id.is_empty() {
             let pane_name = pane.unwrap_or("");
@@ -65,6 +66,7 @@ impl AddonManager {
                 "pane_id": pane_id.unwrap_or(0),
                 "pane": pane.unwrap_or(""),
                 "command": command,
+                "cwd": cwd.unwrap_or(""),
                 "payload": base64::engine::general_purpose::STANDARD.encode(payload),
             }))
             .await

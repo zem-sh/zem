@@ -2,7 +2,7 @@ import { apiPost, isCommandReadOnly } from '../api-client'
 import { useConnectionStore } from '@/store/connection-store'
 
 export const commandApi = {
-  run: async (command: string, opts?: { addon?: string; pane?: string; params?: string }) => {
+  run: async (command: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) => {
     const addonId = opts?.addon ?? ''
     const { canEdit } = useConnectionStore.getState()
     if (!canEdit && !(await isCommandReadOnly(addonId, command))) {
@@ -11,7 +11,7 @@ export const commandApi = {
     const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
     const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
       `/api/addon/${addonId}/commands/${command}`,
-      { params: opts?.params ?? '', pane: opts?.pane ?? '', workspace_id: workspaceId },
+      { params: opts?.params ?? '', pane: opts?.pane ?? '', pane_id: opts?.paneId ?? null, workspace_id: workspaceId },
     )
     const result = res.data
     return {

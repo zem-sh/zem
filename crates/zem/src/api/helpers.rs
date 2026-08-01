@@ -91,3 +91,25 @@ pub async fn get_workspace_id_for_pane(db: &crate::db::Database, pane_id: i32) -
     let pane = db.get_pane(pane_id).await.ok().flatten()?;
     get_workspace_id_for_tab(db, pane.tab_id).await
 }
+
+/// Resolve the working directory for a project: `Project.cwd` first, then
+/// `Project.base_directory`, then the workspace `base_directory`.
+pub async fn resolve_project_cwd(db: &crate::db::Database, project_id: i32) -> Option<String> {
+    let project = db.get_project(project_id).await.ok().flatten()?;
+    if let Some(cwd) = project.cwd.filter(|c| !c.is_empty()) {
+        return Some(cwd);
+    }
+    if let Some(base) = project.base_directory.filter(|c| !c.is_empty()) {
+        return Some(base);
+    }
+    let workspace = db.get_workspace(project.workspace_id).await.ok().flatten()?;
+    workspace.base_directory.filter(|b| !b.is_empty())
+}
+
+/// Resolve the working directory for a pane by following
+/// pane → tab → project and falling back to the workspace base directory.
+pub async fn resolve_pane_cwd(db: &crate::db::Database, pane_id: i32) -> Option<String> {
+    let pane = db.get_pane(pane_id).await.ok().flatten()?;
+    let tab = db.get_tab(pane.tab_id).await.ok().flatten()?;
+    resolve_project_cwd(db, tab.project_id).await
+}

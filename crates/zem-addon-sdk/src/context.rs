@@ -89,6 +89,7 @@ pub struct AddonContext {
     client: Arc<Mutex<JsonClient>>,
     pane_id: i32,
     addon_id: String,
+    cwd: String,
     pub payload: Vec<u8>,
 }
 
@@ -99,6 +100,7 @@ impl AddonContext {
             client: Arc::new(Mutex::new(JsonClient::new(path.to_string()))),
             pane_id,
             addon_id: addon_id.to_string(),
+            cwd: String::new(),
             payload: Vec::new(),
         }
     }
@@ -109,6 +111,16 @@ impl AddonContext {
 
     pub fn pane_id(&self) -> i32 {
         self.pane_id
+    }
+
+    /// The resolved project working directory for the current pane, injected by
+    /// the server (pane → tab → project cwd). Empty when unknown.
+    pub fn cwd(&self) -> &str {
+        &self.cwd
+    }
+
+    pub(crate) fn set_resolved_cwd(&mut self, cwd: &str) {
+        self.cwd = cwd.to_string();
     }
 
     pub fn payload<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {

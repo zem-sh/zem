@@ -1,0 +1,145 @@
+export type FileStatus = 'modified' | 'staged' | 'untracked' | 'deleted' | 'renamed' | 'conflict'
+
+export interface ChangedFile {
+  path: string
+  status: FileStatus
+  staged: boolean
+  additions?: number
+  deletions?: number
+}
+
+export interface GitStatus {
+  branch: string
+  upstream?: string
+  ahead?: number
+  behind?: number
+  files: ChangedFile[]
+  stagedCount: number
+  unstagedCount: number
+  untrackedCount: number
+}
+
+export interface CommitInfo {
+  hash: string
+  message: string
+  author: string
+  date: string
+}
+
+export interface DiffInfo {
+  filePath: string
+  hunks: DiffHunk[]
+}
+
+export interface DiffHunk {
+  oldStart: number
+  oldCount: number
+  newStart: number
+  newCount: number
+  lines: DiffLine[]
+}
+
+export interface DiffLine {
+  type: 'context' | 'addition' | 'deletion'
+  content: string
+  oldLine?: number
+  newLine?: number
+}
+
+export interface BranchInfo {
+  name: string
+  current: boolean
+  tracking?: string
+}
+
+export interface StashInfo {
+  index: number
+  message: string
+}
+
+export interface PaneState {
+  status: GitStatus | null
+  loading: boolean
+  error: string | null
+  selectedFile: string | null
+  commitMessage: string
+  showDiff: boolean
+  diffContent: DiffInfo | null
+  branches: BranchInfo[]
+  stashes: StashInfo[]
+}
+
+export type VersionControlTab = 'git' | 'github'
+
+export interface GithubRepoInfo {
+  owner: string
+  name: string
+  url: string
+  description?: string
+  default_branch: string
+  private: boolean
+  stars: number
+  forks: number
+  open_issues: number
+  pushed_at?: string
+}
+
+export interface GithubUser {
+  login: string
+  name?: string
+  avatar_url?: string
+  url: string
+}
+
+export interface GithubRateLimit {
+  remaining: number
+  limit: number
+  reset_at?: string
+}
+
+export interface GithubStatus {
+  owner: string
+  repo: string
+  configured: boolean
+  error?: string
+  repoInfo?: GithubRepoInfo
+  user?: GithubUser
+  rate?: GithubRateLimit
+}
+
+export interface GithubPullRequest {
+  number: number
+  title: string
+  state: string
+  draft: boolean
+  body?: string
+  author?: string
+  head: string
+  base: string
+  html_url: string
+  updated_at?: string
+  additions?: number
+  deletions?: number
+  changed_files?: number
+}
+
+export interface GithubIssue {
+  number: number
+  title: string
+  state: string
+  author?: string
+  created_at?: string
+  updated_at?: string
+  comments: number
+  labels: string[]
+  is_pull_request: boolean
+  html_url: string
+}
+
+export interface GithubReview {
+  user?: string
+  state: string
+  submitted_at?: string
+}
+
+export type GithubSegment = 'pulls' | 'issues'
