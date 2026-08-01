@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { adminApi, addonApi, type AdminUser, type AddonMeta } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
-import { SettingsDialogLayout } from '../settings-dialog-layout'
+import { SettingsDialogLayout, type NavItem } from '../settings-dialog-layout'
 import { ServerLogs } from '../server-logs'
 import { UsersPanel } from './users'
 import { AddonsPanel } from './addons'
@@ -11,6 +11,7 @@ import { DatabasePanel } from './database'
 import { ActionPanel } from './action'
 import { CollectionsPanel } from './collections'
 import { WorkspacesPanel } from './workspaces'
+import { useWorkspaces } from '@/lib/queries'
 
 interface AdminDialogProps {
   open: boolean
@@ -21,12 +22,11 @@ interface AdminDialogProps {
   initialWorkspaceId?: number
 }
 
-const adminNav = [
+const STATIC_NAV: NavItem[] = [
   { value: 'info', label: 'Server' },
-  { value: 'workspaces', label: 'Workspaces' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
-      { value: 'actions', label: 'Actions' },
+  { value: 'actions', label: 'Actions' },
   { value: 'collections', label: 'Collections' },
   { value: 'presets', label: 'Presets' },
   { value: 'database', label: 'Database' },
@@ -35,7 +35,8 @@ const adminNav = [
 
 export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, initialTab, initialWorkspaceId }: AdminDialogProps) {
   const { showToast } = useToast()
-  const [tab, setTab] = useState(initialTab || 'info')
+  const { data: workspaces = [] } = useWorkspaces(open)
+  const [tab, setTab] = useState<string>(initialTab === 'workspaces' ? 'info' : (initialTab || 'info'))
   const [users, setUsers] = useState<AdminUser[]>([])
   const [addons, setAddons] = useState<AddonMeta[]>([])
   const [loading, setLoading] = useState(false)
@@ -44,6 +45,26 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
     if (!open) return
     loadData()
   }, [open])
+
+  // Once workspaces load, resolve an initial "workspaces" tab into a specific workspace tab
+  useEffect(() => {
+    if (!open || initialTab !== 'workspaces' || tab.startsWith('workspace:')) return
+    if (initialWorkspaceId && workspaces.some((w: any) => w.id === initialWorkspaceId)) {
+      setTab(`workspace:${initialWorkspaceId}`)
+    } else if (workspaces.length > 0) {
+      setTab(`workspace:${workspaces[0].id}`)
+    }
+  }, [open, initialTab, initialWorkspaceId, workspaces, tab])
+
+  const workspaceNav: NavItem[] = useMemo(() => {
+    return workspaces.map((w: any) => ({
+      value: `workspace:${w.id}`,
+      label: w.name,
+      section: 'Workspaces',
+    }))
+  }, [workspaces])
+
+  const adminNav = useMemo(() => [...STATIC_NAV, ...workspaceNav], [workspaceNav])
 
   const loadData = async () => {
     setLoading(true)
@@ -104,8 +125,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
       onTabChange={setTab}
       loading={loading}
     >
-      {tab === 'workspaces' ? (
-        <WorkspacesPanel initialWorkspaceId={initialWorkspaceId} />
+      {tab.startsWith('workspace:') ? (
+        <WorkspacesPanel workspaceId={Number(tab.slice('workspace:'.length))} />
       ) : tab === 'users' ? (
         <UsersPanel
           users={users}

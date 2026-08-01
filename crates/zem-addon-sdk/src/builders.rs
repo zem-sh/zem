@@ -203,6 +203,26 @@ impl Pane {
         self
     }
 
+    /// Add a read-only query command to this pane.
+    pub fn query<F, Fut>(mut self, name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        self.commands.push(Command::query(name, f));
+        self
+    }
+
+    /// Add a mutating command to this pane.
+    pub fn mutation<F, Fut>(mut self, name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        self.commands.push(Command::mutation(name, f));
+        self
+    }
+
     pub fn on_create<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(i32, &str, &serde_json::Value, &mut AddonContext) -> Fut + Send + Sync + 'static,

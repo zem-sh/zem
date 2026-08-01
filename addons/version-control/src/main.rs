@@ -4,35 +4,10 @@ mod status;
 mod types;
 
 use serde_json::json;
-use zem_addon_sdk::{init, Addon, Command, Event, Pane, Action};
+use zem_addon_sdk::{init, Addon, Event, Pane, Action};
 
 use handlers::*;
 use status::{set_idle_status, setup_git_watcher, update_status_bar};
-
-macro_rules! cmd {
-    ($name:expr, $handler:ident) => {
-        Command::mutation($name, |payload, _ctx| {
-            let payload = payload.map(|s| s.to_string());
-            async move { $handler(payload.as_deref()).await }
-        })
-    };
-    ($name:expr, $handler:ident, ctx) => {
-        Command::mutation($name, |payload, ctx| {
-            let payload = payload.map(|s| s.to_string());
-            let mut ctx = ctx.clone();
-            async move { $handler(payload.as_deref(), &mut ctx).await }
-        })
-    };
-}
-
-macro_rules! cmd_query {
-    ($name:expr, $handler:ident) => {
-        Command::query($name, |payload, _ctx| {
-            let payload = payload.map(|s| s.to_string());
-            async move { $handler(payload.as_deref()).await }
-        })
-    };
-}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -98,27 +73,90 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         })
         .pane(
             Pane::new("version-control")
-                .command(cmd_query!("get_status", handle_get_status))
-                .command(cmd!("stage_file", handle_stage_file))
-                .command(cmd!("unstage_file", handle_unstage_file))
-                .command(cmd!("stage_all", handle_stage_all))
-                .command(cmd!("unstage_all", handle_unstage_all))
-                .command(cmd!("discard_file", handle_discard_file))
-                .command(cmd!("commit", handle_commit))
-                .command(cmd_query!("get_log", handle_get_log))
-                .command(cmd_query!("get_diff", handle_get_diff))
-                .command(cmd_query!("get_diff_stats", handle_get_diff_stats))
-                .command(cmd!("create_branch", handle_create_branch))
-                .command(cmd!("checkout_branch", handle_checkout_branch))
-                .command(cmd!("delete_branch", handle_delete_branch))
-                .command(cmd_query!("list_branches", handle_list_branches))
-                .command(cmd!("push", handle_push))
-                .command(cmd!("pull", handle_pull))
-                .command(cmd!("fetch", handle_fetch))
-                .command(cmd_query!("get_stashes", handle_get_stashes))
-                .command(cmd!("create_stash", handle_create_stash))
-                .command(cmd!("pop_stash", handle_pop_stash))
-                .command(cmd!("drop_stash", handle_drop_stash))
+                .query("get_status", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_get_status(payload.as_deref()).await }
+                })
+                .mutation("stage_file", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_stage_file(payload.as_deref()).await }
+                })
+                .mutation("unstage_file", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_unstage_file(payload.as_deref()).await }
+                })
+                .mutation("stage_all", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_stage_all(payload.as_deref()).await }
+                })
+                .mutation("unstage_all", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_unstage_all(payload.as_deref()).await }
+                })
+                .mutation("discard_file", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_discard_file(payload.as_deref()).await }
+                })
+                .mutation("commit", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_commit(payload.as_deref()).await }
+                })
+                .query("get_log", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_get_log(payload.as_deref()).await }
+                })
+                .query("get_diff", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_get_diff(payload.as_deref()).await }
+                })
+                .query("get_diff_stats", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_get_diff_stats(payload.as_deref()).await }
+                })
+                .mutation("create_branch", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_create_branch(payload.as_deref()).await }
+                })
+                .mutation("checkout_branch", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_checkout_branch(payload.as_deref()).await }
+                })
+                .mutation("delete_branch", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_delete_branch(payload.as_deref()).await }
+                })
+                .query("list_branches", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_list_branches(payload.as_deref()).await }
+                })
+                .mutation("push", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_push(payload.as_deref()).await }
+                })
+                .mutation("pull", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_pull(payload.as_deref()).await }
+                })
+                .mutation("fetch", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_fetch(payload.as_deref()).await }
+                })
+                .query("get_stashes", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_get_stashes(payload.as_deref()).await }
+                })
+                .mutation("create_stash", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_create_stash(payload.as_deref()).await }
+                })
+                .mutation("pop_stash", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_pop_stash(payload.as_deref()).await }
+                })
+                .mutation("drop_stash", |payload, _ctx| {
+                    let payload = payload.map(|s| s.to_string());
+                    async move { handle_drop_stash(payload.as_deref()).await }
+                })
                 .on_create(|_pane_id, cwd, _extra, ctx| {
                     let ctx = ctx.clone();
                     let cwd = cwd.to_string();

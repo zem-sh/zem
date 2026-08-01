@@ -20,30 +20,23 @@ interface DirHit {
 }
 
 interface WorkspacesPanelProps {
-  initialWorkspaceId?: number
+  workspaceId: number
 }
 
-export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
+export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
   const { showToast } = useToast()
   const qc = useQueryClient()
 
   const { data: workspaces = [], isLoading } = useWorkspaces()
-  const [selectedId, setSelectedId] = useState<number | null>(initialWorkspaceId ?? null)
 
-  useEffect(() => {
-    if (workspaces.length > 0 && !selectedId) {
-      setSelectedId(workspaces[0].id)
-    }
-  }, [workspaces])
-
-  const selectedWs = workspaces.find((w: any) => w.id === selectedId)
-  const { data: wsDetail } = useWorkspace(selectedId ?? undefined)
+  const selectedWs = workspaces.find((w: any) => w.id === workspaceId)
+  const { data: wsDetail } = useWorkspace(workspaceId)
 
   const rename = useRenameWorkspace()
   const setBaseDir = useSetWorkspaceBaseDirectory()
   const lockWs = useLockWorkspace()
   const unlockWs = useUnlockWorkspace()
-  const { data: users = [] } = useWorkspaceUsers(selectedId ?? undefined)
+  const { data: users = [] } = useWorkspaceUsers(workspaceId)
   const addUser = useAddWorkspaceUser()
   const removeUser = useRemoveWorkspaceUser()
 
@@ -71,7 +64,7 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
     setShowDropdown(false)
     setAddUserOpen(false)
     setUserSearchQuery('')
-  }, [selectedId])
+  }, [workspaceId])
 
   useEffect(() => {
     if (editingName && nameInputRef.current) {
@@ -174,8 +167,8 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
   // ─── Handlers ─────────────────────────────────────────────────────────────
 
   const handleRename = async () => {
-    if (!selectedId || !nameValue.trim()) return
-    rename.mutate({ id: selectedId, name: nameValue.trim() }, {
+    if (!nameValue.trim()) return
+    rename.mutate({ id: workspaceId, name: nameValue.trim() }, {
       onSuccess: () => {
         setEditingName(false)
         showToast({ title: 'Workspace renamed', status: 'success' })
@@ -187,8 +180,7 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
   }
 
   const handleSaveBaseDirectory = async () => {
-    if (!selectedId) return
-    setBaseDir.mutate({ id: selectedId, baseDirectory: selectedPath }, {
+    setBaseDir.mutate({ id: workspaceId, baseDirectory: selectedPath }, {
       onSuccess: () => {
         showToast({ title: 'Base directory updated', status: 'success' })
       },
@@ -199,14 +191,13 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
   }
 
   const handleToggleLock = async () => {
-    if (!selectedId) return
     if (wsDetail?.locked) {
-      unlockWs.mutate(selectedId, {
+      unlockWs.mutate(workspaceId, {
         onSuccess: () => showToast({ title: 'Workspace unlocked', status: 'success' }),
         onError: (e: any) => showToast({ title: 'Failed to unlock', description: e?.message, status: 'error' }),
       })
     } else {
-      lockWs.mutate(selectedId, {
+      lockWs.mutate(workspaceId, {
         onSuccess: () => showToast({ title: 'Workspace locked', status: 'success' }),
         onError: (e: any) => showToast({ title: 'Failed to lock', description: e?.message, status: 'error' }),
       })
@@ -214,8 +205,7 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
   }
 
   const handleAddUser = async (userId: string, role: string) => {
-    if (!selectedId) return
-    addUser.mutate({ id: selectedId, userId, role }, {
+    addUser.mutate({ id: workspaceId, userId, role }, {
       onSuccess: () => {
         setAddUserOpen(false)
         setUserSearchQuery('')
@@ -228,8 +218,7 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
   }
 
   const handleRemoveUser = async (userId: string) => {
-    if (!selectedId) return
-    removeUser.mutate({ id: selectedId, userId }, {
+    removeUser.mutate({ id: workspaceId, userId }, {
       onSuccess: () => {
         showToast({ title: 'User removed from workspace', status: 'success' })
       },
@@ -257,28 +246,9 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Workspace tab bar */}
-      <div className="flex gap-0.5 px-3 pt-3 overflow-x-auto shrink-0 border-b border-border">
-        {workspaces.map((ws: any) => (
-          <button
-            key={ws.id}
-            onClick={() => setSelectedId(ws.id)}
-            className={cn(
-              "text-xs px-3 py-1.5 rounded-t-md transition-colors whitespace-nowrap cursor-pointer",
-              selectedId === ws.id
-                ? "bg-card text-foreground font-medium border border-border border-b-transparent -mb-px"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {ws.name}
-            {ws.locked && <Lock className="size-2.5 inline ml-1" />}
-          </button>
-        ))}
-      </div>
-
       {/* Settings content */}
       {selectedWs && (
-        <div className="flex-1 overflow-auto p-3 space-y-4">
+        <div>
           {/* Name */}
           <SettingsSection
             title="NAME"
@@ -310,10 +280,9 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
           <SettingsSection
             title="BASE DIRECTORY"
             description="Restrict this workspace's file operations to a specific directory."
+            firstSection={false}
             actions={
               <Button
-                size="sm"
-                className="h-7 text-xs"
                 onClick={handleSaveBaseDirectory}
                 disabled={!hasBaseDirChanges || setBaseDir.isPending}
               >
@@ -403,25 +372,26 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
           </SettingsSection>
 
           {/* Lock/Unlock */}
-          <SettingsSection title="ACCESS">
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <div className="flex items-center gap-2">
-                {wsDetail?.locked ? (
-                  <Lock className="size-4 text-destructive" />
-                ) : (
-                  <Unlock className="size-4 text-muted-foreground" />
-                )}
-                <span className="text-xs">{wsDetail?.locked ? 'Locked' : 'Unlocked'}</span>
-              </div>
+          <SettingsSection title="ACCESS"
+
+            firstSection={false}
+            actions={
               <Button
                 variant={wsDetail?.locked ? 'outline' : 'default'}
-                size="sm"
-                className="h-7 text-xs"
                 onClick={handleToggleLock}
                 disabled={lockWs.isPending || unlockWs.isPending}
               >
                 {wsDetail?.locked ? 'Unlock' : 'Lock'}
               </Button>
+            }
+          >
+            <div className="flex items-center gap-2">
+              {wsDetail?.locked ? (
+                <Lock className="size-4 text-destructive" />
+              ) : (
+                <Unlock className="size-4 text-muted-foreground" />
+              )}
+              <span className="text-xs">{wsDetail?.locked ? 'Locked' : 'Unlocked'}</span>
             </div>
             {wsDetail?.locked && (
               <p className="text-[10px] text-destructive/70 px-2 pb-1">
@@ -433,8 +403,9 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
           {/* Users */}
           <SettingsSection
             title="USERS"
+            firstSection={false}
             actions={
-              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAddUserOpen(true)}>
+              <Button variant="ghost" onClick={() => setAddUserOpen(true)}>
                 Add User
               </Button>
             }
@@ -444,8 +415,8 @@ export function WorkspacesPanel({ initialWorkspaceId }: WorkspacesPanelProps) {
             ) : (
               <div>
                 <div className="flex items-center px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-                  <span className="flex-1">User</span>
-                  <span className="w-20">Role</span>
+                  <span className="flex-1">username</span>
+                  <span className="w-20">role</span>
                   <span className="w-8" />
                 </div>
                 {users.map((wu: any, i: number) => {

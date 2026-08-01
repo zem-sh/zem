@@ -100,9 +100,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .choice("iso", "ISO (2024-01-20)"),
         )
         .pane(
-            Pane::new("general").command(Command::query("is_ok", |_pane, _ctx| async {
+            Pane::new("general").query("is_ok", |_pane, _ctx| async {
                 Ok(json!({ "success": true, "data": { "status": "ok" } }))
-            })),
+            }),
         );
 
     init(addon).await

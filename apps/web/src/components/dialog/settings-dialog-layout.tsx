@@ -36,7 +36,7 @@ export function SettingsDialogLayout({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-6xl h-[50vh] overflow-hidden flex p-0 gap-0 bg-secondary">
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <nav className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background">
+        <nav className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background overflow-y-auto scrollbar-none">
           <div className="px-3 py-4 border-b border-border">
             <h2 className="text-sm font-semibold text-foreground truncate">{title}</h2>
             {subtitle && (

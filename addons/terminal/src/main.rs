@@ -89,40 +89,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(rx)
                     }
                 })
-                .command(
-                    zem_addon_sdk::Command::mutation("kill", move |_pane, ctx| {
-                        let mgr = kill_mgr.clone();
-                        let pane_id = ctx.pane_id();
-                        let payload = ctx.payload.clone();
-                        async move {
-                            let payload_str = String::from_utf8_lossy(&payload);
-                            let parsed: serde_json::Value = serde_json::from_str(&payload_str).unwrap_or_default();
-                            let id = parsed.get("id").and_then(|v| v.as_i64()).unwrap_or(pane_id as i64) as i32;
-                            mgr.destroy(id, "disconnected").await;
-                            Ok(serde_json::json!({ "ok": true }))
-                        }
-                    }),
-                )
-                .command(
-                    zem_addon_sdk::Command::mutation("spawn", move |_pane, _ctx| {
-                        async move {
-                            // Session creation is handled by on_create with the correct CWD.
-                            // This command just signals the frontend that the pane is ready.
-                            Ok(serde_json::json!({ "ok": true }))
-                        }
-                    }),
-                )
-                .command(
-                    zem_addon_sdk::Command::mutation("input", move |_pane, ctx| {
-                        let mgr = input_mgr.clone();
-                        let pane_id = ctx.pane_id();
-                        let payload = ctx.payload.clone();
-                        async move {
-                            mgr.write_input(pane_id, &payload).await;
-                            Ok(serde_json::json!({ "ok": true }))
-                        }
-                    }),
-                ),
+                .mutation("kill", move |_pane, ctx| {
+                    let mgr = kill_mgr.clone();
+                    let pane_id = ctx.pane_id();
+                    let payload = ctx.payload.clone();
+                    async move {
+                        let payload_str = String::from_utf8_lossy(&payload);
+                        let parsed: serde_json::Value = serde_json::from_str(&payload_str).unwrap_or_default();
+                        let id = parsed.get("id").and_then(|v| v.as_i64()).unwrap_or(pane_id as i64) as i32;
+                        mgr.destroy(id, "disconnected").await;
+                        Ok(serde_json::json!({ "ok": true }))
+                    }
+                })
+                .mutation("spawn", move |_pane, _ctx| {
+                    async move {
+                        // Session creation is handled by on_create with the correct CWD.
+                        // This command just signals the frontend that the pane is ready.
+                        Ok(serde_json::json!({ "ok": true }))
+                    }
+                })
+                .mutation("input", move |_pane, ctx| {
+                    let mgr = input_mgr.clone();
+                    let pane_id = ctx.pane_id();
+                    let payload = ctx.payload.clone();
+                    async move {
+                        mgr.write_input(pane_id, &payload).await;
+                        Ok(serde_json::json!({ "ok": true }))
+                    }
+                }),
         )
         .event(Event::on::<serde_json::Value, _, _>("server_stopped", move |_payload, _ctx| {
             let mgr = stop_mgr.clone();
