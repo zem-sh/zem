@@ -23,8 +23,6 @@ export function StatusBar({
       <div className="flex items-center gap-2 shrink-0 px-2 py-1 text-foreground/70 rounded-xl border border-border dark:bg-input/20">
         {loading ? (
           <span className="animate-pulse text-muted-foreground">Loading...</span>
-        ) : totalChanges === 0 ? (
-          <span className="text-green-400">Clean working tree</span>
         ) : (
           <>
             {stagedCount > 0 && (
