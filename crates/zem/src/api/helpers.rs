@@ -86,3 +86,8 @@ pub async fn get_workspace_id_for_tab(db: &crate::db::Database, tab_id: i32) -> 
     let tab = db.get_tab(tab_id).await.ok().flatten()?;
     get_workspace_id_for_project(db, tab.project_id).await
 }
+
+pub async fn get_workspace_id_for_pane(db: &crate::db::Database, pane_id: i32) -> Option<i32> {
+    let pane = db.get_pane(pane_id).await.ok().flatten()?;
+    get_workspace_id_for_tab(db, pane.tab_id).await
+}

@@ -256,7 +256,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .pane(
             zem_addon_sdk::Pane::new("explorer")
                 .collection("Explorer")
-                .command(Command::new("list_directory", move |params, ctx| {
+                .command(Command::query("list_directory", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -268,7 +268,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "items": entries }))
                     }
                 }))
-                .command(Command::new("read_file", move |params, ctx| {
+                .command(Command::query("read_file", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -281,7 +281,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "content": content, "size": size }))
                     }
                 }))
-                .command(Command::new("write_file", move |params, ctx| {
+                .command(Command::mutation("write_file", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -293,7 +293,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "success": true }))
                     }
                 }))
-                .command(Command::new("create_directory", move |params, ctx| {
+                .command(Command::mutation("create_directory", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -305,7 +305,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "success": true }))
                     }
                 }))
-                .command(Command::new("delete_entry", move |params, ctx| {
+                .command(Command::mutation("delete_entry", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -317,7 +317,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "success": true }))
                     }
                 }))
-                .command(Command::new("rename_entry", move |params, ctx| {
+                .command(Command::mutation("rename_entry", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -331,7 +331,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "success": true }))
                     }
                 }))
-                .command(Command::new("search_dirs", move |params, ctx| {
+                .command(Command::query("search_dirs", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -347,7 +347,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "items": hits }))
                     }
                 }))
-                .command(Command::new("get_home_dir", move |params, ctx| {
+                .command(Command::query("get_home_dir", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -361,7 +361,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "path": home_str }))
                     }
                 }))
-                .command(Command::new("get_saved_connections", move |params, ctx| {
+                .command(Command::query("get_saved_connections", move |params, ctx| {
                     let _params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {
@@ -373,7 +373,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         Ok(json!({ "connections": connections }))
                     }
                 }))
-                .command(Command::new("save_connections", move |params, ctx| {
+                .command(Command::mutation("save_connections", move |params, ctx| {
                     let params_str = params.map(|s| s.to_owned());
                     let ctx = ctx.clone();
                     async move {

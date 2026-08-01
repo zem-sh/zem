@@ -207,6 +207,7 @@ export interface WorkspaceData {
 
 export async function saveWorkspace(): Promise<void> {
   try {
+    if (!useConnectionStore.getState().canEdit) return
     const s = useLayoutStore.getState()
     const workspace = useConnectionStore.getState().activeWorkspace
     if (!workspace?.workspaceId) return

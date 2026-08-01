@@ -15,6 +15,7 @@ import {
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
+import { usePresenceStore } from '@/store/presence-store'
 
 // ─── Module-level QueryClient (set by main.tsx at boot) ───────────────────────
 
@@ -47,6 +48,7 @@ export function useEventsWatcher() {
     // and the tryConnect catch block. This ensures retryCount is always
     // incremented consistently and max retries are enforced.
     function scheduleRetry() {
+      if (cancelled) return
       retryCount++
       useConnectionStore.getState().setReconnecting(true, retryCount)
       if (retryCount >= MAX_WS_RETRIES) {
@@ -89,6 +91,17 @@ export function useEventsWatcher() {
               if (!event) return
 
               const eventType = event.event_type
+
+              // Live presence: which workspace members currently have the events socket open
+              if (eventType === 'presence_changed') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  const users = Array.isArray(payload.users) ? payload.users : []
+                  usePresenceStore.getState().applyPresence(users)
+                } catch { /* ignore malformed presence events */ }
+                return
+              }
+
               if (eventType === 'workspace_deleted') {
                 try {
                   const payload = JSON.parse(event.payload)
@@ -99,6 +112,23 @@ export function useEventsWatcher() {
                 } catch {
                   useConnectionStore.getState().clearActiveWorkspace()
                 }
+                return
+              }
+
+              // Remote focus changes (editor focuses a project/tab/pane → viewers follow)
+              if (eventType === 'project_focused' || eventType === 'tab_focused' || eventType === 'pane_focused') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  const s = useLayoutStore.getState()
+                  if (eventType === 'project_focused' && payload.project_id != null) {
+                    const idx = s.projects.findIndex(p => p.id === payload.project_id)
+                    if (idx >= 0) s.selectProject(idx)
+                  } else if (eventType === 'tab_focused' && payload.tab_id != null) {
+                    s.selectTab(payload.tab_id)
+                  } else if (eventType === 'pane_focused' && payload.pane_id != null) {
+                    s.focusPaneById(payload.pane_id)
+                  }
+                } catch { /* ignore malformed focus events */ }
                 return
               }
 

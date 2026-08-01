@@ -14,7 +14,8 @@ import { setupConfigSync } from './lib/config-sync'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
-// 1. Initialize config, then wire config-dependent sync
+// 1. Wire config-dependent sync, then initialize config (which pushes persisted
+//    values into the pane + app stores).
 const rootElement = document.getElementById('root')!
 
 if (!(window as any).__zemReactRoot) {
@@ -28,9 +29,11 @@ if (!(window as any).__zemReactRoot) {
   const root = ReactDOM.createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
 
-  initConfig().then(async () => {
-    setupConfigSync()
+  // Wire config sync/fallbacks BEFORE initConfig so the persisted config is
+  // pushed back into pane + app stores once config finishes loading.
+  setupConfigSync()
 
+  initConfig().then(async () => {
     root.render(
       <StrictMode>
         <LoadingOverlay />

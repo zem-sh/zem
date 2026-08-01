@@ -31,6 +31,20 @@ impl AddonManager {
         futures_util::future::join_all(futures).await;
     }
 
+    /// Returns whether a command is declared read-only in the addon manifest.
+    /// Commands not found default to `false` (treat as mutating).
+    pub async fn is_command_read_only(&self, addon_id: &str, pane: Option<&str>, command: &str) -> bool {
+        let entry = if addon_id.is_empty() {
+            self.entry_for_pane(pane.unwrap_or("")).ok()
+        } else {
+            self.entry_for_id(addon_id).ok()
+        };
+        let Some(entry) = entry else { return false };
+        entry.manifest.pane.iter().any(|p| {
+            p.command.iter().any(|c| c.name == command && c.read_only)
+        })
+    }
+
     pub async fn execute_addon_command(
         &self,
         addon_id: &str,
@@ -198,6 +212,7 @@ impl AddonManager {
                 }).collect();
                 commands.push(CommandInfo {
                     name: cmd.name.clone(),
+                    read_only: cmd.read_only,
                     description: cmd.description.clone(),
                     pane: pane.name.clone(),
                     title: cmd.title.clone(),
@@ -280,6 +295,7 @@ impl AddonManager {
                         }).collect();
                         commands.push(CommandInfo {
                             name: cmd.name.clone(),
+                            read_only: cmd.read_only,
                             description: cmd.description.clone(),
                             pane: pane.name.clone(),
                             title: cmd.title.clone(),

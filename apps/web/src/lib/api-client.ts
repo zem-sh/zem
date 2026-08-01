@@ -1,3 +1,5 @@
+import { useConnectionStore } from '@/store/connection-store'
+
 let _baseUrl: string = ''
 let _currentUserUuid: string = ''
 
@@ -28,9 +30,52 @@ export function getCurrentUserUuid(): string {
   return _currentUserUuid
 }
 
+const manifestCache = new Map<string, Map<string, boolean>>()
+
+async function commandReadOnlyMap(addonId: string): Promise<Map<string, boolean>> {
+  const cached = manifestCache.get(addonId)
+  if (cached) return cached
+  try {
+    const res = await apiFetch<{ data: { commands: Array<{ name: string; read_only?: boolean }> } }>(
+      `/api/addon/${addonId}/manifest`,
+    )
+    const map = new Map<string, boolean>()
+    for (const cmd of res.data?.commands ?? []) {
+      map.set(cmd.name, Boolean(cmd.read_only))
+    }
+    manifestCache.set(addonId, map)
+    return map
+  } catch {
+    manifestCache.set(addonId, new Map())
+    return new Map()
+  }
+}
+
+/**
+ * Whether an addon command is declared read-only. Unknown commands default to
+ * false (mutating) so viewer (read-only) users are conservatively blocked.
+ */
+export async function isCommandReadOnly(addonId: string, command: string): Promise<boolean> {
+  const map = await commandReadOnlyMap(addonId)
+  return map.get(command) ?? false
+}
+
+export function invalidateCommandCache(addonId?: string): void {
+  if (addonId) {
+    manifestCache.delete(addonId)
+  } else {
+    manifestCache.clear()
+  }
+}
+
 export async function addonCommand<T>(addonId: string, command: string, params: Record<string, unknown>, pane?: string): Promise<T> {
+  const { canEdit, activeWorkspace } = useConnectionStore.getState()
+  if (!canEdit && !(await isCommandReadOnly(addonId, command))) {
+    throw new Error('Viewer users cannot run commands')
+  }
   const body: Record<string, unknown> = {
     params: JSON.stringify({ ...params, user_uuid: _currentUserUuid }),
+    workspace_id: activeWorkspace?.workspaceId ?? null,
   }
   if (pane) body.pane = pane
   const res = await fetch(`${_baseUrl}/api/addon/${addonId}/commands/${command}`, {

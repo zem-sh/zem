@@ -211,7 +211,10 @@ impl Database {
 
     pub async fn list_workspace_users(&self, workspace_id: i32) -> Result<Vec<WorkspaceUser>> {
         let rows = sqlx::query(
-            "SELECT workspace_id, user_id, role, joined_at FROM workspace_users WHERE workspace_id = ?1 ORDER BY joined_at",
+            "SELECT wu.workspace_id, wu.user_id, COALESCE(u.username, wu.user_id) AS username, wu.role, wu.joined_at
+             FROM workspace_users wu
+             LEFT JOIN users u ON u.uuid = wu.user_id
+             WHERE wu.workspace_id = ?1 ORDER BY wu.joined_at",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)
@@ -261,13 +264,15 @@ fn workspace_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Workspace> {
 }
 
 fn workspace_user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<WorkspaceUser> {
-    let role_str: String = row.get(2);
+    let role_str: String = row.get(3);
     let role = WorkspaceRole::parse(&role_str)
         .ok_or_else(|| anyhow::anyhow!("invalid workspace role: {}", role_str))?;
     Ok(WorkspaceUser {
         workspace_id: row.get(0),
         user_id: row.get(1),
+        username: row.get(2),
         role,
-        joined_at: row.get(3),
+        joined_at: row.get(4),
+        online: false,
     })
 }

@@ -1,10 +1,17 @@
-import { apiPost } from '../api-client'
+import { apiPost, isCommandReadOnly } from '../api-client'
+import { useConnectionStore } from '@/store/connection-store'
 
 export const commandApi = {
   run: async (command: string, opts?: { addon?: string; pane?: string; params?: string }) => {
+    const addonId = opts?.addon ?? ''
+    const { canEdit } = useConnectionStore.getState()
+    if (!canEdit && !(await isCommandReadOnly(addonId, command))) {
+      throw new Error('Viewer users cannot run commands')
+    }
+    const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
     const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
-      `/api/addon/${opts?.addon ?? ''}/commands/${command}`,
-      { params: opts?.params ?? '', pane: opts?.pane ?? '' },
+      `/api/addon/${addonId}/commands/${command}`,
+      { params: opts?.params ?? '', pane: opts?.pane ?? '', workspace_id: workspaceId },
     )
     const result = res.data
     return {

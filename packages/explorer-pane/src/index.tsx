@@ -22,7 +22,7 @@ import { WelcomeScreen } from './components/welcome-screen'
 import { explorerLaunchSchema } from './launch-schema'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
-import { useRemoteConnection, fetchHomeDir, addonCommand, setServerUrl, setUserUuid } from './hooks/use-remote-connection'
+import { useRemoteConnection, fetchHomeDir, addonCommand, setServerUrl, setUserUuid, setWorkspaceId } from './hooks/use-remote-connection'
 import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
@@ -585,4 +585,4 @@ export function unregister(): void {
 // Backward compatibility alias
 export const registerExplorerPane = register
 
-export { setServerUrl, setUserUuid }
+export { setServerUrl, setUserUuid, setWorkspaceId }

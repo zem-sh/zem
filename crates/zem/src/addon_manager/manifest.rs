@@ -32,6 +32,8 @@ fn default_option_type() -> String {
 pub struct AddonCommand {
     pub name: String,
     #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub title: String,

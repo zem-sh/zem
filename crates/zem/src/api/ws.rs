@@ -30,9 +30,32 @@ async fn ws_events(
     Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, ws_id, Some(user_id))))
 }
 
-async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Option<i32>, _user_id: Option<String>) {
+async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Option<i32>, user_id: Option<String>) {
     let mut rx = ctx.event_tx.subscribe();
     let (mut sender, mut receiver) = socket.split();
+
+    // Register presence for this user in the workspace and notify everyone (incl. self).
+    if let (Some(ws_id), Some(uid)) = (workspace_id, user_id.clone()) {
+        let username = ctx
+            .db
+            .get_user(&uid)
+            .await
+            .ok()
+            .flatten()
+            .map(|u| u.username)
+            .unwrap_or_else(|| uid.clone());
+        let role = ctx
+            .db
+            .get_user_workspace_role(ws_id, &uid)
+            .await
+            .ok()
+            .flatten()
+            .map(|r| r.as_str().to_string())
+            .unwrap_or_else(|| "viewer".to_string());
+        let users = ctx.presence.register(ws_id, uid, username, role).await;
+        let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
+        ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+    }
 
     let send_task = tokio::spawn(async move {
         while let Ok(event) = rx.recv().await {
@@ -81,6 +104,11 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
     }
 
     if let Some(ws_id) = workspace_id {
+        if let Some(uid) = user_id {
+            let users = ctx.presence.unregister(ws_id, &uid).await;
+            let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
+            ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+        }
         let _ = ctx.db.update_last_active(ws_id).await;
     }
 }

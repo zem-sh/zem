@@ -21,8 +21,11 @@ pub struct Workspace {
 pub struct WorkspaceUser {
     pub workspace_id: i32,
     pub user_id: String,
+    pub username: String,
     pub role: WorkspaceRole,
     pub joined_at: String,
+    #[serde(default)]
+    pub online: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]

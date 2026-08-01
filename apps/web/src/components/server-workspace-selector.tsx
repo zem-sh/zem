@@ -155,7 +155,7 @@ export function ServerWorkspaceSelector() {
                   }}
                   title={
                     <div
-                      className="flex text-muted-foreground items-center gap-2.5 w-full py-2 px-2.5 text-left"
+                      className="group flex text-muted-foreground items-center gap-2.5 w-full py-2 px-2.5 text-left"
                       onContextMenu={(e) => {
                         e.preventDefault()
                         const items: ContextMenuEntry[] = [
@@ -202,6 +202,18 @@ export function ServerWorkspaceSelector() {
                         <span className="text-xs font-medium text-foreground truncate">{server.name}</span>
                         <span className="text-[10px] text-muted-foreground/60 truncate">{server.address}</span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdminDialogServer({ address: server.address, uuid: server.uuid })
+                          setInitialAdminTab('info')
+                          setInitialAdminWorkspaceId(undefined)
+                        }}
+                        className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-foreground/10 text-muted-foreground hover:text-foreground transition-all shrink-0 cursor-pointer"
+                        title="Server settings"
+                      >
+                        <Settings className="size-3.5" />
+                      </button>
                     </div>
                   }
                 >

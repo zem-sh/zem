@@ -29,3 +29,7 @@ export { useLoaderStore } from './loader-store'
 
 // ─── Addon UI Store ──────────────────────────────────────────────────────────
 export { useActionStore } from './action-store'
+
+// ─── Presence Store ──────────────────────────────────────────────────────────
+export { usePresenceStore } from './presence-store'
+export type { PresenceUser } from './presence-store'

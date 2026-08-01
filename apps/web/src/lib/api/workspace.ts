@@ -1,4 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
+import type { WorkspaceUser } from './types'
 
 export const workspaceApi = {
   list: async () => {
@@ -45,7 +46,7 @@ export const workspaceApi = {
   },
 
   listUsers: async (id: number) => {
-    const res = await apiFetch<{ data: { items: any[] } }>(`/api/workspace/${id}/users`)
+    const res = await apiFetch<{ data: { items: WorkspaceUser[] } }>(`/api/workspace/${id}/users`)
     return res.data.items
   },
 

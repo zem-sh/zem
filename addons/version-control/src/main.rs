@@ -11,16 +11,25 @@ use status::{set_idle_status, setup_git_watcher, update_status_bar};
 
 macro_rules! cmd {
     ($name:expr, $handler:ident) => {
-        Command::new($name, |payload, _ctx| {
+        Command::mutation($name, |payload, _ctx| {
             let payload = payload.map(|s| s.to_string());
             async move { $handler(payload.as_deref()).await }
         })
     };
     ($name:expr, $handler:ident, ctx) => {
-        Command::new($name, |payload, ctx| {
+        Command::mutation($name, |payload, ctx| {
             let payload = payload.map(|s| s.to_string());
             let mut ctx = ctx.clone();
             async move { $handler(payload.as_deref(), &mut ctx).await }
+        })
+    };
+}
+
+macro_rules! cmd_query {
+    ($name:expr, $handler:ident) => {
+        Command::query($name, |payload, _ctx| {
+            let payload = payload.map(|s| s.to_string());
+            async move { $handler(payload.as_deref()).await }
         })
     };
 }
@@ -89,24 +98,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         })
         .pane(
             Pane::new("version-control")
-                .command(cmd!("get_status", handle_get_status))
+                .command(cmd_query!("get_status", handle_get_status))
                 .command(cmd!("stage_file", handle_stage_file))
                 .command(cmd!("unstage_file", handle_unstage_file))
                 .command(cmd!("stage_all", handle_stage_all))
                 .command(cmd!("unstage_all", handle_unstage_all))
                 .command(cmd!("discard_file", handle_discard_file))
                 .command(cmd!("commit", handle_commit))
-                .command(cmd!("get_log", handle_get_log))
-                .command(cmd!("get_diff", handle_get_diff))
-                .command(cmd!("get_diff_stats", handle_get_diff_stats))
+                .command(cmd_query!("get_log", handle_get_log))
+                .command(cmd_query!("get_diff", handle_get_diff))
+                .command(cmd_query!("get_diff_stats", handle_get_diff_stats))
                 .command(cmd!("create_branch", handle_create_branch))
                 .command(cmd!("checkout_branch", handle_checkout_branch))
                 .command(cmd!("delete_branch", handle_delete_branch))
-                .command(cmd!("list_branches", handle_list_branches))
+                .command(cmd_query!("list_branches", handle_list_branches))
                 .command(cmd!("push", handle_push))
                 .command(cmd!("pull", handle_pull))
                 .command(cmd!("fetch", handle_fetch))
-                .command(cmd!("get_stashes", handle_get_stashes))
+                .command(cmd_query!("get_stashes", handle_get_stashes))
                 .command(cmd!("create_stash", handle_create_stash))
                 .command(cmd!("pop_stash", handle_pop_stash))
                 .command(cmd!("drop_stash", handle_drop_stash))

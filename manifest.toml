@@ -11,9 +11,12 @@ name = "stats"
 
 [[pane.command]]
 name = "get_stats"
+read_only = true
 
 [[pane.command]]
 name = "get_processes"
+read_only = true
 
 [[pane.command]]
 name = "status"
+read_only = true

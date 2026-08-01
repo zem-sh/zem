@@ -5,7 +5,8 @@ use axum::{Json, Router};
 
 use super::api_types::*;
 use super::context::AppContext;
-use super::helpers::{Result, forbidden};
+use super::guard::{check_workspace_access, Permission};
+use super::helpers::{get_workspace_id_for_pane, Result, forbidden};
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
@@ -83,6 +84,7 @@ pub async fn get_addon_manifest(
         "author": manifest.author,
         "commands": manifest.commands.into_iter().map(|c| serde_json::json!({
             "name": c.name,
+            "read_only": c.read_only,
             "description": c.description,
             "pane": c.pane,
             "title": c.title,
@@ -229,9 +231,31 @@ pub async fn get_all_actions(
 pub async fn execute_addon_command(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, command)): Path<(String, String)>,
+    auth: AuthUser,
     Json(body): Json<ExecuteAddonCommandBody>,
 ) -> Result<Json<ApiResponse<ExecuteAddonCommandResponse>>> {
+    // Viewers may run read-only (data-fetch) commands but must not run mutating
+    // addon commands/actions. Resolve the workspace from the request body (the
+    // frontend always sends it) or from the target pane, then enforce the
+    // required permission (Write for mutating, Read for read-only).
     let pane_id = body.pane_id.unwrap_or(0);
+    let required = if ctx
+        .addon_manager
+        .is_command_read_only(&addon_id, body.pane.as_deref(), &command)
+        .await
+    {
+        Permission::Read
+    } else {
+        Permission::Write
+    };
+    if let Some(ws_id) = body.workspace_id {
+        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+    } else if pane_id > 0 {
+        if let Some(ws_id) = get_workspace_id_for_pane(&ctx.db, pane_id).await {
+            check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+        }
+    }
+
     let result = ctx.addon_manager.execute_addon_command(
         &addon_id,
         &command,

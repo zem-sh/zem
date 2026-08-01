@@ -16,21 +16,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .author("zem")
         .pane(
             Pane::new("stats")
-                .command(Command::new("get_stats", {
+                .command(Command::query("get_stats", {
                     let state = state.clone();
                     move |_pane, _ctx| {
                         let state = state.clone();
                         async move { Ok(state.get_stats().await) }
                     }
                 }))
-                .command(Command::new("get_processes", {
+                .command(Command::query("get_processes", {
                     let state = state.clone();
                     move |_pane, _ctx| {
                         let state = state.clone();
                         async move { Ok(process::stats(state.system.clone()).await) }
                     }
                 }))
-                .command(Command::new("status", |_pane, _ctx| async {
+                .command(Command::query("status", |_pane, _ctx| async {
                     Ok(json!({ "success": true, "data": { "status": "ok" } }))
                 })),
         );

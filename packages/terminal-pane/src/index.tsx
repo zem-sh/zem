@@ -18,7 +18,7 @@ import {
   FONT_URL_NOTO_CJK_SC,
 } from '@zem/terminal'
 
-import { getBuiltinTheme, type GhosttyTheme } from '@zem/terminal'
+import { getBuiltinTheme, type GhosttyTheme, type ShaderPreset } from '@zem/terminal'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal as TerminalIcon } from 'lucide-react'
@@ -469,10 +469,13 @@ export function register(): void {
       if (terminal.active_theme !== undefined) s.setActiveTheme(terminal.active_theme as string)
       if (terminal.mouse_mode !== undefined) s.setMouseMode(terminal.mouse_mode as 'auto' | 'on' | 'off')
       if (Array.isArray(terminal.active_shaders)) {
-        for (const shader of terminal.active_shaders) {
-          if (!s.activeShaders.includes(shader as any)) {
-            s.toggleShader(shader as any)
-          }
+        const target = terminal.active_shaders as ShaderPreset[]
+        const current = s.activeShaders
+        for (const shader of current) {
+          if (!target.includes(shader)) s.toggleShader(shader)
+        }
+        for (const shader of target) {
+          if (!current.includes(shader)) s.toggleShader(shader)
         }
       }
     },

@@ -274,6 +274,15 @@ export interface AdminUser {
   role: string
 }
 
+export interface WorkspaceUser {
+  workspace_id: number
+  user_id: string
+  username: string
+  role: string
+  joined_at: string
+  online: boolean
+}
+
 export interface Event {
   event_type: string
   payload: string

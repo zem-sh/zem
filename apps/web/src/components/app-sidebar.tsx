@@ -22,7 +22,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAddonCollectionStore } from '@/store/addon-collection-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { ServerWorkspaceSelector } from './server-workspace-selector'
-import { CreateMenu, NotificationPopover } from './popover'
+import { CreateMenu, NotificationPopover, PresenceMenu } from './popover'
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
@@ -265,7 +265,7 @@ export function AppSidebar() {
           <CogFour strokeWidth={2.5} className='size-3' />
           <span>Settings</span>
         </SidebarMenuButton>
-        <CreateMenu />
+        {activeWorkspace && <PresenceMenu />}
       </SidebarFooter>
     </Sidebar>
   )

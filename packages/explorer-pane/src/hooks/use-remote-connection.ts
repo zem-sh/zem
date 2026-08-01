@@ -7,6 +7,7 @@ import type {
 
 let _serverUrl = ''
 let _userUuid = ''
+let _workspaceId: number | null = null
 
 export function setServerUrl(url: string) {
   _serverUrl = url
@@ -14,6 +15,10 @@ export function setServerUrl(url: string) {
 
 export function setUserUuid(uuid: string) {
   _userUuid = uuid
+}
+
+export function setWorkspaceId(workspaceId: number | null) {
+  _workspaceId = workspaceId
 }
 
 function getCurrentUserUuid(): string {
@@ -27,6 +32,7 @@ export async function addonCommand<T>(command: string, params: Record<string, un
     body: JSON.stringify({
       params: JSON.stringify({ ...params, user_uuid: getCurrentUserUuid() }),
       pane: 'explorer',
+      workspace_id: _workspaceId,
     }),
   })
   if (!res.ok) {

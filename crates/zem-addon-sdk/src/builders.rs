@@ -29,6 +29,7 @@ pub(crate) type SubscribeOutput = Arc<dyn Fn(i32, &mut AddonContext) -> BoxFutur
 /// A named command that can be executed on a pane.
 pub struct Command {
     pub name: String,
+    pub read_only: bool,
     pub options: Vec<CommandOption>,
     pub(crate) handler: CommandHandler,
 }
@@ -49,16 +50,45 @@ pub struct CommandOptionChoice {
 }
 
 impl Command {
-    pub fn new<F, Fut>(name: &str, f: F) -> Self
+    fn with_kind<F, Fut>(name: &str, read_only: bool, f: F) -> Self
     where
         F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
     {
         Self {
             name: name.to_string(),
+            read_only,
             options: Vec::new(),
             handler: Arc::new(move |pane, ctx| Box::pin(f(pane, ctx))),
         }
+    }
+
+    /// Create a read-only command that only fetches data. Read-only commands may
+    /// be executed by viewer (read-only) users since they never mutate state.
+    pub fn query<F, Fut>(name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        Self::with_kind(name, true, f)
+    }
+
+    /// Create a mutating command that changes state. Mutating commands require
+    /// write access and are denied for viewer (read-only) users.
+    pub fn mutation<F, Fut>(name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        Self::with_kind(name, false, f)
+    }
+
+    pub fn new<F, Fut>(name: &str, f: F) -> Self
+    where
+        F: Fn(Option<&str>, &mut AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+    {
+        Self::mutation(name, f)
     }
 
     pub fn option(mut self, opt: CommandOption) -> Self {

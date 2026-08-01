@@ -210,7 +210,10 @@ async fn list_workspace_users(
 ) -> Result<Json<ApiResponse<ListResponse<WorkspaceUser>>>> {
     check_workspace_access(&ctx, id, &auth, &Permission::Read).await?;
 
-    let users = ctx.db.list_workspace_users(id).await?;
+    let mut users = ctx.db.list_workspace_users(id).await?;
+    for user in users.iter_mut() {
+        user.online = ctx.presence.is_online(id, &user.user_id).await;
+    }
     Ok(Json(ApiResponse {
         data: ListResponse { items: users },
     }))

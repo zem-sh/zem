@@ -1,9 +1,10 @@
 import { register, setAddonApi as setTerminalAddonApi, setTokenProvider as setTerminalTokenProvider, setServerUrl as setTerminalServerUrl } from '@zem/terminal-pane'
-import { register as registerExplorer, setServerUrl as setExplorerServerUrl } from '@zem/explorer-pane'
+import { register as registerExplorer, setServerUrl as setExplorerServerUrl, setWorkspaceId as setExplorerWorkspaceId } from '@zem/explorer-pane'
 import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
 import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
 import { commandApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
+import { useConnectionStore } from '@/store/connection-store'
 
 /**
  * Register all built-in pane types and wire up the addon API.
@@ -33,4 +34,12 @@ export function registerPanes(): void {
   // Relay base URL changes to pane packages for WebSocket connections
   onBaseUrlChange(url => setTerminalServerUrl(url))
   onBaseUrlChange(url => setExplorerServerUrl(url))
+
+  // Relay active workspace so panes can send workspace_id with addon commands
+  // (the backend rejects commands from workspace viewers).
+  const applyWorkspaceId = () => {
+    setExplorerWorkspaceId(useConnectionStore.getState().activeWorkspace?.workspaceId ?? null)
+  }
+  applyWorkspaceId()
+  useConnectionStore.subscribe(applyWorkspaceId)
 }

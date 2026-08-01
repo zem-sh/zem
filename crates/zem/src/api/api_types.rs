@@ -206,6 +206,8 @@ pub struct ExecuteAddonCommandBody {
     pub params: Option<String>,
     pub pane_id: Option<i32>,
     pub pane: Option<String>,
+    /// Workspace the command runs in. Used to enforce role-based access (viewers cannot run commands).
+    pub workspace_id: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

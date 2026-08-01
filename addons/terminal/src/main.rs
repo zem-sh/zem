@@ -90,7 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }
                 })
                 .command(
-                    zem_addon_sdk::Command::new("kill", move |_pane, ctx| {
+                    zem_addon_sdk::Command::mutation("kill", move |_pane, ctx| {
                         let mgr = kill_mgr.clone();
                         let pane_id = ctx.pane_id();
                         let payload = ctx.payload.clone();
@@ -104,7 +104,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }),
                 )
                 .command(
-                    zem_addon_sdk::Command::new("spawn", move |_pane, _ctx| {
+                    zem_addon_sdk::Command::mutation("spawn", move |_pane, _ctx| {
                         async move {
                             // Session creation is handled by on_create with the correct CWD.
                             // This command just signals the frontend that the pane is ready.
@@ -113,7 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     }),
                 )
                 .command(
-                    zem_addon_sdk::Command::new("input", move |_pane, ctx| {
+                    zem_addon_sdk::Command::mutation("input", move |_pane, ctx| {
                         let mgr = input_mgr.clone();
                         let pane_id = ctx.pane_id();
                         let payload = ctx.payload.clone();

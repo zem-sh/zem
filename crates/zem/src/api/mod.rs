@@ -121,6 +121,7 @@ pub async fn serve(
         log_buffer,
         log_level_handle,
         task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
+        presence: context::PresenceRegistry::new(),
     });
 
     let cors = CorsLayer::new()

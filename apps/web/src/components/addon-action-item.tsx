@@ -3,6 +3,8 @@ import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
+import { useConnectionStore } from '@/store/connection-store'
+import { isCommandReadOnly } from '@/lib/api-client'
 import type { EffectiveActionPosition } from '@/lib/api'
 
 interface StatusViewElement {
@@ -69,6 +71,11 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
 
   const handleClick = async () => {
     if (!statusData?.action || statusData.action.type !== 'click') return
+    const state = useConnectionStore.getState()
+    if (!state.canEdit && !(await isCommandReadOnly(item.addon_id, statusData.action.command))) {
+      showToast({ title: 'Viewer users cannot run commands', status: 'error', duration: 5000 })
+      return
+    }
     try {
       const { commandApi } = await import('@/lib/api')
       const result = await commandApi.run(statusData.action.command, { addon: item.addon_id })
@@ -82,6 +89,11 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
 
   const handleSelect = async (value: string) => {
     if (!statusData?.action || statusData.action.type !== 'select') return
+    const state = useConnectionStore.getState()
+    if (!state.canEdit && !(await isCommandReadOnly(item.addon_id, statusData.action.command))) {
+      showToast({ title: 'Viewer users cannot run commands', status: 'error', duration: 5000 })
+      return
+    }
     try {
       const { commandApi } = await import('@/lib/api')
       const result = await commandApi.run(statusData.action.command, {
@@ -156,7 +168,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     return (
       <div
         className={cn("flex items-center gap-1", isClickable && "cursor-pointer hover:opacity-80")}
-        onClick={handleClick}
+        onClick={statusData.action?.type === 'click' ? handleClick : undefined}
       >
         {statusData.view.map((element, i) => renderViewElement(element, i))}
         {statusData.badge && (

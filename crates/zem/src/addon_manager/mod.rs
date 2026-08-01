@@ -278,6 +278,7 @@ impl AddonManager {
 
 pub struct CommandInfo {
     pub name: String,
+    pub read_only: bool,
     pub description: String,
     pub pane: String,
     pub title: String,
