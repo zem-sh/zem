@@ -59,7 +59,7 @@ export function ChangesList({
       {renderGroup('Untracked', untrackedFiles)}
       {!hasChanges && (
         <div className="flex items-center justify-center h-32 text-muted-foreground text-xs">
-          No changes — working tree clean
+          No changes — work tree clean
         </div>
       )}
     </div>

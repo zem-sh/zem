@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, Minus, X } from '@mynaui/icons-react'
 import type { ChangedFile } from '../types'
+import { Button } from './ui/button'
 
 interface FileItemProps {
   file: ChangedFile
@@ -77,32 +78,35 @@ export function FileItem({
         </span>
       )}
 
-      <div className="flex items-center gap-0.5 flex-shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
         {isStaged ? (
-          <button
+          <Button
             onClick={(e) => { e.stopPropagation(); onUnstage(file.path) }}
-            className="p-0.5 rounded hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+            variant={"outline"}
+            size={"icon-sm"}
             title="Unstage"
           >
-            <Minus className="w-3 h-3" />
-          </button>
+            <Minus className="size-3.5" />
+          </Button>
         ) : (
-          <button
+          <Button
             onClick={(e) => { e.stopPropagation(); onStage(file.path) }}
-            className="p-0.5 rounded hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+            variant={"outline"}
+            size={"icon-sm"}
             title="Stage"
           >
-            <Plus className="w-3 h-3" />
-          </button>
+            <Plus className="size-3.5" />
+          </Button>
         )}
         {file.status !== 'untracked' && (
-          <button
+          <Button
             onClick={(e) => { e.stopPropagation(); onDiscard(file.path) }}
-            className="p-0.5 rounded hover:bg-accent transition-colors text-muted-foreground hover:text-red-400"
+            variant={"outline"}
+            size={"icon-sm"}
             title="Discard changes"
           >
-            <X className="w-3 h-3" />
-          </button>
+            <X className="size-3.5" />
+          </Button>
         )}
       </div>
     </div>
