@@ -1,7 +1,8 @@
-use crate::git::{FileStatus, GitFile, GitStatus, IntoStringError, get_ahead_behind_counts};
+use crate::git::{FileStatus, GitFile, GitFileNode, GitStatus, IntoStringError, get_ahead_behind_counts};
 use anyhow::{Context, Result};
 use git2::{ErrorCode, Repository};
 use std::fs;
+use std::path::Path;
 
 pub fn git_status(repo_path: String) -> Result<GitStatus, String> {
     _git_status(repo_path).into_string_error()
@@ -17,7 +18,7 @@ fn _git_status(repo_path: String) -> Result<GitStatus> {
     let mut status_opts = git2::StatusOptions::new();
     status_opts
         .include_untracked(true)
-        .recurse_untracked_dirs(false)
+        .recurse_untracked_dirs(true)
         .include_ignored(false)
         .include_unmodified(false)
         .renames_head_to_index(false)
@@ -96,8 +97,111 @@ fn _git_status(repo_path: String) -> Result<GitStatus> {
         branch,
         ahead,
         behind,
+        tree: build_file_tree(&repo_path, &files),
         files,
     })
+}
+
+/// Build a nested (tree-based) representation of the changed files, mirroring
+/// the repository's folder structure. Directory chains that contain no direct
+/// file changes are grouped into a single node — e.g. when only
+/// `src/components/button.tsx` changed, the tree shows a single
+/// `src/components` folder instead of nesting `src` -> `components`.
+pub fn build_file_tree(repo_path: &str, files: &[GitFile]) -> Vec<GitFileNode> {
+    let mut root: Vec<GitFileNode> = Vec::new();
+    for file in files {
+        let parts: Vec<&str> = file.path.split('/').collect();
+        insert_node(repo_path, &mut root, "", &parts, file);
+    }
+    sort_nodes(&mut root);
+    for node in root.iter_mut() {
+        compress_node(node);
+    }
+    root
+}
+
+/// Collapse a directory into its child when it holds no file changes itself
+/// and has exactly one (directory) child.
+fn compress_node(node: &mut GitFileNode) {
+    for child in node.children.iter_mut() {
+        compress_node(child);
+    }
+    while node.children.len() == 1 && node.children[0].is_dir {
+        let child = node.children.remove(0);
+        node.path = child.path;
+        node.name = format!("{}/{}", node.name, child.name);
+        node.children = child.children;
+    }
+}
+
+fn insert_node(
+    repo_path: &str,
+    nodes: &mut Vec<GitFileNode>,
+    parent_path: &str,
+    parts: &[&str],
+    file: &GitFile,
+) {
+    let (head, rest) = parts.split_first().expect("file path has components");
+
+    let path = if parent_path.is_empty() {
+        head.to_string()
+    } else {
+        format!("{}/{}", parent_path, head)
+    };
+
+    if rest.is_empty() {
+        let is_dir = Path::new(repo_path).join(&file.path).is_dir();
+        if is_dir {
+            if nodes.iter().any(|node| node.is_dir && node.path == path) {
+                return;
+            }
+            nodes.push(GitFileNode {
+                name: head.to_string(),
+                path,
+                is_dir: true,
+                status: None,
+                staged: false,
+                children: Vec::new(),
+            });
+            return;
+        }
+        nodes.push(GitFileNode {
+            name: head.to_string(),
+            path,
+            is_dir: false,
+            status: Some(file.status),
+            staged: file.staged,
+            children: Vec::new(),
+        });
+        return;
+    }
+
+    match nodes.iter_mut().find(|node| node.is_dir && node.path == path) {
+        Some(dir) => insert_node(repo_path, &mut dir.children, &path, rest, file),
+        None => {
+            let mut dir = GitFileNode {
+                name: head.to_string(),
+                path: path.clone(),
+                is_dir: true,
+                status: None,
+                staged: false,
+                children: Vec::new(),
+            };
+            insert_node(repo_path, &mut dir.children, &path, rest, file);
+            nodes.push(dir);
+        }
+    }
+}
+
+fn sort_nodes(nodes: &mut [GitFileNode]) {
+    nodes.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    for node in nodes {
+        sort_nodes(&mut node.children);
+    }
 }
 
 fn current_branch_name(repo: &Repository) -> String {
@@ -156,4 +260,35 @@ pub fn git_discover_repo(path: String) -> Result<Option<String>, String> {
     };
 
     Ok(discovered)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_file_tree_nests_directories() {
+        let files = vec![
+            GitFile { path: "src/components/button.tsx".into(), status: FileStatus::Modified, staged: false },
+            GitFile { path: "src/index.tsx".into(), status: FileStatus::Added, staged: true },
+            GitFile { path: "src/components/index.ts".into(), status: FileStatus::Untracked, staged: false },
+            GitFile { path: "README.md".into(), status: FileStatus::Modified, staged: false },
+        ];
+
+        let tree = build_file_tree("/nonexistent/repo", &files);
+
+        assert_eq!(tree.len(), 2);
+        let src = &tree[0];
+        let readme = &tree[1];
+        assert!(!readme.is_dir);
+        assert_eq!(readme.path, "README.md");
+        assert!(src.is_dir);
+        assert_eq!(src.path, "src");
+        assert_eq!(src.children.len(), 2);
+        assert_eq!(src.children[0].path, "src/components");
+        assert!(src.children[0].is_dir);
+        assert_eq!(src.children[0].children.len(), 2);
+        assert_eq!(src.children[1].path, "src/index.tsx");
+        assert!(!src.children[1].is_dir);
+    }
 }

@@ -9,6 +9,8 @@ interface DiffViewProps {
 export function DiffView({ diff, onClose }: DiffViewProps) {
   if (!diff) return null
 
+  const lines = diff.lines || []
+
   return (
     <div className=" bg-muted/20">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-border">
@@ -21,27 +23,24 @@ export function DiffView({ diff, onClose }: DiffViewProps) {
         </button>
       </div>
       <div className="max-h-48 overflow-auto font-mono text-[10px] leading-relaxed">
-        {diff.hunks.map((hunk, hunkIndex) => (
-          <div key={hunkIndex}>
-            <div className="bg-muted/40 px-2 py-0.5 text-muted-foreground">
-              @@ -{hunk.oldStart},{hunk.oldCount} +{hunk.newStart},{hunk.newCount} @@
+        {lines.map((line, index) => {
+          let className = 'px-2 py-0.5 whitespace-pre'
+          let prefix = ' '
+          if (line.type === 'header') {
+            className = 'bg-muted/40 px-2 py-0.5 text-muted-foreground'
+          } else if (line.type === 'added') {
+            className += ' bg-green-500/10 text-green-400'
+            prefix = '+'
+          } else if (line.type === 'removed') {
+            className += ' bg-red-500/10 text-red-400'
+            prefix = '-'
+          }
+          return (
+            <div key={index} className={className}>
+              {prefix}{line.content}
             </div>
-            {hunk.lines.map((line, lineIndex) => {
-              let className = 'px-2 py-0.5 whitespace-pre'
-              if (line.type === 'addition') {
-                className += ' bg-green-500/10 text-green-400'
-              } else if (line.type === 'deletion') {
-                className += ' bg-red-500/10 text-red-400'
-              }
-              const prefix = line.type === 'addition' ? '+' : line.type === 'deletion' ? '-' : ' '
-              return (
-                <div key={lineIndex} className={className}>
-                  {prefix}{line.content}
-                </div>
-              )
-            })}
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

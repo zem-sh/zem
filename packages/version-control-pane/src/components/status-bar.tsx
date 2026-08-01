@@ -16,7 +16,7 @@ export function StatusBar({
   const totalChanges = stagedCount + unstagedCount + untrackedCount
 
   return (
-    <div className="shrink-0 p-2 font-medium text-muted-foreground  bg-card flex items-center gap-2 border-t border-border">
+    <div className="shrink-0 p-2 font-medium text-muted-foreground flex items-center gap-2 border-t border-border">
       <span className="shrink-0 px-2 py-1 text-foreground/70 rounded-xl border border-border dark:bg-input/20">
         {loading ? 'SYNC' : 'GIT'}
       </span>

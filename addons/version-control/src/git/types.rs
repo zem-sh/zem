@@ -6,9 +6,10 @@ pub struct GitStatus {
     pub ahead: i32,
     pub behind: i32,
     pub files: Vec<GitFile>,
+    pub tree: Vec<GitFileNode>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum FileStatus {
     Modified,
@@ -23,6 +24,20 @@ pub struct GitFile {
     pub path: String,
     pub status: FileStatus,
     pub staged: bool,
+}
+
+/// A node in the nested file-system view of the working tree changes.
+/// Directories are non-leaf nodes (with `is_dir: true`, no `status`); files
+/// are leaves carrying their change status.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileNode {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub status: Option<FileStatus>,
+    pub staged: bool,
+    pub children: Vec<GitFileNode>,
 }
 
 #[derive(Serialize)]

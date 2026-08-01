@@ -8,12 +8,22 @@ export interface ChangedFile {
   deletions?: number
 }
 
+export interface ChangedFileNode {
+  name: string
+  path: string
+  isDir: boolean
+  status?: FileStatus
+  staged: boolean
+  children: ChangedFileNode[]
+}
+
 export interface GitStatus {
   branch: string
   upstream?: string
   ahead?: number
   behind?: number
   files: ChangedFile[]
+  tree: ChangedFileNode[]
   stagedCount: number
   unstagedCount: number
   untrackedCount: number
@@ -28,19 +38,23 @@ export interface CommitInfo {
 
 export interface DiffInfo {
   filePath: string
-  hunks: DiffHunk[]
-}
-
-export interface DiffHunk {
-  oldStart: number
-  oldCount: number
-  newStart: number
-  newCount: number
+  oldPath?: string
+  newPath?: string
+  isNew?: boolean
+  isDeleted?: boolean
+  isRenamed?: boolean
+  isBinary?: boolean
+  isImage?: boolean
+  oldBlobBase64?: string
+  newBlobBase64?: string
   lines: DiffLine[]
+  additions?: number
+  deletions?: number
+  isTruncated?: boolean
 }
 
 export interface DiffLine {
-  type: 'context' | 'addition' | 'deletion'
+  type: 'added' | 'removed' | 'context' | 'header'
   content: string
   oldLine?: number
   newLine?: number

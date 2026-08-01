@@ -3,7 +3,6 @@ export type {
   GitStatus, 
   ChangedFile, 
   DiffInfo, 
-  DiffHunk, 
   DiffLine,
   BranchInfo,
   StashInfo,
