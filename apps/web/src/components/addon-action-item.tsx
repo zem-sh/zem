@@ -62,6 +62,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
       if (payload?.addon_id === item.addon_id && payload?.action_id === item.item_id) {
+
         loadAddonAction()
       }
     }

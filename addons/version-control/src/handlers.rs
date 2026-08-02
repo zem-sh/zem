@@ -71,6 +71,32 @@ pub async fn handle_get_diff_stats(_payload: Option<&str>, ctx: &zem_addon_sdk::
     serde_json::to_value(stats).map_err(|e| e.to_string())
 }
 
+pub async fn handle_get_file_contents(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
+    let cwd = require_cwd(ctx)?;
+    let p: DiffPayload = parse_payload(payload)?;
+    let contents = git::git_file_contents(cwd, p.file, p.staged)?;
+    serde_json::to_value(contents).map_err(|e| e.to_string())
+}
+
+pub async fn handle_get_conflict_file(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
+    let cwd = require_cwd(ctx)?;
+    let p: FilePayload = parse_payload(payload)?;
+    let file_path = p.file.clone();
+    let content = git::git_conflict_file_content(cwd, p.file)?;
+    Ok(serde_json::json!({
+        "filePath": file_path,
+        "isConflict": true,
+        "content": content,
+    }))
+}
+
+pub async fn handle_resolve_conflict(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
+    let cwd = require_cwd(ctx)?;
+    let p: ResolveConflictPayload = parse_payload(payload)?;
+    git::git_resolve_conflict(cwd, p.file, p.content)?;
+    Ok(serde_json::json!({"success": true}))
+}
+
 pub async fn handle_create_branch(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
     let cwd = require_cwd(ctx)?;
     let p: CreateBranchPayload = parse_payload(payload)?;

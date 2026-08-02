@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect } from 'react'
 import { X, Minimize, Copy, Cog, ChevronLeft, Plus } from '@mynaui/icons-react'
 import { PatchDiff } from '@pierre/diffs/react'
-import type { DiffInfo, ChangedFile } from '../../types'
+import type { FileDiffLoadedFiles } from '@pierre/diffs/react'
+import type { DiffInfo, ChangedFile, FileContentsResult } from '../../types'
 import { DiffSettings, type DiffSettings as DiffSettingsType } from './diff-settings'
+import { ConflictResolver } from './conflict-resolver'
 
 interface DiffPageProps {
   diff: DiffInfo | null
@@ -12,6 +14,8 @@ interface DiffPageProps {
   onUnstage?: (path: string) => void
   onDiscard?: (path: string) => void
   onBack?: () => void
+  getFileContents?: (filePath: string, staged: boolean) => Promise<FileContentsResult>
+  onResolveConflict?: (filePath: string, content: string) => void | Promise<void>
 }
 
 const DEFAULT_SETTINGS: DiffSettingsType = {
@@ -42,6 +46,8 @@ export function DiffPage({
   onUnstage,
   onDiscard,
   onBack,
+  getFileContents,
+  onResolveConflict,
 }: DiffPageProps) {
   const [settings, setSettings] = useState<DiffSettingsType>(() => {
     const saved = localStorage.getItem('diff-view-settings')
@@ -61,6 +67,26 @@ export function DiffPage({
     localStorage.setItem('diff-view-settings', JSON.stringify(settings))
   }, [settings])
 
+  // Provide full file contents so collapsed unchanged context can expand when
+  // the user clicks an unmodified-line separator.
+  const loadDiffFiles = useCallback(async (): Promise<FileDiffLoadedFiles> => {
+    if (!diff) {
+      throw new Error('No diff to hydrate')
+    }
+    if (!getFileContents) {
+      throw new Error('File contents loader is not available')
+    }
+    const res = await getFileContents(diff.filePath, diff.staged ?? false)
+    if (res.old == null && res.new == null) {
+      throw new Error('Failed to load file contents for diff expansion')
+    }
+    const name = diff.filePath
+    return {
+      oldFile: res.old != null ? { name, contents: res.old } : null,
+      newFile: { name, contents: res.new ?? '' },
+    } as FileDiffLoadedFiles
+  }, [getFileContents, diff])
+
   const handleCopyDiff = useCallback(async () => {
     if (diff?.rawPatch) {
       await navigator.clipboard.writeText(diff.rawPatch)
@@ -77,6 +103,7 @@ export function DiffPage({
   if (!diff) return null
 
   const isStaged = file?.staged ?? false
+  const isConflict = diff.isConflict && diff.conflictContent != null
 
   return (
     <div className="flex flex-col h-full w-full bg-background">
@@ -93,30 +120,36 @@ export function DiffPage({
             </button>
           )}
           <span className="text-xs font-medium truncate">{diff.filePath}</span>
-          {diff.additions !== undefined && diff.deletions !== undefined && (
-            <span className="text-[10px] flex items-center gap-1.5 shrink-0">
-              <span className="text-green-500">+{diff.additions}</span>
-              <span className="text-red-500">-{diff.deletions}</span>
-            </span>
-          )}
-          {diff.isNew && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400 shrink-0">New</span>
-          )}
-          {diff.isDeleted && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 shrink-0">Deleted</span>
-          )}
-          {diff.isRenamed && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 shrink-0">Renamed</span>
-          )}
-          {file && (
-            <span className={`text-[10px] px-1 py-0.5 rounded shrink-0 ${isStaged ? 'bg-green-500/20 text-green-400' : 'bg-blue-500/20 text-blue-400'}`}>
-              {isStaged ? 'Staged' : 'Unstaged'}
-            </span>
+          {isConflict ? (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 shrink-0">Merge conflict</span>
+          ) : (
+            <>
+              {diff.additions !== undefined && diff.deletions !== undefined && (
+                <span className="text-[10px] flex items-center gap-1.5 shrink-0">
+                  <span className="text-green-500">+{diff.additions}</span>
+                  <span className="text-red-500">-{diff.deletions}</span>
+                </span>
+              )}
+              {diff.isNew && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400 shrink-0">New</span>
+              )}
+              {diff.isDeleted && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 shrink-0">Deleted</span>
+              )}
+              {diff.isRenamed && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 shrink-0">Renamed</span>
+              )}
+              {file && (
+                <span className={`text-[10px] px-1 py-0.5 rounded shrink-0 ${isStaged ? 'bg-green-500/20 text-green-400' : 'bg-blue-500/20 text-blue-400'}`}>
+                  {isStaged ? 'Staged' : 'Unstaged'}
+                </span>
+              )}
+            </>
           )}
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           {/* Stage / Unstage / Discard */}
-          {onStage && onUnstage && file && (
+          {!isConflict && onStage && onUnstage && file && (
             <button
               onClick={() => (isStaged ? onUnstage(diff.filePath) : onStage(diff.filePath))}
               className="p-1 rounded hover:bg-accent transition-colors"
@@ -125,7 +158,7 @@ export function DiffPage({
               {isStaged ? <Minimize className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             </button>
           )}
-          {onDiscard && (
+          {!isConflict && onDiscard && (
             <button
               onClick={handleDiscard}
               className="p-1 rounded hover:bg-accent transition-colors text-red-400 hover:text-red-300"
@@ -142,13 +175,15 @@ export function DiffPage({
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
-          <button
-            onClick={() => setShowSettings((v) => !v)}
-            className={`p-1 rounded transition-colors ${showSettings ? 'bg-accent' : 'hover:bg-accent'}`}
-            title="Settings"
-          >
-            <Cog className="w-3.5 h-3.5" />
-          </button>
+          {!isConflict && (
+            <button
+              onClick={() => setShowSettings((v) => !v)}
+              className={`p-1 rounded transition-colors ${showSettings ? 'bg-accent' : 'hover:bg-accent'}`}
+              title="Settings"
+            >
+              <Cog className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             onClick={onClose}
             className="p-1 rounded hover:bg-accent transition-colors"
@@ -160,7 +195,7 @@ export function DiffPage({
       </div>
 
       {/* Settings panel */}
-      {showSettings && (
+      {showSettings && !isConflict && (
         <div className="border-b border-border bg-muted/10 px-3 py-2 shrink-0">
           <DiffSettings settings={settings} onChange={setSettings} />
         </div>
@@ -168,11 +203,22 @@ export function DiffPage({
 
       {/* Diff content — full height */}
       <div className="flex-1 overflow-auto min-h-0">
-        {diff.rawPatch ? (
+        {isConflict ? (
+          <ConflictResolver
+            filePath={diff.filePath}
+            content={diff.conflictContent!}
+            onResolve={(content) => onResolveConflict?.(diff.filePath, content)}
+            onResolved={onClose}
+            onClose={onClose}
+          />
+        ) : diff.rawPatch ? (
           <PatchDiff
             patch={diff.rawPatch}
             disableWorkerPool
-            options={buildDiffOptions(settings)}
+            options={{
+              ...buildDiffOptions(settings),
+              ...(getFileContents ? { loadDiffFiles } : {}),
+            }}
           />
         ) : (
           <div className="p-4 text-xs text-muted-foreground font-mono whitespace-pre overflow-x-auto">

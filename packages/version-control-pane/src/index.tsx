@@ -86,6 +86,20 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   }
 
   const handleShowDiff = async (filePath: string, staged = false) => {
+    const file = status?.files.find((f) => f.path === filePath)
+    if (file?.status === 'conflict') {
+      const conflict = await git.fetchConflictFile(filePath)
+      if (conflict) {
+        setDiffContent({
+          filePath,
+          lines: [],
+          isConflict: true,
+          conflictContent: conflict.content,
+        } as DiffInfo)
+        setShowDiff(true)
+      }
+      return
+    }
     const diff = await git.fetchDiff(filePath, staged)
     if (diff) {
       setDiffContent(diff as DiffInfo)
@@ -212,6 +226,8 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
               onStage={git.stageFile}
               onUnstage={git.unstageFile}
               onDiscard={git.discardFile}
+              getFileContents={git.getFileContents}
+              onResolveConflict={git.resolveConflictFile}
             />
           )}
 

@@ -33,6 +33,12 @@ pub struct DiffPayload {
 }
 
 #[derive(Deserialize)]
+pub struct ResolveConflictPayload {
+    pub file: String,
+    pub content: String,
+}
+
+#[derive(Deserialize)]
 pub struct BranchPayload {
     pub branch: String,
 }

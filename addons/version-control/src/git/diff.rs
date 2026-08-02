@@ -1,4 +1,4 @@
-use crate::git::{DiffLineType, GitDiff, GitDiffLine, GitDiffStat, get_blob_base64, is_image_file};
+use crate::git::{DiffLineType, GitDiff, GitDiffLine, GitDiffStat, GitFileContents, get_blob_base64, is_image_file};
 use anyhow::Result;
 use base64::{Engine as _, engine::general_purpose};
 use git2::{Diff, DiffFormat, Repository};
@@ -352,4 +352,154 @@ fn count_line_stats(lines: &[GitDiffLine]) -> (usize, usize) {
     }
 
     (additions, deletions)
+}
+
+/// Read a blob from the repository and return it as text.
+fn blob_to_string(repo: &Repository, oid: git2::Oid) -> Option<String> {
+    repo.find_blob(oid)
+        .ok()
+        .map(|blob| String::from_utf8_lossy(blob.content()).into_owned())
+}
+
+/// Fetch the full old/new file contents for a path, mirroring `git_diff_file`.
+/// Used to hydrate collapsed unchanged context in diff viewers.
+pub fn git_file_contents(
+    repo_path: String,
+    file_path: String,
+    staged: bool,
+) -> Result<GitFileContents, String> {
+    let repo =
+        Repository::open(&repo_path).map_err(|e| format!("Failed to open repository: {e}"))?;
+    let index = repo
+        .index()
+        .map_err(|e| format!("Failed to get index: {e}"))?;
+    let path = Path::new(&file_path);
+
+    let old = if staged {
+        repo.head()
+            .ok()
+            .and_then(|head| head.peel_to_tree().ok())
+            .and_then(|tree| tree.get_path(path).ok())
+            .and_then(|entry| entry.to_object(&repo).ok())
+            .and_then(|object| object.as_blob().map(|b| b.to_owned()))
+            .map(|blob| String::from_utf8_lossy(blob.content()).into_owned())
+    } else {
+        index
+            .get_path(path, 0)
+            .and_then(|entry| blob_to_string(&repo, entry.id))
+    };
+
+    let new = if staged {
+        index
+            .get_path(path, 0)
+            .and_then(|entry| blob_to_string(&repo, entry.id))
+    } else {
+        std::fs::read_to_string(Path::new(&repo_path).join(&file_path)).ok()
+    };
+
+    Ok(GitFileContents { old, new })
+}
+
+/// Read the raw working-tree contents of a file with unresolved merge
+/// conflict markers. Returns an error when the file cannot be read as text.
+pub fn git_conflict_file_content(repo_path: String, file_path: String) -> Result<String, String> {
+    std::fs::read_to_string(Path::new(&repo_path).join(&file_path))
+        .map_err(|e| format!("Failed to read conflict file {file_path}: {e}"))
+}
+
+/// Write resolved content back to the working tree and stage the file,
+/// which clears the conflict state in the index (like `git add`).
+pub fn git_resolve_conflict(
+    repo_path: String,
+    file_path: String,
+    content: String,
+) -> Result<(), String> {
+    std::fs::write(Path::new(&repo_path).join(&file_path), content)
+        .map_err(|e| format!("Failed to write resolved file {file_path}: {e}"))?;
+    crate::git::git_add(repo_path, file_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::{FileStatus, git_add, git_status};
+    use git2::{IndexAddOption, Signature};
+    use std::fs;
+
+    fn setup_repo(dir: &std::path::Path) -> Repository {
+        let repo = Repository::init(dir).unwrap();
+        let sig = Signature::now("Test", "test@example.com").unwrap();
+
+        fs::write(dir.join("a.txt"), "v1\n").unwrap();
+
+        let mut index = repo.index().unwrap();
+        index
+            .add_all(["*"].iter(), IndexAddOption::DEFAULT, None)
+            .unwrap();
+        index.write().unwrap();
+        let tree_id = index.write_tree().unwrap();
+        let tree = repo.find_tree(tree_id).unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[]).unwrap();
+        drop(tree);
+
+        repo
+    }
+
+    #[test]
+    fn file_contents_unstaged_reads_index_and_workdir() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo_path = dir.path().to_string_lossy().to_string();
+        setup_repo(dir.path());
+
+        fs::write(dir.path().join("a.txt"), "v2\n").unwrap();
+
+        let contents = git_file_contents(repo_path, "a.txt".into(), false).unwrap();
+        assert_eq!(contents.old.as_deref(), Some("v1\n"));
+        assert_eq!(contents.new.as_deref(), Some("v2\n"));
+    }
+
+    #[test]
+    fn file_contents_staged_reads_head_and_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo_path = dir.path().to_string_lossy().to_string();
+        setup_repo(dir.path());
+
+        fs::write(dir.path().join("a.txt"), "v2\n").unwrap();
+        git_add(repo_path.clone(), "a.txt".into()).unwrap();
+
+        let contents = git_file_contents(repo_path, "a.txt".into(), true).unwrap();
+        assert_eq!(contents.old.as_deref(), Some("v1\n"));
+        assert_eq!(contents.new.as_deref(), Some("v2\n"));
+    }
+
+    #[test]
+    fn resolve_conflict_writes_and_stages_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo_path = dir.path().to_string_lossy().to_string();
+        setup_repo(dir.path());
+
+        // Simulate a conflicted working tree with marker content.
+        let conflicted = "<<<<<<< HEAD\nv1\n=======\nv2\n>>>>>>> feature\n";
+        fs::write(dir.path().join("a.txt"), conflicted).unwrap();
+
+        let status = git_status(repo_path.clone()).unwrap();
+        assert!(status.files.iter().any(|f| f.path == "a.txt"));
+
+        git_resolve_conflict(repo_path.clone(), "a.txt".into(), "resolved\n".into()).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "resolved\n"
+        );
+
+        // The file should now be staged (staged flag true, no conflict status).
+        let status = git_status(repo_path).unwrap();
+        let entry = status
+            .files
+            .iter()
+            .find(|f| f.path == "a.txt")
+            .expect("file should still be listed");
+        assert!(entry.staged);
+        assert_ne!(entry.status, FileStatus::Conflict);
+    }
 }

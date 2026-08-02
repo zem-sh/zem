@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useStore } from '../store'
-import type { GitStatus, BranchInfo, StashInfo } from '../types'
+import type { GitStatus, BranchInfo, StashInfo, FileContentsResult, ConflictFileResult } from '../types'
 import { getAddonApi } from './addon-api'
 
 // Re-export for the app to inject the API
@@ -150,6 +150,35 @@ export function useGit() {
     }
   }, [callPaneQuery])
 
+  const getFileContents = useCallback(async (filePath: string, staged = false): Promise<FileContentsResult> => {
+    try {
+      const result = await callPaneQuery('get_file_contents', { file: filePath, staged })
+      return result as FileContentsResult
+    } catch (err) {
+      console.error('Failed to fetch file contents:', err)
+      return { old: null, new: null }
+    }
+  }, [callPaneQuery])
+
+  const fetchConflictFile = useCallback(async (filePath: string): Promise<ConflictFileResult | null> => {
+    try {
+      const result = await callPaneQuery('get_conflict_file', { file: filePath })
+      return result as ConflictFileResult
+    } catch (err) {
+      console.error('Failed to fetch conflict file:', err)
+      return null
+    }
+  }, [callPaneQuery])
+
+  const resolveConflictFile = useCallback(async (filePath: string, content: string) => {
+    try {
+      await callPaneMutation('resolve_conflict', { file: filePath, content })
+      await fetchStatus()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [callPaneMutation, fetchStatus, setError])
+
   const createBranch = useCallback(async (branchName: string, startPoint?: string) => {
     try {
       await callPaneMutation('create_branch', { name: branchName, from: startPoint })
@@ -280,6 +309,9 @@ export function useGit() {
     fetchBranches,
     fetchStashes,
     fetchDiff,
+    getFileContents,
+    fetchConflictFile,
+    resolveConflictFile,
     stageFile,
     unstageFile,
     stageAll,

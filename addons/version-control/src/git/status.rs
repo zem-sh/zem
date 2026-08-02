@@ -38,6 +38,18 @@ fn _git_status(repo_path: String) -> Result<GitStatus> {
 
         let path = entry.path().context("Invalid path")?.to_string();
 
+        // Files with unresolved merge conflict markers show up with the
+        // CONFLICTED flag. Report them as needing resolution instead of trying
+        // to classify them as staged/unstaged changes.
+        if status_flags.contains(git2::Status::CONFLICTED) {
+            files.push(GitFile {
+                path,
+                status: FileStatus::Conflict,
+                staged: false,
+            });
+            continue;
+        }
+
         let has_staged = status_flags.intersects(
             git2::Status::INDEX_NEW
                 | git2::Status::INDEX_MODIFIED

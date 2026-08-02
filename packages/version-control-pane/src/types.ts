@@ -53,6 +53,21 @@ export interface DiffInfo {
   additions?: number
   deletions?: number
   isTruncated?: boolean
+  /** True when the file has unresolved merge conflict markers. */
+  isConflict?: boolean
+  /** Raw working-tree contents (contains conflict markers) for conflict files. */
+  conflictContent?: string
+}
+
+export interface FileContentsResult {
+  old?: string | null
+  new?: string | null
+}
+
+export interface ConflictFileResult {
+  filePath: string
+  isConflict: boolean
+  content: string
 }
 
 export interface DiffLine {

@@ -60,7 +60,7 @@ async fn set_action_simple(ctx: &zem_addon_sdk::AddonContext, id: &str, view: &[
 async fn set_action_clickable(ctx: &zem_addon_sdk::AddonContext, id: &str, view: &[serde_json::Value]) {
     let _ = ctx.set_action(id, &json!({
         "view": view,
-        "action": {"type": "click", "command": "open_version_control_pane"}
+        "action": {"type": "click", "command": "git_changes"}
     })).await;
 }
 
@@ -110,8 +110,8 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 .count();
 
             let branch_options: Vec<serde_json::Value> = branches.iter().map(|b| json!({
-                "value": b,
-                "label": b
+                "value": b.name,
+                "label": b.name
             })).collect();
 
             let _ = ctx.set_action("git_branch", &json!({
@@ -121,7 +121,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str) {
                 ],
                 "action": {
                     "type": "select",
-                    "command": "checkout_branch_from_status",
+                    "command": "git_branch",
                     "current_value": &status.branch,
                     "options": branch_options
                 }

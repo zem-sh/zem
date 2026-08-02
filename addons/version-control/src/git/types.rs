@@ -9,7 +9,7 @@ pub struct GitStatus {
     pub tree: Vec<GitFileNode>,
 }
 
-#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum FileStatus {
     Modified,
@@ -17,6 +17,7 @@ pub enum FileStatus {
     Deleted,
     Renamed,
     Untracked,
+    Conflict,
 }
 
 #[derive(Serialize)]
@@ -92,11 +93,23 @@ pub struct GitDiff {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitDiffStat {
     pub file_path: String,
     pub staged: bool,
     pub additions: usize,
     pub deletions: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileContents {
+    /// Content of the "old" side of the diff (HEAD for staged, index for
+    /// unstaged). `None` when the file has no old side (e.g. brand new files).
+    pub old: Option<String>,
+    /// Content of the "new" side (index for staged, workdir for unstaged).
+    /// `None` when the file has been deleted.
+    pub new: Option<String>,
 }
 
 #[derive(Serialize)]
