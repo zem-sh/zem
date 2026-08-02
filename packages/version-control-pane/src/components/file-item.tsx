@@ -11,7 +11,7 @@ interface FileItemProps {
   onStage: (path: string) => void
   onUnstage: (path: string) => void
   onDiscard: (path: string) => void
-  onShowDiff: (path: string) => void
+  onShowDiff: (path: string, staged: boolean) => void
 }
 
 // Filename colors based on file state
@@ -50,7 +50,7 @@ export function FileItem({
 
   const handleClick = () => {
     onSelect(file.path)
-    onShowDiff(file.path)
+    onShowDiff(file.path, file.staged)
   }
 
   const isStaged = file.staged

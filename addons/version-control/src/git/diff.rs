@@ -2,7 +2,9 @@ use crate::git::{DiffLineType, GitDiff, GitDiffLine, GitDiffStat, get_blob_base6
 use anyhow::Result;
 use base64::{Engine as _, engine::general_purpose};
 use git2::{Diff, DiffFormat, Repository};
-use std::{collections::HashMap, path::Path};
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
 
 const LARGE_DIFF_LINE_THRESHOLD: usize = 20_000;
 
@@ -170,6 +172,32 @@ pub fn git_status_diff_stats(repo_path: String) -> Result<Vec<GitDiffStat>, Stri
     Ok(stats.into_values().collect())
 }
 
+fn git_diff_raw_patch(repo_path: &str, file_path: &str, staged: bool) -> Result<String, String> {
+    let repo_dir = Path::new(repo_path);
+    if !repo_dir.join(".git").exists() {
+        return Err("Not a git repository".to_string());
+    }
+
+    let mut args = vec!["diff", "--no-color", "--no-ext-diff"];
+    if staged {
+        args.push("--cached");
+    }
+    args.push("--");
+    args.push(file_path);
+
+    let output = Command::new("git")
+        .current_dir(repo_dir)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to run git diff: {e}"))?;
+
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
 pub fn git_diff_file(
     repo_path: String,
     file_path: String,
@@ -304,7 +332,7 @@ pub fn git_diff_file(
         old_blob_base64,
         new_blob_base64,
         lines,
-        raw_patch: None,
+        raw_patch: Some(git_diff_raw_patch(&repo_path, &file_path, staged)?),
         additions: Some(additions),
         deletions: Some(deletions),
         is_truncated: is_truncated.then_some(true),

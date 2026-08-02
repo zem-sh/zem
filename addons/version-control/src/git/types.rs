@@ -68,6 +68,7 @@ pub struct GitDiffLine {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitDiff {
     pub file_path: String,
     pub old_path: Option<String>,

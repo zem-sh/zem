@@ -85,8 +85,8 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     }
   }
 
-  const handleShowDiff = async (filePath: string) => {
-    const diff = await git.fetchDiff(filePath)
+  const handleShowDiff = async (filePath: string, staged = false) => {
+    const diff = await git.fetchDiff(filePath, staged)
     if (diff) {
       setDiffContent(diff as DiffInfo)
       setShowDiff(true)
@@ -204,10 +204,14 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
           {showDiff && diffContent && (
             <DiffView
               diff={diffContent}
+              file={selectedFile ? status?.files.find(f => f.path === selectedFile) ?? null : null}
               onClose={() => {
                 setShowDiff(false)
                 setDiffContent(null)
               }}
+              onStage={git.stageFile}
+              onUnstage={git.unstageFile}
+              onDiscard={git.discardFile}
             />
           )}
 

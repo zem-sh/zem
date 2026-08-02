@@ -48,6 +48,8 @@ export interface DiffInfo {
   oldBlobBase64?: string
   newBlobBase64?: string
   lines: DiffLine[]
+  rawPatch?: string
+  staged?: boolean
   additions?: number
   deletions?: number
   isTruncated?: boolean

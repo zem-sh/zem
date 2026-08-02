@@ -58,6 +58,7 @@ export interface ProcessInfo {
   status: string
   exe: string
   icon?: string
+  parent?: number
 }
 
 export interface SystemStats {

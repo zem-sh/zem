@@ -140,9 +140,9 @@ export function useGit() {
     }
   }, [callPaneMutation, fetchStatus, setError])
 
-  const fetchDiff = useCallback(async (filePath: string) => {
+  const fetchDiff = useCallback(async (filePath: string, staged = false) => {
     try {
-      const result = await callPaneQuery('get_diff', { file: filePath })
+      const result = await callPaneQuery('get_diff', { file: filePath, staged })
       return result
     } catch (err) {
       console.error('Failed to fetch diff:', err)

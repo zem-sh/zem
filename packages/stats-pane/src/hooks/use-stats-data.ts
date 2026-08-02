@@ -87,6 +87,30 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
     }
   }, [addonApi])
 
+  const killProcess = useCallback(async (pid: number, force: boolean = false): Promise<boolean> => {
+    try {
+      const command = force ? 'force_kill_process' : 'kill_process'
+      const result = await addonApi.runPaneCommand('stats', command, JSON.stringify({ pid }))
+      const data = (result as any)?.data ?? result
+      const killed = (data as any)?.killed ?? data?.success ?? false
+      return killed
+    } catch (e) {
+      console.error('Failed to kill process:', e)
+      return false
+    }
+  }, [addonApi])
+
+  const getProcessDetails = useCallback(async (pid: number): Promise<any> => {
+    try {
+      const result = await addonApi.runPaneCommand('stats', 'process_details', JSON.stringify({ pid }))
+      const data = (result as any)?.data ?? result
+      return data
+    } catch (e) {
+      console.error('Failed to get process details:', e)
+      return null
+    }
+  }, [addonApi])
+
   useEffect(() => {
     mountedRef.current = true
     fetchStats()
@@ -112,5 +136,7 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
     loading,
     error,
     refetch: fetchStats,
+    killProcess,
+    getProcessDetails,
   }
 }

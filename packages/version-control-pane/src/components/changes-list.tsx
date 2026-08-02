@@ -12,7 +12,7 @@ interface ChangesListProps {
   onStage: (path: string) => void
   onUnstage: (path: string) => void
   onDiscard: (path: string) => void
-  onShowDiff: (path: string) => void
+  onShowDiff: (path: string, staged: boolean) => void
 }
 
 function hasStaged(node: ChangedFileNode): boolean {
@@ -38,7 +38,7 @@ interface TreeNodeProps {
   onStage: (path: string) => void
   onUnstage: (path: string) => void
   onDiscard: (path: string) => void
-  onShowDiff: (path: string) => void
+  onShowDiff: (path: string, staged: boolean) => void
 }
 
 function TreeNode({

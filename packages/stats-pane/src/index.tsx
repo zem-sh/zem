@@ -5,7 +5,7 @@ import { type PaneComponentProps } from '@zem/pane'
 const paneRegistry = (window as any).__zemPaneRegistry
 import { StatsIcon } from './icons'
 import { CpuCard, MemoryCard, GpuCard, DiskCard, NetworkCard, BatteryCard } from './cards'
-import { ProcessesTable } from './processes-table'
+import { ProcessesTable, ProcessDetailsModal } from './processes-table'
 import { useStatsData } from './hooks/use-stats-data'
 import type { ProcessInfo } from './types'
 import { StatsCardSkeleton, ProcessTableSkeleton } from './components/ui/stats-card-skeleton'
@@ -86,7 +86,19 @@ export function StatsPane({ paneId }: PaneComponentProps) {
     processes,
     loading,
     error,
+    killProcess,
+    getProcessDetails,
   } = useStatsData(addonApi)
+
+  const [detailsPid, setDetailsPid] = useState<number | null>(null)
+  const [detailsData, setDetailsData] = useState<any>(null)
+
+  const handleDetails = async (pid: number) => {
+    setDetailsPid(pid)
+    setDetailsData(null)
+    const data = await getProcessDetails(pid)
+    setDetailsData(data)
+  }
 
   if (loading) {
     return <StatsSkeleton />
@@ -114,10 +126,36 @@ export function StatsPane({ paneId }: PaneComponentProps) {
     stats.battery && stats.battery.has_battery && <BatteryCard key="bat" battery={stats.battery} uptime={stats.uptime} />,
   ].filter(Boolean)
 
-  return <StatsPaneInner cards={visibleCards} processes={processes} />
+  return (
+    <>
+      <StatsPaneInner
+        cards={visibleCards}
+        processes={processes}
+        onKill={killProcess}
+        onDetails={handleDetails}
+      />
+      {detailsPid && (
+        <ProcessDetailsModal
+          pid={detailsPid}
+          details={detailsData}
+          onClose={() => setDetailsPid(null)}
+        />
+      )}
+    </>
+  )
 }
 
-function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; processes: ProcessInfo[] }) {
+function StatsPaneInner({
+  cards,
+  processes,
+  onKill,
+  onDetails,
+}: {
+  cards: React.ReactNode[]
+  processes: ProcessInfo[]
+  onKill: (pid: number, force: boolean) => Promise<boolean>
+  onDetails: (pid: number) => void
+}) {
   const containerRef = useRef<HTMLDivElement>(null)
   const columns = useGridColumns(containerRef)
 
@@ -132,7 +170,11 @@ function StatsPaneInner({ cards, processes }: { cards: React.ReactNode[]; proces
       </div>
 
       <div className="flex-1 min-h-0">
-        <ProcessesTable processes={processes} />
+        <ProcessesTable
+          processes={processes}
+          onKill={onKill}
+          onDetails={onDetails}
+        />
       </div>
     </div>
   )
