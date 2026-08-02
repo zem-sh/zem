@@ -18,6 +18,16 @@ import {
   FONT_URL_NOTO_CJK_SC,
 } from '@zem/terminal'
 
+// Self-inject CSS so styles travel with the pane regardless of how it's loaded
+// @ts-ignore
+import styles from './styles.css?inline'
+if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="terminal"]')) {
+  const s = document.createElement('style')
+  s.textContent = styles
+  s.setAttribute('data-pane-css', 'terminal')
+  document.head.appendChild(s)
+}
+
 import { getBuiltinTheme, type GhosttyTheme, type ShaderPreset } from '@zem/terminal'
 
 import { useEffect, useRef, useCallback, useState } from 'react'

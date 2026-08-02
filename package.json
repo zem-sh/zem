@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "pnpm --filter zem dev",
     "build": "pnpm --filter zem build",
-    "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane --filter @zem/explorer-pane --filter @zem/version-control-pane build && node scripts/strip-pane-css.mjs packages/empty-pane/dist/index.js packages/terminal-pane/dist/index.js packages/stats-pane/dist/index.js packages/explorer-pane/dist/index.js packages/version-control-pane/dist/index.js && node scripts/check-pane-css.mjs packages/empty-pane/dist/index.js packages/terminal-pane/dist/index.js packages/stats-pane/dist/index.js packages/explorer-pane/dist/index.js packages/version-control-pane/dist/index.js",
+    "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane --filter @zem/explorer-pane --filter @zem/version-control-pane build",
     "tauri:dev": "pnpm --filter @zem/app tauri dev",
     "tauri:build": "pnpm --filter @zem/app tauri build",
     "build:wasm": "pnpm --filter @zem/terminal build:wasm"

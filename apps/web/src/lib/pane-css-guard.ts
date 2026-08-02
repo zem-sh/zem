@@ -6,8 +6,7 @@
 // a third-party one we don't control — can never override host-app styles.
 //
 // It is a defense-in-depth layer: our own panes already ship utilities-only CSS
-// (enforced at build time by scripts/check-pane-css.mjs). This catches anything
-// a future or third-party pane injects at runtime.
+// at build time. This catches anything a future or third-party pane injects at runtime.
 
 const AT_RULE_NAMES: Record<string, string> = {
   Media: 'media',

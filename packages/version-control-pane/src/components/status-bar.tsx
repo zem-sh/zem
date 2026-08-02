@@ -4,6 +4,7 @@ interface StatusBarProps {
   stagedCount: number
   unstagedCount: number
   untrackedCount: number
+  deletedCount: number
   loading: boolean
 }
 
@@ -11,9 +12,10 @@ export function StatusBar({
   stagedCount,
   unstagedCount,
   untrackedCount,
+  deletedCount,
   loading,
 }: StatusBarProps) {
-  const totalChanges = stagedCount + unstagedCount + untrackedCount
+  const totalChanges = stagedCount + unstagedCount + untrackedCount + deletedCount
 
   return (
     <div className="shrink-0 p-2 font-medium text-muted-foreground flex items-center gap-2 border-t border-border">
@@ -29,6 +31,11 @@ export function StatusBar({
         {unstagedCount > 0 && (
           <span className={cn('shrink-0')}>
             <span className="text-yellow-400">{unstagedCount}</span> modified
+          </span>
+        )}
+        {deletedCount > 0 && (
+          <span className={cn('shrink-0')}>
+            <span className="text-red-400">{deletedCount}</span> deleted
           </span>
         )}
         {untrackedCount > 0 && (

@@ -126,9 +126,10 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
 
   const files = status?.files || []
   const stagedFiles = files.filter((f) => f.staged)
-  const unstagedFiles = files.filter((f) => !f.staged && f.status !== 'untracked')
+  const unstagedFiles = files.filter((f) => !f.staged && f.status !== 'untracked' && f.status !== 'deleted')
   const untrackedFiles = files.filter((f) => f.status === 'untracked')
-  const totalChanges = stagedFiles.length + unstagedFiles.length + untrackedFiles.length
+  const deletedFiles = files.filter((f) => !f.staged && f.status === 'deleted')
+  const totalChanges = stagedFiles.length + unstagedFiles.length + untrackedFiles.length + deletedFiles.length
 
   return (
     <div ref={rootRef} className="w-full h-full flex flex-col text-xs min-h-0">
@@ -216,6 +217,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
               stagedCount={stagedFiles.length}
               unstagedCount={unstagedFiles.length}
               untrackedCount={untrackedFiles.length}
+              deletedCount={deletedFiles.length}
               loading={loading}
             />
           )}
