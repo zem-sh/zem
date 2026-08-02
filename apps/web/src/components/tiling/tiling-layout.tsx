@@ -28,6 +28,7 @@ export default function TilingLayout() {
   const viewer = !useConnectionStore((s) => s.canEdit)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const pendingPaneKindsRef = useRef(new Set<string>())
 
   const theme: PaneTheme = useMemo(() => ({
     activePaneOpacity,
@@ -105,13 +106,27 @@ export default function TilingLayout() {
     }
 
     const onNewTile = (e: Event) => {
-      const kind = (e as CustomEvent).detail?.kind ?? 'terminal'
+      const kind = (e as CustomEvent).detail?.kind
+      if (typeof kind !== 'string' || !kind) return
+      if (pendingPaneKindsRef.current.has(kind)) return
+
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]
       if (!project) return
-      const newColId = Math.random().toString(36).slice(2, 10)
+
+      // Opening a pane action should reuse the pane for this project when it
+      // already exists instead of creating duplicate version-control panes.
+      const existingPane = project.tabs
+        .flatMap(tab => tab.panes)
+        .find(pane => pane.kind === kind)
+      if (existingPane) {
+        state.focusPaneById(existingPane.id)
+        return
+      }
+
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
+      pendingPaneKindsRef.current.add(kind)
       const columns = getActiveColumns(project)
       const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
       createPane({
@@ -124,8 +139,10 @@ export default function TilingLayout() {
         column_idx: columns.length,
         row_idx: 0,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, newColId, 0, created.id)
-      }).catch(() => { })
+        useLayoutStore.getState().focusNewPane(project.id, '', 0, created.id)
+      }).catch(() => { }).finally(() => {
+        pendingPaneKindsRef.current.delete(kind)
+      })
     }
 
     window.addEventListener('keydown', onKey)

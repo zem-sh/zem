@@ -38,7 +38,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     .title("Git Changes")
                     .icon("nerd:pencil")
                     .description("Number of uncommitted changes")
-                    .on_execute(|_, _| async { Ok(serde_json::json!({"success": true})) }),
+                    .on_execute(|_, _| async {
+                        Ok(serde_json::json!({"open_pane": "version-control"}))
+                    }),
             )
             .action(
                 Action::new("git_remote_status")

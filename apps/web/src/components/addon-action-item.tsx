@@ -82,6 +82,8 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
       const result = await commandApi.run(statusData.action.command, { addon: item.addon_id })
       if (!result.success && result.error) {
         showToast({ title: result.error, status: 'error', duration: 5000 })
+      } else if (result.data?.open_pane) {
+        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: result.data.open_pane } }))
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })
