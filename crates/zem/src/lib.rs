@@ -14,5 +14,5 @@ pub mod util;
 pub mod addon_manager;
 
 // Re-export types
-pub use pane_addon::{CommandResult, PaneOutputEvent};
+pub use pane_addon::PaneOutputEvent;
 pub use types::*;

@@ -1,18 +1,10 @@
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde_json::Value;
 
-pub fn parse_payload<T: DeserializeOwned>(payload: Option<&str>) -> Result<T, String> {
-    serde_json::from_str(payload.unwrap_or("{}")).map_err(|e| format!("invalid payload: {}", e))
-}
-
-/// Resolve the working directory for the current pane from the injected
-/// project cwd (set by the server). Returns an error when unknown.
-pub fn require_cwd(ctx: &zem_addon_sdk::AddonContext) -> Result<String, String> {
-    let cwd = ctx.cwd();
-    if cwd.is_empty() {
-        return Err("no working directory for this project".to_string());
-    }
-    Ok(cwd.to_string())
+/// Deserialize a JSON Value payload into a typed struct.
+pub fn parse_payload<T: DeserializeOwned>(payload: &Value) -> Result<T, String> {
+    serde_json::from_value(payload.clone()).map_err(|e| format!("invalid payload: {}", e))
 }
 
 #[derive(Deserialize)]

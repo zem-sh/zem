@@ -25,7 +25,4 @@ read_only = true
 name = "kill_process"
 
 [[pane.command]]
-name = "force_kill_process"
-
-[[pane.command]]
 name = "process_details"

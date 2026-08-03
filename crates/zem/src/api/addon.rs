@@ -137,6 +137,15 @@ pub async fn get_addon_manifest(
                 })).collect::<Vec<_>>(),
             })
         }).collect::<Vec<_>>(),
+        "keybindings": manifest.keybindings.into_iter().map(|k| serde_json::json!({
+            "id": k.id,
+            "keys": k.keys,
+            "command": k.command,
+            "pane": k.pane,
+            "description": k.description,
+            "scope": k.scope,
+            "group": k.group,
+        })).collect::<Vec<_>>(),
     });
 
     Ok(Json(ApiResponse { data: result }))

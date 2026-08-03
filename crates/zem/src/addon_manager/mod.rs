@@ -1,35 +1,29 @@
 pub mod commands;
-pub mod json_protocol;
+pub mod info;
 pub mod manifest;
+pub mod stream_manager;
 pub mod streaming;
 
 use std::collections::{HashMap, HashSet};
+#[allow(unused_imports)]
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Result, anyhow};
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::Mutex;
+use zem_addon_protocol::JsonClient;
 
-use json_protocol::JsonAddonClient;
 use manifest::AddonManifest;
-
-use crate::PaneOutputEvent;
+use stream_manager::PaneStreamManager;
 
 pub use commands::AddonMeta;
+pub use info::*;
 
 pub struct AddonEntry {
     pub manifest: AddonManifest,
-    #[allow(dead_code)]
-    child: Option<tokio::process::Child>,
-    pub(crate) client: JsonAddonClient,
-}
-
-pub struct RuntimeAction {
-    pub view: Vec<StatusElement>,
-    pub options_json: String,
-    pub badge: Option<StatusBadge>,
-    pub action: Option<serde_json::Value>,
+    child: tokio::sync::Mutex<Option<tokio::process::Child>>,
+    pub(crate) client: JsonClient,
 }
 
 pub struct AddonManager {
@@ -38,168 +32,6 @@ pub struct AddonManager {
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
-}
-
-pub struct PaneStreamManager {
-    active_streams: Mutex<HashMap<i32, HashMap<u64, StreamEntry>>>,
-    applied_size: Mutex<HashMap<i32, PaneSize>>,
-    next_stream_id: AtomicU64,
-}
-
-/// A single attached client's stream and last-reported grid size.
-pub(crate) struct StreamEntry {
-    #[allow(dead_code)]
-    pub tx: mpsc::Sender<PaneOutputEvent>,
-    pub cols: u16,
-    pub rows: u16,
-    pub width_px: u16,
-    pub height_px: u16,
-}
-
-/// The PTY grid size for a pane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PaneSize {
-    pub cols: u16,
-    pub rows: u16,
-    pub width_px: u16,
-    pub height_px: u16,
-}
-
-impl PaneStreamManager {
-    pub fn new() -> Self {
-        Self {
-            active_streams: Mutex::new(HashMap::new()),
-            applied_size: Mutex::new(HashMap::new()),
-            next_stream_id: AtomicU64::new(1),
-        }
-    }
-
-    /// Register a new attached client for a pane. Never rejects — multiple
-    /// clients may attach to the same pane simultaneously. Returns a unique
-    /// stream id that must be used for later `unregister`/`record_resize`.
-    pub async fn register(&self, pane_id: i32, tx: mpsc::Sender<PaneOutputEvent>) -> u64 {
-        let stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
-        let mut streams = self.active_streams.lock().await;
-        streams
-            .entry(pane_id)
-            .or_default()
-            .insert(stream_id, StreamEntry { tx, cols: 0, rows: 0, width_px: 0, height_px: 0 });
-        stream_id
-    }
-
-    /// Record a client's reported grid size and return the new minimum size
-    /// across all attached clients if it differs from the last applied size.
-    pub async fn record_resize(
-        &self,
-        pane_id: i32,
-        stream_id: u64,
-        cols: u16,
-        rows: u16,
-        width_px: u16,
-        height_px: u16,
-    ) -> Option<PaneSize> {
-        {
-            let mut streams = self.active_streams.lock().await;
-            if let Some(entry) = streams.get_mut(&pane_id).and_then(|m| m.get_mut(&stream_id)) {
-                entry.cols = cols;
-                entry.rows = rows;
-                entry.width_px = width_px;
-                entry.height_px = height_px;
-            }
-        }
-        self.recompute_min(pane_id).await
-    }
-
-    /// Remove a single client from a pane, returning the new minimum size if
-    /// it changed after the client left.
-    pub async fn unregister(&self, pane_id: i32, stream_id: u64) -> Option<PaneSize> {
-        {
-            let mut streams = self.active_streams.lock().await;
-            if let Some(clients) = streams.get_mut(&pane_id) {
-                clients.remove(&stream_id);
-                if clients.is_empty() {
-                    streams.remove(&pane_id);
-                }
-            }
-        }
-        self.recompute_min(pane_id).await
-    }
-
-    /// Remove all clients for a pane (pane destroyed).
-    pub async fn unregister_all(&self, pane_id: i32) {
-        {
-            let mut streams = self.active_streams.lock().await;
-            streams.remove(&pane_id);
-        }
-        let mut applied = self.applied_size.lock().await;
-        applied.remove(&pane_id);
-    }
-
-    /// Recompute the minimum grid size across all attached clients for a pane
-    /// and, if it changed, persist it and return it so the caller can apply it.
-    async fn recompute_min(&self, pane_id: i32) -> Option<PaneSize> {
-        let clients: Vec<PaneSize> = {
-            let streams = self.active_streams.lock().await;
-            streams
-                .get(&pane_id)
-                .map(|m| {
-                    m.values()
-                        .filter(|e| e.cols > 0 && e.rows > 0)
-                        .map(|e| PaneSize { cols: e.cols, rows: e.rows, width_px: e.width_px, height_px: e.height_px })
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-
-        if clients.is_empty() {
-            return None;
-        }
-
-        let min_cols = clients.iter().map(|s| s.cols).min().unwrap();
-        let min_rows = clients.iter().map(|s| s.rows).min().unwrap();
-        let width_px = clients.iter().find(|s| s.cols == min_cols).map(|s| s.width_px).unwrap_or(0);
-        let height_px = clients.iter().find(|s| s.rows == min_rows).map(|s| s.height_px).unwrap_or(0);
-
-        let size = PaneSize { cols: min_cols, rows: min_rows, width_px, height_px };
-
-        let mut applied = self.applied_size.lock().await;
-        if applied.get(&pane_id) == Some(&size) {
-            return None;
-        }
-        applied.insert(pane_id, size);
-        Some(size)
-    }
-
-    pub async fn has_stream(&self, pane_id: i32) -> bool {
-        let streams = self.active_streams.lock().await;
-        streams.get(&pane_id).map(|m| !m.is_empty()).unwrap_or(false)
-    }
-
-    pub async fn active_count(&self) -> usize {
-        let streams = self.active_streams.lock().await;
-        streams.values().filter(|m| !m.is_empty()).count()
-    }
-
-    pub async fn shutdown_all(&self) {
-        let streams = {
-            let mut s = self.active_streams.lock().await;
-            std::mem::take(&mut *s)
-        };
-        let _ = {
-            let mut s = self.applied_size.lock().await;
-            s.clear();
-        };
-        for (pane_id, clients) in streams {
-            tracing::info!("closing {} stream(s) for pane {} during shutdown", clients.len(), pane_id);
-            drop(clients);
-        }
-    }
-}
-
-impl Default for PaneStreamManager {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl AddonManager {
@@ -214,6 +46,9 @@ impl AddonManager {
     }
 
     pub async fn load_all(addons_dir: &Path, db_endpoint: &str) -> Result<Self> {
+        // Kill any orphan addon processes from a previous crashed server
+        kill_orphan_addons().await;
+
         if !addons_dir.exists() {
             tracing::info!(
                 "Addon directory {} does not exist, skipping",
@@ -256,14 +91,19 @@ impl AddonManager {
     }
 
     pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<&AddonEntry> {
-        let key = self.pane_map.get(pane)
+        let key = self
+            .pane_map
+            .get(pane)
             .ok_or_else(|| anyhow!("no addon registered for pane '{}'", pane))?;
-        self.addons.get(key)
+        self.addons
+            .get(key)
             .ok_or_else(|| anyhow!("addon not found for key '{}'", key))
     }
 
     pub(crate) fn entry_for_id(&self, id: &str) -> Result<&AddonEntry> {
-        self.addons.values().find(|e| e.manifest.id == id || e.manifest.short_key() == id)
+        self.addons
+            .values()
+            .find(|e| e.manifest.id == id || e.manifest.short_key() == id)
             .ok_or_else(|| anyhow!("no addon with id '{}'", id))
     }
 
@@ -274,84 +114,123 @@ impl AddonManager {
     pub fn is_core_addon(id: &str) -> bool {
         id.starts_with("com.zem.")
     }
+
+    /// Kill all addon child processes and wait for them to exit.
+    ///
+    /// Each addon runs in its own process group (set via `process_group(0)`
+    /// at spawn), so we kill the entire group to catch any grandchildren
+    /// the addon may have spawned (e.g., shell processes for terminals).
+    ///
+    /// Sends SIGTERM to the group first, then escalates to SIGKILL after 2s.
+    ///
+    /// Note: hard crashes (segfault, SIGKILL of the parent) still leave
+    /// orphans — this only covers graceful shutdown paths.
+    pub async fn shutdown(&self) {
+        tracing::info!("Shutting down {} addon(s)...", self.addons.len());
+
+        for (key, entry) in self.addons.iter() {
+            let mut guard = entry.child.lock().await;
+            if let Some(mut child) = guard.take() {
+                drop(guard);
+                let pid = match child.id() {
+                    Some(p) => p as i32,
+                    None => {
+                        tracing::warn!("Addon '{}' has no PID — already reaped, skipping", key);
+                        continue;
+                    }
+                };
+                let pgid = -pid; // negative PID → process group
+                tracing::info!("Killing addon '{}' (pid: {}, pgid: {})", key, pid, pgid);
+
+                // SIGTERM the whole process group
+                unsafe { libc::kill(pgid, libc::SIGTERM) };
+
+                // Wait up to 2s for graceful exit, then SIGKILL the group
+                match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
+                    Ok(Ok(status)) => {
+                        tracing::info!("Addon '{}' exited with {:?}", key, status);
+                    }
+                    Ok(Err(e)) => {
+                        tracing::warn!("Error waiting for addon '{}': {}", key, e);
+                        unsafe { libc::kill(pgid, libc::SIGKILL) };
+                        let _ = child.wait().await;
+                    }
+                    Err(_) => {
+                        tracing::warn!("Addon '{}' did not exit gracefully, sending SIGKILL", key);
+                        unsafe { libc::kill(pgid, libc::SIGKILL) };
+                        let _ = child.wait().await;
+                    }
+                }
+            }
+        }
+
+        tracing::info!("All addons shut down");
+    }
 }
 
-pub struct CommandInfo {
-    pub name: String,
-    pub read_only: bool,
-    pub description: String,
-    pub pane: String,
-    pub title: String,
-    pub icon: String,
-    pub options: Vec<CommandOption>,
-}
+/// Find and kill any addon processes left behind by a previous crashed server.
+/// Uses `lsof` to discover PIDs holding sockets in the addon temp directory,
+/// then sends SIGKILL to each one and cleans up stale socket files.
+///
+/// Note: there is a theoretical TOCTOU race between `lsof` returning a PID
+/// and the `kill` call, but the window is microseconds and the PID must still
+/// hold the socket, making reuse extremely unlikely.
+async fn kill_orphan_addons() {
+    let addon_dir = std::env::temp_dir().join("zem-addons");
+    let dir_str = addon_dir.to_string_lossy().to_string();
 
-pub struct CommandOption {
-    pub name: String,
-    pub label: String,
-    pub r#type: String,
-    pub default_value: String,
-    pub choices: Vec<CommandOptionChoice>,
-}
+    // Find PIDs of processes holding files open under the addon socket dir
+    let current_pid = std::process::id() as i32;
+    match tokio::process::Command::new("lsof")
+        .args(["-t", "+d", &dir_str])
+        .output()
+        .await
+    {
+        Ok(output) if output.status.success() => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut killed = 0u32;
+            for line in stdout.lines() {
+                let pid_str = line.trim();
+                if pid_str.is_empty() {
+                    continue;
+                }
+                if let Ok(pid) = pid_str.parse::<i32>() {
+                    if pid != current_pid {
+                        tracing::info!(
+                            "Killing orphan addon process (pid: {})",
+                            pid
+                        );
+                        unsafe { libc::kill(pid, libc::SIGKILL) };
+                        killed += 1;
+                    }
+                }
+            }
+            if killed > 0 {
+                tracing::info!("Killed {} orphan addon process(es)", killed);
+            }
+        }
+        Ok(_) => {
+            // lsof exited non-zero — likely no matches, which is fine
+        }
+        Err(e) => {
+            // lsof not found or failed — not critical, continue
+            tracing::debug!("lsof unavailable, skipping orphan check: {}", e);
+        }
+    }
 
-pub struct CommandOptionChoice {
-    pub value: String,
-    pub label: String,
-}
-
-pub struct EventInfo {
-    pub event_type: String,
-}
-
-pub struct ActionInfo {
-    pub id: String,
-    pub title: String,
-    pub icon: String,
-    pub description: String,
-    pub action: String,
-    pub view: Vec<StatusElement>,
-    pub options_json: String,
-    pub badge: Option<StatusBadge>,
-    pub ui_action: Option<serde_json::Value>,
-}
-
-pub struct StatusElement {
-    pub element_type: String,
-    pub value: String,
-    pub color: String,
-}
-
-pub struct StatusBadge {
-    pub value: String,
-    pub color: String,
-}
-
-pub struct AddonInfo {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub description: String,
-    pub author: String,
-    pub commands: Vec<CommandInfo>,
-    pub collections: Vec<(String, String)>,
-    pub panes: Vec<String>,
-    pub events: Vec<EventInfo>,
-    pub actions: Vec<ActionInfo>,
-    pub config: Vec<ConfigFieldInfo>,
-}
-
-pub struct ConfigFieldInfo {
-    pub name: String,
-    pub label: String,
-    pub field_type: String,
-    pub default_value: String,
-    pub description: String,
-    pub choices: Vec<ConfigFieldChoiceInfo>,
-}
-
-pub struct ConfigFieldChoiceInfo {
-    pub value: String,
-    pub label: String,
+    // Clean up stale socket files regardless of lsof result
+    if let Ok(mut entries) = tokio::fs::read_dir(&addon_dir).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry.path();
+            if path.extension().map_or(false, |ext| ext == "sock") {
+                if let Err(e) = tokio::fs::remove_file(&path).await {
+                    if e.kind() != std::io::ErrorKind::NotFound {
+                        tracing::warn!("Failed to remove stale socket {}: {}", path.display(), e);
+                    }
+                }
+            }
+        }
+    }
 }
 
 async fn load_single_addon(
@@ -398,6 +277,7 @@ async fn load_single_addon(
         .env("ADDON_ID", manifest.short_key())
         .env("ADDON_LOG_LEVEL", "info")
         .kill_on_drop(true)
+        .process_group(0)
         .spawn()
     {
         Ok(c) => c,
@@ -424,7 +304,7 @@ async fn load_single_addon(
         return Ok(None);
     }
 
-    let client = JsonAddonClient::new(socket_path.to_str().unwrap_or_default().to_string());
+    let client = JsonClient::new(socket_path.to_str().unwrap_or_default().to_string());
 
     for pane_def in &manifest.pane {
         if let Some(existing) = pane_map.get(&pane_def.name) {
@@ -445,14 +325,19 @@ async fn load_single_addon(
         manifest.name,
         manifest.id,
         manifest.version,
-        manifest.pane.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")
+        manifest
+            .pane
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
 
     Ok(Some((
         short_key,
         AddonEntry {
             manifest,
-            child: Some(child),
+            child: tokio::sync::Mutex::new(Some(child)),
             client,
         },
     )))

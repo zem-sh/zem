@@ -74,5 +74,24 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         }
     }
 
+    for keybinding in &addon.keybindings {
+        toml.push_str(&format!(
+            "\n[[keybinding]]\nid = \"{}\"\nkeys = \"{}\"\ncommand = \"{}\"\n",
+            keybinding.id, keybinding.keys, keybinding.command
+        ));
+        if !keybinding.pane.is_empty() {
+            toml.push_str(&format!("pane = \"{}\"\n", keybinding.pane));
+        }
+        if !keybinding.description.is_empty() {
+            toml.push_str(&format!("description = \"{}\"\n", keybinding.description));
+        }
+        if !keybinding.scope.is_empty() && keybinding.scope != "workspace" {
+            toml.push_str(&format!("scope = \"{}\"\n", keybinding.scope));
+        }
+        if !keybinding.group.is_empty() {
+            toml.push_str(&format!("group = \"{}\"\n", keybinding.group));
+        }
+    }
+
     toml
 }

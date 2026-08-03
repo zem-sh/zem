@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/zem",
+    "crates/zem-addon-protocol",
     "crates/zem-addon-sdk",
     "addons/general",
     "addons/stats",

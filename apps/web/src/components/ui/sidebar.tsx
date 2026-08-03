@@ -6,6 +6,8 @@ import { Sidebar as SidebarIcon } from "@mynaui/icons-react";
 import { Slot } from "@/lib/slot"
 
 import { cn } from "@/lib/utils"
+import { useBinding } from "@zem/keybinding"
+import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -19,7 +21,6 @@ const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3.5rem"
-const SIDEBAR_KEYBOARD_SHORTCUT = "b"
 const SIDEBAR_MAX_WIDTH = 40
 const SIDEBAR_MIN_WIDTH = 1
 const SIDEBAR_COLLAPSE_THRESHOLD = 10
@@ -130,20 +131,21 @@ function SidebarProvider({
     setSidebarModeState(prev => prev === 'floating' ? 'normal' : 'floating')
   }, [])
 
-  // Keyboard shortcut toggles float mode
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey)
-      ) {
-        event.preventDefault()
-        toggleFloatMode()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleFloatMode])
+  // ⌘B toggles float mode. Registered in the shared registry (rather than a
+  // local keydown listener) so it shows up in the help dialog and can be
+  // rebound like any other binding.
+  useBinding(
+    getKeybindingEngine(),
+    {
+      id: 'sidebar:toggle-float',
+      scope: 'global',
+      keys: [{ key: 'b', meta: true }],
+      description: 'Toggle sidebar',
+      group: 'Global',
+      action: () => toggleFloatMode(),
+    },
+    [toggleFloatMode],
+  )
 
   // Derive state directly from mode (no flash)
   const state = sidebarMode === 'normal' ? 'expanded' : 'collapsed'

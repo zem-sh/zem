@@ -132,9 +132,3 @@ pub struct GitStash {
     pub message: String,
     pub date: String,
 }
-
-#[derive(Deserialize)]
-pub struct GitHunk {
-    pub file_path: String,
-    pub lines: Vec<GitDiffLine>,
-}

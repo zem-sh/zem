@@ -19,7 +19,7 @@ impl AddonManager {
 
         let client = &entry.client;
         let resp = client
-            .send_request("on_create", serde_json::json!({
+            .request("on_create", serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "cwd": cwd.unwrap_or(""),
@@ -54,7 +54,7 @@ impl AddonManager {
         };
         let client = &entry.client;
         if let Err(e) = client
-            .send_request("on_destroy", serde_json::json!({
+            .request("on_destroy", serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "reason": reason,
@@ -80,7 +80,7 @@ impl AddonManager {
         let entry = self.entry_for_pane(pane)?;
         let client = &entry.client;
         client
-            .send_request("on_resize", serde_json::json!({
+            .request("on_resize", serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "cols": cols,
@@ -124,7 +124,7 @@ impl AddonManager {
             }
             if let Some(size) = stream_mgr.unregister(pane_id, stream_id).await {
                 let _ = client_resize
-                    .send_request("on_resize", serde_json::json!({
+                    .request("on_resize", serde_json::json!({
                         "pane_id": pane_id,
                         "pane": pane_clone,
                         "cols": size.cols,
@@ -145,7 +145,7 @@ impl AddonManager {
 
         use base64::Engine;
         client
-            .send_request("execute_command", serde_json::json!({
+            .request("execute_command", serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "command": "input",

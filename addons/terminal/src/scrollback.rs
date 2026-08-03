@@ -22,11 +22,4 @@ impl ScrollbackBuffer {
     pub fn get_all(&self) -> Vec<u8> {
         self.data.clone()
     }
-
-    pub fn take_pending(&mut self) -> Option<Vec<u8>> {
-        if self.data.is_empty() {
-            return None;
-        }
-        Some(std::mem::take(&mut self.data))
-    }
 }

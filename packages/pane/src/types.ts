@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { Binding, Scope } from '@zem/keybinding'
 
 export interface PaneComponentProps {
   paneId: number
@@ -13,12 +14,21 @@ export interface PaneContextMenuAction {
   action: () => void
 }
 
-export interface PaneKeyboardShortcut {
-  key: string
-  meta?: boolean
-  shift?: boolean
-  description: string
-  action: () => void
+/**
+ * A keybinding a pane contributes to the keybinding manager. Panes return full
+ * `Binding` objects so they can express keys, scope, group and a `when` guard.
+ *
+ * Two fields are stamped by the app, not the pane: the id becomes
+ * `pane:<kind>:<id>` and `source` becomes `'pane'`. The `scope` defaults to
+ * `'workspace'` — today every pane binding is an "open/create a pane of kind X"
+ * command, which belongs to the workspace (where the pane exists), not the
+ * focused pane.
+ */
+export type PaneBinding = Omit<Binding, 'id' | 'source' | 'group'> & {
+  id?: string
+  scope?: Scope
+  /** Defaults to the pane's title. */
+  group?: string
 }
 
 export interface PaneSettingsSelectField {
@@ -107,7 +117,9 @@ export interface PaneDescriptor {
   settingsSchema?: PaneSettingsSchema
   launchSchema?: PaneLaunchSchema
   contextMenuActions?: (paneId: number, targetPath?: string) => PaneContextMenuAction[]
-  registerKeyboardShortcuts?: () => PaneKeyboardShortcut[]
+  /** Keybindings this pane contributes (typically "new <kind> pane"). The app
+   *  stamps `id` (`pane:<kind>:<id>`), `source: 'pane'` and the `when` guard. */
+  registerBindings?: () => PaneBinding[]
   onConfigChange?: (config: Record<string, unknown>) => void
   serialize?: (paneId: number) => Record<string, unknown> | undefined
   deserialize?: (paneId: number, data: Record<string, unknown>) => void

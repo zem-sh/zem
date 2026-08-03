@@ -5,82 +5,166 @@ use crate::github;
 use crate::status;
 use crate::types::*;
 
-pub async fn handle_get_status(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_get_status(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     let status = git::git_status(cwd)?;
     serde_json::to_value(status).map_err(|e| e.to_string())
 }
 
-pub async fn handle_stage_file(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: FilePayload = parse_payload(payload)?;
+pub async fn handle_stage_file(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: FilePayload = parse_payload(&payload)?;
     git::git_add(cwd, p.file)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_unstage_file(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: FilePayload = parse_payload(payload)?;
+pub async fn handle_unstage_file(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: FilePayload = parse_payload(&payload)?;
     git::git_reset(cwd, p.file)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_stage_all(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_stage_all(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     git::git_add_all(cwd)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_unstage_all(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_unstage_all(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     git::git_reset_all(cwd)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_discard_file(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: FilePayload = parse_payload(payload)?;
+pub async fn handle_discard_file(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: FilePayload = parse_payload(&payload)?;
     git::git_discard_file_changes(cwd, p.file)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_commit(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: CommitPayload = parse_payload(payload)?;
+pub async fn handle_commit(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: CommitPayload = parse_payload(&payload)?;
     git::git_commit(cwd, p.message)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_get_log(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: LogPayload = parse_payload(payload)?;
+pub async fn handle_get_log(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: LogPayload = parse_payload(&payload)?;
     let log = git::git_log(cwd, p.limit, p.skip)?;
     serde_json::to_value(log).map_err(|e| e.to_string())
 }
 
-pub async fn handle_get_diff(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: DiffPayload = parse_payload(payload)?;
+pub async fn handle_get_diff(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: DiffPayload = parse_payload(&payload)?;
     let diff = git::git_diff_file(cwd, p.file, p.staged)?;
     serde_json::to_value(diff).map_err(|e| e.to_string())
 }
 
-pub async fn handle_get_diff_stats(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_get_diff_stats(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     let stats = git::git_status_diff_stats(cwd)?;
     serde_json::to_value(stats).map_err(|e| e.to_string())
 }
 
-pub async fn handle_get_file_contents(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: DiffPayload = parse_payload(payload)?;
+pub async fn handle_get_file_contents(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: DiffPayload = parse_payload(&payload)?;
     let contents = git::git_file_contents(cwd, p.file, p.staged)?;
     serde_json::to_value(contents).map_err(|e| e.to_string())
 }
 
-pub async fn handle_get_conflict_file(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: FilePayload = parse_payload(payload)?;
+pub async fn handle_get_conflict_file(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: FilePayload = parse_payload(&payload)?;
     let file_path = p.file.clone();
     let content = git::git_conflict_file_content(cwd, p.file)?;
     Ok(serde_json::json!({
@@ -90,113 +174,187 @@ pub async fn handle_get_conflict_file(payload: Option<&str>, ctx: &zem_addon_sdk
     }))
 }
 
-pub async fn handle_resolve_conflict(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: ResolveConflictPayload = parse_payload(payload)?;
+pub async fn handle_resolve_conflict(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: ResolveConflictPayload = parse_payload(&payload)?;
     git::git_resolve_conflict(cwd, p.file, p.content)?;
     Ok(serde_json::json!({"success": true}))
 }
 
-pub async fn handle_create_branch(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: CreateBranchPayload = parse_payload(payload)?;
+pub async fn handle_create_branch(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: CreateBranchPayload = parse_payload(&payload)?;
     git::git_create_branch(cwd, p.name, p.from)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_checkout_branch(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: BranchPayload = parse_payload(payload)?;
+pub async fn handle_checkout_branch(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: BranchPayload = parse_payload(&payload)?;
     let result = git::git_checkout(cwd, p.branch)?;
     serde_json::to_value(result).map_err(|e| e.to_string())
 }
 
 pub async fn handle_checkout_branch_from_status(
-    payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let p: serde_json::Value = serde_json::from_str(payload.unwrap_or("{}"))
-        .map_err(|e| format!("invalid payload: {}", e))?;
-    let branch = p.get("format").and_then(|v| v.as_str()).unwrap_or("");
+    let branch = payload.get("format").and_then(|v| v.as_str()).unwrap_or("");
     if branch.is_empty() {
         return Err("branch name is required".to_string());
     }
 
-    let cwd = require_cwd(ctx)?;
     let result = git::git_checkout(cwd.clone(), branch.to_string())?;
     status::update_status_bar(ctx, &cwd).await;
     serde_json::to_value(result).map_err(|e| e.to_string())
 }
 
-pub async fn handle_delete_branch(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: BranchPayload = parse_payload(payload)?;
+pub async fn handle_delete_branch(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: BranchPayload = parse_payload(&payload)?;
     git::git_delete_branch(cwd, p.branch)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_list_branches(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_list_branches(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     let branches = git::git_branches(cwd)?;
     serde_json::to_value(branches).map_err(|e| e.to_string())
 }
 
-pub async fn handle_push(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: RemotePayload = parse_payload(payload)?;
+pub async fn handle_push(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: RemotePayload = parse_payload(&payload)?;
     let remote = p.remote.unwrap_or_else(|| "origin".to_string());
     git::git_push(cwd, p.branch, remote)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_pull(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: RemotePayload = parse_payload(payload)?;
+pub async fn handle_pull(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: RemotePayload = parse_payload(&payload)?;
     let remote = p.remote.unwrap_or_else(|| "origin".to_string());
     git::git_pull(cwd, p.branch, remote)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_fetch(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: RemotePayload = parse_payload(payload)?;
+pub async fn handle_fetch(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: RemotePayload = parse_payload(&payload)?;
     git::git_fetch(cwd, p.remote)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_get_stashes(_payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+pub async fn handle_get_stashes(
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     let stashes = git::git_get_stashes(cwd)?;
     serde_json::to_value(stashes).map_err(|e| e.to_string())
 }
 
-pub async fn handle_create_stash(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: StashPayload = parse_payload(payload)?;
+pub async fn handle_create_stash(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: StashPayload = parse_payload(&payload)?;
     git::git_create_stash(cwd, p.message, p.include_untracked, p.files)?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_pop_stash(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: StashIndexPayload = parse_payload(payload)?;
+pub async fn handle_pop_stash(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
+) -> Result<serde_json::Value, String> {
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: StashIndexPayload = parse_payload(&payload)?;
     git::git_pop_stash(cwd, Some(p.index))?;
     Ok(json!({"success": true}))
 }
 
-pub async fn handle_drop_stash(payload: Option<&str>, ctx: &zem_addon_sdk::AddonContext) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: StashIndexPayload = parse_payload(payload)?;
-    git::git_drop_stash(cwd, p.index)?;
-    Ok(json!({"success": true}))
-}
-
-pub async fn handle_refresh_status(
-    _payload: Option<&str>,
-    ctx: &mut zem_addon_sdk::AddonContext,
+pub async fn handle_drop_stash(
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
+    _ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    status::update_status_bar(ctx, &cwd).await;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: StashIndexPayload = parse_payload(&payload)?;
+    git::git_drop_stash(cwd, p.index)?;
     Ok(json!({"success": true}))
 }
 
@@ -205,10 +363,14 @@ pub async fn handle_refresh_status(
 // ---------------------------------------------------------------------------
 
 pub async fn handle_github_status(
-    _payload: Option<&str>,
+    cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
     let (owner, repo) = github::repo_from_remote(&cwd)?;
     let mut result = json!({
         "owner": owner,
@@ -236,11 +398,15 @@ pub async fn handle_github_status(
 }
 
 pub async fn handle_github_pulls(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubListPayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubListPayload = parse_payload(&payload)?;
     let state = p.state.unwrap_or_else(|| "open".to_string());
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
@@ -249,11 +415,15 @@ pub async fn handle_github_pulls(
 }
 
 pub async fn handle_github_issues(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubListPayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubListPayload = parse_payload(&payload)?;
     let state = p.state.unwrap_or_else(|| "open".to_string());
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
@@ -262,11 +432,15 @@ pub async fn handle_github_issues(
 }
 
 pub async fn handle_github_pull_details(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubPrNumberPayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubPrNumberPayload = parse_payload(&payload)?;
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
     let pr = github::github_pull_details(&owner, &repo, &token, p.number)?;
@@ -279,11 +453,15 @@ pub async fn handle_github_pull_details(
 }
 
 pub async fn handle_github_create_pr(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubCreatePrPayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubCreatePrPayload = parse_payload(&payload)?;
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
 
@@ -302,11 +480,15 @@ pub async fn handle_github_create_pr(
 }
 
 pub async fn handle_github_update_pr(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubPrStatePayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubPrStatePayload = parse_payload(&payload)?;
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
     github::github_update_pr(&owner, &repo, &token, p.number, &p.state)?;
@@ -314,11 +496,15 @@ pub async fn handle_github_update_pr(
 }
 
 pub async fn handle_github_merge_pr(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubMergePayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubMergePayload = parse_payload(&payload)?;
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
     github::github_merge_pr(&owner, &repo, &token, p.number, p.method.as_deref())?;
@@ -326,22 +512,28 @@ pub async fn handle_github_merge_pr(
 }
 
 pub async fn handle_github_checkout_pr(
-    payload: Option<&str>,
+    cwd: String,
+    payload: serde_json::Value,
+    pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let cwd = require_cwd(ctx)?;
-    let p: GithubPrNumberPayload = parse_payload(payload)?;
+    if cwd.is_empty() {
+        return Err("no working directory for this project".to_string());
+    }
+    let p: GithubPrNumberPayload = parse_payload(&payload)?;
     let message = github::github_checkout_pr(&cwd, p.number, None)?;
-    let _ = ctx.notify("Checked out PR", &format!("PR #{} {}", p.number, message), "info", true, None).await;
+    let _ = ctx.notify(pane_id, "Checked out PR", &format!("PR #{} {}", p.number, message), "info", true, None).await;
     status::update_status_bar(ctx, &cwd).await;
     Ok(json!({"success": true, "message": message}))
 }
 
 pub async fn handle_github_set_token(
-    payload: Option<&str>,
+    _cwd: String,
+    payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
-    let p: GithubTokenPayload = parse_payload(payload)?;
+    let p: GithubTokenPayload = parse_payload(&payload)?;
     if p.token.trim().is_empty() {
         return Err("token cannot be empty".to_string());
     }
@@ -350,7 +542,9 @@ pub async fn handle_github_set_token(
 }
 
 pub async fn handle_github_clear_token(
-    _payload: Option<&str>,
+    _cwd: String,
+    _payload: serde_json::Value,
+    _pane_id: i32,
     ctx: &zem_addon_sdk::AddonContext,
 ) -> Result<serde_json::Value, String> {
     github::clear_github_token(ctx).await?;

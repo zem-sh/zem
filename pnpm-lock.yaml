@@ -86,6 +86,9 @@ importers:
       '@zem/explorer-pane':
         specifier: workspace:*
         version: link:../../packages/explorer-pane
+      '@zem/keybinding':
+        specifier: workspace:*
+        version: link:../../packages/keybinding
       '@zem/keyboard':
         specifier: workspace:*
         version: link:../../packages/keyboard
@@ -267,6 +270,19 @@ importers:
         specifier: ^7.0.4
         version: 7.3.3(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.3)
 
+  packages/keybinding:
+    dependencies:
+      react:
+        specifier: ^19.1.0
+        version: 19.2.6
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.14
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/keyboard:
     devDependencies:
       '@types/react':
@@ -281,6 +297,9 @@ importers:
 
   packages/pane:
     dependencies:
+      '@zem/keybinding':
+        specifier: workspace:*
+        version: link:../keybinding
       react:
         specifier: ^19.1.0
         version: 19.2.6

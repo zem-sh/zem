@@ -6,6 +6,10 @@ use std::time::Duration;
 
 use crate::git;
 
+// Per-process watcher handle.  ZEM addons run as single-instance processes
+// today, so a static is safe.  If the execution model ever allows multiple
+// addon instances in one process this should become per-instance state (e.g.
+// stored through AddonContext globals).
 static GIT_WATCHER: StdMutex<Option<RecommendedWatcher>> = StdMutex::new(None);
 
 pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext) {

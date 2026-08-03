@@ -7,6 +7,16 @@ pub const ADMIN_SOCKET: &str = "admin.sock";
 pub const DATABASE_FILE: &str = "zem.db";
 pub const SHELL_INTEGRATION_DIR: &str = "shell-integration";
 pub const PRESETS_DIR: &str = "presets";
+pub const TRAY_PID_FILE: &str = "tray.pid";
+pub const TRAY_CONFIG_FILE: &str = "tray.json";
+
+pub(crate) fn get_tray_pid_file(data_dir: &Path) -> PathBuf {
+    data_dir.join(TRAY_PID_FILE)
+}
+
+pub(crate) fn get_tray_config_file(data_dir: &Path) -> PathBuf {
+    data_dir.join(TRAY_CONFIG_FILE)
+}
 
 pub(crate) fn get_pid_file(data_dir: &Path) -> PathBuf {
     data_dir.join(PID_FILE)

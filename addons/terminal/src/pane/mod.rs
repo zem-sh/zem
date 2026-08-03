@@ -1,0 +1,55 @@
+mod mutations;
+
+use zem_addon_sdk::Pane;
+
+use crate::session::SessionManager;
+
+/// Build the terminal pane with all lifecycle hooks and mutations.
+pub fn terminal_pane(mgr: SessionManager) -> Pane {
+    let pane = Pane::new("terminal").collection("agent");
+
+    let pane = pane
+        .on_create({
+            let mgr = mgr.clone();
+            move |pane_id, cwd, extra, _ctx| {
+                let mgr = mgr.clone();
+                let cwd = cwd.to_string();
+                let extra = extra.clone();
+                async move {
+                    mgr.create_or_attach(pane_id, &cwd, &extra)
+                        .await
+                        .map_err(|e| e.to_string())
+                }
+            }
+        })
+        .on_destroy({
+            let mgr = mgr.clone();
+            move |pane_id, reason, _ctx| {
+                let mgr = mgr.clone();
+                let reason = reason.to_string();
+                async move {
+                    mgr.destroy(pane_id, &reason).await;
+                    Ok(())
+                }
+            }
+        })
+        .on_resize({
+            let mgr = mgr.clone();
+            move |pane_id, cols, rows, width_px, height_px, _ctx| {
+                let mgr = mgr.clone();
+                async move {
+                    mgr.resize(pane_id, cols, rows, width_px, height_px).await;
+                    Ok(())
+                }
+            }
+        })
+        .subscribe_output({
+            let mgr = mgr.clone();
+            move |pane_id, _ctx| {
+                let mgr = mgr.clone();
+                async move { mgr.subscribe(pane_id).await.map_err(|e| e.to_string()) }
+            }
+        });
+
+    mutations::register(pane, mgr)
+}

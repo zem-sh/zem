@@ -88,11 +88,10 @@ export function register(): void {
         }
       },
     ],
-    registerKeyboardShortcuts() {
+    registerBindings() {
       return [
         {
-          key: 'm',
-          meta: true,
+          keys: [{ key: 'm', meta: true }],
           description: 'New Empty pane',
           action: () => {
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'general' } }))

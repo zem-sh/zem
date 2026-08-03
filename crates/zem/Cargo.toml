@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+zem-addon-protocol = { path = "../zem-addon-protocol" }
+
 # Web framework
 axum = { version = "0.8", features = ["ws", "macros"] }
 utoipa = { version = "5", features = ["axum_extras"] }
@@ -49,3 +51,8 @@ walkdir = "2"
 regex = "1"
 ignore = "0.4"
 dirs = "6"
+
+# System tray
+opener = "0.7"
+tao = "0.35"
+tray-icon = "0.24"

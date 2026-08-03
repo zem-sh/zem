@@ -109,23 +109,4 @@ fn _git_get_remotes(repo_path: String) -> Result<Vec<GitRemote>> {
     Ok(remotes)
 }
 
-pub fn git_add_remote(repo_path: String, name: String, url: String) -> Result<(), String> {
-    _git_add_remote(repo_path, name, url).into_string_error()
-}
 
-fn _git_add_remote(repo_path: String, name: String, url: String) -> Result<()> {
-    let repo = Repository::open(&repo_path).context("Failed to open repository")?;
-    repo.remote(&name, &url).context("Failed to add remote")?;
-    Ok(())
-}
-
-pub fn git_remove_remote(repo_path: String, name: String) -> Result<(), String> {
-    _git_remove_remote(repo_path, name).into_string_error()
-}
-
-fn _git_remove_remote(repo_path: String, name: String) -> Result<()> {
-    let repo = Repository::open(&repo_path).context("Failed to open repository")?;
-    repo.remote_delete(&name)
-        .context("Failed to remove remote")?;
-    Ok(())
-}

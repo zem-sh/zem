@@ -1,5 +1,6 @@
 import { paneRegistry } from '@zem/pane'
 import { useSettingsStore } from '@/store/settings-store'
+import { useKeymapStore } from '@/store/keymap-store'
 import { useThemeVariantStore } from '@/store/theme-store'
 import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
 import { getThemeColors } from './theme'
@@ -51,6 +52,9 @@ export function setupConfigSync(): void {
 
     useSettingsStore.setState(updates)
     useThemeVariantStore.setState({ variant: config.general.theme_variant || 'default' })
+    // setState rather than replaceKeymap: this is the disk -> store direction, and
+    // going through the store's setter would bounce straight back to updateConfig.
+    useKeymapStore.setState({ keymap: config.general.keymap ?? {} })
 
     for (const pane of paneRegistry.getAll()) {
       pane.onConfigChange?.(config as unknown as Record<string, unknown>)

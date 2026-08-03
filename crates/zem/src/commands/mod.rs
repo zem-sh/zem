@@ -17,6 +17,7 @@ pub mod status;
 pub mod stop;
 pub mod tab;
 pub mod task;
+pub mod tray;
 pub mod variable;
 
 use anyhow::{Context, Result};
@@ -57,6 +58,16 @@ pub enum Commands {
     Server {
         #[command(subcommand)]
         command: ServerCommand,
+    },
+
+    /// System tray icon for managing the server
+    Tray {
+        /// Data directory for all server files (default: ~/.zem/)
+        #[arg(long, global = true)]
+        dir: Option<String>,
+
+        #[command(subcommand)]
+        command: TrayCommand,
     },
 
     /// Workspace management
@@ -106,6 +117,22 @@ pub enum Commands {
         #[command(subcommand)]
         command: user::UserCommand,
     },
+}
+
+#[derive(Subcommand, Clone)]
+pub enum TrayCommand {
+    /// Run the tray icon in the foreground
+    Run,
+    /// Show the tray icon (re-shown after being hidden)
+    Show,
+    /// Hide the tray icon
+    Hide,
+    /// Launch the tray automatically at login (macOS)
+    Autostart,
+    /// Stop launching the tray automatically at login (macOS)
+    NoAutostart,
+    /// Show tray status (running, visible, autostart)
+    Status,
 }
 
 #[derive(Subcommand, Clone)]
@@ -231,6 +258,17 @@ pub fn run() -> Result<()> {
         Commands::Connection { command } => {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(connection::run(command.clone(), args.json));
+        }
+        Commands::Tray { dir, command } => {
+            let data_dir = get_data_dir(dir.as_deref());
+            match command {
+                TrayCommand::Run => return tray::run_tray(&data_dir),
+                TrayCommand::Show => return tray::show(&data_dir),
+                TrayCommand::Hide => return tray::hide(&data_dir),
+                TrayCommand::Autostart => return tray::autostart(&data_dir),
+                TrayCommand::NoAutostart => return tray::no_autostart(&data_dir),
+                TrayCommand::Status => return tray::status(&data_dir),
+            }
         }
         Commands::Server { command } => match command {
             ServerCommand::Start {

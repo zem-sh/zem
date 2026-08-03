@@ -119,28 +119,6 @@ fn _git_create_stash(
     Ok(())
 }
 
-pub fn git_apply_stash(repo_path: String, stash_index: usize) -> Result<(), String> {
-    _git_apply_stash(repo_path, stash_index).into_string_error()
-}
-
-fn _git_apply_stash(repo_path: String, stash_index: usize) -> Result<()> {
-    let repo_dir = Path::new(&repo_path);
-    let output = Command::new("git")
-        .current_dir(repo_dir)
-        .args(["stash", "apply", &format!("stash@{{{stash_index}}}")])
-        .output()
-        .context("Failed to execute git stash apply")?;
-
-    if !output.status.success() {
-        bail!(
-            "Git stash apply failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-
-    Ok(())
-}
-
 pub fn git_pop_stash(repo_path: String, stash_index: Option<usize>) -> Result<(), String> {
     _git_pop_stash(repo_path, stash_index).into_string_error()
 }

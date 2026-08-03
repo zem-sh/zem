@@ -12,5 +12,4 @@ zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 portable-pty = "0.8"

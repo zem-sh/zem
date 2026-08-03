@@ -4,6 +4,13 @@ export interface ZemConfig {
   general: {
     theme: string
     theme_variant: string
+    /**
+     * User keybinding overrides: binding id -> spec string ("cmd+shift+[").
+     * An empty record (the default) means no overrides. Spec strings are
+     * canonicalized the same way as KeyboardEvents, so a recorded override
+     * always matches the keystroke that produced it.
+     */
+    keymap: Record<string, string>
   }
   layout: {
     padding: number
@@ -37,7 +44,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default' },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {} },
   layout: { padding: 2, border_size: 1, show_pane_headers: true },
   appearance: {
     noise_amount: 0,

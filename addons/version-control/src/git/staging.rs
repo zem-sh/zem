@@ -180,25 +180,6 @@ fn _git_discard_file_changes(repo_path: String, file_path: String) -> Result<()>
     Ok(())
 }
 
-pub fn git_discard_all_changes(repo_path: String) -> Result<(), String> {
-    _git_discard_all_changes(repo_path).into_string_error()
-}
-
-fn _git_discard_all_changes(repo_path: String) -> Result<()> {
-    let repo = Repository::open(&repo_path).context("Failed to open repository")?;
-
-    let head = repo
-        .head()
-        .context("Failed to get HEAD")?
-        .peel_to_commit()
-        .context("Failed to get HEAD commit")?;
-
-    repo.reset(head.as_object(), git2::ResetType::Hard, None)
-        .context("Failed to reset to HEAD")?;
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

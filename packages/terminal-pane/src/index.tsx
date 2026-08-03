@@ -439,11 +439,10 @@ export function register(): void {
         }
       },
     ],
-    registerKeyboardShortcuts() {
+    registerBindings() {
       return [
         {
-          key: 'n',
-          meta: true,
+          keys: [{ key: 'n', meta: true }],
           description: 'New Terminal pane',
           action: () => {
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'terminal' } }))

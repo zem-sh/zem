@@ -25,6 +25,10 @@ export function setQueryClient(qc: QueryClient) {
   _qc = qc
 }
 
+export function getQueryClient(): QueryClient | null {
+  return _qc
+}
+
 export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
   _qc?.invalidateQueries(options)
 }

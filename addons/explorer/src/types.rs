@@ -13,8 +13,6 @@ pub struct DirEntry {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct S3Config {
-    pub id: String,
-    pub label: String,
     pub bucket: String,
     pub region: String,
     #[serde(default)]
@@ -27,8 +25,6 @@ pub struct S3Config {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SftpConfig {
-    pub id: String,
-    pub label: String,
     pub host: String,
     pub port: u16,
     pub user: String,
@@ -36,13 +32,6 @@ pub struct SftpConfig {
     pub key_path: Option<String>,
     #[serde(default)]
     pub password: Option<String>,
-}
-
-pub fn parse_params(raw: Option<&str>) -> Result<serde_json::Value, String> {
-    match raw {
-        Some(s) if !s.is_empty() => serde_json::from_str(s).map_err(|e| e.to_string()),
-        _ => Ok(serde_json::json!({})),
-    }
 }
 
 pub fn unix_mode_string(mode: u32) -> String {

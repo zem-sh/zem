@@ -3,10 +3,12 @@ mod context;
 mod init;
 mod manifest;
 mod server;
-mod types;
 
 // Public API
+pub use builders::{
+    Action, Addon, Command, CommandOption, CommandOptionChoice, CommandRequest, ConfigField,
+    ConfigFieldChoice, Event, Keybinding, Pane,
+};
 pub use context::AddonContext;
-pub use types::OutputEvent;
-pub use builders::{Addon, Pane, Command, CommandOption, CommandOptionChoice, Event, Action, ConfigField, ConfigFieldChoice};
 pub use init::init;
+pub use zem_addon_protocol::OutputEvent;

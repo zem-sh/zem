@@ -4,14 +4,15 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixListener;
 
-use crate::addon_manager::json_protocol::JsonMessage;
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::types::UserRole;
 use crate::api::helpers::{build_event, get_workspace_id_for_tab};
+use zem_addon_protocol::framing::write_message;
+use zem_addon_protocol::JsonMessage;
 
 pub struct AddonDbServiceImpl {
     pub db: std::sync::Arc<Database>,
@@ -61,10 +62,7 @@ pub async fn serve_addon_db(
                         };
 
                         let response = handle_request(&db, &addon_manager, &event_tx, &data_dir, &throttle, msg).await;
-                        let mut response_line = serde_json::to_string(&response)?;
-                        response_line.push('\n');
-                        writer.write_all(response_line.as_bytes()).await?;
-                        writer.flush().await?;
+                        write_message(&mut writer, &response).await?;
                     }
                     Err(e) => {
                         tracing::warn!("AddonDb: read error: {}", e);

@@ -1,22 +1,19 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex as StdMutex};
-use tokio::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::builders::Addon;
-use crate::server::PaneLifecycle;
 use crate::context::AddonContext;
 use crate::manifest::generate_manifest;
-use crate::server::{handle_connection, JsonServer};
+use crate::server::{PaneLifecycle, handle_connection, JsonServer};
 
 /// Initialize and run the addon.
 ///
 /// This is the main entry point for addons. It:
 /// 1. Handles `--generate-manifest` flag
 /// 2. Sets up tracing
-/// 3. Reads environment variables
-/// 4. Generates the manifest file
-/// 5. Builds the JSON server
-/// 6. Starts listening for connections
+/// 3. Generates the manifest file
+/// 4. Builds the JSON server
+/// 5. Starts listening for connections
 pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Handle --generate-manifest flag
     if std::env::args().any(|a| a == "--generate-manifest") {
@@ -25,16 +22,18 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
     }
 
     // Setup tracing
-    tracing_subscriber::fmt()
+    let _ = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"))
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
         )
-        .init();
+        .try_init();
 
     // Read environment
-    let socket_path = std::env::var("ADDON_SOCKET").expect("ADDON_SOCKET not set");
-    let db_endpoint = std::env::var("ADDON_DB_ENDPOINT").unwrap_or_default();
+    let socket_path = std::env::var("ADDON_SOCKET").unwrap_or_else(|_| {
+        tracing::warn!("ADDON_SOCKET not set, using default");
+        "/tmp/zem-addon.sock".to_string()
+    });
 
     // Generate manifest
     let addon_dir = std::env::var("ADDON_DIR").unwrap_or_else(|_| ".".to_string());
@@ -47,14 +46,14 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
     tracing::info!("Generated manifest at {}", manifest_path.display());
 
     // Build context and server
-    let ctx = AddonContext::new(&db_endpoint, 0, &addon.id);
+    let ctx = AddonContext::from_env();
     let (server, addon_name) = build_server(addon, ctx);
 
-    // Start listener first so server can connect
+    // Start listener
     let listener = tokio::net::UnixListener::bind(&socket_path)?;
     tracing::info!("Addon '{}' listening on {}", addon_name, socket_path);
 
-    // Wait for addon_db socket to be ready before firing startup
+    // Wait for DB socket to be ready before firing startup
     let db_socket = std::env::temp_dir().join("zem-internal.sock");
     for _ in 0..50 {
         if tokio::fs::metadata(&db_socket).await.is_ok() {
@@ -63,19 +62,17 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 
-    // Fire startup event to populate initial status
+    // Fire startup event
     {
-        let ctx_clone = server.ctx.clone();
         let handler = server.app_events.get("startup").cloned();
         if let Some(ref handler) = handler {
-            let mut ctx = ctx_clone.lock().await;
-            if let Err(e) = handler(serde_json::Value::Null, &mut ctx).await {
+            if let Err(e) = handler(&serde_json::Value::Null, &server.ctx).await {
                 tracing::warn!("startup event handler failed: {}", e);
             }
         }
     }
 
-    // Start listener
+    // Accept connections
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
@@ -133,7 +130,6 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         pane_lifecycle.insert(pane.name.clone(), PaneLifecycle {
             on_create: pane.on_create.clone(),
             on_destroy: pane.on_destroy.clone(),
-            on_attach: pane.on_attach.clone(),
             on_resize: pane.on_resize.clone(),
             subscribe_output: pane.subscribe_output.clone(),
         });
@@ -144,8 +140,8 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         pane_lifecycle,
         pane_collections,
         app_events,
-        ctx: Arc::new(Mutex::new(ctx)),
-        panes: Arc::new(StdMutex::new(HashMap::new())),
+        ctx,
+        panes: Arc::new(Mutex::new(HashMap::new())),
     });
 
     (server, addon.name)

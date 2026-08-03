@@ -1748,6 +1748,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "zem-addon-sdk",
 ]
 
@@ -2138,7 +2139,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "zem-addon-sdk",
 ]
 
@@ -3254,6 +3254,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "libxdo"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00333b8756a3d28e78def82067a377de7fa61b24909000aeaa2b446a948d14db"
+dependencies = [
+ "libxdo-sys",
+]
+
+[[package]]
+name = "libxdo-sys"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db23b9e7e2b7831bbd8aac0bbeeeb7b68cbebc162b227e7052e8e55829a09212"
+dependencies = [
+ "libc",
+ "x11",
+]
+
+[[package]]
 name = "libz-sys"
 version = "1.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3444,6 +3463,7 @@ dependencies = [
  "dpi",
  "gtk",
  "keyboard-types",
+ "libxdo",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -6006,6 +6026,7 @@ dependencies = [
  "starship-battery",
  "sysinfo 0.35.2",
  "tokio",
+ "tracing",
  "zem-addon-sdk",
 ]
 
@@ -6552,7 +6573,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "zem-addon-sdk",
 ]
 
@@ -7330,7 +7350,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "zem-addon-sdk",
 ]
 
@@ -8356,11 +8375,13 @@ dependencies = [
  "hyper-util",
  "ignore",
  "libc",
+ "opener",
  "regex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sqlx",
+ "tao",
  "tokio",
  "tokio-stream",
  "tokio-tungstenite 0.26.2",
@@ -8369,11 +8390,23 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "tray-icon",
  "utoipa",
  "utoipa-axum",
  "uuid",
  "walkdir",
+ "zem-addon-protocol",
  "zstd",
+]
+
+[[package]]
+name = "zem-addon-protocol"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -8387,6 +8420,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zem-addon-protocol",
 ]
 
 [[package]]

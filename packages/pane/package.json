@@ -16,6 +16,7 @@
   "types": "./src/index.ts",
   "scripts": {},
   "dependencies": {
+    "@zem/keybinding": "workspace:*",
     "react": "^19.1.0"
   },
   "devDependencies": {

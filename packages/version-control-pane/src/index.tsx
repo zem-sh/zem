@@ -284,12 +284,10 @@ export function register(): void {
         ] : [])
       ]
     },
-    registerKeyboardShortcuts() {
+    registerBindings() {
       return [
         {
-          key: 'g',
-          meta: true,
-          shift: true,
+          keys: [{ key: 'g', meta: true, shift: true }],
           description: 'Open Version Control pane',
           action: () => {
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'version-control' } }))

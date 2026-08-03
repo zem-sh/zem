@@ -252,9 +252,10 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    api::serve(db, addon_manager.clone(), registry, &addr, data_dir, event_tx, log_tx, log_buffer, log_level_handle)
-        .await
-        .map_err(|e| anyhow::anyhow!(e))?;
+    let serve_result = api::serve(db, addon_manager.clone(), registry, &addr, data_dir, event_tx, log_tx, log_buffer, log_level_handle)
+        .await;
+
+    // ── Cleanup (always run, even if serve errored) ────────────────────
 
     // Shutdown all active streams before stopping
     addon_manager.stream_manager().shutdown_all().await;
@@ -262,10 +263,16 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Fire server_stopped event to all addons
     addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;
 
+    // Kill all addon child processes to prevent orphans
+    addon_manager.shutdown().await;
+
     addon_db_handle.abort();
     let _ = fs::remove_file(&admin_socket);
     let _ = fs::remove_file(&internal_socket);
     let _ = fs::remove_file(&pid_file);
+
+    // Propagate any serve error after cleanup
+    serve_result.map_err(|e| anyhow::anyhow!(e))?;
 
     // Force exit — addon runtimes and blocking threads may prevent clean shutdown.
     std::process::exit(0);

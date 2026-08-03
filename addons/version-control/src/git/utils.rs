@@ -72,9 +72,4 @@ pub fn get_ahead_behind_counts(repo: &Repository, branch: &str) -> (i32, i32) {
     }
 }
 
-pub fn format_git_time(seconds: Option<i64>) -> String {
-    seconds
-        .and_then(|s| chrono::DateTime::<chrono::Utc>::from_timestamp(s, 0))
-        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
-        .unwrap_or_default()
-}
+

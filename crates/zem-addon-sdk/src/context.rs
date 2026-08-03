@@ -1,198 +1,107 @@
-use std::sync::Arc;
 use base64::Engine;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
-use tokio::net::UnixStream;
-use tokio::sync::Mutex;
 
-use crate::types::JsonMessage;
-
-// ---------------------------------------------------------------------------
-// JSON client (internal)
-// ---------------------------------------------------------------------------
-
-struct JsonClient {
-    socket_path: String,
-    stream: Option<UnixStream>,
-    next_id: u64,
-}
-
-impl JsonClient {
-    fn new(socket_path: String) -> Self {
-        Self {
-            socket_path,
-            stream: None,
-            next_id: 1,
-        }
-    }
-
-    async fn send_request(&mut self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
-        // Connect if needed
-        if self.stream.is_none() {
-            self.stream = Some(
-                UnixStream::connect(&self.socket_path)
-                    .await
-                    .map_err(|e| format!("connect failed: {}", e))?
-            );
-        }
-
-        let id = self.next_id;
-        self.next_id += 1;
-
-        let msg = JsonMessage {
-            id: Some(id),
-            method: Some(method.to_string()),
-            params: Some(params),
-            result: None,
-            error: None,
-        };
-
-        let mut line = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
-        line.push('\n');
-
-        let stream = self.stream.as_mut().ok_or("not connected")?;
-
-        // Try to send, reconnect on failure
-        if stream.write_all(line.as_bytes()).await.is_err() || stream.flush().await.is_err() {
-            self.stream = Some(
-                UnixStream::connect(&self.socket_path)
-                    .await
-                    .map_err(|e| format!("reconnect failed: {}", e))?
-            );
-            let stream = self.stream.as_mut().ok_or("not connected")?;
-            stream.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
-            stream.flush().await.map_err(|e| e.to_string())?;
-        }
-
-        // Read response
-        let stream = self.stream.as_mut().ok_or("not connected")?;
-        let mut reader = AsyncBufReader::new(stream);
-        let mut response_line = String::new();
-        reader.read_line(&mut response_line).await.map_err(|e| e.to_string())?;
-
-        let resp: JsonMessage = serde_json::from_str(&response_line).map_err(|e| e.to_string())?;
-
-        if let Some(err) = resp.error {
-            return Err(err);
-        }
-
-        Ok(resp.result.unwrap_or(serde_json::Value::Null))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// AddonContext — the public API addons interact with
-// ---------------------------------------------------------------------------
+use zem_addon_protocol::JsonClient;
 
 /// Context passed to addon handlers, providing access to server communication.
+///
+/// The context is immutable and cheaply cloneable. Per-request state (`pane_id`,
+/// `cwd`, payload) is passed to handlers explicitly as a [`CommandRequest`](crate::CommandRequest)
+/// instead of being stashed in the context, so concurrent handlers can never
+/// clobber each other's request data.
 #[derive(Clone)]
 pub struct AddonContext {
-    client: Arc<Mutex<JsonClient>>,
-    pane_id: i32,
+    client: JsonClient,
     addon_id: String,
-    cwd: String,
-    pub payload: Vec<u8>,
 }
 
 impl AddonContext {
-    pub fn new(db_endpoint: &str, pane_id: i32, addon_id: &str) -> Self {
+    /// Create a context for the given addon DB endpoint (`unix://` prefix
+    /// optional) and addon identifier.
+    pub fn new(db_endpoint: &str, addon_id: &str) -> Self {
         let path = db_endpoint.strip_prefix("unix://").unwrap_or(db_endpoint);
         Self {
-            client: Arc::new(Mutex::new(JsonClient::new(path.to_string()))),
-            pane_id,
+            client: JsonClient::new(path.to_string()),
             addon_id: addon_id.to_string(),
-            cwd: String::new(),
-            payload: Vec::new(),
         }
     }
 
-    pub fn set_pane_id(&mut self, pane_id: i32) {
-        self.pane_id = pane_id;
+    /// Build a context from the standard addon environment (`ADDON_DB_ENDPOINT`
+    /// and `ADDON_ID`), which is what the zem host sets when spawning addons.
+    pub fn from_env() -> Self {
+        let db_endpoint = std::env::var("ADDON_DB_ENDPOINT").unwrap_or_default();
+        let addon_id = std::env::var("ADDON_ID").unwrap_or_else(|_| "addon".to_string());
+        Self::new(&db_endpoint, &addon_id)
     }
 
-    pub fn pane_id(&self) -> i32 {
-        self.pane_id
-    }
-
-    /// The resolved project working directory for the current pane, injected by
-    /// the server (pane → tab → project cwd). Empty when unknown.
-    pub fn cwd(&self) -> &str {
-        &self.cwd
-    }
-
-    pub(crate) fn set_resolved_cwd(&mut self, cwd: &str) {
-        self.cwd = cwd.to_string();
-    }
-
-    pub fn payload<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
-        serde_json::from_slice(&self.payload)
-            .map_err(|e| format!("failed to deserialize payload: {}", e))
+    /// The addon identifier (e.g. `com.zem.terminal`).
+    pub fn addon_id(&self) -> &str {
+        &self.addon_id
     }
 
     async fn send_request(&self, method: &str, params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
-        let mut client = self.client.lock().await;
-        client.send_request(method, params).await.map_err(anyhow::Error::msg)
+        self.client.request(method, params).await
     }
 
-    /// Set the status of the current pane
-    pub async fn set_status(&self, status: &str) -> anyhow::Result<()> {
+    /// Set the status of a pane.
+    pub async fn set_status(&self, pane_id: i32, status: &str) -> anyhow::Result<()> {
         self.send_request("set_status", serde_json::json!({
-            "pane_id": self.pane_id,
+            "pane_id": pane_id,
             "status": status,
         })).await?;
         Ok(())
     }
 
-    /// Set extra metadata as raw string
-    pub async fn set_extra_raw(&self, extra: &str) -> anyhow::Result<()> {
+    /// Set extra metadata for a pane as a raw string.
+    pub async fn set_extra_raw(&self, pane_id: i32, extra: &str) -> anyhow::Result<()> {
         self.send_request("set_extra", serde_json::json!({
-            "pane_id": self.pane_id,
+            "pane_id": pane_id,
             "extra": extra,
         })).await?;
         Ok(())
     }
 
-    /// Set extra metadata as JSON value
-    pub async fn set_extra(&self, extra: &serde_json::Value) -> anyhow::Result<()> {
-        self.set_extra_raw(&extra.to_string()).await
+    /// Set extra metadata for a pane as a JSON value.
+    pub async fn set_extra(&self, pane_id: i32, extra: &serde_json::Value) -> anyhow::Result<()> {
+        self.set_extra_raw(pane_id, &extra.to_string()).await
     }
 
-    /// Get extra metadata as string
-    pub async fn get_extra(&self) -> anyhow::Result<String> {
+    /// Get extra metadata for a pane as a string.
+    pub async fn get_extra(&self, pane_id: i32) -> anyhow::Result<String> {
         let resp = self.send_request("get_extra", serde_json::json!({
-            "pane_id": self.pane_id,
+            "pane_id": pane_id,
         })).await?;
         Ok(resp.get("extra").and_then(|v| v.as_str()).unwrap_or("").to_string())
     }
 
-    /// Get extra metadata as JSON value
-    pub async fn get_extra_json(&self) -> anyhow::Result<serde_json::Value> {
-        let raw = self.get_extra().await?;
+    /// Get extra metadata for a pane as a JSON value.
+    pub async fn get_extra_json(&self, pane_id: i32) -> anyhow::Result<serde_json::Value> {
+        let raw = self.get_extra(pane_id).await?;
         Ok(serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null))
     }
 
-    /// Set the working directory for the current pane
-    pub async fn set_cwd(&self, cwd: &str) -> anyhow::Result<()> {
+    /// Set the working directory for a pane.
+    pub async fn set_cwd(&self, pane_id: i32, cwd: &str) -> anyhow::Result<()> {
         self.send_request("set_cwd", serde_json::json!({
-            "pane_id": self.pane_id,
+            "pane_id": pane_id,
             "cwd": cwd,
         })).await?;
         Ok(())
     }
 
-    /// Append data to persistent storage
-    pub async fn append_data(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        self.append_data_inner(Some(self.pane_id), key, data).await
+    /// Append data to persistent storage (per-pane scope).
+    pub async fn append_data(&self, pane_id: i32, key: &str, data: &[u8]) -> anyhow::Result<()> {
+        self.append_data_inner(Some(pane_id), key, data).await
     }
 
-    /// Get data from persistent storage
-    pub async fn get_data(&self, key: &str) -> anyhow::Result<Vec<u8>> {
-        self.get_data_inner(Some(self.pane_id), key).await
+    /// Get data from persistent storage (per-pane scope).
+    pub async fn get_data(&self, pane_id: i32, key: &str) -> anyhow::Result<Vec<u8>> {
+        self.get_data_inner(Some(pane_id), key).await
     }
 
-    /// Send a notification to the user
-    pub async fn notify(&self, title: &str, body: &str, level: &str, silent: bool, action: Option<serde_json::Value>) -> anyhow::Result<()> {
+    /// Send a notification to the user.
+    pub async fn notify(&self, pane_id: i32, title: &str, body: &str, level: &str, silent: bool, action: Option<serde_json::Value>) -> anyhow::Result<()> {
         let mut params = serde_json::json!({
-            "pane_id": self.pane_id,
+            "pane_id": pane_id,
             "title": title,
             "body": body,
             "level": level,
@@ -205,7 +114,7 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Update an addon action item (view, options, and optional badge)
+    /// Update an addon action item (view, options, and optional badge).
     pub async fn set_action(&self, action_id: &str, data: &serde_json::Value) -> anyhow::Result<()> {
         self.send_request("update_action", serde_json::json!({
             "addon_id": self.addon_id,
@@ -215,7 +124,7 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Validate that a user has access to a given path
+    /// Validate that a user has access to a given path.
     pub async fn validate_path_access(&self, path: &str, user_uuid: &str) -> anyhow::Result<()> {
         self.send_request("validate_path_access", serde_json::json!({
             "path": path,
@@ -224,7 +133,7 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Get addon settings (stored under key "settings" in addon data, no pane scope)
+    /// Get addon settings (stored under key "settings" in addon data, no pane scope).
     pub async fn get_settings(&self) -> anyhow::Result<serde_json::Value> {
         let data = self.get_data_global("settings").await?;
         if data.is_empty() {
@@ -233,7 +142,7 @@ impl AddonContext {
         Ok(serde_json::from_slice(&data).unwrap_or(serde_json::Value::Object(serde_json::Map::new())))
     }
 
-    /// Set addon settings (stored under key "settings" in addon data, no pane scope)
+    /// Set addon settings (stored under key "settings" in addon data, no pane scope).
     pub async fn set_settings(&self, settings: &serde_json::Value) -> anyhow::Result<()> {
         let data = serde_json::to_vec(settings).unwrap_or_default();
         self.send_request("set_addon_data", serde_json::json!({
@@ -244,12 +153,12 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Get data from global (non-pane-scoped) persistent storage
+    /// Get data from global (non-pane-scoped) persistent storage.
     pub async fn get_global_data(&self, key: &str) -> anyhow::Result<Vec<u8>> {
         self.get_data_global(key).await
     }
 
-    /// Set data in global (non-pane-scoped) persistent storage (replace semantics)
+    /// Set data in global (non-pane-scoped) persistent storage (replace semantics).
     pub async fn set_global_data(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
         self.send_request("set_addon_data", serde_json::json!({
             "addon_id": self.addon_id,
@@ -259,7 +168,9 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Set data in per-pane persistent storage (replace semantics)
+    /// Set data in per-pane persistent storage (replace semantics).
+    /// The explicit `pane_id` parameter is intentional — background tasks
+    /// (e.g. scrollback autosave) may target a different pane than the current one.
     pub async fn set_pane_data(&self, pane_id: i32, key: &str, data: &[u8]) -> anyhow::Result<()> {
         self.send_request("set_addon_data", serde_json::json!({
             "addon_id": self.addon_id,
@@ -270,7 +181,8 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Get data from global (non-pane-scoped) persistent storage
+    // -- internal helpers --
+
     async fn get_data_global(&self, key: &str) -> anyhow::Result<Vec<u8>> {
         self.get_data_inner(None, key).await
     }

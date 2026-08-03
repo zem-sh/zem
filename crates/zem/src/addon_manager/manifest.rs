@@ -105,6 +105,26 @@ fn default_config_type() -> String {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct AddonKeybinding {
+    pub id: String,
+    pub keys: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub pane: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_keybinding_scope")]
+    pub scope: String,
+    #[serde(default)]
+    pub group: String,
+}
+
+fn default_keybinding_scope() -> String {
+    "workspace".to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct AddonManifest {
     pub id: String,
     pub name: String,
@@ -131,6 +151,8 @@ pub struct AddonManifest {
     pub action: Vec<AddonAction>,
     #[serde(default)]
     pub config: Vec<AddonConfigField>,
+    #[serde(default)]
+    pub keybinding: Vec<AddonKeybinding>,
 }
 
 impl AddonManifest {

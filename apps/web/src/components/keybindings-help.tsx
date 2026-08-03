@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { getKeybindingGroups } from '@/lib/keybindings'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
+import { useRegistrySnapshot, formatChord } from '@zem/keybinding'
 import { Search } from 'lucide-react'
 
 function KeybindingRow({ binding }: { binding: { keys: string[]; description: string } }) {
@@ -19,7 +20,25 @@ function KeybindingRow({ binding }: { binding: { keys: string[]; description: st
 
 export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [search, setSearch] = useState('')
-  const groups = useMemo(() => getKeybindingGroups(), [])
+  const engine = getKeybindingEngine()
+  // Live registry: panes install asynchronously, so the dialog must re-render
+  // when bindings appear rather than snapshotting once.
+  const { bindings } = useRegistrySnapshot(engine.registry)
+
+  const groups = useMemo(() => {
+    const groupMap = new Map<string, { keys: string[]; description: string }[]>()
+    for (const binding of bindings) {
+      const keys = binding.keys.map(chord => formatChord(chord).join(''))
+      const label = binding.group || 'General'
+      const group = groupMap.get(label) ?? []
+      group.push({ keys, description: binding.description })
+      groupMap.set(label, group)
+    }
+    return Array.from(groupMap.entries()).map(([label, bindings]) => ({
+      label,
+      bindings,
+    }))
+  }, [bindings])
 
   useEffect(() => {
     if (!open) setSearch('')

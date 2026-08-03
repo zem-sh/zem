@@ -16,6 +16,8 @@ import {
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { usePendingSequence } from '@zem/keybinding'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -29,6 +31,7 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   className?: string
 }) {
   const status = useStatusBarStore(s => s.status)
+  const pending = usePendingSequence(getKeybindingEngine())
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
@@ -95,11 +98,16 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   }
 
   const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
+  const isZemMode = pending !== null && pending.length > 0
+  const modeDisplay = isZemMode ? 'ZEM' : status
 
   return (
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
       <div className="flex items-center gap-3">
-        <span className={statusColor + ' w-20 shrink-0'}>{status}</span>
+        <span className={cn(
+          'w-20 shrink-0 font-mono',
+          isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
+        )}>{modeDisplay}</span>
         <DropdownMenu>
           <DropdownMenuTrigger className='flex items-center gap-1 w-36 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />

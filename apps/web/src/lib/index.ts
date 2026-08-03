@@ -31,11 +31,9 @@ export * from './config'
 // ─── Theme ────────────────────────────────────────────────────────────────────
 export { getThemeColors } from './theme'
 
-// ─── Shortcuts ────────────────────────────────────────────────────────────────
-export { registerGlobalActions, globalShortcuts, getShortcutsByGroup } from './shortcuts'
-
 // ─── Keybindings ──────────────────────────────────────────────────────────────
-export { keybindings } from './keybindings'
+export * from './keybinding-init'
+export * from './keybinding-types'
 
 // ─── Nerd Icons ───────────────────────────────────────────────────────────────
 export { nerdIconMap, nerdIconCategories, nerdIconKeys } from './nerd-icons'

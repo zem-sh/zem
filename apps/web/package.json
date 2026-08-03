@@ -31,6 +31,7 @@
     "@tauri-apps/plugin-opener": "^2",
     "@zem/empty-pane": "workspace:*",
     "@zem/explorer-pane": "workspace:*",
+    "@zem/keybinding": "workspace:*",
     "@zem/keyboard": "workspace:*",
     "@zem/pane": "workspace:*",
     "@zem/stats-pane": "workspace:*",

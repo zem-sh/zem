@@ -1,6 +1,8 @@
+use std::sync::OnceLock;
+
 use crate::git;
 use reqwest::blocking::{Client, Response};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use zem_addon_sdk::AddonContext;
 
@@ -170,18 +172,21 @@ pub fn repo_from_remote(cwd: &str) -> Result<(String, String), String> {
 // HTTP client helpers
 // ---------------------------------------------------------------------------
 
-fn client() -> Client {
-    Client::builder()
-        .user_agent(USER_AGENT)
-        .default_headers({
-            let mut headers = reqwest::header::HeaderMap::new();
-            if let Ok(v) = reqwest::header::HeaderValue::from_str("2022-11-28") {
-                headers.insert("X-GitHub-Api-Version", v);
-            }
-            headers
-        })
-        .build()
-        .unwrap_or_else(|_| Client::new())
+fn client() -> &'static Client {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        Client::builder()
+            .user_agent(USER_AGENT)
+            .default_headers({
+                let mut headers = reqwest::header::HeaderMap::new();
+                if let Ok(v) = reqwest::header::HeaderValue::from_str("2022-11-28") {
+                    headers.insert("X-GitHub-Api-Version", v);
+                }
+                headers
+            })
+            .build()
+            .unwrap_or_else(|_| Client::new())
+    })
 }
 
 fn auth_request(client: &Client, token: &str, method: reqwest::Method, url: String, body: Option<&Value>) -> Result<Response, String> {
@@ -213,25 +218,25 @@ fn handle_response(resp: Response) -> Result<Value, String> {
 
 fn api_get(owner: &str, repo: &str, token: &str, path: &str) -> Result<Value, String> {
     let url = format!("{API_BASE}/repos/{owner}/{repo}{path}");
-    let resp = auth_request(&client(), token, reqwest::Method::GET, url, None)?;
+    let resp = auth_request(client(), token, reqwest::Method::GET, url, None)?;
     handle_response(resp)
 }
 
 fn api_post(owner: &str, repo: &str, token: &str, path: &str, body: &Value) -> Result<Value, String> {
     let url = format!("{API_BASE}/repos/{owner}/{repo}{path}");
-    let resp = auth_request(&client(), token, reqwest::Method::POST, url, Some(body))?;
+    let resp = auth_request(client(), token, reqwest::Method::POST, url, Some(body))?;
     handle_response(resp)
 }
 
 fn api_patch(owner: &str, repo: &str, token: &str, path: &str, body: &Value) -> Result<Value, String> {
     let url = format!("{API_BASE}/repos/{owner}/{repo}{path}");
-    let resp = auth_request(&client(), token, reqwest::Method::PATCH, url, Some(body))?;
+    let resp = auth_request(client(), token, reqwest::Method::PATCH, url, Some(body))?;
     handle_response(resp)
 }
 
 fn api_put(owner: &str, repo: &str, token: &str, path: &str, body: &Value) -> Result<Value, String> {
     let url = format!("{API_BASE}/repos/{owner}/{repo}{path}");
-    let resp = auth_request(&client(), token, reqwest::Method::PUT, url, Some(body))?;
+    let resp = auth_request(client(), token, reqwest::Method::PUT, url, Some(body))?;
     handle_response(resp)
 }
 
@@ -257,7 +262,7 @@ pub fn github_repo(owner: &str, repo: &str, token: &str) -> Result<GithubRepoInf
 
 pub fn github_user(token: &str) -> Result<GithubUser, String> {
     let url = format!("{API_BASE}/user");
-    let resp = auth_request(&client(), token, reqwest::Method::GET, url, None)?;
+    let resp = auth_request(client(), token, reqwest::Method::GET, url, None)?;
     let v = handle_response(resp)?;
     Ok(GithubUser {
         login: v.get("login").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -269,7 +274,7 @@ pub fn github_user(token: &str) -> Result<GithubUser, String> {
 
 pub fn github_rate_limit(token: &str) -> Result<GithubRateLimit, String> {
     let url = format!("{API_BASE}/rate_limit");
-    let resp = auth_request(&client(), token, reqwest::Method::GET, url, None)?;
+    let resp = auth_request(client(), token, reqwest::Method::GET, url, None)?;
     let v = handle_response(resp)?;
     let core = v.get("resources").and_then(|r| r.get("core"));
     Ok(GithubRateLimit {
@@ -451,10 +456,4 @@ fn pr_to_pull_request(pr: &Value) -> Result<GithubPullRequest, String> {
     })
 }
 
-// Keep serde::Deserialize import available for future API response reuse.
-#[allow(dead_code)]
-#[derive(Deserialize)]
-struct ApiEnvelope {
-    #[allow(dead_code)]
-    message: Option<String>,
-}
+

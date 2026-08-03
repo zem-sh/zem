@@ -7,7 +7,7 @@ export type {
   PaneDescriptor,
   PaneComponentProps,
   PaneContextMenuAction,
-  PaneKeyboardShortcut,
+  PaneBinding,
   PaneSettingsField,
   PaneSettingsGroup,
   PaneSettingsSchema,

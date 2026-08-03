@@ -2,7 +2,6 @@ import { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
-import { layoutShortcuts, getPaneShortcuts } from '@/lib/shortcuts'
 import { createPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
 import { getColumnPanes, computePaneLayout } from '@/types/tiling'
@@ -10,6 +9,8 @@ import { PaneItem } from './pane-item'
 import { ColumnResizeHandle } from './column-resize-handle'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
+import { useActiveScopes, useFocusedPaneSync } from '@zem/keybinding'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 
 export default function TilingLayout() {
@@ -26,6 +27,13 @@ export default function TilingLayout() {
     borderSize, showPaneHeaders,
   } = useSettingsStore()
   const viewer = !useConnectionStore((s) => s.canEdit)
+
+  // The tiling layout owns the `workspace` scope while it's mounted: layout
+  // bindings and pane-kind commands fire only when a project is actually on
+  // screen (never on the welcome screen). Focused-pane id feeds the engine so
+  // `pane`-scoped bindings can use it in Phase 4.
+  useActiveScopes(getKeybindingEngine(), ['workspace'])
+  useFocusedPaneSync(getKeybindingEngine(), focusedPaneId)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const pendingPaneKindsRef = useRef(new Set<string>())
@@ -89,22 +97,8 @@ export default function TilingLayout() {
     }
   }, [paneResizeDrag, columnResizeDrag, applyPaneResize, applyColumnResize, setPaneResizeDrag, setColumnResizeDrag, commitResize])
 
-  // ── Keyboard shortcuts ────────────────────────────────────────────────────────
+  // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!useConnectionStore.getState().canEdit) return
-      if (!e.metaKey) return
-      if (e.defaultPrevented) return
-
-      const allShortcuts = [...getPaneShortcuts(), ...layoutShortcuts]
-      for (const s of allShortcuts) {
-        if (!s.match(e)) continue
-        e.preventDefault()
-        s.action(e)
-        return
-      }
-    }
-
     const onNewTile = (e: Event) => {
       const kind = (e as CustomEvent).detail?.kind
       if (typeof kind !== 'string' || !kind) return
@@ -145,10 +139,8 @@ export default function TilingLayout() {
       })
     }
 
-    window.addEventListener('keydown', onKey)
     window.addEventListener('pane:new-tile', onNewTile)
     return () => {
-      window.removeEventListener('keydown', onKey)
       window.removeEventListener('pane:new-tile', onNewTile)
     }
   }, [])

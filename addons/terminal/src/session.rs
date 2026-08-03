@@ -14,37 +14,26 @@ const DEFAULT_AUTOSAVE_INTERVAL_SECS: u64 = 10;
 
 pub const DEFAULT_SCROLLBACK_SIZE: usize = 10 * 1024 * 1024;
 
+#[derive(Clone)]
 pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<i32, PtySession>>>,
-    ctx: Arc<Mutex<AddonContext>>,
+    ctx: AddonContext,
     settings: Arc<Mutex<serde_json::Value>>,
     create_lock: Arc<tokio::sync::Mutex<()>>,
-}
-
-impl Clone for SessionManager {
-    fn clone(&self) -> Self {
-        Self {
-            sessions: Arc::clone(&self.sessions),
-            ctx: Arc::clone(&self.ctx),
-            settings: Arc::clone(&self.settings),
-            create_lock: Arc::clone(&self.create_lock),
-        }
-    }
 }
 
 impl SessionManager {
     pub fn new(ctx: AddonContext) -> Self {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
-            ctx: Arc::new(Mutex::new(ctx)),
+            ctx,
             settings: Arc::new(Mutex::new(serde_json::Value::Object(serde_json::Map::new()))),
             create_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
     pub async fn load_settings(&self) {
-        let ctx = self.ctx.lock().await;
-        if let Ok(settings) = ctx.get_settings().await {
+        if let Ok(settings) = self.ctx.get_settings().await {
             let mut s = self.settings.lock().await;
             *s = settings;
         }
@@ -64,18 +53,6 @@ impl SessionManager {
             .and_then(|v| v.as_u64())
             .unwrap_or(DEFAULT_AUTOSAVE_INTERVAL_SECS);
         std::time::Duration::from_secs(secs.clamp(1, 300))
-    }
-
-    pub fn sessions(&self) -> Arc<Mutex<HashMap<i32, PtySession>>> {
-        self.sessions.clone()
-    }
-
-    pub async fn has_session(&self, pane_id: i32) -> bool {
-        self.sessions.lock().await.contains_key(&pane_id)
-    }
-
-    pub fn ctx(&self) -> Arc<Mutex<AddonContext>> {
-        self.ctx.clone()
     }
 
     pub async fn create(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
@@ -173,18 +150,6 @@ impl SessionManager {
         Ok(())
     }
 
-    pub async fn attach(&self, pane_id: i32) {
-        let mut sessions = self.sessions.lock().await;
-        if let Some(session) = sessions.get_mut(&pane_id) {
-            tracing::info!("pane {} - reusing existing session", pane_id);
-            session
-                .reader_running
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-        } else {
-            tracing::warn!("pane {} - no session found", pane_id);
-        }
-    }
-
     /// Reuse an existing session if present, otherwise create one. Serialized
     /// so concurrent attaches from multiple clients can't double-create.
     pub async fn create_or_attach(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
@@ -271,14 +236,12 @@ impl SessionManager {
     }
 
     async fn watch_cwd(
-        ctx: Arc<Mutex<AddonContext>>,
+        ctx: AddonContext,
         pane_id: i32,
         mut rx: mpsc::Receiver<String>,
     ) {
         while let Some(new_cwd) = rx.recv().await {
-            let mut ctx = ctx.lock().await;
-            ctx.set_pane_id(pane_id);
-            if let Err(e) = ctx.set_cwd(&new_cwd).await {
+            if let Err(e) = ctx.set_cwd(pane_id, &new_cwd).await {
                 tracing::warn!("Failed to save CWD for pane {}: {}", pane_id, e);
             }
         }
@@ -288,17 +251,13 @@ impl SessionManager {
         if data.is_empty() {
             return;
         }
-        let mut ctx = self.ctx.lock().await;
-        ctx.set_pane_id(pane_id);
-        if let Err(e) = ctx.set_pane_data(pane_id, "scrollback", &data).await {
+        if let Err(e) = self.ctx.set_pane_data(pane_id, "scrollback", &data).await {
             tracing::warn!("Failed to save scrollback for pane {}: {}", pane_id, e);
         }
     }
 
     async fn load_scrollback_from_db(&self, pane_id: i32) -> Vec<u8> {
-        let mut ctx = self.ctx.lock().await;
-        ctx.set_pane_id(pane_id);
-        ctx.get_data("scrollback").await.unwrap_or_default()
+        self.ctx.get_data(pane_id, "scrollback").await.unwrap_or_default()
     }
 
     fn spawn_scrollback_saver(&self, pane_id: i32, interval: std::time::Duration) {
@@ -318,8 +277,6 @@ impl SessionManager {
                     if data.is_empty() {
                         continue;
                     }
-                    let mut ctx = ctx.lock().await;
-                    ctx.set_pane_id(pane_id);
                     if let Err(e) = ctx.set_pane_data(pane_id, "scrollback", &data).await {
                         tracing::warn!("Scrollback autosave failed for pane {}: {}", pane_id, e);
                     }
@@ -346,25 +303,23 @@ impl SessionManager {
     /// Merge launch params (if any) into the status extra before persisting, so
     /// the pane's configured launch command survives status updates.
     async fn set_status_extra_preserving_launch(
-        ctx: &Arc<Mutex<AddonContext>>,
+        ctx: &AddonContext,
         pane_id: i32,
         base: &serde_json::Value,
     ) {
-        let mut ctx = ctx.lock().await;
-        ctx.set_pane_id(pane_id);
         let mut merged = base.clone();
-        if let Ok(current) = ctx.get_extra_json().await {
+        if let Ok(current) = ctx.get_extra_json(pane_id).await {
             if let Some(launch) = current.get("launch") {
                 if let Some(obj) = merged.as_object_mut() {
                     obj.insert("launch".to_string(), launch.clone());
                 }
             }
         }
-        let _ = ctx.set_extra(&merged).await;
+        let _ = ctx.set_extra(pane_id, &merged).await;
     }
 
     async fn watch_status(
-        ctx: Arc<Mutex<AddonContext>>,
+        ctx: AddonContext,
         pane_id: i32,
         mut rx: mpsc::Receiver<Osc1337Event>,
     ) {
@@ -388,10 +343,7 @@ impl SessionManager {
                         tokio::select! {
                             _ = &mut timer => {
                                 // Debounce window expired — mark as running
-                                {
-                                    let ctx_lock = ctx.lock().await;
-                                    let _ = ctx_lock.set_status("running").await;
-                                }
+                                let _ = ctx.set_status(pane_id, "running").await;
                                 Self::set_status_extra_preserving_launch(
                                     &ctx,
                                     pane_id,
@@ -429,17 +381,14 @@ impl SessionManager {
 
     /// Handle a CmdEnd event: set final status (idle/cancelled/error) and optionally notify.
     async fn finalize_status(
-        ctx: &Arc<Mutex<AddonContext>>,
+        ctx: &AddonContext,
         pane_id: i32,
         last_cmd: &str,
         exit_code: i32,
     ) {
-        let mut guard = ctx.lock().await;
-        guard.set_pane_id(pane_id);
         let is_cancel = Self::is_cancellation(exit_code);
         let status = if exit_code == 0 || is_cancel { "idle" } else { "error" };
-        let _ = guard.set_status(status).await;
-        drop(guard);
+        let _ = ctx.set_status(pane_id, status).await;
         let extra = serde_json::json!({
             "last_command": last_cmd,
             "running": false,
@@ -448,8 +397,8 @@ impl SessionManager {
         Self::set_status_extra_preserving_launch(ctx, pane_id, &extra).await;
         // Only notify on actual failures, not user-cancelled commands (Ctrl+C)
         if exit_code != 0 && !is_cancel {
-            let guard = ctx.lock().await;
-            let _ = guard.notify(
+            let _ = ctx.notify(
+                pane_id,
                 "Command Failed",
                 &format!("`{}` exited with code {}", last_cmd, exit_code),
                 "error",

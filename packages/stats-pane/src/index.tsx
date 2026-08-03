@@ -194,11 +194,10 @@ export function register(): void {
         }
       },
     ],
-    registerKeyboardShortcuts() {
+    registerBindings() {
       return [
         {
-          key: 's',
-          meta: true,
+          keys: [{ key: 's', meta: true, shift: true }],
           description: 'New Stats pane',
           action: () => {
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'stats' } }))

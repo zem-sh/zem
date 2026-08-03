@@ -268,9 +268,9 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
   useExplorerKeyboard({
+    paneId,
     isFocused,
     rootRef,
-    entriesContainerRef,
     selectedPath,
     selectedPaths,
     selectMode,
@@ -553,20 +553,17 @@ export function register(): void {
         ] : []),
       ]
     },
-    registerKeyboardShortcuts() {
+    registerBindings() {
       return [
         {
-          key: 'e',
-          meta: true,
-          shift: true,
+          keys: [{ key: 'e', meta: true, shift: true }],
           description: 'New Explorer pane',
           action: () => {
             window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'explorer' } }))
           },
         },
         {
-          key: 'e',
-          meta: true,
+          keys: [{ key: 'e', meta: true }],
           description: 'Open local explorer in home directory',
           action: () => {
             pendingAutoConnectLocal++

@@ -11,5 +11,6 @@ path = "src/main.rs"
 zem-addon-sdk = { path = "../../crates/zem-addon-sdk" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
+tracing = "0.1"
 sysinfo = "0.35"
 starship-battery = "0.11"

@@ -69,7 +69,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
         label: 'Close Tab',
         danger: true,
         onClick: async () => {
-                      const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
+          const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
           if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
             const confirmed = await showConfirm({
               title: 'Delete Project',
@@ -181,7 +181,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                       e.stopPropagation()
                       if (!canEdit) return
                       const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
-          if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                      if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
                         const confirmed = await showConfirm({
                           title: 'Delete Project',
                           message: `This will delete the project "${project.name}" and all its contents. Continue?`
@@ -191,7 +191,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                         deleteTab.mutate(tab.id)
                       }
                     }}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
+                    className="absolute right-1 top-1/2  -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
                   >
                     <X className='size-4' />
                   </button>
