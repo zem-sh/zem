@@ -13,7 +13,7 @@ export function SidebarCollections({
 }: {
   collectionGroups: Array<{ id: string; name: string }>
   groupsWithItems: Set<string>
-  collectionPanes: Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>
+  collectionPanes: Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }>>
   projects: TreeProject[]
   stableRatios: number[]
   isGroupCollapsed: (i: number) => boolean

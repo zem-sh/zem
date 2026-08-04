@@ -93,6 +93,10 @@ pub struct PresetPane {
     pub extra: Option<String>,
     #[serde(default)]
     pub collection: Option<String>,
+    /// Snapshot of the pane's collection membership (full collection ids) at
+    /// save time. Restored as explicit assignments when the preset is loaded.
+    #[serde(default)]
+    pub collections: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

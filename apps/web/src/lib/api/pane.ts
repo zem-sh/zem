@@ -27,6 +27,15 @@ export const paneApi = {
     return res.data
   },
 
+  getCollections: async (id: number) => {
+    const res = await apiFetch<{ data: string[] }>(`/api/pane/${id}/collections`)
+    return res.data
+  },
+
+  setCollections: async (id: number, collections: string[]) => {
+    await apiPut(`/api/pane/${id}/collections`, { collections })
+  },
+
   create: async (args: {
     tabId: number; kind: string; name: string; cwd?: string; icon?: string;
     description?: string; width: number; height: number; position: number;

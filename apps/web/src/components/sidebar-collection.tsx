@@ -16,7 +16,7 @@ export function Collection({
   className,
 }: {
   collection: { id: string; name: string }
-  panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>
+  panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }>
   projects: TreeProject[]
   isEmpty: boolean
   onOpenChange?: (open: boolean) => void

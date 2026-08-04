@@ -18,6 +18,16 @@ impl Database {
         Ok(tabs)
     }
 
+    /// Resolve the workspace a tab belongs to (tab → project → workspace).
+    pub async fn workspace_id_for_tab(&self, tab_id: i32) -> Result<Option<i32>> {
+        if let Some(tab) = self.get_tab(tab_id).await? {
+            if let Some(project) = self.get_project(tab.project_id).await? {
+                return Ok(Some(project.workspace_id));
+            }
+        }
+        Ok(None)
+    }
+
     pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
         let row = sqlx::query(
             "SELECT id, project_id, name, icon, position, pinned, created_at, updated_at FROM tabs WHERE id = ?1",

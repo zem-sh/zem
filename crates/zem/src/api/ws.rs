@@ -189,7 +189,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                 .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
         });
     tracing::info!("pane {} reconnect: using cwd={:?}, extra={}", pane_id, cwd, extra);
-    let (extra_out, _collection) = match ctx.addon_manager.on_create(
+    let (extra_out, collection) = match ctx.addon_manager.on_create(
         pane_id, tab_id, project_id, cwd.as_deref(), &extra, &pane_kind,
     ).await {
         Ok(r) => r,
@@ -199,9 +199,16 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         }
     };
 
-    if !extra_out.is_empty() {
+    if !extra_out.is_empty() || collection.is_some() {
         if let Ok(Some(mut pane)) = ctx.db.get_pane(pane_id).await {
-            pane.extra = serde_json::from_str(&extra_out).unwrap_or(pane.extra);
+            if !extra_out.is_empty() {
+                pane.extra = serde_json::from_str(&extra_out).unwrap_or(pane.extra);
+            }
+            // Persist the addon-declared default collection so collection
+            // resolution can map it to its registered addon-managed row.
+            if let Some(c) = collection {
+                pane.collection = Some(c);
+            }
             pane.updated_at = crate::util::time::now_rfc3339();
             let _ = ctx.db.upsert_pane(&pane).await;
         }

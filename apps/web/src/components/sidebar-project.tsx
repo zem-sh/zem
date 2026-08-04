@@ -18,6 +18,7 @@ import { IconPicker } from '@/components/ui/icon-picker'
 import { ProjectSettingsDialog } from '@/components/dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
+import { createCollectionsMenuEntry } from './pane-collections-menu'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 
 function paneStatusColor(status: string) {
@@ -49,7 +50,7 @@ export function PaneItem({
   onContextMenu,
   onOpenSettings,
 }: {
-  pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }
+  pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }
   isFocused: boolean
   isHovered: boolean
   onHover: (hovered: boolean) => void
@@ -215,6 +216,8 @@ function showPaneContextMenu(
   const paneDescriptor = paneRegistry.get(paneKind)
   const paneActions = paneDescriptor?.contextMenuActions?.(paneId) ?? []
 
+  const collectionsEntry = createCollectionsMenuEntry(paneId)
+
   const items: ContextMenuEntry[] = [
     ...(paneActions.length > 0
       ? [
@@ -236,6 +239,7 @@ function showPaneContextMenu(
         }
       }
     },
+    ...(collectionsEntry ? [collectionsEntry] : []),
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     { type: 'separator' as const },

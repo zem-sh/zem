@@ -154,6 +154,7 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         row_idx: row_uint(row, 12)?,
         extra,
         collection: row_optional_text(row, 14)?,
+        collections: Vec::new(),
         created_at: row_text(row, 15)?,
         updated_at: row_text(row, 16)?,
     })
@@ -180,6 +181,7 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         row_idx: row_uint(row, 12)?,
         extra,
         collection: row_optional_text(row, 14)?,
+        collections: Vec::new(),
         created_at: row_text(row, 15)?,
         updated_at: row_text(row, 16)?,
     })

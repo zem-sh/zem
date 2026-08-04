@@ -81,12 +81,16 @@ pub async fn save_tab_preset(
             .find(|t| t.name == *tab_name)
             .context(format!("tab '{}' not found", tab_name))?;
         let panes = db.list_panes_by_tab(tab.id).await?;
+        let mut preset_panes = Vec::new();
+        for pane in &panes {
+            preset_panes.push(build_preset_pane(db, pane).await?);
+        }
         preset.tabs.push(PresetTab {
             name: tab.name.clone(),
             icon: tab.icon.clone(),
             position: tab.position,
             pinned: tab.pinned,
-            panes: panes.iter().map(build_preset_pane).collect(),
+            panes: preset_panes,
         });
     }
 
@@ -113,7 +117,7 @@ pub async fn save_panes_preset(
             .iter()
             .find(|p| p.name == *pane_name)
             .context(format!("pane '{}' not found", pane_name))?;
-        preset.panes.push(build_preset_pane(pane));
+        preset.panes.push(build_preset_pane(db, pane).await?);
     }
 
     write_preset(data_dir, preset_name, &preset)
@@ -124,12 +128,16 @@ pub async fn build_preset_project(db: &Database, project: &crate::Project) -> Re
     let mut preset_tabs = Vec::new();
     for tab in &tabs {
         let panes = db.list_panes_by_tab(tab.id).await?;
+        let mut preset_panes = Vec::new();
+        for pane in &panes {
+            preset_panes.push(build_preset_pane(db, pane).await?);
+        }
         preset_tabs.push(PresetTab {
             name: tab.name.clone(),
             icon: tab.icon.clone(),
             position: tab.position,
             pinned: tab.pinned,
-            panes: panes.iter().map(build_preset_pane).collect(),
+            panes: preset_panes,
         });
     }
 
@@ -172,13 +180,16 @@ pub async fn build_preset_project(db: &Database, project: &crate::Project) -> Re
     })
 }
 
-pub fn build_preset_pane(pane: &crate::Pane) -> PresetPane {
+pub async fn build_preset_pane(db: &Database, pane: &crate::Pane) -> Result<PresetPane> {
     let extra_str = if pane.extra.is_null() || pane.extra == serde_json::json!({}) {
         None
     } else {
         Some(pane.extra.to_string())
     };
-    PresetPane {
+    // Snapshot the pane's full collection membership (default + rules + explicit)
+    // so loading the preset into another workspace restores it.
+    let collections = db.resolve_pane_collections_for_pane(pane).await?;
+    Ok(PresetPane {
         kind: pane.kind.clone(),
         name: pane.name.clone(),
         icon: pane.icon.clone(),
@@ -191,7 +202,8 @@ pub fn build_preset_pane(pane: &crate::Pane) -> PresetPane {
         row_idx: pane.row_idx,
         extra: extra_str,
         collection: pane.collection.clone(),
-    }
+        collections,
+    })
 }
 
 fn write_preset(data_dir: &Path, name: &str, preset: &Preset) -> Result<PathBuf> {
@@ -381,9 +393,16 @@ pub async fn create_pane_from_preset(
         row_idx: preset_pane.row_idx,
         extra,
         collection: preset_pane.collection.clone(),
+        collections: Vec::new(),
         created_at: String::new(),
         updated_at: String::new(),
     };
-    db.upsert_pane(&pane).await?;
+    let created = db.upsert_pane(&pane).await?;
+    // Restore the snapshot membership as explicit per-pane assignments so the
+    // pane keeps its collections even if the destination workspace's rules
+    // would not reproduce them.
+    if !preset_pane.collections.is_empty() {
+        db.set_pane_collections(created.id, &preset_pane.collections).await?;
+    }
     Ok(())
 }

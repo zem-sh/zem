@@ -1,6 +1,7 @@
 pub(crate) mod admin;
 pub(crate) mod addon;
 pub(crate) mod addon_db;
+pub(crate) mod collection;
 pub mod api_types;
 pub(crate) mod context;
 mod environment;
@@ -143,6 +144,7 @@ pub async fn serve(
         .nest("/api/notification", notification::router())
         .nest("/api/user", user::router())
         .nest("/api/addon", addon::router())
+        .nest("/api/collection", collection::router())
         .nest("/api/preset", preset::router())
         .nest("/api/admin", admin::router())
         .nest("/api/auth", token::router())

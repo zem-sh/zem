@@ -75,7 +75,7 @@ pub async fn clone_tab(db: &Database, tab_name: &str, target_project_id: Option<
         .await?;
 
     for pane in &panes {
-        let preset_pane = preset::build_preset_pane(pane);
+        let preset_pane = preset::build_preset_pane(db, pane).await?;
         preset::create_pane_from_preset(db, new_tab.id, &preset_pane).await?;
     }
 
@@ -96,7 +96,7 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
         .context(format!("pane '{}' not found", pane_name))?;
 
     let tab_id = target_tab_id.unwrap_or(pane.tab_id);
-    let preset_pane = preset::build_preset_pane(pane);
+    let preset_pane = preset::build_preset_pane(db, pane).await?;
     let mut new_pane = crate::Pane {
         id: 0,
         tab_id,
@@ -117,6 +117,7 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or(serde_json::Value::Object(serde_json::Map::new())),
         collection: preset_pane.collection.clone(),
+        collections: Vec::new(),
         created_at: String::new(),
         updated_at: String::new(),
     };
@@ -125,5 +126,8 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
     new_pane.position = all_panes_in_tab.len() as u32;
 
     let result = db.upsert_pane(&new_pane).await?;
+    if !preset_pane.collections.is_empty() {
+        db.set_pane_collections(result.id, &preset_pane.collections).await?;
+    }
     Ok(result.id)
 }

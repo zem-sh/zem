@@ -31,6 +31,7 @@ export interface Pane {
   row_idx: number
   extra: any
   collection: string | null
+  collections: string[]
   created_at: string
   updated_at: string
 }
@@ -51,6 +52,7 @@ export interface PaneMeta {
   row_idx: number
   extra: any
   collection: string | null
+  collections: string[]
   created_at: string
   updated_at: string
 }
@@ -200,21 +202,28 @@ export interface RunTaskResponse {
 
 export type EnvVar = Variable
 
-export interface AddonCollectionSetting {
-  addon_id: string
-  collection_id: string
-  enabled: boolean
-}
-
-export interface EffectiveAddonCollection {
-  addon_id: string
-  collection_id: string
+export interface Collection {
+  id: string
+  name: string
+  managed_by: 'user' | 'addon'
+  addon_id: string | null
   enabled: boolean
   is_global: boolean
+  rule_count: number
 }
 
-export interface AddonCollectionOverride {
+export interface CollectionRule {
+  id?: number
+  collection_id?: string
   addon_id: string
+  addon_name?: string
+  match_key: string
+  match_value: string
+  priority?: number
+  workspace_id?: number | null
+}
+
+export interface CollectionOverride {
   collection_id: string
   enabled: boolean
 }

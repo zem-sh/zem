@@ -196,9 +196,10 @@ export function useEventsWatcher() {
                 qc.invalidateQueries({ queryKey: ['addon-manifest'] })
               }
 
-              // Handle addon collection settings changes - refresh sidebar
-              if (eventType === 'addon_collection_settings_changed') {
-                window.dispatchEvent(new CustomEvent('addon_collection_settings_changed', { detail: {} }))
+              // Handle collection changes - refresh sidebar collections and pane grouping
+              if (eventType === 'collections_changed') {
+                window.dispatchEvent(new CustomEvent('collections_changed', { detail: {} }))
+                qc.invalidateQueries({ queryKey: ['panes'] })
               }
 
               // Handle action position changes - refresh status bar and tab bar
@@ -358,7 +359,7 @@ export interface TreePane {
   kind: string
   icon: string | null
   cwd: string | null
-  collection: string | null
+  collections: string[]
   status: string
   extra?: Record<string, unknown>
   updated_at: string
@@ -469,7 +470,7 @@ export function useProjectsTree() {
             title: p.name,
             icon: p.icon || null,
             cwd: p.cwd || null,
-            collection: p.collection || null,
+            collections: p.collections ?? [],
             status: p.status || 'unknown',
             extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
             updated_at: p.updated_at || p.updatedAt || '',

@@ -3,6 +3,7 @@ import { paneRegistry } from '@zem/pane'
 import { paneApi } from '@/lib/api'
 import { createPane, deletePane } from '@/lib/queries'
 import { useContextMenuStore } from '@/store/context-menu-store'
+import { createCollectionsMenuEntry } from './pane-collections-menu'
 
 export function showPaneContextMenu(
   e: React.MouseEvent,
@@ -73,6 +74,8 @@ export function showPaneContextMenu(
     },
   }))
 
+  const collectionsEntry = createCollectionsMenuEntry(pane.id)
+
   const items = [
     ...(paneActions.length > 0
       ? [
@@ -93,6 +96,7 @@ export function showPaneContextMenu(
         }
       },
     },
+    ...(collectionsEntry ? [collectionsEntry] : []),
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },

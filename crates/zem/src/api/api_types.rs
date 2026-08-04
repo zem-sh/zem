@@ -289,38 +289,51 @@ pub struct SetLogLevelBody {
     pub level: String,
 }
 
-// ─── Addon Collection Settings ────────────────────────────────────────────
+// ─── Pane Collections ─────────────────────────────────────────────────────
 
-#[derive(Serialize, Deserialize, ToSchema)]
-pub struct AddonCollectionSettingBody {
-    pub addon_id: String,
-    pub collection_id: String,
-    pub enabled: bool,
+#[derive(Deserialize, ToSchema)]
+pub struct UpdatePaneCollectionsBody {
+    pub collections: Vec<String>,
+}
+
+// ─── Collections ─────────────────────────────────────────────────────────
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateCollectionBody {
+    pub name: String,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateAddonCollectionSettingsBody {
-    pub settings: Vec<AddonCollectionSettingBody>,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct AddonCollectionOverrideBody {
-    pub addon_id: String,
-    pub collection_id: String,
-    pub enabled: bool,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct UpdateAddonCollectionOverridesBody {
-    pub overrides: Vec<AddonCollectionOverrideBody>,
+pub struct UpdateCollectionBody {
+    pub name: Option<String>,
+    pub enabled: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct EffectiveAddonCollectionResponse {
+pub struct CollectionRuleBody {
     pub addon_id: String,
+    pub match_key: String,
+    #[serde(default)]
+    pub match_value: String,
+    /// Optional workspace scope; `null` = applies to all workspaces.
+    #[serde(default)]
+    pub workspace_id: Option<i32>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateCollectionRulesBody {
+    pub rules: Vec<CollectionRuleBody>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct CollectionOverrideBody {
     pub collection_id: String,
     pub enabled: bool,
-    pub is_global: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateCollectionOverridesBody {
+    pub overrides: Vec<CollectionOverrideBody>,
 }
 
 // ─── Action Positions ──────────────────────────────────────────────

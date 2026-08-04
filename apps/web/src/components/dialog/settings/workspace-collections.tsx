@@ -1,17 +1,17 @@
 import { useState, useEffect } from 'react'
-import { addonCollectionApi, addonApi, type AddonMeta, type AddonCollectionSetting, type AddonCollectionOverride } from '@/lib/api'
+import { Lock } from 'lucide-react'
+import { collectionApi, type Collection, type CollectionOverride } from '@/lib/api'
 import { SettingsSection } from './shared'
 import { useToast } from '@/components/toast-provider'
-import { useAddonCollectionStore } from '@/store/addon-collection-store'
+import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
 
 export function WorkspaceCollectionsPanel() {
   const { showToast } = useToast()
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const [addonMetas, setAddonMetas] = useState<AddonMeta[]>([])
-  const [manifests, setManifests] = useState<Record<string, any>>({})
-  const [globalSettings, setGlobalSettings] = useState<AddonCollectionSetting[]>([])
-  const [workspaceOverrides, setWorkspaceOverrides] = useState<Map<string, boolean>>(new Map())
+  const canEdit = useConnectionStore(s => s.canEdit)
+  const [collections, setCollections] = useState<Collection[]>([])
+  const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map())
   const [loading, setLoading] = useState(true)
 
   const workspaceId = activeWorkspace?.workspaceId
@@ -24,68 +24,46 @@ export function WorkspaceCollectionsPanel() {
     if (!workspaceId) return
     setLoading(true)
     try {
-      const [addonsData, globalData, effectiveData] = await Promise.all([
-        addonApi.listInstalled(),
-        addonCollectionApi.getGlobalSettings(),
-        addonCollectionApi.getEffectiveSettings(workspaceId),
-      ])
-      setAddonMetas(addonsData)
-      setGlobalSettings(globalData)
+      const items = await collectionApi.list(workspaceId)
+      setCollections(items)
 
-      const manifestMap: Record<string, any> = {}
-      await Promise.allSettled(addonsData.map(async (meta) => {
-        try {
-          manifestMap[meta.id] = await addonApi.getManifest(meta.id)
-        } catch {}
-      }))
-      setManifests(manifestMap)
-
-      const overrides = new Map<string, boolean>()
-      for (const item of effectiveData) {
+      const overridesMap = new Map<string, boolean>()
+      for (const item of items) {
         if (!item.is_global) {
-          overrides.set(`${item.addon_id}::${item.collection_id}`, item.enabled)
+          overridesMap.set(item.id, item.enabled)
         }
       }
-      setWorkspaceOverrides(overrides)
-    } catch (e: any) {
+      setOverrides(overridesMap)
+    } catch {
       showToast({ title: 'Failed to load', status: 'error' })
     } finally {
       setLoading(false)
     }
   }
 
-  const getEffectiveEnabled = (s: AddonCollectionSetting): boolean => {
-    return workspaceOverrides.get(`${s.addon_id}::${s.collection_id}`) ?? s.enabled
+  const getEffectiveEnabled = (c: Collection): boolean => {
+    return overrides.get(c.id) ?? c.enabled
   }
 
-  const getCollectionName = (addonId: string, collectionId: string): string => {
-    const manifest = manifests[addonId]
-    const col = manifest?.collections?.find((c: any) => c.id === collectionId)
-    return col?.name || collectionId
-  }
+  const toggleOverride = async (c: Collection, enabled: boolean) => {
+    if (!workspaceId || !canEdit) return
 
-  const toggleOverride = async (addonId: string, collectionId: string, enabled: boolean) => {
-    if (!workspaceId) return
-    const key = `${addonId}::${collectionId}`
-    const globalSetting = globalSettings.find(s => s.addon_id === addonId && s.collection_id === collectionId)
-
-    const newOverrides = new Map(workspaceOverrides)
-    if (enabled === globalSetting?.enabled) {
-      newOverrides.delete(key)
+    const newOverrides = new Map(overrides)
+    if (enabled === c.enabled) {
+      newOverrides.delete(c.id)
     } else {
-      newOverrides.set(key, enabled)
+      newOverrides.set(c.id, enabled)
     }
 
     try {
-      const overridesList: AddonCollectionOverride[] = []
-      for (const [k, val] of newOverrides) {
-        const [aid, cid] = k.split('::')
-        overridesList.push({ addon_id: aid, collection_id: cid, enabled: val })
+      const overridesList: CollectionOverride[] = []
+      for (const [cid, val] of newOverrides) {
+        overridesList.push({ collection_id: cid, enabled: val })
       }
-      await addonCollectionApi.updateWorkspaceOverrides(workspaceId, overridesList)
-      setWorkspaceOverrides(newOverrides)
-      useAddonCollectionStore.getState().refresh()
-    } catch (e: any) {
+      await collectionApi.updateWorkspaceOverrides(workspaceId, overridesList)
+      setOverrides(newOverrides)
+      useCollectionStore.getState().refresh()
+    } catch {
       showToast({ title: 'Failed to save', status: 'error' })
     }
   }
@@ -105,16 +83,18 @@ export function WorkspaceCollectionsPanel() {
   return (
     <SettingsSection title="WORKSPACE COLLECTIONS" description="Override collection visibility for this workspace.">
       <div className="space-y-1">
-        {globalSettings.map(s => {
-          const key = `${s.addon_id}::${s.collection_id}`
-          const effectiveEnabled = getEffectiveEnabled(s)
-          const isOverridden = workspaceOverrides.has(key)
+        {collections.map(c => {
+          const effectiveEnabled = getEffectiveEnabled(c)
+          const isOverridden = overrides.has(c.id)
 
           return (
-            <div key={key} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-accent/50">
+            <div key={c.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-accent/50">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs text-muted-foreground shrink-0 w-16 truncate">{manifests[s.addon_id]?.name || s.addon_id}</span>
-                <span className="text-sm truncate">{getCollectionName(s.addon_id, s.collection_id)}</span>
+                {c.managed_by === 'addon' && <Lock className="size-3 text-muted-foreground/40 shrink-0" />}
+                <span className="text-sm truncate">{c.name}</span>
+                {c.rule_count > 0 && (
+                  <span className="text-[10px] text-muted-foreground/60 shrink-0">{c.rule_count} rule{c.rule_count === 1 ? '' : 's'}</span>
+                )}
                 {isOverridden && (
                   <span className="text-[9px] text-orange-500 font-medium shrink-0">(workspace override)</span>
                 )}
@@ -124,14 +104,15 @@ export function WorkspaceCollectionsPanel() {
                   type="checkbox"
                   className="sr-only peer"
                   checked={effectiveEnabled}
-                  onChange={(e) => toggleOverride(s.addon_id, s.collection_id, e.target.checked)}
+                  disabled={!canEdit}
+                  onChange={(e) => toggleOverride(c, e.target.checked)}
                 />
-                <div className="w-8 h-4 bg-muted rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-background after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-full" />
+                <div className="w-8 h-4 bg-muted rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-background after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-full peer-disabled:opacity-50 peer-disabled:cursor-not-allowed" />
               </label>
             </div>
           )
         })}
-        {globalSettings.length === 0 && (
+        {collections.length === 0 && (
           <span className="text-[10px] text-muted-foreground italic py-2 block">No collections available</span>
         )}
       </div>

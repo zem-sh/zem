@@ -23,6 +23,7 @@ interface ContextMenuState {
   y: number
   items: ContextMenuEntry[]
   show: (x: number, y: number, items: ContextMenuEntry[]) => void
+  patchItems: (fn: (items: ContextMenuEntry[]) => ContextMenuEntry[]) => void
   close: () => void
 }
 
@@ -33,5 +34,6 @@ export const useContextMenuStore = create<ContextMenuState>((set) => ({
   items: [],
 
   show: (x, y, items) => set({ open: true, x, y, items }),
+  patchItems: (fn) => set(s => ({ items: fn(s.items) })),
   close: () => set({ open: false, items: [] }),
 }))

@@ -19,6 +19,9 @@ pub struct PaneMeta {
     pub row_idx: u32,
     pub extra: serde_json::Value,
     pub collection: Option<String>,
+    /// Computed collection membership (addon default + rule matches).
+    #[serde(default)]
+    pub collections: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -41,6 +44,7 @@ impl From<Pane> for PaneMeta {
             row_idx: p.row_idx,
             extra: p.extra,
             collection: p.collection,
+            collections: p.collections,
             created_at: p.created_at,
             updated_at: p.updated_at,
         }
@@ -64,6 +68,9 @@ pub struct Pane {
     pub row_idx: u32,
     pub extra: serde_json::Value,
     pub collection: Option<String>,
+    /// Computed collection membership (addon default + rule matches).
+    #[serde(default)]
+    pub collections: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -120,6 +127,7 @@ impl Pane {
             row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
             collection: None,
+            collections: Vec::new(),
             created_at: now.clone(),
             updated_at: now,
         }

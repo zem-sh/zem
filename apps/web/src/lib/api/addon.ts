@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup, ActionWorkspaceOverride, AddonCollectionSetting, EffectiveAddonCollection, AddonCollectionOverride } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup, ActionWorkspaceOverride } from './types'
 
 export const addonApi = {
   listInstalled: async () => {
@@ -84,25 +84,5 @@ export const actionApi = {
 
   updateWorkspaceOverrides: async (workspaceId: number, overrides: ActionWorkspaceOverride[]) => {
     await apiPut(`/api/addon/actions/positions/${workspaceId}/overrides`, { overrides })
-  },
-}
-
-export const addonCollectionApi = {
-  getGlobalSettings: async () => {
-    const res = await apiFetch<{ data: AddonCollectionSetting[] }>('/api/addon/collection-settings')
-    return res.data
-  },
-
-  updateGlobalSettings: async (settings: AddonCollectionSetting[]) => {
-    await apiPut('/api/addon/collection-settings', { settings })
-  },
-
-  getEffectiveSettings: async (workspaceId: number) => {
-    const res = await apiFetch<{ data: EffectiveAddonCollection[] }>(`/api/addon/collection-settings/${workspaceId}`)
-    return res.data
-  },
-
-  updateWorkspaceOverrides: async (workspaceId: number, overrides: AddonCollectionOverride[]) => {
-    await apiPut(`/api/addon/collection-settings/${workspaceId}/overrides`, { overrides })
   },
 }

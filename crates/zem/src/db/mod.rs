@@ -6,8 +6,8 @@ use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
 use crate::types::UserRole;
 
 pub(crate) mod addon;
-pub(crate) mod addon_collection;
 pub(crate) mod action_positions;
+pub(crate) mod collections;
 pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;

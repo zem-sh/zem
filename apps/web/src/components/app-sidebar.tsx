@@ -19,7 +19,7 @@ import { SidebarCollections } from './sidebar-collections'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
-import { useAddonCollectionStore } from '@/store/addon-collection-store'
+import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { ServerWorkspaceSelector } from './server-workspace-selector'
 import { CreateMenu, NotificationPopover, PresenceMenu } from './popover'
@@ -39,75 +39,43 @@ export function AppSidebar() {
   })
 
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const enabledCollections = useAddonCollectionStore(s => s.enabledCollections)
-  const collectionSettingsLoaded = useAddonCollectionStore(s => s.loaded)
-  const loadCollectionSettings = useAddonCollectionStore(s => s.loadSettings)
-
-  const { data: manifests } = useQuery({
-    queryKey: ['addon-manifests'],
-    queryFn: async () => {
-      const metas = await addonApi.listInstalled()
-      const result: Record<string, any> = {}
-      await Promise.allSettled(metas.map(async (meta) => {
-        try {
-          result[meta.id] = await addonApi.getManifest(meta.id)
-        } catch { }
-      }))
-      return result
-    },
-    staleTime: 60_000,
-  })
+  const collections = useCollectionStore(s => s.collections)
+  const loadCollections = useCollectionStore(s => s.load)
 
   useEffect(() => {
     if (activeWorkspace?.workspaceId) {
-      loadCollectionSettings(activeWorkspace.workspaceId)
+      loadCollections(activeWorkspace.workspaceId)
     }
-  }, [activeWorkspace?.workspaceId])
+  }, [activeWorkspace?.workspaceId, loadCollections])
 
   useEffect(() => {
     const handler = () => {
       if (activeWorkspace?.workspaceId) {
-        loadCollectionSettings(activeWorkspace.workspaceId)
+        loadCollections(activeWorkspace.workspaceId)
       }
     }
-    window.addEventListener('addon_collection_settings_changed', handler)
-    return () => window.removeEventListener('addon_collection_settings_changed', handler)
-  }, [activeWorkspace?.workspaceId])
-
-  const enabledCollectionIds = useMemo(() => {
-    const ids = new Set<string>()
-    for (const c of enabledCollections) {
-      ids.add(c.collection_id)
-    }
-    return ids
-  }, [enabledCollections])
+    window.addEventListener('collections_changed', handler)
+    return () => window.removeEventListener('collections_changed', handler)
+  }, [activeWorkspace?.workspaceId, loadCollections])
 
   const collectionGroups = useMemo(() => {
-    const groups: Array<{ id: string; name: string }> = []
-    const seen = new Set<string>()
-    for (const manifest of Object.values(manifests ?? {})) {
-      for (const col of (manifest as any)?.collections ?? []) {
-        if (!seen.has(col.id) && enabledCollectionIds.has(col.id)) {
-          seen.add(col.id)
-          groups.push({ id: col.id, name: col.name })
-        }
-      }
-    }
-    return groups
-  }, [manifests, enabledCollectionIds])
+    return collections
+      .filter(c => c.enabled)
+      .map(c => ({ id: c.id, name: c.name }))
+  }, [collections])
 
   const { collectionPanes, groupsWithItems } = useMemo(() => {
-    const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collection: string | null }>>()
+    const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }>>()
     const hasItems = new Set<string>()
     for (const project of projects) {
       for (const tab of project.tabs) {
         for (const tile of tab.tiles) {
           for (const pane of tile.panes) {
-            if (pane.collection) {
-              hasItems.add(pane.collection)
-              const arr = panesMap.get(pane.collection) ?? []
+            for (const cid of pane.collections) {
+              hasItems.add(cid)
+              const arr = panesMap.get(cid) ?? []
               arr.push(pane)
-              panesMap.set(pane.collection, arr)
+              panesMap.set(cid, arr)
             }
           }
         }
