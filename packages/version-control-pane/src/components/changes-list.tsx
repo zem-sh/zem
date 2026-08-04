@@ -8,6 +8,7 @@ import { Button } from './ui/button'
 interface ChangesListProps {
   status: GitStatus
   selectedFile: string | null
+  visualSelection: string[]
   onSelect: (path: string | null) => void
   onStage: (path: string) => void
   onUnstage: (path: string) => void
@@ -34,6 +35,7 @@ interface TreeNodeProps {
   node: ChangedFileNode
   depth: number
   selectedFile: string | null
+  visualSelection: string[]
   onSelect: (path: string | null) => void
   onStage: (path: string) => void
   onUnstage: (path: string) => void
@@ -45,6 +47,7 @@ function TreeNode({
   node,
   depth,
   selectedFile,
+  visualSelection,
   onSelect,
   onStage,
   onUnstage,
@@ -65,6 +68,7 @@ function TreeNode({
         <FileItem
           file={file}
           selected={selectedFile === node.path}
+          multiSelected={visualSelection.includes(node.path)}
           onSelect={onSelect}
           onStage={onStage}
           onUnstage={onUnstage}
@@ -148,12 +152,12 @@ function TreeNode({
       </div>
 
       {expanded &&
-        node.children.map((child) => (
-          <TreeNode
+        node.children.map((child) => (            <TreeNode
             key={child.path}
             node={child}
             depth={depth + 1}
             selectedFile={selectedFile}
+            visualSelection={visualSelection}
             onSelect={onSelect}
             onStage={onStage}
             onUnstage={onUnstage}
@@ -215,6 +219,7 @@ function buildTree(files: ChangedFile[]): ChangedFileNode[] {
 export function ChangesList({
   status,
   selectedFile,
+  visualSelection,
   onSelect,
   onStage,
   onUnstage,
@@ -235,6 +240,7 @@ export function ChangesList({
             node={node}
             depth={0}
             selectedFile={selectedFile}
+            visualSelection={visualSelection}
             onSelect={onSelect}
             onStage={onStage}
             onUnstage={onUnstage}

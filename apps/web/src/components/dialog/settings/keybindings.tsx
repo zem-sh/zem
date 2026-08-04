@@ -69,15 +69,15 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
   }, [binding.id, resetBinding])
 
   return (
-    <div className="flex items-center justify-between py-1.5 px-1 hover:bg-muted/30 rounded-lg transition-colors group">
+    <div className="flex items-center justify-between py-1.5 hover:bg-muted/30 rounded-lg transition-colors group">
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
-        <div className="bg-background/40 px-1.5 py-0.5 rounded border border-border/40">
-          <ChordView binding={binding} />
-        </div>
-        <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
+        <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
           <Pencil className="size-3 text-muted-foreground hover:text-foreground" />
         </Button>
+        <div className="bg-background/40 rounded border border-border/40">
+          <ChordView binding={binding} />
+        </div>
         {overridden && (
           <Button variant="ghost" size="icon-sm" onClick={handleReset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
             <RotateCcw className="size-3 text-muted-foreground hover:text-foreground" />

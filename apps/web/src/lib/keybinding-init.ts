@@ -8,7 +8,7 @@ import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
-import { setupAddonKeybindingSync } from './addon-keybindings'
+import { setupAddonKeybindingSync, syncAddonBindings, type KeybindingEngineLike } from './addon-keybindings'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -65,22 +65,32 @@ const overviewClosed = () => !useLayoutStore.getState().overviewOpen
 
 // ─── Binding definitions ──────────────────────────────────────────────────────
 
-function createGlobalBindings(): Binding[] {
+function createGlobalBindings(leader: KeyChord[]): Binding[] {
+  // Every global binding is now leader-prefixed. The leader chord is prepended
+  // to a single plain-key chord (no Cmd/Ctrl/Alt).
+  const L = (key: string, shift?: boolean, ctrl?: boolean): KeyChord[] => {
+    const chord: KeyChord = { key }
+    if (shift) chord.shift = true
+    if (ctrl) chord.ctrl = true
+    return [...leader, chord]
+  }
+
   return [
     {
       id: 'global:toggle-overview',
       scope: 'global',
-      keys: [{ key: 'o', meta: true }],
+      keys: L('o'),
       description: 'Toggle overview',
       group: 'Global',
-      // No `when` guard: ⌘O must keep working while the overview is open (it
-      // closes it). The overview guard applies to every *other* binding.
+      // No `when` guard: the overview toggle must keep working while the
+      // overview is open (it closes it). The overview guard applies to every
+      // *other* binding.
       action: () => useLayoutStore.getState().toggleOverview(),
     },
     {
       id: 'global:new-project',
       scope: 'global',
-      keys: [{ key: 'n', meta: true, shift: true }],
+      keys: L('n'),
       description: 'New project',
       group: 'Global',
       when: overviewClosed,
@@ -92,7 +102,7 @@ function createGlobalBindings(): Binding[] {
     {
       id: 'global:settings',
       scope: 'global',
-      keys: [{ key: ',', meta: true }],
+      keys: L(','),
       description: 'Open settings',
       group: 'Global',
       when: overviewClosed,
@@ -104,7 +114,7 @@ function createGlobalBindings(): Binding[] {
     {
       id: 'global:keybindings-help',
       scope: 'global',
-      keys: [{ key: '?', meta: true }],
+      keys: L('?'),
       description: 'Show keybindings',
       group: 'Global',
       when: overviewClosed,
@@ -115,18 +125,18 @@ function createGlobalBindings(): Binding[] {
     {
       id: 'global:command-palette',
       scope: 'global',
-      keys: [{ key: 'p', meta: true }],
+      keys: L('p'),
       description: 'Toggle command palette',
       group: 'Global',
       when: overviewClosed,
       action: () => useCommandPaletteStore.getState().toggleOpen(),
     },
-    // ⌘1..9 jump to project (one binding per digit; a single binding with a
-    // 9-chord key sequence would mean "press 1, then 2, then 3…").
+    // <leader> 1..9 jump to project (one binding per digit; a single binding
+    // with a 9-chord key sequence would mean "press 1, then 2, then 3…").
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `global:jump-project-${i + 1}`,
       scope: 'global' as const,
-      keys: [{ key: String(i + 1), meta: true }],
+      keys: L(String(i + 1)),
       description: `Jump to project ${i + 1}`,
       group: 'Global',
       when: overviewClosed,
@@ -135,123 +145,29 @@ function createGlobalBindings(): Binding[] {
   ]
 }
 
-function createLeaderLayoutBindings(leader: KeyChord[]): Binding[] {
+
+
+function createLayoutBindings(leader: KeyChord[]): Binding[] {
   const savedWidths: Record<string, number> = {}
-  const leaderKey = leader[0]?.key ?? ' '
-  
-  // Helper to parse a spec with the current leader
-  const parseWithLeader = (spec: string): KeySeq => {
-    return parseSpec(spec, { leader, throwOnError: true })
+
+  // Every layout binding is leader-prefixed: the leader chord is prepended to a
+  // single plain-key chord (no Cmd/Ctrl/Alt). Shift is kept where it
+  // distinguishes a variant (e.g. 'w' close pane vs 'W' close project).
+  const L = (key: string, shift?: boolean, ctrl?: boolean): KeyChord[] => {
+    const chord: KeyChord = { key }
+    if (shift) chord.shift = true
+    if (ctrl) chord.ctrl = true
+    return [...leader, chord]
   }
-
-  // Helper: create a binding with leader prefix
-  const leaderBinding = (
-    id: string,
-    suffixSpec: string,
-    description: string,
-    action: () => void
-  ): Binding => {
-    const keys = parseWithLeader(`<leader> ${suffixSpec}`)
-    return {
-      id: `layout:leader-${id}`,
-      scope: 'workspace',
-      keys,
-      description: `[Leader] ${description}`,
-      group: 'Layout (Leader)',
-      action,
-      when: () => canEdit() && overviewClosed(),
-    }
-  }
-
-  return [
-    leaderBinding('split-down', 's', 'Split pane down', () => {
-      const s = useLayoutStore.getState()
-      const project = s.projects[s.focusedWs]
-      if (!project) return
-      const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
-      if (!pane) return
-      const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
-      const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
-      const tabId = project.focusedTabId ?? project.tabs[0]?.id
-      if (!tabId) return
-      createPane({
-        tab_id: tabId,
-        kind: pane.kind,
-        name: '',
-        width: 1,
-        height: 1,
-        position: colPanes.length,
-        column_idx: colIdx,
-        row_idx: colPanes.length,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
-      }).catch(() => {})
-    }),
-    leaderBinding('focus-prev-pane', 'h', 'Focus previous pane', () => {
-      const s = useLayoutStore.getState()
-      const w = s.projects[s.focusedWs]
-      if (!w || !s.focusedPaneId) return
-      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-      if (!pane) return
-      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
-      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
-      if (ri > 0) {
-        s.focusPaneById(colPanes[ri - 1]!.id)
-      } else {
-        const prev = s.focusedWs - 1
-        if (prev >= 0) s.selectProject(prev)
-      }
-    }),
-    leaderBinding('focus-next-pane', 'l', 'Focus next pane', () => {
-      const s = useLayoutStore.getState()
-      const w = s.projects[s.focusedWs]
-      if (!w || !s.focusedPaneId) return
-      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-      if (!pane) return
-      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
-      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
-      if (ri < colPanes.length - 1) {
-        s.focusPaneById(colPanes[ri + 1]!.id)
-      } else {
-        const next = s.focusedWs + 1
-        if (next < s.projects.length) s.selectProject(next)
-      }
-    }),
-    leaderBinding('toggle-full-width', 'f', 'Toggle full width', () => {
-      const s = useLayoutStore.getState()
-      const w = s.projects[s.focusedWs]
-      if (!w || !s.focusedPaneId) return
-      const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-      if (!pane) return
-      const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-      if (!col) return
-      const saved = savedWidths[col.id]
-      if (saved !== undefined) {
-        s.applyColumnResize(s.focusedWs, col.id, saved)
-        delete savedWidths[col.id]
-      } else {
-        savedWidths[col.id] = col.width
-        s.applyColumnResize(s.focusedWs, col.id, 1)
-      }
-    }),
-  ]
-}
-
-function createLayoutBindings(): Binding[] {
-  const savedWidths: Record<string, number> = {}
 
   // Layout bindings live in the `workspace` scope: they only fire while a
   // tiling layout is mounted (see TilingLayout). When no workspace is active
   // (welcome screen), the `workspace` scope is inactive and these no-op.
-  //
-  // Every one of them mutates the layout, so they all carry the same guards the
-  // old tiling-layout dispatcher applied to its whole listener: read-only
-  // viewers can't fire them, and the overview swallows them while it's open.
   const bindings: Binding[] = [
     {
       id: 'layout:split-down',
       scope: 'workspace',
-      keys: [{ key: 's', meta: true }],
+      keys: L('s'),
       description: 'Split pane down',
       group: 'Layout',
       action: () => {
@@ -281,7 +197,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:close-pane',
       scope: 'workspace',
-      keys: [{ key: 'w', meta: true }],
+      keys: L('w'),
       description: 'Close pane',
       group: 'Layout',
       action: () => {
@@ -293,7 +209,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:close-project',
       scope: 'workspace',
-      keys: [{ key: 'w', meta: true, shift: true }],
+      keys: L('w', true),
       description: 'Close project',
       group: 'Layout',
       action: () => {
@@ -305,7 +221,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:close-column',
       scope: 'workspace',
-      keys: [{ key: 'c', meta: true, shift: true }],
+      keys: L('c', true),
       description: 'Close column',
       group: 'Layout',
       action: () => {
@@ -323,7 +239,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:focus-prev-col',
       scope: 'workspace',
-      keys: [{ key: 'h', meta: true }],
+      keys: L('h'),
       description: 'Focus previous column',
       group: 'Layout',
       action: () => {
@@ -343,7 +259,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:focus-next-col',
       scope: 'workspace',
-      keys: [{ key: 'l', meta: true }],
+      keys: L('l'),
       description: 'Focus next column',
       group: 'Layout',
       action: () => {
@@ -363,7 +279,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:focus-prev-pane',
       scope: 'workspace',
-      keys: [{ key: 'k', meta: true }],
+      keys: L('k'),
       description: 'Focus previous pane',
       group: 'Layout',
       action: () => {
@@ -385,7 +301,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:focus-next-pane',
       scope: 'workspace',
-      keys: [{ key: 'j', meta: true }],
+      keys: L('j'),
       description: 'Focus next pane',
       group: 'Layout',
       action: () => {
@@ -407,7 +323,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:move-pane-left',
       scope: 'workspace',
-      keys: [{ key: 'h', meta: true, shift: true }],
+      keys: L('h', true),
       description: 'Move pane left',
       group: 'Layout',
       action: () => {
@@ -418,7 +334,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:move-pane-right',
       scope: 'workspace',
-      keys: [{ key: 'l', meta: true, shift: true }],
+      keys: L('l', true),
       description: 'Move pane right',
       group: 'Layout',
       action: () => {
@@ -429,7 +345,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:move-pane-up',
       scope: 'workspace',
-      keys: [{ key: 'k', meta: true, shift: true }],
+      keys: L('k', true),
       description: 'Move pane up',
       group: 'Layout',
       action: () => {
@@ -440,7 +356,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:move-pane-down',
       scope: 'workspace',
-      keys: [{ key: 'j', meta: true, shift: true }],
+      keys: L('j', true),
       description: 'Move pane down',
       group: 'Layout',
       action: () => {
@@ -451,7 +367,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:decrease-col-width',
       scope: 'workspace',
-      keys: [{ key: '[', meta: true }],
+      keys: L('['),
       description: 'Decrease column width',
       group: 'Layout',
       action: () => {
@@ -467,7 +383,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:increase-col-width',
       scope: 'workspace',
-      keys: [{ key: ']', meta: true }],
+      keys: L(']'),
       description: 'Increase column width',
       group: 'Layout',
       action: () => {
@@ -483,7 +399,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:decrease-pane-height',
       scope: 'workspace',
-      keys: [{ key: '[', meta: true, shift: true }],
+      keys: L('[', true),
       description: 'Decrease pane height',
       group: 'Layout',
       action: () => {
@@ -494,7 +410,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:increase-pane-height',
       scope: 'workspace',
-      keys: [{ key: ']', meta: true, shift: true }],
+      keys: L(']', true),
       description: 'Increase pane height',
       group: 'Layout',
       action: () => {
@@ -505,7 +421,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:toggle-full-width',
       scope: 'workspace',
-      keys: [{ key: 'f', meta: true }],
+      keys: L('f'),
       description: 'Toggle full width',
       group: 'Layout',
       action: () => {
@@ -529,7 +445,7 @@ function createLayoutBindings(): Binding[] {
     {
       id: 'layout:cycle-width-presets',
       scope: 'workspace',
-      keys: [{ key: 'r', meta: true }],
+      keys: L('r'),
       description: 'Cycle width presets',
       group: 'Layout',
       action: () => {
@@ -564,14 +480,26 @@ function createLayoutBindings(): Binding[] {
  * uninstalling can drop its bindings with a single `unregisterByPrefix('pane:')`,
  * and `source: 'pane'` so the settings UI can tag them.
  */
-function createPaneKindBindings(): Binding[] {
+function createPaneKindBindings(leader: KeyChord[]): Binding[] {
+  // Strip Cmd/Ctrl/Alt from pane-declared keys and prepend the leader chord,
+  // so every pane binding activates through the leader key.
+  const stripModifiers = (chord: KeyChord): KeyChord => {
+    const { key, shift } = chord
+    const out: KeyChord = { key }
+    if (shift) out.shift = true
+    return out
+  }
+
   const bindings: Binding[] = []
   for (const descriptor of paneRegistry.getAll()) {
     const declared: PaneBinding[] = descriptor.registerBindings?.() ?? []
     declared.forEach((paneBinding, i) => {
       const { id, scope, group, ...rest } = paneBinding
+      // Prepend leader and strip modifiers from each chord
+      const keys: KeySeq = [...leader, ...rest.keys.map(stripModifiers)]
       bindings.push({
         ...rest,
+        keys,
         id: `pane:${descriptor.kind}:${id ?? i}`,
         scope: scope ?? 'workspace',
         group: group ?? descriptor.title,
@@ -594,22 +522,29 @@ function createPaneKindBindings(): Binding[] {
  * Safe to call twice (StrictMode double-invokes effects): `register()` is
  * idempotent per id, and `attach()` no-ops when already attached.
  */
+// ─── Re-sync all built-in bindings when the leader changes ────────────────────
+function registerBuiltins(engine: KeybindingEngineLike, leader: KeyChord[]) {
+  // Clear all built-in prefixes first
+  engine.registry.unregisterByPrefix('global:')
+  engine.registry.unregisterByPrefix('layout:')
+  for (const binding of [...createGlobalBindings(leader), ...createLayoutBindings(leader)]) {
+    engine.registry.register(binding)
+  }
+}
+
+function registerPaneBindings(engine: KeybindingEngineLike, leader: KeyChord[]) {
+  engine.registry.unregisterByPrefix('pane:')
+  for (const binding of createPaneKindBindings(leader)) {
+    engine.registry.register(binding)
+  }
+}
+
 export function initializeKeybindings() {
   const engine = getKeybindingEngine()
 
-  // Register global and layout bindings
-  for (const binding of [...createGlobalBindings(), ...createLayoutBindings()]) {
-    engine.registry.register(binding)
-  }
-
-  // Register leader-based layout bindings
-  const syncLeaderBindings = () => {
-    engine.registry.unregisterByPrefix('layout:leader-')
-    for (const binding of createLeaderLayoutBindings(LEADER)) {
-      engine.registry.register(binding)
-    }
-  }
-  syncLeaderBindings()
+  // Register global, layout, and pane bindings
+  registerBuiltins(engine, LEADER)
+  registerPaneBindings(engine, LEADER)
 
   // User overrides are pushed as a whole set: the registry re-keys only the
   // bindings whose effective sequence actually changed. Invalid specs are
@@ -633,14 +568,8 @@ export function initializeKeybindings() {
   // Panes install asynchronously (and can be uninstalled at runtime), so the
   // pane bindings are rebuilt on every registry change rather than read
   // once at startup.
-  const syncPaneBindings = () => {
-    engine.registry.unregisterByPrefix('pane:')
-    for (const binding of createPaneKindBindings()) {
-      engine.registry.register(binding)
-    }
-  }
-  syncPaneBindings()
-  const unsubscribePanes = paneRegistry.subscribe(syncPaneBindings)
+  const syncPanes = () => registerPaneBindings(engine, LEADER)
+  const unsubscribePanes = paneRegistry.subscribe(syncPanes)
 
   // Addon keybindings load from server manifests and re-sync whenever the addon
   // list query changes (install/uninstall/update invalidates `['addons']`).
@@ -650,15 +579,12 @@ export function initializeKeybindings() {
   const unsubscribeLeader = useLeaderStore.subscribe((state) => {
     if (state.leaderKey.length > 0) {
       updateLeader(state.leaderKey)
-      // Re-sync addon bindings with the new leader so parseSpec works correctly
+      // Re-sync all built-in bindings and addon bindings with the new leader
+      registerBuiltins(engine, LEADER)
+      registerPaneBindings(engine, LEADER)
       void syncAddonBindings(engine, LEADER)
-      // Re-sync leader bindings with the new leader
-      syncLeaderBindings()
     }
   })
-
-  // The syncAddonBindings function is used above; make sure it's imported
-  // This is already imported via setupAddonKeybindingSync above
 
   const detach = engine.attach()
 

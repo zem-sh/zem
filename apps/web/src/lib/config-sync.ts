@@ -1,10 +1,12 @@
 import { paneRegistry } from '@zem/pane'
 import { useSettingsStore } from '@/store/settings-store'
 import { useKeymapStore } from '@/store/keymap-store'
+import { useLeaderStore } from '@/store/leader-store'
 import { useThemeVariantStore } from '@/store/theme-store'
 import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
 import { getThemeColors } from './theme'
 import { setConfigHelpers } from '@zem/terminal-pane'
+import { parseSpec } from '@zem/keybinding'
 
 /**
  * Resolve the effective theme mode from a ZemConfig.
@@ -55,6 +57,17 @@ export function setupConfigSync(): void {
     // setState rather than replaceKeymap: this is the disk -> store direction, and
     // going through the store's setter would bounce straight back to updateConfig.
     useKeymapStore.setState({ keymap: config.general.keymap ?? {} })
+
+    // Leader key: persisted as a spec string, parsed back to KeyChord[]
+    const leaderSpec = config.general.leaderKey
+    if (leaderSpec) {
+      try {
+        const keys = parseSpec(leaderSpec)
+        if (keys.length > 0) {
+          useLeaderStore.setState({ leaderKey: keys })
+        }
+      } catch { /* ignore malformed leader spec */ }
+    }
 
     for (const pane of paneRegistry.getAll()) {
       pane.onConfigChange?.(config as unknown as Record<string, unknown>)

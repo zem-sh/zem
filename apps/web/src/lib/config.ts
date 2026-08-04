@@ -11,6 +11,8 @@ export interface ZemConfig {
      * always matches the keystroke that produced it.
      */
     keymap: Record<string, string>
+    /** Leader key spec string (e.g. "space", "ctrl+l"). Defaults to Space. */
+    leaderKey?: string
   }
   layout: {
     padding: number
@@ -44,7 +46,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {} },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, leaderKey: 'space' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true },
   appearance: {
     noise_amount: 0,

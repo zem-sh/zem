@@ -31,6 +31,7 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   className?: string
 }) {
   const status = useStatusBarStore(s => s.status)
+  const selectMode = useStatusBarStore(s => s.selectMode)
   const pending = usePendingSequence(getKeybindingEngine())
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
@@ -99,7 +100,8 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
 
   const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
   const isZemMode = pending !== null && pending.length > 0
-  const modeDisplay = isZemMode ? 'ZEM' : status
+  const visualLabel = selectMode === 'VISUAL_LINE' ? 'VISUAL LINE' : selectMode === 'VISUAL' ? 'VISUAL' : null
+  const modeDisplay = visualLabel ?? (isZemMode ? 'ZEM' : status)
 
   return (
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>

@@ -4,7 +4,7 @@ import type {
 import { KeybindingRegistry, orderedScopes } from "./registry"
 import { ScopeTrie } from "./trie"
 import { eventToChord as normalizeEvent, isStandaloneModifier, chordKey } from "./keystroke"
-import { resolveLeaderConfig } from "./leader"
+import { resolveLeaderConfig, isLeaderChord } from "./leader"
 
 // ── Engine: single source of truth for dispatching key events ──────────────────
 
@@ -14,23 +14,6 @@ export interface EngineOptions {
   sequenceTimeoutMs?: number
   /** When true, do not actually attach a window listener (test mode). */
   passive?: boolean
-}
-
-const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"])
-
-function isEditableTarget(e: KeyboardEvent): boolean {
-  const t = e.target as HTMLElement | null
-  if (!t) return false
-  if (EDITABLE_TAGS.has(t.tagName)) return true
-  if (t.isContentEditable) return true
-  // xterm / monaco wrappers
-  if (t.closest(".xterm-screen, .monaco-editor, [role=textbox]") != null) return true
-  return false
-}
-
-/** True when every chord carries ctrl/meta/alt — i.e. it cannot be plain typing. */
-function isModifiedSeq(keys: KeyChord[]): boolean {
-  return keys.length > 0 && keys.every((c) => c.ctrl || c.meta || c.alt)
 }
 
 export class KeybindingEngine {
@@ -102,36 +85,33 @@ export class KeybindingEngine {
     if (isStandaloneModifier(e)) return { status: "none", reason: "disabled" }
 
     const chord: KeyChord = this.chordFromEvent(e)
-    const editable = this.isEditable(e)
-    // The full active stack is always consulted; `eligible` narrows each scope
-    // to global + `force` bindings when the target is editable. Filtering the
-    // scope list here instead would make `force` unreachable outside `global`.
     const candidateScopes: Scope[] = this.activeScopes
 
-    // Sequence buffering is skipped entirely inside editable targets: the default
-    // leader is Space, and preventDefault-ing it to open a sequence would make
-    // text inputs unable to type spaces. A mid-flight sequence dies the moment
-    // the user starts typing in an input.
+    // Leader sequences always work — even inside editable targets (terminal,
+    // textarea, input). The leader key takes priority over all other handlers.
     if (this.buffer.length > 0) {
-      if (!editable) {
-        this.buffer.push(chord)
-        this.armTimer()
-        this.notifyBuffer()
-        const r = this.resolveInScopes(candidateScopes, this.buffer, e, editable)
-        return this.dispatchResult(e, r, chord)
-      }
-      this.resetBuffer()
+      this.buffer.push(chord)
+      this.armTimer()
+      this.notifyBuffer()
+      const r = this.resolveInScopes(candidateScopes, this.buffer, e)
+      return this.dispatchResult(e, r, chord)
     }
 
     // Single-chord attempt. An exact match wins immediately; a strict prefix
     // opens a sequence buffer — this covers both the leader (`<leader> s`) and
     // vim-style multi-key sequences (`gg`) that don't start with the leader.
     const attempt: KeyChord[] = [chord]
-    const r = this.resolveInScopes(candidateScopes, attempt, e, editable)
+    const r = this.resolveInScopes(candidateScopes, attempt, e)
     if (r.status === "match") {
       return this.dispatchResult(e, r, chord)
     }
-    if (r.status === "partial" && !editable) {
+    if (r.status === "partial") {
+      // A partial match that is neither the leader nor the start of a
+      // non-leader multi-chord sequence (e.g. vim `gg`) is a stale leader
+      // chord — do NOT start a sequence buffer for it.
+      if (!isLeaderChord(chord, this.leader) && !this.hasNonLeaderPartial(chord)) {
+        return this.dispatchResult(e, r, chord)
+      }
       this.buffer.push(chord)
       this.armTimer()
       this.notifyBuffer()
@@ -141,31 +121,31 @@ export class KeybindingEngine {
     return this.dispatchResult(e, r, chord)
   }
 
-  private isEditable(e: KeyboardEvent): boolean {
-    return isEditableTarget(e)
-  }
-
   private chordFromEvent(e: KeyboardEvent): KeyChord {
     // Defer to keystroke normalizer living in the same module boundary
     return normalizeEvent(e)
+  }
+
+  /** Returns true when at least one active scope has a binding reachable
+   *  from `chord` whose first key is NOT the leader — i.e. a vim-style
+   *  sequence like `gg` that should still work alongside leader bindings. */
+  private hasNonLeaderPartial(chord: KeyChord): boolean {
+    for (const scope of this.activeScopes) {
+      if (this.registry.scope(scope).hasNonLeaderBindingWithPrefix(chord, this.leader)) return true
+    }
+    return false
   }
 
   private resolveInScopes(
     scopes: Scope[],
     buffer: KeyChord[],
     e: KeyboardEvent,
-    editable: boolean,
   ): ResolveResult {
     for (const scope of scopes) {
       const trie: ScopeTrie = this.registry.scope(scope)
       const eligible = (b: Binding) => {
         if (b.enabled === false) return false
-        // Inside a text target, only bindings that cannot be confused with
-        // typing stay live: `global`, explicit `force`, or a sequence whose every
-        // chord carries a non-shift modifier (⌘J in a terminal is unambiguous).
-        if (editable && scope !== "global" && !b.force && !isModifiedSeq(b.keys)) {
-          return false
-        }
+
         const ctx: BindingContext = {
           event: e,
           scope,

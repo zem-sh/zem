@@ -1,5 +1,6 @@
-import type { Binding, KeyChord, KeySeq, ResolveResult } from "./types"
+import type { Binding, KeyChord, KeySeq, LeaderConfig, ResolveResult } from "./types"
 import { chordKey, seqEquals } from "./keystroke"
+import { isLeaderChord } from "./leader"
 
 // ── Per-scope trie ────────────────────────────────────────────────────────────
 // A trie node maps each chord's key => child. Terminal nodes carry the Bindings
@@ -13,6 +14,18 @@ interface TrieNode {
 
 function newNode(): TrieNode {
   return { children: new Map(), bindings: [] }
+}
+
+/** Depth-first walk: returns true if any binding in the subtree has a first
+ *  chord that is NOT the leader. */
+function subtreeHasNonLeaderBinding(node: TrieNode, leaderCfg: LeaderConfig): boolean {
+  for (const b of node.bindings) {
+    if (b.keys.length > 0 && !isLeaderChord(b.keys[0]!, leaderCfg)) return true
+  }
+  for (const child of node.children.values()) {
+    if (subtreeHasNonLeaderBinding(child, leaderCfg)) return true
+  }
+  return false
 }
 
 /**
@@ -173,6 +186,18 @@ export class ScopeTrie {
     }
     visit(node)
     return out
+  }
+
+  /**
+   * Returns true when at least one binding reachable from `chord` does NOT
+   * start with the leader.  Used by the engine to allow vim-style sequences
+   * (`gg`) while still guarding against stale leader chords (e.g. Space after
+   * the leader was changed to Ctrl‑A).
+   */
+  hasNonLeaderBindingWithPrefix(chord: KeyChord, leaderCfg: LeaderConfig): boolean {
+    const node = this.root.children.get(chordKey(chord))
+    if (!node) return false
+    return subtreeHasNonLeaderBinding(node, leaderCfg)
   }
 
   /** Direct structural equality for two key sequences among registered bindings. */

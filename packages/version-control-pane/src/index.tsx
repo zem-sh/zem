@@ -1,9 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useLayoutEffect } from 'react'
 import { usePane, type PaneComponentProps } from '@zem/pane'
 import { GitBranch } from '@mynaui/icons-react'
 import { useStore } from './store'
 import { useGit, setAddonApi } from './hooks/use-git'
 import { useGitHub } from './hooks/use-github'
+import { useVCKeyboard } from './hooks/use-vc-keyboard'
+import { vcSettingsSchema } from './settings-schema'
 import { Tabs } from './components/tabs'
 import { Toolbar } from './components/toolbar'
 import { ChangesList } from './components/changes-list'
@@ -35,6 +37,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     loading,
     error,
     selectedFile,
+    visualSelection,
     commitMessage,
     showDiff,
     diffContent,
@@ -50,6 +53,9 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
 
   const git = useGit()
   const github = useGitHub()
+  const indicatorRef = useRef<HTMLDivElement>(null)
+  const changesContainerRef = useRef<HTMLDivElement>(null)
+  const refreshingRef = useRef(false)
 
   // Set the pane ID so the addon knows which pane to use
   useEffect(() => {
@@ -57,15 +63,30 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     github.setPaneId(paneId)
   }, [paneId])
 
+  // Guard against overlapping refresh cycles. On page load the initial
+  // useEffect and a WebSocket addon_action_updated event can fire back-to-back,
+  // spawning concurrent fetchStatus/fetchBranches/fetchStashes calls. When the
+  // first fetchStatus completes it sets loading=false while the second is still
+  // in flight, which can briefly show stale or empty data.
+  const refreshGit = () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    Promise.all([
+      git.fetchStatus(),
+      git.fetchBranches(),
+      git.fetchStashes(),
+    ]).finally(() => {
+      refreshingRef.current = false
+    })
+  }
+
   const { rootRef } = usePane(
     paneId,
     isFocused,
     () => { /* focus handling */ },
     (action, path) => {
       if (action === 'refresh') {
-        git.fetchStatus()
-        git.fetchBranches()
-        git.fetchStashes()
+        refreshGit()
       } else if (action === 'stage' && path) {
         git.stageFile(path)
       } else if (action === 'unstage' && path) {
@@ -86,7 +107,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   }
 
   const handleShowDiff = async (filePath: string, staged = false) => {
-    const file = status?.files.find((f) => f.path === filePath)
+    const file = (status?.files ?? []).find((f) => f.path === filePath)
     if (file?.status === 'conflict') {
       const conflict = await git.fetchConflictFile(filePath)
       if (conflict) {
@@ -107,11 +128,32 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     }
   }
 
-  const refreshGit = () => {
-    git.fetchStatus()
-    git.fetchBranches()
-    git.fetchStashes()
-  }
+  // ── Selection indicator bar ─────────────────────────────────────────────
+  useLayoutEffect(() => {
+    const el = indicatorRef.current
+    if (!el) return
+    if (!selectedFile) { el.style.display = 'none'; return }
+    const container = changesContainerRef.current
+    if (!container || !container.isConnected) { el.style.display = 'none'; return }
+    const escaped = selectedFile.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const row = container.querySelector<HTMLElement>(`[data-path="${escaped}"]`)
+    if (!row) { el.style.display = 'none'; return }
+    el.style.display = 'block'
+    el.style.top = `${row.offsetTop}px`
+    el.style.height = `${row.offsetHeight}px`
+    row.scrollIntoView({ block: 'nearest' })
+  }, [selectedFile, status])
+
+  // ── Vim-style keyboard navigation ────────────────────────────────────────
+  useVCKeyboard({
+    paneId,
+    isFocused,
+    onStage: git.stageFile,
+    onUnstage: git.unstageFile,
+    onDiscard: git.discardFile,
+    onShowDiff: handleShowDiff,
+    onSwitchTab: (tab) => setActiveTab(tab),
+  })
 
   // Initial load
   useEffect(() => {
@@ -180,7 +222,12 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
         <GithubTab currentBranch={status?.branch || ''} />
       ) : (
         <>
-          <div className="flex-1 overflow-y-auto vcs-scroll min-h-0">
+          <div ref={changesContainerRef} className="flex-1 overflow-y-auto vcs-scroll min-h-0 relative">
+            <div
+              ref={indicatorRef}
+              className="absolute left-0 rounded-r-sm pointer-events-none z-10"
+              style={{ display: 'none', backgroundColor: 'var(--primary)', width: 3 }}
+            />
             {loading && !status ? (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 Loading repository status...
@@ -205,6 +252,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
                 <ChangesList
                   status={status}
                   selectedFile={selectedFile}
+                  visualSelection={visualSelection}
                   onSelect={setSelectedFile}
                   onStage={git.stageFile}
                   onUnstage={git.unstageFile}
@@ -218,7 +266,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
           {showDiff && diffContent && (
             <DiffView
               diff={diffContent}
-              file={selectedFile ? status?.files.find(f => f.path === selectedFile) ?? null : null}
+              file={selectedFile ? (status?.files ?? []).find(f => f.path === selectedFile) ?? null : null}
               onClose={() => {
                 setShowDiff(false)
                 setDiffContent(null)
@@ -255,6 +303,7 @@ export function register(): void {
       <GitBranch className={className} />
     ),
     component: VersionControlPane,
+    settingsSchema: vcSettingsSchema,
     launchSchema: versionControlLaunchSchema,
     contextMenuActions: (paneId: number, targetPath?: string) => {
       return [

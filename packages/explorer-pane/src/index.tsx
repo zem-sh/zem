@@ -21,7 +21,7 @@ import { TreeNode } from './components/tree-node'
 import { WelcomeScreen } from './components/welcome-screen'
 import { explorerLaunchSchema } from './launch-schema'
 import { useColumnResize } from './hooks/use-column-resize'
-import { useExplorerKeyboard } from './hooks/use-explorer-keyboard'
+import { useExplorerKeyboard, type SelectMode } from './hooks/use-explorer-keyboard'
 import { useRemoteConnection, fetchHomeDir, addonCommand, setServerUrl, setUserUuid, setWorkspaceId } from './hooks/use-remote-connection'
 import { useDragDrop } from './hooks/use-drag-drop'
 
@@ -36,7 +36,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [selectedPath, _setSelectedPath] = useState<string | null>(null)
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
-  const [selectMode, setSelectMode] = useState(false)
+  const [selectMode, setSelectMode] = useState<SelectMode>('NORMAL')
   const [showHidden, setShowHidden] = useState(false)
   const [treeKey, setTreeKey] = useState(0)
   const [notif, setNotif] = useState<string | null>(null)
@@ -51,7 +51,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const restoreScrollTopRef = useRef(0)
   const restoreSelRef = useRef(restoreSel)
   restoreSelRef.current = restoreSel
-  const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean) => Promise<void>>(null!)
+  const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean, fallbackPath?: string) => Promise<void>>(null!)
 
   const remote = useRemoteConnection()
 
@@ -149,7 +149,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [entries])
 
   // ── Navigation ─────────────────────────────────────────────────────────────
-  const loadDirectory = useCallback(async (path: string, addToHistory = true) => {
+  const loadDirectory = useCallback(async (path: string, addToHistory = true, fallbackPath?: string) => {
     setLoading(true)
     setError(null)
     try {
@@ -158,7 +158,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
       setEntries(sorted)
       setCurrentPath(path)
       setSelectedPath(null)
-      const pendingPath = pendingPathRef.current
+      const pendingPath = fallbackPath ?? pendingPathRef.current
       pendingPathRef.current = null
       if (pendingPath) {
         const found = sorted.find(e => e.path === pendingPath)
@@ -468,6 +468,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
                     depth={0}
                     isSelected={selectedPath === entry.path}
                     isMultiSelected={selectedPaths.has(entry.path)}
+                    selectedPath={selectedPath}
+                    selectedPaths={selectedPaths}
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
@@ -486,7 +488,6 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
 
       {entries && (
         <StatusBar
-          selectMode={selectMode}
           showHidden={showHidden}
           notif={notif}
           selectedCount={selectedPaths.size}

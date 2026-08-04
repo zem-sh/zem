@@ -2,21 +2,23 @@ import { useEffect, useRef, useCallback } from 'react'
 import { addonCommand } from './use-remote-connection'
 import type { InlineInput } from '../types'
 
+export type SelectMode = 'NORMAL' | 'VISUAL' | 'VISUAL_LINE'
+
 interface UseExplorerKeyboardOptions {
   paneId: number
   isFocused: boolean
   rootRef: React.RefObject<HTMLDivElement | null>
   selectedPath: string | null
   selectedPaths: Set<string>
-  selectMode: boolean
+  selectMode: SelectMode
   currentPath: string | null
   setSelectedPath: (path: string | null) => void
   setSelectedPaths: (paths: Set<string>) => void
-  setSelectMode: (mode: boolean) => void
+  setSelectMode: (mode: SelectMode) => void
   setShowHidden: (fn: (prev: boolean) => boolean) => void
   setInlineInput: (input: InlineInput | null) => void
   setNotif: (msg: string | null) => void
-  loadDirectory: (path: string, addToHistory?: boolean) => void
+  loadDirectory: (path: string, addToHistory?: boolean, fallbackPath?: string) => void
   goUp: () => void
   goBack: () => void
   goForward: () => void
@@ -45,9 +47,9 @@ interface LocalBinding {
 }
 
 // Explorer navigation lives in the `local` scope, active only while the pane is
-// focused. Plain Vim-style chords (j/k/h/l) can't collide with the ⌘-modified
-// global/workspace bindings, and the engine's editable-target guard keeps them
-// out of the rename/create input. `gg` exercises the engine's sequence support.
+// focused.  Vim-style chords mirror the visual-mode state machine: `v` enters
+// VISUAL, `V` enters VISUAL_LINE, `y` yanks, `Esc` exits, and movement keys
+// extend the selection.
 const BINDINGS: LocalBinding[] = [
   { name: 'moveDown', keys: [{ key: 'j' }], description: 'Move down' },
   { name: 'moveUp', keys: [{ key: 'k' }], description: 'Move up' },
@@ -56,7 +58,7 @@ const BINDINGS: LocalBinding[] = [
   { name: 'goUpDir', keys: [{ key: 'h' }], description: 'Go to parent directory' },
   { name: 'goUpDir', keys: [{ key: '-' }], description: 'Go to parent directory' },
   { name: 'goUpDir', keys: [{ key: '_' }], description: 'Go to parent directory' },
-  { name: 'toggleNode', keys: [{ key: 'o' }], description: 'Expand / collapse folder' },
+  { name: 'toggleNode', keys: [{ key: 'o' }], description: 'Expand folder / swap selection end' },
   { name: 'goTop', keys: [{ key: 'g' }, { key: 'g' }], description: 'Jump to top' },
   { name: 'goBottom', keys: [{ key: 'g', shift: true }], description: 'Jump to bottom' },
   { name: 'goBackDir', keys: [{ key: 'h', shift: true }], description: 'Back' },
@@ -64,9 +66,10 @@ const BINDINGS: LocalBinding[] = [
   { name: 'refreshDir', keys: [{ key: 'r' }], description: 'Refresh' },
   { name: 'goHomeDir', keys: [{ key: '~' }], description: 'Go home' },
   { name: 'toggleSelect', keys: [{ key: ' ' }], description: 'Toggle selection' },
-  { name: 'toggleSelect', keys: [{ key: 'v' }], description: 'Toggle selection' },
-  { name: 'startSelect', keys: [{ key: 'v', shift: true }], description: 'Select mode' },
-  { name: 'escapeDir', keys: [{ key: 'escape' }], description: 'Cancel / exit select mode' },
+  { name: 'toggleVisual', keys: [{ key: 'v' }], description: 'Enter / exit visual mode' },
+  { name: 'toggleVisualLine', keys: [{ key: 'v', shift: true }], description: 'Enter / exit visual line mode' },
+  { name: 'yankSelection', keys: [{ key: 'y' }], description: 'Yank (copy) selection' },
+  { name: 'escapeDir', keys: [{ key: 'escape' }], description: 'Cancel / exit visual mode' },
   { name: 'toggleHidden', keys: [{ key: '.' }], description: 'Toggle hidden files' },
   { name: 'deleteSelected', keys: [{ key: 'd' }], description: 'Delete selection' },
   { name: 'newEntry', keys: [{ key: 'n' }], description: 'New file / folder' },
@@ -115,10 +118,38 @@ export function useExplorerKeyboard({
     notifTimer.current = setTimeout(() => setNotif(null), 2500)
   }, [setNotif])
 
-  const exitSelectMode = useCallback(() => {
-    setSelectMode(false)
-    selectModeRef.current = false
-  }, [setSelectMode])
+  const setGlobalMode = (mode: SelectMode) => {
+    ;(window as any).__zemSetSelectMode?.(mode)
+  }
+
+  const enterVisualMode = useCallback((mode: 'VISUAL' | 'VISUAL_LINE') => {
+    const rows = getRows()
+    const cur = getCurIndex(rows)
+    if (!rows.length || cur < 0) return
+    selectAnchorRef.current = cur
+    selectBaseRef.current = new Set(selectedPaths)
+    const curPath = rows[cur]?.dataset.path
+    if (curPath) {
+      if (selectBaseRef.current.has(curPath)) {
+        selectBaseRef.current.delete(curPath)
+      } else {
+        selectBaseRef.current.add(curPath)
+      }
+    }
+    setSelectMode(mode)
+    selectModeRef.current = mode
+    setSelectedPaths(new Set(selectBaseRef.current))
+    setGlobalMode(mode)
+  }, [selectedPaths, setSelectMode, setSelectedPaths])
+
+  const exitSelectMode = useCallback((clearSelection = false) => {
+    setSelectMode('NORMAL')
+    selectModeRef.current = 'NORMAL'
+    setGlobalMode('NORMAL')
+    if (clearSelection) {
+      setSelectedPaths(new Set())
+    }
+  }, [setSelectMode, setSelectedPaths])
 
   const deleteSelected = useCallback(async () => {
     const paths = selectedPathsRef.current.size > 0
@@ -126,16 +157,27 @@ export function useExplorerKeyboard({
       : selectedPathRef.current ? [selectedPathRef.current] : []
     if (paths.length === 0) return
 
+    // Remember which item to land on after deletion: prefer the item before
+    // the deleted one, falling back to the item after if it was the first.
+    const rows = getRows()
+    const curIdx = getCurIndex(rows)
+    let fallbackPath: string | undefined
+    if (curIdx > 0) {
+      fallbackPath = rows[curIdx - 1]?.dataset.path
+    } else if (curIdx === 0 && rows.length > 1) {
+      fallbackPath = rows[1]?.dataset.path
+    }
+
     for (const p of paths) {
       try { await addonCommand('delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())
-    exitSelectMode()
+    exitSelectMode(true)
     const itemLabel = paths.length === 1 ? 'item' : 'items'
     showNotif(`Deleted ${paths.length} ${itemLabel}`)
     if (currentPathRef.current) {
-      loadDirectory(currentPathRef.current, false)
+      loadDirectory(currentPathRef.current, false, fallbackPath)
     }
   }, [setSelectedPaths, exitSelectMode, showNotif, loadDirectory])
 
@@ -169,7 +211,7 @@ export function useExplorerKeyboard({
       if (!rows.length) return
       const cur = getCurIndex(rows)
       const next = cur + 1
-      if (selectModeRef.current && cur >= 0) {
+      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
         pick(rows, next)
         const from = Math.min(selectAnchorRef.current, next)
         const to = Math.max(selectAnchorRef.current, next)
@@ -188,7 +230,7 @@ export function useExplorerKeyboard({
       if (!rows.length) return
       const cur = getCurIndex(rows)
       const prev = cur - 1
-      if (selectModeRef.current && cur >= 0) {
+      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
         pick(rows, prev)
         const from = Math.min(selectAnchorRef.current, prev)
         const to = Math.max(selectAnchorRef.current, prev)
@@ -211,7 +253,14 @@ export function useExplorerKeyboard({
     toggleNode: () => {
       const rows = getRows()
       const cur = getCurIndex(rows)
-      if (rows.length && cur >= 0) {
+      if (!rows.length || cur < 0) return
+      if (selectModeRef.current !== 'NORMAL') {
+        // Vim-style `o` in visual mode: swap cursor to the other end
+        const anchor = selectAnchorRef.current
+        selectAnchorRef.current = cur
+        pick(rows, anchor)
+      } else {
+        // Normal mode: expand / collapse folder
         rows[cur]!.querySelector<HTMLElement>('[data-chevron]')?.click()
       }
     },
@@ -234,21 +283,49 @@ export function useExplorerKeyboard({
       else next.add(path)
       setSelectedPaths(next)
     },
-    startSelect: () => {
-      const rows = getRows()
-      const cur = getCurIndex(rows)
-      if (!rows.length || cur < 0) return
-      selectAnchorRef.current = cur
-      selectBaseRef.current = new Set(selectedPaths)
-      const curPath = rows[cur]?.dataset.path
-      if (curPath) selectBaseRef.current.add(curPath)
-      setSelectMode(true)
-      selectModeRef.current = true
-      setSelectedPaths(new Set(selectBaseRef.current))
+    // ── Visual mode toggles ────────────────────────────────────────────────
+    toggleVisual: () => {
+      const current = selectModeRef.current
+      if (current === 'VISUAL') {
+        exitSelectMode(false) // exit but keep selection
+      } else if (current === 'VISUAL_LINE') {
+        // Switch from VISUAL_LINE to VISUAL
+        setSelectMode('VISUAL')
+        selectModeRef.current = 'VISUAL'
+        setGlobalMode('VISUAL')
+      } else {
+        enterVisualMode('VISUAL')
+      }
+    },
+    toggleVisualLine: () => {
+      const current = selectModeRef.current
+      if (current === 'VISUAL_LINE') {
+        exitSelectMode(false)
+      } else if (current === 'VISUAL') {
+        // Switch from VISUAL to VISUAL_LINE
+        setSelectMode('VISUAL_LINE')
+        selectModeRef.current = 'VISUAL_LINE'
+        setGlobalMode('VISUAL_LINE')
+      } else {
+        enterVisualMode('VISUAL_LINE')
+      }
+    },
+    yankSelection: () => {
+      const paths = selectedPathsRef.current.size > 0
+        ? Array.from(selectedPathsRef.current)
+        : selectedPathRef.current ? [selectedPathRef.current] : []
+      if (paths.length) {
+        navigator.clipboard.writeText(paths.join('\n'))
+        showNotif(`Yanked ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`)
+      }
+      exitSelectMode(true)
     },
     escapeDir: () => {
-      if (selectModeRef.current) exitSelectMode()
-      else setSelectedPaths(new Set())
+      if (selectModeRef.current !== 'NORMAL') {
+        exitSelectMode(true)
+      } else {
+        setSelectedPaths(new Set())
+      }
     },
     toggleHidden: () => setShowHidden(prev => !prev),
     newEntry: () => setInlineInput({ mode: 'create' }),
@@ -267,7 +344,7 @@ export function useExplorerKeyboard({
         navigator.clipboard.writeText(paths.join('\n'))
         showNotif(`Copied ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`)
       }
-      exitSelectMode()
+      exitSelectMode(true)
     },
     cutPaths: () => {
       const paths = selectedPathsRef.current.size > 0
@@ -277,7 +354,7 @@ export function useExplorerKeyboard({
         navigator.clipboard.writeText(paths.join('\n'))
         showNotif(`Cut ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`)
       }
-      exitSelectMode()
+      exitSelectMode(true)
     },
     halfDown: () => {
       const rows = getRows()
@@ -339,7 +416,9 @@ interface Actions {
   refreshDir: () => void
   goHomeDir: () => void
   toggleSelect: () => void
-  startSelect: () => void
+  toggleVisual: () => void
+  toggleVisualLine: () => void
+  yankSelection: () => void
   escapeDir: () => void
   toggleHidden: () => void
   newEntry: () => void

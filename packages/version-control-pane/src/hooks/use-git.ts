@@ -65,7 +65,7 @@ export function useGit() {
   const fetchBranches = useCallback(async () => {
     try {
       const result = await callPaneQuery('list_branches')
-      setBranches(result as BranchInfo[])
+      setBranches(Array.isArray(result) ? result as BranchInfo[] : [])
       return result
     } catch (err) {
       console.error('Failed to fetch branches:', err)
@@ -76,7 +76,7 @@ export function useGit() {
   const fetchStashes = useCallback(async () => {
     try {
       const result = await callPaneQuery('get_stashes')
-      setStashes(result as StashInfo[])
+      setStashes(Array.isArray(result) ? result as StashInfo[] : [])
       return result
     } catch (err) {
       console.error('Failed to fetch stashes:', err)

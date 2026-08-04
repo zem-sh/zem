@@ -424,6 +424,8 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Let the keybinding engine consume leader / sequence keys first.
+      if (event.defaultPrevented) return
       if (isMacInputSourceShortcut(event)) {
         if (hasInputFocus()) ensureImeInputFocus();
         return;
@@ -481,6 +483,8 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
+      // Let the keybinding engine consume leader / sequence keys first.
+      if (event.defaultPrevented) return
       if (isMacInputSourceShortcut(event)) return;
       const shared = readState();
       if (!shared.wasm || !shared.wasmHandle) return;

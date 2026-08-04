@@ -14,6 +14,7 @@ import {
 
 interface VersionControlStore extends PaneState {
   activeTab: VersionControlTab
+  visualSelection: string[]
   githubStatus: GithubStatus | null
   githubLoading: boolean
   githubError: string | null
@@ -21,6 +22,7 @@ interface VersionControlStore extends PaneState {
   githubIssues: GithubIssue[]
   githubSegment: GithubSegment
   setActiveTab: (tab: VersionControlTab) => void
+  setVisualSelection: (sel: string[]) => void
   setStatus: (status: GitStatus | null) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
@@ -50,6 +52,7 @@ export const useStore = create<VersionControlStore>((set) => ({
   branches: [],
   stashes: [],
   activeTab: 'git',
+  visualSelection: [] as string[],
   githubStatus: null,
   githubLoading: false,
   githubError: null,
@@ -58,6 +61,7 @@ export const useStore = create<VersionControlStore>((set) => ({
   githubSegment: 'pulls',
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+  setVisualSelection: (visualSelection) => set({ visualSelection }),
   setStatus: (status) => set({ status }),
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
@@ -84,6 +88,7 @@ export const useStore = create<VersionControlStore>((set) => ({
     branches: [],
     stashes: [],
     activeTab: 'git',
+    visualSelection: [] as string[],
     githubStatus: null,
     githubLoading: false,
     githubError: null,

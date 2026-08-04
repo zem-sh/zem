@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { updateConfig } from '@/lib/config'
-import type { KeyChord } from '@zem/keybinding'
+import { chordToSpec, type KeyChord } from '@zem/keybinding'
 
 interface LeaderStore {
   leaderKey: KeyChord[]
@@ -14,16 +14,9 @@ export const useLeaderStore = create<LeaderStore>((set) => ({
   leaderKey: DEFAULT_LEADER,
 
   setLeaderKey: (chords) => {
-    // Persist as spec string
-    const spec = chords.map(c => {
-      const parts: string[] = []
-      if (c.ctrl) parts.push('ctrl')
-      if (c.meta) parts.push('meta')
-      if (c.alt) parts.push('alt')
-      if (c.shift) parts.push('shift')
-      parts.push(c.key)
-      return parts.join('+')
-    }).join(' ')
+    // Serialize with chordToSpec so Space → "space", not the literal " " which
+    // cannot survive the round-trip through parseSpec (whitespace is a separator).
+    const spec = chords.map(chordToSpec).join(' ')
     updateConfig('general', 'leaderKey', spec)
     set({ leaderKey: chords })
   },

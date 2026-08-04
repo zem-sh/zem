@@ -80,10 +80,10 @@ export function Toolbar({
         <DropdownMenuContent align="start" className="max-w-64">
           <DropdownMenuGroup>
             <DropdownMenuLabel>Branches</DropdownMenuLabel>
-            {branches.length === 0 ? (
+            {(Array.isArray(branches) ? branches : []).length === 0 ? (
               <DropdownMenuItem disabled>No branches</DropdownMenuItem>
             ) : (
-              branches.map((b) => (
+              (Array.isArray(branches) ? branches : []).map((b) => (
                 <DropdownMenuItem
                   key={b.name}
                   onClick={() => onCheckoutBranch(b.name)}

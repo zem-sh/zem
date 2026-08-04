@@ -11,6 +11,9 @@ interface TreeNodeProps {
   depth: number
   isSelected: boolean
   isMultiSelected: boolean
+  /** Passed down so nested children can derive their own isSelected / isMultiSelected */
+  selectedPath: string | null
+  selectedPaths: Set<string>
   showHidden: boolean
   treeKey: number
   colWidths: ColWidths
@@ -27,6 +30,8 @@ export function TreeNode({
   depth,
   isSelected,
   isMultiSelected,
+  selectedPath,
+  selectedPaths,
   showHidden,
   treeKey,
   colWidths,
@@ -191,8 +196,10 @@ export function TreeNode({
                     key={child.path}
                     entry={child}
                     depth={depth + 1}
-                    isSelected={false}
-                    isMultiSelected={false}
+                    isSelected={selectedPath === child.path}
+                    isMultiSelected={selectedPaths.has(child.path)}
+                    selectedPath={selectedPath}
+                    selectedPaths={selectedPaths}
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}
