@@ -1,6 +1,6 @@
 declare module '@zem/terminal-pane' {
   export function registerTerminalPane(): void
-  export function setAddonApi(api: { runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown> }): void
+  export function setAddonApi(api: { runPaneQuery: (paneKind: string, query: string, params?: string) => Promise<unknown>; runPaneMutation: (paneKind: string, mutation: string, params?: string) => Promise<unknown> }): void
   export function setConfigHelpers(updateFn: (section: string, key: string, value: unknown) => void, getFn: () => { terminal: Record<string, unknown> }): void
   export const useTerminalSettings: {
     (selector: (state: TerminalSettingsState) => TerminalSettingsState[keyof TerminalSettingsState]): TerminalSettingsState[keyof TerminalSettingsState]

@@ -33,6 +33,11 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const status = useStatusBarStore(s => s.status)
   const selectMode = useStatusBarStore(s => s.selectMode)
   const pending = usePendingSequence(getKeybindingEngine())
+  const engine = getKeybindingEngine()
+  const [zemxActive, setZemxActive] = useState(false)
+  useEffect(() => {
+    return engine.subscribeActiveScopes((scopes) => setZemxActive(scopes.includes('zemx')))
+  }, [engine])
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
@@ -101,15 +106,18 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
   const isZemMode = pending !== null && pending.length > 0
   const visualLabel = selectMode === 'VISUAL_LINE' ? 'VISUAL LINE' : selectMode === 'VISUAL' ? 'VISUAL' : null
-  const modeDisplay = visualLabel ?? (isZemMode ? 'ZEM' : status)
+  const modeLabel_ = zemxActive ? 'ZEMX' : visualLabel ?? (isZemMode ? 'ZEM' : status)
+  const modeColor = zemxActive
+    ? 'text-primary font-semibold tracking-wider'
+    : isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
 
   return (
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
       <div className="flex items-center gap-3">
         <span className={cn(
           'w-20 shrink-0 font-mono',
-          isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
-        )}>{modeDisplay}</span>
+          modeColor
+        )}>{modeLabel_}</span>
         <DropdownMenu>
           <DropdownMenuTrigger className='flex items-center gap-1 w-36 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />

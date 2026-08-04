@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi, workspaceApi, type AdminUser } from '@/lib/api'
-import { apiFetch, addonCommand } from '@/lib/api-client'
+import { apiFetch, addonQuery } from '@/lib/api-client'
 import { SettingsSection, SettingsSeparator } from '../settings/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -118,7 +118,7 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
     setShowDropdown(true)
 
     try {
-      const result = await addonCommand<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

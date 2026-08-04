@@ -19,6 +19,7 @@ use stream_manager::PaneStreamManager;
 
 pub use commands::AddonMeta;
 pub use info::*;
+pub use manifest::CommandKind;
 
 pub struct AddonEntry {
     pub manifest: AddonManifest,
@@ -31,7 +32,9 @@ pub struct AddonManager {
     pub(crate) pane_map: HashMap<String, String>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
-    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
+    /// Runtime action state keyed by (addon_id, action_id, workspace_id).
+    /// workspace_id 0 is reserved for globally-scoped actions.
+    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String, i32), RuntimeAction>>>,
 }
 
 impl AddonManager {

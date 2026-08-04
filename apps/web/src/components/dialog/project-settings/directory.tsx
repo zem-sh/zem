@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { apiFetch, addonCommand } from '@/lib/api-client'
+import { apiFetch, addonQuery } from '@/lib/api-client'
 import { updateProject } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Search, Folder, Check, X } from 'lucide-react'
@@ -49,7 +49,7 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
     setIsSearching(true)
     setShowDropdown(true)
     try {
-      const result = await addonCommand<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

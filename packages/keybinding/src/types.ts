@@ -2,12 +2,14 @@
 // A "scope" decides which bindings are eligible during a given keydown. Scopes are
 // consulted in priority order (see SCOPE_PRIORITY). Higher-priority scopes swallow
 // the event before lower-priority ones get a chance.
-export type Scope = "global" | "workspace" | "pane" | "local"
+export type Scope = "zemx" | "local" | "pane" | "workspace" | "global"
 
-export const SCOPE_PRIORITY: Scope[] = ["local", "pane", "workspace", "global"]
-// NOTE: "local" (text/explorer) is highest priority so input handlers win over
-// app-wide shortcuts. "global" is lowest — it only fires if no inner scope claimed
-// the key. To opt a binding into always firing regardless of scope, set `force`.
+export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "workspace", "global"]
+// NOTE: "zemx" is a sticky focus mode (entered via <leader> a) whose single-key
+// bindings must swallow keys even inside inputs. "local" (text/explorer) is next
+// so input handlers win over app-wide shortcuts. "global" is lowest — it only
+// fires if no inner scope claimed the key. To opt a binding into always firing
+// regardless of scope, set `force`.
 
 export function scopeRank(scope: Scope): number {
   return SCOPE_PRIORITY.indexOf(scope)
@@ -86,6 +88,4 @@ export type ResolveResult =
 export interface LeaderConfig {
   /** The chord(s) that act as a leader prefix. Multiple allowed. */
   keys: KeyChord[]
-  /** Idle reset timeout in ms (default 750). */
-  timeoutMs?: number
 }

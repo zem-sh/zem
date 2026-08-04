@@ -18,7 +18,7 @@ import { paneRegistry } from "@zem/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { addonCache } from "@/store/addon-cache"
-import { commandApi } from "@/lib/api"
+import { queryApi, mutationApi } from "@/lib/api"
 import { createProject, updateProject, deleteProject, createPane, deletePane } from "@/lib/queries"
 import { ProjectToolsDialog } from "@/components/dialog"
 import { ProjectSettingsDialog } from "@/components/dialog"
@@ -168,7 +168,7 @@ function CommandPaletteContent({
   const { toggleSidebar } = useSidebar()
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore((s) => s.setSettingsTab)
-  const [addonCommands, setAddonCommands] = useState<Array<{ name: string; description: string; pane: string | null; addonId: string }>>([])
+  const [addonCommands, setAddonCommands] = useState<Array<{ name: string; kind: 'query' | 'mutation'; description: string; pane: string | null; addonId: string }>>([])
 
   const {
     projects,
@@ -464,7 +464,8 @@ function CommandPaletteContent({
           const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
           if (activePane) {
             try {
-              await commandApi.run(cmd.name, { addon: cmd.addonId, pane: cmd.pane ?? undefined })
+              const runner = cmd.kind === 'query' ? queryApi : mutationApi
+              await runner.run(cmd.name, { addon: cmd.addonId, pane: cmd.pane ?? undefined })
             } catch (e) {
               console.error(`Addon command ${cmd.name} failed:`, e)
             }

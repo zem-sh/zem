@@ -14,6 +14,7 @@ pub fn git_branch() -> Action {
 /// Change counter — clicking opens the version-control pane.
 pub fn git_changes() -> Action {
     Action::new("git_changes")
+        .query()
         .title("Git Changes")
         .icon("nerd:pencil")
         .description("Number of uncommitted changes")

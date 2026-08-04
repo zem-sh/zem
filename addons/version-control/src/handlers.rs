@@ -228,7 +228,7 @@ pub async fn handle_checkout_branch_from_status(
     }
 
     let result = git::git_checkout(cwd.clone(), branch.to_string())?;
-    status::update_status_bar(ctx, &cwd).await;
+    status::update_status_bar(ctx, &cwd, 0).await;
     serde_json::to_value(result).map_err(|e| e.to_string())
 }
 
@@ -523,7 +523,7 @@ pub async fn handle_github_checkout_pr(
     let p: GithubPrNumberPayload = parse_payload(&payload)?;
     let message = github::github_checkout_pr(&cwd, p.number, None)?;
     let _ = ctx.notify(pane_id, "Checked out PR", &format!("PR #{} {}", p.number, message), "info", true, None).await;
-    status::update_status_bar(ctx, &cwd).await;
+    status::update_status_bar(ctx, &cwd, 0).await;
     Ok(json!({"success": true, "message": message}))
 }
 

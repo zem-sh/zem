@@ -51,7 +51,7 @@ export function AppSidebar() {
       await Promise.allSettled(metas.map(async (meta) => {
         try {
           result[meta.id] = await addonApi.getManifest(meta.id)
-        } catch {}
+        } catch { }
       }))
       return result
     },
@@ -242,6 +242,7 @@ export function AppSidebar() {
       <SidebarContent>
         <>
           <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
+
             <SidebarProject style={{ flex: groupFlex(0, stableRatios[0]) }} />
 
             <SidebarCollections

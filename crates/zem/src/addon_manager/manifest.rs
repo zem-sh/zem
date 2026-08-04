@@ -28,11 +28,50 @@ fn default_option_type() -> String {
     "string".to_string()
 }
 
+/// Whether an addon command or action is a read-only query or a mutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandKind {
+    Query,
+    Mutation,
+}
+
+impl CommandKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CommandKind::Query => "query",
+            CommandKind::Mutation => "mutation",
+        }
+    }
+}
+
+impl Default for CommandKind {
+    fn default() -> Self {
+        CommandKind::Mutation
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for CommandKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        match s.as_str() {
+            "query" => Ok(CommandKind::Query),
+            "mutation" => Ok(CommandKind::Mutation),
+            other => Err(serde::de::Error::custom(format!(
+                "invalid command kind '{}' (expected 'query' or 'mutation')",
+                other
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct AddonCommand {
     pub name: String,
     #[serde(default)]
-    pub read_only: bool,
+    pub kind: CommandKind,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -71,6 +110,8 @@ pub struct AddonAction {
     #[serde(default)]
     pub action: String,
     #[serde(default)]
+    pub kind: CommandKind,
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub icon: String,
@@ -105,26 +146,6 @@ fn default_config_type() -> String {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct AddonKeybinding {
-    pub id: String,
-    pub keys: String,
-    #[serde(default)]
-    pub command: String,
-    #[serde(default)]
-    pub pane: String,
-    #[serde(default)]
-    pub description: String,
-    #[serde(default = "default_keybinding_scope")]
-    pub scope: String,
-    #[serde(default)]
-    pub group: String,
-}
-
-fn default_keybinding_scope() -> String {
-    "workspace".to_string()
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub struct AddonManifest {
     pub id: String,
     pub name: String,
@@ -151,8 +172,6 @@ pub struct AddonManifest {
     pub action: Vec<AddonAction>,
     #[serde(default)]
     pub config: Vec<AddonConfigField>,
-    #[serde(default)]
-    pub keybinding: Vec<AddonKeybinding>,
 }
 
 impl AddonManifest {

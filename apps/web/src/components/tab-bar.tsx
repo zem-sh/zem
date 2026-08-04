@@ -43,7 +43,6 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
-  const { paneBackgroundColor } = useSettingsStore()
   const inputRef = useRef<HTMLInputElement>(null)
   const showConfirm = useDialogStore(s => s.showConfirm)
 

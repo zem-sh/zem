@@ -22,7 +22,7 @@ import { WelcomeScreen } from './components/welcome-screen'
 import { explorerLaunchSchema } from './launch-schema'
 import { useColumnResize } from './hooks/use-column-resize'
 import { useExplorerKeyboard, type SelectMode } from './hooks/use-explorer-keyboard'
-import { useRemoteConnection, fetchHomeDir, addonCommand, setServerUrl, setUserUuid, setWorkspaceId } from './hooks/use-remote-connection'
+import { useRemoteConnection, fetchHomeDir, addonQuery, addonMutation, setServerUrl, setUserUuid, setWorkspaceId } from './hooks/use-remote-connection'
 import { useDragDrop } from './hooks/use-drag-drop'
 
 let pendingAutoConnectLocal = 0
@@ -269,7 +269,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     setCurrentPath(null)
     // Forget the last connection so a page refresh doesn't auto-reconnect.
     lastSavedRef.current = ''
-    addonCommand('save_state', {
+    addonMutation('save_state', {
       pane_id: paneId,
       state: { type: 'local', connectionId: null, rootPath: '', path: '' },
     }, paneId).catch(() => {})
@@ -281,7 +281,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   // the same connection and folder after a page refresh.
   const persistState = useCallback(async () => {
     const r = remote.remote
-    await addonCommand('save_state', {
+    await addonMutation('save_state', {
       pane_id: paneId,
       state: {
         type: r.type,
@@ -396,7 +396,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
       if (saved.connectionId) {
         ;(async () => {
           try {
-            const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+            const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
             const config = (res.connections || []).find(c => c.id === saved.connectionId)
             if (config) {
               const rootPath = saved.rootPath || (config.type === 'local' ? config.path : '/')
@@ -416,7 +416,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     if (!launch?.connectionId) return
     ;(async () => {
       try {
-        const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+        const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
         const config = (res.connections || []).find(c => c.id === launch.connectionId)
         if (config) {
           const rootPath = launch.rootPath || (config.type === 'local' ? config.path : '/')

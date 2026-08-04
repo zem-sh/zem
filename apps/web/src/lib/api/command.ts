@@ -1,23 +1,39 @@
-import { apiPost, isCommandReadOnly } from '../api-client'
+import { apiPost } from '../api-client'
 import { useConnectionStore } from '@/store/connection-store'
 
-export const commandApi = {
-  run: async (command: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) => {
-    const addonId = opts?.addon ?? ''
-    const { canEdit } = useConnectionStore.getState()
-    if (!canEdit && !(await isCommandReadOnly(addonId, command))) {
-      throw new Error('Viewer users cannot run commands')
-    }
-    const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
-    const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
-      `/api/addon/${addonId}/commands/${command}`,
-      { params: opts?.params ?? '', pane: opts?.pane ?? '', pane_id: opts?.paneId ?? null, workspace_id: workspaceId },
-    )
-    const result = res.data
-    return {
-      success: !result.error,
-      data: (() => { try { return JSON.parse(result.result ?? '{}'); } catch { return {}; } })(),
-      error: result.error || undefined,
-    }
+interface OperationResult {
+  success: boolean
+  data: unknown
+  error?: string
+}
+
+async function runOperation(
+  kind: 'queries' | 'mutations',
+  addon: string,
+  name: string,
+  opts?: { pane?: string; params?: string; paneId?: number },
+): Promise<OperationResult> {
+  const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
+  const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
+    `/api/addon/${addon}/${kind}/${name}`,
+    { params: opts?.params ?? '', pane: opts?.pane ?? '', pane_id: opts?.paneId ?? null, workspace_id: workspaceId },
+  )
+  const result = res.data
+  return {
+    success: !result.error,
+    data: (() => { try { return JSON.parse(result.result ?? '{}'); } catch { return {}; } })(),
+    error: result.error || undefined,
+  }
+}
+
+export const queryApi = {
+  run: (query: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) => {
+    return runOperation('queries', opts?.addon ?? '', query, opts)
+  },
+}
+
+export const mutationApi = {
+  run: (mutation: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) => {
+    return runOperation('mutations', opts?.addon ?? '', mutation, opts)
   },
 }

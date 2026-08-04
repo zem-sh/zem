@@ -3,7 +3,7 @@ import { register as registerExplorer, setServerUrl as setExplorerServerUrl, set
 import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
 import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
 import { register as registerVersionControl, setAddonApi as setVersionControlAddonApi } from '@zem/version-control-pane'
-import { commandApi } from './api'
+import { queryApi, mutationApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
 
@@ -18,11 +18,13 @@ export function registerPanes(): void {
   registerStats()
   registerVersionControl()
 
-  // Inject addon API into panes
-  // Commands are routed by addon ID (short key), not via pane-based fallback
+  // Inject addon API into panes. Queries and mutations are distinct
+  // self-explanatory endpoints (read-only vs mutating), routed by addon ID.
   const addonApiImpl = {
-    runPaneCommand: (paneKind: string, command: string, params?: string, paneId?: number) =>
-      commandApi.run(command, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data)
+    runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
+      queryApi.run(query, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data),
+    runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
+      mutationApi.run(mutation, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data),
   }
   setTerminalAddonApi(addonApiImpl)
   setEmptyAddonApi(addonApiImpl)

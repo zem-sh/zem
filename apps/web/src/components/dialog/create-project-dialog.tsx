@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { createProject } from '@/lib/queries'
-import { apiFetch, addonCommand } from '@/lib/api-client'
+import { apiFetch, addonQuery } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Search, Folder, X, Check } from 'lucide-react'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
@@ -66,7 +66,7 @@ export function CreateProjectDialog({ open, onOpenChange, defaultName }: CreateP
     setIsSearching(true)
     setShowDropdown(true)
     try {
-      const result = await addonCommand<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { addonCommand } from './use-remote-connection'
+import { addonMutation } from './use-remote-connection'
 import type { InlineInput } from '../types'
 
 export type SelectMode = 'NORMAL' | 'VISUAL' | 'VISUAL_LINE'
@@ -169,7 +169,7 @@ export function useExplorerKeyboard({
     }
 
     for (const p of paths) {
-      try { await addonCommand('delete_entry', { path: p }) }
+      try { await addonMutation('delete_entry', { path: p }) }
       catch (e) { console.error('Delete failed:', e) }
     }
     setSelectedPaths(new Set())

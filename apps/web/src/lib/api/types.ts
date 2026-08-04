@@ -181,17 +181,6 @@ export interface AddonManifest {
   events: any[]
   actions: any[]
   config: AddonConfigField[]
-  keybindings: AddonManifestKeybinding[]
-}
-
-export interface AddonManifestKeybinding {
-  id: string
-  keys: string
-  command: string
-  pane: string
-  description: string
-  scope: string
-  group: string
 }
 
 export interface AddonConfigField {

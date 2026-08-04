@@ -4,7 +4,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useConnectionStore } from '@/store/connection-store'
-import { isCommandReadOnly } from '@/lib/api-client'
 import type { EffectiveActionPosition } from '@/lib/api'
 
 interface StatusViewElement {
@@ -29,6 +28,7 @@ interface StatusData {
   view: StatusViewElement[]
   badge?: StatusBadge
   action?: StatusAction
+  kind?: 'query' | 'mutation'
 }
 
 export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
@@ -36,23 +36,26 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const workspaceId = useConnectionStore(s => s.activeWorkspace?.workspaceId)
+
   const loadAddonAction = useCallback(async () => {
     try {
       const { addonApi } = await import('@/lib/api')
-      const action = await addonApi.getAction(item.addon_id, item.item_id)
+      const action = await addonApi.getAction(item.addon_id, item.item_id, workspaceId)
 
       if (action) {
         setStatusData({
           view: action.view || [],
           badge: action.badge || undefined,
           action: action.ui_action || undefined,
+          kind: action.kind === 'query' ? 'query' : 'mutation',
         })
       }
     } catch {
     } finally {
       setLoading(false)
     }
-  }, [item.addon_id, item.item_id])
+  }, [item.addon_id, item.item_id, workspaceId])
 
   useEffect(() => {
     loadAddonAction()
@@ -61,29 +64,30 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   useEffect(() => {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
+      // Only react if the event matches our addon+action, and either the event
+      // is global (workspace_id=0) or matches our current workspace.
       if (payload?.addon_id === item.addon_id && payload?.action_id === item.item_id) {
-
-        loadAddonAction()
+        const eventWs = payload.workspace_id ?? 0
+        if (eventWs === 0 || eventWs === workspaceId) {
+          loadAddonAction()
+        }
       }
     }
     window.addEventListener('addon_action_updated', handler)
     return () => window.removeEventListener('addon_action_updated', handler)
-  }, [item.addon_id, item.item_id, loadAddonAction])
+  }, [item.addon_id, item.item_id, workspaceId, loadAddonAction])
 
   const handleClick = async () => {
     if (!statusData?.action || statusData.action.type !== 'click') return
-    const state = useConnectionStore.getState()
-    if (!state.canEdit && !(await isCommandReadOnly(item.addon_id, statusData.action.command))) {
-      showToast({ title: 'Viewer users cannot run commands', status: 'error', duration: 5000 })
-      return
-    }
     try {
-      const { commandApi } = await import('@/lib/api')
-      const result = await commandApi.run(statusData.action.command, { addon: item.addon_id })
+      const { queryApi, mutationApi } = await import('@/lib/api')
+      const runner = statusData.kind === 'query' ? queryApi : mutationApi
+      const result = await runner.run(statusData.action.command, { addon: item.addon_id })
+      const openPane = (result.data as { open_pane?: string } | null)?.open_pane
       if (!result.success && result.error) {
         showToast({ title: result.error, status: 'error', duration: 5000 })
-      } else if (result.data?.open_pane) {
-        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: result.data.open_pane } }))
+      } else if (openPane) {
+        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane } }))
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })
@@ -92,14 +96,10 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
 
   const handleSelect = async (value: string) => {
     if (!statusData?.action || statusData.action.type !== 'select') return
-    const state = useConnectionStore.getState()
-    if (!state.canEdit && !(await isCommandReadOnly(item.addon_id, statusData.action.command))) {
-      showToast({ title: 'Viewer users cannot run commands', status: 'error', duration: 5000 })
-      return
-    }
     try {
-      const { commandApi } = await import('@/lib/api')
-      const result = await commandApi.run(statusData.action.command, {
+      const { queryApi, mutationApi } = await import('@/lib/api')
+      const runner = statusData.kind === 'query' ? queryApi : mutationApi
+      const result = await runner.run(statusData.action.command, {
         addon: item.addon_id,
         params: JSON.stringify({ format: value }),
       })

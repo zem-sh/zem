@@ -17,8 +17,9 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
 }
 
 let addonApi: {
-  runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
-} = { runPaneCommand: async () => null }
+  runPaneQuery: (paneKind: string, query: string, params?: string) => Promise<unknown>
+  runPaneMutation: (paneKind: string, mutation: string, params?: string) => Promise<unknown>
+} = { runPaneQuery: async () => null, runPaneMutation: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
   addonApi = api

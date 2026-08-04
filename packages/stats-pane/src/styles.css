@@ -1,6 +1,9 @@
 @import "tailwindcss/theme.css" theme(reference);
-@import "tailwindcss/utilities.css";
 @import "tw-animate-css";
+
+@layer utilities {
+  @import "tailwindcss/utilities.css";
+}
 
 @custom-variant dark (&:is(.dark *));
 

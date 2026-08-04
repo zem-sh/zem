@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { SettingsSection } from '../settings/shared'
-import { apiFetch, apiPut, addonCommand } from '@/lib/api-client'
+import { apiFetch, apiPut, addonQuery } from '@/lib/api-client'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/toast-provider'
@@ -95,7 +95,7 @@ export function ServerInfoPanel() {
     setShowDropdown(true)
 
     try {
-      const result = await addonCommand<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

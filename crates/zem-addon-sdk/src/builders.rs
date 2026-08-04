@@ -50,13 +50,34 @@ pub(crate) type SubscribeOutput = Arc<
 >;
 
 // ---------------------------------------------------------------------------
+// CommandKind — every command or action is either a read-only query or a
+// mutating mutation. The kind is self-explanatory; read-only is implied by
+// `Query` and never stored separately.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandKind {
+    Query,
+    Mutation,
+}
+
+impl CommandKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CommandKind::Query => "query",
+            CommandKind::Mutation => "mutation",
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Command
 // ---------------------------------------------------------------------------
 
 /// A named command that can be executed on a pane.
 pub struct Command {
     pub name: String,
-    pub read_only: bool,
+    pub kind: CommandKind,
     pub options: Vec<CommandOption>,
     pub(crate) handler: CommandHandler,
 }
@@ -77,8 +98,8 @@ pub struct CommandOptionChoice {
 }
 
 impl Command {
-    /// Create a read-only command that only fetches data. Read-only commands may
-    /// be executed by viewer (read-only) users since they never mutate state.
+    /// Create a read-only query command that only fetches data. Queries may be
+    /// executed by viewer (read-only) users since they never mutate state.
     pub fn query<F, Fut>(name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
@@ -86,14 +107,14 @@ impl Command {
     {
         Self {
             name: name.to_string(),
-            read_only: true,
+            kind: CommandKind::Query,
             options: Vec::new(),
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
     }
 
-    /// Create a mutating command that changes state. Mutating commands require
-    /// write access and are denied for viewer (read-only) users.
+    /// Create a mutating command that changes state. Mutations require write
+    /// access and are denied for viewer (read-only) users.
     pub fn mutation<F, Fut>(name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
@@ -101,7 +122,7 @@ impl Command {
     {
         Self {
             name: name.to_string(),
-            read_only: false,
+            kind: CommandKind::Mutation,
             options: Vec::new(),
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
@@ -291,6 +312,9 @@ pub struct Action {
     pub title: String,
     pub icon: String,
     pub description: String,
+    /// Whether the action is a read-only query or a mutation. Queries may be
+    /// triggered by viewer (read-only) users; mutations require write access.
+    pub kind: CommandKind,
     pub(crate) handler: Option<CommandHandler>,
 }
 
@@ -301,8 +325,23 @@ impl Action {
             title: String::new(),
             icon: String::new(),
             description: String::new(),
+            kind: CommandKind::Mutation,
             handler: None,
         }
+    }
+
+    /// Mark this action as a read-only query. Queries may be triggered by
+    /// viewer (read-only) users since they never mutate state.
+    pub fn query(mut self) -> Self {
+        self.kind = CommandKind::Query;
+        self
+    }
+
+    /// Mark this action as a mutation. Mutations require write access and are
+    /// denied for viewer (read-only) users. This is the default.
+    pub fn mutation(mut self) -> Self {
+        self.kind = CommandKind::Mutation;
+        self
     }
 
     pub fn title(mut self, title: &str) -> Self {
@@ -326,57 +365,6 @@ impl Action {
         Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
     {
         self.handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
-        self
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Keybinding — a declarative shortcut that runs an addon command
-// ---------------------------------------------------------------------------
-
-/// A user-rebindable shortcut. The `keys` spec uses the same grammar as the
-/// frontend (`"cmd+shift+p"`, `"g t"`); triggering it runs the named command
-/// through the addon's command handler.
-pub struct Keybinding {
-    pub id: String,
-    pub keys: String,
-    pub command: String,
-    pub pane: String,
-    pub description: String,
-    pub scope: String,
-    pub group: String,
-}
-
-impl Keybinding {
-    pub fn new(id: &str, keys: &str, command: &str) -> Self {
-        Self {
-            id: id.to_string(),
-            keys: keys.to_string(),
-            command: command.to_string(),
-            pane: String::new(),
-            description: String::new(),
-            scope: "workspace".to_string(),
-            group: String::new(),
-        }
-    }
-
-    pub fn pane(mut self, pane: &str) -> Self {
-        self.pane = pane.to_string();
-        self
-    }
-
-    pub fn description(mut self, desc: &str) -> Self {
-        self.description = desc.to_string();
-        self
-    }
-
-    pub fn scope(mut self, scope: &str) -> Self {
-        self.scope = scope.to_string();
-        self
-    }
-
-    pub fn group(mut self, group: &str) -> Self {
-        self.group = group.to_string();
         self
     }
 }
@@ -460,7 +448,6 @@ pub struct Addon {
     pub app_events: Vec<Event>,
     pub actions: Vec<Action>,
     pub config_fields: Vec<ConfigField>,
-    pub keybindings: Vec<Keybinding>,
     pub on_startup: Option<AppEventHandler>,
 }
 
@@ -485,7 +472,6 @@ impl Addon {
             app_events: Vec::new(),
             actions: Vec::new(),
             config_fields: Vec::new(),
-            keybindings: Vec::new(),
             on_startup: None,
         }
     }
@@ -502,7 +488,6 @@ impl Addon {
     pub fn event(mut self, event: Event) -> Self { self.app_events.push(event); self }
     pub fn action(mut self, action: Action) -> Self { self.actions.push(action); self }
     pub fn config(mut self, field: ConfigField) -> Self { self.config_fields.push(field); self }
-    pub fn keybinding(mut self, keybinding: Keybinding) -> Self { self.keybindings.push(keybinding); self }
 
     /// Register a startup handler that runs once when the addon initializes.
     pub fn on_startup<F, Fut>(mut self, f: F) -> Self

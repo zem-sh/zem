@@ -79,6 +79,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
           <ChordView binding={binding} />
         </div>
         {overridden && (
+
           <Button variant="ghost" size="icon-sm" onClick={handleReset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
             <RotateCcw className="size-3 text-muted-foreground hover:text-foreground" />
           </Button>

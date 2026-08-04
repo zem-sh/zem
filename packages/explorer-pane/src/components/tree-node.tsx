@@ -4,7 +4,7 @@ import type { FileEntry, ColWidths } from '../types'
 import { cn, formatFileSize, formatRelativeTime, sortEntries } from '../utils'
 import { EntryIcon } from './entry-icon'
 import { setGlobalDragState } from '../hooks/global-drag-state'
-import { addonCommand } from '../hooks/use-remote-connection'
+import { addonQuery } from '../hooks/use-remote-connection'
 
 interface TreeNodeProps {
   entry: FileEntry
@@ -44,7 +44,7 @@ export function TreeNode({
   const treeKeyRef = useRef(treeKey)
 
   const loadDir = listDirectory || ((path: string) =>
-    addonCommand<{ items: FileEntry[] }>('list_directory', { path, show_hidden: true }).then(r => r.items)
+    addonQuery<{ items: FileEntry[] }>('list_directory', { path, show_hidden: true }).then(r => r.items)
   )
 
   useEffect(() => {

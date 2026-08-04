@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Servers, Cloud, Trash, Plus, Folder, ChevronLeft } from '@mynaui/icons-react'
 import type { RemoteConnectionConfig, SftpConnectionConfig, S3ConnectionConfig, LocalConnectionConfig } from '../types'
-import { addonCommand } from '../hooks/use-remote-connection'
+import { addonQuery, addonMutation } from '../hooks/use-remote-connection'
 
 import {
   DropdownMenu,
@@ -43,12 +43,12 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   useEffect(() => {
     (async () => {
       try {
-        const home = await addonCommand<{ path: string }>('get_home_dir', {})
+        const home = await addonQuery<{ path: string }>('get_home_dir', {})
         const homeDirPath = home.path
         setHomeDir(homeDirPath)
         setLocalPath(homeDirPath)
 
-        const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+        const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
         let list = res.connections || []
         if (list.length === 0) {
           const defaultConn: LocalConnectionConfig = {
@@ -58,7 +58,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
             path: homeDirPath,
           }
           list = [defaultConn]
-          await addonCommand('save_connections', { connections: list })
+          await addonMutation('save_connections', { connections: list })
         }
         setSavedConnections(list)
       } catch {
@@ -116,7 +116,7 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   const generateId = () => crypto.randomUUID()
 
   const saveConnections = useCallback(async (configs: RemoteConnectionConfig[]) => {
-    await addonCommand('save_connections', { connections: configs })
+    await addonMutation('save_connections', { connections: configs })
     setSavedConnections(configs)
   }, [])
 

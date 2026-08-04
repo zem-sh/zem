@@ -30,55 +30,38 @@ export function getCurrentUserUuid(): string {
   return _currentUserUuid
 }
 
-const manifestCache = new Map<string, Map<string, boolean>>()
-
-async function commandReadOnlyMap(addonId: string): Promise<Map<string, boolean>> {
-  const cached = manifestCache.get(addonId)
-  if (cached) return cached
-  try {
-    const res = await apiFetch<{ data: { commands: Array<{ name: string; read_only?: boolean }> } }>(
-      `/api/addon/${addonId}/manifest`,
-    )
-    const map = new Map<string, boolean>()
-    for (const cmd of res.data?.commands ?? []) {
-      map.set(cmd.name, Boolean(cmd.read_only))
-    }
-    manifestCache.set(addonId, map)
-    return map
-  } catch {
-    manifestCache.set(addonId, new Map())
-    return new Map()
-  }
+/**
+ * Execute a read-only query on an addon. Queries are self-explanatory: the
+ * `/queries/{query}` endpoint enforces read access, so no manifest lookup is
+ * needed to know a query is safe for viewers.
+ */
+export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, pane?: string): Promise<T> {
+  return addonOperation<T>('queries', addonId, query, params, pane)
 }
 
 /**
- * Whether an addon command is declared read-only. Unknown commands default to
- * false (mutating) so viewer (read-only) users are conservatively blocked.
+ * Execute a mutating command on an addon. Mutations change state and are
+ * self-explanatory: the `/mutations/{mutation}` endpoint enforces write access,
+ * so no manifest lookup is needed to know a mutation requires an editor.
  */
-export async function isCommandReadOnly(addonId: string, command: string): Promise<boolean> {
-  const map = await commandReadOnlyMap(addonId)
-  return map.get(command) ?? false
+export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, pane?: string): Promise<T> {
+  return addonOperation<T>('mutations', addonId, mutation, params, pane)
 }
 
-export function invalidateCommandCache(addonId?: string): void {
-  if (addonId) {
-    manifestCache.delete(addonId)
-  } else {
-    manifestCache.clear()
-  }
-}
-
-export async function addonCommand<T>(addonId: string, command: string, params: Record<string, unknown>, pane?: string): Promise<T> {
-  const { canEdit, activeWorkspace } = useConnectionStore.getState()
-  if (!canEdit && !(await isCommandReadOnly(addonId, command))) {
-    throw new Error('Viewer users cannot run commands')
-  }
+async function addonOperation<T>(
+  kind: 'queries' | 'mutations',
+  addonId: string,
+  name: string,
+  params: Record<string, unknown>,
+  pane?: string,
+): Promise<T> {
+  const { activeWorkspace } = useConnectionStore.getState()
   const body: Record<string, unknown> = {
     params: JSON.stringify({ ...params, user_uuid: _currentUserUuid }),
     workspace_id: activeWorkspace?.workspaceId ?? null,
   }
   if (pane) body.pane = pane
-  const res = await fetch(`${_baseUrl}/api/addon/${addonId}/commands/${command}`, {
+  const res = await fetch(`${_baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

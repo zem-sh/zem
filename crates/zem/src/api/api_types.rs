@@ -202,16 +202,17 @@ pub struct InstallAddonBody {
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct ExecuteAddonCommandBody {
+pub struct ExecuteAddonOperationBody {
     pub params: Option<String>,
     pub pane_id: Option<i32>,
     pub pane: Option<String>,
-    /// Workspace the command runs in. Used to enforce role-based access (viewers cannot run commands).
+    /// Workspace the query/mutation runs in. Used to enforce role-based access
+    /// (viewers cannot run mutations).
     pub workspace_id: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct ExecuteAddonCommandResponse {
+pub struct ExecuteAddonOperationResponse {
     pub is_final: bool,
     pub result: String,
     pub error: String,

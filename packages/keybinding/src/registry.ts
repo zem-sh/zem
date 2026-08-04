@@ -29,7 +29,7 @@ export class KeybindingRegistry {
   private defaults = new Map<string, KeySeq>()
 
   constructor() {
-    for (const s of ["global", "workspace", "pane", "local"] as Scope[]) {
+    for (const s of ["zemx", "global", "workspace", "pane", "local"] as Scope[]) {
       this.tries.set(s, new ScopeTrie(s))
     }
   }

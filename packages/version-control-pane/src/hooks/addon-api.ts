@@ -1,8 +1,9 @@
 export interface AddonApi {
-  runPaneCommand: (paneKind: string, command: string, params?: string, paneId?: number) => Promise<unknown>
+  runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
+  runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) => Promise<unknown>
 }
 
-let addonApi: AddonApi = { runPaneCommand: async () => null }
+let addonApi: AddonApi = { runPaneQuery: async () => null, runPaneMutation: async () => null }
 
 export function setAddonApi(api: AddonApi) {
   addonApi = api

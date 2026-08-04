@@ -115,10 +115,12 @@ impl AddonContext {
     }
 
     /// Update an addon action item (view, options, and optional badge).
-    pub async fn set_action(&self, action_id: &str, data: &serde_json::Value) -> anyhow::Result<()> {
+    /// `workspace_id` scopes the action to a specific workspace; use 0 for global actions.
+    pub async fn set_action(&self, action_id: &str, workspace_id: i32, data: &serde_json::Value) -> anyhow::Result<()> {
         self.send_request("update_action", serde_json::json!({
             "addon_id": self.addon_id,
             "action_id": action_id,
+            "workspace_id": workspace_id,
             "data": data,
         })).await?;
         Ok(())

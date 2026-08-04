@@ -8,7 +8,6 @@ import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
-import { setupAddonKeybindingSync, syncAddonBindings, type KeybindingEngineLike } from './addon-keybindings'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -43,7 +42,7 @@ export function getKeybindingEngine() {
     const storedLeader = useLeaderStore.getState().leaderKey
     const initialLeader = storedLeader.length > 0 ? storedLeader : LEADER
     engine = new KeybindingEngine(registry, {
-      leader: { keys: initialLeader, timeoutMs: 750 },
+      leader: { keys: initialLeader },
     })
     // Update LEADER to match stored value
     if (storedLeader.length > 0) {
@@ -147,8 +146,10 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
 
 
 
+// Shared by the layout `f` (full width) and its ZEMX twin.
+const savedWidths: Record<string, number> = {}
+
 function createLayoutBindings(leader: KeyChord[]): Binding[] {
-  const savedWidths: Record<string, number> = {}
 
   // Every layout binding is leader-prefixed: the leader chord is prepended to a
   // single plain-key chord (no Cmd/Ctrl/Alt). Shift is kept where it
@@ -511,6 +512,137 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
   return bindings
 }
 
+// ─── ZEMX (sticky focus mode) ─────────────────────────────────────────────────
+
+/**
+ * ZEMX is a persistent focus mode entered with `<leader> a`. While it is active
+ * the `zemx` scope (highest priority) is pushed onto the engine, so single keys
+ * fire repeatedly — `l l l l` moves focus right four times — and the mode only
+ * ends on Escape (or a re-entry toggle). Bindings live in the `zemx` scope and
+ * are single-chord, in the spirit of vim normal-mode motions.
+ */
+function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Binding[] {
+  const enter = (): Binding => ({
+    id: 'zemx:enter',
+    scope: 'global',
+    keys: [...leader, { key: 'a' }],
+    description: 'Enter ZEMX mode',
+    group: 'ZEMX',
+    when: overviewClosed,
+    action: () => {
+      if (!engine.isScopeActive('zemx')) engine.pushScope('zemx')
+    },
+  })
+
+  const key = (k: string): Binding['keys'] => [{ key: k }]
+
+  const focus = (dir: 'prev-col' | 'next-col' | 'prev-pane' | 'next-pane'): Binding['action'] => () => {
+    const s = useLayoutStore.getState()
+    const w = s.projects[s.focusedWs]
+    if (!w || !s.focusedPaneId) return
+    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+    if (!pane) return
+    if (dir === 'prev-col' || dir === 'next-col') {
+      const cols = getActiveColumns(w)
+      const ci = cols.findIndex(c => c.id === pane.columnId)
+      const target = dir === 'prev-col' ? ci - 1 : ci + 1
+      if (target >= 0 && target < cols.length) {
+        const panes = getActivePanes(w).filter(p => p.columnId === cols[target]!.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        if (panes.length > 0) s.focusPaneById(panes[0]!.id)
+      }
+    } else {
+      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
+      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
+      const target = dir === 'prev-pane' ? ri - 1 : ri + 1
+      if (target >= 0 && target < colPanes.length) {
+        s.focusPaneById(colPanes[target]!.id)
+      }
+    }
+  }
+
+  const splitDown: Binding['action'] = () => {
+    const s = useLayoutStore.getState()
+    const project = s.projects[s.focusedWs]
+    if (!project) return
+    const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
+    if (!pane) return
+    const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
+    const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
+    const tabId = project.focusedTabId ?? project.tabs[0]?.id
+    if (!tabId) return
+    createPane({
+      tab_id: tabId,
+      kind: pane.kind,
+      name: '',
+      width: 1,
+      height: 1,
+      position: colPanes.length,
+      column_idx: colIdx,
+      row_idx: colPanes.length,
+    }).then(created => {
+      useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
+    }).catch(() => {})
+  }
+
+  const closePane: Binding['action'] = () => {
+    const s = useLayoutStore.getState()
+    const w = s.projects[s.focusedWs]
+    if (w && s.focusedPaneId) deletePane(s.focusedPaneId).catch(() => {})
+  }
+
+  const resizeCol = (delta: number): Binding['action'] => () => {
+    const s = useLayoutStore.getState()
+    const w = s.projects[s.focusedWs]
+    if (!w || !s.focusedPaneId) return
+    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+    if (!pane) return
+    const col = getActiveColumns(w).find(c => c.id === pane.columnId)
+    if (col) s.applyColumnResize(s.focusedWs, col.id, Math.min(1, Math.max(0.05, col.width + delta)))
+  }
+
+  const toggleFullWidth: Binding['action'] = () => {
+    const s = useLayoutStore.getState()
+    const w = s.projects[s.focusedWs]
+    if (!w || !s.focusedPaneId) return
+    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+    if (!pane) return
+    const col = getActiveColumns(w).find(c => c.id === pane.columnId)
+    if (!col) return
+    const saved = savedWidths[col.id]
+    if (saved !== undefined) {
+      s.applyColumnResize(s.focusedWs, col.id, saved)
+      delete savedWidths[col.id]
+    } else {
+      savedWidths[col.id] = col.width
+      s.applyColumnResize(s.focusedWs, col.id, 1)
+    }
+  }
+
+  const guard: Binding['when'] = () => canEdit() && overviewClosed()
+  const mk = (id: string, k: string, description: string, action: Binding['action']): Binding => ({
+    id: `zemx:${id}`,
+    scope: 'zemx',
+    keys: key(k),
+    description,
+    group: 'ZEMX',
+    when: guard,
+    action,
+  })
+
+  return [
+    enter(),
+    mk('focus-prev-col', 'h', 'Focus previous column', focus('prev-col')),
+    mk('focus-next-col', 'l', 'Focus next column', focus('next-col')),
+    mk('focus-prev-pane', 'k', 'Focus previous pane', focus('prev-pane')),
+    mk('focus-next-pane', 'j', 'Focus next pane', focus('next-pane')),
+    mk('split-down', 's', 'Split pane down', splitDown),
+    mk('close-pane', 'w', 'Close pane', closePane),
+    mk('decrease-col-width', '[', 'Decrease column width', resizeCol(-0.1)),
+    mk('increase-col-width', ']', 'Increase column width', resizeCol(0.1)),
+    mk('toggle-full-width', 'f', 'Toggle full width', toggleFullWidth),
+  ]
+}
+
 // ─── Initialize all bindings ──────────────────────────────────────────────────
 
 /**
@@ -523,16 +655,17 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
  * idempotent per id, and `attach()` no-ops when already attached.
  */
 // ─── Re-sync all built-in bindings when the leader changes ────────────────────
-function registerBuiltins(engine: KeybindingEngineLike, leader: KeyChord[]) {
+function registerBuiltins(engine: KeybindingEngine, leader: KeyChord[]) {
   // Clear all built-in prefixes first
   engine.registry.unregisterByPrefix('global:')
   engine.registry.unregisterByPrefix('layout:')
-  for (const binding of [...createGlobalBindings(leader), ...createLayoutBindings(leader)]) {
+  engine.registry.unregisterByPrefix('zemx:')
+  for (const binding of [...createGlobalBindings(leader), ...createLayoutBindings(leader), ...createZemxBindings(engine, leader)]) {
     engine.registry.register(binding)
   }
 }
 
-function registerPaneBindings(engine: KeybindingEngineLike, leader: KeyChord[]) {
+function registerPaneBindings(engine: KeybindingEngine, leader: KeyChord[]) {
   engine.registry.unregisterByPrefix('pane:')
   for (const binding of createPaneKindBindings(leader)) {
     engine.registry.register(binding)
@@ -571,18 +704,13 @@ export function initializeKeybindings() {
   const syncPanes = () => registerPaneBindings(engine, LEADER)
   const unsubscribePanes = paneRegistry.subscribe(syncPanes)
 
-  // Addon keybindings load from server manifests and re-sync whenever the addon
-  // list query changes (install/uninstall/update invalidates `['addons']`).
-  const unsubscribeAddons = setupAddonKeybindingSync(engine, LEADER)
-
   // Subscribe to leader changes so the engine stays in sync
   const unsubscribeLeader = useLeaderStore.subscribe((state) => {
     if (state.leaderKey.length > 0) {
       updateLeader(state.leaderKey)
-      // Re-sync all built-in bindings and addon bindings with the new leader
+      // Re-sync all built-in bindings and pane bindings with the new leader
       registerBuiltins(engine, LEADER)
       registerPaneBindings(engine, LEADER)
-      void syncAddonBindings(engine, LEADER)
     }
   })
 
@@ -593,7 +721,6 @@ export function initializeKeybindings() {
     cleanup: () => {
       unsubscribeKeymap()
       unsubscribePanes()
-      unsubscribeAddons()
       unsubscribeLeader()
       detach()
     },

@@ -22,8 +22,9 @@ export const addonApi = {
     return res.data
   },
 
-  getAction: async (addonId: string, actionId: string) => {
-    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}`)
+  getAction: async (addonId: string, actionId: string, workspaceId?: number) => {
+    const qs = workspaceId ? `?workspace_id=${workspaceId}` : ''
+    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}${qs}`)
     return res.data
   },
 

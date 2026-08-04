@@ -97,6 +97,9 @@ async fn delete_workspace(
 
     ctx.db.delete_workspace(id).await?;
 
+    // Clean up workspace-scoped action state to prevent unbounded growth.
+    ctx.addon_manager.clear_workspace_actions(id).await;
+
     let event_payload = serde_json::json!({ "workspace_id": id });
     ctx.broadcast_event("workspace_deleted", &event_payload, Some(id));
 
@@ -161,6 +164,7 @@ async fn set_workspace_focus(
             ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
                 "pane_id": 0,
                 "cwd": cwd,
+                "workspace_id": id,
             })).await;
         }
     }

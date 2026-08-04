@@ -36,7 +36,7 @@ pub async fn update_time(ctx: &AddonContext) {
         ],
         "action": {"type": "click", "command": "server_time"}
     });
-    let _ = ctx.set_action("server_time", &view).await;
+    let _ = ctx.set_action("server_time", 0, &view).await;
 }
 
 /// Push the current date to the `server_date` status item.
@@ -67,7 +67,7 @@ pub async fn update_date(ctx: &AddonContext) {
             "options": options
         }
     });
-    let _ = ctx.set_action("server_date", &view).await;
+    let _ = ctx.set_action("server_date", 0, &view).await;
 }
 
 /// Keep the clock fresh by re-rendering it every [`REFRESH_INTERVAL_SECS`].

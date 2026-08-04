@@ -15,7 +15,7 @@ export { KeybindingRegistry, orderedScopes } from "./registry"
 export { KeybindingEngine } from "./engine"
 export type { EngineOptions } from "./engine"
 export {
-  DEFAULT_LEADER, DEFAULT_LEADER_TIMEOUT_MS,
+  DEFAULT_LEADER,
   resolveLeaderConfig, isLeaderChord,
 } from "./leader"
 

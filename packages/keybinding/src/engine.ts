@@ -10,8 +10,6 @@ import { resolveLeaderConfig, isLeaderChord } from "./leader"
 
 export interface EngineOptions {
   leader?: Partial<LeaderConfig>
-  /** Idle reset timeout for typed sequences (ms). */
-  sequenceTimeoutMs?: number
   /** When true, do not actually attach a window listener (test mode). */
   passive?: boolean
 }
@@ -19,12 +17,10 @@ export interface EngineOptions {
 export class KeybindingEngine {
   readonly registry: KeybindingRegistry
   private leader: LeaderConfig
-  private sequenceTimeoutMs: number
   private activeScopes: Scope[] = ["global"]
   private attached = false
   private suspended = false
   private buffer: KeyChord[] = []
-  private timeoutHandle: ReturnType<typeof setTimeout> | null = null
   private opts: EngineOptions
   private bufferListeners: Set<(buffer: KeyChord[]) => void> = new Set()
 
@@ -32,7 +28,6 @@ export class KeybindingEngine {
     this.registry = registry
     this.opts = opts
     this.leader = resolveLeaderConfig(opts.leader)
-    this.sequenceTimeoutMs = opts.sequenceTimeoutMs ?? this.leader.timeoutMs ?? 750
   }
 
   // ── Scope stack management ─────────────────────────────────────────────────
@@ -42,23 +37,44 @@ export class KeybindingEngine {
     // 'global' is always implicitly active
     set.add("global")
     this.activeScopes = orderedScopes(Array.from(set))
+    this.notifyActiveScopes()
   }
 
   pushScope(scope: Scope) {
     if (!this.activeScopes.includes(scope)) {
       this.activeScopes = orderedScopes([...this.activeScopes, scope])
+      this.notifyActiveScopes()
     }
   }
 
   popScope(scope: Scope) {
     if (scope === "global") return
     this.activeScopes = orderedScopes(this.activeScopes.filter((s) => s !== scope))
+    this.notifyActiveScopes()
   }
 
-  // ── Leader / timeout configuration ─────────────────────────────────────────
+  /** True when a scope is currently part of the active stack. */
+  isScopeActive(scope: Scope): boolean {
+    return this.activeScopes.includes(scope)
+  }
+
+  /** Subscribe to changes in the active scope stack (e.g. for a ZEMX badge). */
+  subscribeActiveScopes(fn: (scopes: Scope[]) => void): () => void {
+    this.scopeListeners.add(fn)
+    return () => { this.scopeListeners.delete(fn) }
+  }
+
+  private scopeListeners: Set<(scopes: Scope[]) => void> = new Set()
+
+  private notifyActiveScopes() {
+    if (this.scopeListeners.size === 0) return
+    const copy = [...this.activeScopes]
+    for (const fn of this.scopeListeners) fn(copy)
+  }
+
+  // ── Leader configuration ───────────────────────────────────────────────────
   setLeader(cfg: Partial<LeaderConfig>) {
     this.leader = resolveLeaderConfig(cfg)
-    this.sequenceTimeoutMs = cfg.timeoutMs ?? this.sequenceTimeoutMs
   }
 
   // ── Attaching ───────────────────────────────────────────────────────────────
@@ -70,7 +86,6 @@ export class KeybindingEngine {
     return () => {
       win.removeEventListener("keydown", onKey, true)
       this.attached = false
-      this.clearTimer()
     }
   }
 
@@ -87,11 +102,46 @@ export class KeybindingEngine {
     const chord: KeyChord = this.chordFromEvent(e)
     const candidateScopes: Scope[] = this.activeScopes
 
+    // Escape exits ZEMX (sticky focus) mode even when no sequence is pending.
+    if (chord.key === "escape" && this.activeScopes.includes("zemx")) {
+      this.popScope("zemx")
+      this.resetBuffer()
+      e.preventDefault()
+      return { status: "none", reason: "no-binding" }
+    }
+
     // Leader sequences always work — even inside editable targets (terminal,
     // textarea, input). The leader key takes priority over all other handlers.
     if (this.buffer.length > 0) {
+      // Escape cancels the pending sequence (exits ZEM/ZEMX mode) without
+      // firing an "unknown sequence" flash.
+      if (chord.key === "escape") {
+        this.resetBuffer()
+        e.preventDefault()
+        return { status: "none", reason: "no-binding" }
+      }
+      // Re-pressing the leader descends into the deeper (ZEMX) layer. If any
+      // binding is registered as `<leader> <leader> …`, the doubled leader stays
+      // in the buffer so that sequence can resolve; otherwise the extra leader
+      // just re-arms ZEM mode instead of aborting it.
+      if (isLeaderChord(chord, this.leader)) {
+        const deeper: KeyChord[] = [...this.buffer, chord]
+        const r = this.resolveInScopes(candidateScopes, deeper, e)
+        if (r.status === "match") {
+          return this.dispatchResult(e, r, chord)
+        }
+        if (r.status === "partial") {
+          this.buffer = deeper
+          this.notifyBuffer()
+          e.preventDefault()
+          return r
+        }
+        this.buffer = [chord]
+        this.notifyBuffer()
+        e.preventDefault()
+        return { status: "partial" }
+      }
       this.buffer.push(chord)
-      this.armTimer()
       this.notifyBuffer()
       const r = this.resolveInScopes(candidateScopes, this.buffer, e)
       return this.dispatchResult(e, r, chord)
@@ -113,7 +163,6 @@ export class KeybindingEngine {
         return this.dispatchResult(e, r, chord)
       }
       this.buffer.push(chord)
-      this.armTimer()
       this.notifyBuffer()
       e.preventDefault()
       return { status: "partial" }
@@ -214,25 +263,11 @@ export class KeybindingEngine {
     return this.suspended
   }
 
-  // ── Buffer / timer ─────────────────────────────────────────────────────────
+  // ── Buffer ──────────────────────────────────────────────────────────────────
   public resetBuffer() {
     const wasEmpty = this.buffer.length === 0
     this.buffer = []
-    this.clearTimer()
     if (!wasEmpty) this.notifyBuffer()
-  }
-
-  private armTimer() {
-    this.clearTimer()
-    if (this.sequenceTimeoutMs <= 0) return
-    this.timeoutHandle = setTimeout(() => this.resetBuffer(), this.sequenceTimeoutMs)
-  }
-
-  private clearTimer() {
-    if (this.timeoutHandle !== null) {
-      clearTimeout(this.timeoutHandle)
-      this.timeoutHandle = null
-    }
   }
 
   // ── Pending-sequence observation ────────────────────────────────────────────

@@ -2,6 +2,7 @@ import { addonApi } from '@/lib/api'
 
 interface AddonCommandDef {
   name: string
+  kind: 'query' | 'mutation'
   description: string
   pane: string | null
   addonId: string
@@ -38,6 +39,7 @@ class AddonCommandCache {
               }
               this.paneCommands.get(pane)!.push({
                 name: cmd.name,
+                kind: cmd.kind === 'query' ? 'query' : 'mutation',
                 description: cmd.description || '',
                 pane,
                 addonId: meta.id,

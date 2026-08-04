@@ -3,7 +3,7 @@ import type { SystemStats, LiveLinePoint, NetHistoryPoint, ProcessInfo } from '.
 
 const HISTORY_LENGTH = 60
 
-export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown> }) {
+export function useStatsData(addonApi: { runPaneQuery: (paneKind: string, query: string, params?: string) => Promise<unknown>; runPaneMutation: (paneKind: string, mutation: string, params?: string) => Promise<unknown> }) {
   const [stats, setStats] = useState<SystemStats>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -27,7 +27,7 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
 
   const fetchStats = useCallback(async () => {
     try {
-      const result = await addonApi.runPaneCommand('stats', 'get_stats')
+      const result = await addonApi.runPaneQuery('stats', 'get_stats')
       if (!mountedRef.current) return
       if (!result) return
 
@@ -75,7 +75,7 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
 
   const fetchProcesses = useCallback(async () => {
     try {
-      const result = await addonApi.runPaneCommand('stats', 'get_processes')
+      const result = await addonApi.runPaneQuery('stats', 'get_processes')
       if (!mountedRef.current) return
       if (result) {
         const raw = (result as any).data ?? result
@@ -90,7 +90,7 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
   const killProcess = useCallback(async (pid: number, force: boolean = false): Promise<boolean> => {
     try {
       const command = force ? 'force_kill_process' : 'kill_process'
-      const result = await addonApi.runPaneCommand('stats', command, JSON.stringify({ pid }))
+      const result = await addonApi.runPaneMutation('stats', command, JSON.stringify({ pid }))
       const data = (result as any)?.data ?? result
       const killed = (data as any)?.killed ?? data?.success ?? false
       return killed
@@ -102,7 +102,7 @@ export function useStatsData(addonApi: { runPaneCommand: (paneKind: string, comm
 
   const getProcessDetails = useCallback(async (pid: number): Promise<any> => {
     try {
-      const result = await addonApi.runPaneCommand('stats', 'process_details', JSON.stringify({ pid }))
+      const result = await addonApi.runPaneQuery('stats', 'process_details', JSON.stringify({ pid }))
       const data = (result as any)?.data ?? result
       return data
     } catch (e) {

@@ -221,6 +221,19 @@ async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params
         .await
         .map_err(|e| e.to_string())?;
 
+    // Resolve workspace_id from the pane to scope the cwd_changed event.
+    let tab_id = if pane_id > 0 {
+        db.get_pane(pane_id).await.map_err(|e| e.to_string())?
+            .map(|p| p.tab_id).unwrap_or(0)
+    } else {
+        0
+    };
+    let ws_id = if tab_id > 0 {
+        get_workspace_id_for_tab(db, tab_id).await
+    } else {
+        None
+    };
+
     // Fire cwd_changed asynchronously. This handler is invoked from inside an
     // addon command round-trip (e.g. the explorer addon's `save_state` mutation
     // calls ctx.set_cwd), and fire_app_event sends `on_app_event` back to every
@@ -228,7 +241,7 @@ async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params
     // the addon that issued the request cannot answer `cwd_changed` until its
     // command completes, which cannot complete until this response is written.
     let addon_manager = addon_manager.clone();
-    let payload = serde_json::json!({ "pane_id": pane_id, "cwd": cwd });
+    let payload = serde_json::json!({ "pane_id": pane_id, "cwd": cwd, "workspace_id": ws_id });
     tokio::spawn(async move {
         addon_manager.fire_app_event("cwd_changed", &payload).await;
     });
@@ -331,6 +344,7 @@ async fn handle_notify(db: &Database, event_tx: &tokio::sync::broadcast::Sender<
 async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
     let action_id = params.get("action_id").and_then(|v| v.as_str()).unwrap_or("");
+    let workspace_id = params.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let data = params.get("data").cloned().unwrap_or(serde_json::Value::Null);
 
     // Extract view from data
@@ -363,18 +377,20 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
         })
     }).collect();
 
-    addon_manager.update_action(addon_id, action_id, view, &options_json, action.as_ref())
+    addon_manager.update_action(addon_id, action_id, workspace_id, view, &options_json, action.as_ref())
         .await
         .map_err(|e| e.to_string())?;
 
     let payload_str = serde_json::json!({
         "addon_id": addon_id,
         "action_id": action_id,
+        "workspace_id": workspace_id,
         "view": view_json,
         "action": action,
     }).to_string();
 
-    let dedup_key = format!("{}:{}", addon_id, action_id);
+    // Scoped dedup key: include workspace_id so different workspaces don't suppress each other
+    let dedup_key = format!("{}:{}:{}", addon_id, action_id, workspace_id);
     {
         let mut last = last_broadcast.lock().map_err(|e| e.to_string())?;
         if last.get(&dedup_key) == Some(&payload_str) {
@@ -382,6 +398,9 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
         }
         last.insert(dedup_key, payload_str.clone());
     }
+    // Scope broadcast: global actions (workspace_id 0) go to all clients;
+    // workspace-scoped actions go only to clients viewing that workspace.
+    let ws_scope = if workspace_id == 0 { None } else { Some(workspace_id) };
     let _ = event_tx.send(crate::types::Event {
         event_type: "addon_action_updated".to_string(),
         payload: payload_str,
@@ -389,7 +408,7 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64,
-        workspace_id: None,
+        workspace_id: ws_scope,
     });
 
     Ok(serde_json::Value::Null)

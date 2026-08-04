@@ -7,7 +7,7 @@ mod server;
 // Public API
 pub use builders::{
     Action, Addon, Command, CommandOption, CommandOptionChoice, CommandRequest, ConfigField,
-    ConfigFieldChoice, Event, Keybinding, Pane,
+    ConfigFieldChoice, Event, Pane,
 };
 pub use context::AddonContext;
 pub use init::init;

@@ -1,5 +1,5 @@
 import type { PaneLaunchSchema } from '@zem/pane'
-import { addonCommand } from './hooks/use-remote-connection'
+import { addonQuery } from './hooks/use-remote-connection'
 import type { RemoteConnectionConfig } from './types'
 
 export const explorerLaunchSchema: PaneLaunchSchema = {
@@ -13,7 +13,7 @@ export const explorerLaunchSchema: PaneLaunchSchema = {
       options: [],
       optionsLoader: async () => {
         try {
-          const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+          const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
           return (res.connections || []).map(c => ({ value: c.id, label: c.label }))
         } catch {
           return []

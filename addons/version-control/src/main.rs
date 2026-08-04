@@ -29,11 +29,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 let ctx = ctx.clone();
                 async move {
                     if let Some(cwd) = payload.get("cwd").and_then(|v| v.as_str()) {
+                        let workspace_id = payload.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                         if !cwd.is_empty() {
-                            update_status_bar(&ctx, cwd).await;
-                            setup_git_watcher(cwd, &ctx);
+                            update_status_bar(&ctx, cwd, workspace_id).await;
+                            setup_git_watcher(cwd, &ctx, workspace_id);
                         } else {
-                            set_idle_status(&ctx).await;
+                            set_idle_status(&ctx, workspace_id).await;
                         }
                     }
                     Ok(())
@@ -43,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .on_startup(|ctx| {
             let ctx = ctx.clone();
             async move {
-                set_idle_status(&ctx).await;
+                set_idle_status(&ctx, 0).await;
                 Ok(())
             }
         })

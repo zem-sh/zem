@@ -45,8 +45,9 @@ const paneRegistry = (window as any).__zemPaneRegistry
 
 // Import addon API - will be provided by the app at runtime
 let addonApi: {
-  runPaneCommand: (paneKind: string, command: string, params?: string) => Promise<unknown>
-} = { runPaneCommand: async () => null }
+  runPaneQuery: (paneKind: string, query: string, params?: string) => Promise<unknown>
+  runPaneMutation: (paneKind: string, mutation: string, params?: string) => Promise<unknown>
+} = { runPaneQuery: async () => null, runPaneMutation: async () => null }
 
 export function setAddonApi(api: typeof addonApi) {
   addonApi = api
@@ -259,7 +260,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       r.connectPty('', cwd)
 
       // Register with addon (non-blocking)
-      addonApi.runPaneCommand('terminal', 'spawn', JSON.stringify({
+      addonApi.runPaneMutation('terminal', 'spawn', JSON.stringify({
         id: paneId,
         cwd: cwd || undefined,
       })).catch(() => { })

@@ -18,8 +18,8 @@ pub fn version_control_pane() -> Pane {
         async move {
             let _ = ctx.set_extra(pane_id, &json!({"cwd": cwd})).await;
             if !cwd.is_empty() {
-                update_status_bar(&ctx, &cwd).await;
-                setup_git_watcher(&cwd, &ctx);
+                update_status_bar(&ctx, &cwd, 0).await;
+                setup_git_watcher(&cwd, &ctx, 0);
             }
             Ok(())
         }

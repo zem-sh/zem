@@ -19,18 +19,36 @@ pub struct AddonMeta {
 
 // ── Private helpers ──────────────────────────────────────────────────────
 
+/// Look up a runtime action scoped to `workspace_id`, falling back to the
+/// global scope (workspace_id 0) when no workspace-specific state exists.
+fn find_runtime_action<'a>(
+    runtime_actions: &'a HashMap<(String, String, i32), RuntimeAction>,
+    manifest_id: &str,
+    action_id: &str,
+    workspace_id: i32,
+) -> Option<&'a RuntimeAction> {
+    let scoped_key = (manifest_id.to_string(), action_id.to_string(), workspace_id);
+    if let Some(ra) = runtime_actions.get(&scoped_key) {
+        return Some(ra);
+    }
+    // Fall back to global (workspace_id 0)
+    let global_key = (manifest_id.to_string(), action_id.to_string(), 0);
+    runtime_actions.get(&global_key)
+}
+
 fn build_action_info(
     manifest_id: &str,
     a: &super::manifest::AddonAction,
-    runtime_actions: &HashMap<(String, String), RuntimeAction>,
+    runtime_actions: &HashMap<(String, String, i32), RuntimeAction>,
+    workspace_id: i32,
 ) -> ActionInfo {
-    let key = (manifest_id.to_string(), a.id.clone());
-    let ra = runtime_actions.get(&key);
+    let ra = find_runtime_action(runtime_actions, manifest_id, &a.id, workspace_id);
     ActionInfo {
         id: a.id.clone(),
         title: a.title.clone(),
         icon: a.icon.clone(),
         description: a.description.clone(),
+        kind: a.kind,
         action: a.action.clone(),
         view: ra
             .map(|v| {
@@ -80,7 +98,7 @@ fn build_commands_from_panes(
                 .collect();
             commands.push(CommandInfo {
                 name: cmd.name.clone(),
-                read_only: cmd.read_only,
+                kind: cmd.kind,
                 description: cmd.description.clone(),
                 pane: pane.name.clone(),
                 title: cmd.title.clone(),
@@ -95,22 +113,6 @@ fn build_commands_from_panes(
         }
     }
     commands
-}
-
-fn build_keybindings(manifest: &super::manifest::AddonManifest) -> Vec<super::KeybindingInfo> {
-    manifest
-        .keybinding
-        .iter()
-        .map(|k| super::KeybindingInfo {
-            id: k.id.clone(),
-            keys: k.keys.clone(),
-            command: k.command.clone(),
-            pane: k.pane.clone(),
-            description: k.description.clone(),
-            scope: k.scope.clone(),
-            group: k.group.clone(),
-        })
-        .collect()
 }
 
 // ── AddonManager implementation ──────────────────────────────────────────
@@ -140,28 +142,37 @@ impl AddonManager {
         futures_util::future::join_all(futures).await;
     }
 
-    /// Returns whether a command is declared read-only in the addon manifest.
-    /// Commands not found default to `false` (treat as mutating).
-    pub async fn is_command_read_only(
+    /// Execute a read-only query on an addon. The caller is responsible for
+    /// enforcing read access; queries never mutate state by definition.
+    pub async fn execute_addon_query(
         &self,
         addon_id: &str,
+        query: &str,
+        payload: &[u8],
         pane: Option<&str>,
-        command: &str,
-    ) -> bool {
-        let entry = if addon_id.is_empty() {
-            self.entry_for_pane(pane.unwrap_or("")).ok()
-        } else {
-            self.entry_for_id(addon_id).ok()
-        };
-        let Some(entry) = entry else { return false };
-        entry
-            .manifest
-            .pane
-            .iter()
-            .any(|p| p.command.iter().any(|c| c.name == command && c.read_only))
+        pane_id: Option<i32>,
+        cwd: Option<&str>,
+    ) -> Result<serde_json::Value> {
+        self.dispatch_command(addon_id, query, payload, pane, pane_id, cwd)
+            .await
     }
 
-    pub async fn execute_addon_command(
+    /// Execute a mutating command on an addon. The caller is responsible for
+    /// enforcing write access; mutations change state by definition.
+    pub async fn execute_addon_mutation(
+        &self,
+        addon_id: &str,
+        mutation: &str,
+        payload: &[u8],
+        pane: Option<&str>,
+        pane_id: Option<i32>,
+        cwd: Option<&str>,
+    ) -> Result<serde_json::Value> {
+        self.dispatch_command(addon_id, mutation, payload, pane, pane_id, cwd)
+            .await
+    }
+
+    async fn dispatch_command(
         &self,
         addon_id: &str,
         command: &str,
@@ -189,7 +200,7 @@ impl AddonManager {
                 }),
             )
             .await
-            .map_err(|e| anyhow::anyhow!("execute_addon_command failed: {:#}", e))?;
+            .map_err(|e| anyhow::anyhow!("execute command failed: {:#}", e))?;
         Ok(resp)
     }
 
@@ -197,6 +208,7 @@ impl AddonManager {
         &self,
         addon_id: &str,
         action_id: &str,
+        workspace_id: i32,
         view: Vec<StatusElement>,
         options_json: &str,
         action: Option<&serde_json::Value>,
@@ -213,7 +225,7 @@ impl AddonManager {
 
         let mut actions = self.runtime_actions.lock().await;
         actions.insert(
-            (entry.manifest.id.clone(), action_id.to_string()),
+            (entry.manifest.id.clone(), action_id.to_string(), workspace_id),
             RuntimeAction {
                 view,
                 options_json: options_json.to_string(),
@@ -222,6 +234,12 @@ impl AddonManager {
             },
         );
         Ok(())
+    }
+
+    /// Remove all runtime action state for a workspace.
+    pub async fn clear_workspace_actions(&self, workspace_id: i32) {
+        let mut actions = self.runtime_actions.lock().await;
+        actions.retain(|(_addon_id, _action_id, ws_id), _| *ws_id != workspace_id);
     }
 
     pub async fn list_addon_meta(&self) -> Vec<AddonMeta> {
@@ -237,7 +255,7 @@ impl AddonManager {
             .collect()
     }
 
-    pub async fn get_addon_actions(&self, addon_id: &str) -> Vec<ActionInfo> {
+    pub async fn get_addon_actions(&self, addon_id: &str, workspace_id: i32) -> Vec<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
         let entry = match self
             .addons
@@ -251,21 +269,21 @@ impl AddonManager {
             .manifest
             .action
             .iter()
-            .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions))
+            .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
             .collect()
     }
 
-    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str) -> Option<ActionInfo> {
+    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str, workspace_id: i32) -> Option<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
         let entry = self
             .addons
             .values()
             .find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)?;
         let a = entry.manifest.action.iter().find(|a| a.id == action_id)?;
-        Some(build_action_info(&entry.manifest.id, a, &runtime_actions))
+        Some(build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
     }
 
-    pub async fn get_all_actions(&self) -> HashMap<String, Vec<ActionInfo>> {
+    pub async fn get_all_actions(&self, workspace_id: i32) -> HashMap<String, Vec<ActionInfo>> {
         let runtime_actions = self.runtime_actions.lock().await;
         let mut result = HashMap::new();
         for entry in self.addons.values() {
@@ -273,14 +291,14 @@ impl AddonManager {
                 .manifest
                 .action
                 .iter()
-                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions))
+                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
                 .collect();
             result.insert(entry.manifest.id.clone(), actions);
         }
         result
     }
 
-    pub async fn get_addon_manifest(&self, addon_id: &str) -> Option<AddonInfo> {
+    pub async fn get_addon_manifest(&self, addon_id: &str, workspace_id: i32) -> Option<AddonInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
         let entry = self
             .addons
@@ -321,7 +339,7 @@ impl AddonManager {
                 .manifest
                 .action
                 .iter()
-                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions))
+                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
                 .collect(),
             config: entry
                 .manifest
@@ -343,11 +361,10 @@ impl AddonManager {
                         .collect(),
                 })
                 .collect(),
-            keybindings: build_keybindings(&entry.manifest),
         })
     }
 
-    pub async fn list_addons(&self) -> Vec<AddonInfo> {
+    pub async fn list_addons(&self, workspace_id: i32) -> Vec<AddonInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
         self.addons
             .values()
@@ -385,7 +402,7 @@ impl AddonManager {
                         .manifest
                         .action
                         .iter()
-                        .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions))
+                        .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
                         .collect(),
                     config: entry
                         .manifest
@@ -407,7 +424,6 @@ impl AddonManager {
                                 .collect(),
                         })
                         .collect(),
-                    keybindings: build_keybindings(&entry.manifest),
                 }
             })
             .collect()

@@ -38,7 +38,7 @@ export function KeyCaptureDialog() {
   // Use the current leader from the store, falling back to LEADER
   const currentLeader = useLeaderStore((s) => s.leaderKey)
   const leaderKeys = currentLeader.length > 0 ? currentLeader : LEADER
-  const leaderCfg = resolveLeaderConfig({ keys: leaderKeys, timeoutMs: IDLE_COMMIT_MS })
+  const leaderCfg = resolveLeaderConfig({ keys: leaderKeys })
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // `useCallback` snapshots the recorded state by closure; commit through the ref
   // (synced every render) so the idle timer resolves what's actually recorded

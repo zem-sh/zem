@@ -241,6 +241,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
                             addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
                                 "pane_id": 0,
                                 "cwd": cwd,
+                                "workspace_id": ws.id,
                             })).await;
                         }
                     }

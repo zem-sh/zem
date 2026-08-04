@@ -11,18 +11,20 @@ name = "stats"
 
 [[pane.command]]
 name = "get_stats"
-read_only = true
+kind = "query"
 
 [[pane.command]]
 name = "get_processes"
-read_only = true
-
-[[pane.command]]
-name = "status"
-read_only = true
-
-[[pane.command]]
-name = "kill_process"
+kind = "query"
 
 [[pane.command]]
 name = "process_details"
+kind = "query"
+
+[[pane.command]]
+name = "status"
+kind = "query"
+
+[[pane.command]]
+name = "kill_process"
+kind = "mutation"

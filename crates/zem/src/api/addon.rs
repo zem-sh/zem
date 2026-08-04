@@ -1,7 +1,8 @@
 use std::sync::Arc;
-use axum::extract::{Extension, Path};
+use axum::extract::{Extension, Path, Query};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use serde::Deserialize;
 
 use super::api_types::*;
 use super::context::AppContext;
@@ -9,6 +10,11 @@ use super::guard::{check_workspace_access, Permission};
 use super::helpers::{get_workspace_id_for_pane, Result, forbidden};
 use super::middleware::AuthUser;
 use crate::types::UserRole;
+
+#[derive(Deserialize)]
+pub struct WorkspaceQuery {
+    pub workspace_id: Option<i32>,
+}
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -36,10 +42,8 @@ pub fn router() -> Router<()> {
         .route("/{addon_id}", get(get_addon).delete(uninstall_addon))
         .route("/{addon_id}/manifest", get(get_addon_manifest))
         .route("/{addon_id}/update", post(update_addon))
-        .route(
-            "/{addon_id}/commands/{command}",
-            post(execute_addon_command),
-        )
+        .route("/{addon_id}/queries/{query}", post(execute_addon_query))
+        .route("/{addon_id}/mutations/{mutation}", post(execute_addon_mutation))
         .route("/{addon_id}/actions/{action_id}", put(update_action))
         .route("/{addon_id}/actions", get(get_addon_actions))
         .route("/{addon_id}/actions/{action_id}", get(get_addon_action))
@@ -72,8 +76,10 @@ pub async fn list_addons(
 pub async fn get_addon_manifest(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
+    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let manifest = ctx.addon_manager.get_addon_manifest(&addon_id).await
+    let ws = query.workspace_id.unwrap_or(0);
+    let manifest = ctx.addon_manager.get_addon_manifest(&addon_id, ws).await
         .ok_or_else(|| super::helpers::not_found("Addon not found"))?;
 
     let result = serde_json::json!({
@@ -84,7 +90,7 @@ pub async fn get_addon_manifest(
         "author": manifest.author,
         "commands": manifest.commands.into_iter().map(|c| serde_json::json!({
             "name": c.name,
-            "read_only": c.read_only,
+            "kind": c.kind.as_str(),
             "description": c.description,
             "pane": c.pane,
             "title": c.title,
@@ -114,6 +120,7 @@ pub async fn get_addon_manifest(
             let mut action_json = serde_json::json!({
                 "id": a.id,
                 "action": a.action,
+                "kind": a.kind.as_str(),
                 "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
@@ -137,15 +144,6 @@ pub async fn get_addon_manifest(
                 })).collect::<Vec<_>>(),
             })
         }).collect::<Vec<_>>(),
-        "keybindings": manifest.keybindings.into_iter().map(|k| serde_json::json!({
-            "id": k.id,
-            "keys": k.keys,
-            "command": k.command,
-            "pane": k.pane,
-            "description": k.description,
-            "scope": k.scope,
-            "group": k.group,
-        })).collect::<Vec<_>>(),
     });
 
     Ok(Json(ApiResponse { data: result }))
@@ -154,8 +152,10 @@ pub async fn get_addon_manifest(
 pub async fn get_addon_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
+    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let actions = ctx.addon_manager.get_addon_actions(&addon_id).await;
+    let ws = query.workspace_id.unwrap_or(0);
+    let actions = ctx.addon_manager.get_addon_actions(&addon_id, ws).await;
     let result: Vec<serde_json::Value> = actions.into_iter().map(|a| {
         let badge = a.badge.map(|b| serde_json::json!({
             "value": b.value, "color": b.color,
@@ -163,6 +163,7 @@ pub async fn get_addon_actions(
         let mut action_json = serde_json::json!({
             "id": a.id,
             "action": a.action,
+            "kind": a.kind.as_str(),
             "view": a.view.into_iter().map(|e| serde_json::json!({
                 "type": e.element_type, "value": e.value, "color": e.color,
             })).collect::<Vec<_>>(),
@@ -181,8 +182,10 @@ pub async fn get_addon_actions(
 pub async fn get_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
+    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let action = ctx.addon_manager.get_addon_action(&addon_id, &action_id).await
+    let ws = query.workspace_id.unwrap_or(0);
+    let action = ctx.addon_manager.get_addon_action(&addon_id, &action_id, ws).await
         .ok_or_else(|| super::helpers::not_found("Action not found"))?;
 
     let badge = action.badge.map(|b| serde_json::json!({
@@ -191,6 +194,7 @@ pub async fn get_addon_action(
     let mut action_json = serde_json::json!({
         "id": action.id,
         "action": action.action,
+        "kind": action.kind.as_str(),
         "view": action.view.into_iter().map(|e| serde_json::json!({
             "type": e.element_type, "value": e.value, "color": e.color,
         })).collect::<Vec<_>>(),
@@ -206,8 +210,10 @@ pub async fn get_addon_action(
 
 pub async fn get_all_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
+    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let all_actions = ctx.addon_manager.get_all_actions().await;
+    let ws = query.workspace_id.unwrap_or(0);
+    let all_actions = ctx.addon_manager.get_all_actions(ws).await;
     let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_actions.into_iter().map(|(addon_id, actions)| {
         let items: Vec<serde_json::Value> = actions.into_iter().map(|a| {
             let badge = a.badge.map(|b| serde_json::json!({
@@ -216,6 +222,7 @@ pub async fn get_all_actions(
             let mut action_json = serde_json::json!({
                 "id": a.id,
                 "action": a.action,
+                "kind": a.kind.as_str(),
                 "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
@@ -233,35 +240,69 @@ pub async fn get_all_actions(
     Ok(Json(ApiResponse { data: serde_json::json!(result) }))
 }
 
-#[utoipa::path(post, path = "/api/addon/{addon_id}/commands/{command}", tag = "addons",
-    request_body = ExecuteAddonCommandBody,
-    responses((status = 200, body = ApiResponse<ExecuteAddonCommandResponse>))
+#[utoipa::path(post, path = "/api/addon/{addon_id}/queries/{query}", tag = "addons",
+    request_body = ExecuteAddonOperationBody,
+    responses((status = 200, body = ApiResponse<ExecuteAddonOperationResponse>))
 )]
-pub async fn execute_addon_command(
+pub async fn execute_addon_query(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Path((addon_id, command)): Path<(String, String)>,
+    Path((addon_id, query)): Path<(String, String)>,
     auth: AuthUser,
-    Json(body): Json<ExecuteAddonCommandBody>,
-) -> Result<Json<ApiResponse<ExecuteAddonCommandResponse>>> {
-    // Viewers may run read-only (data-fetch) commands but must not run mutating
-    // addon commands/actions. Resolve the workspace from the request body (the
-    // frontend always sends it) or from the target pane, then enforce the
-    // required permission (Write for mutating, Read for read-only).
+    Json(body): Json<ExecuteAddonOperationBody>,
+) -> Result<Json<ApiResponse<ExecuteAddonOperationResponse>>> {
+    execute_addon_operation(
+        &ctx,
+        &auth,
+        Permission::Read,
+        crate::addon_manager::CommandKind::Query,
+        &addon_id,
+        &query,
+        body,
+    )
+    .await
+}
+
+#[utoipa::path(post, path = "/api/addon/{addon_id}/mutations/{mutation}", tag = "addons",
+    request_body = ExecuteAddonOperationBody,
+    responses((status = 200, body = ApiResponse<ExecuteAddonOperationResponse>))
+)]
+pub async fn execute_addon_mutation(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((addon_id, mutation)): Path<(String, String)>,
+    auth: AuthUser,
+    Json(body): Json<ExecuteAddonOperationBody>,
+) -> Result<Json<ApiResponse<ExecuteAddonOperationResponse>>> {
+    execute_addon_operation(
+        &ctx,
+        &auth,
+        Permission::Write,
+        crate::addon_manager::CommandKind::Mutation,
+        &addon_id,
+        &mutation,
+        body,
+    )
+    .await
+}
+
+/// Resolve workspace access for the operation, then dispatch it to the addon.
+/// The permission is inherent in the endpoint: queries are read-only (Read),
+/// mutations require write access. No manifest lookup is needed — the kind is
+/// self-explanatory.
+async fn execute_addon_operation(
+    ctx: &AppContext,
+    auth: &AuthUser,
+    required: Permission,
+    kind: crate::addon_manager::CommandKind,
+    addon_id: &str,
+    operation: &str,
+    body: ExecuteAddonOperationBody,
+) -> Result<Json<ApiResponse<ExecuteAddonOperationResponse>>> {
     let pane_id = body.pane_id.unwrap_or(0);
-    let required = if ctx
-        .addon_manager
-        .is_command_read_only(&addon_id, body.pane.as_deref(), &command)
-        .await
-    {
-        Permission::Read
-    } else {
-        Permission::Write
-    };
     if let Some(ws_id) = body.workspace_id {
-        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+        check_workspace_access(ctx, ws_id, auth, &required).await?;
     } else if pane_id > 0 {
         if let Some(ws_id) = get_workspace_id_for_pane(&ctx.db, pane_id).await {
-            check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+            check_workspace_access(ctx, ws_id, auth, &required).await?;
         }
     }
 
@@ -275,14 +316,32 @@ pub async fn execute_addon_command(
         None
     };
 
-    let result = ctx.addon_manager.execute_addon_command(
-        &addon_id,
-        &command,
-        body.params.unwrap_or_default().as_bytes(),
-        body.pane.as_deref(),
-        if pane_id == 0 { None } else { Some(pane_id) },
-        resolved_cwd.as_deref(),
-    ).await?;
+    let result = match kind {
+        crate::addon_manager::CommandKind::Query => {
+            ctx.addon_manager
+                .execute_addon_query(
+                    addon_id,
+                    operation,
+                    body.params.unwrap_or_default().as_bytes(),
+                    body.pane.as_deref(),
+                    if pane_id == 0 { None } else { Some(pane_id) },
+                    resolved_cwd.as_deref(),
+                )
+                .await?
+        }
+        crate::addon_manager::CommandKind::Mutation => {
+            ctx.addon_manager
+                .execute_addon_mutation(
+                    addon_id,
+                    operation,
+                    body.params.unwrap_or_default().as_bytes(),
+                    body.pane.as_deref(),
+                    if pane_id == 0 { None } else { Some(pane_id) },
+                    resolved_cwd.as_deref(),
+                )
+                .await?
+        }
+    };
 
     let is_final = result.get("is_final").and_then(|v| v.as_bool()).unwrap_or(true);
     let payload_str = result.get("payload").and_then(|v| v.as_str()).unwrap_or("");
@@ -297,7 +356,7 @@ pub async fn execute_addon_command(
     };
 
     Ok(Json(ApiResponse {
-        data: ExecuteAddonCommandResponse {
+        data: ExecuteAddonOperationResponse {
             is_final,
             result: payload,
             error: error.to_string(),
@@ -312,8 +371,10 @@ pub async fn execute_addon_command(
 pub async fn update_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
+    Query(query): Query<WorkspaceQuery>,
     Json(body): Json<UpdateActionBody>,
 ) -> Result<axum::http::StatusCode> {
+    let ws = query.workspace_id.unwrap_or(0);
     let view: Vec<crate::addon_manager::StatusElement> = body.view.into_iter().map(|e| {
         crate::addon_manager::StatusElement {
             element_type: e.element_type,
@@ -323,7 +384,7 @@ pub async fn update_action(
     }).collect();
 
     ctx.addon_manager.update_action(
-        &addon_id, &action_id, view, &body.options_json.unwrap_or_default(), None,
+        &addon_id, &action_id, ws, view, &body.options_json.unwrap_or_default(), None,
     ).await?;
 
     Ok(axum::http::StatusCode::OK)
@@ -527,7 +588,7 @@ pub async fn get_global_positions(
     // Build manifest metadata lookup: (addon_id, action_id) -> (title, icon, description)
     let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id, 0).await {
             for action in &manifest.actions {
                 meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
             }
@@ -657,7 +718,7 @@ pub async fn get_effective_positions(
     // Build metadata lookup from manifests
     let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id, 0).await {
             for action in &manifest.actions {
                 meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
             }
@@ -731,7 +792,7 @@ pub async fn get_global_collection_settings(
 
     let mut current_collections: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     for meta in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id, 0).await {
             for (id, _name) in &manifest.collections {
                 current_collections.insert((meta.id.clone(), id.clone()));
             }
@@ -753,7 +814,7 @@ pub async fn get_global_collection_settings(
     }
 
     for meta in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id).await {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta.id, 0).await {
             for (id, _name) in &manifest.collections {
                 let key = (meta.id.clone(), id.clone());
                 if !seen.contains(&key) {

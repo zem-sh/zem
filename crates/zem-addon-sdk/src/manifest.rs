@@ -3,9 +3,7 @@ use crate::builders::Addon;
 fn serialize_commands(commands: &[crate::builders::Command], prefix: &str, toml: &mut String) {
     for cmd in commands {
         toml.push_str(&format!("\n{}\nname = \"{}\"\n", prefix, cmd.name));
-        if cmd.read_only {
-            toml.push_str("read_only = true\n");
-        }
+        toml.push_str(&format!("kind = \"{}\"\n", cmd.kind.as_str()));
         for opt in &cmd.options {
             toml.push_str(&format!(
                 "\n{}.option\nname = \"{}\"\nlabel = \"{}\"\ntype = \"{}\"\n",
@@ -46,6 +44,9 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
 
     for action in &addon.actions {
         toml.push_str(&format!("\n[[action]]\nid = \"{}\"\n", action.id));
+        if action.kind == crate::builders::CommandKind::Query {
+            toml.push_str("kind = \"query\"\n");
+        }
         if !action.title.is_empty() {
             toml.push_str(&format!("title = \"{}\"\n", action.title));
         }
@@ -71,25 +72,6 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         }
         for choice in &field.choices {
             toml.push_str(&format!("\n[[config.choice]]\nvalue = \"{}\"\nlabel = \"{}\"\n", choice.value, choice.label));
-        }
-    }
-
-    for keybinding in &addon.keybindings {
-        toml.push_str(&format!(
-            "\n[[keybinding]]\nid = \"{}\"\nkeys = \"{}\"\ncommand = \"{}\"\n",
-            keybinding.id, keybinding.keys, keybinding.command
-        ));
-        if !keybinding.pane.is_empty() {
-            toml.push_str(&format!("pane = \"{}\"\n", keybinding.pane));
-        }
-        if !keybinding.description.is_empty() {
-            toml.push_str(&format!("description = \"{}\"\n", keybinding.description));
-        }
-        if !keybinding.scope.is_empty() && keybinding.scope != "workspace" {
-            toml.push_str(&format!("scope = \"{}\"\n", keybinding.scope));
-        }
-        if !keybinding.group.is_empty() {
-            toml.push_str(&format!("group = \"{}\"\n", keybinding.group));
         }
     }
 

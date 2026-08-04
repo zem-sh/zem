@@ -25,12 +25,13 @@ function getCurrentUserUuid(): string {
   return _userUuid
 }
 
-export async function addonCommand<T>(
-  command: string,
+async function addonOperation<T>(
+  kind: 'queries' | 'mutations',
+  name: string,
   params: Record<string, unknown>,
   paneId?: number,
 ): Promise<T> {
-  const res = await fetch(`${_serverUrl}/api/addon/com.zem.explorer/commands/${command}`, {
+  const res = await fetch(`${_serverUrl}/api/addon/com.zem.explorer/${kind}/${name}`, {
     method: 'POST',
     headers: apiHeaders(),
     body: JSON.stringify({
@@ -57,8 +58,24 @@ export async function addonCommand<T>(
   }
 }
 
+export async function addonQuery<T>(
+  query: string,
+  params: Record<string, unknown>,
+  paneId?: number,
+): Promise<T> {
+  return addonOperation<T>('queries', query, params, paneId)
+}
+
+export async function addonMutation<T>(
+  mutation: string,
+  params: Record<string, unknown>,
+  paneId?: number,
+): Promise<T> {
+  return addonOperation<T>('mutations', mutation, params, paneId)
+}
+
 export async function fetchHomeDir(): Promise<string> {
-  const res = await addonCommand<{ path: string }>('get_home_dir', {})
+  const res = await addonQuery<{ path: string }>('get_home_dir', {})
   return res.path
 }
 
@@ -127,7 +144,7 @@ export function useRemoteConnection() {
 
   const listDirectory = useCallback(
     async (path: string) => {
-      const res = await addonCommand<{ items: import('../types').FileEntry[] }>(
+      const res = await addonQuery<{ items: import('../types').FileEntry[] }>(
         'list_directory',
         withConnection({ path, show_hidden: true }),
       )
@@ -138,7 +155,7 @@ export function useRemoteConnection() {
 
   const readFile = useCallback(
     async (path: string) => {
-      const res = await addonCommand<{ content: string; size: number }>(
+      const res = await addonQuery<{ content: string; size: number }>(
         'read_file',
         withConnection({ path }),
       )
@@ -149,21 +166,21 @@ export function useRemoteConnection() {
 
   const writeFile = useCallback(
     async (path: string, data: string) => {
-      await addonCommand('write_file', withConnection({ path, content: data }))
+      await addonMutation('write_file', withConnection({ path, content: data }))
     },
     [remote, withConnection],
   )
 
   const deleteEntry = useCallback(
     async (path: string) => {
-      await addonCommand('delete_entry', withConnection({ path }))
+      await addonMutation('delete_entry', withConnection({ path }))
     },
     [remote, withConnection],
   )
 
   const renameEntry = useCallback(
     async (oldPath: string, newPath: string) => {
-      await addonCommand('rename_entry', withConnection({ from: oldPath, to: newPath }))
+      await addonMutation('rename_entry', withConnection({ from: oldPath, to: newPath }))
     },
     [remote, withConnection],
   )
@@ -171,9 +188,9 @@ export function useRemoteConnection() {
   const createEntry = useCallback(
     async (path: string, isDir: boolean) => {
       if (isDir) {
-        await addonCommand('create_directory', withConnection({ path }))
+        await addonMutation('create_directory', withConnection({ path }))
       } else {
-        await addonCommand('write_file', withConnection({ path, content: '' }))
+        await addonMutation('write_file', withConnection({ path, content: '' }))
       }
     },
     [remote, withConnection],

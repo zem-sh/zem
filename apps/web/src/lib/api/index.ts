@@ -12,7 +12,7 @@ export { addonApi, actionApi, addonCollectionApi } from './addon'
 export { presetApi } from './preset'
 export { notificationApi } from './notification'
 export { adminApi } from './admin'
-export { commandApi } from './command'
+export { queryApi, mutationApi } from './command'
 export { workspaceApi } from './workspace'
 
 // ─── Utilities ────────────────────────────────────────────────────────────────

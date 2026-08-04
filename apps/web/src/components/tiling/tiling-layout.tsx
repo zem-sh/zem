@@ -108,16 +108,6 @@ export default function TilingLayout() {
       const project = state.projects[state.focusedWs]
       if (!project) return
 
-      // Opening a pane action should reuse the pane for this project when it
-      // already exists instead of creating duplicate version-control panes.
-      const existingPane = project.tabs
-        .flatMap(tab => tab.panes)
-        .find(pane => pane.kind === kind)
-      if (existingPane) {
-        state.focusPaneById(existingPane.id)
-        return
-      }
-
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
       pendingPaneKindsRef.current.add(kind)

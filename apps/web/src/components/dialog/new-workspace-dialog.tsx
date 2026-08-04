@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { apiFetch, addonCommand } from '@/lib/api-client'
+import { apiFetch, addonQuery } from '@/lib/api-client'
 import { Search, Folder, Check, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
@@ -74,7 +74,7 @@ export function NewWorkspaceDialog({ open, onOpenChange, onCreate, loading }: Ne
     setShowDropdown(true)
 
     try {
-      const result = await addonCommand<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('com.zem.explorer', 'search_dirs', { query, limit: 20 }, 'explorer')
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

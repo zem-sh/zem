@@ -27,7 +27,7 @@ export function useGitHub() {
   const callPaneQuery = useCallback(async (method: string, payload?: any) => {
     try {
       const params = JSON.stringify(payload || {})
-      const result = await getAddonApi().runPaneCommand('version-control', method, params, paneIdRef.current ?? undefined)
+      const result = await getAddonApi().runPaneQuery('version-control', method, params, paneIdRef.current ?? undefined)
       return result
     } catch (err) {
       console.error(`GitHub query ${method} failed:`, err)
@@ -38,7 +38,7 @@ export function useGitHub() {
   const callPaneMutation = useCallback(async (method: string, payload?: any) => {
     try {
       const params = JSON.stringify(payload || {})
-      const result = await getAddonApi().runPaneCommand('version-control', method, params, paneIdRef.current ?? undefined)
+      const result = await getAddonApi().runPaneMutation('version-control', method, params, paneIdRef.current ?? undefined)
       return result
     } catch (err) {
       console.error(`GitHub mutation ${method} failed:`, err)
