@@ -1,10 +1,11 @@
-import { useEffect, useRef, useLayoutEffect } from 'react'
+import { useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { usePane, type PaneComponentProps } from '@zem/pane'
 import { GitBranch } from '@mynaui/icons-react'
 import { useStore } from './store'
 import { useGit, setAddonApi } from './hooks/use-git'
 import { useGitHub } from './hooks/use-github'
 import { useVCKeyboard } from './hooks/use-vc-keyboard'
+import { useVCSettings } from './settings-store'
 import { vcSettingsSchema } from './settings-schema'
 import { Tabs } from './components/tabs'
 import { Toolbar } from './components/toolbar'
@@ -49,10 +50,13 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     setCommitMessage,
     setShowDiff,
     setDiffContent,
+    setVisualSelection,
   } = useStore()
 
   const git = useGit()
   const github = useGitHub()
+  const { confirmDiscard } = useVCSettings()
+  const [batchBusy, setBatchBusy] = useState(false)
   const indicatorRef = useRef<HTMLDivElement>(null)
   const changesContainerRef = useRef<HTMLDivElement>(null)
   const refreshingRef = useRef(false)
@@ -106,6 +110,52 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     }
   }
 
+  // ── Batch actions over the visual selection ────────────────────────────────
+  // A selected path is either a leaf file (present in status.files) or a folder
+  // row (not in the flat list — staging/discarding its path covers the subtree).
+  const handleStageSelected = async () => {
+    if (batchBusy) return
+    setBatchBusy(true)
+    try {
+      const files = useStore.getState().status?.files ?? []
+      for (const path of visualSelection) {
+        const f = files.find((x) => x.path === path)
+        if (f && f.staged) continue // already staged — skip
+        await git.stageFile(path)
+      }
+      setVisualSelection([])
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  const handleDiscardSelected = async () => {
+    if (batchBusy) return
+    const files = useStore.getState().status?.files ?? []
+    const paths = visualSelection.filter((path) => {
+      const f = files.find((x) => x.path === path)
+      return !f || f.status !== 'untracked'
+    })
+    if (paths.length === 0) {
+      setVisualSelection([])
+      return
+    }
+    if (confirmDiscard && !window.confirm(`Discard changes to ${paths.length} item(s)?`)) return
+    setBatchBusy(true)
+    try {
+      for (const path of paths) {
+        await git.discardFile(path)
+      }
+      setVisualSelection([])
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  const handleClearSelection = () => {
+    if (!batchBusy) setVisualSelection([])
+  }
+
   const handleShowDiff = async (filePath: string, staged = false) => {
     const file = (status?.files ?? []).find((f) => f.path === filePath)
     if (file?.status === 'conflict') {
@@ -128,6 +178,16 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     }
   }
 
+  // ── Auto-select the first change once status loads ───────────────────────
+  // Without this the indicator is hidden until the first J/K press. Uses the
+  // same DOM rows the keyboard navigates, so the selection lands on a real row.
+  useEffect(() => {
+    if (loading || !status || selectedFile) return
+    const container = changesContainerRef.current
+    const first = container?.querySelector<HTMLElement>('[data-path]')
+    if (first?.dataset.path) setSelectedFile(first.dataset.path)
+  }, [status, loading, selectedFile, setSelectedFile])
+
   // ── Selection indicator bar ─────────────────────────────────────────────
   useLayoutEffect(() => {
     const el = indicatorRef.current
@@ -148,6 +208,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   useVCKeyboard({
     paneId,
     isFocused,
+    containerRef: changesContainerRef,
     onStage: git.stageFile,
     onUnstage: git.unstageFile,
     onDiscard: git.discardFile,
@@ -251,7 +312,6 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
 
                 <ChangesList
                   status={status}
-                  selectedFile={selectedFile}
                   visualSelection={visualSelection}
                   onSelect={setSelectedFile}
                   onStage={git.stageFile}
@@ -287,6 +347,11 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
               untrackedCount={untrackedFiles.length}
               deletedCount={deletedFiles.length}
               loading={loading}
+              selectedCount={visualSelection.length}
+              busy={batchBusy}
+              onStageSelected={() => void handleStageSelected()}
+              onDiscardSelected={() => void handleDiscardSelected()}
+              onClearSelection={handleClearSelection}
             />
           )}
         </>

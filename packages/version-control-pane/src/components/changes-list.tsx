@@ -7,7 +7,6 @@ import { Button } from './ui/button'
 
 interface ChangesListProps {
   status: GitStatus
-  selectedFile: string | null
   visualSelection: string[]
   onSelect: (path: string | null) => void
   onStage: (path: string) => void
@@ -34,7 +33,6 @@ function hasTrackedChanges(node: ChangedFileNode): boolean {
 interface TreeNodeProps {
   node: ChangedFileNode
   depth: number
-  selectedFile: string | null
   visualSelection: string[]
   onSelect: (path: string | null) => void
   onStage: (path: string) => void
@@ -46,7 +44,6 @@ interface TreeNodeProps {
 function TreeNode({
   node,
   depth,
-  selectedFile,
   visualSelection,
   onSelect,
   onStage,
@@ -63,19 +60,19 @@ function TreeNode({
       status: node.status ?? 'modified',
       staged: node.staged,
     }
+    // Indentation lives on the row itself (not a wrapper) so the selected
+    // background spans the full width, matching folder rows.
     return (
-      <div style={{ paddingLeft: `${depth * 12 + 14}px` }}>
-        <FileItem
-          file={file}
-          selected={selectedFile === node.path}
-          multiSelected={visualSelection.includes(node.path)}
-          onSelect={onSelect}
-          onStage={onStage}
-          onUnstage={onUnstage}
-          onDiscard={onDiscard}
-          onShowDiff={onShowDiff}
-        />
-      </div>
+      <FileItem
+        file={file}
+        depth={depth}
+        multiSelected={visualSelection.includes(node.path)}
+        onSelect={onSelect}
+        onStage={onStage}
+        onUnstage={onUnstage}
+        onDiscard={onDiscard}
+        onShowDiff={onShowDiff}
+      />
     )
   }
 
@@ -85,13 +82,19 @@ function TreeNode({
   return (
     <div>
       <div
-        className={`flex items-center gap-1.5 pr-2 py-1 cursor-pointer transition-colors ${isHovered ? 'bg-accent/30' : ''
+        data-path={node.path}
+        data-is-dir
+        onClick={() => onSelect(node.path)}
+        className={`flex items-center gap-1.5 pr-2 py-1 cursor-pointer transition-colors ${visualSelection.includes(node.path)
+            ? 'bg-accent/30'
+            : isHovered ? 'bg-accent/30' : ''
           }`}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
         <button
+          data-chevron
           onClick={() => setExpanded((e) => !e)}
           className="p-0.5 rounded hover:bg-accent transition-colors flex-shrink-0"
         >
@@ -156,7 +159,6 @@ function TreeNode({
             key={child.path}
             node={child}
             depth={depth + 1}
-            selectedFile={selectedFile}
             visualSelection={visualSelection}
             onSelect={onSelect}
             onStage={onStage}
@@ -218,7 +220,6 @@ function buildTree(files: ChangedFile[]): ChangedFileNode[] {
 
 export function ChangesList({
   status,
-  selectedFile,
   visualSelection,
   onSelect,
   onStage,
@@ -239,7 +240,6 @@ export function ChangesList({
             key={node.path}
             node={node}
             depth={0}
-            selectedFile={selectedFile}
             visualSelection={visualSelection}
             onSelect={onSelect}
             onStage={onStage}

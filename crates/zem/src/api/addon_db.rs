@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixListener;
 
@@ -75,7 +75,7 @@ pub async fn serve_addon_db(
     }
 }
 
-async fn handle_request(db: &Database, addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, msg: JsonMessage) -> JsonMessage {
+async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, msg: JsonMessage) -> JsonMessage {
     let method = match &msg.method {
         Some(m) => m.as_str(),
         None => {
@@ -213,7 +213,7 @@ async fn handle_get_extra(db: &Database, params: &serde_json::Value) -> Result<s
     Ok(serde_json::json!({ "extra": extra }))
 }
 
-async fn handle_set_cwd(db: &Database, addon_manager: &AddonManager, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
 
@@ -221,10 +221,17 @@ async fn handle_set_cwd(db: &Database, addon_manager: &AddonManager, params: &se
         .await
         .map_err(|e| e.to_string())?;
 
-    addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-        "pane_id": pane_id,
-        "cwd": cwd,
-    })).await;
+    // Fire cwd_changed asynchronously. This handler is invoked from inside an
+    // addon command round-trip (e.g. the explorer addon's `save_state` mutation
+    // calls ctx.set_cwd), and fire_app_event sends `on_app_event` back to every
+    // addon over the SAME host→addon JsonClients. Awaiting it here deadlocks:
+    // the addon that issued the request cannot answer `cwd_changed` until its
+    // command completes, which cannot complete until this response is written.
+    let addon_manager = addon_manager.clone();
+    let payload = serde_json::json!({ "pane_id": pane_id, "cwd": cwd });
+    tokio::spawn(async move {
+        addon_manager.fire_app_event("cwd_changed", &payload).await;
+    });
 
     Ok(serde_json::Value::Null)
 }

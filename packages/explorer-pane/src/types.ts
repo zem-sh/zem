@@ -73,3 +73,17 @@ export interface ActiveRemoteConnection {
   label: string
   rootPath: string
 }
+
+// ── Persisted explorer state (survives page refreshes) ─────────────────────
+// Stored server-side in the pane's `extra` (returned as `params.explorer` on
+// mount) and in `panes.cwd` for local browsing. Only the connection *id* is
+// persisted — credentials stay in the saved-connections store, and the config
+// is looked up fresh on restore (so edits to a connection are picked up).
+// `connectionId` is null when the user was browsing the local filesystem
+// without an explicit connection.
+export interface ExplorerPersistedState {
+  type: RemoteConnectionType
+  connectionId: string | null
+  rootPath: string
+  path: string
+}

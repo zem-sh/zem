@@ -25,13 +25,18 @@ function getCurrentUserUuid(): string {
   return _userUuid
 }
 
-export async function addonCommand<T>(command: string, params: Record<string, unknown>): Promise<T> {
+export async function addonCommand<T>(
+  command: string,
+  params: Record<string, unknown>,
+  paneId?: number,
+): Promise<T> {
   const res = await fetch(`${_serverUrl}/api/addon/com.zem.explorer/commands/${command}`, {
     method: 'POST',
     headers: apiHeaders(),
     body: JSON.stringify({
       params: JSON.stringify({ ...params, user_uuid: getCurrentUserUuid() }),
       pane: 'explorer',
+      pane_id: paneId,
       workspace_id: _workspaceId,
     }),
   })

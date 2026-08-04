@@ -6,7 +6,7 @@ import { Button } from './ui/button'
 
 interface FileItemProps {
   file: ChangedFile
-  selected: boolean
+  depth: number
   multiSelected: boolean
   onSelect: (path: string) => void
   onStage: (path: string) => void
@@ -40,7 +40,7 @@ const statusIndicators: Record<string, { label: string; color: string }> = {
 
 export function FileItem({
   file,
-  selected,
+  depth,
   multiSelected,
   onSelect,
   onStage,
@@ -64,7 +64,8 @@ export function FileItem({
   return (
     <div
       data-path={file.path}
-      className={`flex items-center gap-1.5 pr-3 py-1 cursor-pointer transition-colors ${selected ? 'bg-accent/50' : multiSelected ? 'bg-accent/30' : isHovered ? 'bg-accent/30' : ''
+      style={{ paddingLeft: `${depth * 12 + 14}px` }}
+      className={`flex items-center gap-1.5 pr-3 py-1 cursor-pointer transition-colors ${multiSelected ? 'bg-accent/30' : isHovered ? 'bg-accent/30' : ''
         }`}
       onClick={handleClick}
       onMouseEnter={() => setIsHovered(true)}

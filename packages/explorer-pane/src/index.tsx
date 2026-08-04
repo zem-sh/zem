@@ -10,7 +10,7 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
 
 // Access the shared paneRegistry via the global bridge
 const paneRegistry = (window as any).__zemPaneRegistry
-import type { FileEntry, InlineInput, RemoteConnectionConfig } from './types'
+import type { FileEntry, InlineInput, RemoteConnectionConfig, ExplorerPersistedState } from './types'
 import { sortEntries } from './utils'
 import { setSelectedPath as storeSetSelectedPath } from './store'
 import { Toolbar } from './components/toolbar'
@@ -239,9 +239,12 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [setSelectedPath])
 
   // ── Connection handling ────────────────────────────────────────────────────
-  const handleConnect = useCallback((config: RemoteConnectionConfig, rootPath: string) => {
+  const lastSavedRef = useRef('')
+  // `initialPath` lets a restore jump straight to the last visited folder
+  // instead of landing on the connection root.
+  const handleConnect = useCallback((config: RemoteConnectionConfig, rootPath: string, initialPath?: string) => {
     remote.connect(config, rootPath)
-    const path = rootPath || ''
+    const path = initialPath || rootPath || ''
     if (path) {
       setHistory([])
       setHistoryIndex(-1)
@@ -264,7 +267,39 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     setEntries(null)
     setLoading(false)
     setCurrentPath(null)
-  }, [remote])
+    // Forget the last connection so a page refresh doesn't auto-reconnect.
+    lastSavedRef.current = ''
+    addonCommand('save_state', {
+      pane_id: paneId,
+      state: { type: 'local', connectionId: null, rootPath: '', path: '' },
+    }, paneId).catch(() => {})
+  }, [remote, paneId])
+
+  // ── Persist connection + current directory (like the terminal addon) ──────
+  // The addon writes the state into the pane's `extra` (returned as `params` on
+  // refresh) and into `panes.cwd` for local browsing, so the pane reopens on
+  // the same connection and folder after a page refresh.
+  const persistState = useCallback(async () => {
+    const r = remote.remote
+    await addonCommand('save_state', {
+      pane_id: paneId,
+      state: {
+        type: r.type,
+        connectionId: r.connectionId,
+        rootPath: r.rootPath,
+        path: currentPath ?? '',
+      },
+    }, paneId)
+  }, [remote.remote, currentPath, paneId])
+
+  useEffect(() => {
+    if (entries === null) return
+    const r = remote.remote
+    const key = `${r.type}|${r.connectionId ?? ''}|${currentPath ?? ''}`
+    if (key === lastSavedRef.current) return
+    lastSavedRef.current = key
+    persistState().catch(() => {})
+  }, [currentPath, remote.remote, entries, persistState])
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
   useExplorerKeyboard({
@@ -293,6 +328,11 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   inlineInputRef.current = inlineInput
   const currentPathRef = useRef(currentPath)
   currentPathRef.current = currentPath
+  // Stable refs for the mount-time restore effect (see above).
+  const handleConnectRef = useRef(handleConnect)
+  handleConnectRef.current = handleConnect
+  const paramsRef = useRef(params)
+  paramsRef.current = params
 
   const submitInlineInput = async (value: string) => {
     const input = inlineInputRef.current
@@ -336,10 +376,43 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     }
   }, [entries, handleConnect])
 
-  // ── Auto-connect from launch params (pane opened with a saved preset) ──────
+  // ── Auto-connect on mount (restore persisted state, then launch presets) ──
+  // Runs only while `entries` is still null. The connection callbacks and
+  // `params` are read through refs so the effect deps stay stable — the remote
+  // hook returns a fresh object every render, which would otherwise re-fire
+  // this effect in a loop while the initial load is in flight.
   useEffect(() => {
     if (entries !== null) return
-    const launch = (params as { launch?: { connectionId?: string; rootPath?: string } } | undefined)?.launch
+    const hc = handleConnectRef.current
+    const p = paramsRef.current
+
+    // 1) Restore the last connection + directory from a previous session. The
+    //    saved state arrives in `params` (the pane's `extra`), which the addon
+    //    persists on every connect/navigation. Only the connection *id* is
+    //    stored — the config is re-fetched so credential edits are honored and
+    //    secrets never end up in the pane's `extra`.
+    const saved = (p as { explorer?: ExplorerPersistedState } | undefined)?.explorer
+    if (saved?.path) {
+      if (saved.connectionId) {
+        ;(async () => {
+          try {
+            const res = await addonCommand<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
+            const config = (res.connections || []).find(c => c.id === saved.connectionId)
+            if (config) {
+              const rootPath = saved.rootPath || (config.type === 'local' ? config.path : '/')
+              hc(config, rootPath, saved.path)
+            }
+          } catch {}
+        })()
+      } else {
+        // Plain local browsing — jump straight to the last visited folder.
+        loadDirectoryRef.current(saved.path, false)
+      }
+      return
+    }
+
+    // 2) Launch params (pane opened with a saved preset).
+    const launch = (p as { launch?: { connectionId?: string; rootPath?: string } } | undefined)?.launch
     if (!launch?.connectionId) return
     ;(async () => {
       try {
@@ -347,11 +420,11 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
         const config = (res.connections || []).find(c => c.id === launch.connectionId)
         if (config) {
           const rootPath = launch.rootPath || (config.type === 'local' ? config.path : '/')
-          handleConnect(config, rootPath)
+          hc(config, rootPath)
         }
       } catch {}
     })()
-  }, [entries, params, handleConnect])
+  }, [entries])
 
   // ── Selection indicator ────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -468,8 +541,6 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
                     depth={0}
                     isSelected={selectedPath === entry.path}
                     isMultiSelected={selectedPaths.has(entry.path)}
-                    selectedPath={selectedPath}
-                    selectedPaths={selectedPaths}
                     showHidden={showHidden}
                     treeKey={treeKey}
                     colWidths={colWidths}

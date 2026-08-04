@@ -8,6 +8,8 @@ export type SelectMode = 'NORMAL' | 'VISUAL' | 'VISUAL_LINE'
 interface UseVCKeyboardOptions {
   paneId: number
   isFocused: boolean
+  /** The scroll container holding the changes list. Rows are found via `[data-path]`. */
+  containerRef: React.RefObject<HTMLDivElement | null>
   onStage: (path: string) => void
   onUnstage: (path: string) => void
   onDiscard: (path: string) => void
@@ -17,13 +19,6 @@ interface UseVCKeyboardOptions {
 
 function getEngine(): any {
   return (window as any).__zemKeybindingEngine
-}
-
-// ── Flatten file tree into a navigable list ──────────────────────────────────
-// Currently returns the flat file list from the status. If the tree view
-// introduces collapsed folders, this should walk the visible tree instead.
-function flattenFiles(files: ChangedFile[]): ChangedFile[] {
-  return files
 }
 
 interface Chord {
@@ -43,6 +38,7 @@ interface LocalBinding {
 const BINDINGS: LocalBinding[] = [
   { name: 'moveDown', keys: [{ key: 'j' }], description: 'Move down' },
   { name: 'moveUp', keys: [{ key: 'k' }], description: 'Move up' },
+  { name: 'toggleNode', keys: [{ key: 'o' }], description: 'Expand / collapse folder' },
   { name: 'stageToggle', keys: [{ key: 's' }], description: 'Stage / unstage file' },
   { name: 'discardFile', keys: [{ key: 'd' }], description: 'Discard changes' },
   { name: 'showDiff', keys: [{ key: 'l' }], description: 'Show diff' },
@@ -60,6 +56,7 @@ const BINDINGS: LocalBinding[] = [
 export function useVCKeyboard({
   paneId,
   isFocused,
+  containerRef,
   onStage,
   onUnstage,
   onDiscard,
@@ -88,24 +85,48 @@ export function useVCKeyboard({
     ;(window as any).__zemSetSelectMode?.(mode)
   }
 
-  const getFiles = useCallback((): ChangedFile[] => {
-    const s = statusRef.current
-    if (!s?.files) return []
-    return flattenFiles(s.files)
-  }, [])
+  // ── DOM row navigation ─────────────────────────────────────────────────────
+  // The changes list renders a tree (ChangesList → TreeNode): leaf files render
+  // <FileItem data-path> and directories render a row with data-path as well.
+  // Querying the DOM (instead of the flat status.files list) means J/K walk
+  // every *visible* node — files AND expanded folders — in render order, and
+  // collapsed folders' children are naturally skipped.
+  const getRows = useCallback((): HTMLElement[] => {
+    const container = containerRef.current
+    if (!container || !container.isConnected) return []
+    return Array.from(container.querySelectorAll<HTMLElement>('[data-path]'))
+  }, [containerRef])
 
-  const getCurIndex = useCallback((files: ChangedFile[]) => {
+  const getCurIndex = useCallback((rows: HTMLElement[]) => {
     const path = selectedFileRef.current
     if (!path) return -1
-    return files.findIndex((f) => f.path === path)
+    return rows.findIndex((row) => row.dataset.path === path)
   }, [])
 
-  const pick = useCallback((files: ChangedFile[], index: number) => {
-    if (!files.length) return
-    const i = Math.max(0, Math.min(index, files.length - 1))
-    const f = files[i]
-    if (f) setSelectedFile(f.path)
+  const pick = useCallback((rows: HTMLElement[], index: number) => {
+    if (!rows.length) return
+    const i = Math.max(0, Math.min(index, rows.length - 1))
+    const path = rows[i]?.dataset.path
+    if (path) setSelectedFile(path)
   }, [setSelectedFile])
+
+  // Look up real file metadata (staged/status) from the flat status list. Directory
+  // paths return undefined — actions that support folders handle that case.
+  const getFile = useCallback((path: string): ChangedFile | undefined => {
+    return statusRef.current?.files.find((f) => f.path === path)
+  }, [])
+
+  // Mirror changes-list hasStaged/hasUnstaged for directory paths: a folder has
+  // staged children iff any file under its path prefix is staged (and vice versa).
+  const folderHasStaged = useCallback((path: string): boolean => {
+    const prefix = path + '/'
+    return (statusRef.current?.files ?? []).some((f) => f.path.startsWith(prefix) && f.staged)
+  }, [])
+
+  const folderHasUnstaged = useCallback((path: string): boolean => {
+    const prefix = path + '/'
+    return (statusRef.current?.files ?? []).some((f) => f.path.startsWith(prefix) && !f.staged)
+  }, [])
 
   const exitSelectMode = useCallback((clearSelection = false) => {
     selectModeRef.current = 'NORMAL'
@@ -116,12 +137,12 @@ export function useVCKeyboard({
   }, [setVisualSelection])
 
   const enterVisualMode = useCallback((mode: 'VISUAL' | 'VISUAL_LINE') => {
-    const files = getFiles()
-    const cur = getCurIndex(files)
-    if (!files.length || cur < 0) return
+    const rows = getRows()
+    const cur = getCurIndex(rows)
+    if (!rows.length || cur < 0) return
     selectAnchorRef.current = cur
     selectBaseRef.current = new Set(visualSelectionRef.current)
-    const curPath = files[cur]?.path
+    const curPath = rows[cur]?.dataset.path
     if (curPath) {
       if (selectBaseRef.current.has(curPath)) {
         selectBaseRef.current.delete(curPath)
@@ -132,73 +153,87 @@ export function useVCKeyboard({
     selectModeRef.current = mode
     setVisualSelection(Array.from(selectBaseRef.current))
     setGlobalMode(mode)
-  }, [getFiles, getCurIndex, setVisualSelection])
+  }, [getRows, getCurIndex, setVisualSelection])
 
   const actionsRef = useRef<Actions>(null!)
   actionsRef.current = {
     moveDown: () => {
-      const files = getFiles()
-      if (!files.length) return
-      const cur = getCurIndex(files)
+      const rows = getRows()
+      if (!rows.length) return
+      const cur = getCurIndex(rows)
       const next = cur + 1
       if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(files, next)
+        pick(rows, next)
         const from = Math.min(selectAnchorRef.current, next)
         const to = Math.max(selectAnchorRef.current, next)
         const nextSet = new Set(selectBaseRef.current)
         for (let i = from; i <= to; i++) {
-          const p = files[i]?.path
+          const p = rows[i]?.dataset.path
           if (p) nextSet.add(p)
         }
         setVisualSelection(Array.from(nextSet))
       } else {
-        pick(files, next)
+        pick(rows, next)
       }
     },
     moveUp: () => {
-      const files = getFiles()
-      if (!files.length) return
-      const cur = getCurIndex(files)
+      const rows = getRows()
+      if (!rows.length) return
+      const cur = getCurIndex(rows)
       const prev = cur - 1
       if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(files, prev)
+        pick(rows, prev)
         const from = Math.min(selectAnchorRef.current, prev)
         const to = Math.max(selectAnchorRef.current, prev)
         const nextSet = new Set(selectBaseRef.current)
         for (let i = from; i <= to; i++) {
-          const p = files[i]?.path
+          const p = rows[i]?.dataset.path
           if (p) nextSet.add(p)
         }
         setVisualSelection(Array.from(nextSet))
       } else {
-        pick(files, prev)
+        pick(rows, prev)
       }
     },
+    toggleNode: () => {
+      // Click the folder's chevron to expand / collapse it. File rows have no
+      // chevron, so `o` is a no-op on them.
+      const rows = getRows()
+      const cur = getCurIndex(rows)
+      if (!rows.length || cur < 0) return
+      rows[cur]?.querySelector<HTMLElement>('[data-chevron]')?.click()
+    },
     stageToggle: () => {
-      const files = getFiles()
       const sel = visualSelectionRef.current
       const inVisual = selectModeRef.current !== 'NORMAL' && sel.length > 0
       if (inVisual) {
         for (const path of sel) {
-          const f = files.find(x => x.path === path)
+          const f = getFile(path)
           if (f) {
             if (f.staged) onUnstage(path)
             else onStage(path)
+          } else if (folderHasStaged(path)) {
+            onUnstage(path) // folder has staged children → unstage subtree
+          } else if (folderHasUnstaged(path)) {
+            onStage(path) // folder has unstaged children → stage subtree
           }
         }
         exitSelectMode(true)
       } else {
         const path = selectedFileRef.current
         if (!path) return
-        const f = files.find(x => x.path === path)
+        const f = getFile(path)
         if (f) {
           if (f.staged) onUnstage(path)
           else onStage(path)
+        } else if (folderHasStaged(path)) {
+          onUnstage(path) // folder has staged children → unstage subtree
+        } else if (folderHasUnstaged(path)) {
+          onStage(path) // folder has unstaged children → stage subtree
         }
       }
     },
     discardFile: () => {
-      const files = getFiles()
       const sel = visualSelectionRef.current
       const inVisual = selectModeRef.current !== 'NORMAL' && sel.length > 0
       const paths = inVisual
@@ -210,17 +245,17 @@ export function useVCKeyboard({
       if (confirmDiscard && !window.confirm(`Discard changes to ${paths.length} file(s)?`)) return
 
       for (const path of paths) {
-        const f = files.find(x => x.path === path)
-        if (f && f.status !== 'untracked') onDiscard(path)
+        const f = getFile(path)
+        if (!f || f.status !== 'untracked') onDiscard(path)
       }
       if (inVisual) exitSelectMode(true)
     },
     showDiff: () => {
       const path = selectedFileRef.current
       if (!path) return
-      const files = getFiles()
-      const f = files.find(x => x.path === path)
-      onShowDiff(path, f?.staged ?? false)
+      const f = getFile(path)
+      if (!f) return // folder: no diff to show
+      onShowDiff(path, f.staged)
     },
     toggleVisual: () => {
       const current = selectModeRef.current
@@ -257,10 +292,10 @@ export function useVCKeyboard({
     switchTab: () => {
       onSwitchTab(activeTab === 'git' ? 'github' : 'git')
     },
-    goTop: () => pick(getFiles(), 0),
+    goTop: () => pick(getRows(), 0),
     goBottom: () => {
-      const files = getFiles()
-      if (files.length) pick(files, files.length - 1)
+      const rows = getRows()
+      if (rows.length) pick(rows, rows.length - 1)
     },
     escapeDir: () => {
       if (selectModeRef.current !== 'NORMAL') {
@@ -309,6 +344,7 @@ export function useVCKeyboard({
 interface Actions {
   moveDown: () => void
   moveUp: () => void
+  toggleNode: () => void
   stageToggle: () => void
   discardFile: () => void
   showDiff: () => void
