@@ -115,7 +115,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     if (element.type === 'icon') {
       return (
         <span key={index} style={{ color: element.color || undefined }} className="inline-flex">
-          {renderIconOrEmoji(element.value, null, 'size-3')}
+          {renderIconOrEmoji(element.value, null)}
         </span>
       )
     }
@@ -170,7 +170,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   if (statusData.view.length > 0 || statusData.badge) {
     return (
       <div
-        className={cn("flex items-center gap-1", isClickable && "cursor-pointer hover:opacity-80")}
+        className={cn("flex items-center gap-1  text-xs", isClickable && "cursor-pointer hover:opacity-80")}
         onClick={statusData.action?.type === 'click' ? handleClick : undefined}
       >
         {statusData.view.map((element, i) => renderViewElement(element, i))}
