@@ -12,10 +12,12 @@ use crate::api::helpers::build_event;
 use crate::types::Event;
 
 /// Directory components (by name) that are never worth reacting to: tool
-/// caches, dependency trees, build output, and VCS internals. Events under any
-/// of these are dropped before they can trigger a status scan.
+/// caches, dependency trees, build output. Note: `.git` is deliberately NOT in
+/// this list — git metadata changes (commits, stashes, branch switches) must
+/// still trigger a refresh; the noisy parts of `.git` are filtered separately
+/// in [`is_git_state_change`].
 const IGNORED_DIRS: &[&str] = &[
-    ".git", "node_modules", "target", ".next", ".cache", ".venv", "venv",
+    "node_modules", "target", ".next", ".cache", ".venv", "venv",
     "__pycache__", ".pytest_cache", ".mypy_cache", ".tox", ".nox",
 ];
 
@@ -24,12 +26,44 @@ const IGNORED_DIRS: &[&str] = &[
 /// storm produces a single event instead of one per burst.
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
+/// Git metadata paths that signal a repository state change worth reacting to:
+/// branch/stash ref moves, HEAD switches, reflogs, and packed refs. Everything
+/// else under `.git` (object database, index, config, hooks) is noise — notably
+/// `.git/index` is rewritten by `git status` itself, so reacting to it would
+/// cause an endless self-triggering loop.
+fn is_git_state_change(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    const SIGNAL_FILES: &[&str] = &[
+        "HEAD", "packed-refs", "FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD",
+        "CHERRY_PICK_HEAD", "REVERT_HEAD",
+    ];
+    if SIGNAL_FILES.contains(&name) {
+        return true;
+    }
+    let p = path.to_string_lossy();
+    p.contains("/.git/refs/") || p.contains("/.git/logs/")
+        || p.ends_with("/.git/refs") || p.ends_with("/.git/logs")
+}
+
 fn is_ignored_path(path: &Path, cwd: &Path) -> bool {
     let rel = path.strip_prefix(cwd).unwrap_or(path);
     rel.components().any(|c| {
         let name = c.as_os_str().to_string_lossy();
         IGNORED_DIRS.iter().any(|ign| name == *ign)
     })
+}
+
+/// Whether a path is worth reacting to: normal files unless under an ignored
+/// directory, plus high-signal git metadata changes (commits/stashes/branch
+/// switches). Git noise (`objects`, `index`, `config`, …) is filtered out.
+fn is_relevant_path(path: &Path, cwd: &Path) -> bool {
+    let rel = path.strip_prefix(cwd).unwrap_or(path);
+    let under_git = rel.components().any(|c| c.as_os_str() == ".git");
+    if under_git {
+        is_git_state_change(path)
+    } else {
+        !is_ignored_path(path, cwd)
+    }
 }
 
 /// Per-directory file system watcher shared across the workspaces subscribed
@@ -107,7 +141,7 @@ impl FileWatcher {
                     if matches!(
                         event.kind,
                         EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
-                    ) && !event.paths.iter().any(|p| is_ignored_path(p, &canonical_cb))
+                    ) && event.paths.iter().any(|p| is_relevant_path(p, &canonical_cb))
                     {
                         let _ = tx.send(());
                     }

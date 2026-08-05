@@ -66,6 +66,22 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
                 }
             }
         }
+
+        // Re-sync addon statuses on every connect: fire `cwd_changed` for the
+        // focused project so version-control (and friends) re-run their status
+        // after a page refresh, even when no file events fired in between
+        // (e.g. git operations that only touched `.git/`).
+        if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
+            if let Some(project_id) = ws.focused_project_id {
+                let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+                    .unwrap_or_default();
+                ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+                    "pane_id": 0,
+                    "cwd": cwd,
+                    "workspace_id": ws_id,
+                })).await;
+            }
+        }
     }
 
     let send_task = tokio::spawn(async move {
