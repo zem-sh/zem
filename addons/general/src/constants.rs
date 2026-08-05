@@ -6,6 +6,12 @@ pub const CLOCK_ICON: &str = "nerd:clock";
 /// Icon used by the date status item.
 pub const CALENDAR_ICON: &str = "nerd:calendar";
 
+/// Icon used by the current directory status item.
+pub const FOLDER_ICON: &str = "nerd:folder";
+
+/// Color used by the current directory status item.
+pub const CWD_COLOR: &str = "#888";
+
 /// Color used by the date status item.
 pub const DATE_COLOR: &str = "#888";
 

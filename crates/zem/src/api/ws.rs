@@ -55,6 +55,17 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
         let users = ctx.presence.register(ws_id, uid, username, role).await;
         let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
         ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+
+        // Start file watching when the first user connects to this workspace.
+        if users.len() == 1 {
+            if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
+                if let Some(project_id) = ws.focused_project_id {
+                    if let Some(cwd) = super::helpers::resolve_project_cwd(&ctx.db, project_id).await {
+                        ctx.file_watcher.ensure_watching(ws_id, &cwd).await;
+                    }
+                }
+            }
+        }
     }
 
     let send_task = tokio::spawn(async move {
@@ -108,6 +119,11 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
             let users = ctx.presence.unregister(ws_id, &uid).await;
             let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
             ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+
+            // Stop file watching when the last user disconnects from this workspace.
+            if users.is_empty() {
+                ctx.file_watcher.stop_watching(ws_id).await;
+            }
         }
         let _ = ctx.db.update_last_active(ws_id).await;
     }

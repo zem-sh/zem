@@ -43,6 +43,7 @@ pub struct ActionInfo {
     pub description: String,
     pub kind: CommandKind,
     pub action: String,
+    pub location: String,
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,

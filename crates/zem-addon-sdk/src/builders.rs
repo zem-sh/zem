@@ -305,7 +305,7 @@ impl Pane {
 // Action
 // ---------------------------------------------------------------------------
 
-/// An action item that appears in the addon's status bar or tab bar.
+/// An action item that appears in the addon's status bar, tab bar, or sidebar.
 /// Can be a simple status indicator or a command button with a handler.
 pub struct Action {
     pub id: String,
@@ -315,6 +315,10 @@ pub struct Action {
     /// Whether the action is a read-only query or a mutation. Queries may be
     /// triggered by viewer (read-only) users; mutations require write access.
     pub kind: CommandKind,
+    /// Default placement when the action is first enabled (e.g. `sidebar`,
+    /// `statusbar-left`, `tabbar`). Empty means the action is hidden until the
+    /// user explicitly places it. The user can always move or hide it later.
+    pub location: String,
     pub(crate) handler: Option<CommandHandler>,
 }
 
@@ -326,6 +330,7 @@ impl Action {
             icon: String::new(),
             description: String::new(),
             kind: CommandKind::Mutation,
+            location: String::new(),
             handler: None,
         }
     }
@@ -356,6 +361,14 @@ impl Action {
 
     pub fn description(mut self, desc: &str) -> Self {
         self.description = desc.to_string();
+        self
+    }
+
+    /// Set the default location where this action should appear when first
+    /// enabled (e.g. `"sidebar"`, `"statusbar-left"`, `"statusbar-right"`,
+    /// `"tabbar"`). The user can move or hide it afterwards.
+    pub fn location(mut self, location: &str) -> Self {
+        self.location = location.to_string();
         self
     }
 

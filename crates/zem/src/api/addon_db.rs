@@ -347,6 +347,16 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
     let workspace_id = params.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let data = params.get("data").cloned().unwrap_or(serde_json::Value::Null);
 
+    // Addons are spawned with ADDON_ID = manifest short key (e.g. "general"),
+    // so `set_action` broadcasts arrive with the short key. The frontend matches
+    // action updates against the positions table, which stores the canonical
+    // manifest id (e.g. "com.zem.general"). Resolve the canonical id here so the
+    // broadcast payload matches what the frontend filters on.
+    let canonical_id = addon_manager
+        .entry_for_id(&addon_id)
+        .map(|e| e.manifest.id.clone())
+        .unwrap_or_else(|_| addon_id.to_string());
+
     // Extract view from data
     let view: Vec<crate::addon_manager::StatusElement> = data.get("view")
         .and_then(|v| v.as_array())
@@ -377,12 +387,12 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
         })
     }).collect();
 
-    addon_manager.update_action(addon_id, action_id, workspace_id, view, &options_json, action.as_ref())
+    addon_manager.update_action(&canonical_id, action_id, workspace_id, view, &options_json, action.as_ref())
         .await
         .map_err(|e| e.to_string())?;
 
     let payload_str = serde_json::json!({
-        "addon_id": addon_id,
+        "addon_id": canonical_id,
         "action_id": action_id,
         "workspace_id": workspace_id,
         "view": view_json,

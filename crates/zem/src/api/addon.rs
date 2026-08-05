@@ -112,6 +112,7 @@ pub async fn get_addon_manifest(
                 "id": a.id,
                 "action": a.action,
                 "kind": a.kind.as_str(),
+                "location": a.location,
                 "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
@@ -576,12 +577,13 @@ pub async fn get_global_positions(
         });
     }
 
-    // Build manifest metadata lookup: (addon_id, action_id) -> (title, icon, description)
-    let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
+    // Build manifest metadata lookup: (addon_id, action_id) ->
+    // (title, icon, description, default location)
+    let mut meta: std::collections::HashMap<(String, String), (String, String, String, String)> = std::collections::HashMap::new();
     for meta_entry in &addon_metas {
         if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id, 0).await {
             for action in &manifest.actions {
-                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
+                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone(), action.location.clone()));
             }
         }
     }
@@ -606,15 +608,22 @@ pub async fn get_global_positions(
     }
 
     let mut order = synced.len() as i32;
-    for (addon_id, action_id) in meta.keys() {
+    for ((addon_id, action_id), (_, _, _, default_location)) in &meta {
         let key = (addon_id.clone(), "action".to_string(), action_id.clone());
         if !seen.contains(&key) {
             seen.insert(key);
+            // Place new actions at the addon's declared default location, falling
+            // back to hidden until the user explicitly places them.
+            let location = if default_location.is_empty() {
+                "disabled".to_string()
+            } else {
+                default_location.clone()
+            };
             synced.push(crate::db::action_positions::ActionPosition {
                 addon_id: addon_id.clone(),
                 item_type: "action".to_string(),
                 item_id: action_id.clone(),
-                location: "disabled".to_string(),
+                location,
                 sort_order: order,
             });
             order += 1;

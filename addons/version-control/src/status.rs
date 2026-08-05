@@ -1,62 +1,6 @@
-use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
-use std::path::Path;
-use std::sync::Mutex as StdMutex;
-use std::time::Duration;
 
 use crate::git;
-
-// Per-process watcher handle.  ZEM addons run as single-instance processes
-// today, so a static is safe.  If the execution model ever allows multiple
-// addon instances in one process this should become per-instance state (e.g.
-// stored through AddonContext globals).
-static GIT_WATCHER: StdMutex<Option<RecommendedWatcher>> = StdMutex::new(None);
-
-pub fn setup_git_watcher(cwd: &str, ctx: &zem_addon_sdk::AddonContext, workspace_id: i32) {
-    let ctx = ctx.clone();
-    let cwd = cwd.to_string();
-
-    *GIT_WATCHER.lock().unwrap() = None;
-
-    if !Path::new(&cwd).join(".git").exists() {
-        return;
-    }
-
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-
-    let mut watcher = match RecommendedWatcher::new(
-        move |res: Result<notify::Event, notify::Error>| {
-            if let Ok(event) = res {
-                if matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)) {
-                    let _ = tx.send(());
-                }
-            }
-        },
-        Config::default(),
-    ) {
-        Ok(w) => w,
-        Err(e) => {
-            tracing::warn!("Failed to create git watcher: {}", e);
-            return;
-        }
-    };
-
-    if watcher.watch(Path::new(&cwd), RecursiveMode::Recursive).is_err() {
-        tracing::warn!("Failed to watch project directory: {} (may be too large)", cwd);
-        return;
-    }
-
-    *GIT_WATCHER.lock().unwrap() = Some(watcher);
-
-    let watcher_cwd = cwd.clone();
-    tokio::spawn(async move {
-        while rx.recv().await.is_some() {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            while rx.try_recv().is_ok() {}
-            update_status_bar(&ctx, &watcher_cwd, workspace_id).await;
-        }
-    });
-}
 
 async fn set_action_simple(ctx: &zem_addon_sdk::AddonContext, id: &str, workspace_id: i32, view: &[serde_json::Value]) {
     let _ = ctx.set_action(id, workspace_id, &json!({"view": view})).await;

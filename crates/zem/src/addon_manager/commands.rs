@@ -50,6 +50,7 @@ fn build_action_info(
         description: a.description.clone(),
         kind: a.kind,
         action: a.action.clone(),
+        location: a.location.clone(),
         view: ra
             .map(|v| {
                 v.view

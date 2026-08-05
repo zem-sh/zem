@@ -56,6 +56,9 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         if !action.description.is_empty() {
             toml.push_str(&format!("description = \"{}\"\n", action.description));
         }
+        if !action.location.is_empty() {
+            toml.push_str(&format!("location = \"{}\"\n", action.location));
+        }
     }
 
     for field in &addon.config_fields {

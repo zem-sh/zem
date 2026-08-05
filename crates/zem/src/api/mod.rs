@@ -115,15 +115,16 @@ pub async fn serve(
     let addr: std::net::SocketAddr = addr.parse()?;
     let ctx = Arc::new(AppContext {
         db,
-        addon_manager,
+        addon_manager: addon_manager.clone(),
         registry,
         task_runner: Arc::new(TaskRunner::new()),
-        event_tx,
+        event_tx: event_tx.clone(),
         log_tx,
         log_buffer,
         log_level_handle,
         task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
         presence: context::PresenceRegistry::new(),
+        file_watcher: crate::file_watcher::FileWatcher::new(event_tx, addon_manager),
     });
 
     let cors = CorsLayer::new()

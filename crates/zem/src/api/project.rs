@@ -141,6 +141,8 @@ pub async fn update_project(
         }
     }
 
+    let old_cwd = super::helpers::resolve_project_cwd(&ctx.db, id).await;
+
     let mut project = original.clone();
     if let Some(name) = body.name { project.name = name; }
     if let Some(cwd) = body.cwd { project.cwd = Some(cwd); }
@@ -154,6 +156,34 @@ pub async fn update_project(
     let event_payload = serde_json::json!({ "project_id": project.id, "name": project.name, "workspace_id": project.workspace_id });
     ctx.addon_manager.fire_app_event("project_updated", &event_payload).await;
     ctx.broadcast_event("project_updated", &event_payload, Some(project.workspace_id));
+
+    // If the effective working directory changed, fire a dedicated
+    // `project_cwd_changed` event (distinct from the generic `project_updated`)
+    // so addons like the current_dir / git status items can react live, and
+    // retarget the file watcher. Only the workspace's focused project drives
+    // these, since that's the directory addons display and watch.
+    let new_cwd = super::helpers::resolve_project_cwd(&ctx.db, id).await;
+    if old_cwd != new_cwd {
+        let is_focused = ctx.db.get_workspace(project.workspace_id).await
+            .ok().flatten()
+            .map(|ws| ws.focused_project_id == Some(project.id))
+            .unwrap_or(false);
+        let cwd = new_cwd.unwrap_or_default();
+        let cwd_payload = serde_json::json!({
+            "project_id": project.id,
+            "cwd": cwd,
+            "workspace_id": project.workspace_id,
+        });
+        // Broadcast to frontend clients too so open project settings dialogs
+        // (and any other UI showing the project's directory) update live.
+        ctx.broadcast_event("project_cwd_changed", &cwd_payload, Some(project.workspace_id));
+        if is_focused {
+            ctx.addon_manager.fire_app_event("project_cwd_changed", &cwd_payload).await;
+            if ctx.presence.has_connections(project.workspace_id).await && !cwd.is_empty() {
+                ctx.file_watcher.update_cwd(project.workspace_id, &cwd).await;
+            }
+        }
+    }
 
     Ok(Json(ApiResponse { data: project }))
 }

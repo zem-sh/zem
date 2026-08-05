@@ -180,6 +180,15 @@ export function useEventsWatcher() {
                 }
               }
 
+              // Handle project working-directory changes - dispatch DOM event so
+              // project settings dialogs showing the directory update live.
+              if (eventType === 'project_cwd_changed') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  window.dispatchEvent(new CustomEvent('project_cwd_changed', { detail: payload }))
+                } catch { /* ignore malformed payload */ }
+              }
+
               // Handle addon action updates - dispatch DOM event so status bar refreshes
               if (eventType === 'addon_action_updated') {
                 try {

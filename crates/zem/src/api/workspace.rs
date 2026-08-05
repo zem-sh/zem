@@ -156,16 +156,25 @@ async fn set_workspace_focus(
             let event_payload =
                 serde_json::json!({ "workspace_id": id, "project_id": project_id });
             ctx.broadcast_event("project_focused", &event_payload, Some(id));
-            // Notify addons of the new CWD for reactive status updates (e.g. git_branch)
-            let cwd = ctx.db.get_project(project_id).await
-                .ok().flatten()
-                .and_then(|p| p.cwd)
+            // Notify addons of the new CWD for reactive status updates (e.g. git_branch).
+            // Use the fully resolved CWD (project cwd → base_directory → workspace
+            // base_directory) so addons see the same directory the file watcher uses.
+            let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
                 .unwrap_or_default();
             ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
                 "pane_id": 0,
                 "cwd": cwd,
                 "workspace_id": id,
             })).await;
+
+            // Update the file watcher if anyone is connected to this workspace.
+            if ctx.presence.has_connections(id).await {
+                let resolved = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+                    .unwrap_or_default();
+                if !resolved.is_empty() {
+                    ctx.file_watcher.update_cwd(id, &resolved).await;
+                }
+            }
         }
     }
     if let Some(tab_id) = body.focused_tab_id {

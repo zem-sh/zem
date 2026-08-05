@@ -80,7 +80,10 @@ export function ActionPanel() {
 
   const save = async (next: ActionPosition[]) => {
     try {
-      await actionApi.updatePositions(next.filter(s => s.location !== 'disabled'))
+      // Send the full list including disabled items so disabling an action
+      // persists as a `disabled` row instead of being resurrected at its
+      // declared default location on the next sync.
+      await actionApi.updatePositions(next)
       // Re-group after save
       const updatedGroups = await actionApi.getPositions()
       setGroups(updatedGroups)

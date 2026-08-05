@@ -231,19 +231,19 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Fire server_started event to all addons
     addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
 
-    // Notify addons about the focused project's CWD so they can update statuses
+    // Notify addons about the focused project's CWD so they can update statuses.
+    // Use the fully resolved CWD (project cwd → base_directory → workspace
+    // base_directory) so addons see the same directory the file watcher uses.
     if let Ok(workspaces) = db.list_workspaces().await {
         if let Some(ws) = workspaces.first() {
             if let Some(project_id) = ws.focused_project_id {
-                if let Ok(Some(project)) = db.get_project(project_id).await {
-                    if let Some(ref cwd) = project.cwd {
-                        if !cwd.is_empty() {
-                            addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-                                "pane_id": 0,
-                                "cwd": cwd,
-                                "workspace_id": ws.id,
-                            })).await;
-                        }
+                if let Some(cwd) = crate::api::helpers::resolve_project_cwd(&db, project_id).await {
+                    if !cwd.is_empty() {
+                        addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
+                            "pane_id": 0,
+                            "cwd": cwd,
+                            "workspace_id": ws.id,
+                        })).await;
                     }
                 }
             }

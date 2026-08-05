@@ -4,7 +4,7 @@ mod queries;
 use serde_json::json;
 use zem_addon_sdk::Pane;
 
-use crate::status::{setup_git_watcher, update_status_bar};
+use crate::status::update_status_bar;
 
 /// Build the version-control pane with all queries, mutations, and lifecycle hooks.
 pub fn version_control_pane() -> Pane {
@@ -19,7 +19,6 @@ pub fn version_control_pane() -> Pane {
             let _ = ctx.set_extra(pane_id, &json!({"cwd": cwd})).await;
             if !cwd.is_empty() {
                 update_status_bar(&ctx, &cwd, 0).await;
-                setup_git_watcher(&cwd, &ctx, 0);
             }
             Ok(())
         }

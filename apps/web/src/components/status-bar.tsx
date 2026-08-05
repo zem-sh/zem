@@ -115,11 +115,11 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
       <div className="flex items-center gap-3">
         <span className={cn(
-          'w-20 shrink-0 font-mono',
+          'w-12 shrink-0 font-mono',
           modeColor
         )}>{modeLabel_}</span>
         <DropdownMenu>
-          <DropdownMenuTrigger className='flex items-center gap-1 w-36 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
+          <DropdownMenuTrigger className='flex items-center gap-1 w-30 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
             <ChevronDown className='size-2.5' />

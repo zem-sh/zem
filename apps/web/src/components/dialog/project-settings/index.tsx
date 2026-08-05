@@ -266,7 +266,7 @@ export function ProjectSettingsDialog({
             </button>
           ))}
         </nav>
-        <div className="flex-1 overflow-auto scrollbar-none p-4">
+        <div className="flex-1 overflow-auto scrollbar-none">
           {tab === 'directory' && (
             <DirectoryTab projectId={projectId} currentCwd={projectCwd} />
           )}

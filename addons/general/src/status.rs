@@ -7,14 +7,49 @@ use serde_json::json;
 use zem_addon_sdk::AddonContext;
 
 use crate::constants::{
-    CALENDAR_ICON, CLOCK_ICON, DATE_COLOR, DATE_FORMAT_OPTIONS, REFRESH_INTERVAL_SECS,
+    CALENDAR_ICON, CLOCK_ICON, CWD_COLOR, DATE_COLOR, DATE_FORMAT_OPTIONS, FOLDER_ICON,
+    REFRESH_INTERVAL_SECS,
 };
 use crate::settings::Settings;
 
-/// Re-render both status bar items from the current settings.
+/// Re-render the time and date status bar items from the current settings.
+/// The `current_dir` item is updated separately via `update_cwd`.
 pub async fn refresh_all(ctx: &AddonContext) {
     update_time(ctx).await;
     update_date(ctx).await;
+}
+
+/// Push the current working directory to the `current_dir` status item.
+/// `workspace_id` scopes the action so each workspace shows its own project CWD.
+pub async fn update_cwd(ctx: &AddonContext, cwd: &str, workspace_id: i32) {
+    let (display, color) = if cwd.is_empty() {
+        ("no project".to_string(), CWD_COLOR)
+    } else {
+        (shorten_path(cwd), CWD_COLOR)
+    };
+
+    let view = json!({
+        "view": [
+            {"type": "icon", "value": FOLDER_ICON, "color": color},
+            {"type": "text", "value": display, "color": color}
+        ]
+    });
+    let _ = ctx.set_action("current_dir", workspace_id, &view).await;
+}
+
+/// Shorten a path for the status bar: keep the head and tail, collapse the
+/// middle with an ellipsis when the path is too long to fit.
+fn shorten_path(path: &str) -> String {
+    const MAX_LEN: usize = 32;
+    if path.chars().count() <= MAX_LEN {
+        return path.to_string();
+    }
+    // Keep enough of the tail for the project/folder name, and a hint of the root.
+    let tail_len = 14;
+    let head_len = MAX_LEN - tail_len - 1; // room for the ellipsis
+    let head: String = path.chars().take(head_len).collect();
+    let tail: String = path.chars().skip(path.chars().count() - tail_len).collect();
+    format!("{}…{}", head, tail)
 }
 
 /// Push the current time to the `server_time` status item.

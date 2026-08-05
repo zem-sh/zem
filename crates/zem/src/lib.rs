@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod api;
+pub mod file_watcher;
 pub mod pane_addon;
 pub mod preset;
 pub mod registry;

@@ -2,11 +2,13 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { apiFetch, addonQuery } from '@/lib/api-client'
+import { addonQuery } from '@/lib/api-client'
+import { projectApi } from '@/lib/api'
 import { updateProject } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Search, Folder, Check, X } from 'lucide-react'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
+import { SettingsSection, SettingsItem, SettingsSeparator } from '../settings/shared'
 
 interface DirHit {
   name: string
@@ -25,6 +27,9 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
   const [selectedPath, setSelectedPath] = useState<string | null>(currentCwd)
   const [showDropdown, setShowDropdown] = useState(false)
   const [saving, setSaving] = useState(false)
+  // The authoritative current directory. Tracks the prop (set when the dialog
+  // opens) and is refreshed live whenever `project_cwd_changed` fires.
+  const [liveCwd, setLiveCwd] = useState<string | null>(currentCwd)
   const dirDropdownRef = useRef<HTMLDivElement>(null)
   const inputContainerRef = useRef<HTMLDivElement>(null)
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
@@ -32,8 +37,28 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
   const dirAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
+    setLiveCwd(currentCwd)
     setSelectedPath(currentCwd)
   }, [currentCwd])
+
+  // React live to working-directory changes (saved here, or made in another
+  // client / tab while this dialog is open). Refetch the project so the raw
+  // `cwd` field is displayed, and reset any pending unsaved selection.
+  useEffect(() => {
+    const handler = async (e: Event) => {
+      const payload = (e as CustomEvent).detail
+      if (!payload || payload.project_id !== projectId) return
+      try {
+        const p = await projectApi.get(projectId)
+        setLiveCwd(p.cwd ?? null)
+        setSelectedPath(p.cwd ?? null)
+        setSearchQuery('')
+        setSearchResults([])
+      } catch { /* keep current state on failure */ }
+    }
+    window.addEventListener('project_cwd_changed', handler)
+    return () => window.removeEventListener('project_cwd_changed', handler)
+  }, [projectId])
 
   useEffect(() => {
     return () => {
@@ -96,7 +121,7 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
     setTimeout(updateDropdownPosition, 0)
   }
 
-  const hasChanges = selectedPath !== currentCwd
+  const hasChanges = selectedPath !== liveCwd
 
   const handleSave = async () => {
     setSaving(true)
@@ -115,50 +140,53 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-medium text-foreground mb-1">Working Directory</h3>
-        <p className="text-[10px] text-muted-foreground mb-3">
-          New terminal panes will start from this directory. If not set, they fall back to the workspace base directory.
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between px-2 py-1.5 bg-muted/50 rounded-lg">
-        <span className="text-xs text-muted-foreground">Current</span>
+    <SettingsSection
+      title="WORKING DIRECTORY"
+      description="New terminal panes will start from this directory. If not set, they fall back to the workspace base directory."
+      actions={
+        <>
+          <Button onClick={handleClear} variant="ghost" disabled={!selectedPath && !liveCwd}>
+            Clear
+          </Button>
+          <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving} >
+            {saving ? 'Saving...' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <SettingsItem
+        label="Current"
+        description="The directory new panes start in"
+      >
         <span className="text-xs font-mono text-foreground truncate max-w-[300px]">
-          {currentCwd || '(not set — uses workspace base)'}
+          {liveCwd || '(not set — uses workspace base)'}
         </span>
-      </div>
+      </SettingsItem>
 
-      <div ref={inputContainerRef} className="relative">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-          <Input
-            value={searchQuery || selectedPath || ''}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            onFocus={handleFocus}
-            placeholder="Type a path or search..."
-            className="pl-8 pr-8"
-          />
-          {(searchQuery || selectedPath) && (
-            <button
-              onClick={handleClear}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
+      <div className="p-2  bg-background rounded-2xl">
+        <span className="text-[10px] uppercase text-muted-foreground/60">Search or type a path</span>
+        <div ref={inputContainerRef} className="relative">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+            <Input
+              value={searchQuery || selectedPath || ''}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onFocus={handleFocus}
+              placeholder="Type a path or search..."
+              className="pl-8 pr-8"
+            />
+            {(searchQuery || selectedPath) && (
+              <button
+                onClick={handleClear}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="flex gap-2">
-        <Button onClick={handleSave} disabled={!hasChanges || saving} size="sm">
-          {saving ? 'Saving...' : 'Save'}
-        </Button>
-        <Button onClick={handleClear} variant="outline" size="sm" disabled={!selectedPath && !currentCwd}>
-          Clear
-        </Button>
-      </div>
 
       {showDropdown && createPortal(
         <div
@@ -201,6 +229,6 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
         </div>,
         document.body
       )}
-    </div>
+    </SettingsSection>
   )
 }

@@ -117,6 +117,10 @@ pub struct AddonAction {
     pub icon: String,
     #[serde(default)]
     pub description: String,
+    /// Default placement when first enabled (e.g. `sidebar`, `statusbar-left`,
+    /// `tabbar`). Empty means hidden until the user places it explicitly.
+    #[serde(default)]
+    pub location: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

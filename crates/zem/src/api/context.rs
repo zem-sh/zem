@@ -7,6 +7,7 @@ use tracing_subscriber::reload::Handle;
 
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
+use crate::file_watcher::FileWatcher;
 use crate::registry::Registry;
 use crate::task_runner::TaskRunner;
 use crate::types::Event;
@@ -98,6 +99,15 @@ impl PresenceRegistry {
             .map(|e| e.connections > 0)
             .unwrap_or(false)
     }
+
+    /// Whether any user is currently connected to this workspace.
+    pub async fn has_connections(&self, workspace_id: i32) -> bool {
+        let inner = self.inner.read().await;
+        inner
+            .get(&workspace_id)
+            .map(|ws| !ws.is_empty())
+            .unwrap_or(false)
+    }
 }
 
 pub type ReloadHandle = Handle<tracing_subscriber::filter::EnvFilter, tracing_subscriber::Registry>;
@@ -127,6 +137,7 @@ pub struct AppContext {
     pub log_level_handle: ReloadHandle,
     pub task_semaphore: Arc<Semaphore>,
     pub presence: PresenceRegistry,
+    pub file_watcher: FileWatcher,
 }
 
 impl AppContext {
