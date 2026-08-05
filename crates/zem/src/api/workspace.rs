@@ -61,6 +61,13 @@ async fn create_workspace(
     let project = crate::types::Project::new("Project".to_string(), workspace.id);
     let _ = ctx.db.upsert_project(&project).await?;
 
+    tracing::info!(
+        workspace_id = workspace.id,
+        name = %workspace.name,
+        user = %auth.username,
+        "workspace created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: workspace })))
 }
 
@@ -100,6 +107,12 @@ async fn delete_workspace(
     // Clean up workspace-scoped action state to prevent unbounded growth.
     ctx.addon_manager.clear_workspace_actions(id).await;
 
+    tracing::info!(
+        workspace_id = id,
+        user = %auth.username,
+        "workspace deleted"
+    );
+
     let event_payload = serde_json::json!({ "workspace_id": id });
     ctx.broadcast_event("workspace_deleted", &event_payload, Some(id));
 
@@ -116,6 +129,7 @@ async fn rename_workspace(
     check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
 
     ctx.db.rename_workspace(id, &body.name).await?;
+    tracing::info!(workspace_id = id, name = %body.name, user = %auth.username, "workspace renamed");
     Ok(StatusCode::OK)
 }
 
@@ -133,6 +147,12 @@ async fn set_workspace_base_directory(
     check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
 
     ctx.db.set_workspace_base_directory(id, body.base_directory.as_deref()).await?;
+    tracing::info!(
+        workspace_id = id,
+        base_directory = body.base_directory.as_deref().unwrap_or(""),
+        user = %auth.username,
+        "workspace base directory set"
+    );
     Ok(StatusCode::OK)
 }
 
@@ -153,6 +173,12 @@ async fn set_workspace_focus(
     if let Some(project_id) = body.focused_project_id {
         if current.focused_project_id != Some(project_id) {
             ctx.db.set_focused_project(id, Some(project_id)).await?;
+            tracing::info!(
+                workspace_id = id,
+                project_id = project_id,
+                user = %auth.username,
+                "workspace project focused"
+            );
             let event_payload =
                 serde_json::json!({ "workspace_id": id, "project_id": project_id });
             ctx.broadcast_event("project_focused", &event_payload, Some(id));
@@ -202,6 +228,7 @@ async fn lock_workspace(
     check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
 
     ctx.db.lock_workspace(id).await?;
+    tracing::info!(workspace_id = id, user = %auth.username, "workspace locked");
     Ok(StatusCode::OK)
 }
 
@@ -213,6 +240,7 @@ async fn unlock_workspace(
     check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
 
     ctx.db.unlock_workspace(id).await?;
+    tracing::info!(workspace_id = id, user = %auth.username, "workspace unlocked");
     Ok(StatusCode::OK)
 }
 
@@ -249,6 +277,13 @@ async fn add_workspace_user(
     ctx.db
         .add_workspace_user(id, &body.user_id, &body.role)
         .await?;
+    tracing::info!(
+        workspace_id = id,
+        user_id = %body.user_id,
+        role = %body.role,
+        actor = %auth.username,
+        "workspace user added"
+    );
     Ok(StatusCode::CREATED)
 }
 
@@ -260,6 +295,12 @@ async fn remove_workspace_user(
     check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
 
     ctx.db.remove_workspace_user(id, &user_id).await?;
+    tracing::info!(
+        workspace_id = id,
+        user_id = %user_id,
+        actor = %auth.username,
+        "workspace user removed"
+    );
     Ok(StatusCode::NO_CONTENT)
 }
 

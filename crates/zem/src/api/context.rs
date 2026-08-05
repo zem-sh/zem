@@ -113,11 +113,21 @@ impl PresenceRegistry {
 pub type ReloadHandle = Handle<tracing_subscriber::filter::EnvFilter, tracing_subscriber::Registry>;
 
 #[derive(Clone, Serialize)]
+pub struct LogField {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Serialize)]
 pub struct LogRecord {
     pub level: String,
     pub target: String,
     pub message: String,
     pub timestamp: i64,
+    /// Where the log came from: `host` or an addon short key.
+    pub source: String,
+    /// Structured fields captured from the tracing event (message excluded).
+    pub fields: Vec<LogField>,
 }
 
 pub const MAX_CONCURRENT_TASKS: usize = 8;

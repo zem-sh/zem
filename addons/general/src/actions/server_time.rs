@@ -1,4 +1,3 @@
-use serde_json::json;
 use zem_addon_sdk::Action;
 
 use crate::constants::CLOCK_ICON;
@@ -15,10 +14,10 @@ pub fn server_time() -> Action {
             let ctx = ctx.clone();
             async move {
                 let mut settings = Settings::load(&ctx).await;
-                let color = settings.cycle_time_color().to_string();
+                settings.cycle_time_color();
                 settings.save(&ctx).await;
                 status::update_time(&ctx).await;
-                Ok(json!({ "color": color }))
+                Ok(zem_addon_sdk::ActionExecuteResponse::default())
             }
         })
 }

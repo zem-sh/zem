@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Search, Pause, Play, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,8 @@ interface LogEntry {
   target: string
   message: string
   timestamp: number
+  source: string
+  fields: { name: string; value: string }[]
 }
 
 const LEVEL_COLORS: Record<string, string> = {
@@ -21,6 +23,10 @@ const LEVEL_COLORS: Record<string, string> = {
   ERROR: 'text-red-400',
   DEBUG: 'text-gray-400',
   TRACE: 'text-gray-500',
+}
+
+const SOURCE_COLORS: Record<string, string> = {
+  host: 'text-foreground bg-muted',
 }
 
 const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error']
@@ -33,6 +39,7 @@ export function ServerLogs() {
   const [connected, setConnected] = useState(false)
   const [currentLevel, setCurrentLevel] = useState('info')
   const [changingLevel, setChangingLevel] = useState(false)
+  const [sourceFilter, setSourceFilter] = useState<Set<string>>(new Set())
   const wsRef = useRef<WsConnection | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const pausedRef = useRef(paused)
@@ -107,6 +114,15 @@ export function ServerLogs() {
     })
   }
 
+  const toggleSource = (source: string) => {
+    setSourceFilter(prev => {
+      const next = new Set(prev)
+      if (next.has(source)) next.delete(source)
+      else next.add(source)
+      return next
+    })
+  }
+
   const handleLevelChange = async (newLevel: string) => {
     setChangingLevel(true)
     try {
@@ -128,8 +144,14 @@ export function ServerLogs() {
     }
   }
 
+  const distinctSources = useMemo(
+    () => Array.from(new Set(logs.map(l => l.source).filter(Boolean))),
+    [logs],
+  )
+
   const filteredLogs = logs.filter(log => {
     if (levelFilter.size > 0 && !levelFilter.has(log.level)) return false
+    if (sourceFilter.size > 0 && !sourceFilter.has(log.source)) return false
     if (filter) {
       const lower = filter.toLowerCase()
       return (
@@ -191,6 +213,20 @@ export function ServerLogs() {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-1 ml-2">
+          {distinctSources.map(source => (
+            <button
+              key={source}
+              onClick={() => toggleSource(source)}
+              className={`h-8 px-2 text-[10px] rounded-md border transition-colors cursor-pointer ${sourceFilter.size === 0 || sourceFilter.has(source)
+                ? 'bg-muted border-border text-foreground'
+                : 'bg-transparent border-transparent text-muted-foreground/50'
+                }`}
+            >
+              {source}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div
@@ -212,10 +248,31 @@ export function ServerLogs() {
                 <span className={`shrink-0 w-12 font-medium ${LEVEL_COLORS[log.level] || 'text-foreground'}`}>
                   {log.level}
                 </span>
+                <span
+                  className={`shrink-0 rounded px-1 py-0.5 text-[9px] leading-none self-center ${SOURCE_COLORS[log.source] || 'bg-muted text-muted-foreground'}`}
+                  title={log.source}
+                >
+                  {log.source}
+                </span>
                 <span className="text-muted-foreground shrink-0 truncate max-w-[120px]" title={log.target}>
                   {log.target}
                 </span>
-                <span className="text-foreground break-all">{log.message}</span>
+                <span className="text-foreground break-all">
+                  {log.message}
+                  {log.fields && log.fields.length > 0 && (
+                    <span className="text-muted-foreground/70 ml-1">
+                      {'{ '}
+                      {log.fields.map((f, fi) => (
+                        <span key={f.name}>
+                          {fi > 0 && ', '}
+                          <span className="text-blue-400/70">{f.name}</span>=
+                          <span className="text-emerald-400/70">{f.value}</span>
+                        </span>
+                      ))}
+                      {' }'}
+                    </span>
+                  )}
+                </span>
               </div>
             </div>
           ))

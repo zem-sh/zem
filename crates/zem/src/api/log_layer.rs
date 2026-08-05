@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing_subscriber::Layer;
 
-use super::context::{LogBuffer, LogRecord, MAX_LOG_BUFFER};
+use super::context::{LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
 
 pub struct BroadcastLayer {
     tx: Arc<broadcast::Sender<LogRecord>>,
@@ -25,19 +25,16 @@ where
         event: &tracing::Event<'_>,
         _ctx: tracing_subscriber::layer::Context<'_, S>,
     ) {
-        let mut visitor = MessageVisitor(String::new());
+        let mut visitor = FieldVisitor::default();
         event.record(&mut visitor);
 
-        let level = event.metadata().level().to_string();
-        let target = event.metadata().target().to_string();
-        let message = visitor.0;
-        let timestamp = chrono::Utc::now().timestamp_millis();
-
         let record = LogRecord {
-            level,
-            target,
-            message,
-            timestamp,
+            level: event.metadata().level().to_string(),
+            target: event.metadata().target().to_string(),
+            message: visitor.message,
+            timestamp: chrono::Utc::now().timestamp_millis(),
+            source: "host".to_string(),
+            fields: visitor.fields,
         };
 
         // Store in buffer - use blocking write to ensure logs are never dropped
@@ -53,16 +50,53 @@ where
     }
 }
 
-struct MessageVisitor(String);
+#[derive(Default)]
+struct FieldVisitor {
+    message: String,
+    fields: Vec<LogField>,
+}
 
-impl tracing::field::Visit for MessageVisitor {
-    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+impl FieldVisitor {
+    fn collect(&mut self, field: &tracing::field::Field, value: &str) {
         if field.name() == "message" {
-            self.0 = format!("{:?}", value);
-            // Remove surrounding quotes from Debug formatting
-            if self.0.starts_with('"') && self.0.ends_with('"') {
-                self.0 = self.0[1..self.0.len() - 1].to_string();
-            }
+            self.message = value.to_string();
+        } else {
+            self.fields.push(LogField {
+                name: field.name().to_string(),
+                value: value.to_string(),
+            });
         }
+    }
+}
+
+impl tracing::field::Visit for FieldVisitor {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        let rendered = format!("{:?}", value);
+        // Strip surrounding quotes that Debug adds to strings.
+        let rendered = rendered
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(&rendered);
+        self.collect(field, rendered);
+    }
+
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        self.collect(field, value);
+    }
+
+    fn record_i64(&mut self, field: &tracing::field::Field, value: i64) {
+        self.collect(field, &value.to_string());
+    }
+
+    fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
+        self.collect(field, &value.to_string());
+    }
+
+    fn record_bool(&mut self, field: &tracing::field::Field, value: bool) {
+        self.collect(field, &value.to_string());
+    }
+
+    fn record_error(&mut self, field: &tracing::field::Field, value: &(dyn std::error::Error + 'static)) {
+        self.collect(field, &value.to_string());
     }
 }

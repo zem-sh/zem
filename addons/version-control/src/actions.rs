@@ -1,14 +1,22 @@
 use zem_addon_sdk::Action;
 
-use crate::wrap;
-
 /// Branch selector — clicking opens a branch picker.
 pub fn git_branch() -> Action {
     Action::new("git_branch")
         .title("Git Branch")
         .icon("nerd:code-branch")
         .description("Current git branch name")
-        .on_execute(wrap!(crate::handlers::handle_checkout_branch_from_status))
+        .on_execute(|req, ctx| {
+            let cwd = req.cwd.to_string();
+            let payload = req.payload.clone();
+            let ctx = ctx.clone();
+            async move {
+                crate::handlers::handle_checkout_branch_from_status(cwd, payload, 0, &ctx)
+                    .await
+                    .map_err(|e| zem_addon_sdk::AddonError::internal(e))?;
+                Ok(zem_addon_sdk::ActionExecuteResponse::default())
+            }
+        })
 }
 
 /// Change counter — clicking opens the version-control pane.
@@ -19,7 +27,7 @@ pub fn git_changes() -> Action {
         .icon("nerd:pencil")
         .description("Number of uncommitted changes")
         .on_execute(|_, _| async {
-            Ok(serde_json::json!({"open_pane": "version-control"}))
+            Ok(zem_addon_sdk::ActionExecuteResponse::open_pane("version-control"))
         })
 }
 

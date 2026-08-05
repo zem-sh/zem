@@ -44,6 +44,13 @@ impl TaskRunner {
         db.update_task_status(project_id, task_name, "running", None, "", user_id)
             .await?;
 
+        tracing::info!(
+            run_id = run.id,
+            project_id = project_id,
+            task_name = %task_name,
+            "task run started"
+        );
+
         let cwd = db.get_task_cwd(project_id).await?.unwrap_or_default();
 
         // Validate cwd is within project's base_directory
@@ -129,6 +136,15 @@ impl TaskRunner {
                 let status = child.wait().await?;
                 let exit_code = status.code().unwrap_or(-1);
                 let status_str = if exit_code == 0 { "success" } else { "error" };
+
+                tracing::info!(
+                    run_id = run_id,
+                    project_id = project_id_owned,
+                    task_name = %task_name_owned,
+                    exit_code = exit_code,
+                    status = %status_str,
+                    "task run finished"
+                );
 
                 db_clone
                     .finish_task_run(run_id, status_str, Some(exit_code), &output)

@@ -10,4 +10,8 @@ pub mod message;
 
 pub use client::JsonClient;
 pub use framing::{read_message, write_message};
-pub use message::{JsonMessage, OutputEvent};
+pub use message::{
+    AddonError, JsonMessage, OutputEvent, ERR_ADDON_BASE, ERR_ADDON_PROCESS_DEAD, ERR_HANDLER_PANIC,
+    ERR_INTERNAL, ERR_INVALID_PAYLOAD, ERR_NOT_SUPPORTED, ERR_OK, ERR_PERMISSION_DENIED, ERR_TIMEOUT,
+    ERR_UNKNOWN_COMMAND, ERR_UNKNOWN_METHOD,
+};

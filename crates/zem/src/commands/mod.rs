@@ -4,6 +4,7 @@ pub mod command;
 pub mod connection;
 pub mod environment;
 pub mod event;
+pub mod focus;
 pub mod logs;
 pub mod notification;
 pub mod pane;
@@ -116,6 +117,12 @@ pub enum Commands {
     User {
         #[command(subcommand)]
         command: user::UserCommand,
+    },
+
+    /// Show or set the focused connection
+    Focus {
+        #[command(subcommand)]
+        command: focus::FocusCommand,
     },
 }
 
@@ -317,6 +324,9 @@ pub fn run() -> Result<()> {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(user::run(command.clone(), args.json));
         }
+        Commands::Focus { command } => {
+            return focus::run(command.clone(), args.json);
+        }
         _ => {}
     }
 
@@ -326,15 +336,15 @@ pub fn run() -> Result<()> {
             match command {
                 project::ProjectCommand::Ls { connection, .. } => connection.clone(),
                 project::ProjectCommand::Create { connection, .. } => connection.clone(),
-                _ => "local".to_string(),
+                _ => connection::get_focused_connection(),
             }
         }
-        Commands::Workspace { .. } => "local".to_string(),
-        Commands::Notification { .. } => "local".to_string(),
-        Commands::Addon { .. } => "local".to_string(),
-        Commands::Command { .. } => "local".to_string(),
-        Commands::Event { .. } => "local".to_string(),
-        Commands::User { .. } => "local".to_string(),
+        Commands::Workspace { .. } => connection::get_focused_connection(),
+        Commands::Notification { .. } => connection::get_focused_connection(),
+        Commands::Addon { .. } => connection::get_focused_connection(),
+        Commands::Command { .. } => connection::get_focused_connection(),
+        Commands::Event { .. } => connection::get_focused_connection(),
+        Commands::User { .. } => connection::get_focused_connection(),
         _ => unreachable!(),
     };
 

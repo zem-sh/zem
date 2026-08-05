@@ -86,6 +86,12 @@ pub async fn add_task(
     ctx.addon_manager.fire_app_event("task_created", &event_payload).await;
     ctx.broadcast_event("task_created", &event_payload, None);
 
+    tracing::info!(
+        task_name = %task.name,
+        command = %task.command,
+        "task created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: task })))
 }
 
@@ -112,6 +118,15 @@ pub async fn run_task(
 
     let task = ctx.db.get_task(pid, &name).await?
         .ok_or_else(|| not_found("task not found"))?;
+
+    tracing::info!(
+        run_id = run.id,
+        project_id = pid,
+        task_name = %name,
+        exit_code = task.last_exit_code.unwrap_or(0),
+        user = %auth.username,
+        "task run completed"
+    );
 
     Ok(Json(ApiResponse {
         data: serde_json::json!({

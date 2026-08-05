@@ -8,7 +8,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 
-use super::api_types::{AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogRecord};
+use super::api_types::{AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogField, WsLogRecord};
 use serde::Deserialize;
 use super::context::AppContext;
 use super::helpers::Result;
@@ -66,6 +66,12 @@ pub async fn add_user(
         .and_then(UserRole::parse)
         .unwrap_or(UserRole::User);
     let user = ctx.db.add_user(&body.username, role).await?;
+    tracing::info!(
+        username = %user.username,
+        role = ?user.role,
+        actor = %auth.username,
+        "user added"
+    );
     Ok((StatusCode::CREATED, Json(ApiResponse { data: user })))
 }
 
@@ -79,6 +85,11 @@ pub async fn remove_user(
 ) -> Result<Json<ApiResponse<User>>> {
     require_admin(&auth).await?;
     let user = ctx.db.remove_user(&identifier).await?;
+    tracing::info!(
+        username = %user.username,
+        actor = %auth.username,
+        "user removed"
+    );
     Ok(Json(ApiResponse { data: user }))
 }
 
@@ -98,12 +109,7 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
     {
         let buf = ctx.log_buffer.read().await;
         for record in buf.iter() {
-            let msg = WsLogRecord {
-                level: record.level.clone(),
-                target: record.target.clone(),
-                message: record.message.clone(),
-                timestamp: record.timestamp,
-            };
+            let msg = to_ws_log(record);
             if let Ok(json) = serde_json::to_string(&msg) {
                 if sender.send(Message::Text(json.into())).await.is_err() {
                     return;
@@ -116,12 +122,7 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
     let mut rx = ctx.log_tx.subscribe();
     let send_task = tokio::spawn(async move {
         while let Ok(record) = rx.recv().await {
-            let msg = WsLogRecord {
-                level: record.level,
-                target: record.target,
-                message: record.message,
-                timestamp: record.timestamp,
-            };
+            let msg = to_ws_log(&record);
             match serde_json::to_string(&msg) {
                 Ok(json) => {
                     if sender.send(Message::Text(json.into())).await.is_err() {
@@ -140,6 +141,24 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
     tokio::select! {
         _ = send_task => {},
         _ = recv_task => {},
+    }
+}
+
+fn to_ws_log(record: &crate::api::context::LogRecord) -> WsLogRecord {
+    WsLogRecord {
+        level: record.level.clone(),
+        target: record.target.clone(),
+        message: record.message.clone(),
+        timestamp: record.timestamp,
+        source: record.source.clone(),
+        fields: record
+            .fields
+            .iter()
+            .map(|f| WsLogField {
+                name: f.name.clone(),
+                value: f.value.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -170,6 +189,11 @@ pub async fn set_log_level(
         .map_err(|e| super::helpers::bad_request(format!("Invalid log level: {}", e)))?;
     ctx.log_level_handle.reload(new_filter)
         .map_err(|e| super::helpers::internal_error(format!("Failed to update log level: {}", e)))?;
+    let _ = ctx.db.set_setting("log_level", &body.level).await;
+    // Propagate the new level to add-ons so they show the same verbosity.
+    ctx.addon_manager
+        .fire_app_event("log_level_changed", &serde_json::json!({ "level": body.level }))
+        .await;
     tracing::info!("Log level changed to: {}", body.level);
     Ok(Json(serde_json::json!({ "data": { "level": body.level } })))
 }
@@ -346,7 +370,13 @@ pub async fn export_database(
         std::fs::copy(&db_path, &backup_path)
             .map_err(|e| super::helpers::internal_error(format!("Failed to backup database: {}", e)))?;
     }
-    
+
+    tracing::info!(
+        backup_path = %backup_path.display(),
+        actor = %auth.username,
+        "database exported"
+    );
+
     Ok(Json(serde_json::json!({
         "data": {
             "path": backup_path.to_string_lossy(),
@@ -362,7 +392,13 @@ pub async fn cleanup_database(
     
     let deleted = ctx.db.cleanup_old_addon_data(100).await
         .map_err(|e| super::helpers::internal_error(format!("Failed to cleanup: {}", e)))?;
-    
+
+    tracing::info!(
+        rows_deleted = deleted,
+        actor = %auth.username,
+        "database cleanup ran"
+    );
+
     Ok(Json(serde_json::json!({
         "data": {
             "deleted": deleted,

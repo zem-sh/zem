@@ -1,16 +1,53 @@
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
 use base64::Engine;
+use futures_util::FutureExt;
 use tokio::io::{AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 
 use zem_addon_protocol::framing::{read_message, write_message};
-use zem_addon_protocol::JsonMessage;
+use zem_addon_protocol::{AddonError, JsonMessage};
 
 use crate::builders::{
     AppEventHandler, CommandHandler, CommandRequest, OnCreate, OnDestroy, OnResize, SubscribeOutput,
 };
 use crate::context::AddonContext;
+
+// ---------------------------------------------------------------------------
+// Panic isolation
+//
+// Handlers run user-supplied add-on code. A panic must never abort the add-on
+// process (release profile uses `panic = "abort"`, which would kill every
+// other pane served by this add-on). Every dispatched future is therefore
+// caught at the boundary and converted into a structured `AddonError` so only
+// the offending request fails.
+// ---------------------------------------------------------------------------
+
+/// Await `fut`, converting any panic inside it into `AddonError::handler_panic`.
+async fn catch_panic<F, T>(fut: F) -> Result<T, AddonError>
+where
+    F: Future<Output = Result<T, AddonError>> + Send,
+{
+    let out = std::panic::AssertUnwindSafe(fut).catch_unwind().await;
+    match out {
+        Ok(result) => result,
+        Err(payload) => {
+            let detail = if let Some(s) = payload.downcast_ref::<&str>() {
+                s.to_string()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "addon handler panicked".to_string()
+            };
+            tracing::error!("addon handler panicked: {}", detail);
+            Err(AddonError::code(
+                zem_addon_protocol::ERR_HANDLER_PANIC,
+                format!("addon handler panicked: {}", detail),
+            ))
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // JSON helpers
@@ -63,13 +100,22 @@ pub(crate) struct JsonServer {
     pub app_events: HashMap<String, AppEventHandler>,
     pub ctx: AddonContext,
     pub panes: Arc<Mutex<HashMap<i32, String>>>,
+    pub log_level_handle: tracing_subscriber::reload::Handle<
+        tracing_subscriber::EnvFilter,
+        tracing_subscriber::Registry,
+    >,
 }
 
 impl JsonServer {
     pub async fn handle_message(&self, msg: JsonMessage) -> JsonMessage {
         let method = match &msg.method {
             Some(m) => m.as_str(),
-            None => return JsonMessage::error(msg.id, "missing method".to_string()),
+            None => {
+                return JsonMessage::error(
+                    msg.id,
+                    AddonError::internal("missing method"),
+                )
+            }
         };
 
         let params = msg.params.unwrap_or(serde_json::Value::Null);
@@ -79,7 +125,10 @@ impl JsonServer {
             "on_resize" => self.handle_on_resize(&params).await,
             "on_app_event" => self.handle_on_app_event(&params).await,
             "execute_command" => self.handle_execute_command(&params).await,
-            _ => Err(format!("unknown method: {}", method)),
+            _ => Err(AddonError::code(
+                zem_addon_protocol::ERR_UNKNOWN_METHOD,
+                format!("unknown method: {}", method),
+            )),
         };
 
         match result {
@@ -88,7 +137,7 @@ impl JsonServer {
         }
     }
 
-    async fn handle_on_create(&self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn handle_on_create(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let cwd = json_str(params, "cwd");
@@ -103,14 +152,14 @@ impl JsonServer {
         // `subscribe_output` once the pane is fully initialized.
         if let Some(lc) = self.pane_lifecycle.get(&pane) {
             if let Some(on_create) = &lc.on_create {
-                on_create(pane_id, &cwd, &extra, &self.ctx).await?;
+                catch_panic(on_create(pane_id, &cwd, &extra, &self.ctx)).await?;
             }
         }
 
         Ok(serde_json::json!({ "extra": "", "collection": collection }))
     }
 
-    async fn handle_on_destroy(&self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn handle_on_destroy(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let reason = json_str(params, "reason");
@@ -120,14 +169,14 @@ impl JsonServer {
         self.panes.lock().unwrap().remove(&pane_id);
         if let Some(lc) = self.pane_lifecycle.get(&pane) {
             if let Some(on_destroy) = &lc.on_destroy {
-                on_destroy(pane_id, &reason, &self.ctx).await?;
+                catch_panic(on_destroy(pane_id, &reason, &self.ctx)).await?;
             }
         }
 
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_on_resize(&self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn handle_on_resize(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let cols = params.get("cols").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
@@ -139,19 +188,29 @@ impl JsonServer {
 
         if let Some(lc) = self.pane_lifecycle.get(&pane) {
             if let Some(on_resize) = &lc.on_resize {
-                on_resize(pane_id, cols, rows, width_px, height_px, &self.ctx).await?;
+                catch_panic(on_resize(pane_id, cols, rows, width_px, height_px, &self.ctx)).await?;
             }
         }
 
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_on_app_event(&self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn handle_on_app_event(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
         let event_type = json_str(params, "event_type");
         let payload = params.get("payload").cloned().unwrap_or(serde_json::Value::Null);
 
+        // Built-in handling for the host log level so this add-on's verbosity
+        // follows the host. Runs before user handlers so they see the new level.
+        if event_type == "log_level_changed" {
+            if let Some(level) = payload.get("level").and_then(|v| v.as_str()) {
+                if let Ok(filter) = tracing_subscriber::EnvFilter::try_new(level) {
+                    let _ = self.log_level_handle.reload(filter);
+                }
+            }
+        }
+
         if let Some(handler) = self.app_events.get(&event_type) {
-            if let Err(e) = handler(&payload, &self.ctx).await {
+            if let Err(e) = catch_panic(handler(&payload, &self.ctx)).await {
                 tracing::warn!("app event handler failed: {}", e);
             }
         }
@@ -159,7 +218,7 @@ impl JsonServer {
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_execute_command(&self, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    async fn handle_execute_command(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let command = json_str(params, "command");
@@ -168,16 +227,20 @@ impl JsonServer {
 
         let raw = base64::engine::general_purpose::STANDARD
             .decode(payload_b64)
-            .unwrap_or_default();
+            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
         let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
 
         let handler = if pane.is_empty() {
-            self.commands.get(&command).cloned()
-                .ok_or_else(|| format!("unknown command: {}", command))?
+            self.commands
+                .get(&command)
+                .cloned()
+                .ok_or_else(|| AddonError::unknown_command(&command))?
         } else {
             let key = format!("{}.{}", pane, command);
-            self.commands.get(&key).cloned()
-                .ok_or_else(|| format!("unknown command: {}.{}", pane, command))?
+            self.commands
+                .get(&key)
+                .cloned()
+                .ok_or_else(|| AddonError::unknown_command(&key))?
         };
 
         let req = CommandRequest {
@@ -188,9 +251,10 @@ impl JsonServer {
             raw: &raw,
         };
 
-        match handler(&req, &self.ctx).await {
+        match catch_panic(handler(&req, &self.ctx)).await {
             Ok(v) => {
-                let out = serde_json::to_vec(&v).unwrap_or_default();
+                let out = serde_json::to_vec(&v)
+                    .map_err(|e| AddonError::internal(format!("failed to serialize response: {}", e)))?;
                 Ok(serde_json::json!({
                     "is_final": true,
                     "payload": base64::engine::general_purpose::STANDARD.encode(&out),
@@ -200,7 +264,7 @@ impl JsonServer {
             Err(e) => Ok(serde_json::json!({
                 "is_final": true,
                 "payload": "",
-                "error": e,
+                "error": serde_json::to_value(&e).unwrap_or(serde_json::Value::Null),
             })),
         }
     }
@@ -209,7 +273,7 @@ impl JsonServer {
         &self,
         params: serde_json::Value,
         writer: &mut (impl AsyncWriteExt + Unpin),
-    ) -> Result<(), String> {
+    ) -> Result<(), AddonError> {
         let pane_id = json_pane_id(&params);
 
         let pane_name = {
@@ -217,18 +281,22 @@ impl JsonServer {
             panes.get(&pane_id).cloned().unwrap_or_default()
         };
 
-        let subscribe = self.pane_lifecycle.get(&pane_name)
+        let subscribe = self
+            .pane_lifecycle
+            .get(&pane_name)
             .and_then(|lc| lc.subscribe_output.clone())
-            .ok_or_else(|| "subscribe_output not implemented".to_string())?;
+            .ok_or_else(|| AddonError::not_supported("subscribe_output not implemented"))?;
 
         let mut rx = subscribe(pane_id, &self.ctx).await?;
 
         while let Some(event) = rx.recv().await {
             let msg = JsonMessage::event(
                 "output_event",
-                serde_json::to_value(&event).map_err(|e| e.to_string())?,
+                serde_json::to_value(&event).map_err(|e| AddonError::internal(e.to_string()))?,
             );
-            write_message(writer, &msg).await.map_err(|e| e.to_string())?;
+            write_message(writer, &msg)
+                .await
+                .map_err(|e| AddonError::internal(e.to_string()))?;
         }
 
         Ok(())

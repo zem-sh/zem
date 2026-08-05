@@ -1,16 +1,22 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload::Layer as ReloadLayer;
+use tracing_subscriber::util::SubscriberInitExt;
+
 use crate::builders::Addon;
 use crate::context::AddonContext;
+use crate::host_log::HostLogLayer;
 use crate::manifest::generate_manifest;
 use crate::server::{PaneLifecycle, handle_connection, JsonServer};
+use zem_addon_protocol::AddonError;
 
 /// Initialize and run the addon.
 ///
 /// This is the main entry point for addons. It:
 /// 1. Handles `--generate-manifest` flag
-/// 2. Sets up tracing
+/// 2. Sets up tracing (reloadable filter + host log forwarding)
 /// 3. Generates the manifest file
 /// 4. Builds the JSON server
 /// 5. Starts listening for connections
@@ -21,13 +27,22 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
         std::process::exit(0);
     }
 
-    // Setup tracing
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
+    // Setup tracing. The filter reads ADDON_LOG_LEVEL (set by the host) and can
+    // be changed at runtime when the host broadcasts `log_level_changed`.
+    let filter = tracing_subscriber::EnvFilter::try_new(
+        &std::env::var("ADDON_LOG_LEVEL").unwrap_or_else(|_| "info".to_string()),
+    )
+    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let (reload_filter, log_level_handle) = ReloadLayer::new(filter);
+    let _ = tracing_subscriber::registry()
+        .with(reload_filter)
+        .with(tracing_subscriber::fmt::layer())
+        .with(HostLogLayer::new())
         .try_init();
+
+    // Terminate if the host daemon dies, so this addon is never orphaned. Must
+    // run before any long-lived work (socket bind, manifest write).
+    crate::parent_watch::start();
 
     // Read environment
     let socket_path = std::env::var("ADDON_SOCKET").unwrap_or_else(|_| {
@@ -47,7 +62,7 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
 
     // Build context and server
     let ctx = AddonContext::from_env();
-    let (server, addon_name) = build_server(addon, ctx);
+    let (server, addon_name) = build_server(addon, ctx, log_level_handle);
 
     // Start listener
     let listener = tokio::net::UnixListener::bind(&socket_path)?;
@@ -91,7 +106,14 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
     }
 }
 
-fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
+fn build_server(
+    addon: Addon,
+    ctx: AddonContext,
+    log_level_handle: tracing_subscriber::reload::Handle<
+        tracing_subscriber::EnvFilter,
+        tracing_subscriber::Registry,
+    >,
+) -> (Arc<JsonServer>, String) {
     let mut commands = HashMap::new();
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
@@ -102,10 +124,19 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         commands.insert(cmd.name.clone(), cmd.handler.clone());
     }
 
-    // Register action handlers
+    // Register action handlers. An action's `on_execute` returns a strictly
+    // typed `ActionExecuteResponse`, so it is adapted into a generic command
+    // handler that serializes that response onto the wire.
     for action in &addon.actions {
         if let Some(ref handler) = action.handler {
-            commands.insert(action.id.clone(), handler.clone());
+            let handler = handler.clone();
+            commands.insert(action.id.clone(), Arc::new(move |req, ctx| {
+                let fut = handler(req, ctx);
+                Box::pin(async move {
+                    let resp = fut.await?;
+                    serde_json::to_value(resp).map_err(|e| AddonError::internal(e.to_string()))
+                })
+            }));
         }
     }
 
@@ -142,6 +173,7 @@ fn build_server(addon: Addon, ctx: AddonContext) -> (Arc<JsonServer>, String) {
         app_events,
         ctx,
         panes: Arc::new(Mutex::new(HashMap::new())),
+        log_level_handle,
     });
 
     (server, addon.name)

@@ -151,6 +151,15 @@ pub async fn create_pane(
     ctx.addon_manager.fire_app_event("pane_created", &event_payload).await;
     ctx.broadcast_event("pane_created", &event_payload, ws_id);
 
+    tracing::info!(
+        pane_id = pane.id,
+        tab_id = pane.tab_id,
+        kind = %pane.kind,
+        name = %pane.name,
+        user = %auth.username,
+        "pane created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: pane })))
 }
 
@@ -246,6 +255,14 @@ pub async fn update_pane(
     ctx.addon_manager.fire_app_event("pane_updated", &event_payload).await;
     ctx.broadcast_event("pane_updated", &event_payload, ws_id);
 
+    tracing::info!(
+        pane_id = pane.id,
+        kind = %pane.kind,
+        name = %pane.name,
+        user = %auth.username,
+        "pane updated"
+    );
+
     Ok(Json(ApiResponse { data: pane }))
 }
 
@@ -274,6 +291,13 @@ pub async fn delete_pane(
     let event_payload = serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });
     ctx.addon_manager.fire_app_event("pane_deleted", &event_payload).await;
     ctx.broadcast_event("pane_deleted", &event_payload, ws_id);
+
+    tracing::info!(
+        pane_id = id,
+        kind = %pane_kind,
+        user = %auth.username,
+        "pane deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

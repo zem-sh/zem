@@ -67,7 +67,7 @@ pub fn register(pane: Pane) -> Pane {
         let pane_id = req.pane_id;
         async move {
             if pane_id <= 0 {
-                return Err("pane_id is required".to_string());
+                return Err("pane_id is required".to_string().into());
             }
             let state = p.get("state").cloned().ok_or("state is required")?;
 

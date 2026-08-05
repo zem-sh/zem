@@ -44,6 +44,11 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
             .flatten()
             .map(|u| u.username)
             .unwrap_or_else(|| uid.clone());
+        tracing::info!(
+            workspace_id = ws_id,
+            user = %username,
+            "user connected"
+        );
         let role = ctx
             .db
             .get_user_workspace_role(ws_id, &uid)
@@ -132,6 +137,7 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
 
     if let Some(ws_id) = workspace_id {
         if let Some(uid) = user_id {
+            tracing::info!(workspace_id = ws_id, user_id = %uid, "user disconnected");
             let users = ctx.presence.unregister(ws_id, &uid).await;
             let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
             ctx.broadcast_event("presence_changed", &payload, Some(ws_id));

@@ -18,7 +18,7 @@ pub fn terminal_pane(mgr: SessionManager) -> Pane {
                 async move {
                     mgr.create_or_attach(pane_id, &cwd, &extra)
                         .await
-                        .map_err(|e| e.to_string())
+                        .map_err(zem_addon_sdk::AddonError::internal)
                 }
             }
         })
@@ -47,7 +47,11 @@ pub fn terminal_pane(mgr: SessionManager) -> Pane {
             let mgr = mgr.clone();
             move |pane_id, _ctx| {
                 let mgr = mgr.clone();
-                async move { mgr.subscribe(pane_id).await.map_err(|e| e.to_string()) }
+                async move {
+                    mgr.subscribe(pane_id)
+                        .await
+                        .map_err(zem_addon_sdk::AddonError::internal)
+                }
             }
         });
 

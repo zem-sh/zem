@@ -88,6 +88,14 @@ pub async fn set_variable(
     ctx.addon_manager.fire_app_event("variable_updated", &event_payload).await;
     ctx.broadcast_event("variable_updated", &event_payload, ws_id);
 
+    tracing::info!(
+        project_id = body.project_id,
+        key = %body.key,
+        environment = %env,
+        user = %auth.username,
+        "variable set"
+    );
+
     Ok(Json(ApiResponse { data: var }))
 }
 
@@ -117,6 +125,14 @@ pub async fn remove_variable(
     let event_payload = serde_json::json!({ "project_id": pid, "key": key, "workspace_id": ws_id });
     ctx.addon_manager.fire_app_event("variable_deleted", &event_payload).await;
     ctx.broadcast_event("variable_deleted", &event_payload, ws_id);
+
+    tracing::info!(
+        project_id = pid,
+        key = %key,
+        environment = %env,
+        user = %auth.username,
+        "variable removed"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

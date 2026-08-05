@@ -129,12 +129,24 @@ pub async fn generate_ws_token(
         }
     }
 
+    let kind = req.kind;
+    let workspace_id = req.workspace_id;
+    let resource_id = req.resource_id;
+
+    tracing::info!(
+        user = %auth.username,
+        kind = %kind,
+        workspace_id = workspace_id,
+        resource_id = resource_id,
+        "ws token issued"
+    );
+
     let token = WsToken {
         id: Uuid::new_v4().to_string(),
-        user_uuid: auth.uuid,
-        kind: req.kind,
-        resource_id: req.resource_id,
-        workspace_id: req.workspace_id,
+        user_uuid: auth.uuid.clone(),
+        kind,
+        resource_id,
+        workspace_id,
     };
 
     let token_id = token_registry.insert(token).await;

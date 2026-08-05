@@ -71,6 +71,14 @@ pub async fn push_notification(
     let event_payload = serde_json::json!({ "notification_id": notif.id });
     ctx.broadcast_event("notification_pushed", &event_payload, None);
 
+    tracing::info!(
+        notification_id = notif.id,
+        title = %body.title,
+        level = %body.level,
+        source = %body.source,
+        "notification pushed"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: notif })))
 }
 

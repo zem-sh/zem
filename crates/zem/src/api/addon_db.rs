@@ -10,6 +10,7 @@ use tokio::net::UnixListener;
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::types::UserRole;
+use crate::api::context::{LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
 use crate::api::helpers::{build_event, get_workspace_id_for_tab};
 use zem_addon_protocol::framing::write_message;
 use zem_addon_protocol::JsonMessage;
@@ -19,11 +20,13 @@ pub struct AddonDbServiceImpl {
     pub addon_manager: std::sync::Arc<AddonManager>,
     pub event_tx: tokio::sync::broadcast::Sender<crate::types::Event>,
     pub data_dir: std::path::PathBuf,
+    pub log_tx: tokio::sync::broadcast::Sender<LogRecord>,
+    pub log_buffer: LogBuffer,
 }
 
 impl AddonDbServiceImpl {
-    pub fn new(db: std::sync::Arc<Database>, addon_manager: std::sync::Arc<AddonManager>, event_tx: tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: std::path::PathBuf) -> Self {
-        Self { db, addon_manager, event_tx, data_dir }
+    pub fn new(db: std::sync::Arc<Database>, addon_manager: std::sync::Arc<AddonManager>, event_tx: tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: std::path::PathBuf, log_tx: tokio::sync::broadcast::Sender<LogRecord>, log_buffer: LogBuffer) -> Self {
+        Self { db, addon_manager, event_tx, data_dir, log_tx, log_buffer }
     }
 }
 
@@ -41,6 +44,8 @@ pub async fn serve_addon_db(
         let addon_manager = service.addon_manager.clone();
         let event_tx = service.event_tx.clone();
         let data_dir = service.data_dir.clone();
+        let log_tx = service.log_tx.clone();
+        let log_buffer = service.log_buffer.clone();
             let throttle = last_broadcast.clone();
 
         tokio::spawn(async move {
@@ -61,7 +66,7 @@ pub async fn serve_addon_db(
                             }
                         };
 
-                        let response = handle_request(&db, &addon_manager, &event_tx, &data_dir, &throttle, msg).await;
+                        let response = handle_request(&db, &addon_manager, &event_tx, &data_dir, &throttle, &log_tx, &log_buffer, msg).await;
                         write_message(&mut writer, &response).await?;
                     }
                     Err(e) => {
@@ -75,7 +80,7 @@ pub async fn serve_addon_db(
     }
 }
 
-async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, msg: JsonMessage) -> JsonMessage {
+async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buffer: &LogBuffer, msg: JsonMessage) -> JsonMessage {
     let method = match &msg.method {
         Some(m) => m.as_str(),
         None => {
@@ -84,7 +89,7 @@ async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_
                 method: None,
                 params: None,
                 result: None,
-                error: Some("missing method".to_string()),
+                error: Some(zem_addon_protocol::AddonError::internal("missing method")),
             };
         }
     };
@@ -100,6 +105,7 @@ async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_
         "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
         "notify" => handle_notify(db, event_tx, &params).await,
         "update_action" => handle_update_action(addon_manager, event_tx, last_broadcast, &params).await,
+        "log" => handle_log(log_tx, log_buffer, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
     };
@@ -117,7 +123,7 @@ async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_
             method: None,
             params: None,
             result: None,
-            error: Some(e),
+            error: Some(zem_addon_protocol::AddonError::internal(e)),
         },
     }
 }
@@ -142,6 +148,45 @@ async fn handle_get_data(db: &Database, params: &serde_json::Value) -> Result<se
     }).collect();
 
     Ok(serde_json::json!({ "rows": rows }))
+}
+
+/// Accept a structured log record forwarded from an addon and surface it in the
+/// host's log buffer + broadcast so it appears in the admin log viewer.
+async fn handle_log(log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buffer: &LogBuffer, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let source = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("addon").to_string();
+    let fields = params
+        .get("fields")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|f| {
+                    Some(LogField {
+                        name: f.get("name")?.as_str()?.to_string(),
+                        value: f.get("value")?.as_str()?.to_string(),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let record = LogRecord {
+        level: params.get("level").and_then(|v| v.as_str()).unwrap_or("INFO").to_string(),
+        target: params.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        message: params.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        timestamp: params.get("timestamp").and_then(|v| v.as_i64()).unwrap_or_else(|| chrono::Utc::now().timestamp_millis()),
+        source,
+        fields,
+    };
+
+    if let Ok(mut buf) = log_buffer.try_write() {
+        if buf.len() >= MAX_LOG_BUFFER {
+            buf.pop_front();
+        }
+        buf.push_back(record.clone());
+    }
+    let _ = log_tx.send(record);
+
+    Ok(serde_json::Value::Null)
 }
 
 async fn handle_append_data(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {

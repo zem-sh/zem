@@ -12,6 +12,7 @@ pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;
 pub(crate) mod rows;
+pub(crate) mod settings;
 pub(crate) mod workspace;
 pub(crate) mod tab;
 pub(crate) mod task;

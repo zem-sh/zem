@@ -191,6 +191,17 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     let db = Arc::new(database);
 
+    // Restore the persisted log level so verbosity survives restarts.
+    if let Ok(Some(level)) = db.get_setting("log_level").await {
+        if let Ok(filter) = EnvFilter::try_new(&level) {
+            let _ = log_level_handle.reload(filter);
+        }
+    }
+
+    let current_level = log_level_handle
+        .with_current(|f| f.to_string())
+        .unwrap_or_else(|_| "info".to_string());
+
     // Shared event broadcast channel for real-time updates
     let (event_tx, _) = tokio::sync::broadcast::channel::<crate::types::Event>(256);
 
@@ -205,14 +216,14 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let db_endpoint = format!("unix://{}", internal_socket.display());
 
     // Load addons first to get addon_manager
-    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint)
+    let addon_manager = AddonManager::load_all(&addon_dir, &db_endpoint, &current_level)
         .await
         .context("failed to load addons")?;
 
     let addon_manager = Arc::new(addon_manager);
 
     // Now create addon_db_service with addon_manager
-    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone(), data_dir.to_path_buf());
+    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone(), data_dir.to_path_buf(), log_tx.clone(), log_buffer.clone());
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {

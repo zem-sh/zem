@@ -319,7 +319,7 @@ async fn execute_addon_operation(
                     if pane_id == 0 { None } else { Some(pane_id) },
                     resolved_cwd.as_deref(),
                 )
-                .await?
+                .await
         }
         crate::addon_manager::CommandKind::Mutation => {
             ctx.addon_manager
@@ -331,13 +331,46 @@ async fn execute_addon_operation(
                     if pane_id == 0 { None } else { Some(pane_id) },
                     resolved_cwd.as_deref(),
                 )
-                .await?
+                .await
         }
     };
 
+    // A coded failure (e.g. unknown command, or the addon process crashed) is
+    // delivered in the response body instead of as an HTTP 500, so the client
+    // can react to `error.code` and the main app is never disrupted.
+    let result = match result {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(
+                addon_id = %addon_id,
+                operation = %operation,
+                kind = ?kind,
+                error = %e,
+                user = %auth.username,
+                "addon operation failed"
+            );
+            return Ok(Json(ApiResponse {
+                data: ExecuteAddonOperationResponse {
+                    is_final: true,
+                    result: String::new(),
+                    error: Some(e),
+                },
+            }))
+        }
+    };
+
+    tracing::info!(
+        addon_id = %addon_id,
+        operation = %operation,
+        kind = ?kind,
+        pane_id = pane_id,
+        user = %auth.username,
+        "addon operation executed"
+    );
+
     let is_final = result.get("is_final").and_then(|v| v.as_bool()).unwrap_or(true);
     let payload_str = result.get("payload").and_then(|v| v.as_str()).unwrap_or("");
-    let error = result.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    let error = parse_addon_error(result.get("error"));
 
     let payload = if payload_str.is_empty() {
         String::new()
@@ -351,9 +384,31 @@ async fn execute_addon_operation(
         data: ExecuteAddonOperationResponse {
             is_final,
             result: payload,
-            error: error.to_string(),
+            error,
         },
     }))
+}
+
+/// Extract a coded addon error from the SDK response envelope. An empty string
+/// or absent field means success (`None`); an object is the structured
+/// `AddonError`; a bare string is a legacy add-on-authored error.
+fn parse_addon_error(v: Option<&serde_json::Value>) -> Option<crate::addon_manager::AddonError> {
+    match v {
+        Some(val) if val.is_object() => {
+            Some(serde_json::from_value(val.clone()).unwrap_or_else(|_| {
+                crate::addon_manager::AddonError::internal("malformed addon error")
+            }))
+        }
+        Some(val) if val.is_string() => {
+            let s = val.as_str().unwrap_or("");
+            if s.is_empty() {
+                None
+            } else {
+                Some(crate::addon_manager::AddonError::from(s.to_string()))
+            }
+        }
+        _ => None,
+    }
 }
 
 #[utoipa::path(put, path = "/api/addon/{addon_id}/actions/{action_id}", tag = "addons",
@@ -432,6 +487,14 @@ pub async fn install_addon(
         "action": "installed",
         "addon_id": entry.id,
     }), None);
+
+    tracing::info!(
+        addon_id = %entry.id,
+        name = %entry.name,
+        source = %entry.source,
+        user = %auth.username,
+        "addon installed"
+    );
 
     Ok(Json(ApiResponse {
         data: serde_json::json!({
@@ -516,6 +579,12 @@ pub async fn uninstall_addon(
         "action": "uninstalled",
         "addon_id": addon_id,
     }), None);
+
+    tracing::info!(
+        addon_id = %addon_id,
+        user = %auth.username,
+        "addon uninstalled"
+    );
 
     Ok(Json(ApiResponse {
         data: serde_json::json!({

@@ -20,6 +20,7 @@ use stream_manager::PaneStreamManager;
 pub use commands::AddonMeta;
 pub use info::*;
 pub use manifest::CommandKind;
+pub use zem_addon_protocol::AddonError;
 
 pub struct AddonEntry {
     pub manifest: AddonManifest,
@@ -35,6 +36,9 @@ pub struct AddonManager {
     /// Runtime action state keyed by (addon_id, action_id, workspace_id).
     /// workspace_id 0 is reserved for globally-scoped actions.
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String, i32), RuntimeAction>>>,
+    /// Addon short keys that stopped responding. Dead addons are skipped so a
+    /// crashed addon degrades gracefully instead of disrupting the host.
+    dead_addons: Arc<Mutex<HashSet<String>>>,
 }
 
 impl AddonManager {
@@ -45,10 +49,11 @@ impl AddonManager {
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_actions: Arc::new(Mutex::new(HashMap::new())),
+            dead_addons: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
-    pub async fn load_all(addons_dir: &Path, db_endpoint: &str) -> Result<Self> {
+    pub async fn load_all(addons_dir: &Path, db_endpoint: &str, log_level: &str) -> Result<Self> {
         // Kill any orphan addon processes from a previous crashed server
         kill_orphan_addons().await;
 
@@ -81,7 +86,7 @@ impl AddonManager {
             if !path.is_dir() {
                 continue;
             }
-            if let Some(entry) = load_single_addon(&path, db_endpoint, &mut pane_map).await? {
+            if let Some(entry) = load_single_addon(&path, db_endpoint, log_level, &mut pane_map).await? {
                 addons.insert(entry.0, entry.1);
             }
         }
@@ -91,6 +96,55 @@ impl AddonManager {
 
     pub fn empty() -> Self {
         Self::new(HashMap::new(), HashMap::new())
+    }
+
+    pub(crate) async fn is_dead(&self, short_key: &str) -> bool {
+        self.dead_addons.lock().await.contains(short_key)
+    }
+
+    pub(crate) async fn mark_dead(&self, short_key: &str) {
+        tracing::warn!("addon '{}' marked dead (stopped responding)", short_key);
+        self.dead_addons.lock().await.insert(short_key.to_string());
+    }
+
+    /// Send a request to an addon process, degrading gracefully when the addon
+    /// has crashed. A transport-level failure marks the addon dead so every
+    /// subsequent call fast-fails with a coded `AddonError` instead of
+    /// surfacing raw connection errors.
+    pub(crate) async fn client_request(
+        &self,
+        short_key: &str,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        if self.is_dead(short_key).await {
+            return Err(AddonError::process_dead(format!(
+                "addon '{}' is unavailable (it stopped responding)",
+                short_key
+            )));
+        }
+
+        let entry = self
+            .addons
+            .get(short_key)
+            .ok_or_else(|| AddonError::process_dead(format!("addon '{}' is unavailable", short_key)))?;
+
+        match entry.client.request(method, params).await {
+            Ok(v) => Ok(v),
+            Err(e) => {
+                // A coded error returned by the addon itself (e.g. unknown
+                // command) is passed through with its code preserved.
+                if let Some(ae) = e.downcast_ref::<AddonError>() {
+                    return Err(ae.clone());
+                }
+                // Otherwise the addon process likely died — mark it dead.
+                self.mark_dead(short_key).await;
+                Err(AddonError::process_dead(format!(
+                    "addon '{}' stopped responding: {:#}",
+                    short_key, e
+                )))
+            }
+        }
     }
 
     pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<&AddonEntry> {
@@ -239,6 +293,7 @@ async fn kill_orphan_addons() {
 async fn load_single_addon(
     path: &Path,
     db_endpoint: &str,
+    log_level: &str,
     pane_map: &mut HashMap<String, String>,
 ) -> Result<Option<(String, AddonEntry)>> {
     let manifest = match AddonManifest::load(path) {
@@ -278,7 +333,7 @@ async fn load_single_addon(
         .env("ADDON_SOCKET", socket_path.to_str().unwrap_or_default())
         .env("ADDON_DB_ENDPOINT", db_endpoint)
         .env("ADDON_ID", manifest.short_key())
-        .env("ADDON_LOG_LEVEL", "info")
+        .env("ADDON_LOG_LEVEL", log_level)
         .kill_on_drop(true)
         .process_group(0)
         .spawn()

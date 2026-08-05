@@ -87,6 +87,14 @@ pub async fn create_project(
     ctx.addon_manager.fire_app_event("project_created", &event_payload).await;
     ctx.broadcast_event("project_created", &event_payload, Some(project.workspace_id));
 
+    tracing::info!(
+        project_id = project.id,
+        name = %project.name,
+        workspace_id = project.workspace_id,
+        user = %auth.username,
+        "project created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: project })))
 }
 
@@ -157,6 +165,14 @@ pub async fn update_project(
     ctx.addon_manager.fire_app_event("project_updated", &event_payload).await;
     ctx.broadcast_event("project_updated", &event_payload, Some(project.workspace_id));
 
+    tracing::info!(
+        project_id = project.id,
+        name = %project.name,
+        workspace_id = project.workspace_id,
+        user = %auth.username,
+        "project updated"
+    );
+
     // If the effective working directory changed, fire a dedicated
     // `project_cwd_changed` event (distinct from the generic `project_updated`)
     // so addons like the current_dir / git status items can react live, and
@@ -208,6 +224,13 @@ pub async fn delete_project(
     let event_payload = serde_json::json!({ "project_id": id, "workspace_id": workspace_id });
     ctx.addon_manager.fire_app_event("project_deleted", &event_payload).await;
     ctx.broadcast_event("project_deleted", &event_payload, workspace_id);
+
+    tracing::info!(
+        project_id = id,
+        workspace_id = workspace_id.unwrap_or(0),
+        user = %auth.username,
+        "project deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

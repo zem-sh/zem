@@ -1,10 +1,11 @@
 import { apiPost } from '../api-client'
 import { useConnectionStore } from '@/store/connection-store'
+import type { AddonError } from './types'
 
 interface OperationResult {
   success: boolean
   data: unknown
-  error?: string
+  error?: AddonError
 }
 
 async function runOperation(
@@ -14,7 +15,7 @@ async function runOperation(
   opts?: { pane?: string; params?: string; paneId?: number },
 ): Promise<OperationResult> {
   const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
-  const res = await apiPost<{ data: { is_final: boolean; result: string; error: string } }>(
+  const res = await apiPost<{ data: { is_final: boolean; result: string; error: AddonError | null } }>(
     `/api/addon/${addon}/${kind}/${name}`,
     { params: opts?.params ?? '', pane: opts?.pane ?? '', pane_id: opts?.paneId ?? null, workspace_id: workspaceId },
   )
@@ -22,7 +23,7 @@ async function runOperation(
   return {
     success: !result.error,
     data: (() => { try { return JSON.parse(result.result ?? '{}'); } catch { return {}; } })(),
-    error: result.error || undefined,
+    error: result.error ?? undefined,
   }
 }
 

@@ -48,10 +48,17 @@ pub struct ServerEntry {
     pub address: String,
     #[serde(default)]
     pub user: Option<String>,
+    /// Locally-tracked workspace id for quick CLI access.
+    #[serde(default)]
+    pub workspace_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServersFile {
+    /// Which connection the CLI is currently pointed at.  Defaults to
+    /// "local" when absent.
+    #[serde(default)]
+    pub focused: Option<String>,
     pub servers: Vec<ServerEntry>,
 }
 
@@ -66,6 +73,7 @@ pub fn load_servers() -> Result<ServersFile> {
     let path = get_servers_file();
     if !path.exists() {
         return Ok(ServersFile {
+            focused: None,
             servers: Vec::new(),
         });
     }
@@ -94,6 +102,7 @@ pub fn add_server(
         name: name.to_string(),
         address: address.to_string(),
         user: Some(user.to_string()),
+        workspace_id: None,
     };
     file.servers.push(server.clone());
     save_servers(&file)?;
@@ -118,6 +127,41 @@ pub fn get_server_by_name(name: &str) -> Option<ServerEntry> {
     file.servers.into_iter().find(|s| s.name == name)
 }
 
+/// Read the locally-tracked workspace for a connection.
+pub fn get_workspace_id(conn: &str) -> Option<i32> {
+    get_server_by_name(conn)?.workspace_id
+}
+
+/// Write the locally-tracked workspace for a connection.
+pub fn set_workspace_id(conn: &str, id: i32) -> Result<()> {
+    let mut file = load_servers()?;
+    let entry = file
+        .servers
+        .iter_mut()
+        .find(|s| s.name == conn)
+        .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
+    entry.workspace_id = Some(id);
+    save_servers(&file)
+}
+
+/// Return the currently-focused connection name.  Defaults to `"local"`.
+pub fn get_focused_connection() -> String {
+    load_servers()
+        .ok()
+        .and_then(|f| f.focused)
+        .unwrap_or_else(|| "local".to_string())
+}
+
+/// Set the focused connection name.
+pub fn set_focused_connection(name: &str) -> Result<()> {
+    let mut file = load_servers()?;
+    if !file.servers.iter().any(|s| s.name == name) {
+        anyhow::bail!("connection '{}' not found", name);
+    }
+    file.focused = Some(name.to_string());
+    save_servers(&file)
+}
+
 pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
         ConnectionCommand::Ls => {
@@ -137,16 +181,19 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string(&items)?);
                 return Ok(());
             }
+            let focused = file.focused.as_deref().unwrap_or("local");
             if file.servers.is_empty() {
                 println!("{}", "No connections configured.".dimmed());
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["NAME", "ADDRESS"]);
+            let mut table = DockerTable::new(vec!["NAME", "ADDRESS", ""]);
             for s in &file.servers {
+                let marker = if s.name == focused { "*".green().to_string() } else { "".to_string() };
                 table.add_row(vec![
                     s.name.clone(),
                     s.address.clone(),
+                    marker,
                 ]);
             }
             table.print();

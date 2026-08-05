@@ -105,6 +105,13 @@ pub async fn create_collection(
     let col = ctx.db.create_user_collection(&name).await?;
     ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
 
+    tracing::info!(
+        collection_id = col.id,
+        name = %col.name,
+        user = %auth.username,
+        "user collection created"
+    );
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "id": col.id,

@@ -211,11 +211,21 @@ pub struct ExecuteAddonOperationBody {
     pub workspace_id: Option<i32>,
 }
 
+/// OpenAPI shape of a coded addon error (matching `zem_addon_protocol::AddonError`).
+#[derive(ToSchema)]
+pub struct AddonErrorBody {
+    pub code: u32,
+    pub message: String,
+}
+
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct ExecuteAddonOperationResponse {
     pub is_final: bool,
     pub result: String,
-    pub error: String,
+    /// A coded error, or `null` when the operation succeeded. `code` is
+    /// host-owned (1-9) or add-on authored (>= 100).
+    #[schema(value_type = Option<AddonErrorBody>)]
+    pub error: Option<crate::addon_manager::AddonError>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -282,6 +292,14 @@ pub struct WsLogRecord {
     pub target: String,
     pub message: String,
     pub timestamp: i64,
+    pub source: String,
+    pub fields: Vec<WsLogField>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct WsLogField {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Deserialize, ToSchema)]

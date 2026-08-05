@@ -95,7 +95,7 @@ impl JsonClient {
         };
 
         if let Some(err) = resp.error {
-            return Err(anyhow::anyhow!(err));
+            return Err(anyhow::Error::new(err));
         }
         Ok(resp.result.unwrap_or(serde_json::Value::Null))
     }
@@ -120,7 +120,7 @@ impl JsonClient {
             None => return Err(anyhow::anyhow!("connection closed before subscribe_output ack")),
         };
         if let Some(err) = ack.error {
-            return Err(anyhow::anyhow!(err));
+            return Err(anyhow::Error::new(err));
         }
 
         let (tx, rx) = mpsc::channel(256);

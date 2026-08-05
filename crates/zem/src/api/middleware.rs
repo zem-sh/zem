@@ -13,6 +13,7 @@ use crate::types::UserRole;
 #[derive(Clone, Debug)]
 pub struct AuthUser {
     pub uuid: String,
+    pub username: String,
     pub role: UserRole,
 }
 
@@ -64,10 +65,17 @@ pub async fn auth_middleware(
 
     match ctx.db.get_user(&user_uuid).await {
         Ok(Some(user)) => {
-            req.extensions_mut().insert(AuthUser { uuid: user_uuid, role: user.role });
+            req.extensions_mut().insert(AuthUser { uuid: user_uuid, username: user.username, role: user.role });
             next.run(req).await
         }
-        Ok(None) => (StatusCode::UNAUTHORIZED, "Invalid user UUID").into_response(),
+        Ok(None) => {
+            tracing::warn!(
+                user_uuid = %user_uuid,
+                path = %path,
+                "auth failed: unknown user uuid"
+            );
+            (StatusCode::UNAUTHORIZED, "Invalid user UUID").into_response()
+        }
         Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to verify user",
@@ -118,6 +126,7 @@ async fn ws_auth_middleware(
             // Store token info in extensions for WebSocket handlers
             req.extensions_mut().insert(AuthUser {
                 uuid: user_uuid,
+                username: user.username,
                 role: user.role,
             });
             req.extensions_mut().insert(ws_token);

@@ -67,7 +67,13 @@ pub async fn create_preset(
     let path = presets_dir.join(format!("{}.toml", body.name));
     std::fs::write(&path, &body.content)
         .map_err(|e| super::helpers::internal_error(format!("Failed to write preset file: {}", e)))?;
-    
+
+    tracing::info!(
+        name = %body.name,
+        user = %auth.username,
+        "preset created"
+    );
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "created": true,

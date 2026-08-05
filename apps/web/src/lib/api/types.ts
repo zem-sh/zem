@@ -298,3 +298,14 @@ export interface Event {
   timestamp: number
   workspace_id?: number
 }
+
+// ─── Coded addon errors ──────────────────────────────────────────────
+//
+// `code` is host-owned (1-9) or authored by the addon (>= 100). Clients should
+// switch on `code` rather than parse `message` text.
+export const ERR_ADDON_PROCESS_DEAD = 7
+
+export interface AddonError {
+  code: number
+  message: string
+}

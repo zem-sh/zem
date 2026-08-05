@@ -1,4 +1,3 @@
-use serde_json::json;
 use zem_addon_sdk::Action;
 
 use crate::constants::{CALENDAR_ICON, DEFAULT_DATE_FORMAT};
@@ -24,7 +23,7 @@ pub fn server_date() -> Action {
                 settings.date_format = format.clone();
                 settings.save(&ctx).await;
                 status::update_date(&ctx).await;
-                Ok(json!({ "date_format": format }))
+                Ok(zem_addon_sdk::ActionExecuteResponse::default())
             }
         })
 }

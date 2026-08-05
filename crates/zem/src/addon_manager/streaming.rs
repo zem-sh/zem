@@ -1,6 +1,8 @@
 use anyhow::Result;
 use tokio::sync::mpsc;
 
+use zem_addon_protocol::AddonError;
+
 use crate::PaneOutputEvent;
 
 use super::AddonManager;
@@ -14,24 +16,36 @@ impl AddonManager {
         cwd: Option<&str>,
         extra: &str,
         pane: &str,
-    ) -> Result<(String, Option<String>)> {
-        let entry = self.entry_for_pane(pane)?;
+    ) -> Result<(String, Option<String>), AddonError> {
+        let entry = self
+            .entry_for_pane(pane)
+            .map_err(|e| AddonError::internal(e.to_string()))?;
+        let short_key = entry.manifest.short_key().to_string();
 
-        let client = &entry.client;
-        let resp = client
-            .request("on_create", serde_json::json!({
-                "pane_id": pane_id,
-                "pane": pane,
-                "cwd": cwd.unwrap_or(""),
-                "extra": extra,
-            }))
-            .await
-            .map_err(|e| anyhow::anyhow!("on_create failed: {}", e))?;
+        let resp = self
+            .client_request(
+                &short_key,
+                "on_create",
+                serde_json::json!({
+                    "pane_id": pane_id,
+                    "pane": pane,
+                    "cwd": cwd.unwrap_or(""),
+                    "extra": extra,
+                }),
+            )
+            .await?;
 
         {
             let mut sessions = self.active_sessions.lock().await;
             sessions.entry(pane.to_string()).or_default().insert(pane_id);
         }
+
+        tracing::info!(
+            pane_id = pane_id,
+            addon = %short_key,
+            pane_kind = %pane,
+            "addon pane session created"
+        );
 
         let collection = resp.get("collection")
             .and_then(|v| v.as_str())
@@ -44,25 +58,29 @@ impl AddonManager {
         Ok((extra_str, collection))
     }
 
-    pub async fn on_destroy(&self, pane: &str, pane_id: i32, reason: &str) -> Result<()> {
+    pub async fn on_destroy(&self, pane: &str, pane_id: i32, reason: &str) -> Result<(), AddonError> {
         let entry = match self.entry_for_pane(pane) {
             Ok(e) => e,
             Err(e) => {
                 tracing::warn!("on_destroy: {}: {}", pane_id, e);
-                return Err(e);
+                return Err(AddonError::internal(e.to_string()));
             }
         };
-        let client = &entry.client;
-        if let Err(e) = client
-            .request("on_destroy", serde_json::json!({
-                "pane_id": pane_id,
-                "pane": pane,
-                "reason": reason,
-            }))
+        let short_key = entry.manifest.short_key().to_string();
+        if let Err(e) = self
+            .client_request(
+                &short_key,
+                "on_destroy",
+                serde_json::json!({
+                    "pane_id": pane_id,
+                    "pane": pane,
+                    "reason": reason,
+                }),
+            )
             .await
         {
             tracing::warn!("on_destroy failed for pane {}: {}", pane_id, e);
-            return Err(anyhow::anyhow!("on_destroy failed: {}", e));
+            return Err(e);
         }
         self.stream_manager().unregister_all(pane_id).await;
         Ok(())
@@ -76,20 +94,24 @@ impl AddonManager {
         rows: u16,
         width_px: u16,
         height_px: u16,
-    ) -> Result<()> {
-        let entry = self.entry_for_pane(pane)?;
-        let client = &entry.client;
-        client
-            .request("on_resize", serde_json::json!({
+    ) -> Result<(), AddonError> {
+        let entry = self
+            .entry_for_pane(pane)
+            .map_err(|e| AddonError::internal(e.to_string()))?;
+        let short_key = entry.manifest.short_key().to_string();
+        self.client_request(
+            &short_key,
+            "on_resize",
+            serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "cols": cols,
                 "rows": rows,
                 "width_px": width_px,
                 "height_px": height_px,
-            }))
-            .await
-            .map_err(|e| anyhow::anyhow!("on_resize failed: {}", e))?;
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -97,12 +119,32 @@ impl AddonManager {
         &self,
         pane: &str,
         pane_id: i32,
-    ) -> Result<(mpsc::Receiver<PaneOutputEvent>, u64)> {
-        let entry = self.entry_for_pane(pane)?;
+    ) -> Result<(mpsc::Receiver<PaneOutputEvent>, u64), AddonError> {
+        let entry = self
+            .entry_for_pane(pane)
+            .map_err(|e| AddonError::internal(e.to_string()))?;
         let client = entry.client.clone();
+        let short_key = entry.manifest.short_key().to_string();
 
-        let rx = client.subscribe_output(pane_id).await
-            .map_err(|e| anyhow::anyhow!("subscribe_output failed: {}", e))?;
+        if self.is_dead(&short_key).await {
+            return Err(AddonError::process_dead(format!(
+                "addon '{}' is unavailable (it stopped responding)",
+                short_key
+            )));
+        }
+
+        let rx = client
+            .subscribe_output(pane_id)
+            .await
+            .map_err(|e| {
+                if let Some(ae) = e.downcast_ref::<AddonError>() {
+                    return ae.clone();
+                }
+                AddonError::process_dead(format!(
+                    "addon '{}' stopped responding: {:#}",
+                    short_key, e
+                ))
+            })?;
 
         let (tx, output_rx) = mpsc::channel(256);
         let stream_id = self.stream_manager().register(pane_id, tx.clone()).await;
@@ -139,20 +181,24 @@ impl AddonManager {
         Ok((output_rx, stream_id))
     }
 
-    pub async fn write_input(&self, pane: &str, pane_id: i32, data: &[u8]) -> Result<()> {
-        let entry = self.entry_for_pane(pane)?;
-        let client = &entry.client;
+    pub async fn write_input(&self, pane: &str, pane_id: i32, data: &[u8]) -> Result<(), AddonError> {
+        let entry = self
+            .entry_for_pane(pane)
+            .map_err(|e| AddonError::internal(e.to_string()))?;
+        let short_key = entry.manifest.short_key().to_string();
 
         use base64::Engine;
-        client
-            .request("execute_command", serde_json::json!({
+        self.client_request(
+            &short_key,
+            "execute_command",
+            serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
                 "command": "input",
                 "payload": base64::engine::general_purpose::STANDARD.encode(data),
-            }))
-            .await
-            .map_err(|e| anyhow::anyhow!("write_input failed: {}", e))?;
+            }),
+        )
+        .await?;
 
         Ok(())
     }

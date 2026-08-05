@@ -5,7 +5,7 @@ use base64::Engine;
 
 use super::manifest::AddonPane;
 use super::{
-    ActionInfo, AddonInfo, AddonManager, CommandInfo, CommandOption, CommandOptionChoice,
+    ActionInfo, AddonError, AddonInfo, AddonManager, CommandInfo, CommandOption, CommandOptionChoice,
     ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, RuntimeAction, StatusBadge, StatusElement,
 };
 
@@ -153,7 +153,7 @@ impl AddonManager {
         pane: Option<&str>,
         pane_id: Option<i32>,
         cwd: Option<&str>,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<serde_json::Value, AddonError> {
         self.dispatch_command(addon_id, query, payload, pane, pane_id, cwd)
             .await
     }
@@ -168,7 +168,7 @@ impl AddonManager {
         pane: Option<&str>,
         pane_id: Option<i32>,
         cwd: Option<&str>,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<serde_json::Value, AddonError> {
         self.dispatch_command(addon_id, mutation, payload, pane, pane_id, cwd)
             .await
     }
@@ -181,28 +181,28 @@ impl AddonManager {
         pane: Option<&str>,
         pane_id: Option<i32>,
         cwd: Option<&str>,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<serde_json::Value, AddonError> {
         let entry = if addon_id.is_empty() {
             let pane_name = pane.unwrap_or("");
-            self.entry_for_pane(pane_name)?
+            self.entry_for_pane(pane_name)
+                .map_err(|e| AddonError::internal(e.to_string()))?
         } else {
-            self.entry_for_id(addon_id)?
+            self.entry_for_id(addon_id)
+                .map_err(|e| AddonError::internal(e.to_string()))?
         };
-        let client = &entry.client;
-        let resp = client
-            .request(
-                "execute_command",
-                serde_json::json!({
-                    "pane_id": pane_id.unwrap_or(0),
-                    "pane": pane.unwrap_or(""),
-                    "command": command,
-                    "cwd": cwd.unwrap_or(""),
-                    "payload": base64::engine::general_purpose::STANDARD.encode(payload),
-                }),
-            )
-            .await
-            .map_err(|e| anyhow::anyhow!("execute command failed: {:#}", e))?;
-        Ok(resp)
+        let short_key = entry.manifest.short_key().to_string();
+        self.client_request(
+            &short_key,
+            "execute_command",
+            serde_json::json!({
+                "pane_id": pane_id.unwrap_or(0),
+                "pane": pane.unwrap_or(""),
+                "command": command,
+                "cwd": cwd.unwrap_or(""),
+                "payload": base64::engine::general_purpose::STANDARD.encode(payload),
+            }),
+        )
+        .await
     }
 
     pub async fn update_action(

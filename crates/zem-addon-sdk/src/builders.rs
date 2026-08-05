@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use crate::context::AddonContext;
-use zem_addon_protocol::OutputEvent;
+use zem_addon_protocol::{AddonError, OutputEvent};
 
 // ---------------------------------------------------------------------------
 // Type aliases (internal) — all take &AddonContext, never &mut
@@ -29,24 +29,24 @@ pub struct CommandRequest<'a> {
 }
 
 pub(crate) type CommandHandler = Arc<
-    dyn Fn(&CommandRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, String>> + Send + Sync,
+    dyn Fn(&CommandRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>> + Send + Sync,
 >;
 
 pub(crate) type AppEventHandler = Arc<
-    dyn Fn(&serde_json::Value, &AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync,
+    dyn Fn(&serde_json::Value, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
 >;
 
 pub(crate) type OnCreate = Arc<
-    dyn Fn(i32, &str, &serde_json::Value, &AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync,
+    dyn Fn(i32, &str, &serde_json::Value, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
 >;
 pub(crate) type OnDestroy = Arc<
-    dyn Fn(i32, &str, &AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync,
+    dyn Fn(i32, &str, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
 >;
 pub(crate) type OnResize = Arc<
-    dyn Fn(i32, u16, u16, u16, u16, &AddonContext) -> BoxFuture<Result<(), String>> + Send + Sync,
+    dyn Fn(i32, u16, u16, u16, u16, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
 >;
 pub(crate) type SubscribeOutput = Arc<
-    dyn Fn(i32, &AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, String>> + Send + Sync,
+    dyn Fn(i32, &AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, AddonError>> + Send + Sync,
 >;
 
 // ---------------------------------------------------------------------------
@@ -103,7 +103,7 @@ impl Command {
     pub fn query<F, Fut>(name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         Self {
             name: name.to_string(),
@@ -118,7 +118,7 @@ impl Command {
     pub fn mutation<F, Fut>(name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         Self {
             name: name.to_string(),
@@ -186,15 +186,15 @@ impl Event {
     where
         T: serde::de::DeserializeOwned + Send + 'static,
         F: Fn(T, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), String>> + Send + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         let f = Arc::new(f);
         Self {
             event_type: event_type.to_string(),
             handler: Arc::new(move |payload, ctx| {
                 let f = Arc::clone(&f);
-                let parsed: Result<T, String> = serde_json::from_value(payload.clone())
-                    .map_err(|e| format!("failed to deserialize event payload: {}", e));
+                let parsed: Result<T, AddonError> = serde_json::from_value(payload.clone())
+                    .map_err(|e| AddonError::invalid_payload(format!("failed to deserialize event payload: {}", e)));
                 match parsed {
                     Ok(payload) => Box::pin(f(payload, ctx)),
                     Err(e) => Box::pin(async move { Err(e) }),
@@ -246,7 +246,7 @@ impl Pane {
     pub fn query<F, Fut>(mut self, name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         self.commands.push(Command::query(name, f));
         self
@@ -256,7 +256,7 @@ impl Pane {
     pub fn mutation<F, Fut>(mut self, name: &str, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         self.commands.push(Command::mutation(name, f));
         self
@@ -265,7 +265,7 @@ impl Pane {
     pub fn on_create<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(i32, &str, &serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), String>> + Send + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         self.on_create = Some(Arc::new(move |pane_id, cwd, extra, ctx| Box::pin(f(pane_id, cwd, extra, ctx))));
         self
@@ -274,7 +274,7 @@ impl Pane {
     pub fn on_destroy<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(i32, &str, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), String>> + Send + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         self.on_destroy = Some(Arc::new(move |pane_id, reason, ctx| Box::pin(f(pane_id, reason, ctx))));
         self
@@ -283,7 +283,7 @@ impl Pane {
     pub fn on_resize<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(i32, u16, u16, u16, u16, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), String>> + Send + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         self.on_resize = Some(Arc::new(move |pane_id, cols, rows, width_px, height_px, ctx| {
             Box::pin(f(pane_id, cols, rows, width_px, height_px, ctx))
@@ -294,7 +294,7 @@ impl Pane {
     pub fn subscribe_output<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(i32, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<mpsc::Receiver<OutputEvent>, String>> + Send + 'static,
+        Fut: Future<Output = Result<mpsc::Receiver<OutputEvent>, AddonError>> + Send + 'static,
     {
         self.subscribe_output = Some(Arc::new(move |pane_id, ctx| Box::pin(f(pane_id, ctx))));
         self
@@ -304,6 +304,27 @@ impl Pane {
 // ---------------------------------------------------------------------------
 // Action
 // ---------------------------------------------------------------------------
+
+/// The strictly typed response of an [`Action::on_execute`] handler.
+///
+/// Actions do not return arbitrary data — the response surface is fixed so the
+/// host and client always know exactly what an action can affect. Unknown or
+/// malformed fields are rejected at the SDK boundary.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct ActionExecuteResponse {
+    /// When set, the client opens a new pane of the given kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_pane: Option<String>,
+}
+
+impl ActionExecuteResponse {
+    /// An action response that opens a new pane of the given kind.
+    pub fn open_pane(kind: &str) -> Self {
+        Self {
+            open_pane: Some(kind.to_string()),
+        }
+    }
+}
 
 /// An action item that appears in the addon's status bar, tab bar, or sidebar.
 /// Can be a simple status indicator or a command button with a handler.
@@ -319,7 +340,11 @@ pub struct Action {
     /// `statusbar-left`, `tabbar`). Empty means the action is hidden until the
     /// user explicitly places it. The user can always move or hide it later.
     pub location: String,
-    pub(crate) handler: Option<CommandHandler>,
+    pub(crate) handler: Option<Arc<
+        dyn Fn(&CommandRequest, &AddonContext) -> BoxFuture<Result<ActionExecuteResponse, AddonError>>
+            + Send
+            + Sync,
+    >>,
 }
 
 impl Action {
@@ -375,7 +400,7 @@ impl Action {
     pub fn on_execute<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<serde_json::Value, String>> + Send + 'static,
+        Fut: Future<Output = Result<ActionExecuteResponse, AddonError>> + Send + 'static,
     {
         self.handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
         self
@@ -506,7 +531,7 @@ impl Addon {
     pub fn on_startup<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(&AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<(), String>> + Send + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         self.on_startup = Some(Arc::new(move |_payload, ctx| Box::pin(f(ctx))));
         self

@@ -81,11 +81,18 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     if (!statusData?.action || statusData.action.type !== 'click') return
     try {
       const { queryApi, mutationApi } = await import('@/lib/api')
+      const { ERR_ADDON_PROCESS_DEAD } = await import('@/lib/api/types')
       const runner = statusData.kind === 'query' ? queryApi : mutationApi
       const result = await runner.run(statusData.action.command, { addon: item.addon_id })
       const openPane = (result.data as { open_pane?: string } | null)?.open_pane
       if (!result.success && result.error) {
-        showToast({ title: result.error, status: 'error', duration: 5000 })
+        // React to the coded error instead of parsing message text: a dead
+        // addon is a host condition, distinct from a handler-level failure.
+        if (result.error.code === ERR_ADDON_PROCESS_DEAD) {
+          showToast({ title: 'Addon unavailable', description: result.error.message, status: 'error', duration: 5000 })
+        } else {
+          showToast({ title: result.error.message, status: 'error', duration: 5000 })
+        }
       } else if (openPane) {
         window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane } }))
       }
@@ -104,7 +111,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
         params: JSON.stringify({ format: value }),
       })
       if (!result.success && result.error) {
-        showToast({ title: 'Checkout Branch Error', description: result.error, status: 'error', duration: 5000 })
+        showToast({ title: 'Checkout Branch Error', description: result.error.message, status: 'error', duration: 5000 })
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })

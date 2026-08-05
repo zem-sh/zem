@@ -63,6 +63,14 @@ pub async fn create_environment(
     ctx.addon_manager.fire_app_event("environment_created", &event_payload).await;
     ctx.broadcast_event("environment_created", &event_payload, ws_id);
 
+    tracing::info!(
+        environment_id = env.id,
+        project_id = pid,
+        name = %env.name,
+        user = %auth.username,
+        "environment created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: env })))
 }
 
@@ -79,6 +87,12 @@ pub async fn delete_environment(
     let event_payload = serde_json::json!({ "environment_id": id });
     ctx.addon_manager.fire_app_event("environment_deleted", &event_payload).await;
     ctx.broadcast_event("environment_deleted", &event_payload, None);
+
+    tracing::info!(
+        environment_id = id,
+        user = %_auth.username,
+        "environment deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

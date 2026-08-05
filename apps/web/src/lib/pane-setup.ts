@@ -6,6 +6,7 @@ import { register as registerVersionControl, setAddonApi as setVersionControlAdd
 import { queryApi, mutationApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
+import type { AddonError } from './api/types'
 
 /**
  * Register all built-in pane types and wire up the addon API.
@@ -20,8 +21,8 @@ export function registerPanes(): void {
 
   // Inject addon API into panes. Queries and mutations are distinct
   // self-explanatory endpoints (read-only vs mutating), routed by addon ID.
-  const unwrap = (r: { success: boolean; data: unknown; error?: string }) => {
-    if (!r.success) throw new Error(r.error ?? 'Addon operation failed')
+  const unwrap = (r: { success: boolean; data: unknown; error?: AddonError }) => {
+    if (!r.success) throw new Error(r.error?.message ?? 'Addon operation failed')
     return r.data
   }
   const addonApiImpl = {

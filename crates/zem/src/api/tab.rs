@@ -60,6 +60,14 @@ pub async fn create_tab(
     ctx.addon_manager.fire_app_event("tab_created", &event_payload).await;
     ctx.broadcast_event("tab_created", &event_payload, ws_id);
 
+    tracing::info!(
+        tab_id = tab.id,
+        project_id = tab.project_id,
+        name = %tab.name,
+        user = %auth.username,
+        "tab created"
+    );
+
     Ok((StatusCode::CREATED, Json(ApiResponse { data: tab })))
 }
 
@@ -117,6 +125,12 @@ pub async fn delete_tab(
     let event_payload = serde_json::json!({ "tab_id": id, "workspace_id": ws_id });
     ctx.addon_manager.fire_app_event("tab_deleted", &event_payload).await;
     ctx.broadcast_event("tab_deleted", &event_payload, ws_id);
+
+    tracing::info!(
+        tab_id = id,
+        user = %auth.username,
+        "tab deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }
