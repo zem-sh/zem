@@ -270,7 +270,7 @@ pub async fn handle_push(
     }
     let p: RemotePayload = parse_payload(&payload)?;
     let remote = p.remote.unwrap_or_else(|| "origin".to_string());
-    git::git_push(cwd, p.branch, remote)?;
+    git::git_push(cwd, p.branch, remote, p.ssh_passphrase)?;
     Ok(json!({"success": true}))
 }
 
@@ -285,7 +285,7 @@ pub async fn handle_pull(
     }
     let p: RemotePayload = parse_payload(&payload)?;
     let remote = p.remote.unwrap_or_else(|| "origin".to_string());
-    git::git_pull(cwd, p.branch, remote)?;
+    git::git_pull(cwd, p.branch, remote, p.ssh_passphrase)?;
     Ok(json!({"success": true}))
 }
 
@@ -299,7 +299,7 @@ pub async fn handle_fetch(
         return Err("no working directory for this project".to_string());
     }
     let p: RemotePayload = parse_payload(&payload)?;
-    git::git_fetch(cwd, p.remote)?;
+    git::git_fetch(cwd, p.remote, p.ssh_passphrase)?;
     Ok(json!({"success": true}))
 }
 

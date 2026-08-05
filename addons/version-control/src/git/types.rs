@@ -5,6 +5,7 @@ pub struct GitStatus {
     pub branch: String,
     pub ahead: i32,
     pub behind: i32,
+    pub has_upstream: bool,
     pub files: Vec<GitFile>,
     pub tree: Vec<GitFileNode>,
 }

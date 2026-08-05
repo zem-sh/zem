@@ -104,7 +104,6 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str, wor
 
             // Remote status: ahead/behind
             let mut remote_view: Vec<serde_json::Value> = Vec::new();
-            let has_upstream = status.ahead > 0 || status.behind > 0;
             if status.ahead > 0 {
                 remote_view.push(json!({"type": "icon", "value": "nerd:cloud-upload-alt", "color": "#F59E0B"}));
                 remote_view.push(json!({"type": "text", "value": format!("↑{}", status.ahead), "color": "#F59E0B"}));
@@ -116,7 +115,7 @@ pub async fn update_status_bar(ctx: &zem_addon_sdk::AddonContext, cwd: &str, wor
                 remote_view.push(json!({"type": "icon", "value": "nerd:cloud-download-alt", "color": "#3B82F6"}));
                 remote_view.push(json!({"type": "text", "value": format!("↓{}", status.behind), "color": "#3B82F6"}));
             }
-            if !has_upstream && !branches.is_empty() {
+            if !status.has_upstream {
                 remote_view.push(json!({"type": "icon", "value": "nerd:cloud", "color": "#6B7280"}));
                 remote_view.push(json!({"type": "text", "value": "no upstream", "color": "#6B7280"}));
             }

@@ -110,6 +110,22 @@ export class KeybindingEngine {
       return { status: "none", reason: "no-binding" }
     }
 
+    // When the focus is on an editable element (input, textarea,
+    // contenteditable), plain typing keys pass through to the element instead
+    // of triggering bindings. Modified chords (Cmd+S), the leader key, escape,
+    // and in-progress leader sequences still dispatch normally.
+    if (
+      this.buffer.length === 0 &&
+      this.targetIsEditable(e) &&
+      !chord.ctrl &&
+      !chord.meta &&
+      !chord.alt &&
+      chord.key !== "escape" &&
+      !isLeaderChord(chord, this.leader)
+    ) {
+      return { status: "none", reason: "disabled" }
+    }
+
     // Leader sequences always work — even inside editable targets (terminal,
     // textarea, input). The leader key takes priority over all other handlers.
     if (this.buffer.length > 0) {
@@ -173,6 +189,17 @@ export class KeybindingEngine {
   private chordFromEvent(e: KeyboardEvent): KeyChord {
     // Defer to keystroke normalizer living in the same module boundary
     return normalizeEvent(e)
+  }
+
+  /** Returns true when the keyboard event target is an element that accepts
+   *  text input (input, textarea, select, contenteditable). */
+  private targetIsEditable(e: KeyboardEvent): boolean {
+    const target = e.target as HTMLElement | null
+    if (!target) return false
+    const tag = target.tagName
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true
+    if (target.isContentEditable) return true
+    return false
   }
 
   /** Returns true when at least one active scope has a binding reachable

@@ -407,7 +407,7 @@ pub fn github_checkout_pr(cwd: &str, number: u64, branch_name: Option<&str>) -> 
     let default_name = format!("pr-{number}");
     let local = branch_name.unwrap_or(&default_name);
     let head_ref = format!("pull/{number}/head:{local}");
-    match git::execute_remote_git_command(repo_dir, &["fetch", "origin", head_ref.as_str()], "fetch-pr") {
+    match git::execute_remote_git_command(repo_dir, &["fetch", "origin", head_ref.as_str()], "fetch-pr", None) {
         Ok(_) => {}
         Err(e) => {
             if !e.to_string().contains("already exists") {
@@ -415,7 +415,7 @@ pub fn github_checkout_pr(cwd: &str, number: u64, branch_name: Option<&str>) -> 
             }
         }
     }
-    git::execute_remote_git_command(repo_dir, &["checkout", local], "checkout-pr")
+    git::execute_remote_git_command(repo_dir, &["checkout", local], "checkout-pr", None)
         .map_err(|e| format!("{:#}", e))?;
     Ok(format!("PR #{number} on branch '{local}'"))
 }

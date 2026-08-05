@@ -13,7 +13,7 @@ fn _git_status(repo_path: String) -> Result<GitStatus> {
 
     let branch = current_branch_name(&repo);
 
-    let (ahead, behind) = get_ahead_behind_counts(&repo, &branch);
+    let ((ahead, behind), has_upstream) = get_ahead_behind_counts(&repo, &branch);
 
     let mut status_opts = git2::StatusOptions::new();
     status_opts
@@ -109,6 +109,7 @@ fn _git_status(repo_path: String) -> Result<GitStatus> {
         branch,
         ahead,
         behind,
+        has_upstream,
         tree: build_file_tree(&repo_path, &files),
         files,
     })

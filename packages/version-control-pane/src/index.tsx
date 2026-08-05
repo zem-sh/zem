@@ -37,6 +37,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     status,
     loading,
     error,
+    setError,
     selectedFile,
     visualSelection,
     commitMessage,
@@ -57,6 +58,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   const github = useGitHub()
   const { confirmDiscard } = useVCSettings()
   const [batchBusy, setBatchBusy] = useState(false)
+  const [sshDialog, setSshDialog] = useState<{ operation: string; passphrase: string } | null>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
   const changesContainerRef = useRef<HTMLDivElement>(null)
   const refreshingRef = useRef(false)
@@ -249,7 +251,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   const totalChanges = stagedFiles.length + unstagedFiles.length + untrackedFiles.length + deletedFiles.length
 
   return (
-    <div ref={rootRef} className="w-full h-full flex flex-col text-xs min-h-0">
+    <div ref={rootRef} className="relative w-full h-full flex flex-col text-xs min-h-0">
       <div className='flex justify-between'>
         <Tabs
           active={activeTab}
@@ -266,9 +268,27 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
             branches={branches}
             stashes={stashes}
             onRefresh={refreshGit}
-            onPush={git.push}
-            onPull={git.pull}
-            onFetch={git.fetch}
+            onPush={async () => {
+              const r = await git.push()
+              if (!r.success && r.error && /publickey|Permission denied/i.test(r.error)) {
+                setError(null)
+                setSshDialog({ operation: 'push', passphrase: '' })
+              }
+            }}
+            onPull={async () => {
+              const r = await git.pull()
+              if (!r.success && r.error && /publickey|Permission denied/i.test(r.error)) {
+                setError(null)
+                setSshDialog({ operation: 'pull', passphrase: '' })
+              }
+            }}
+            onFetch={async () => {
+              const r = await git.fetch()
+              if (!r.success && r.error && /publickey|Permission denied/i.test(r.error)) {
+                setError(null)
+                setSshDialog({ operation: 'fetch', passphrase: '' })
+              }
+            }}
             onStash={() => git.createStash()}
             onCheckoutBranch={git.checkoutBranch}
             onStageAll={git.stageAll}
@@ -278,6 +298,59 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
           />
         )}
       </div>
+
+      {/* SSH passphrase dialog */}
+      {sshDialog && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-popover border border-border rounded-lg p-4 shadow-lg w-72">
+            <div className="text-sm font-medium mb-3">
+              SSH passphrase required for <span className="text-primary">{sshDialog.operation}</span>
+            </div>
+            <input
+              autoFocus
+              type="password"
+              value={sshDialog.passphrase}
+              onChange={(e) => setSshDialog({ ...sshDialog, passphrase: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  const op = sshDialog.operation
+                  const pass = sshDialog.passphrase
+                  setSshDialog(null)
+                  if (op === 'push') git.push(pass)
+                  else if (op === 'pull') git.pull(pass)
+                  else if (op === 'fetch') git.fetch(pass)
+                } else if (e.key === 'Escape') {
+                  setSshDialog(null)
+                }
+              }}
+              placeholder="Enter your SSH passphrase"
+              className="w-full bg-card border border-border rounded px-2 py-1.5 text-xs outline-none focus:border-primary mb-3"
+            />
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setSshDialog(null)}
+                className="px-3 py-1 text-xs rounded bg-muted hover:bg-muted/80"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  const op = sshDialog.operation
+                  const pass = sshDialog.passphrase
+                  setSshDialog(null)
+                  if (op === 'push') git.push(pass)
+                  else if (op === 'pull') git.pull(pass)
+                  else if (op === 'fetch') git.fetch(pass)
+                }}
+                className="px-3 py-1 text-xs rounded bg-primary text-primary-foreground hover:bg-primary/90"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === 'github' ? (
         <GithubTab currentBranch={status?.branch || ''} />

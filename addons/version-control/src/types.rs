@@ -48,6 +48,8 @@ pub struct RemotePayload {
     pub remote: Option<String>,
     #[serde(default)]
     pub branch: Option<String>,
+    #[serde(default)]
+    pub ssh_passphrase: Option<String>,
 }
 
 #[derive(Deserialize)]

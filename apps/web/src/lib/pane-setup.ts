@@ -20,11 +20,15 @@ export function registerPanes(): void {
 
   // Inject addon API into panes. Queries and mutations are distinct
   // self-explanatory endpoints (read-only vs mutating), routed by addon ID.
+  const unwrap = (r: { success: boolean; data: unknown; error?: string }) => {
+    if (!r.success) throw new Error(r.error ?? 'Addon operation failed')
+    return r.data
+  }
   const addonApiImpl = {
     runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
-      queryApi.run(query, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data),
+      queryApi.run(query, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
     runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
-      mutationApi.run(mutation, { addon: paneKind, pane: paneKind, params, paneId }).then(r => r.data),
+      mutationApi.run(mutation, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
   }
   setTerminalAddonApi(addonApiImpl)
   setEmptyAddonApi(addonApiImpl)

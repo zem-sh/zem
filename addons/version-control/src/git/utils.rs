@@ -45,30 +45,30 @@ pub fn get_blob_base64(repo: &Repository, oid: Option<Oid>, _file_path: &str) ->
     None
 }
 
-pub fn get_ahead_behind_counts(repo: &Repository, branch: &str) -> (i32, i32) {
+pub fn get_ahead_behind_counts(repo: &Repository, branch: &str) -> ((i32, i32), bool) {
     let local_branch = match repo.find_branch(branch, git2::BranchType::Local) {
         Ok(branch) => branch,
-        Err(_) => return (0, 0),
+        Err(_) => return ((0, 0), false),
     };
 
     let upstream = match local_branch.upstream() {
         Ok(upstream) => upstream,
-        Err(_) => return (0, 0),
+        Err(_) => return ((0, 0), false),
     };
 
     let local_oid = match local_branch.get().target() {
         Some(oid) => oid,
-        None => return (0, 0),
+        None => return ((0, 0), true),
     };
 
     let upstream_oid = match upstream.get().target() {
         Some(oid) => oid,
-        None => return (0, 0),
+        None => return ((0, 0), true),
     };
 
     match repo.graph_ahead_behind(local_oid, upstream_oid) {
-        Ok((ahead, behind)) => (ahead as i32, behind as i32),
-        Err(_) => (0, 0),
+        Ok((ahead, behind)) => ((ahead as i32, behind as i32), true),
+        Err(_) => ((0, 0), true),
     }
 }
 

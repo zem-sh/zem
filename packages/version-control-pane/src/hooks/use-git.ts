@@ -213,36 +213,39 @@ export function useGit() {
     }
   }, [callPaneMutation, fetchBranches, setError])
 
-  const push = useCallback(async () => {
+  const push = useCallback(async (sshPassphrase?: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      await callPaneMutation('push', {})
+      await callPaneMutation('push', sshPassphrase ? { ssh_passphrase: sshPassphrase } : {})
       await fetchStatus()
-      return true
+      return { success: true }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      return false
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+      return { success: false, error: msg }
     }
   }, [callPaneMutation, fetchStatus, setError])
 
-  const pull = useCallback(async () => {
+  const pull = useCallback(async (sshPassphrase?: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      await callPaneMutation('pull', {})
+      await callPaneMutation('pull', sshPassphrase ? { ssh_passphrase: sshPassphrase } : {})
       await fetchStatus()
-      return true
+      return { success: true }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      return false
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+      return { success: false, error: msg }
     }
   }, [callPaneMutation, fetchStatus, setError])
 
-  const fetch = useCallback(async () => {
+  const fetch = useCallback(async (sshPassphrase?: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      await callPaneMutation('fetch', {})
+      await callPaneMutation('fetch', sshPassphrase ? { ssh_passphrase: sshPassphrase } : {})
       await fetchStatus()
-      return true
+      return { success: true }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      return false
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+      return { success: false, error: msg }
     }
   }, [callPaneMutation, fetchStatus, setError])
 
