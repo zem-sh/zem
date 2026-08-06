@@ -8,6 +8,8 @@ import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
+import { useZenModeStore } from '@/store/zen-mode-store'
+import { toggleFlash } from '@/lib/flash'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -129,6 +131,24 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       group: 'Global',
       when: overviewClosed,
       action: () => useCommandPaletteStore.getState().toggleOpen(),
+    },
+    {
+      id: 'global:zen-mode',
+      scope: 'global',
+      keys: [...leader, { key: 'i' }, { key: 'i' }],
+      description: 'Toggle zen mode',
+      group: 'Global',
+      when: overviewClosed,
+      action: () => useZenModeStore.getState().toggleZen(),
+    },
+    {
+      id: 'global:flash-mode',
+      scope: 'global',
+      keys: L('z'),
+      description: 'Flash: label interactive items',
+      group: 'Global',
+      when: overviewClosed,
+      action: () => toggleFlash(),
     },
     {
       id: 'global:command-palette-next',

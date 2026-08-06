@@ -18,6 +18,11 @@ export const projectApi = {
     return res.data
   },
 
+  clone: async (id: number) => {
+    const res = await apiPost<{ data: { id: number } }>(`/api/project/${id}/clone`, {})
+    return res.data.id
+  },
+
   update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) => {
     const res = await apiPut<{ data: Project }>(`/api/project/${id}`, {
       name, cwd, icon, pinned, active_environment_id: activeEnvironment,

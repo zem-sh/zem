@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { type Pane } from '@/store/layout-store'
 import { PaneViewRenderer } from '../pane-views'
-import { paneMetaRegistry } from '@zem/pane'
+import { paneMetaRegistry, type PaneAppTheme } from '@zem/pane'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import type { PaneRect, PaneTheme, DragInfo } from '@/types/tiling'
@@ -13,6 +13,7 @@ export function PaneItem({
   isActive,
   isFocused,
   theme,
+  appTheme,
   drag,
   showHeader,
   onContextMenu,
@@ -26,6 +27,7 @@ export function PaneItem({
   isActive: boolean
   isFocused: boolean
   theme: PaneTheme
+  appTheme: PaneAppTheme
   drag: DragInfo
   showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
@@ -79,6 +81,9 @@ export function PaneItem({
         className={cn(
           'w-full h-full pr-2 pb-2 overflow-hidden relative',
         )}
+        data-flash
+        data-flash-action="click"
+        data-flash-label={pane.title || pane.kind}
         onClick={() => { if (!viewer) onFocus(pane.id) }}
         onContextMenu={e => {
           if (!isActive) return
@@ -111,6 +116,7 @@ export function PaneItem({
               isFocused={isFocused}
               sessionId={String(wsId)}
               params={pane.extra}
+              theme={appTheme}
             />
             {viewer && (
               <div

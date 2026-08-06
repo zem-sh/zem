@@ -1,6 +1,6 @@
 use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -24,6 +24,7 @@ pub fn router() -> Router<()> {
         .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
         .route("/{id}/extra", get(get_pane_extra))
         .route("/{id}/status", get(get_pane_status))
+        .route("/{id}/clone", post(clone_pane))
         .route(
             "/{id}/collections",
             get(get_pane_collections).put(update_pane_collections),
@@ -128,10 +129,34 @@ pub async fn create_pane(
             check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
         }
     }
-    let mut pane = Pane::new(body.tab_id, body.kind, body.name);
-    pane.icon = body.icon;
+    let kind = body.kind.clone();
+    let mut pane = Pane::new(body.tab_id, kind, body.name);
+    // An explicit (non-empty) icon wins; otherwise the addon's declared
+    // default for this pane kind is applied so new panes always carry a
+    // relevant icon.
+    pane.icon = body
+        .icon
+        .filter(|icon| !icon.is_empty())
+        .or_else(|| ctx.addon_manager.default_pane_icon(&body.kind));
     pane.description = body.description;
-    pane.cwd = body.cwd;
+    // The working directory is resolved server-side: use the explicit cwd when
+    // given, otherwise fall back to the project's resolved working directory
+    // (manual cwd → temp_cwd → base_directory → workspace base).
+    pane.cwd = if body.cwd.as_deref().map(|c| !c.is_empty()).unwrap_or(false) {
+        body.cwd.clone()
+    } else {
+        let project_id = ctx
+            .db
+            .get_tab(body.tab_id)
+            .await
+            .ok()
+            .flatten()
+            .map(|t| t.project_id);
+        match project_id {
+            Some(pid) => super::helpers::resolve_project_cwd(&ctx.db, pid).await,
+            None => None,
+        }
+    };
     pane.width = body.width;
     pane.height = body.height;
     pane.column_idx = body.column_idx.unwrap_or(0);
@@ -277,6 +302,9 @@ pub async fn update_pane(
     if let Some(collection) = body.collection {
         pane.collection = Some(collection);
     }
+    if let Some(pinned) = body.pinned {
+        pane.pinned = pinned;
+    }
 
     let mut pane = ctx.db.upsert_pane(&pane).await?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
@@ -350,6 +378,62 @@ pub async fn delete_pane(
     );
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Clone a pane into the same tab (duplicate it).
+#[utoipa::path(post, path = "/api/pane/{id}/clone", tag = "panes",
+    responses((status = 201, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn clone_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+
+    let new_id = crate::commands::clone::clone_pane_by_id(&ctx.db, id)
+        .await
+        .map_err(|e| super::helpers::internal_error(format!("Failed to clone pane: {}", e)))?;
+
+    let new_pane = ctx
+        .db
+        .get_pane(new_id)
+        .await?
+        .ok_or_else(|| not_found("cloned pane not found"))?;
+
+    let event_payload = serde_json::json!({
+        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name, "workspace_id": ws_id,
+    });
+    ctx.addon_manager
+        .fire_app_event("pane_created", &event_payload)
+        .await;
+    ctx.broadcast_event("pane_created", &event_payload, ws_id);
+
+    tracing::info!(
+        pane_id = new_pane.id,
+        cloned_from = id,
+        tab_id = new_pane.tab_id,
+        kind = %new_pane.kind,
+        user = %auth.username,
+        "pane cloned"
+    );
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({ "id": new_id }),
+        }),
+    ))
 }
 
 /// Get the explicit per-pane collection assignments (the pinned collections).

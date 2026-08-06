@@ -84,12 +84,14 @@ impl Database {
     }
 
     pub async fn get_task_cwd(&self, project_id: i32) -> Result<Option<String>> {
-        let row = sqlx::query("SELECT cwd FROM projects WHERE id = ?1")
-            .bind(project_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT COALESCE(NULLIF(cwd, ''), NULLIF(temp_cwd, '')) FROM projects WHERE id = ?1",
+        )
+        .bind(project_id)
+        .fetch_optional(&self.pool)
+        .await?;
         match row {
-            Some(row) => Ok(row.try_get("cwd")?),
+            Some(row) => Ok(row.try_get(0)?),
             None => Ok(None),
         }
     }

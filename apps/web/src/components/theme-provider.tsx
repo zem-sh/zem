@@ -13,11 +13,14 @@ type ThemeProviderProps = {
 
 type ThemeProviderState = {
   theme: Theme
+  /** Concrete `'dark' | 'light'` mode, resolved from `theme` (and the OS for `'system'`). */
+  resolvedTheme: 'dark' | 'light'
   setTheme: (theme: Theme) => void
 }
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
   theme: "system",
+  resolvedTheme: "dark",
   setTheme: () => null,
 })
 
@@ -33,9 +36,9 @@ export function ThemeProvider({
   defaultTheme = "system",
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    return (getConfig().general.theme as Theme) || defaultTheme
-  })
+  const initialTheme = (getConfig().general.theme as Theme) || defaultTheme
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() => resolveTheme(initialTheme))
 
   const variant = useThemeVariantStore(s => s.variant)
 
@@ -43,6 +46,7 @@ export function ThemeProvider({
     const root = document.documentElement
     const resolved = resolveTheme(theme)
 
+    setResolvedTheme(resolved)
     root.classList.remove("light", "dark")
     root.classList.add(resolved)
 
@@ -59,6 +63,7 @@ export function ThemeProvider({
     const mq = window.matchMedia("(prefers-color-scheme: dark)")
     const handler = () => {
       const resolved = mq.matches ? 'dark' : 'light'
+      setResolvedTheme(resolved)
       const root = document.documentElement
       root.classList.remove("dark", "light")
       root.classList.add(resolved)
@@ -80,6 +85,7 @@ export function ThemeProvider({
       {...props}
       value={{
         theme,
+        resolvedTheme,
         setTheme: (t) => {
           updateConfig('general', 'theme', t)
           setTheme(t)

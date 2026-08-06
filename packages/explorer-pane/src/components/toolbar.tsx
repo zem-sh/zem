@@ -97,7 +97,7 @@ export function Toolbar({
             isRemote && "text-green-400")}
           title="Disconnect"
         >
-          <Unlink className="size4" strokeWidth={2.5} />
+          <Unlink className="size-4" strokeWidth={2.5} />
           {isRemote && (
             <span>{remoteLabel || remoteType.toUpperCase()}</span>
           )}

@@ -100,12 +100,12 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["ID", "NAME", "CWD", "BASE_DIR"]);
+            let mut table = DockerTable::new(vec!["ID", "NAME", "RESOLVED_CWD", "BASE_DIR"]);
             for project in &items {
                 table.add_row(vec![
                     project["id"].to_string(),
                     project["name"].as_str().unwrap_or("").to_string(),
-                    project["cwd"].as_str().unwrap_or("").to_string(),
+                    project["resolved_cwd"].as_str().unwrap_or("").to_string(),
                     project["base_directory"].as_str().unwrap_or("").to_string(),
                 ]);
             }
@@ -159,7 +159,7 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
             let project = &body["data"];
             println!("Project: {}", project["name"].as_str().unwrap_or("").cyan());
             println!("  ID: {}", project["id"]);
-            println!("  CWD: {}", project["cwd"].as_str().unwrap_or("-"));
+            println!("  Resolved CWD: {}", project["resolved_cwd"].as_str().unwrap_or("-"));
             println!(
                 "  Base Directory: {}",
                 project["base_directory"].as_str().unwrap_or("-")

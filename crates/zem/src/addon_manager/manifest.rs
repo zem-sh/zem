@@ -59,6 +59,11 @@ pub struct AddonOperation {
 #[serde(deny_unknown_fields)]
 pub struct AddonPane {
     pub name: String,
+    /// Default icon for new panes of this kind, in the client's icon format
+    /// (e.g. `nerd:terminal`, `emoji:📝`). Empty means the pane has no
+    /// default icon.
+    #[serde(default)]
+    pub icon: String,
     #[serde(default)]
     pub collection: Option<String>,
     #[serde(default)]

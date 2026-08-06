@@ -1,6 +1,6 @@
 use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -18,6 +18,7 @@ pub fn router() -> Router<()> {
     Router::new()
         .route("/", get(list_tabs).post(create_tab))
         .route("/{id}", put(update_tab).delete(delete_tab))
+        .route("/{id}/clone", post(clone_tab))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -165,4 +166,60 @@ pub async fn delete_tab(
     );
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Clone a tab into the same project (duplicate its layout and panes).
+#[utoipa::path(post, path = "/api/tab/{id}/clone", tag = "tabs",
+    responses((status = 201, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn clone_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    let tab = ctx
+        .db
+        .get_tab(id)
+        .await?
+        .ok_or_else(|| not_found("tab not found"))?;
+    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+
+    let new_id = crate::commands::clone::clone_tab_by_id(&ctx.db, id)
+        .await
+        .map_err(|e| super::helpers::internal_error(format!("Failed to clone tab: {}", e)))?;
+
+    let new_tab = ctx
+        .db
+        .get_tab(new_id)
+        .await?
+        .ok_or_else(|| not_found("cloned tab not found"))?;
+
+    let event_payload = serde_json::json!({
+        "tab_id": new_tab.id, "project_id": new_tab.project_id, "name": new_tab.name, "workspace_id": ws_id,
+    });
+    ctx.addon_manager
+        .fire_app_event("tab_created", &event_payload)
+        .await;
+    ctx.broadcast_event("tab_created", &event_payload, ws_id);
+
+    tracing::info!(
+        tab_id = new_tab.id,
+        cloned_from = id,
+        project_id = new_tab.project_id,
+        name = %new_tab.name,
+        user = %auth.username,
+        "tab cloned"
+    );
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({ "id": new_id }),
+        }),
+    ))
 }

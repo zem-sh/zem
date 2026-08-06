@@ -31,6 +31,10 @@ pub struct AddonEntry {
 pub struct AddonManager {
     pub(crate) addons: HashMap<String, AddonEntry>,
     pub(crate) pane_map: HashMap<String, String>,
+    /// Default icon per pane kind, declared in each addon's manifest. Used to
+    /// give newly created panes a relevant icon when the client doesn't send
+    /// an explicit one.
+    pub(crate) pane_icons: HashMap<String, String>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     /// Runtime action state keyed by (addon_id, action_id, workspace_id).
@@ -39,17 +43,27 @@ pub struct AddonManager {
     /// Addon short keys that stopped responding. Dead addons are skipped so a
     /// crashed addon degrades gracefully instead of disrupting the host.
     dead_addons: Arc<Mutex<HashSet<String>>>,
+    /// In-process mirror of every app event delivered to addons. Always `None`
+    /// in production — tests attach a tap here to observe `fire_app_event`
+    /// payloads without spawning real addon processes.
+    app_event_tap: Option<tokio::sync::broadcast::Sender<crate::types::Event>>,
 }
 
 impl AddonManager {
-    fn new(addons: HashMap<String, AddonEntry>, pane_map: HashMap<String, String>) -> Self {
+    fn new(
+        addons: HashMap<String, AddonEntry>,
+        pane_map: HashMap<String, String>,
+        pane_icons: HashMap<String, String>,
+    ) -> Self {
         Self {
             addons,
             pane_map,
+            pane_icons,
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_actions: Arc::new(Mutex::new(HashMap::new())),
             dead_addons: Arc::new(Mutex::new(HashSet::new())),
+            app_event_tap: None,
         }
     }
 
@@ -62,7 +76,7 @@ impl AddonManager {
                 "Addon directory {} does not exist, skipping",
                 addons_dir.display()
             );
-            return Ok(Self::new(HashMap::new(), HashMap::new()));
+            return Ok(Self::new(HashMap::new(), HashMap::new(), HashMap::new()));
         }
 
         let entries = match tokio::fs::read_dir(addons_dir).await {
@@ -73,12 +87,13 @@ impl AddonManager {
                     addons_dir.display(),
                     e
                 );
-                return Ok(Self::new(HashMap::new(), HashMap::new()));
+                return Ok(Self::new(HashMap::new(), HashMap::new(), HashMap::new()));
             }
         };
 
         let mut addons = HashMap::new();
         let mut pane_map = HashMap::new();
+        let mut pane_icons = HashMap::new();
 
         let mut entries_stream = entries;
         while let Some(entry) = entries_stream.next_entry().await? {
@@ -86,18 +101,33 @@ impl AddonManager {
             if !path.is_dir() {
                 continue;
             }
-            if let Some(entry) =
-                load_single_addon(&path, db_endpoint, log_level, &mut pane_map).await?
+            if let Some(entry) = load_single_addon(
+                &path,
+                db_endpoint,
+                log_level,
+                &mut pane_map,
+                &mut pane_icons,
+            )
+            .await?
             {
                 addons.insert(entry.0, entry.1);
             }
         }
 
-        Ok(Self::new(addons, pane_map))
+        Ok(Self::new(addons, pane_map, pane_icons))
     }
 
     pub fn empty() -> Self {
-        Self::new(HashMap::new(), HashMap::new())
+        Self::new(HashMap::new(), HashMap::new(), HashMap::new())
+    }
+
+    /// Test-only constructor: attach an in-process tap that receives a copy of
+    /// every app event `fire_app_event` delivers to addon processes.
+    #[cfg(test)]
+    pub fn with_event_tap(tap: tokio::sync::broadcast::Sender<crate::types::Event>) -> Self {
+        let mut manager = Self::empty();
+        manager.app_event_tap = Some(tap);
+        manager
     }
 
     pub(crate) async fn is_dead(&self, short_key: &str) -> bool {
@@ -167,6 +197,14 @@ impl AddonManager {
 
     pub fn stream_manager(&self) -> &Arc<PaneStreamManager> {
         &self.stream_manager
+    }
+
+    /// The default icon an addon declares for a pane kind, in the client's
+    /// icon format (e.g. `nerd:terminal`, `emoji:📝`), or `None` when the
+    /// addon declares none. The server stores this on newly created panes
+    /// that don't specify an explicit icon.
+    pub fn default_pane_icon(&self, pane_kind: &str) -> Option<String> {
+        self.pane_icons.get(pane_kind).cloned()
     }
 
     pub fn is_core_addon(id: &str) -> bool {
@@ -293,6 +331,7 @@ async fn load_single_addon(
     db_endpoint: &str,
     log_level: &str,
     pane_map: &mut HashMap<String, String>,
+    pane_icons: &mut HashMap<String, String>,
 ) -> Result<Option<(String, AddonEntry)>> {
     let manifest = match AddonManifest::load(path) {
         Ok(m) => m,
@@ -382,6 +421,9 @@ async fn load_single_addon(
             return Ok(None);
         }
         pane_map.insert(pane_def.name.clone(), short_key.clone());
+        if !pane_def.icon.is_empty() {
+            pane_icons.insert(pane_def.name.clone(), pane_def.icon.clone());
+        }
     }
 
     tracing::info!(

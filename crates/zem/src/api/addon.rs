@@ -414,13 +414,27 @@ async fn execute_addon_operation(
         None
     };
 
+    // Merge the pane's resolved project id into the payload so addons can
+    // scope data per project (e.g. notes visible only in their project)
+    // without the client having to know or send it. The server is the
+    // authority on which project a pane belongs to.
+    let project_id = if pane_id > 0 {
+        super::helpers::get_project_id_for_pane(&ctx.db, pane_id)
+            .await
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let params = inject_project_id(body.params.as_deref(), project_id)
+        .unwrap_or_else(|| body.params.unwrap_or_default());
+
     let result = match kind {
         crate::addon_manager::OperationKind::Query => {
             ctx.addon_manager
                 .execute_addon_query(
                     addon_id,
                     operation,
-                    body.params.unwrap_or_default().as_bytes(),
+                    params.as_bytes(),
                     body.pane.as_deref(),
                     if pane_id == 0 { None } else { Some(pane_id) },
                     resolved_cwd.as_deref(),
@@ -432,7 +446,7 @@ async fn execute_addon_operation(
                 .execute_addon_mutation(
                     addon_id,
                     operation,
-                    body.params.unwrap_or_default().as_bytes(),
+                    params.as_bytes(),
                     body.pane.as_deref(),
                     if pane_id == 0 { None } else { Some(pane_id) },
                     resolved_cwd.as_deref(),
@@ -498,6 +512,15 @@ async fn execute_addon_operation(
             error,
         },
     }))
+}
+
+/// Merge `project_id` into a JSON object payload (pane operations send JSON).
+/// Non-JSON or non-object payloads pass through untouched.
+fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
+    let mut value: serde_json::Value = serde_json::from_str(params?).ok()?;
+    let object = value.as_object_mut()?;
+    object.insert("project_id".to_string(), serde_json::json!(project_id));
+    Some(value.to_string())
 }
 
 /// Extract a coded addon error from the SDK response envelope. An empty string

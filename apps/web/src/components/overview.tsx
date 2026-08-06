@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
 import { paneRegistry } from '@zem/pane'
+import { resolvePaneTitle } from '@/lib/pane-title'
 import { Search, X, CornerDownLeft } from 'lucide-react'
 import { Button } from './ui/button'
 
@@ -333,7 +334,7 @@ function PaneCard({
     >
       <div className="flex items-center gap-2 min-w-0">
         {Icon && <Icon className={cn("size-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground/70")} />}
-        <span className="text-xs font-medium truncate flex-1">{pane.title}</span>
+        <span className="text-xs font-medium truncate flex-1">{resolvePaneTitle(pane)}</span>
         <span className="text-[9px] font-mono text-muted-foreground/40 tabular-nums shrink-0">#{pane.id}</span>
       </div>
     </button>

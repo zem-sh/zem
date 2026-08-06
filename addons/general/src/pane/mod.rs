@@ -6,7 +6,7 @@ use zem_addon_sdk::Pane;
 
 /// Build the general pane with all queries.
 pub fn general_pane() -> Pane {
-    Pane::new("general").query("is_ok", |_req, _ctx| async {
+    Pane::new("general").icon("nerd:server").query("is_ok", |_req, _ctx| async {
         Ok(json!({ "success": true, "data": { "status": "ok" } }))
     })
 }

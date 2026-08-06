@@ -46,6 +46,9 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
             "\n[[pane]]\nname = \"{}\"\n",
             toml_string(&pane.name)
         ));
+        if !pane.icon.is_empty() {
+            toml.push_str(&format!("icon = \"{}\"\n", toml_string(&pane.icon)));
+        }
         if let Some(collection) = &pane.collection {
             toml.push_str(&format!("collection = \"{}\"\n", toml_string(collection)));
         }

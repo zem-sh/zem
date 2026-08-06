@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { useLayoutStore, type Tab } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { tabApi } from '@/lib/api'
-import { useCreateTab, useDeleteTab } from '@/lib/queries'
+import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
@@ -45,6 +45,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const showConfirm = useDialogStore(s => s.showConfirm)
+  const showTextEdit = useDialogStore(s => s.showTextEdit)
 
   const showTabContextMenu = (e: React.MouseEvent, tab: Tab) => {
     e.preventDefault()
@@ -56,6 +57,19 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
         type: 'item' as const,
         label: 'Rename',
         onClick: () => startRename(tab),
+      },
+      {
+        type: 'item' as const,
+        label: 'Duplicate Tab',
+        onClick: () => cloneTab(tab.id).catch(() => { }),
+      },
+      {
+        type: 'item' as const,
+        label: 'Save Tab as Preset…',
+        onClick: async () => {
+          const name = await showTextEdit({ title: 'Save tab as preset', defaultValue: tab.name })
+          if (name) savePreset('tab', tab.id, name).catch(() => { })
+        },
       },
       {
         type: 'item' as const,
@@ -147,6 +161,9 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                   <button
                     onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
                     onContextMenu={(e) => showTabContextMenu(e, tab)}
+                    data-flash
+                    data-flash-action="click"
+                    data-flash-label={tab.name}
                     className={cn(
                       'px-2.5 py-1 text-start border border-border w-52 text-sm rounded-md transition-colors bg-pane',
                       tab.id === focusedTabId

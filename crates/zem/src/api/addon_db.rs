@@ -9,7 +9,7 @@ use tokio::net::UnixListener;
 
 use crate::addon_manager::AddonManager;
 use crate::api::context::{LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
-use crate::api::helpers::{build_event, get_workspace_id_for_tab};
+use crate::api::helpers::{build_event, get_workspace_id_for_tab, resolve_project_cwd};
 use crate::db::Database;
 use crate::types::UserRole;
 use zem_addon_protocol::framing::write_message;
@@ -135,7 +135,7 @@ async fn handle_request(
         "set_status" => handle_set_status(db, event_tx, &params).await,
         "set_extra" => handle_set_extra(db, event_tx, &params).await,
         "get_extra" => handle_get_extra(db, &params).await,
-        "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
+        "set_cwd" => handle_set_cwd(db, addon_manager, event_tx, &params).await,
         "notify" => handle_notify(db, event_tx, &params).await,
         "update_action" => {
             handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
@@ -356,6 +356,7 @@ async fn handle_get_extra(
 async fn handle_set_cwd(
     db: &Database,
     addon_manager: &Arc<AddonManager>,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
     params: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
@@ -365,7 +366,10 @@ async fn handle_set_cwd(
         .await
         .map_err(|e| e.to_string())?;
 
-    // Resolve workspace_id from the pane to scope the cwd_changed event.
+    // Also track the dynamically-set cwd on the project itself so consumers
+    // can fall back to it when no manual cwd is configured (auto working
+    // directory). Only record non-empty cwds; never wipe a previously
+    // recorded temp_cwd with an empty value.
     let tab_id = if pane_id > 0 {
         db.get_pane(pane_id)
             .await
@@ -375,11 +379,46 @@ async fn handle_set_cwd(
     } else {
         0
     };
+    let mut project_id = 0;
+    if tab_id > 0 && !cwd.is_empty() {
+        if let Ok(Some(tab)) = db.get_tab(tab_id).await {
+            if tab.project_id > 0 {
+                project_id = tab.project_id;
+                if let Err(e) = db.set_project_temp_cwd(tab.project_id, cwd).await {
+                    tracing::warn!("Failed to record temp_cwd for project {}: {}", tab.project_id, e);
+                }
+            }
+        }
+    }
+
+    // Resolve workspace_id from the pane to scope the cwd_changed event.
     let ws_id = if tab_id > 0 {
         get_workspace_id_for_tab(db, tab_id).await
     } else {
         None
     };
+
+    // When a project has no manual cwd, its resolved working directory follows
+    // the auto (temp) cwd. Notify web clients so the settings dialog's
+    // "Current (auto)" directory stays live even while a terminal navigates.
+    // With a manual cwd set, the project's resolved directory is unaffected by
+    // pane navigation, so nothing is broadcast.
+    if project_id > 0 && !cwd.is_empty() {
+        let has_manual_cwd = db
+            .get_project(project_id)
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|p| p.cwd.as_deref().is_some_and(|c| !c.is_empty()));
+        if !has_manual_cwd {
+            let payload = serde_json::json!({
+                "project_id": project_id,
+                "cwd": cwd,
+                "workspace_id": ws_id,
+            });
+            let _ = event_tx.send(build_event("project_cwd_changed", &payload, ws_id));
+        }
+    }
 
     // Fire cwd_changed asynchronously. This handler is invoked from inside an
     // addon command round-trip (e.g. the explorer addon's `save_state` mutation
@@ -387,8 +426,26 @@ async fn handle_set_cwd(
     // addon over the SAME host→addon JsonClients. Awaiting it here deadlocks:
     // the addon that issued the request cannot answer `cwd_changed` until its
     // command completes, which cannot complete until this response is written.
+    //
+    // The event carries the project's *resolved* working directory — the manual
+    // `cwd` when present, otherwise the freshly-recorded `temp_cwd` — so addons
+    // (e.g. the status-bar current_dir item or git status) keep showing the
+    // project's directory instead of being hijacked by a pane that navigated
+    // elsewhere. Pane-level navigation only drives the displayed directory when
+    // no manual cwd is set.
     let addon_manager = addon_manager.clone();
-    let payload = serde_json::json!({ "pane_id": pane_id, "cwd": cwd, "workspace_id": ws_id });
+    let resolved_cwd = if project_id > 0 {
+        resolve_project_cwd(db, project_id)
+            .await
+            .unwrap_or_default()
+    } else {
+        cwd.to_string()
+    };
+    let payload = serde_json::json!({
+        "pane_id": pane_id,
+        "cwd": resolved_cwd,
+        "workspace_id": ws_id,
+    });
     tokio::spawn(async move {
         addon_manager.fire_app_event("cwd_changed", &payload).await;
     });
@@ -696,5 +753,167 @@ async fn handle_validate_path_access(
         Ok(serde_json::Value::Null)
     } else {
         Err("access denied: path is outside data directory".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::UserRole;
+
+    /// Open a fresh temp database with migrations applied.
+    async fn test_db() -> (Database, std::path::PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "zem-test-handle-set-cwd-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = crate::db::open_database(&path)
+            .await
+            .expect("open test database");
+        (db, path)
+    }
+
+    /// Create a workspace, a project (with optional manual cwd), the project's
+    /// auto-created tab, and a terminal pane. Returns
+    /// `(workspace_id, project_id, pane_id)`.
+    async fn fixture(db: &Database, manual_cwd: Option<&str>) -> (i32, i32, i32) {
+        let user = db
+            .add_user("test-user", UserRole::Admin)
+            .await
+            .expect("add user");
+        let ws = db
+            .create_workspace("test-ws", &user.uuid, None)
+            .await
+            .expect("create workspace");
+        let mut project = crate::Project::new("test-project".to_string(), ws.id);
+        project.cwd = manual_cwd.map(|s| s.to_string());
+        let project = db.upsert_project(&project).await.expect("upsert project");
+        let tab = db
+            .list_tabs(project.id)
+            .await
+            .expect("list tabs")
+            .into_iter()
+            .next()
+            .expect("auto-created tab");
+        let pane = db
+            .upsert_pane(&crate::Pane::new(
+                tab.id,
+                "terminal".to_string(),
+                "Terminal".to_string(),
+            ))
+            .await
+            .expect("upsert pane");
+        (ws.id, project.id, pane.id)
+    }
+
+    fn remove_db_files(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    /// When the project has a manual cwd, a pane navigating elsewhere must NOT
+    /// hijack the `cwd_changed` event: it carries the resolved project
+    /// directory (the manual cwd), and no `project_cwd_changed` fires.
+    #[tokio::test]
+    async fn cwd_changed_carries_manual_cwd_when_set() {
+        let (db, path) = test_db().await;
+        let (ws_id, project_id, pane_id) = fixture(&db, Some("/Users/apple/code/zem")).await;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
+
+        let nav_cwd = "/Users/apple/code/aether-tray";
+        handle_set_cwd(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "cwd": nav_cwd }),
+        )
+        .await
+        .expect("set_cwd succeeds");
+
+        // The pane's own cwd and the project's temp_cwd are still recorded.
+        let pane = db.get_pane(pane_id).await.expect("get pane").expect("pane exists");
+        assert_eq!(pane.cwd.as_deref(), Some(nav_cwd));
+        let project = db
+            .get_project(project_id)
+            .await
+            .expect("get project")
+            .expect("project exists");
+        assert_eq!(project.temp_cwd.as_deref(), Some(nav_cwd));
+
+        // The addon-facing cwd_changed event must carry the *resolved* project
+        // directory — the manual cwd — not the pane's navigation target.
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+            .await
+            .expect("timed out waiting for cwd_changed")
+            .expect("broadcast closed");
+        assert_eq!(event.event_type, "cwd_changed");
+        let payload: serde_json::Value =
+            serde_json::from_str(&event.payload).expect("parse payload");
+        assert_eq!(payload["cwd"].as_str(), Some("/Users/apple/code/zem"));
+        assert_eq!(payload["workspace_id"].as_i64(), Some(ws_id as i64));
+
+        // With a manual cwd set the project's resolved directory did not
+        // change, so no project_cwd_changed event fires for web clients.
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), event_rx.recv())
+                .await
+                .is_err(),
+            "no further events expected when a manual cwd is set"
+        );
+
+        remove_db_files(&path);
+    }
+
+    /// Without a manual cwd, pane navigation IS the resolved directory:
+    /// `cwd_changed` carries the navigation target and `project_cwd_changed`
+    /// notifies web clients of the auto directory change.
+    #[tokio::test]
+    async fn cwd_changed_carries_navigation_cwd_without_manual_cwd() {
+        let (db, path) = test_db().await;
+        let (ws_id, project_id, pane_id) = fixture(&db, None).await;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
+
+        let nav_cwd = "/Users/apple/code/aether-tray";
+        handle_set_cwd(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "cwd": nav_cwd }),
+        )
+        .await
+        .expect("set_cwd succeeds");
+
+        let mut saw_cwd_changed = false;
+        let mut saw_project_cwd_changed = false;
+        for _ in 0..2 {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for events")
+                .expect("broadcast closed");
+            let payload: serde_json::Value =
+                serde_json::from_str(&event.payload).expect("parse payload");
+            match event.event_type.as_str() {
+                "cwd_changed" => {
+                    saw_cwd_changed = true;
+                    assert_eq!(payload["cwd"].as_str(), Some(nav_cwd));
+                    assert_eq!(payload["workspace_id"].as_i64(), Some(ws_id as i64));
+                }
+                "project_cwd_changed" => {
+                    saw_project_cwd_changed = true;
+                    assert_eq!(payload["project_id"].as_i64(), Some(project_id as i64));
+                    assert_eq!(payload["cwd"].as_str(), Some(nav_cwd));
+                }
+                other => panic!("unexpected event type: {other}"),
+            }
+        }
+        assert!(saw_cwd_changed, "expected a cwd_changed event");
+        assert!(saw_project_cwd_changed, "expected a project_cwd_changed event");
+
+        remove_db_files(&path);
     }
 }

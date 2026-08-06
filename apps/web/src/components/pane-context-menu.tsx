@@ -1,7 +1,9 @@
 import { useLayoutStore } from '@/store/layout-store'
 import { paneRegistry } from '@zem/pane'
 import { paneApi } from '@/lib/api'
-import { createPane, deletePane } from '@/lib/queries'
+import { resolvePaneTitle } from '@/lib/pane-title'
+import { createPane, deletePane, clonePane, savePreset, togglePanePinned } from '@/lib/queries'
+import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
 
@@ -89,7 +91,8 @@ export function showPaneContextMenu(
       : []),
     {
       type: 'item' as const, label: 'Rename', onClick: () => {
-        const currentName = focusedTab.panes.find(p => p.id === pane.id)?.title ?? ''
+        const current = focusedTab.panes.find(p => p.id === pane.id)
+        const currentName = current ? resolvePaneTitle(current) : ''
         const newName = window.prompt('Rename pane:', currentName)
         if (newName !== null && newName !== currentName) {
           paneApi.update(pane.id, { name: newName }).catch(console.error)
@@ -97,6 +100,18 @@ export function showPaneContextMenu(
       },
     },
     ...(collectionsEntry ? [collectionsEntry] : []),
+    { type: 'item' as const, label: 'Duplicate', onClick: () => clonePane(pane.id).catch(() => {}) },
+    {
+      type: 'item' as const, label: 'Pin to Sidebar', onClick: () => togglePanePinned(pane.id, true).catch(() => {}),
+    },
+    {
+      type: 'item' as const, label: 'Save as Preset…', onClick: async () => {
+        const current = focusedTab.panes.find(p => p.id === pane.id)
+        const currentName = current ? resolvePaneTitle(current) : pane.kind
+        const name = await useDialogStore.getState().showTextEdit({ title: 'Save pane as preset', defaultValue: currentName })
+        if (name) savePreset('pane', pane.id, name).catch(() => {})
+      },
+    },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },

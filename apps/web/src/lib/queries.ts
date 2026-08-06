@@ -6,6 +6,7 @@ import {
   paneApi,
   tabApi,
   workspaceApi,
+  presetApi,
   notificationApi,
   WsConnection,
   requestWsToken,
@@ -278,7 +279,7 @@ export async function updateTab(id: number, name?: string, icon?: string, positi
   return result
 }
 
-export async function updatePane(id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string }) {
+export async function updatePane(id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string; pinned?: boolean }) {
   const result = await paneApi.update(id, args ? {
     name: args.name,
     cwd: args.cwd,
@@ -289,32 +290,21 @@ export async function updatePane(id: number, args?: { name?: string; cwd?: strin
     columnIdx: args.column_idx,
     rowIdx: args.row_idx,
     position: args.position,
+    pinned: args.pinned,
   } : undefined)
   invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
 export async function createPane(args: CreatePaneArgs) {
-  let cwd = args.cwd
-  if (!cwd) {
-    try {
-      const activeWorkspace = useConnectionStore.getState().activeWorkspace
-      if (activeWorkspace?.focusedProjectId) {
-        const project = await projectApi.get(activeWorkspace.focusedProjectId)
-        if (project.cwd) {
-          cwd = project.cwd
-        } else if (project.workspace_id) {
-          const ws = await workspaceApi.get(project.workspace_id)
-          if (ws.base_directory) cwd = ws.base_directory
-        }
-      }
-    } catch {}
-  }
+  // The server resolves the working directory when no explicit cwd is given
+  // (manual project cwd → auto temp cwd → base directories), so the web app
+  // never needs to know about working-directory mechanics.
   const result = await paneApi.create({
     tabId: args.tab_id,
     kind: args.kind,
     name: args.name,
-    cwd,
+    cwd: args.cwd,
     icon: args.icon,
     description: args.description,
     width: args.width,
@@ -330,6 +320,51 @@ export async function createPane(args: CreatePaneArgs) {
 
 export async function deletePane(id: number) {
   await paneApi.delete(id)
+}
+
+export type PresetKind = 'workspace' | 'project' | 'tab' | 'pane'
+
+export async function savePreset(kind: PresetKind, id: number, name: string) {
+  const result = await presetApi.save(name, kind, [id])
+  invalidateQueries({ queryKey: ['presets'] })
+  return result
+}
+
+export async function togglePanePinned(id: number, pinned: boolean) {
+  const result = await paneApi.update(id, { pinned })
+  invalidateQueries({ queryKey: ['panes'] })
+  return result
+}
+
+export async function clonePane(id: number) {
+  const result = await paneApi.clone(id)
+  invalidateQueries({ queryKey: ['panes'] })
+  invalidateQueries({ queryKey: ['tabs'] })
+  invalidateQueries({ queryKey: ['projects'] })
+  return result
+}
+
+export async function cloneTab(id: number) {
+  const result = await tabApi.clone(id)
+  invalidateQueries({ queryKey: ['tabs'] })
+  invalidateQueries({ queryKey: ['panes'] })
+  invalidateQueries({ queryKey: ['projects'] })
+  return result
+}
+
+export async function cloneProject(id: number) {
+  const result = await projectApi.clone(id)
+  invalidateQueries({ queryKey: ['projects'] })
+  invalidateQueries({ queryKey: ['tabs'] })
+  invalidateQueries({ queryKey: ['panes'] })
+  return result
+}
+
+export async function cloneWorkspace(id: number) {
+  const result = await workspaceApi.clone(id)
+  invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
+  invalidateQueries({ queryKey: queryKeys.projects })
+  return result
 }
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
@@ -369,6 +404,7 @@ export interface TreePane {
   icon: string | null
   cwd: string | null
   collections: string[]
+  pinned: boolean
   status: string
   extra?: Record<string, unknown>
   updated_at: string
@@ -480,6 +516,7 @@ export function useProjectsTree() {
             icon: p.icon || null,
             cwd: p.cwd || null,
             collections: p.collections ?? [],
+            pinned: p.pinned ?? false,
             status: p.status || 'unknown',
             extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
             updated_at: p.updated_at || p.updatedAt || '',

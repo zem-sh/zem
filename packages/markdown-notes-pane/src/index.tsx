@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { usePane, type PaneComponentProps, type PaneLaunchSchema } from '@zem/pane'
-import { useMarkdownEditor } from './editor'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePane, paneMetaRegistry, type PaneComponentProps, type PaneLaunchSchema } from '@zem/pane'
+import { toggleCheckbox, useMarkdownEditor } from './editor'
+import { Toolbar } from './components/toolbar'
+import { StatusBar } from './components/status-bar'
+import { WelcomeScreen, type ComposeOptions } from './components/welcome-screen'
+import type { NoteScope, NoteSummary, ScopeFilter, StorageKind } from './types'
+import { NotesSettingsProvider, useNotesSettings } from './settings'
+import { notesSettingsSchema } from './settings-schema'
 import styles from './styles.css?inline'
 
 if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="markdown-notes"]')) {
@@ -12,8 +18,7 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
 
 const paneRegistry = (window as any).__zemPaneRegistry
 
-interface NoteSummary { id: string; name: string; updated_at: number; path?: string }
-interface NoteDocument { id: string; name: string; content: string; updated_at?: number; path?: string }
+interface NoteDocument { id: string; name: string; content: string; updated_at?: number; path?: string; backlinks?: number; scope?: NoteScope }
 interface NotesApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
   runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) => Promise<unknown>
@@ -22,10 +27,7 @@ interface NotesApi {
 let addonApi: NotesApi = { runPaneQuery: async () => null, runPaneMutation: async () => null }
 export function setAddonApi(api: NotesApi) { addonApi = api }
 
-const storageLabels = { database: 'Database', disk: 'Disk' } as const
-
-type StorageKind = keyof typeof storageLabels
-interface NotesState { storage: StorageKind; directory: string; noteId: string; noteName: string }
+interface NotesState { storage: StorageKind; directory: string; noteId: string; noteName: string; scope: NoteScope; scopeFilter: ScopeFilter }
 
 function parseState(params?: Record<string, unknown>): Partial<NotesState> {
   const saved = params?.notes
@@ -42,13 +44,8 @@ function operation<T>(method: 'query' | 'mutation', name: string, payload: Recor
   return fn('notes', name, JSON.stringify(payload), paneId) as Promise<T>
 }
 
-function slugify(value: string) {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled'
-}
-
-function nowLabel(status: string) { return status }
-
-export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentProps) {
+export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComponentProps) {
+  const settings = useNotesSettings()
   const saved = parseState(params)
   const [storage, setStorage] = useState<StorageKind>(saved.storage === 'disk' ? 'disk' : 'database')
   const [directory, setDirectory] = useState(saved.directory || '')
@@ -56,30 +53,68 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
   const [noteId, setNoteId] = useState(saved.noteId || '')
   const [noteName, setNoteName] = useState(saved.noteName || 'Untitled')
   const [content, setContent] = useState('')
+  const [backlinks, setBacklinks] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('Loading notes…')
   const [error, setError] = useState<string | null>(null)
   const [showDirectory, setShowDirectory] = useState(false)
+  const [composing, setComposing] = useState(false)
+  const [editingNote, setEditingNote] = useState<NoteSummary | null>(null)
+  // Database notes are scoped to the whole workspace or the current project;
+  // the host injects the project id into pane operations so the pane only
+  // needs to know whether it sits inside a project (for the compose form).
+  const [scope, setScope] = useState<NoteScope>((saved.scope as NoteScope) || 'project')
+  const [projectId, setProjectId] = useState(0)
+  const [scopeFilter, setScopeFilterState] = useState<ScopeFilter>(
+    saved.scopeFilter === 'project' || saved.scopeFilter === 'workspace' ? saved.scopeFilter : 'all',
+  )
   const initialRestoreRef = useRef(true)
   const saveGenerationRef = useRef(0)
+  const saveRequestedRef = useRef(false)
   const editorHostRef = useRef<HTMLDivElement>(null)
+  const welcomeRef = useRef<HTMLDivElement>(null)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const contentRef = useRef(content)
   const noteIdRef = useRef(noteId)
   const noteNameRef = useRef(noteName)
   const storageRef = useRef(storage)
   const directoryRef = useRef(directory)
+  const scopeRef = useRef(scope)
+  const scopeFilterRef = useRef(scopeFilter)
+  const savingRef = useRef(saving)
   contentRef.current = content
   noteIdRef.current = noteId
   noteNameRef.current = noteName
   storageRef.current = storage
   directoryRef.current = directory
+  scopeRef.current = scope
+  scopeFilterRef.current = scopeFilter
+  savingRef.current = saving
 
-  const { rootRef } = usePane(paneId, isFocused, () => editorHostRef.current?.focus(), (action) => {
+  // The welcome screen also hosts the "New Note" compose form (no editor).
+  const showWelcome = composing || (!noteId && !content)
+  const showWelcomeRef = useRef(showWelcome)
+  showWelcomeRef.current = showWelcome
+
+  // Push the open note's name as the pane's resolved title so the header and
+  // sidebar show the note we're working on. The user-set manual pane name
+  // still wins — it is checked before this meta in the host's resolution.
+  useEffect(() => {
+    paneMetaRegistry.set(paneId, { title: noteId ? noteName : undefined })
+  }, [paneId, noteId, noteName])
+  // Forget the pushed title when the pane unmounts so a remount (or a later
+  // pane) falls back to the persisted note state rather than a stale value.
+  useEffect(() => () => { paneMetaRegistry.delete(paneId) }, [paneId])
+
+  const { rootRef } = usePane(paneId, isFocused, () => {
+    if (showWelcomeRef.current) welcomeRef.current?.focus()
+    else editorHostRef.current?.focus()
+  }, (action) => {
     if (action === 'save') saveRef.current().catch(() => {})
-    if (action === 'new-note') createNote()
+    if (action === 'toggle-checkbox') toggleCheckbox(editorViewRef.current)
+    if (action === 'new-note') startCompose()
   })
 
   const persistState = useCallback(async (next: Partial<NotesState> = {}) => {
@@ -88,6 +123,8 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
       directory: directoryRef.current,
       noteId: noteIdRef.current,
       noteName: noteNameRef.current,
+      scope: scopeRef.current,
+      scopeFilter: scopeFilterRef.current,
       ...next,
     }
     try {
@@ -108,6 +145,20 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
     } finally { setLoading(false) }
   }, [paneId])
 
+  // The backend already returns the union of workspace + current-project
+  // notes; the scope filter narrows that list client-side. Disk notes carry no
+  // scope, so filtering only ever applies to database storage.
+  const filteredNotes = useMemo(() => {
+    if (scopeFilter === 'all' || storage !== 'database') return notes
+    return notes.filter(note => note.scope === scopeFilter)
+  }, [notes, scopeFilter, storage])
+
+  const setScopeFilter = (filter: ScopeFilter) => {
+    setScopeFilterState(filter)
+    scopeFilterRef.current = filter
+    persistState({ scopeFilter: filter })
+  }
+
   const loadNote = useCallback(async (id: string, name?: string) => {
     if (!id) return
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
@@ -117,7 +168,9 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
       const result = await operation<NoteDocument>('query', 'read_note', { storage: storageRef.current, directory: directoryRef.current, id, path: storageRef.current === 'disk' ? id : undefined }, paneId)
       setNoteId(result.id || id)
       setNoteName(result.name || name || 'Untitled')
+      if (result.scope) { setScope(result.scope); scopeRef.current = result.scope }
       setContent(result.content || '')
+      setBacklinks(result.backlinks ?? 0)
       setDirty(false)
       setStatus('Saved')
       await persistState({ noteId: result.id || id, noteName: result.name || name || 'Untitled' })
@@ -126,15 +179,17 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
   }, [paneId, persistState])
 
   const save = useCallback(async () => {
-    if (saving || !noteNameRef.current.trim()) return
+    if (saving) { saveRequestedRef.current = true; return }
+    if (!noteNameRef.current.trim()) return
     setSaving(true); setError(null); setStatus('Saving…')
     const generation = saveGenerationRef.current
     const snapshot = contentRef.current
     const kind = storageRef.current
     const name = noteNameRef.current.trim()
-    const id = kind === 'disk'
-      ? (noteIdRef.current || '')
-      : (noteIdRef.current || slugify(name))
+    // A brand-new note sends no id so the backend assigns a unique one
+    // (`untitled`, `untitled-2`, … / `Untitled.md`, `Untitled-2.md`, …)
+    // instead of overwriting an existing note that shares the same name.
+    const id = noteIdRef.current || ''
     try {
       const result = await operation<NoteDocument>('mutation', 'save_note', {
         storage: kind,
@@ -143,20 +198,35 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
         path: kind === 'disk' ? id : undefined,
         name,
         content: snapshot,
+        scope: scopeRef.current,
       }, paneId)
-      setNoteId(result.id || id)
-      setNoteName(result.name || name)
-      if (generation === saveGenerationRef.current && snapshot === contentRef.current) setDirty(false)
-      setStatus(`Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
-      await loadNotes(kind, directoryRef.current)
-      await persistState({ noteId: result.id || id, noteName: result.name || name })
+      const stillCurrent = generation === saveGenerationRef.current
+      if (stillCurrent) {
+        setNoteId(result.id || id)
+        setNoteName(result.name || name)
+        if (result.scope) { setScope(result.scope); scopeRef.current = result.scope }
+        setBacklinks(result.backlinks ?? 0)
+        if (snapshot === contentRef.current) setDirty(false)
+        setStatus(`Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+        await loadNotes(kind, directoryRef.current)
+        await persistState({ noteId: result.id || id, noteName: result.name || name })
+      }
     } catch (e) { setError(String(e)); setStatus('Save failed')
-    } finally { setSaving(false) }
+    } finally {
+      setSaving(false)
+      if (saveRequestedRef.current) {
+        saveRequestedRef.current = false
+        queueMicrotask(() => saveRef.current().catch(() => {}))
+      }
+    }
   }, [loadNotes, paneId, persistState, saving])
 
   const saveRef = useRef(save)
   saveRef.current = save
-  useMarkdownEditor(editorHostRef, content, (value) => { setContent(value); setDirty(true); setStatus('Unsaved changes') }, () => saveRef.current())
+  const editorViewRef = useMarkdownEditor(editorHostRef, content, (value) => {
+    saveGenerationRef.current += 1
+    setContent(value); setDirty(true); setStatus('Unsaved changes')
+  }, () => saveRef.current(), !showWelcome)
 
   useEffect(() => {
     loadNotes().then(() => {
@@ -170,24 +240,135 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
     }).catch(() => {})
   }, [loadNotes, loadNote, saved.noteId, saved.noteName])
 
+  // Learn the pane's project context (injected by the host) so the compose
+  // form can offer project scope and the selector can be scoped correctly.
   useEffect(() => {
-    if (!dirty) return
+    operation<{ project_id?: number }>('query', 'context', {}, paneId)
+      .then(result => setProjectId(Number(result?.project_id) || 0))
+      .catch(() => {})
+  }, [paneId])
+
+  useEffect(() => {
+    if (!dirty || !settings.autoSave) return
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => { saveRef.current().catch(() => {}) }, 900)
     return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current) }
-  }, [content, dirty])
+  }, [content, dirty, settings.autoSave])
 
-  const createNote = () => {
+  // Open the compose form. Flushes the current note first so its unsaved
+  // changes are never lost; the previous note stays open underneath, so
+  // cancelling the form returns to it (or to the list if none was open).
+  const startCompose = async () => {
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     saveGenerationRef.current += 1
-    const name = 'Untitled'
-    setNoteId(''); setNoteName(name); setContent('# Untitled\n\n'); setDirty(true); setStatus('New note'); setError(null)
+    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+      await saveRef.current().catch(() => {})
+    }
+    setEditingNote(null)
+    setComposing(true)
+    setError(null)
+  }
+
+  // Create the note from the compose form: apply the chosen name, storage,
+  // scope and (for disk) directory, then open the editor with a fresh note.
+  const createNote = async ({ name, storage: kind, directory: dir, scope: noteScope }: ComposeOptions) => {
+    saveGenerationRef.current += 1
+    const trimmedName = name.trim() || 'Untitled'
+    setStorage(kind); storageRef.current = kind
+    setScope(noteScope); scopeRef.current = noteScope
+    // Never let the new note vanish from a filtered view: snap the filter to
+    // the note's scope when the active filter would hide it.
+    if (scopeFilterRef.current !== 'all' && scopeFilterRef.current !== noteScope) {
+      setScopeFilter(noteScope)
+    }
+    if (kind === 'disk') {
+      setDirectory(dir); directoryRef.current = dir
+    }
+    setNoteId(''); setNoteName(trimmedName); setContent(`# ${trimmedName}\n\n`); setBacklinks(0); setDirty(true); setStatus('New note'); setError(null)
+    setComposing(false)
+    await persistState({ storage: kind, directory: kind === 'disk' ? dir : directoryRef.current, noteId: '', noteName: trimmedName, scope: noteScope })
+    await loadNotes(kind, kind === 'disk' ? dir : directoryRef.current).catch(() => {})
+  }
+
+  // Rename an existing note. Renaming is name-only: the note keeps its
+  // storage and its directory (for disk, the directory is the parent of the
+  // note's own path, not the pane state). Used by both the welcome screen's
+  // edit form and the toolbar's edit popover.
+  const renameNote = async (note: NoteSummary, { name, scope: nextScope }: ComposeOptions) => {
+    if (!note) return
+    saveGenerationRef.current += 1
+    const trimmedName = name.trim() || note.name
+    try {
+      const result = await operation<NoteDocument>('mutation', 'rename_note', {
+        storage: storageRef.current,
+        directory: note.id.includes('/') ? note.id.slice(0, note.id.lastIndexOf('/')) : directoryRef.current,
+        id: note.id,
+        name: trimmedName,
+        scope: nextScope,
+      }, paneId)
+      setEditingNote(null)
+      setComposing(false)
+      setStatus('Renamed')
+      // A scope change must never hide the note from the active view: snap the
+      // filter to the new scope when it wouldn't otherwise show the note.
+      const newScope = result.scope ?? nextScope
+      if (storageRef.current === 'database' && scopeFilterRef.current !== 'all' && scopeFilterRef.current !== newScope) {
+        setScopeFilter(newScope)
+      }
+      // If the renamed note is the one currently open (toolbar popover), keep
+      // the editor in sync: the new id/name must be used by the next save,
+      // otherwise disk saves would write to the old path and DB saves would
+      // send the stale name back, clobbering the rename.
+      if (note.id === noteIdRef.current) {
+        setNoteId(result.id || note.id)
+        setNoteName(result.name || trimmedName)
+        if (result.scope) { setScope(result.scope); scopeRef.current = result.scope }
+        await persistState({ noteId: result.id || note.id, noteName: result.name || trimmedName, scope: result.scope ?? nextScope })
+      }
+      await loadNotes().catch(() => {})
+    } catch (e) {
+      setError(String(e)); setStatus('Rename failed')
+    }
+  }
+
+  // Delete a note from the welcome list. The list only renders when no note
+  // is open, so there is nothing to reset after deletion.
+  const deleteNote = async (note: NoteSummary) => {
+    saveGenerationRef.current += 1
+    try {
+      await operation('mutation', 'delete_note', {
+        storage: storageRef.current,
+        directory: directoryRef.current,
+        id: note.id,
+        path: storageRef.current === 'disk' ? note.id : undefined,
+      }, paneId)
+      setStatus('Deleted')
+      await loadNotes().catch(() => {})
+    } catch (e) {
+      setError(String(e)); setStatus('Delete failed')
+    }
+  }
+
+  // Open the compose form in edit mode for an existing note.
+  const startEdit = async (note: NoteSummary) => {
+    if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+    saveGenerationRef.current += 1
+    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+      await saveRef.current().catch(() => {})
+    }
+    setEditingNote(note)
+    setComposing(true)
+    setError(null)
   }
 
   const switchStorage = async (kind: StorageKind) => {
+    // Flush the current note before switching storage so changes aren't lost.
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     saveGenerationRef.current += 1
-    setStorage(kind); storageRef.current = kind; setNoteId(''); setNoteName('Untitled'); setContent(''); setDirty(false)
+    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+      await saveRef.current().catch(() => {})
+    }
+    setStorage(kind); storageRef.current = kind; setNoteId(''); setNoteName('Untitled'); setContent(''); setBacklinks(0); setDirty(false)
     await persistState({ storage: kind, noteId: '', noteName: 'Untitled' })
     await loadNotes(kind, directoryRef.current)
   }
@@ -197,31 +378,104 @@ export function MarkdownNotesPane({ paneId, isFocused, params }: PaneComponentPr
     loadNote(id, note?.name).catch(() => {})
   }
 
+  const closeNote = useCallback(async () => {
+    // Flush any unsaved changes, then reset to the welcome screen.
+    if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
+    // Invalidate any in-flight save so it cannot clobber the reset state.
+    saveGenerationRef.current += 1
+    // Only flush when nothing is mid-save: a save already in flight has the
+    // latest snapshot queued, and calling save() again while saving would set
+    // saveRequestedRef and trigger a spurious re-save after we've reset.
+    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+      await saveRef.current().catch(() => {})
+    }
+    setNoteId(''); setNoteName('Untitled'); setContent(''); setBacklinks(0); setDirty(false); setError(null); setStatus('Closed')
+    await persistState({ noteId: '', noteName: 'Untitled' })
+    await loadNotes(storageRef.current, directoryRef.current).catch(() => {})
+    requestAnimationFrame(() => welcomeRef.current?.focus())
+  }, [dirty, persistState, loadNotes])
+
   return (
-    <div ref={rootRef} className="notes-pane-root w-full h-full min-h-0 flex flex-col text-xs text-foreground">
-      <div className="notes-toolbar shrink-0 flex items-center gap-1.5 px-2 py-1.5 border-b border-border">
-        <button type="button" onClick={createNote} title="New note" className="h-7 px-2 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">＋ New</button>
-        <select value={noteId} onChange={e => selectNote(e.target.value)} disabled={loading || notes.length === 0} aria-label="Select note" className="notes-select max-w-40 truncate h-7 rounded border border-border px-2 bg-transparent"><option value="">{loading ? 'Loading…' : notes.length ? 'Select note…' : 'New note'}</option>{notes.map(note => <option key={note.id} value={note.id}>{note.name}</option>)}</select>
-        <input value={noteName} onChange={e => { setNoteName(e.target.value); setDirty(true) }} onBlur={() => persistState({ noteName })} aria-label="Note name" className="min-w-0 flex-1 h-7 px-2 rounded border border-border bg-transparent font-medium outline-none focus:border-primary" />
-        <select value={storage} onChange={e => switchStorage(e.target.value as StorageKind)} aria-label="Storage" className="notes-select h-7 px-2 rounded border border-border text-muted-foreground">
-          <option value="database">Database</option><option value="disk">Disk</option>
-        </select>
-        <button type="button" onClick={() => save().catch(() => {})} disabled={saving || !dirty} title="Save note" className="h-7 px-2.5 rounded bg-primary text-primary-foreground disabled:opacity-40 hover:brightness-110 transition">{saving ? '…' : 'Save'}</button>
-      </div>
-      {storage === 'disk' && showDirectory && (
-        <div className="shrink-0 flex items-center gap-2 px-2 py-1 border-b border-border text-muted-foreground">
-          <span className="text-[10px] uppercase tracking-widest">Directory</span>
-          <input value={directory} onChange={e => setDirectory(e.target.value)} onBlur={() => { directoryRef.current = directory; persistState({ directory }); loadNotes('disk', directory).catch(() => {}) }} placeholder="Project directory" className="min-w-0 flex-1 bg-transparent outline-none border-b border-border focus:border-primary" />
-          <button type="button" onClick={() => setShowDirectory(v => !v)} className="text-[11px] hover:text-foreground">{showDirectory ? 'Hide' : 'Edit'}</button>
-        </div>
+    <NotesSettingsProvider>
+    <div
+      ref={rootRef}
+      data-theme={theme?.mode ?? 'dark'}
+      data-theme-variant={theme?.variant ?? 'default'}
+      className="notes-pane-root w-full h-full min-h-0 flex flex-col text-xs text-foreground"
+    >
+      {showWelcome ? (
+        // The welcome screen is its own page: no toolbar, status bar or editor.
+        <WelcomeScreen
+          ref={welcomeRef}
+          className="flex-1 min-h-0"
+          notes={filteredNotes}
+          loading={loading}
+          composing={composing}
+          editing={editingNote}
+          storage={storage}
+          directory={directory}
+          inProject={projectId > 0}
+          scopeFilter={scopeFilter}
+          onScopeFilterChange={setScopeFilter}
+          onStartCompose={() => { setEditingNote(null); startCompose().catch(() => {}) }}
+          onCancelCompose={() => { setComposing(false); setEditingNote(null) }}
+          onCreate={(options) => {
+            if (editingNote) renameNote(editingNote, options).catch(() => {})
+            else createNote(options).catch(() => {})
+          }}
+          onEdit={(note) => { startEdit(note).catch(() => {}) }}
+          onDelete={(note) => { deleteNote(note).catch(() => {}) }}
+          onSelect={selectNote}
+        />
+      ) : (
+        <>
+          <Toolbar
+            noteId={noteId}
+            noteName={noteName}
+            storage={storage}
+            notes={filteredNotes}
+            loading={loading}
+            saving={saving}
+            dirty={dirty}
+            showDirectory={showDirectory}
+            directory={directory}
+            scope={scope}
+            inProject={projectId > 0}
+            scopeFilter={scopeFilter}
+            onScopeFilterChange={setScopeFilter}
+            onNew={() => { startCompose().catch(() => {}) }}
+            onSelectNote={selectNote}
+            onNameChange={(value) => { saveGenerationRef.current += 1; setNoteName(value); setDirty(true) }}
+            onNameBlur={() => persistState({ noteName })}
+            onStorageChange={(kind) => { switchStorage(kind).catch(() => {}) }}
+            onSave={() => save().catch(() => {})}
+            onClose={() => closeNote().catch(() => {})}
+            onRefresh={() => loadNotes().catch(() => {})}
+            onToggleDirectory={() => setShowDirectory(value => !value)}
+            onDirectoryChange={setDirectory}
+            onDirectoryBlur={() => { directoryRef.current = directory; persistState({ directory }); loadNotes('disk', directory).catch(() => {}) }}
+            onEditNote={(options) => {
+              if (!noteId) return
+              renameNote({ id: noteId, name: noteName, scope }, options).catch(() => {})
+            }}
+          />
+          <div className="flex-1 min-h-0 relative">
+            <div className="absolute inset-0 notes-editor" ref={editorHostRef} />
+          </div>
+          <StatusBar
+            storage={storage}
+            status={status}
+            error={error}
+            dirty={dirty}
+            saving={saving}
+            noteCount={filteredNotes.length}
+            content={content}
+            backlinks={backlinks}
+          />
+        </>
       )}
-      <div className="flex-1 min-h-0 notes-editor" ref={editorHostRef} />
-      <div className="shrink-0 flex items-center gap-2 px-2 py-1.5 border-t border-border text-muted-foreground">
-        <span className="text-[10px] uppercase tracking-widest text-primary/80">{storageLabels[storage]}</span>
-        <span className="truncate">{nowLabel(error || status)}</span>
-        <span className="ml-auto">{dirty ? '● unsaved' : '✓ saved'} · Vim</span>
-      </div>
     </div>
+    </NotesSettingsProvider>
   )
 }
 
@@ -235,8 +489,13 @@ export function register(): void {
     title: 'Markdown Notes',
     icon: ({ className }: { className?: string }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h5M8 12h8M8 16h6"/></svg>,
     component: MarkdownNotesPane,
+    resolveTitle: (extra?: Record<string, unknown>) => {
+      const notes = extra?.notes as { noteId?: string; noteName?: string } | undefined
+      return notes?.noteId ? notes.noteName : undefined
+    },
     launchSchema: markdownNotesLaunchSchema,
-    contextMenuActions: (paneId: number) => [{ label: 'Save note', shortcut: '⌘S', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'save' } })) }, { label: 'New note', shortcut: 'n', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-note' } })) }],
+    settingsSchema: notesSettingsSchema,
+    contextMenuActions: (paneId: number) => [{ label: 'Save note', shortcut: '⌘S', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'save' } })) }, { label: 'Toggle checkbox', shortcut: '⌘L', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'toggle-checkbox' } })) }, { label: 'New note', shortcut: 'n', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-note' } })) }],
     registerBindings() { return [{ id: 'new-notes', keys: [{ key: 'n', meta: true, shift: true }], description: 'New Markdown Notes pane', action: () => window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'notes' } })) }] },
   })
 }

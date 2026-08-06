@@ -9,16 +9,15 @@ pub async fn save_workspace_preset(
     db: &Database,
     data_dir: &Path,
     preset_name: &str,
-    workspace_names: &[String],
+    workspace_ids: &[i32],
 ) -> Result<PathBuf> {
     let mut preset = Preset::new_workspace(preset_name, preset_name);
 
-    for workspace_name in workspace_names {
-        let workspaces = db.list_workspaces().await?;
-        let workspace = workspaces
-            .iter()
-            .find(|s| s.name == *workspace_name)
-            .context(format!("workspace '{}' not found", workspace_name))?;
+    for workspace_id in workspace_ids {
+        let workspace = db
+            .get_workspace(*workspace_id)
+            .await?
+            .context(format!("workspace '{}' not found", workspace_id))?;
 
         let projects = db.list_projects().await?;
         let workspace_projects: Vec<_> = projects
@@ -44,19 +43,18 @@ pub async fn save_project_preset(
     db: &Database,
     data_dir: &Path,
     preset_name: &str,
-    project_names: &[String],
+    project_ids: &[i32],
 ) -> Result<PathBuf> {
     let mut preset = Preset::new_workspace(preset_name, preset_name);
 
-    let all_projects = db.list_projects().await?;
-    for project_name in project_names {
-        let project = all_projects
-            .iter()
-            .find(|p| p.name == *project_name)
-            .context(format!("project '{}' not found", project_name))?;
+    for project_id in project_ids {
+        let project = db
+            .get_project(*project_id)
+            .await?
+            .context(format!("project '{}' not found", project_id))?;
         preset
             .projects
-            .push(build_preset_project(db, project).await?);
+            .push(build_preset_project(db, &project).await?);
     }
 
     write_preset(data_dir, preset_name, &preset)
@@ -66,22 +64,15 @@ pub async fn save_tab_preset(
     db: &Database,
     data_dir: &Path,
     preset_name: &str,
-    tab_names: &[String],
+    tab_ids: &[i32],
 ) -> Result<PathBuf> {
     let mut preset = Preset::new_workspace(preset_name, preset_name);
 
-    let all_projects = db.list_projects().await?;
-    let mut all_tabs = Vec::new();
-    for project in &all_projects {
-        let tabs = db.list_tabs(project.id).await?;
-        all_tabs.extend(tabs);
-    }
-
-    for tab_name in tab_names {
-        let tab = all_tabs
-            .iter()
-            .find(|t| t.name == *tab_name)
-            .context(format!("tab '{}' not found", tab_name))?;
+    for tab_id in tab_ids {
+        let tab = db
+            .get_tab(*tab_id)
+            .await?
+            .context(format!("tab '{}' not found", tab_id))?;
         let panes = db.list_panes_by_tab(tab.id).await?;
         let mut preset_panes = Vec::new();
         for pane in &panes {
@@ -103,23 +94,16 @@ pub async fn save_panes_preset(
     db: &Database,
     data_dir: &Path,
     preset_name: &str,
-    pane_names: &[String],
+    pane_ids: &[i32],
 ) -> Result<PathBuf> {
     let mut preset = Preset::new_workspace(preset_name, preset_name);
 
-    let all_projects = db.list_projects().await?;
-    let mut all_panes = Vec::new();
-    for project in &all_projects {
-        let panes = db.list_panes(project.id).await?;
-        all_panes.extend(panes);
-    }
-
-    for pane_name in pane_names {
-        let pane = all_panes
-            .iter()
-            .find(|p| p.name == *pane_name)
-            .context(format!("pane '{}' not found", pane_name))?;
-        preset.panes.push(build_preset_pane(db, pane).await?);
+    for pane_id in pane_ids {
+        let pane = db
+            .get_pane(*pane_id)
+            .await?
+            .context(format!("pane '{}' not found", pane_id))?;
+        preset.panes.push(build_preset_pane(db, &pane).await?);
     }
 
     write_preset(data_dir, preset_name, &preset)
@@ -340,7 +324,7 @@ pub async fn create_project_from_preset(
     db: &Database,
     workspace_id: i32,
     preset_project: &PresetProject,
-) -> Result<()> {
+) -> Result<crate::Project> {
     let mut project = crate::Project::new(preset_project.name.clone(), workspace_id);
     project.cwd = preset_project.cwd.clone();
     project.icon = preset_project.icon.clone();
@@ -378,7 +362,7 @@ pub async fn create_project_from_preset(
         .await?;
     }
 
-    Ok(())
+    Ok(project)
 }
 
 pub async fn create_pane_from_preset(
@@ -409,6 +393,7 @@ pub async fn create_pane_from_preset(
         extra,
         collection: preset_pane.collection.clone(),
         collections: Vec::new(),
+        pinned: false,
         created_at: String::new(),
         updated_at: String::new(),
     };

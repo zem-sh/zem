@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Spinner } from '@mynaui/icons-react'
-import { usePane, type PaneComponentProps } from '@zem/pane'
+import { usePane, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
 
 // Self-inject CSS so styles travel with the pane regardless of how it's loaded
 import styles from './styles.css?inline'
@@ -11,6 +11,12 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
 // Access the shared paneRegistry via the global bridge
 const paneRegistry = (window as any).__zemPaneRegistry
 import type { FileEntry, InlineInput, RemoteConnectionConfig, ExplorerPersistedState } from './types'
+
+const REMOTE_TYPE_LABEL: Record<string, string> = {
+  local: 'Local',
+  sftp: 'SFTP',
+  s3: 'S3',
+}
 import { sortEntries } from './utils'
 import { setSelectedPath as storeSetSelectedPath } from './store'
 import { Toolbar } from './components/toolbar'
@@ -54,6 +60,25 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean, fallbackPath?: string) => Promise<void>>(null!)
 
   const remote = useRemoteConnection()
+
+  // Push the current connection's name as the pane's resolved title so the
+  // header and sidebar show the connection we're on. The user-set manual pane
+  // name still wins — it is checked before this meta in the host's resolution.
+  const lastTitleRef = useRef('')
+  useEffect(() => {
+    if (entries === null) return
+    const r = remote.remote
+    const label = r.config?.label
+      ?? (r.type === 'local' && currentPath ? currentPath.split('/').filter(Boolean).pop() : undefined)
+      ?? REMOTE_TYPE_LABEL[r.type]
+      ?? 'Explorer'
+    if (lastTitleRef.current === label) return
+    lastTitleRef.current = label
+    paneMetaRegistry.set(paneId, { title: label })
+  }, [paneId, entries, currentPath, remote.remote])
+  // Forget the pushed title when the pane unmounts so a remount (or a later
+  // pane) falls back to the persisted connection state rather than a stale one.
+  useEffect(() => () => { paneMetaRegistry.delete(paneId) }, [paneId])
 
   const { rootRef } = usePane(
     paneId,
@@ -581,6 +606,15 @@ export function register(): void {
       </svg>
     ),
     component: ExplorerPane,
+    resolveTitle: (extra?: Record<string, unknown>) => {
+      const explorer = extra?.explorer as ExplorerPersistedState | undefined
+      if (!explorer) return undefined
+      if (explorer.type === 'local') {
+        const name = explorer.path?.split('/').filter(Boolean).pop()
+        return name || 'Local'
+      }
+      return REMOTE_TYPE_LABEL[explorer.type] ?? explorer.type
+    },
     launchSchema: explorerLaunchSchema,
     contextMenuActions: (paneId: number, targetPath?: string) => {
       const hasSelection = targetPath !== undefined && targetPath !== null

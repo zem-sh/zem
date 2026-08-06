@@ -53,6 +53,7 @@ export function ProjectSettingsDialog({
   const [loadingEnvironments, setLoadingEnvironments] = useState(true)
   const [loadingEnv, setLoadingEnv] = useState(true)
   const [projectCwd, setProjectCwd] = useState<string | null>(null)
+  const [projectResolvedCwd, setProjectResolvedCwd] = useState<string | null>(null)
   const currentProject = useLayoutStore(s => s.projects.find(w => w.id === projectId))
 
   useEffect(() => {
@@ -67,8 +68,10 @@ export function ProjectSettingsDialog({
     try {
       const p = await projectApi.get(projectId)
       setProjectCwd(p.cwd)
+      setProjectResolvedCwd(p.resolved_cwd)
     } catch {
       setProjectCwd(null)
+      setProjectResolvedCwd(null)
     }
   }
 
@@ -268,7 +271,7 @@ export function ProjectSettingsDialog({
         </nav>
         <div className="flex-1 overflow-auto scrollbar-none">
           {tab === 'directory' && (
-            <DirectoryTab projectId={projectId} currentCwd={projectCwd} />
+            <DirectoryTab projectId={projectId} currentCwd={projectCwd} resolvedCwd={projectResolvedCwd} onResolvedCwdChange={setProjectResolvedCwd} />
           )}
           {tab === 'tasks' && (
             <TasksTab

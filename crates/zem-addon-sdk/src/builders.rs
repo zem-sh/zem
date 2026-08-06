@@ -173,6 +173,12 @@ impl Event {
 /// A pane type that can be created in a project.
 pub struct Pane {
     pub name: String,
+    /// Default icon shown for new panes of this kind, in the same format the
+    /// client renders (e.g. `nerd:terminal`, `nerd:note-sticky`, `emoji:📝`).
+    /// The host stores it on the pane when it is created without an explicit
+    /// icon, so the icon survives without the addon manifest. Empty means the
+    /// pane has no default icon.
+    pub icon: String,
     pub collection: Option<String>,
     pub queries: Vec<PaneOperation>,
     pub mutations: Vec<PaneOperation>,
@@ -187,6 +193,7 @@ impl Pane {
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_string(),
+            icon: String::new(),
             collection: None,
             queries: Vec::new(),
             mutations: Vec::new(),
@@ -196,6 +203,14 @@ impl Pane {
             on_resize: None,
             subscribe_output: None,
         }
+    }
+
+    /// Set the default icon for new panes of this kind, using the client's
+    /// icon format (e.g. `nerd:terminal`, `nerd:folder-open`, `emoji:🗂️`).
+    /// The host applies it to panes created without an explicit icon.
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.to_string();
+        self
     }
 
     pub fn collection(mut self, collection: &str) -> Self {

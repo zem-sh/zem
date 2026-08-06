@@ -33,6 +33,8 @@ pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project>
         active_environment_id: row_optional_int(row, 8)?,
         created_at: row_text(row, 9)?,
         updated_at: row_text(row, 10)?,
+        temp_cwd: row_optional_text(row, 11)?,
+        resolved_cwd: None,
     })
 }
 
@@ -157,8 +159,9 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         extra,
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),
-        created_at: row_text(row, 15)?,
-        updated_at: row_text(row, 16)?,
+        pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
+        created_at: row_text(row, 16)?,
+        updated_at: row_text(row, 17)?,
     })
 }
 
@@ -184,8 +187,9 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         extra,
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),
-        created_at: row_text(row, 15)?,
-        updated_at: row_text(row, 16)?,
+        pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
+        created_at: row_text(row, 16)?,
+        updated_at: row_text(row, 17)?,
     })
 }
 

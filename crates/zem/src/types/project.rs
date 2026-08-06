@@ -7,7 +7,17 @@ pub struct Project {
     pub name: String,
     pub workspace_id: i32,
     pub cwd: Option<String>,
+    /// Dynamically-set working directory (e.g. from a terminal pane). Used as
+    /// a fallback when no manual `cwd` is set. Internal — never exposed to
+    /// clients; the server resolves and exposes `resolved_cwd` instead.
+    #[serde(skip_serializing, default)]
+    pub temp_cwd: Option<String>,
     pub base_directory: Option<String>,
+    /// The effective working directory, resolved server-side (manual `cwd` →
+    /// `temp_cwd` → `base_directory` → workspace base). Computed for API
+    /// responses; not persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub resolved_cwd: Option<String>,
     pub icon: Option<String>,
     pub position: u32,
     pub pinned: bool,
@@ -24,7 +34,9 @@ impl Project {
             name,
             workspace_id,
             cwd: None,
+            temp_cwd: None,
             base_directory: None,
+            resolved_cwd: None,
             icon: None,
             position: 0,
             pinned: false,

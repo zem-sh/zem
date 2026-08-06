@@ -15,8 +15,10 @@ import {
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { useLayoutStore, getActiveColumns, getActivePanes } from "@/store/layout-store"
 import { paneRegistry } from "@zem/pane"
+import { resolvePaneTitle } from "@/lib/pane-title"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
+import { useZenModeStore } from "@/store/zen-mode-store"
 import { addonCache } from "@/store/addon-cache"
 import { useLaunchPresetStore, type LaunchPreset } from "@/store/launch-preset-store"
 import { useConnectionStore } from "@/store/connection-store"
@@ -51,6 +53,7 @@ import {
   Zap,
   Database,
   Layers,
+  Focus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { renderIconOrEmoji } from "@/lib/pane-icons"
@@ -613,6 +616,19 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
+        value: "toggle-zen-mode",
+        searchTerms: ["zen mode", "zen", "focus", "distraction free", "hide sidebar", "minimal"],
+        title: "Toggle zen mode",
+        description: "Hide sidebar, tab bar and status bar",
+        icon: <Focus className="size-4 text-muted-foreground/80" />,
+        shortcut: bindingShortcut('global:zen-mode'),
+        run: () => {
+          useZenModeStore.getState().toggleZen()
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
         value: "open-overview",
         searchTerms: ["overview", "mission control", "zoom out", "all projects", "niri"],
         title: "Open overview",
@@ -802,11 +818,12 @@ function CommandPaletteContent({
         const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
         const isFocused = pane.id === focusedPaneId
         const colIdx = getActiveColumns(currentWs).findIndex(c => c.id === pane.columnId) + 1
+        const paneTitle = resolvePaneTitle(pane)
         return {
           kind: "action",
           value: `pane:${pane.id}`,
           searchTerms: [
-            pane.title,
+            paneTitle,
             pane.kind,
             `pane ${pane.id}`,
             currentWs.name,
@@ -814,7 +831,7 @@ function CommandPaletteContent({
           ],
           title: (
             <span className="flex items-center gap-2">
-              <span>{pane.title}</span>
+              <span>{paneTitle}</span>
               <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">#{pane.id}</span>
               {isFocused && (
                 <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>

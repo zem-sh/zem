@@ -50,11 +50,16 @@ export const paneApi = {
     return res.data
   },
 
-  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; columnIdx?: number; rowIdx?: number; position?: number }) => {
+  clone: async (id: number) => {
+    const res = await apiPost<{ data: { id: number } }>(`/api/pane/${id}/clone`, {})
+    return res.data.id
+  },
+
+  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; columnIdx?: number; rowIdx?: number; position?: number; pinned?: boolean }) => {
     const res = await apiPut<{ data: Pane }>(`/api/pane/${id}`, {
       name: args?.name, cwd: args?.cwd, icon: args?.icon, status: args?.status, width: args?.width,
       height: args?.height, column_idx: args?.columnIdx, row_idx: args?.rowIdx,
-      position: args?.position,
+      position: args?.position, pinned: args?.pinned,
     })
     return res.data
   },

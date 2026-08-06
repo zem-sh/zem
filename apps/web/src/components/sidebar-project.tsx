@@ -11,9 +11,10 @@ import { useLayoutStore } from "@/store/layout-store"
 import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight } from '@mynaui/icons-react'
-import { useProjectsTree, createProject, deleteProject, createPane, deletePane, updateProject, updateTab, updatePane } from '@/lib/queries'
+import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid } from '@mynaui/icons-react'
+import { useProjectsTree, createProject, deleteProject, createPane, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
+import { resolvePaneTitle, useResolvedPaneTitle } from '@/lib/pane-title'
 import { IconPicker } from '@/components/ui/icon-picker'
 import { ProjectSettingsDialog } from '@/components/dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -50,7 +51,7 @@ export function PaneItem({
   onContextMenu,
   onOpenSettings,
 }: {
-  pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }
+  pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; pinned?: boolean; extra?: Record<string, unknown> }
   isFocused: boolean
   isHovered: boolean
   onHover: (hovered: boolean) => void
@@ -60,6 +61,9 @@ export function PaneItem({
   onContextMenu?: (e: React.MouseEvent) => void
   onOpenSettings?: () => void
 }) {
+  // Reactive so the sidebar follows live title pushes (e.g. the notes pane
+  // switching notes) instead of waiting for a tree refetch.
+  const title = useResolvedPaneTitle(pane)
   return (
     <div
       onMouseEnter={() => onHover(true)}
@@ -90,7 +94,10 @@ export function PaneItem({
               {renderIconOrEmoji(pane.icon, Square)}
             </div>
           </IconPicker>
-          <span className="truncate">{!!pane.title ? pane.title : pane.cwd ? pane.cwd : pane.kind}</span>
+          <span className="truncate">{title}</span>
+          {pane.pinned && (
+            <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
+          )}
           {showProjectName && projectName && (
             <span className='text-muted-foreground text-xs shrink-0'>({projectName})</span>
           )}
@@ -139,6 +146,15 @@ function showProjectContextMenu(
       }
     },
     { type: 'item' as const, label: 'Focus', onClick: () => s.selectProject(wsIdx) },
+    {
+      type: 'item' as const, label: 'Duplicate', onClick: () => cloneProject(project.id).catch(() => { }),
+    },
+    {
+      type: 'item' as const, label: 'Save as Preset…', onClick: async () => {
+        const name = await useDialogStore.getState().showTextEdit({ title: 'Save project as preset', defaultValue: project.name })
+        if (name) savePreset('project', project.id, name).catch(() => { })
+      },
+    },
     {
       type: 'item' as const, label: 'Settings', onClick: () => {
         const event = new CustomEvent('project:open-settings', { detail: { wsId: project.id, wsName: project.name } })
@@ -234,12 +250,27 @@ function showPaneContextMenu(
         const focusedTab = treeWs?.tabs.find(t => t.id === treeWs.focusedTabId) ?? treeWs?.tabs[0]
         const pane = focusedTab?.tiles.flatMap(t => t.panes).find(p => p.id === paneId)
         if (pane) {
-          const event = new CustomEvent('pane:start-rename', { detail: { paneId, paneTitle: pane.title || pane.kind } })
+          const event = new CustomEvent('pane:start-rename', { detail: { paneId, paneTitle: resolvePaneTitle(pane) } })
           window.dispatchEvent(event)
         }
       }
     },
     ...(collectionsEntry ? [collectionsEntry] : []),
+    {
+      type: 'item' as const, label: 'Duplicate', onClick: () => clonePane(paneId).catch(() => { }),
+    },
+    {
+      type: 'item' as const, label: 'Pin to Sidebar', onClick: () => togglePanePinned(paneId, true).catch(() => { }),
+    },
+    {
+      type: 'item' as const, label: 'Save as Preset…', onClick: async () => {
+        const focusedTab = treeWs?.tabs.find(t => t.id === treeWs.focusedTabId) ?? treeWs?.tabs[0]
+        const pane = focusedTab?.tiles.flatMap(t => t.panes).find(p => p.id === paneId)
+        const currentName = pane ? resolvePaneTitle(pane) : 'pane'
+        const name = await useDialogStore.getState().showTextEdit({ title: 'Save pane as preset', defaultValue: currentName })
+        if (name) savePreset('pane', paneId, name).catch(() => { })
+      },
+    },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     { type: 'separator' as const },

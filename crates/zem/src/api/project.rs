@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -24,6 +24,7 @@ pub fn router() -> Router<()> {
             "/{id}",
             get(get_project).put(update_project).delete(delete_project),
         )
+        .route("/{id}/clone", post(clone_project))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -44,11 +45,12 @@ pub async fn list_projects(
     if workspace_id > 0 {
         check_workspace_access(&ctx, workspace_id, &auth, &Permission::Read).await?;
     }
-    let projects = if workspace_id > 0 {
+    let mut projects = if workspace_id > 0 {
         ctx.db.list_projects_by_workspace(workspace_id).await?
     } else {
         ctx.db.list_projects().await?
     };
+    super::helpers::attach_resolved_cwd(&ctx.db, &mut projects).await;
     Ok(Json(ApiResponse {
         data: ListResponse { items: projects },
     }))
@@ -94,7 +96,8 @@ pub async fn create_project(
     project.cwd = body.cwd;
     project.base_directory = body.base_directory;
     project.icon = body.icon;
-    let project = ctx.db.upsert_project(&project).await?;
+    let mut project = ctx.db.upsert_project(&project).await?;
+    super::helpers::attach_resolved_cwd_one(&ctx.db, &mut project).await;
 
     let event_payload = serde_json::json!({ "project_id": project.id, "name": project.name, "workspace_id": project.workspace_id });
     ctx.addon_manager
@@ -125,7 +128,7 @@ pub async fn get_project(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<Project>>> {
-    let project = ctx
+    let mut project = ctx
         .db
         .get_project(id)
         .await?
@@ -133,6 +136,7 @@ pub async fn get_project(
     if project.workspace_id > 0 {
         check_workspace_access(&ctx, project.workspace_id, &auth, &Permission::Read).await?;
     }
+    super::helpers::attach_resolved_cwd_one(&ctx.db, &mut project).await;
     Ok(Json(ApiResponse { data: project }))
 }
 
@@ -202,7 +206,8 @@ pub async fn update_project(
         project.active_environment_id = Some(active_env);
     }
 
-    let project = ctx.db.upsert_project(&project).await?;
+    let mut project = ctx.db.upsert_project(&project).await?;
+    super::helpers::attach_resolved_cwd_one(&ctx.db, &mut project).await;
 
     let event_payload = serde_json::json!({ "project_id": project.id, "name": project.name, "workspace_id": project.workspace_id });
     ctx.addon_manager
@@ -296,4 +301,61 @@ pub async fn delete_project(
     );
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Clone a project into the same workspace (duplicate tabs, panes, environments, tasks).
+#[utoipa::path(post, path = "/api/project/{id}/clone", tag = "projects",
+    responses((status = 201, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn clone_project(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    let project = ctx
+        .db
+        .get_project(id)
+        .await?
+        .ok_or_else(|| not_found("project not found"))?;
+    if project.workspace_id > 0 {
+        check_workspace_access(&ctx, project.workspace_id, &auth, &Permission::Write).await?;
+    }
+
+    let new_id = crate::commands::clone::clone_project_by_id(&ctx.db, id)
+        .await
+        .map_err(|e| super::helpers::internal_error(format!("Failed to clone project: {}", e)))?;
+
+    let new_project = ctx
+        .db
+        .get_project(new_id)
+        .await?
+        .ok_or_else(|| not_found("cloned project not found"))?;
+
+    let event_payload = serde_json::json!({
+        "project_id": new_project.id, "name": new_project.name, "workspace_id": new_project.workspace_id,
+    });
+    ctx.addon_manager
+        .fire_app_event("project_created", &event_payload)
+        .await;
+    ctx.broadcast_event(
+        "project_created",
+        &event_payload,
+        Some(new_project.workspace_id),
+    );
+
+    tracing::info!(
+        project_id = new_project.id,
+        cloned_from = id,
+        name = %new_project.name,
+        workspace_id = new_project.workspace_id,
+        user = %auth.username,
+        "project cloned"
+    );
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({ "id": new_id }),
+        }),
+    ))
 }

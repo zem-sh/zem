@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
-import { useWorkspaces, useCreateWorkspace, useDeleteWorkspace } from '@/lib/queries'
+import { useWorkspaces, useCreateWorkspace, useDeleteWorkspace, cloneWorkspace, savePreset } from '@/lib/queries'
 import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { useDialogStore } from '@/store/dialog-store'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Accordion } from '@/components/accordion'
 import { ChevronRight, ChevronsUpDown, User, CheckCircleOne, Plus, X } from '@mynaui/icons-react'
@@ -245,6 +246,19 @@ export function ServerWorkspaceSelector() {
                                     setAdminDialogServer({ address: server.address, uuid: server.uuid })
                                     setInitialAdminTab('workspaces')
                                     setInitialAdminWorkspaceId(workspace.id)
+                                  }
+                                },
+                                {
+                                  type: 'item',
+                                  label: 'Duplicate Workspace',
+                                  onClick: () => cloneWorkspace(workspace.id).catch(() => { })
+                                },
+                                {
+                                  type: 'item',
+                                  label: 'Save Workspace as Preset…',
+                                  onClick: async () => {
+                                    const name = await useDialogStore.getState().showTextEdit({ title: 'Save workspace as preset', defaultValue: workspace.name })
+                                    if (name) savePreset('workspace', workspace.id, name).catch(() => { })
                                   }
                                 },
                                 {

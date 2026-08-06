@@ -58,16 +58,25 @@ impl TaskRunner {
 
         let cwd = db.get_task_cwd(project_id).await?.unwrap_or_default();
 
-        // Validate cwd is within project's base_directory
+        // Validate cwd is within project's base_directory — but only when the
+        // cwd was manually configured. A temp_cwd comes from live terminal
+        // navigation, so the user has already chosen that directory.
         if !cwd.is_empty() {
             let project = db
                 .get_project(project_id)
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("project not found"))?;
-            if let Err(e) =
-                crate::util::path::validate_task_cwd(&cwd, project.base_directory.as_deref())
+            if project
+                .cwd
+                .as_deref()
+                .map(|c| !c.is_empty())
+                .unwrap_or(false)
             {
-                anyhow::bail!("task cwd validation failed: {}", e);
+                if let Err(e) =
+                    crate::util::path::validate_task_cwd(&cwd, project.base_directory.as_deref())
+                {
+                    anyhow::bail!("task cwd validation failed: {}", e);
+                }
             }
         }
 
@@ -211,9 +220,11 @@ impl TaskRunner {
 
         let project = db.get_project(project_id).await.ok().flatten();
         let project_name = project.as_ref().map(|p| p.name.as_str()).unwrap_or("");
+        // Manual cwd wins; fall back to the dynamically-set temp_cwd (the same
+        // resolution consumers of the auto working directory use).
         let cwd = project
             .as_ref()
-            .and_then(|p| p.cwd.as_deref())
+            .and_then(|p| p.cwd.as_deref().or(p.temp_cwd.as_deref()))
             .unwrap_or("");
 
         let mut result = command.to_string();

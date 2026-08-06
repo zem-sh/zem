@@ -5,11 +5,15 @@ use sqlx::Row;
 use super::{project_from_row, Database};
 
 impl Database {
+    /// Insert or update a project. Callers updating an existing project must
+    /// carry `temp_cwd` through (clone the project from the DB first); the
+    /// dedicated [`Database::set_project_temp_cwd`] is the only place that
+    /// should write the dynamic working directory.
     pub async fn upsert_project(&self, project: &Project) -> Result<Project> {
         if project.id == 0 {
             let mut tx = self.pool.begin().await?;
             let row = sqlx::query(
-                "INSERT INTO projects (name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at",
+                "INSERT INTO projects (name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, temp_cwd) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd",
             )
             .bind(project.name.as_str())
             .bind(project.workspace_id)
@@ -19,6 +23,7 @@ impl Database {
             .bind(project.position as i32)
             .bind(project.pinned)
             .bind(project.active_environment_id)
+            .bind(project.temp_cwd.as_deref())
             .fetch_one(&mut *tx)
             .await?;
             let id: i32 = row.get(0);
@@ -34,7 +39,7 @@ impl Database {
             Ok(project_from_row(&row)?)
         } else {
             let row = sqlx::query(
-                "UPDATE projects SET name = ?1, workspace_id = ?2, cwd = ?3, base_directory = ?4, icon = ?5, position = ?6, pinned = ?7, active_environment_id = ?8 WHERE id = ?9 RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at",
+                "UPDATE projects SET name = ?1, workspace_id = ?2, cwd = ?3, base_directory = ?4, icon = ?5, position = ?6, pinned = ?7, active_environment_id = ?8, temp_cwd = ?9 WHERE id = ?10 RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd",
             )
             .bind(project.name.as_str())
             .bind(project.workspace_id)
@@ -44,6 +49,7 @@ impl Database {
             .bind(project.position as i32)
             .bind(project.pinned)
             .bind(project.active_environment_id)
+            .bind(project.temp_cwd.as_deref())
             .bind(project.id)
             .fetch_optional(&self.pool)
             .await?;
@@ -55,7 +61,7 @@ impl Database {
     }
 
     pub async fn get_project(&self, id: i32) -> Result<Option<Project>> {
-        let row = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at FROM projects WHERE id = ?1")
+        let row = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd FROM projects WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -66,7 +72,7 @@ impl Database {
     }
 
     pub async fn list_projects(&self) -> Result<Vec<Project>> {
-        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at FROM projects ORDER BY position")
+        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd FROM projects ORDER BY position")
             .fetch_all(&self.pool)
             .await?;
         let mut projects = Vec::new();
@@ -77,7 +83,7 @@ impl Database {
     }
 
     pub async fn list_projects_by_workspace(&self, workspace_id: i32) -> Result<Vec<Project>> {
-        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at FROM projects WHERE workspace_id = ?1 ORDER BY position")
+        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd FROM projects WHERE workspace_id = ?1 ORDER BY position")
             .bind(workspace_id)
             .fetch_all(&self.pool)
             .await?;
@@ -86,6 +92,18 @@ impl Database {
             projects.push(project_from_row(&row)?);
         }
         Ok(projects)
+    }
+
+    /// Record the dynamically-set working directory for a project (e.g. the
+    /// cwd a terminal pane navigated to). Resolution prefers the manual `cwd`
+    /// when present and falls back to this `temp_cwd` otherwise.
+    pub async fn set_project_temp_cwd(&self, project_id: i32, cwd: &str) -> Result<()> {
+        sqlx::query("UPDATE projects SET temp_cwd = ?1 WHERE id = ?2")
+            .bind(cwd)
+            .bind(project_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn delete_project(&self, id: i32) -> Result<()> {

@@ -11,6 +11,9 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useActiveScopes, useFocusedPaneSync } from '@zem/keybinding'
+import type { PaneAppTheme } from '@zem/pane'
+import { useTheme } from '../theme-provider'
+import { useThemeVariantStore } from '@/store/theme-store'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 
 export default function TilingLayout() {
@@ -26,6 +29,8 @@ export default function TilingLayout() {
     activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
   } = useSettingsStore()
+  const { resolvedTheme } = useTheme()
+  const themeVariant = useThemeVariantStore(s => s.variant)
   const viewer = !useConnectionStore((s) => s.canEdit)
 
   // The tiling layout owns the `workspace` scope while it's mounted: layout
@@ -45,6 +50,12 @@ export default function TilingLayout() {
     activeBorderColor,
     inactiveBorderColor,
   }), [activePaneOpacity, inactivePaneOpacity, borderSize, activeBorderColor, inactiveBorderColor])
+
+  // The live app theme, handed to every pane so they can react to changes.
+  const appTheme: PaneAppTheme = useMemo(() => ({
+    mode: resolvedTheme,
+    variant: themeVariant,
+  }), [resolvedTheme, themeVariant])
 
   const drag: DragInfo = useMemo(() => ({
     dragState,
@@ -347,6 +358,7 @@ export default function TilingLayout() {
                     isActive={isActive}
                     isFocused={pane.id === focusedPaneId}
                     theme={theme}
+                    appTheme={appTheme}
                     drag={drag}
                     showHeader={showPaneHeaders}
                     onContextMenu={handleContextMenu}

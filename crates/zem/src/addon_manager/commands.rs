@@ -108,6 +108,21 @@ fn build_operations_from_panes(
 
 impl AddonManager {
     pub async fn fire_app_event(&self, event_type: &str, payload: &serde_json::Value) {
+        // Mirror the event to the in-process tap so tests (and any embedded
+        // consumer) can observe app-event payloads without a real addon
+        // process. `None` in production — purely a test seam.
+        if let Some(tap) = &self.app_event_tap {
+            let _ = tap.send(crate::types::Event {
+                event_type: event_type.to_string(),
+                payload: payload.to_string(),
+                timestamp: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64,
+                workspace_id: None,
+            });
+        }
+
         let futures = self.addons.values().map(|entry| {
             let client = entry.client.clone();
             let event_type = event_type.to_string();

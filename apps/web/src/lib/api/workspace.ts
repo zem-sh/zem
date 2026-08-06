@@ -25,6 +25,11 @@ export const workspaceApi = {
     return res.data
   },
 
+  clone: async (id: number) => {
+    const res = await apiPost<{ data: { id: number } }>(`/api/workspace/${id}/clone`, {})
+    return res.data.id
+  },
+
   delete: async (id: number) => {
     await apiDelete(`/api/workspace/${id}`)
   },

@@ -6,7 +6,7 @@ use crate::session::SessionManager;
 
 /// Build the terminal pane with all lifecycle hooks and mutations.
 pub fn terminal_pane(mgr: SessionManager) -> Pane {
-    let pane = Pane::new("terminal").collection("agent");
+    let pane = Pane::new("terminal").icon("nerd:terminal").collection("agent");
 
     let pane = pane
         .on_create({

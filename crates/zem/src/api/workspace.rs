@@ -32,6 +32,7 @@ pub fn router(ctx: Arc<AppContext>) -> Router<()> {
         .route("/{id}/focus", put(set_workspace_focus))
         .route("/{id}/lock", post(lock_workspace))
         .route("/{id}/unlock", post(unlock_workspace))
+        .route("/{id}/clone", post(clone_workspace))
         .route(
             "/{id}/users",
             get(list_workspace_users).post(add_workspace_user),
@@ -259,6 +260,43 @@ async fn unlock_workspace(
     ctx.db.unlock_workspace(id).await?;
     tracing::info!(workspace_id = id, user = %auth.username, "workspace unlocked");
     Ok(StatusCode::OK)
+}
+
+/// Clone a workspace (duplicate its projects, tabs, and panes into a new workspace).
+#[utoipa::path(post, path = "/api/workspace/{id}/clone", tag = "workspaces",
+    responses((status = 201, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn clone_workspace(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
+
+    let new_id = crate::commands::clone::clone_workspace_by_id(&ctx.db, id)
+        .await
+        .map_err(|e| super::helpers::internal_error(format!("Failed to clone workspace: {}", e)))?;
+
+    let new_workspace = ctx
+        .db
+        .get_workspace(new_id)
+        .await?
+        .ok_or_else(|| not_found("cloned workspace not found"))?;
+
+    tracing::info!(
+        workspace_id = new_id,
+        cloned_from = id,
+        name = %new_workspace.name,
+        user = %auth.username,
+        "workspace cloned"
+    );
+
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({ "id": new_id }),
+        }),
+    ))
 }
 
 async fn list_workspace_users(

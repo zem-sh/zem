@@ -16,6 +16,11 @@ export const presetApi = {
     return res.data
   },
 
+  save: async (name: string, kind: string, ids: number[]) => {
+    const res = await apiPost<{ data: { created: boolean; name: string } }>('/api/preset/save', { name, kind, ids })
+    return res.data
+  },
+
   delete: async (name: string) => {
     await apiDelete(`/api/preset/${name}`)
   },

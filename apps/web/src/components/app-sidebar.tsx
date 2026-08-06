@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   Sidebar,
   SidebarContent,
@@ -14,10 +15,12 @@ import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
 import { CogFour, Search } from '@mynaui/icons-react'
-import { useProjectsTree } from '@/lib/queries'
-import { SidebarProject } from './sidebar-project'
+import { useProjectsTree, togglePanePinned, type TreeProject } from '@/lib/queries'
+import { SidebarProject, PaneItem } from './sidebar-project'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
+import { ScrollFade } from './scroll-fade'
+import { useLayoutStore } from '@/store/layout-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
@@ -25,6 +28,48 @@ import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { ServerWorkspaceSelector } from './server-workspace-selector'
 import { CreateMenu, NotificationPopover, PresenceMenu } from './popover'
+
+export type PinnedPane = CollectionPane
+
+export function PinnedBody({
+  panes,
+  projects,
+}: {
+  panes: (CollectionPane & { projectId: number; projectName: string })[]
+  projects: TreeProject[]
+}) {
+  const { focusedPaneId, focusPaneById } = useLayoutStore()
+  return (
+    <div className="flex min-h-0 flex-1 flex-col text-sm">
+      {panes.length === 0 ? (
+        <p className="px-2 py-3 text-center text-xs text-muted-foreground">No pinned panes</p>
+      ) : (
+        <ScrollFade>
+          {panes.map((pane) => (
+            <PaneItem
+              key={pane.id}
+              pane={pane}
+              isFocused={focusedPaneId === pane.id}
+              isHovered={false}
+              onHover={() => {}}
+              showProjectName
+              projectName={pane.projectName}
+              onFocusPane={() => focusPaneById(pane.id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                useContextMenuStore.getState().show(e.clientX, e.clientY, [
+                  { type: 'item', label: 'Unpin', onClick: () => togglePanePinned(pane.id, false).catch(() => {}) },
+                  { type: 'item', label: 'Focus', onClick: () => focusPaneById(pane.id) },
+                ])
+              }}
+            />
+          ))}
+        </ScrollFade>
+      )}
+    </div>
+  )
+}
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
@@ -88,6 +133,7 @@ export function AppSidebar() {
 
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set())
   const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<number>>(new Set())
+  const [pinnedOpen, setPinnedOpen] = useState(true)
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -124,8 +170,23 @@ export function AppSidebar() {
     })
   }
 
+  const pinnedPanes = useMemo(() => {
+    const panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; projectId: number; projectName: string }> = []
+    for (const project of projects) {
+      for (const tab of project.tabs) {
+        for (const tile of tab.tiles) {
+          for (const pane of tile.panes) {
+            if (pane.pinned) {
+              panes.push({ ...pane, projectId: project.id, projectName: project.name })
+            }
+          }
+        }
+      }
+    }
+    return panes
+  }, [projects])
+
   const sections = useMemo<SidebarSection[]>(() => {
-    const projectCount = projects.length
     const list: SidebarSection[] = [
       {
         id: 'projects',
@@ -201,11 +262,40 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
+        {pinnedPanes.length > 0 && (
+          <div className="flex shrink-0 flex-col">
+            <button
+              type="button"
+              onClick={() => setPinnedOpen(open => !open)}
+              className="flex w-full max-h-8 shrink-0 cursor-pointer items-center gap-1 px-3 text-sm text-muted-foreground hover:text-sidebar-foreground"
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
+                <span className="truncate">Pinned</span>
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground/70">{pinnedPanes.length}</span>
+            </button>
+            <AnimatePresence initial={false}>
+              {pinnedOpen && (
+                <motion.div
+                  className="min-h-0 flex flex-col overflow-hidden"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <PinnedBody panes={pinnedPanes} projects={projects} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
         <SidebarSections sections={sections} />
       </SidebarContent>
 
       <SidebarFooter className='flex-row justify-between items-center text-muted-foreground '>
         <SidebarMenuButton
+          data-flash
+          data-flash-label="Settings"
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
           <CogFour strokeWidth={2.5} className='size-3' />

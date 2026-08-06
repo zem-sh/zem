@@ -128,6 +128,7 @@ pub struct UpdatePaneBody {
     pub row_idx: Option<u32>,
     pub extra: Option<String>,
     pub collection: Option<String>,
+    pub pinned: Option<bool>,
 }
 
 // ─── Task ──────────────────────────────────────────────────────────────────

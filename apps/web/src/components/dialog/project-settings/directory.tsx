@@ -18,9 +18,11 @@ interface DirHit {
 interface DirectoryTabProps {
   projectId: number
   currentCwd: string | null
+  resolvedCwd: string | null
+  onResolvedCwdChange?: (resolvedCwd: string | null) => void
 }
 
-export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
+export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwdChange }: DirectoryTabProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<DirHit[]>([])
   const [isSearching, setIsSearching] = useState(false)
@@ -41,19 +43,24 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
     setSelectedPath(currentCwd)
   }, [currentCwd])
 
-  // React live to working-directory changes (saved here, or made in another
-  // client / tab while this dialog is open). Refetch the project so the raw
-  // `cwd` field is displayed, and reset any pending unsaved selection.
+  // Refetch the project and re-sync the displayed directory, search box, and
+  // resolved-cwd callback. Shared by the live `project_cwd_changed` listener
+  // and by `handleClear` so the two paths can't drift.
+  const syncFromServer = async () => {
+    const p = await projectApi.get(projectId)
+    setLiveCwd(p.cwd ?? null)
+    setSelectedPath(p.cwd ?? null)
+    onResolvedCwdChange?.(p.resolved_cwd ?? null)
+    setSearchQuery('')
+    setSearchResults([])
+  }
+
   useEffect(() => {
     const handler = async (e: Event) => {
       const payload = (e as CustomEvent).detail
       if (!payload || payload.project_id !== projectId) return
       try {
-        const p = await projectApi.get(projectId)
-        setLiveCwd(p.cwd ?? null)
-        setSelectedPath(p.cwd ?? null)
-        setSearchQuery('')
-        setSearchResults([])
+        await syncFromServer()
       } catch { /* keep current state on failure */ }
     }
     window.addEventListener('project_cwd_changed', handler)
@@ -132,7 +139,24 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
     }
   }
 
-  const handleClear = () => {
+  // Clear the working directory immediately: send an empty cwd so the server
+  // persists the cleared state (a `undefined` cwd is dropped from the request
+  // and would leave the current directory unchanged). Re-sync from the server
+  // so the auto directory (temp cwd / base) is shown, mirroring the live
+  // `project_cwd_changed` handler.
+  const handleClear = async () => {
+    setSaving(true)
+    try {
+      await updateProject(projectId, undefined, '')
+      await syncFromServer()
+      setShowDropdown(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Dismiss the search box / selected path locally without touching the server.
+  const handleClearSelection = () => {
     setSelectedPath(null)
     setSearchQuery('')
     setSearchResults([])
@@ -142,11 +166,11 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
   return (
     <DialogSection
       title="WORKING DIRECTORY"
-      description="New terminal panes will start from this directory. If not set, they fall back to the workspace base directory."
+      description="New terminal panes will start from this directory. If not set, they use the auto directory (where a terminal last navigated), then the workspace base directory."
       actions={
         <>
-          <Button onClick={handleClear} variant="ghost" disabled={!selectedPath && !liveCwd}>
-            Clear
+          <Button onClick={handleClear} variant="ghost" disabled={(!selectedPath && !liveCwd) || saving}>
+            {saving ? 'Clearing...' : 'Clear'}
           </Button>
           <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving} >
             {saving ? 'Saving...' : 'Save'}
@@ -159,7 +183,7 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
         description="The directory new panes start in"
       >
         <span className="text-xs font-mono text-foreground truncate max-w-[300px]">
-          {liveCwd || '(not set — uses workspace base)'}
+          {liveCwd || (resolvedCwd ? `${resolvedCwd} (auto)` : '(not set — uses workspace base)')}
         </span>
       </DialogRow>
 
@@ -177,7 +201,7 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
             />
             {(searchQuery || selectedPath) && (
               <button
-                onClick={handleClear}
+                onClick={handleClearSelection}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="size-3.5" />

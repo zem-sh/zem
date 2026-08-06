@@ -12,6 +12,11 @@ export const tabApi = {
     return res.data
   },
 
+  clone: async (id: number) => {
+    const res = await apiPost<{ data: { id: number } }>(`/api/tab/${id}/clone`, {})
+    return res.data.id
+  },
+
   update: async (id: number, name?: string, icon?: string, position?: number, pinned?: boolean) => {
     const res = await apiPut<{ data: Tab }>(`/api/tab/${id}`, { name, icon, position, pinned })
     return res.data

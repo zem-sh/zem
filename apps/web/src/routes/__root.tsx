@@ -10,14 +10,17 @@ import { ConfirmDialog } from '@/lib/confirm-dialog';
 import { TextEditDialog } from '@/lib/text-edit-dialog';
 import { KeyCaptureDialog } from '@/components/key-capture-dialog';
 import { PendingSequenceIndicator } from '@/components/pending-sequence-indicator';
+import { FlashMode } from '@/components/flash-mode';
 import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
 import { initializeKeybindings } from '@/lib/keybinding-init';
+import { useZenModeStore } from '@/store/zen-mode-store';
 
 export function RootLayout() {
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const isEmpty = !activeWorkspace
+  const zen = useZenModeStore(s => s.zen)
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
   const { data: activeWorkspaceData } = useWorkspace(
     !isEmpty ? activeWorkspace!.workspaceId : undefined
@@ -49,7 +52,7 @@ export function RootLayout() {
 
   return (
     <div className='relative w-full flex h-screen backdrop-blur-sm overflow-hidden'>
-      {!isEmpty && <AppSidebar />}
+      {!isEmpty && !zen && <AppSidebar />}
       <div className="relative z-30 flex-1 h-full">
         {isEmpty ? <WelcomeScreen /> : <Index />}
       </div>
@@ -62,6 +65,7 @@ export function RootLayout() {
       <KeyCaptureDialog />
       <ContextMenu />
       <PendingSequenceIndicator />
+      <FlashMode />
     </div>
   )
 }

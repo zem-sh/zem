@@ -8,6 +8,7 @@ platforms        = ["macos", "linux"]
 
 [[pane]]
 name = "stats"
+icon = "nerd:chart-line"
 
 [[pane.query]]
 name = "get_stats"

@@ -32,6 +32,7 @@ export interface Pane {
   extra: any
   collection: string | null
   collections: string[]
+  pinned: boolean
   created_at: string
   updated_at: string
 }
@@ -53,6 +54,7 @@ export interface PaneMeta {
   extra: any
   collection: string | null
   collections: string[]
+  pinned: boolean
   created_at: string
   updated_at: string
 }
@@ -63,6 +65,8 @@ export interface Project {
   workspace_id: number
   cwd: string | null
   base_directory: string | null
+  /** The effective working directory, resolved server-side (manual cwd → auto → base directories). */
+  resolved_cwd: string | null
   icon: string | null
   position: number
   pinned: boolean

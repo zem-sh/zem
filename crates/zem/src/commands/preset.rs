@@ -1,8 +1,72 @@
+use anyhow::Context;
 use clap::Subcommand;
 use colored::Colorize;
 
 use crate::commands::get_data_dir;
+use crate::db::Database;
 use crate::preset;
+
+async fn resolve_workspace_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
+    let workspaces = db.list_workspaces().await?;
+    let mut ids = Vec::new();
+    for name in names {
+        let ws = workspaces
+            .iter()
+            .find(|s| s.name == *name)
+            .context(format!("workspace '{}' not found", name))?;
+        ids.push(ws.id);
+    }
+    Ok(ids)
+}
+
+async fn resolve_project_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
+    let projects = db.list_projects().await?;
+    let mut ids = Vec::new();
+    for name in names {
+        let p = projects
+            .iter()
+            .find(|p| p.name == *name)
+            .context(format!("project '{}' not found", name))?;
+        ids.push(p.id);
+    }
+    Ok(ids)
+}
+
+async fn resolve_tab_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
+    let all_projects = db.list_projects().await?;
+    let mut all_tabs = Vec::new();
+    for project in &all_projects {
+        let tabs = db.list_tabs(project.id).await?;
+        all_tabs.extend(tabs);
+    }
+    let mut ids = Vec::new();
+    for name in names {
+        let t = all_tabs
+            .iter()
+            .find(|t| t.name == *name)
+            .context(format!("tab '{}' not found", name))?;
+        ids.push(t.id);
+    }
+    Ok(ids)
+}
+
+async fn resolve_pane_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
+    let all_projects = db.list_projects().await?;
+    let mut all_panes = Vec::new();
+    for project in &all_projects {
+        let panes = db.list_panes(project.id).await?;
+        all_panes.extend(panes);
+    }
+    let mut ids = Vec::new();
+    for name in names {
+        let p = all_panes
+            .iter()
+            .find(|p| p.name == *name)
+            .context(format!("pane '{}' not found", name))?;
+        ids.push(p.id);
+    }
+    Ok(ids)
+}
 
 #[derive(Subcommand, Clone)]
 pub enum PresetCommand {
@@ -84,8 +148,8 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
             }
 
             if has_workspaces {
-                let path =
-                    preset::save_workspace_preset(&db, &data_dir, &name, &workspaces).await?;
+                let ids = resolve_workspace_ids(&db, &workspaces).await?;
+                let path = preset::save_workspace_preset(&db, &data_dir, &name, &ids).await?;
                 if json {
                     println!(
                         "{}",
@@ -100,7 +164,8 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                     );
                 }
             } else if has_projects {
-                let path = preset::save_project_preset(&db, &data_dir, &name, &projects).await?;
+                let ids = resolve_project_ids(&db, &projects).await?;
+                let path = preset::save_project_preset(&db, &data_dir, &name, &ids).await?;
                 if json {
                     println!(
                         "{}",
@@ -115,7 +180,8 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                     );
                 }
             } else if has_tabs {
-                let path = preset::save_tab_preset(&db, &data_dir, &name, &tabs).await?;
+                let ids = resolve_tab_ids(&db, &tabs).await?;
+                let path = preset::save_tab_preset(&db, &data_dir, &name, &ids).await?;
                 if json {
                     println!(
                         "{}",
@@ -130,7 +196,8 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                     );
                 }
             } else {
-                let path = preset::save_panes_preset(&db, &data_dir, &name, &panes).await?;
+                let ids = resolve_pane_ids(&db, &panes).await?;
+                let path = preset::save_panes_preset(&db, &data_dir, &name, &ids).await?;
                 if json {
                     println!(
                         "{}",

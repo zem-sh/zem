@@ -1,11 +1,25 @@
 import type { ComponentType } from 'react'
 import type { Binding, Scope } from '@zem/keybinding'
 
+/**
+ * The current app theme, pushed down to panes by the host. Updated whenever
+ * the theme changes so panes can react (e.g. swap editor palettes, pick
+ * syntax themes, or flip `color-scheme` for native controls).
+ */
+export interface PaneAppTheme {
+  /** Resolved color scheme — always concrete, never `'system'`. */
+  mode: 'dark' | 'light'
+  /** Active theme variant id, e.g. `'default'`, `'catppuccin'`, `'dracula'`. */
+  variant: string
+}
+
 export interface PaneComponentProps {
   paneId: number
   isFocused: boolean
   sessionId?: string
   params?: Record<string, unknown>
+  /** Live app theme; re-renders the pane whenever it changes. */
+  theme?: PaneAppTheme
 }
 
 export interface PaneContextMenuAction {
@@ -114,6 +128,15 @@ export interface PaneDescriptor {
   title: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
+  /**
+   * Resolve the pane's current name from its persisted params/extra, when the
+   * user hasn't set a manual name. E.g. a notes pane resolves to the open
+   * note's name, an explorer to the connected remote's label. Return
+   * `undefined` when there is nothing to resolve (falls back to `title`).
+   * While the pane is mounted it can also push a live value via
+   * `paneMetaRegistry.set(paneId, { title })`, which wins over this.
+   */
+  resolveTitle?: (extra?: Record<string, unknown>) => string | undefined
   settingsSchema?: PaneSettingsSchema
   launchSchema?: PaneLaunchSchema
   contextMenuActions?: (paneId: number, targetPath?: string) => PaneContextMenuAction[]
