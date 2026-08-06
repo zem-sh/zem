@@ -198,6 +198,7 @@ export function register(): void {
     registerBindings() {
       return [
         {
+          id: 'new-stats',
           keys: [{ key: 's', meta: true, shift: true }],
           description: 'New Stats pane',
           action: () => {

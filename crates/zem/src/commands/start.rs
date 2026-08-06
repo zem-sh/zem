@@ -9,20 +9,24 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
 use crate::addon_manager::AddonManager;
-use crate::constant::paths::{
-    get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE,
-};
-use crate::db::open_database;
 use crate::api;
 use crate::api::addon_db::{self, AddonDbServiceImpl};
 use crate::api::context::LogRecord;
 use crate::api::log_layer::BroadcastLayer;
+use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
+use crate::db::open_database;
 use crate::registry::Registry;
 use crate::types::UserRole;
 
 use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
 
-pub(crate) fn daemonize(foreground: bool, force: bool, data_dir: &Path, host: &str, port: u16) -> Result<()> {
+pub(crate) fn daemonize(
+    foreground: bool,
+    force: bool,
+    data_dir: &Path,
+    host: &str,
+    port: u16,
+) -> Result<()> {
     let pid_file = get_pid_file(data_dir);
     if pid_file.exists() {
         if let Ok(pid) = read_pid_file(data_dir) {
@@ -136,10 +140,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
                     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                     continue;
                 }
-                anyhow::bail!(
-                    "Port {} is still in use after multiple attempts.",
-                    port
-                );
+                anyhow::bail!("Port {} is still in use after multiple attempts.", port);
             }
             Err(e) => {
                 anyhow::bail!("Failed to check port {}: {}", addr, e);
@@ -153,11 +154,11 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     write_server_info(data_dir, host, port)?;
 
     let (log_tx, _) = tokio::sync::broadcast::channel::<LogRecord>(512);
-    let log_buffer: crate::api::context::LogBuffer = std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::VecDeque::new()));
+    let log_buffer: crate::api::context::LogBuffer =
+        std::sync::Arc::new(tokio::sync::RwLock::new(std::collections::VecDeque::new()));
     let log_layer = BroadcastLayer::new(log_tx.clone(), log_buffer.clone());
 
-    let env_filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info"));
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     let (reload_filter, log_level_handle) = ReloadLayer::new(env_filter);
 
@@ -186,7 +187,11 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
         // Create default workspace
         let workspace = database.ensure_default_workspace(&user.uuid).await?;
-        tracing::info!("Created default workspace: {} (id: {})", workspace.name, workspace.id);
+        tracing::info!(
+            "Created default workspace: {} (id: {})",
+            workspace.name,
+            workspace.id
+        );
     }
 
     let db = Arc::new(database);
@@ -223,7 +228,14 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addon_manager = Arc::new(addon_manager);
 
     // Now create addon_db_service with addon_manager
-    let addon_db_service = AddonDbServiceImpl::new(db.clone(), addon_manager.clone(), event_tx.clone(), data_dir.to_path_buf(), log_tx.clone(), log_buffer.clone());
+    let addon_db_service = AddonDbServiceImpl::new(
+        db.clone(),
+        addon_manager.clone(),
+        event_tx.clone(),
+        data_dir.to_path_buf(),
+        log_tx.clone(),
+        log_buffer.clone(),
+    );
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
         tokio::spawn(async move {
@@ -240,7 +252,9 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let registry = Arc::new(Registry::new(addon_dir));
 
     // Fire server_started event to all addons
-    addon_manager.fire_app_event("server_started", &serde_json::json!({})).await;
+    addon_manager
+        .fire_app_event("server_started", &serde_json::json!({}))
+        .await;
 
     // Notify addons about the focused project's CWD so they can update statuses.
     // Use the fully resolved CWD (project cwd → base_directory → workspace
@@ -250,11 +264,16 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
             if let Some(project_id) = ws.focused_project_id {
                 if let Some(cwd) = crate::api::helpers::resolve_project_cwd(&db, project_id).await {
                     if !cwd.is_empty() {
-                        addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-                            "pane_id": 0,
-                            "cwd": cwd,
-                            "workspace_id": ws.id,
-                        })).await;
+                        addon_manager
+                            .fire_app_event(
+                                "cwd_changed",
+                                &serde_json::json!({
+                                    "pane_id": 0,
+                                    "cwd": cwd,
+                                    "workspace_id": ws.id,
+                                }),
+                            )
+                            .await;
                     }
                 }
             }
@@ -264,8 +283,18 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    let serve_result = api::serve(db, addon_manager.clone(), registry, &addr, data_dir, event_tx, log_tx, log_buffer, log_level_handle)
-        .await;
+    let serve_result = api::serve(
+        db,
+        addon_manager.clone(),
+        registry,
+        &addr,
+        data_dir,
+        event_tx,
+        log_tx,
+        log_buffer,
+        log_level_handle,
+    )
+    .await;
 
     // ── Cleanup (always run, even if serve errored) ────────────────────
 
@@ -273,7 +302,9 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     addon_manager.stream_manager().shutdown_all().await;
 
     // Fire server_stopped event to all addons
-    addon_manager.fire_app_event("server_stopped", &serde_json::json!({})).await;
+    addon_manager
+        .fire_app_event("server_stopped", &serde_json::json!({}))
+        .await;
 
     // Kill all addon child processes to prevent orphans
     addon_manager.shutdown().await;

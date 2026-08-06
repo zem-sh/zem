@@ -1,5 +1,5 @@
-use anyhow::Result;
 use crate::types::Tab;
+use anyhow::Result;
 
 use super::{tab_from_row, Database};
 
@@ -41,18 +41,12 @@ impl Database {
         }
     }
 
-    pub async fn create_tab(
-        &self,
-        project_id: i32,
-        name: &str,
-        icon: Option<&str>,
-    ) -> Result<Tab> {
-        let max_pos: i32 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(position), 0) FROM tabs WHERE project_id = ?1",
-        )
-        .bind(project_id)
-        .fetch_one(&self.pool)
-        .await?;
+    pub async fn create_tab(&self, project_id: i32, name: &str, icon: Option<&str>) -> Result<Tab> {
+        let max_pos: i32 =
+            sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) FROM tabs WHERE project_id = ?1")
+                .bind(project_id)
+                .fetch_one(&self.pool)
+                .await?;
 
         let row = sqlx::query(
             "INSERT INTO tabs (project_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, project_id, name, icon, position, pinned, created_at, updated_at",
@@ -103,7 +97,10 @@ impl Database {
     }
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {
-        let tab = self.get_tab(id).await?.ok_or_else(|| anyhow::anyhow!("tab not found"))?;
+        let tab = self
+            .get_tab(id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("tab not found"))?;
         let project_id = tab.project_id;
 
         let mut tx = self.pool.begin().await?;
@@ -119,12 +116,10 @@ impl Database {
             .execute(&mut *tx)
             .await?;
 
-        let count: i32 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM tabs WHERE project_id = ?1",
-        )
-        .bind(project_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let count: i32 = sqlx::query_scalar("SELECT COUNT(*) FROM tabs WHERE project_id = ?1")
+            .bind(project_id)
+            .fetch_one(&mut *tx)
+            .await?;
 
         if count == 0 {
             sqlx::query("DELETE FROM projects WHERE id = ?1")

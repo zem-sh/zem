@@ -19,13 +19,16 @@ pub(crate) async fn handle_user_command(cmd: &ServerUserCommand, json: bool) -> 
         ServerUserCommand::Ls => {
             let users = db.list_users().await.context("failed to list users")?;
             if json {
-                let items: Vec<_> = users.iter().map(|u| {
-                    serde_json::json!({
-                        "uuid": u.uuid,
-                        "username": u.username,
-                        "role": u.role.as_str(),
+                let items: Vec<_> = users
+                    .iter()
+                    .map(|u| {
+                        serde_json::json!({
+                            "uuid": u.uuid,
+                            "username": u.username,
+                            "role": u.role.as_str(),
+                        })
                     })
-                }).collect();
+                    .collect();
                 println!("{}", serde_json::to_string(&items)?);
                 return Ok(());
             }
@@ -44,15 +47,25 @@ pub(crate) async fn handle_user_command(cmd: &ServerUserCommand, json: bool) -> 
             }
         }
         ServerUserCommand::Add { username, role } => {
-            let user_role = UserRole::parse(role)
-                .ok_or_else(|| anyhow::anyhow!("invalid role: {} (expected admin, user, or read_only)", role))?;
-            let user = db.add_user(username, user_role).await.context("failed to add user")?;
+            let user_role = UserRole::parse(role).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "invalid role: {} (expected admin, user, or read_only)",
+                    role
+                )
+            })?;
+            let user = db
+                .add_user(username, user_role)
+                .await
+                .context("failed to add user")?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": user.uuid,
-                    "username": user.username,
-                    "role": user.role.as_str(),
-                }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({
+                        "uuid": user.uuid,
+                        "username": user.username,
+                        "role": user.role.as_str(),
+                    }))?
+                );
                 return Ok(());
             }
             println!(
@@ -68,13 +81,17 @@ pub(crate) async fn handle_user_command(cmd: &ServerUserCommand, json: bool) -> 
                 db.remove_user(identifier).await
             } else {
                 db.remove_user_by_username(identifier).await
-            }.context("failed to remove user")?;
+            }
+            .context("failed to remove user")?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({
-                    "uuid": user.uuid,
-                    "username": user.username,
-                    "role": user.role.as_str(),
-                }))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({
+                        "uuid": user.uuid,
+                        "username": user.username,
+                        "role": user.role.as_str(),
+                    }))?
+                );
                 return Ok(());
             }
             println!(

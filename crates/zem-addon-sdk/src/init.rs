@@ -9,8 +9,7 @@ use crate::builders::Addon;
 use crate::context::AddonContext;
 use crate::host_log::HostLogLayer;
 use crate::manifest::generate_manifest;
-use crate::server::{PaneLifecycle, handle_connection, JsonServer};
-use zem_addon_protocol::AddonError;
+use crate::server::{handle_connection, JsonServer, PaneLifecycle};
 
 /// Initialize and run the addon.
 ///
@@ -114,29 +113,20 @@ fn build_server(
         tracing_subscriber::Registry,
     >,
 ) -> (Arc<JsonServer>, String) {
-    let mut commands = HashMap::new();
+    let mut queries = HashMap::new();
+    let mut mutations = HashMap::new();
+    let mut actions: HashMap<String, crate::builders::ActionHandler> = HashMap::new();
+    let mut input_handlers: HashMap<String, crate::builders::InputHandler> = HashMap::new();
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
     let mut app_events = HashMap::new();
 
-    // Register global commands
-    for cmd in &addon.global_commands {
-        commands.insert(cmd.name.clone(), cmd.handler.clone());
-    }
-
-    // Register action handlers. An action's `on_execute` returns a strictly
-    // typed `ActionExecuteResponse`, so it is adapted into a generic command
-    // handler that serializes that response onto the wire.
+    // Register global action handlers. Actions are the only global executable
+    // surface; pane queries and mutations are registered separately below.
     for action in &addon.actions {
         if let Some(ref handler) = action.handler {
             let handler = handler.clone();
-            commands.insert(action.id.clone(), Arc::new(move |req, ctx| {
-                let fut = handler(req, ctx);
-                Box::pin(async move {
-                    let resp = fut.await?;
-                    serde_json::to_value(resp).map_err(|e| AddonError::internal(e.to_string()))
-                })
-            }));
+            actions.insert(action.id.clone(), handler);
         }
     }
 
@@ -150,24 +140,42 @@ fn build_server(
         app_events.insert("startup".to_string(), startup_handler);
     }
 
-    // Register pane commands and lifecycle
+    // Register pane queries, mutations, and lifecycle
     for pane in &addon.panes {
-        for cmd in &pane.commands {
-            commands.insert(format!("{}.{}", pane.name, cmd.name), cmd.handler.clone());
+        for operation in &pane.queries {
+            queries.insert(
+                format!("{}.{}", pane.name, operation.name),
+                operation.handler.clone(),
+            );
+        }
+        for operation in &pane.mutations {
+            mutations.insert(
+                format!("{}.{}", pane.name, operation.name),
+                operation.handler.clone(),
+            );
+        }
+        if let Some(handler) = &pane.input_handler {
+            input_handlers.insert(pane.name.clone(), handler.clone());
         }
         if let Some(ref collection) = pane.collection {
             pane_collections.insert(pane.name.clone(), collection.clone());
         }
-        pane_lifecycle.insert(pane.name.clone(), PaneLifecycle {
-            on_create: pane.on_create.clone(),
-            on_destroy: pane.on_destroy.clone(),
-            on_resize: pane.on_resize.clone(),
-            subscribe_output: pane.subscribe_output.clone(),
-        });
+        pane_lifecycle.insert(
+            pane.name.clone(),
+            PaneLifecycle {
+                on_create: pane.on_create.clone(),
+                on_destroy: pane.on_destroy.clone(),
+                on_resize: pane.on_resize.clone(),
+                subscribe_output: pane.subscribe_output.clone(),
+            },
+        );
     }
 
     let server = Arc::new(JsonServer {
-        commands,
+        queries,
+        mutations,
+        actions,
+        input_handlers,
         pane_lifecycle,
         pane_collections,
         app_events,

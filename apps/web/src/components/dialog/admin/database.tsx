@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, Upload, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { apiFetch, apiPost } from '@/lib/api-client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/toast-provider'
@@ -63,7 +63,7 @@ export function DatabasePanel() {
   }
 
   return (
-    <SettingsSection
+    <DialogSection
       title="DATABASE"
       loading={isLoading}
       actions={
@@ -123,6 +123,6 @@ export function DatabasePanel() {
           </div>
         )}
       </div>
-    </SettingsSection>
+    </DialogSection>
   )
 }

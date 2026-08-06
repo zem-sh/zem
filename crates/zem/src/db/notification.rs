@@ -61,24 +61,41 @@ impl Database {
         }
         query.push(" ORDER BY created_at DESC");
 
-        let rows = query.build_query_as::<(i32, String, String, String, String, String, Option<i32>, Option<String>, Option<String>, bool, Option<String>, String)>()
+        let rows = query
+            .build_query_as::<(
+                i32,
+                String,
+                String,
+                String,
+                String,
+                String,
+                Option<i32>,
+                Option<String>,
+                Option<String>,
+                bool,
+                Option<String>,
+                String,
+            )>()
             .fetch_all(&self.pool)
             .await?;
 
-        let notifications: Vec<Notification> = rows.into_iter().map(|row| Notification {
-            id: row.0,
-            title: row.1,
-            body: row.2,
-            level: row.3,
-            source: row.4,
-            scope_type: row.5,
-            scope_id: row.6,
-            for_user: row.7,
-            read_by: row.8,
-            silent: row.9,
-            action: row.10,
-            created_at: row.11,
-        }).collect();
+        let notifications: Vec<Notification> = rows
+            .into_iter()
+            .map(|row| Notification {
+                id: row.0,
+                title: row.1,
+                body: row.2,
+                level: row.3,
+                source: row.4,
+                scope_type: row.5,
+                scope_id: row.6,
+                for_user: row.7,
+                read_by: row.8,
+                silent: row.9,
+                action: row.10,
+                created_at: row.11,
+            })
+            .collect();
         Ok(notifications)
     }
 

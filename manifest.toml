@@ -9,22 +9,17 @@ platforms        = ["macos", "linux"]
 [[pane]]
 name = "stats"
 
-[[pane.command]]
+[[pane.query]]
 name = "get_stats"
-kind = "query"
 
-[[pane.command]]
+[[pane.query]]
 name = "get_processes"
-kind = "query"
 
-[[pane.command]]
+[[pane.query]]
 name = "process_details"
-kind = "query"
 
-[[pane.command]]
+[[pane.query]]
 name = "status"
-kind = "query"
 
-[[pane.command]]
+[[pane.mutation]]
 name = "kill_process"
-kind = "mutation"

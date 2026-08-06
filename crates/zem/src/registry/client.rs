@@ -1,7 +1,7 @@
+use anyhow::{anyhow, Result};
 use std::path::Path;
-use anyhow::{Result, anyhow};
 
-use super::types::{GitHubRelease, AddonSource};
+use super::types::{AddonSource, GitHubRelease};
 
 pub struct RegistryClient {
     http_client: reqwest::Client,
@@ -16,7 +16,11 @@ impl RegistryClient {
 
     pub async fn fetch_release(&self, source: &AddonSource) -> Result<GitHubRelease> {
         let (owner, repo, version) = match source {
-            AddonSource::GitHub { owner, repo, version } => (owner, repo, version),
+            AddonSource::GitHub {
+                owner,
+                repo,
+                version,
+            } => (owner, repo, version),
             _ => return Err(anyhow!("Not a GitHub source")),
         };
 
@@ -43,11 +47,7 @@ impl RegistryClient {
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
-            return Err(anyhow!(
-                "Failed to fetch release: {} - {}",
-                status,
-                body
-            ));
+            return Err(anyhow!("Failed to fetch release: {} - {}", status, body));
         }
 
         let release: GitHubRelease = resp.json().await?;
@@ -101,11 +101,7 @@ impl RegistryClient {
         ))
     }
 
-    pub async fn download_file(
-        &self,
-        url: &str,
-        dest_path: &Path,
-    ) -> Result<()> {
+    pub async fn download_file(&self, url: &str, dest_path: &Path) -> Result<()> {
         let resp = self.http_client.get(url).send().await?;
         if !resp.status().is_success() {
             return Err(anyhow!("Failed to download: {}", resp.status()));
@@ -117,11 +113,7 @@ impl RegistryClient {
         Ok(())
     }
 
-    pub async fn download_binary(
-        &self,
-        url: &str,
-        dest_path: &Path,
-    ) -> Result<()> {
+    pub async fn download_binary(&self, url: &str, dest_path: &Path) -> Result<()> {
         self.download_file(url, dest_path).await?;
 
         #[cfg(unix)]

@@ -12,12 +12,9 @@ use zem_addon_protocol::{AddonError, OutputEvent};
 
 pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
-/// Data for a single command or action invocation.
-///
-/// Passed to handlers instead of being stashed in the context, so concurrent
-/// invocations never share mutable request state.
+/// Request context passed to pane queries and mutations.
 #[derive(Debug)]
-pub struct CommandRequest<'a> {
+pub struct OperationRequest<'a> {
     pub pane_id: i32,
     pub pane: &'a str,
     /// The resolved project working directory for the pane (pane → tab → project).
@@ -28,8 +25,27 @@ pub struct CommandRequest<'a> {
     pub raw: &'a [u8],
 }
 
-pub(crate) type CommandHandler = Arc<
-    dyn Fn(&CommandRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>> + Send + Sync,
+/// Request context passed to a global action.
+#[derive(Debug)]
+pub struct ActionRequest<'a> {
+    pub pane_id: i32,
+    pub cwd: &'a str,
+    pub payload: &'a serde_json::Value,
+    pub raw: &'a [u8],
+}
+
+pub(crate) type OperationHandler = Arc<
+    dyn Fn(&OperationRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>>
+        + Send
+        + Sync,
+>;
+pub(crate) type ActionHandler = Arc<
+    dyn Fn(&ActionRequest, &AddonContext) -> BoxFuture<Result<ActionExecuteResponse, AddonError>>
+        + Send
+        + Sync,
+>;
+pub(crate) type InputHandler = Arc<
+    dyn Fn(&OperationRequest, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
 >;
 
 pub(crate) type AppEventHandler = Arc<
@@ -37,135 +53,76 @@ pub(crate) type AppEventHandler = Arc<
 >;
 
 pub(crate) type OnCreate = Arc<
-    dyn Fn(i32, &str, &serde_json::Value, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
+    dyn Fn(i32, &str, &serde_json::Value, &AddonContext) -> BoxFuture<Result<(), AddonError>>
+        + Send
+        + Sync,
 >;
-pub(crate) type OnDestroy = Arc<
-    dyn Fn(i32, &str, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
->;
+pub(crate) type OnDestroy =
+    Arc<dyn Fn(i32, &str, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync>;
 pub(crate) type OnResize = Arc<
-    dyn Fn(i32, u16, u16, u16, u16, &AddonContext) -> BoxFuture<Result<(), AddonError>> + Send + Sync,
+    dyn Fn(i32, u16, u16, u16, u16, &AddonContext) -> BoxFuture<Result<(), AddonError>>
+        + Send
+        + Sync,
 >;
 pub(crate) type SubscribeOutput = Arc<
-    dyn Fn(i32, &AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, AddonError>> + Send + Sync,
+    dyn Fn(i32, &AddonContext) -> BoxFuture<Result<mpsc::Receiver<OutputEvent>, AddonError>>
+        + Send
+        + Sync,
 >;
 
 // ---------------------------------------------------------------------------
-// CommandKind — every command or action is either a read-only query or a
-// mutating mutation. The kind is self-explanatory; read-only is implied by
-// `Query` and never stored separately.
+// OperationKind distinguishes read-only queries from mutating mutations.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandKind {
+pub enum OperationKind {
     Query,
     Mutation,
 }
 
-impl CommandKind {
+impl OperationKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            CommandKind::Query => "query",
-            CommandKind::Mutation => "mutation",
+            OperationKind::Query => "query",
+            OperationKind::Mutation => "mutation",
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Command
+// Pane operation
 // ---------------------------------------------------------------------------
 
-/// A named command that can be executed on a pane.
-pub struct Command {
+/// A named query or mutation exposed by a pane.
+pub struct PaneOperation {
     pub name: String,
-    pub kind: CommandKind,
-    pub options: Vec<CommandOption>,
-    pub(crate) handler: CommandHandler,
+    pub kind: OperationKind,
+    pub(crate) handler: OperationHandler,
 }
 
-#[derive(Debug, Clone)]
-pub struct CommandOption {
-    pub name: String,
-    pub label: String,
-    pub option_type: String,
-    pub default: String,
-    pub choices: Vec<CommandOptionChoice>,
-}
-
-#[derive(Debug, Clone)]
-pub struct CommandOptionChoice {
-    pub value: String,
-    pub label: String,
-}
-
-impl Command {
-    /// Create a read-only query command that only fetches data. Queries may be
-    /// executed by viewer (read-only) users since they never mutate state.
-    pub fn query<F, Fut>(name: &str, f: F) -> Self
+impl PaneOperation {
+    fn query<F, Fut>(name: &str, f: F) -> Self
     where
-        F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         Self {
             name: name.to_string(),
-            kind: CommandKind::Query,
-            options: Vec::new(),
+            kind: OperationKind::Query,
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
     }
 
-    /// Create a mutating command that changes state. Mutations require write
-    /// access and are denied for viewer (read-only) users.
-    pub fn mutation<F, Fut>(name: &str, f: F) -> Self
+    fn mutation<F, Fut>(name: &str, f: F) -> Self
     where
-        F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
         Self {
             name: name.to_string(),
-            kind: CommandKind::Mutation,
-            options: Vec::new(),
+            kind: OperationKind::Mutation,
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
-    }
-
-    pub fn option(mut self, opt: CommandOption) -> Self {
-        self.options.push(opt);
-        self
-    }
-}
-
-impl CommandOption {
-    pub fn new(name: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            label: name.to_string(),
-            option_type: "string".to_string(),
-            default: String::new(),
-            choices: Vec::new(),
-        }
-    }
-
-    pub fn label(mut self, label: &str) -> Self {
-        self.label = label.to_string();
-        self
-    }
-
-    pub fn r#type(mut self, t: &str) -> Self {
-        self.option_type = t.to_string();
-        self
-    }
-
-    pub fn default(mut self, d: &str) -> Self {
-        self.default = d.to_string();
-        self
-    }
-
-    pub fn choice(mut self, value: &str, label: &str) -> Self {
-        self.choices.push(CommandOptionChoice {
-            value: value.to_string(),
-            label: label.to_string(),
-        });
-        self
     }
 }
 
@@ -194,7 +151,12 @@ impl Event {
             handler: Arc::new(move |payload, ctx| {
                 let f = Arc::clone(&f);
                 let parsed: Result<T, AddonError> = serde_json::from_value(payload.clone())
-                    .map_err(|e| AddonError::invalid_payload(format!("failed to deserialize event payload: {}", e)));
+                    .map_err(|e| {
+                        AddonError::invalid_payload(format!(
+                            "failed to deserialize event payload: {}",
+                            e
+                        ))
+                    });
                 match parsed {
                     Ok(payload) => Box::pin(f(payload, ctx)),
                     Err(e) => Box::pin(async move { Err(e) }),
@@ -212,7 +174,9 @@ impl Event {
 pub struct Pane {
     pub name: String,
     pub collection: Option<String>,
-    pub commands: Vec<Command>,
+    pub queries: Vec<PaneOperation>,
+    pub mutations: Vec<PaneOperation>,
+    pub(crate) input_handler: Option<InputHandler>,
     pub(crate) on_create: Option<OnCreate>,
     pub(crate) on_destroy: Option<OnDestroy>,
     pub(crate) on_resize: Option<OnResize>,
@@ -224,7 +188,9 @@ impl Pane {
         Self {
             name: name.to_string(),
             collection: None,
-            commands: Vec::new(),
+            queries: Vec::new(),
+            mutations: Vec::new(),
+            input_handler: None,
             on_create: None,
             on_destroy: None,
             on_resize: None,
@@ -237,28 +203,34 @@ impl Pane {
         self
     }
 
-    pub fn command(mut self, cmd: Command) -> Self {
-        self.commands.push(cmd);
-        self
-    }
-
-    /// Add a read-only query command to this pane.
+    /// Add a read-only query operation to this pane.
     pub fn query<F, Fut>(mut self, name: &str, f: F) -> Self
     where
-        F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
-        self.commands.push(Command::query(name, f));
+        self.queries.push(PaneOperation::query(name, f));
         self
     }
 
-    /// Add a mutating command to this pane.
+    /// Register the private input sink used by host-delivered pane input.
+    /// Input is a transport concern, not a user-visible pane mutation.
+    pub fn on_input<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
+    {
+        self.input_handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
+        self
+    }
+
+    /// Add a mutating operation to this pane.
     pub fn mutation<F, Fut>(mut self, name: &str, f: F) -> Self
     where
-        F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
-        self.commands.push(Command::mutation(name, f));
+        self.mutations.push(PaneOperation::mutation(name, f));
         self
     }
 
@@ -267,7 +239,9 @@ impl Pane {
         F: Fn(i32, &str, &serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
-        self.on_create = Some(Arc::new(move |pane_id, cwd, extra, ctx| Box::pin(f(pane_id, cwd, extra, ctx))));
+        self.on_create = Some(Arc::new(move |pane_id, cwd, extra, ctx| {
+            Box::pin(f(pane_id, cwd, extra, ctx))
+        }));
         self
     }
 
@@ -276,7 +250,9 @@ impl Pane {
         F: Fn(i32, &str, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
-        self.on_destroy = Some(Arc::new(move |pane_id, reason, ctx| Box::pin(f(pane_id, reason, ctx))));
+        self.on_destroy = Some(Arc::new(move |pane_id, reason, ctx| {
+            Box::pin(f(pane_id, reason, ctx))
+        }));
         self
     }
 
@@ -285,9 +261,11 @@ impl Pane {
         F: Fn(i32, u16, u16, u16, u16, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
-        self.on_resize = Some(Arc::new(move |pane_id, cols, rows, width_px, height_px, ctx| {
-            Box::pin(f(pane_id, cols, rows, width_px, height_px, ctx))
-        }));
+        self.on_resize = Some(Arc::new(
+            move |pane_id, cols, rows, width_px, height_px, ctx| {
+                Box::pin(f(pane_id, cols, rows, width_px, height_px, ctx))
+            },
+        ));
         self
     }
 
@@ -333,18 +311,13 @@ pub struct Action {
     pub title: String,
     pub icon: String,
     pub description: String,
-    /// Whether the action is a read-only query or a mutation. Queries may be
-    /// triggered by viewer (read-only) users; mutations require write access.
-    pub kind: CommandKind,
+    /// Whether executing this global UI action requires workspace write access.
+    pub requires_write: bool,
     /// Default placement when the action is first enabled (e.g. `sidebar`,
     /// `statusbar-left`, `tabbar`). Empty means the action is hidden until the
     /// user explicitly places it. The user can always move or hide it later.
     pub location: String,
-    pub(crate) handler: Option<Arc<
-        dyn Fn(&CommandRequest, &AddonContext) -> BoxFuture<Result<ActionExecuteResponse, AddonError>>
-            + Send
-            + Sync,
-    >>,
+    pub(crate) handler: Option<ActionHandler>,
 }
 
 impl Action {
@@ -354,23 +327,21 @@ impl Action {
             title: String::new(),
             icon: String::new(),
             description: String::new(),
-            kind: CommandKind::Mutation,
+            requires_write: true,
             location: String::new(),
             handler: None,
         }
     }
 
-    /// Mark this action as a read-only query. Queries may be triggered by
-    /// viewer (read-only) users since they never mutate state.
-    pub fn query(mut self) -> Self {
-        self.kind = CommandKind::Query;
+    /// Mark this global action as safe for read-only workspace viewers.
+    pub fn read_only(mut self) -> Self {
+        self.requires_write = false;
         self
     }
 
-    /// Mark this action as a mutation. Mutations require write access and are
-    /// denied for viewer (read-only) users. This is the default.
-    pub fn mutation(mut self) -> Self {
-        self.kind = CommandKind::Mutation;
+    /// Require write access when this global action is executed (the default).
+    pub fn requires_write(mut self, requires_write: bool) -> Self {
+        self.requires_write = requires_write;
         self
     }
 
@@ -399,7 +370,7 @@ impl Action {
 
     pub fn on_execute<F, Fut>(mut self, f: F) -> Self
     where
-        F: Fn(&CommandRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        F: Fn(&ActionRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<ActionExecuteResponse, AddonError>> + Send + 'static,
     {
         self.handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
@@ -482,7 +453,6 @@ pub struct Addon {
     pub min_zem_version: String,
     pub platforms: Vec<String>,
     pub panes: Vec<Pane>,
-    pub(crate) global_commands: Vec<Command>,
     pub app_events: Vec<Event>,
     pub actions: Vec<Action>,
     pub config_fields: Vec<ConfigField>,
@@ -506,7 +476,6 @@ impl Addon {
             min_zem_version: "0.1.0".to_string(),
             platforms: vec!["macos".into(), "linux".into()],
             panes: Vec::new(),
-            global_commands: Vec::new(),
             app_events: Vec::new(),
             actions: Vec::new(),
             config_fields: Vec::new(),
@@ -514,18 +483,50 @@ impl Addon {
         }
     }
 
-    pub fn id(mut self, id: &str) -> Self { self.id = id.to_string(); self }
-    pub fn name(mut self, name: &str) -> Self { self.name = name.to_string(); self }
-    pub fn version(mut self, v: &str) -> Self { self.version = v.to_string(); self }
-    pub fn description(mut self, d: &str) -> Self { self.description = d.to_string(); self }
-    pub fn author(mut self, a: &str) -> Self { self.author = a.to_string(); self }
-    pub fn min_zem_version(mut self, v: &str) -> Self { self.min_zem_version = v.to_string(); self }
-    pub fn platform(mut self, p: &str) -> Self { self.platforms.push(p.to_string()); self }
-    pub fn pane(mut self, pane: Pane) -> Self { self.panes.push(pane); self }
-    pub fn command(mut self, cmd: Command) -> Self { self.global_commands.push(cmd); self }
-    pub fn event(mut self, event: Event) -> Self { self.app_events.push(event); self }
-    pub fn action(mut self, action: Action) -> Self { self.actions.push(action); self }
-    pub fn config(mut self, field: ConfigField) -> Self { self.config_fields.push(field); self }
+    pub fn id(mut self, id: &str) -> Self {
+        self.id = id.to_string();
+        self
+    }
+    pub fn name(mut self, name: &str) -> Self {
+        self.name = name.to_string();
+        self
+    }
+    pub fn version(mut self, v: &str) -> Self {
+        self.version = v.to_string();
+        self
+    }
+    pub fn description(mut self, d: &str) -> Self {
+        self.description = d.to_string();
+        self
+    }
+    pub fn author(mut self, a: &str) -> Self {
+        self.author = a.to_string();
+        self
+    }
+    pub fn min_zem_version(mut self, v: &str) -> Self {
+        self.min_zem_version = v.to_string();
+        self
+    }
+    pub fn platform(mut self, p: &str) -> Self {
+        self.platforms.push(p.to_string());
+        self
+    }
+    pub fn pane(mut self, pane: Pane) -> Self {
+        self.panes.push(pane);
+        self
+    }
+    pub fn event(mut self, event: Event) -> Self {
+        self.app_events.push(event);
+        self
+    }
+    pub fn action(mut self, action: Action) -> Self {
+        self.actions.push(action);
+        self
+    }
+    pub fn config(mut self, field: ConfigField) -> Self {
+        self.config_fields.push(field);
+        self
+    }
 
     /// Register a startup handler that runs once when the addon initializes.
     pub fn on_startup<F, Fut>(mut self, f: F) -> Self

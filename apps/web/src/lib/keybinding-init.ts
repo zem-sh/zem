@@ -130,12 +130,31 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       when: overviewClosed,
       action: () => useCommandPaletteStore.getState().toggleOpen(),
     },
-    // <leader> 1..9 jump to project (one binding per digit; a single binding
-    // with a 9-chord key sequence would mean "press 1, then 2, then 3…").
+    {
+      id: 'global:command-palette-next',
+      scope: 'global',
+      keys: [{ key: 'j', ctrl: true }],
+      description: 'Next command palette item',
+      group: 'Command Palette',
+      when: () => useCommandPaletteStore.getState().open,
+      action: () => useCommandPaletteStore.getState().requestMove('next'),
+    },
+    {
+      id: 'global:command-palette-previous',
+      scope: 'global',
+      keys: [{ key: 'k', ctrl: true }],
+      description: 'Previous command palette item',
+      group: 'Command Palette',
+      when: () => useCommandPaletteStore.getState().open,
+      action: () => useCommandPaletteStore.getState().requestMove('previous'),
+    },
+    // Tab switching owns plain leader + number. Project switching uses the
+    // Vim-style `g` namespace (`<leader> g 1` … `<leader> g 9`) so it is
+    // reliable across keyboard layouts where Shift+1 becomes `!`.
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `global:jump-project-${i + 1}`,
       scope: 'global' as const,
-      keys: L(String(i + 1)),
+      keys: [...leader, { key: 'g' }, { key: String(i + 1) }],
       description: `Jump to project ${i + 1}`,
       group: 'Global',
       when: overviewClosed,
@@ -153,7 +172,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
 
   // Every layout binding is leader-prefixed: the leader chord is prepended to a
   // single plain-key chord (no Cmd/Ctrl/Alt). Shift is kept where it
-  // distinguishes a variant (e.g. 'w' close pane vs 'W' close project).
+  // distinguishes a variant (e.g. 'd' delete pane vs 'W' close project).
   const L = (key: string, shift?: boolean, ctrl?: boolean): KeyChord[] => {
     const chord: KeyChord = { key }
     if (shift) chord.shift = true
@@ -165,6 +184,20 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
   // tiling layout is mounted (see TilingLayout). When no workspace is active
   // (welcome screen), the `workspace` scope is inactive and these no-op.
   const bindings: Binding[] = [
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `layout:switch-tab-${i + 1}`,
+      scope: 'workspace' as const,
+      keys: L(String(i + 1)),
+      description: `Switch to tab ${i + 1}`,
+      group: 'Layout',
+      when: () => canEdit() && overviewClosed(),
+      action: () => {
+        const s = useLayoutStore.getState()
+        const project = s.projects[s.focusedWs]
+        const tab = project?.tabs[i]
+        if (tab) s.selectTab(tab.id)
+      },
+    })),
     {
       id: 'layout:split-down',
       scope: 'workspace',
@@ -198,8 +231,8 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:close-pane',
       scope: 'workspace',
-      keys: L('w'),
-      description: 'Close pane',
+      keys: L('d'),
+      description: 'Delete focused pane',
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
@@ -378,7 +411,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-        if (col) s.applyColumnResize(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
+        if (col) s.setColumnWidth(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
       },
     },
     {
@@ -394,7 +427,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-        if (col) s.applyColumnResize(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
+        if (col) s.setColumnWidth(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
       },
     },
     {
@@ -435,11 +468,11 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!col) return
         const saved = savedWidths[col.id]
         if (saved !== undefined) {
-          s.applyColumnResize(s.focusedWs, col.id, saved)
+          s.setColumnWidth(s.focusedWs, col.id, saved)
           delete savedWidths[col.id]
         } else {
           savedWidths[col.id] = col.width
-          s.applyColumnResize(s.focusedWs, col.id, 1)
+          s.setColumnWidth(s.focusedWs, col.id, 1)
         }
       },
     },
@@ -459,12 +492,33 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!col) return
         const presets = [0.33, 0.5, 0.66]
         const next = presets.find(p => p > col.width + 0.01) ?? presets[0]
-        s.applyColumnResize(s.focusedWs, col.id, next)
+        s.setColumnWidth(s.focusedWs, col.id, next)
       },
     },
   ]
 
-  return bindings.map(b => ({ ...b, when: () => canEdit() && overviewClosed() }))
+  // Navigation remains available to viewers; only actions that mutate the
+  // layout or server state require edit access.
+  const navigationBindings = new Set([
+    'layout:switch-tab-1',
+    'layout:switch-tab-2',
+    'layout:switch-tab-3',
+    'layout:switch-tab-4',
+    'layout:switch-tab-5',
+    'layout:switch-tab-6',
+    'layout:switch-tab-7',
+    'layout:switch-tab-8',
+    'layout:switch-tab-9',
+    'layout:focus-prev-col',
+    'layout:focus-next-col',
+    'layout:focus-prev-pane',
+    'layout:focus-next-pane',
+  ])
+
+  return bindings.map(b => ({
+    ...b,
+    when: () => (navigationBindings.has(b.id) || canEdit()) && overviewClosed(),
+  }))
 }
 
 // ─── Pane-kind bindings ───────────────────────────────────────────────────────
@@ -522,13 +576,13 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
  * are single-chord, in the spirit of vim normal-mode motions.
  */
 function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Binding[] {
-  const enter = (): Binding => ({
-    id: 'zemx:enter',
+  const enter = (): Binding => ({      id: 'zemx:enter',
+
     scope: 'global',
     keys: [...leader, { key: 'a' }],
     description: 'Enter ZEMX mode',
     group: 'ZEMX',
-    when: overviewClosed,
+    when: () => canEdit() && overviewClosed(),
     action: () => {
       if (!engine.isScopeActive('zemx')) engine.pushScope('zemx')
     },
@@ -597,7 +651,7 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
     const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
     if (!pane) return
     const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-    if (col) s.applyColumnResize(s.focusedWs, col.id, Math.min(1, Math.max(0.05, col.width + delta)))
+    if (col) s.setColumnWidth(s.focusedWs, col.id, Math.min(1, Math.max(0.05, col.width + delta)))
   }
 
   const toggleFullWidth: Binding['action'] = () => {
@@ -610,11 +664,11 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
     if (!col) return
     const saved = savedWidths[col.id]
     if (saved !== undefined) {
-      s.applyColumnResize(s.focusedWs, col.id, saved)
+      s.setColumnWidth(s.focusedWs, col.id, saved)
       delete savedWidths[col.id]
     } else {
       savedWidths[col.id] = col.width
-      s.applyColumnResize(s.focusedWs, col.id, 1)
+      s.setColumnWidth(s.focusedWs, col.id, 1)
     }
   }
 
@@ -636,7 +690,7 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
     mk('focus-prev-pane', 'k', 'Focus previous pane', focus('prev-pane')),
     mk('focus-next-pane', 'j', 'Focus next pane', focus('next-pane')),
     mk('split-down', 's', 'Split pane down', splitDown),
-    mk('close-pane', 'w', 'Close pane', closePane),
+    mk('close-pane', 'd', 'Delete focused pane', closePane),
     mk('decrease-col-width', '[', 'Decrease column width', resizeCol(-0.1)),
     mk('increase-col-width', ']', 'Increase column width', resizeCol(0.1)),
     mk('toggle-full-width', 'f', 'Toggle full width', toggleFullWidth),

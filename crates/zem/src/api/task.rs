@@ -1,14 +1,17 @@
-use std::sync::Arc;
 use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use axum::routing::{get, post};
+use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 use utoipa::IntoParams;
 
-use super::api_types::{AddTaskBody, ApiResponse, ListResponse, RunTaskBody, validate_name, validate_command, validate_optional_string, MAX_DESCRIPTION_LEN};
+use super::api_types::{
+    validate_command, validate_name, validate_optional_string, AddTaskBody, ApiResponse,
+    ListResponse, RunTaskBody, MAX_DESCRIPTION_LEN,
+};
 use super::context::AppContext;
-use super::helpers::{bad_request, too_many_requests, not_found, Result};
+use super::helpers::{bad_request, not_found, too_many_requests, Result};
 use super::middleware::AuthUser;
 
 use crate::types::{Task, TaskMeta, TaskRun};
@@ -49,7 +52,9 @@ pub async fn list_tasks(
 ) -> Result<Json<ApiResponse<ListResponse<TaskMeta>>>> {
     let pid = params.pid.unwrap_or(0);
     let tasks = ctx.db.list_task_meta(pid).await?;
-    Ok(Json(ApiResponse { data: ListResponse { items: tasks } }))
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: tasks },
+    }))
 }
 
 #[utoipa::path(get, path = "/api/task/{name}/output", tag = "tasks",
@@ -62,7 +67,10 @@ pub async fn get_task_output(
     Query(params): Query<TaskQuery>,
 ) -> Result<Json<ApiResponse<String>>> {
     let pid = params.pid.unwrap_or(0);
-    let output = ctx.db.get_task_output(pid, &name).await?
+    let output = ctx
+        .db
+        .get_task_output(pid, &name)
+        .await?
         .ok_or_else(|| not_found("task not found"))?;
     Ok(Json(ApiResponse { data: output }))
 }
@@ -77,13 +85,30 @@ pub async fn add_task(
 ) -> Result<(StatusCode, Json<ApiResponse<Task>>)> {
     validate_name(&body.name).map_err(bad_request)?;
     validate_command(&body.command).map_err(bad_request)?;
-    validate_optional_string(body.description.as_deref(), "description", MAX_DESCRIPTION_LEN).map_err(bad_request)?;
+    validate_optional_string(
+        body.description.as_deref(),
+        "description",
+        MAX_DESCRIPTION_LEN,
+    )
+    .map_err(bad_request)?;
     let deps = body.depends.unwrap_or_default();
     let runners = body.allowed_runners.unwrap_or_default();
-    let task = ctx.db.upsert_task(0, &body.name, &body.command, body.description.as_deref().unwrap_or(""), &deps, &runners).await?;
+    let task = ctx
+        .db
+        .upsert_task(
+            0,
+            &body.name,
+            &body.command,
+            body.description.as_deref().unwrap_or(""),
+            &deps,
+            &runners,
+        )
+        .await?;
 
     let event_payload = serde_json::json!({ "task_name": task.name });
-    ctx.addon_manager.fire_app_event("task_created", &event_payload).await;
+    ctx.addon_manager
+        .fire_app_event("task_created", &event_payload)
+        .await;
     ctx.broadcast_event("task_created", &event_payload, None);
 
     tracing::info!(
@@ -105,7 +130,9 @@ pub async fn run_task(
     Query(params): Query<RunTaskQuery>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let _permit = ctx.task_semaphore.try_acquire()
+    let _permit = ctx
+        .task_semaphore
+        .try_acquire()
         .map_err(|_| too_many_requests("too many concurrent tasks"))?;
 
     let pid = params.pid.unwrap_or(0);
@@ -116,7 +143,10 @@ pub async fn run_task(
     let run = runner.run_task(&ctx.db, pid, &name, &auth.uuid, tx).await?;
     while let Some(_line) = rx.recv().await {}
 
-    let task = ctx.db.get_task(pid, &name).await?
+    let task = ctx
+        .db
+        .get_task(pid, &name)
+        .await?
         .ok_or_else(|| not_found("task not found"))?;
 
     tracing::info!(
@@ -148,7 +178,9 @@ pub async fn list_task_runs(
     let pid = params.pid.unwrap_or(0);
     let name = params.name.as_deref();
     let runs = ctx.db.list_task_runs(pid, name, 50).await?;
-    Ok(Json(ApiResponse { data: ListResponse { items: runs } }))
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: runs },
+    }))
 }
 
 #[utoipa::path(get, path = "/api/task/run/{run_id}", tag = "tasks",
@@ -158,7 +190,10 @@ pub async fn get_task_run(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(run_id): Path<i32>,
 ) -> Result<Json<ApiResponse<TaskRun>>> {
-    let run = ctx.db.get_task_run(run_id).await?
+    let run = ctx
+        .db
+        .get_task_run(run_id)
+        .await?
         .ok_or_else(|| not_found("task run not found"))?;
     Ok(Json(ApiResponse { data: run }))
 }

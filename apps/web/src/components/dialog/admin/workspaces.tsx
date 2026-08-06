@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi, workspaceApi, type AdminUser } from '@/lib/api'
 import { apiFetch, addonQuery } from '@/lib/api-client'
-import { SettingsSection, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogSeparator } from '../shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -250,7 +250,7 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
       {selectedWs && (
         <div>
           {/* Name */}
-          <SettingsSection
+          <DialogSection
             title="NAME"
             actions={
               editingName ? (
@@ -274,10 +274,10 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
             ) : (
               <div className="px-2 py-1.5 text-xs">{selectedWs.name}</div>
             )}
-          </SettingsSection>
+          </DialogSection>
 
           {/* Base Directory */}
-          <SettingsSection
+          <DialogSection
             title="BASE DIRECTORY"
             description="Restrict this workspace's file operations to a specific directory."
             firstSection={false}
@@ -369,10 +369,10 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
                 <p>• Leave empty to allow unrestricted access</p>
               </div>
             </div>
-          </SettingsSection>
+          </DialogSection>
 
           {/* Lock/Unlock */}
-          <SettingsSection title="ACCESS"
+          <DialogSection title="ACCESS"
 
             firstSection={false}
             actions={
@@ -398,10 +398,10 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
                 Locked workspaces restrict configuration changes. Only users with Manage permission can unlock.
               </p>
             )}
-          </SettingsSection>
+          </DialogSection>
 
           {/* Users */}
-          <SettingsSection
+          <DialogSection
             title="USERS"
             firstSection={false}
             actions={
@@ -423,7 +423,7 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
                   const au = userMap[wu.user_id] as AdminUser | undefined
                   return (
                     <div key={wu.user_id}>
-                      {i > 0 && <SettingsSeparator />}
+                      {i > 0 && <DialogSeparator />}
                       <div className="flex items-center px-2 py-2">
                         <span className="flex-1 text-xs font-medium truncate">
                           {au?.username || wu.user_id.slice(0, 8) + '...'}
@@ -447,7 +447,7 @@ export function WorkspacesPanel({ workspaceId }: WorkspacesPanelProps) {
                 })}
               </div>
             )}
-          </SettingsSection>
+          </DialogSection>
 
           {/* Add User popover */}
           {addUserOpen && (

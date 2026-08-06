@@ -1,80 +1,120 @@
 use crate::builders::Addon;
 
-fn serialize_commands(commands: &[crate::builders::Command], prefix: &str, toml: &mut String) {
-    for cmd in commands {
-        toml.push_str(&format!("\n{}\nname = \"{}\"\n", prefix, cmd.name));
-        toml.push_str(&format!("kind = \"{}\"\n", cmd.kind.as_str()));
-        for opt in &cmd.options {
-            toml.push_str(&format!(
-                "\n{}.option\nname = \"{}\"\nlabel = \"{}\"\ntype = \"{}\"\n",
-                prefix, opt.name, opt.label, opt.option_type
-            ));
-            if !opt.default.is_empty() {
-                toml.push_str(&format!("default = \"{}\"\n", opt.default));
-            }
-            for choice in &opt.choices {
-                toml.push_str(&format!(
-                    "\n{}.option.choice\nvalue = \"{}\"\nlabel = \"{}\"\n",
-                    prefix, choice.value, choice.label
-                ));
-            }
-        }
+fn toml_string(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+fn serialize_operations(
+    operations: &[crate::builders::PaneOperation],
+    prefix: &str,
+    toml: &mut String,
+) {
+    for operation in operations {
+        toml.push_str(&format!(
+            "\n{}\nname = \"{}\"\n",
+            prefix,
+            toml_string(&operation.name)
+        ));
     }
 }
 
 /// Generate a TOML manifest from an Addon definition.
 pub(crate) fn generate_manifest(addon: &Addon) -> String {
-    let platforms = addon.platforms.iter().map(|p| format!("\"{}\"", p)).collect::<Vec<_>>().join(", ");
+    let platforms = addon
+        .platforms
+        .iter()
+        .map(|platform| format!("\"{}\"", toml_string(platform)))
+        .collect::<Vec<_>>()
+        .join(", ");
     let mut toml = format!(
         "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_zem_version = \"{}\"\nplatforms        = [{}]\n",
-        addon.id, addon.name, addon.version, addon.description, addon.author, addon.min_zem_version, platforms,
+        toml_string(&addon.id),
+        toml_string(&addon.name),
+        toml_string(&addon.version),
+        toml_string(&addon.description),
+        toml_string(&addon.author),
+        toml_string(&addon.min_zem_version),
+        platforms,
     );
 
     for pane in &addon.panes {
-        toml.push_str(&format!("\n[[pane]]\nname = \"{}\"\n", pane.name));
-        if let Some(ref collection) = pane.collection {
-            toml.push_str(&format!("collection = \"{}\"\n", collection));
+        toml.push_str(&format!(
+            "\n[[pane]]\nname = \"{}\"\n",
+            toml_string(&pane.name)
+        ));
+        if let Some(collection) = &pane.collection {
+            toml.push_str(&format!("collection = \"{}\"\n", toml_string(collection)));
         }
-        serialize_commands(&pane.commands, "[[pane.command]]", &mut toml);
+        serialize_operations(&pane.queries, "[[pane.query]]", &mut toml);
+        serialize_operations(&pane.mutations, "[[pane.mutation]]", &mut toml);
     }
 
     for event in &addon.app_events {
-        toml.push_str(&format!("\n[[event]]\ntype = \"{}\"\n", event.event_type));
+        toml.push_str(&format!(
+            "\n[[event]]\ntype = \"{}\"\n",
+            toml_string(&event.event_type)
+        ));
     }
 
     for action in &addon.actions {
-        toml.push_str(&format!("\n[[action]]\nid = \"{}\"\n", action.id));
-        if action.kind == crate::builders::CommandKind::Query {
-            toml.push_str("kind = \"query\"\n");
+        toml.push_str(&format!(
+            "\n[[action]]\nid = \"{}\"\n",
+            toml_string(&action.id)
+        ));
+        if action.handler.is_some() {
+            toml.push_str("executable = true\n");
+        }
+        if !action.requires_write {
+            toml.push_str("requires_write = false\n");
         }
         if !action.title.is_empty() {
-            toml.push_str(&format!("title = \"{}\"\n", action.title));
+            toml.push_str(&format!("title = \"{}\"\n", toml_string(&action.title)));
         }
         if !action.icon.is_empty() {
-            toml.push_str(&format!("icon = \"{}\"\n", action.icon));
+            toml.push_str(&format!("icon = \"{}\"\n", toml_string(&action.icon)));
         }
         if !action.description.is_empty() {
-            toml.push_str(&format!("description = \"{}\"\n", action.description));
+            toml.push_str(&format!(
+                "description = \"{}\"\n",
+                toml_string(&action.description)
+            ));
         }
         if !action.location.is_empty() {
-            toml.push_str(&format!("location = \"{}\"\n", action.location));
+            toml.push_str(&format!(
+                "location = \"{}\"\n",
+                toml_string(&action.location)
+            ));
         }
     }
 
     for field in &addon.config_fields {
-        toml.push_str(&format!("\n[[config]]\nname = \"{}\"\n", field.name));
+        toml.push_str(&format!(
+            "\n[[config]]\nname = \"{}\"\n",
+            toml_string(&field.name)
+        ));
         if !field.label.is_empty() && field.label != field.name {
-            toml.push_str(&format!("label = \"{}\"\n", field.label));
+            toml.push_str(&format!("label = \"{}\"\n", toml_string(&field.label)));
         }
-        toml.push_str(&format!("type = \"{}\"\n", field.field_type));
+        toml.push_str(&format!("type = \"{}\"\n", toml_string(&field.field_type)));
         if !field.default.is_empty() {
-            toml.push_str(&format!("default = \"{}\"\n", field.default));
+            toml.push_str(&format!("default = \"{}\"\n", toml_string(&field.default)));
         }
         if !field.description.is_empty() {
-            toml.push_str(&format!("description = \"{}\"\n", field.description));
+            toml.push_str(&format!(
+                "description = \"{}\"\n",
+                toml_string(&field.description)
+            ));
         }
         for choice in &field.choices {
-            toml.push_str(&format!("\n[[config.choice]]\nvalue = \"{}\"\nlabel = \"{}\"\n", choice.value, choice.label));
+            toml.push_str(&format!(
+                "\n[[config.choice]]\nvalue = \"{}\"\nlabel = \"{}\"\n",
+                toml_string(&choice.value),
+                toml_string(&choice.label)
+            ));
         }
     }
 

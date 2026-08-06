@@ -18,15 +18,8 @@ fn _git_commit(repo_path: String, message: String) -> Result<()> {
         .peel_to_commit()
         .context("Failed to get parent commit")?;
 
-    repo.commit(
-        Some("HEAD"),
-        &sig,
-        &sig,
-        &message,
-        &tree,
-        &[&parent_commit],
-    )
-    .context("Failed to create commit")?;
+    repo.commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&parent_commit])
+        .context("Failed to create commit")?;
 
     Ok(())
 }

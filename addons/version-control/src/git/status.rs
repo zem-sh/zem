@@ -1,4 +1,6 @@
-use crate::git::{FileStatus, GitFile, GitFileNode, GitStatus, IntoStringError, get_ahead_behind_counts};
+use crate::git::{
+    get_ahead_behind_counts, FileStatus, GitFile, GitFileNode, GitStatus, IntoStringError,
+};
 use anyhow::{Context, Result};
 use git2::{ErrorCode, Repository};
 use std::fs;
@@ -189,7 +191,10 @@ fn insert_node(
         return;
     }
 
-    match nodes.iter_mut().find(|node| node.is_dir && node.path == path) {
+    match nodes
+        .iter_mut()
+        .find(|node| node.is_dir && node.path == path)
+    {
         Some(dir) => insert_node(repo_path, &mut dir.children, &path, rest, file),
         None => {
             let mut dir = GitFileNode {
@@ -207,11 +212,7 @@ fn insert_node(
 }
 
 fn sort_nodes(nodes: &mut [GitFileNode]) {
-    nodes.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    nodes.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
     for node in nodes {
         sort_nodes(&mut node.children);
     }
@@ -256,10 +257,26 @@ mod tests {
     #[test]
     fn build_file_tree_nests_directories() {
         let files = vec![
-            GitFile { path: "src/components/button.tsx".into(), status: FileStatus::Modified, staged: false },
-            GitFile { path: "src/index.tsx".into(), status: FileStatus::Added, staged: true },
-            GitFile { path: "src/components/index.ts".into(), status: FileStatus::Untracked, staged: false },
-            GitFile { path: "README.md".into(), status: FileStatus::Modified, staged: false },
+            GitFile {
+                path: "src/components/button.tsx".into(),
+                status: FileStatus::Modified,
+                staged: false,
+            },
+            GitFile {
+                path: "src/index.tsx".into(),
+                status: FileStatus::Added,
+                staged: true,
+            },
+            GitFile {
+                path: "src/components/index.ts".into(),
+                status: FileStatus::Untracked,
+                staged: false,
+            },
+            GitFile {
+                path: "README.md".into(),
+                status: FileStatus::Modified,
+                staged: false,
+            },
         ];
 
         let tree = build_file_tree("/nonexistent/repo", &files);

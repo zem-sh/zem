@@ -8,8 +8,8 @@ mod server;
 
 // Public API
 pub use builders::{
-    Action, ActionExecuteResponse, Addon, Command, CommandOption, CommandOptionChoice,
-    CommandRequest, ConfigField, ConfigFieldChoice, Event, Pane,
+    Action, ActionExecuteResponse, ActionRequest, Addon, ConfigField, ConfigFieldChoice, Event,
+    OperationKind, OperationRequest, Pane, PaneOperation,
 };
 pub use context::AddonContext;
 pub use init::init;

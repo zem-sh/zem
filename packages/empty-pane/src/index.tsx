@@ -91,6 +91,7 @@ export function register(): void {
     registerBindings() {
       return [
         {
+          id: 'new-empty',
           keys: [{ key: 'm', meta: true }],
           description: 'New Empty pane',
           action: () => {

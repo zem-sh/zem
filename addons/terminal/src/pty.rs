@@ -23,7 +23,12 @@ pub struct PtyParts {
     pub reader: Box<dyn Read + Send>,
 }
 
-pub fn open_pty(_pane_id: i32, initial_cwd: &str, command: Option<&str>, args: &[String]) -> Result<PtyParts, String> {
+pub fn open_pty(
+    _pane_id: i32,
+    initial_cwd: &str,
+    command: Option<&str>,
+    args: &[String],
+) -> Result<PtyParts, String> {
     let default_shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     let program = command.unwrap_or(&default_shell);
 
@@ -131,12 +136,7 @@ pub fn spawn_reader(
 }
 
 impl PtySession {
-    pub fn new(
-        _pane_id: i32,
-        initial_cwd: &str,
-        parts: PtyParts,
-        scrollback_size: usize,
-    ) -> Self {
+    pub fn new(_pane_id: i32, initial_cwd: &str, parts: PtyParts, scrollback_size: usize) -> Self {
         let (output_tx, _) = broadcast::channel::<zem_addon_sdk::OutputEvent>(1024);
         let reader_running = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let scrollback = Arc::new(Mutex::new(ScrollbackBuffer::new(scrollback_size)));
@@ -153,11 +153,13 @@ impl PtySession {
         }
     }
 
-    pub fn write_input(&mut self, data: &[u8]) {
-        if let Err(e) = self.writer.write_all(data) {
-            tracing::warn!("Failed to write to PTY: {}", e);
-        }
-        let _ = self.writer.flush();
+    pub fn write_input(&mut self, data: &[u8]) -> Result<(), String> {
+        self.writer
+            .write_all(data)
+            .map_err(|e| format!("failed to write to PTY: {}", e))?;
+        self.writer
+            .flush()
+            .map_err(|e| format!("failed to flush PTY: {}", e))
     }
 
     pub fn resize(&mut self, cols: u16, rows: u16, width_px: u16, height_px: u16) {

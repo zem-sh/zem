@@ -27,7 +27,9 @@ impl SessionManager {
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             ctx,
-            settings: Arc::new(Mutex::new(serde_json::Value::Object(serde_json::Map::new()))),
+            settings: Arc::new(Mutex::new(
+                serde_json::Value::Object(serde_json::Map::new()),
+            )),
             create_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
@@ -41,7 +43,8 @@ impl SessionManager {
 
     pub async fn get_scrollback_size(&self) -> usize {
         let settings = self.settings.lock().await;
-        settings.get("max_scrollback_size")
+        settings
+            .get("max_scrollback_size")
             .and_then(|v| v.as_u64())
             .map(|v| (v * 1024 * 1024) as usize)
             .unwrap_or(DEFAULT_SCROLLBACK_SIZE)
@@ -49,13 +52,19 @@ impl SessionManager {
 
     pub async fn get_autosave_interval(&self) -> std::time::Duration {
         let settings = self.settings.lock().await;
-        let secs = settings.get("autosave_interval_seconds")
+        let secs = settings
+            .get("autosave_interval_seconds")
             .and_then(|v| v.as_u64())
             .unwrap_or(DEFAULT_AUTOSAVE_INTERVAL_SECS);
         std::time::Duration::from_secs(secs.clamp(1, 300))
     }
 
-    pub async fn create(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
+    pub async fn create(
+        &self,
+        pane_id: i32,
+        cwd: &str,
+        extra: &serde_json::Value,
+    ) -> Result<(), String> {
         // Stop old session if any (save scrollback to DB first)
         {
             let mut sessions = self.sessions.lock().await;
@@ -71,9 +80,14 @@ impl SessionManager {
 
         // Create new PTY
         let launch = extra.get("launch").unwrap_or(&serde_json::Value::Null);
-        let explicit_args: Vec<String> = launch.get("args")
+        let explicit_args: Vec<String> = launch
+            .get("args")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default();
         let (command, args) = match launch.get("command").and_then(|v| v.as_str()) {
             Some(raw) => {
@@ -95,7 +109,11 @@ impl SessionManager {
         let saved_scrollback = self.load_scrollback_from_db(pane_id).await;
         if !saved_scrollback.is_empty() {
             session.scrollback.lock().await.write(&saved_scrollback);
-            tracing::info!("pane {} - loaded {} bytes of scrollback from DB", pane_id, saved_scrollback.len());
+            tracing::info!(
+                "pane {} - loaded {} bytes of scrollback from DB",
+                pane_id,
+                saved_scrollback.len()
+            );
         }
 
         // Set up channels for background tasks
@@ -141,7 +159,7 @@ impl SessionManager {
             if !last_cmd.is_empty() {
                 if let Some(session) = self.sessions.lock().await.get_mut(&pane_id) {
                     let input = format!("{}\n", last_cmd);
-                    session.write_input(input.as_bytes());
+                    session.write_input(input.as_bytes())?;
                     tracing::info!("typed last command for pane {}: {}", pane_id, last_cmd);
                 }
             }
@@ -152,12 +170,20 @@ impl SessionManager {
 
     /// Reuse an existing session if present, otherwise create one. Serialized
     /// so concurrent attaches from multiple clients can't double-create.
-    pub async fn create_or_attach(&self, pane_id: i32, cwd: &str, extra: &serde_json::Value) -> Result<(), String> {
+    pub async fn create_or_attach(
+        &self,
+        pane_id: i32,
+        cwd: &str,
+        extra: &serde_json::Value,
+    ) -> Result<(), String> {
         let _guard = self.create_lock.lock().await;
         {
             let mut sessions = self.sessions.lock().await;
             if let Some(session) = sessions.get_mut(&pane_id) {
-                tracing::info!("pane {} - reusing existing session (concurrent attach)", pane_id);
+                tracing::info!(
+                    "pane {} - reusing existing session (concurrent attach)",
+                    pane_id
+                );
                 session
                     .reader_running
                     .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -179,10 +205,7 @@ impl SessionManager {
         }
     }
 
-    pub async fn subscribe(
-        &self,
-        pane_id: i32,
-    ) -> Result<mpsc::Receiver<OutputEvent>, String> {
+    pub async fn subscribe(&self, pane_id: i32) -> Result<mpsc::Receiver<OutputEvent>, String> {
         let sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get(&pane_id) {
             let scrollback = Arc::clone(&session.scrollback);
@@ -216,30 +239,32 @@ impl SessionManager {
         }
     }
 
-    pub async fn write_input(&self, pane_id: i32, data: &[u8]) {
+    pub async fn write_input(&self, pane_id: i32, data: &[u8]) -> Result<(), String> {
         let mut sessions = self.sessions.lock().await;
-        if let Some(session) = sessions.get_mut(&pane_id) {
-            session.write_input(data);
-        } else {
-            tracing::warn!("no session found for pane {} to write input", pane_id);
-        }
+        let session = sessions
+            .get_mut(&pane_id)
+            .ok_or_else(|| format!("no session found for pane {} to write input", pane_id))?;
+        session.write_input(data)
     }
 
     pub async fn resize(&self, pane_id: i32, cols: u16, rows: u16, width_px: u16, height_px: u16) {
         let mut sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get_mut(&pane_id) {
             session.resize(cols, rows, width_px, height_px);
-            tracing::info!("pane {} resized to {}x{} ({}x{}px)", pane_id, cols, rows, width_px, height_px);
+            tracing::info!(
+                "pane {} resized to {}x{} ({}x{}px)",
+                pane_id,
+                cols,
+                rows,
+                width_px,
+                height_px
+            );
         } else {
             tracing::warn!("no session found for pane {} to resize", pane_id);
         }
     }
 
-    async fn watch_cwd(
-        ctx: AddonContext,
-        pane_id: i32,
-        mut rx: mpsc::Receiver<String>,
-    ) {
+    async fn watch_cwd(ctx: AddonContext, pane_id: i32, mut rx: mpsc::Receiver<String>) {
         while let Some(new_cwd) = rx.recv().await {
             if let Err(e) = ctx.set_cwd(pane_id, &new_cwd).await {
                 tracing::warn!("Failed to save CWD for pane {}: {}", pane_id, e);
@@ -257,7 +282,10 @@ impl SessionManager {
     }
 
     async fn load_scrollback_from_db(&self, pane_id: i32) -> Vec<u8> {
-        self.ctx.get_data(pane_id, "scrollback").await.unwrap_or_default()
+        self.ctx
+            .get_data(pane_id, "scrollback")
+            .await
+            .unwrap_or_default()
     }
 
     fn spawn_scrollback_saver(&self, pane_id: i32, interval: std::time::Duration) {
@@ -268,7 +296,10 @@ impl SessionManager {
                 tokio::time::sleep(interval).await;
                 let sessions = sessions.lock().await;
                 if let Some(session) = sessions.get(&pane_id) {
-                    if !session.reader_running.load(std::sync::atomic::Ordering::Relaxed) {
+                    if !session
+                        .reader_running
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                    {
                         break;
                     }
                     let scrollback = session.scrollback.lock().await;
@@ -318,11 +349,7 @@ impl SessionManager {
         let _ = ctx.set_extra(pane_id, &merged).await;
     }
 
-    async fn watch_status(
-        ctx: AddonContext,
-        pane_id: i32,
-        mut rx: mpsc::Receiver<Osc1337Event>,
-    ) {
+    async fn watch_status(ctx: AddonContext, pane_id: i32, mut rx: mpsc::Receiver<Osc1337Event>) {
         let mut last_cmd = String::new();
         // Commands shorter than this won't trigger the "running" status (e.g. `ls`, `pwd`).
         let debounce = std::time::Duration::from_millis(100);
@@ -380,14 +407,13 @@ impl SessionManager {
     }
 
     /// Handle a CmdEnd event: set final status (idle/cancelled/error) and optionally notify.
-    async fn finalize_status(
-        ctx: &AddonContext,
-        pane_id: i32,
-        last_cmd: &str,
-        exit_code: i32,
-    ) {
+    async fn finalize_status(ctx: &AddonContext, pane_id: i32, last_cmd: &str, exit_code: i32) {
         let is_cancel = Self::is_cancellation(exit_code);
-        let status = if exit_code == 0 || is_cancel { "idle" } else { "error" };
+        let status = if exit_code == 0 || is_cancel {
+            "idle"
+        } else {
+            "error"
+        };
         let _ = ctx.set_status(pane_id, status).await;
         let extra = serde_json::json!({
             "last_command": last_cmd,
@@ -397,14 +423,16 @@ impl SessionManager {
         Self::set_status_extra_preserving_launch(ctx, pane_id, &extra).await;
         // Only notify on actual failures, not user-cancelled commands (Ctrl+C)
         if exit_code != 0 && !is_cancel {
-            let _ = ctx.notify(
-                pane_id,
-                "Command Failed",
-                &format!("`{}` exited with code {}", last_cmd, exit_code),
-                "error",
-                false,
-                None,
-            ).await;
+            let _ = ctx
+                .notify(
+                    pane_id,
+                    "Command Failed",
+                    &format!("`{}` exited with code {}", last_cmd, exit_code),
+                    "error",
+                    false,
+                    None,
+                )
+                .await;
         }
     }
 

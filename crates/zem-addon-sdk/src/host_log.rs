@@ -58,7 +58,11 @@ impl tracing::field::Visit for FieldVisitor {
         self.collect(field, &value.to_string());
     }
 
-    fn record_error(&mut self, field: &tracing::field::Field, value: &(dyn std::error::Error + 'static)) {
+    fn record_error(
+        &mut self,
+        field: &tracing::field::Field,
+        value: &(dyn std::error::Error + 'static),
+    ) {
         self.collect(field, &value.to_string());
     }
 }
@@ -71,8 +75,10 @@ pub struct HostLogLayer {
 
 impl HostLogLayer {
     pub fn new() -> Self {
-        let (tx, mut rx): (mpsc::Sender<serde_json::Value>, mpsc::Receiver<serde_json::Value>) =
-            mpsc::channel(1024);
+        let (tx, mut rx): (
+            mpsc::Sender<serde_json::Value>,
+            mpsc::Receiver<serde_json::Value>,
+        ) = mpsc::channel(1024);
         let addon_id = std::env::var("ADDON_ID").unwrap_or_else(|_| "addon".to_string());
         let db_endpoint = std::env::var("ADDON_DB_ENDPOINT").unwrap_or_default();
         let socket_path = db_endpoint

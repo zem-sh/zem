@@ -51,6 +51,10 @@ const BINDINGS: LocalBinding[] = [
   { name: 'goBottom', keys: [{ key: 'g', shift: true }], description: 'Jump to bottom' },
   { name: 'escapeDir', keys: [{ key: 'escape' }], description: 'Exit visual mode' },
   { name: 'toggleSelect', keys: [{ key: ' ' }], description: 'Toggle selection' },
+  { name: 'selectAll', keys: [{ key: 'a' }], description: 'Select all changes' },
+  { name: 'refreshStatus', keys: [{ key: 'r' }], description: 'Refresh changes' },
+  { name: 'halfDown', keys: [{ key: 'd', ctrl: true }], description: 'Half page down' },
+  { name: 'halfUp', keys: [{ key: 'u', ctrl: true }], description: 'Half page up' },
 ]
 
 export function useVCKeyboard({
@@ -103,12 +107,23 @@ export function useVCKeyboard({
     return rows.findIndex((row) => row.dataset.path === path)
   }, [])
 
-  const pick = useCallback((rows: HTMLElement[], index: number) => {
+  const moveCursor = useCallback((rows: HTMLElement[], index: number) => {
     if (!rows.length) return
     const i = Math.max(0, Math.min(index, rows.length - 1))
     const path = rows[i]?.dataset.path
-    if (path) setSelectedFile(path)
-  }, [setSelectedFile])
+    if (!path) return
+    setSelectedFile(path)
+    if (selectModeRef.current === 'NORMAL' || selectAnchorRef.current < 0) return
+
+    const from = Math.min(selectAnchorRef.current, i)
+    const to = Math.max(selectAnchorRef.current, i)
+    const nextSet = new Set(selectBaseRef.current)
+    for (let rowIndex = from; rowIndex <= to; rowIndex++) {
+      const rowPath = rows[rowIndex]?.dataset.path
+      if (rowPath) nextSet.add(rowPath)
+    }
+    setVisualSelection(Array.from(nextSet))
+  }, [setSelectedFile, setVisualSelection])
 
   // Look up real file metadata (staged/status) from the flat status list. Directory
   // paths return undefined — actions that support folders handle that case.
@@ -136,20 +151,23 @@ export function useVCKeyboard({
     }
   }, [setVisualSelection])
 
+  const normalizeTreePaths = useCallback((paths: string[]) => {
+    const unique = [...new Set(paths)].sort((a, b) => a.length - b.length)
+    return unique.filter((path, index) => !unique
+      .slice(0, index)
+      .some((parent) => path.startsWith(`${parent}/`)))
+  }, [])
+
   const enterVisualMode = useCallback((mode: 'VISUAL' | 'VISUAL_LINE') => {
     const rows = getRows()
     const cur = getCurIndex(rows)
     if (!rows.length || cur < 0) return
     selectAnchorRef.current = cur
-    selectBaseRef.current = new Set(visualSelectionRef.current)
+    // Visual mode owns the current contiguous range. Start with the cursor,
+    // rather than retaining a stale range from a previous visual session.
+    selectBaseRef.current = new Set()
     const curPath = rows[cur]?.dataset.path
-    if (curPath) {
-      if (selectBaseRef.current.has(curPath)) {
-        selectBaseRef.current.delete(curPath)
-      } else {
-        selectBaseRef.current.add(curPath)
-      }
-    }
+    if (curPath) selectBaseRef.current.add(curPath)
     selectModeRef.current = mode
     setVisualSelection(Array.from(selectBaseRef.current))
     setGlobalMode(mode)
@@ -159,41 +177,11 @@ export function useVCKeyboard({
   actionsRef.current = {
     moveDown: () => {
       const rows = getRows()
-      if (!rows.length) return
-      const cur = getCurIndex(rows)
-      const next = cur + 1
-      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(rows, next)
-        const from = Math.min(selectAnchorRef.current, next)
-        const to = Math.max(selectAnchorRef.current, next)
-        const nextSet = new Set(selectBaseRef.current)
-        for (let i = from; i <= to; i++) {
-          const p = rows[i]?.dataset.path
-          if (p) nextSet.add(p)
-        }
-        setVisualSelection(Array.from(nextSet))
-      } else {
-        pick(rows, next)
-      }
+      moveCursor(rows, getCurIndex(rows) + 1)
     },
     moveUp: () => {
       const rows = getRows()
-      if (!rows.length) return
-      const cur = getCurIndex(rows)
-      const prev = cur - 1
-      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(rows, prev)
-        const from = Math.min(selectAnchorRef.current, prev)
-        const to = Math.max(selectAnchorRef.current, prev)
-        const nextSet = new Set(selectBaseRef.current)
-        for (let i = from; i <= to; i++) {
-          const p = rows[i]?.dataset.path
-          if (p) nextSet.add(p)
-        }
-        setVisualSelection(Array.from(nextSet))
-      } else {
-        pick(rows, prev)
-      }
+      moveCursor(rows, getCurIndex(rows) - 1)
     },
     toggleNode: () => {
       // Click the folder's chevron to expand / collapse it. File rows have no
@@ -207,7 +195,7 @@ export function useVCKeyboard({
       const sel = visualSelectionRef.current
       const inVisual = selectModeRef.current !== 'NORMAL' && sel.length > 0
       if (inVisual) {
-        for (const path of sel) {
+        for (const path of normalizeTreePaths(sel)) {
           const f = getFile(path)
           if (f) {
             if (f.staged) onUnstage(path)
@@ -237,7 +225,7 @@ export function useVCKeyboard({
       const sel = visualSelectionRef.current
       const inVisual = selectModeRef.current !== 'NORMAL' && sel.length > 0
       const paths = inVisual
-        ? sel
+        ? normalizeTreePaths(sel)
         : selectedFileRef.current ? [selectedFileRef.current] : []
 
       if (!paths.length) return
@@ -292,10 +280,10 @@ export function useVCKeyboard({
     switchTab: () => {
       onSwitchTab(activeTab === 'git' ? 'github' : 'git')
     },
-    goTop: () => pick(getRows(), 0),
+    goTop: () => moveCursor(getRows(), 0),
     goBottom: () => {
       const rows = getRows()
-      if (rows.length) pick(rows, rows.length - 1)
+      moveCursor(rows, rows.length - 1)
     },
     escapeDir: () => {
       if (selectModeRef.current !== 'NORMAL') {
@@ -310,6 +298,34 @@ export function useVCKeyboard({
         ? arr.filter(p => p !== path)
         : [...arr, path]
       setVisualSelection(next)
+    },
+    selectAll: () => {
+      const rows = getRows()
+      const paths = rows.flatMap((row) => row.dataset.path ? [row.dataset.path] : [])
+      if (!paths.length) return
+      const current = selectedFileRef.current
+      const cursor = current && paths.includes(current) ? current : paths[0]
+      setSelectedFile(cursor)
+      setVisualSelection(paths)
+      selectBaseRef.current = new Set()
+      selectAnchorRef.current = paths.indexOf(cursor)
+      selectModeRef.current = 'VISUAL_LINE'
+      setGlobalMode('VISUAL_LINE')
+    },
+    refreshStatus: () => {
+      window.dispatchEvent(new CustomEvent('pane-action', {
+        detail: { paneId, action: 'refresh' },
+      }))
+    },
+    halfDown: () => {
+      const rows = getRows()
+      const cur = getCurIndex(rows)
+      moveCursor(rows, cur + Math.ceil(rows.length / 2))
+    },
+    halfUp: () => {
+      const rows = getRows()
+      const cur = getCurIndex(rows)
+      moveCursor(rows, cur - Math.ceil(rows.length / 2))
     },
   }
 
@@ -328,6 +344,11 @@ export function useVCKeyboard({
         keys: b.keys,
         description: b.description,
         group: 'Version Control',
+        when: (ctx: { event: KeyboardEvent }) => {
+          const target = ctx.event.target as HTMLElement | null
+          const editable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT' || target?.isContentEditable
+          return !(editable && b.name === 'escapeDir')
+        },
         action: () => actionsRef.current[b.name]?.(),
       })
     })
@@ -335,6 +356,11 @@ export function useVCKeyboard({
       engine.popScope('local')
       for (const id of ids) engine.registry.unregister(id)
       engine.resetBuffer()
+      selectModeRef.current = 'NORMAL'
+      selectAnchorRef.current = -1
+      selectBaseRef.current.clear()
+      setVisualSelection([])
+      setGlobalMode('NORMAL')
     }
   }, [isFocused, paneId])
 
@@ -356,4 +382,8 @@ interface Actions {
   goBottom: () => void
   escapeDir: () => void
   toggleSelect: () => void
+  selectAll: () => void
+  refreshStatus: () => void
+  halfDown: () => void
+  halfUp: () => void
 }

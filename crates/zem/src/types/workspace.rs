@@ -15,8 +15,6 @@ pub struct Workspace {
     pub last_active_at: String,
 }
 
-
-
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct WorkspaceUser {
     pub workspace_id: i32,

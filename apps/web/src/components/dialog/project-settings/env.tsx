@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SettingsSection, SettingsItem, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 
 interface EnvVar {
   key: string
@@ -86,14 +86,14 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
 
   return (
     <div className="space-y-2">
-      <SettingsSection title="ENVIRONMENT VARIABLES">
+      <DialogSection title="ENVIRONMENT VARIABLES">
         {vars.length === 0 && (
           <p className="text-xs text-muted-foreground p-2">No environment variables configured.</p>
         )}
         {vars.map((v, i) => (
           <div key={i}>
-            {i > 0 && <SettingsSeparator />}
-            <SettingsItem label={v.key} description={`${v.value} — ${v.environment}`}>
+            {i > 0 && <DialogSeparator />}
+            <DialogRow label={v.key} description={`${v.value} — ${v.environment}`}>
               <div className="flex items-center gap-1">
                 <span className="text-[10px] text-muted-foreground mr-2">{timeAgo(v.updated_at)}</span>
                 <DropdownMenu>
@@ -112,10 +112,10 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-            </SettingsItem>
+            </DialogRow>
           </div>
         ))}
-      </SettingsSection>
+      </DialogSection>
       <div>
         <Button variant="ghost" size="sm" onClick={openAdd} className="gap-1.5">
           <Plus className="size-3.5" /> Add Variable

@@ -22,12 +22,14 @@ pub fn git_branch() -> Action {
 /// Change counter — clicking opens the version-control pane.
 pub fn git_changes() -> Action {
     Action::new("git_changes")
-        .query()
+        .read_only()
         .title("Git Changes")
         .icon("nerd:pencil")
         .description("Number of uncommitted changes")
         .on_execute(|_, _| async {
-            Ok(zem_addon_sdk::ActionExecuteResponse::open_pane("version-control"))
+            Ok(zem_addon_sdk::ActionExecuteResponse::open_pane(
+                "version-control",
+            ))
         })
 }
 

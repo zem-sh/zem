@@ -11,6 +11,8 @@ export interface ZemConfig {
      * always matches the keystroke that produced it.
      */
     keymap: Record<string, string>
+    /** Active keybinding profile. Older configs omit this and default to Vim. */
+    keymap_profile?: 'vim' | 'emacs' | 'custom'
     /** Leader key spec string (e.g. "space", "ctrl+l"). Defaults to Space. */
     leaderKey?: string
   }
@@ -46,7 +48,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, leaderKey: 'space' },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'space' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true },
   appearance: {
     noise_amount: 0,
@@ -118,6 +120,15 @@ function hasExplicitKey(obj: unknown, dotPath: string): boolean {
 function parseConfig(text: string): ZemConfig {
   const parsed = JSON.parse(text)
   const config = deepMerge(defaultConfig, parsed)
+  const parsedGeneral = parsed && typeof parsed === 'object'
+    ? (parsed as Record<string, unknown>).general
+    : undefined
+  const hasProfile = parsedGeneral && typeof parsedGeneral === 'object' && 'keymap_profile' in parsedGeneral
+  // Configs written before profiles existed are Vim by default, unless they
+  // already contain overrides—in that case preserve the user's map as Custom.
+  if (!hasProfile) {
+    config.general.keymap_profile = Object.keys(config.general.keymap).length > 0 ? 'custom' : 'vim'
+  }
 
   for (const [fallbackKey, resolve] of configFallbacks) {
     if (!hasExplicitKey(parsed, fallbackKey)) {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { adminApi, addonApi, type AdminUser, type AddonMeta } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
-import { SettingsDialogLayout, type NavItem } from '../settings-dialog-layout'
+import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { ServerLogs } from '../server-logs'
 import { UsersPanel } from './users'
 import { AddonsPanel } from './addons'
@@ -22,7 +22,7 @@ interface AdminDialogProps {
   initialWorkspaceId?: number
 }
 
-const STATIC_NAV: NavItem[] = [
+const STATIC_NAV: DialogNavItem[] = [
   { value: 'info', label: 'Server' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
@@ -56,7 +56,7 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
     }
   }, [open, initialTab, initialWorkspaceId, workspaces, tab])
 
-  const workspaceNav: NavItem[] = useMemo(() => {
+  const workspaceNav: DialogNavItem[] = useMemo(() => {
     return workspaces.map((w: any) => ({
       value: `workspace:${w.id}`,
       label: w.name,
@@ -115,7 +115,7 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
   }
 
   return (
-    <SettingsDialogLayout
+    <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
       title="Server Settings"
@@ -149,6 +149,6 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
       ) : (
         <AddonsPanel addons={addons} />
       )}
-    </SettingsDialogLayout>
+    </DialogLayout>
   )
 }

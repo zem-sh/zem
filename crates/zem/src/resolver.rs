@@ -11,7 +11,9 @@ pub fn base_url(conn: &str) -> anyhow::Result<String> {
 pub fn user_uuid(conn: &str) -> anyhow::Result<String> {
     let entry = connection::get_server_by_name(conn)
         .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
-    entry.user.ok_or_else(|| anyhow::anyhow!("no user configured for connection '{}'", conn))
+    entry
+        .user
+        .ok_or_else(|| anyhow::anyhow!("no user configured for connection '{}'", conn))
 }
 
 /// Create a reqwest client with the X-User-UUID header for a connection.
@@ -19,7 +21,10 @@ pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
     let url = base_url(conn)?;
     let uuid = user_uuid(conn)?;
     let mut headers = reqwest::header::HeaderMap::new();
-    headers.insert("X-User-UUID", uuid.parse().map_err(|_| anyhow::anyhow!("invalid UUID"))?);
+    headers.insert(
+        "X-User-UUID",
+        uuid.parse().map_err(|_| anyhow::anyhow!("invalid UUID"))?,
+    );
     let client = reqwest::Client::builder()
         .default_headers(headers)
         .build()
@@ -28,14 +33,24 @@ pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
 }
 
 /// Resolve a project identifier (ID or name) to a numeric project ID.
-pub async fn resolve_project_id(client: &reqwest::Client, base_url: &str, input: &str) -> anyhow::Result<i32> {
+pub async fn resolve_project_id(
+    client: &reqwest::Client,
+    base_url: &str,
+    input: &str,
+) -> anyhow::Result<i32> {
     if let Ok(id) = input.parse::<i32>() {
         return Ok(id);
     }
 
-    let resp = client.get(format!("{}/api/project", base_url)).send().await?;
+    let resp = client
+        .get(format!("{}/api/project", base_url))
+        .send()
+        .await?;
     let body: serde_json::Value = resp.json().await?;
-    let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+    let items = body["data"]["items"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
 
     if let Some(project) = items.iter().find(|p| p["name"].as_str() == Some(input)) {
         return Ok(project["id"].as_i64().unwrap_or(0) as i32);
@@ -56,14 +71,23 @@ pub async fn resolve_environment(
         return Ok(name.to_string());
     }
 
-    let resp = client.get(format!("{}/api/project/{}", base_url, project_id)).send().await?;
+    let resp = client
+        .get(format!("{}/api/project/{}", base_url, project_id))
+        .send()
+        .await?;
     let body: serde_json::Value = resp.json().await?;
     let project = &body["data"];
 
     if let Some(active_id) = project["active_environment_id"].as_i64() {
-        let resp = client.get(format!("{}/api/environment?wid={}", base_url, project_id)).send().await?;
+        let resp = client
+            .get(format!("{}/api/environment?wid={}", base_url, project_id))
+            .send()
+            .await?;
         let body: serde_json::Value = resp.json().await?;
-        let envs = body["data"]["items"].as_array().cloned().unwrap_or_default();
+        let envs = body["data"]["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         if let Some(env) = envs.iter().find(|e| e["id"].as_i64() == Some(active_id)) {
             return Ok(env["name"].as_str().unwrap_or("development").to_string());
         }

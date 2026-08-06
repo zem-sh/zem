@@ -1,0 +1,27 @@
+@import "tailwindcss/theme.css" theme(reference);
+@import "tw-animate-css";
+@layer utilities { @import "tailwindcss/utilities.css"; }
+@source "../../src";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-input: var(--input);
+}
+
+.notes-pane-root { background: color-mix(in srgb, var(--background) 94%, #12202a); }
+.notes-toolbar { background: color-mix(in srgb, var(--background) 88%, #1d2b32); }
+.notes-editor { min-height: 0; }
+.notes-editor .cm-editor { height: 100%; outline: none; font-size: 13px; }
+.notes-editor .cm-scroller { overflow: auto; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.notes-editor .cm-content { padding: 18px 20px 48px; caret-color: var(--primary); }
+.notes-editor .cm-gutters { display: none; }
+.notes-editor .cm-activeLine { background: color-mix(in srgb, var(--primary) 7%, transparent); }
+.notes-editor .cm-selectionBackground, .notes-editor ::selection { background: color-mix(in srgb, var(--primary) 28%, transparent) !important; }
+.notes-editor .cm-cursor { border-left-color: var(--primary); }
+.notes-select { appearance: none; background: transparent; }

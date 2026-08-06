@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 pub const ERR_OK: u32 = 0;
 pub const ERR_INTERNAL: u32 = 1;
 pub const ERR_HANDLER_PANIC: u32 = 2;
-pub const ERR_UNKNOWN_COMMAND: u32 = 3;
+pub const ERR_UNKNOWN_OPERATION: u32 = 3;
 pub const ERR_UNKNOWN_METHOD: u32 = 4;
 pub const ERR_INVALID_PAYLOAD: u32 = 5;
 pub const ERR_NOT_SUPPORTED: u32 = 6;
@@ -52,8 +52,18 @@ impl AddonError {
         Self::code(ERR_HANDLER_PANIC, "addon handler panicked")
     }
 
-    pub fn unknown_command(name: &str) -> Self {
-        Self::code(ERR_UNKNOWN_COMMAND, format!("unknown command: {}", name))
+    pub fn unknown_operation(name: &str) -> Self {
+        Self::code(
+            ERR_UNKNOWN_OPERATION,
+            format!("unknown pane operation: {}", name),
+        )
+    }
+
+    pub fn unknown_action(name: &str) -> Self {
+        Self::code(
+            ERR_UNKNOWN_OPERATION,
+            format!("unknown global action: {}", name),
+        )
     }
 
     pub fn invalid_payload(message: impl Into<String>) -> Self {

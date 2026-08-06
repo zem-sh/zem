@@ -58,10 +58,7 @@ fn s3_timestamp_to_unix(timestamp: &str) -> i64 {
     days * 86400 + hour * 3600 + min * 60 + sec
 }
 
-pub async fn s3_list_directory(
-    config: &S3Config,
-    path: &str,
-) -> Result<Vec<DirEntry>, String> {
+pub async fn s3_list_directory(config: &S3Config, path: &str) -> Result<Vec<DirEntry>, String> {
     let bucket = build_bucket(config)?;
     let prefix = path
         .trim_start_matches('/')
@@ -126,11 +123,7 @@ pub async fn s3_list_directory(
         }
     }
 
-    entries.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
 
     Ok(entries)
 }
@@ -148,8 +141,7 @@ pub async fn s3_read_file(config: &S3Config, path: &str) -> Result<String, Strin
         return Err(format!("s3 get returned status {}", data.status_code()));
     }
 
-    String::from_utf8(data.bytes().to_vec())
-        .map_err(|e| format!("s3 read utf8 error: {}", e))
+    String::from_utf8(data.bytes().to_vec()).map_err(|e| format!("s3 read utf8 error: {}", e))
 }
 
 pub async fn s3_write_file(config: &S3Config, path: &str, content: &str) -> Result<(), String> {
@@ -183,9 +175,7 @@ pub async fn s3_delete_entry(config: &S3Config, path: &str) -> Result<(), String
                 bucket
                     .delete_object(&item.key)
                     .await
-                    .map_err(|e| {
-                        format!("s3 delete object '{}' error: {}", item.key, e)
-                    })?;
+                    .map_err(|e| format!("s3 delete object '{}' error: {}", item.key, e))?;
             }
         }
 
@@ -227,13 +217,7 @@ pub async fn s3_rename_entry(config: &S3Config, from: &str, to: &str) -> Result<
     for src_key in &objects_to_copy {
         let suffix = src_key
             .strip_prefix(&format!("{}/", from_key))
-            .or_else(|| {
-                if src_key == from_key {
-                    Some("")
-                } else {
-                    None
-                }
-            })
+            .or_else(|| if src_key == from_key { Some("") } else { None })
             .unwrap_or("");
 
         let dst_key = if suffix.is_empty() {
@@ -245,9 +229,7 @@ pub async fn s3_rename_entry(config: &S3Config, from: &str, to: &str) -> Result<
         let code = bucket
             .copy_object_internal(src_key, &dst_key)
             .await
-            .map_err(|e| {
-                format!("s3 copy '{}' -> '{}' error: {}", src_key, dst_key, e)
-            })?;
+            .map_err(|e| format!("s3 copy '{}' -> '{}' error: {}", src_key, dst_key, e))?;
 
         if code != 200 {
             return Err(format!(

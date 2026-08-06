@@ -1,7 +1,7 @@
+use crate::types::Tab;
+use crate::{Pane, PaneMeta, PaneStatus, Project, Task, TaskMeta, Variable};
 use anyhow::Result;
 use sqlx::Row;
-use crate::types::Tab;
-use crate::{Variable, Pane, PaneMeta, PaneStatus, Task, TaskMeta, Project};
 
 use crate::util::json::parse_json_or_default;
 use crate::util::row::{row_int, row_optional_int, row_optional_text, row_text, row_uint};
@@ -64,7 +64,8 @@ pub(crate) fn task_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TaskMe
     let last_run_at = row.try_get::<Option<String>, _>(6)?;
     let last_run_by = row_text(row, 7)?;
     let allowed_runners_str = row_text(row, 8)?;
-    let allowed_runners: Vec<String> = serde_json::from_str(&allowed_runners_str).unwrap_or_default();
+    let allowed_runners: Vec<String> =
+        serde_json::from_str(&allowed_runners_str).unwrap_or_default();
     Ok(TaskMeta {
         name: row_text(row, 0)?,
         command: row_text(row, 1)?,
@@ -87,7 +88,8 @@ pub(crate) fn task_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Task> {
     let last_run_at = row.try_get::<Option<String>, _>(7)?;
     let last_run_by = row_text(row, 8)?;
     let allowed_runners_str = row_text(row, 9)?;
-    let allowed_runners: Vec<String> = serde_json::from_str(&allowed_runners_str).unwrap_or_default();
+    let allowed_runners: Vec<String> =
+        serde_json::from_str(&allowed_runners_str).unwrap_or_default();
     Ok(Task {
         name: row_text(row, 0)?,
         command: row_text(row, 1)?,

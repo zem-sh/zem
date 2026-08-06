@@ -1,12 +1,16 @@
-use anyhow::Result;
 use crate::Variable;
+use anyhow::Result;
 
 use crate::util::time::now_rfc3339;
 
 use super::{variable_from_row, Database};
 
 impl Database {
-    pub async fn list_variables(&self, project_id: i32, environment: &str) -> Result<Vec<Variable>> {
+    pub async fn list_variables(
+        &self,
+        project_id: i32,
+        environment: &str,
+    ) -> Result<Vec<Variable>> {
         let rows = sqlx::query(
             "SELECT e.key, e.value, en.name, e.created_at, e.updated_at FROM env e JOIN environments en ON e.environment_id = en.id WHERE en.project_id = ?1 AND en.name = ?2 ORDER BY e.key",
         )
@@ -78,7 +82,12 @@ impl Database {
         }))
     }
 
-    pub async fn remove_variable(&self, project_id: i32, environment: &str, key: &str) -> Result<()> {
+    pub async fn remove_variable(
+        &self,
+        project_id: i32,
+        environment: &str,
+        key: &str,
+    ) -> Result<()> {
         sqlx::query(
             "DELETE FROM env WHERE environment_id = (SELECT id FROM environments WHERE project_id = ?1 AND name = ?2) AND key = ?3",
         )

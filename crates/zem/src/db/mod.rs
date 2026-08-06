@@ -5,20 +5,20 @@ use tokio::sync::broadcast;
 use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
 use crate::types::UserRole;
 
-pub(crate) mod addon;
 pub(crate) mod action_positions;
+pub(crate) mod addon;
 pub(crate) mod collections;
 pub(crate) mod environment;
 pub(crate) mod notification;
 pub(crate) mod pane;
+pub(crate) mod project;
 pub(crate) mod rows;
 pub(crate) mod settings;
-pub(crate) mod workspace;
 pub(crate) mod tab;
 pub(crate) mod task;
 pub(crate) mod user;
 pub(crate) mod variable;
-pub(crate) mod project;
+pub(crate) mod workspace;
 
 #[derive(Clone)]
 pub struct Database {
@@ -56,7 +56,10 @@ impl Database {
         let migrator = sqlx::migrate!("./migrations");
         match migrator.run(&self.pool).await {
             Ok(_) => Ok(()),
-            Err(e) if e.to_string().contains("previously applied but has been modified") => {
+            Err(e)
+                if e.to_string()
+                    .contains("previously applied but has been modified") =>
+            {
                 tracing::warn!("Migration checksum mismatch, updating stored checksums...");
                 for migration in migrator.migrations.iter() {
                     sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
@@ -66,7 +69,9 @@ impl Database {
                         .await
                         .context("failed to update migration checksum")?;
                 }
-                migrator.run(&self.pool).await
+                migrator
+                    .run(&self.pool)
+                    .await
                     .context("failed to run migrations after checksum fix")?;
                 Ok(())
             }
@@ -102,7 +107,7 @@ pub async fn open_database(database_path: &std::path::Path) -> Result<Database> 
          AFTER DELETE ON panes FOR EACH ROW
          BEGIN
              DELETE FROM addon_data WHERE pane_id = OLD.id;
-         END;"
+         END;",
     )
     .execute(database.pool())
     .await;
@@ -162,8 +167,12 @@ impl Notification {
         match &self.read_by {
             None => false,
             Some(json) => {
-                let reads: serde_json::Value = serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
-                reads.get(user_uuid).and_then(|v| v.as_bool()).unwrap_or(false)
+                let reads: serde_json::Value =
+                    serde_json::from_str(json).unwrap_or(serde_json::Value::Null);
+                reads
+                    .get(user_uuid)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
             }
         }
     }

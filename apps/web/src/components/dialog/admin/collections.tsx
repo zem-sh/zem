@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { collectionApi, addonApi, type Collection, type CollectionRule, type AddonMeta } from '@/lib/api'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useToast } from '@/components/toast-provider'
 import { useCollectionStore } from '@/store/collection-store'
@@ -86,14 +86,14 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
   }
 
   if (loading) {
-    return <SettingsSection title="COLLECTIONS" loading><div /></SettingsSection>
+    return <DialogSection title="COLLECTIONS" loading><div /></DialogSection>
   }
 
   const userCollections = collections.filter(c => c.managed_by === 'user')
   const addonCollections = collections.filter(c => c.managed_by === 'addon')
 
   return (
-    <SettingsSection
+    <DialogSection
       title="COLLECTIONS"
       description="Create collections and auto-assign add-on panes to them with rules."
       actions={
@@ -163,7 +163,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
           </>
         )}
       </div>
-    </SettingsSection>
+    </DialogSection>
   )
 }
 

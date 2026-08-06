@@ -1,6 +1,9 @@
-use crate::git::{DiffLineType, GitDiff, GitDiffLine, GitDiffStat, GitFileContents, get_blob_base64, is_image_file};
+use crate::git::{
+    get_blob_base64, is_image_file, DiffLineType, GitDiff, GitDiffLine, GitDiffStat,
+    GitFileContents,
+};
 use anyhow::Result;
-use base64::{Engine as _, engine::general_purpose};
+use base64::{engine::general_purpose, Engine as _};
 use git2::{Diff, DiffFormat, Repository};
 use std::collections::HashMap;
 use std::path::Path;
@@ -422,7 +425,7 @@ pub fn git_resolve_conflict(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::{FileStatus, git_add, git_status};
+    use crate::git::{git_add, git_status, FileStatus};
     use git2::{IndexAddOption, Signature};
     use std::fs;
 
@@ -439,7 +442,8 @@ mod tests {
         index.write().unwrap();
         let tree_id = index.write_tree().unwrap();
         let tree = repo.find_tree(tree_id).unwrap();
-        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[]).unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
         drop(tree);
 
         repo

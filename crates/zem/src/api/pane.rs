@@ -1,16 +1,18 @@
-use std::sync::Arc;
-use axum::extract::{Path, Query, Extension};
+use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use axum::routing::get;
+use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 use utoipa::IntoParams;
 
-use super::api_types::{ApiResponse, CreatePaneBody, ListResponse, UpdatePaneBody, UpdatePaneCollectionsBody};
+use super::api_types::{
+    ApiResponse, CreatePaneBody, ListResponse, UpdatePaneBody, UpdatePaneCollectionsBody,
+};
 use super::collection::CollectionResolver;
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{not_found, Result, get_workspace_id_for_project, get_workspace_id_for_tab};
+use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::constant::strings::PANE_KIND_TERMINAL;
@@ -22,7 +24,10 @@ pub fn router() -> Router<()> {
         .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
         .route("/{id}/extra", get(get_pane_extra))
         .route("/{id}/status", get(get_pane_status))
-        .route("/{id}/collections", get(get_pane_collections).put(update_pane_collections))
+        .route(
+            "/{id}/collections",
+            get(get_pane_collections).put(update_pane_collections),
+        )
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -71,7 +76,9 @@ pub async fn list_panes(
         );
     }
 
-    Ok(Json(ApiResponse { data: ListResponse { items: panes } }))
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: panes },
+    }))
 }
 
 #[utoipa::path(get, path = "/api/pane/{id}/extra", tag = "panes",
@@ -81,7 +88,10 @@ pub async fn get_pane_extra(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<i32>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let pane = ctx.db.get_pane(id).await?
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
     Ok(Json(ApiResponse { data: pane.extra }))
 }
@@ -93,9 +103,14 @@ pub async fn get_pane_status(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<i32>,
 ) -> Result<Json<ApiResponse<String>>> {
-    let pane = ctx.db.get_pane(id).await?
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    Ok(Json(ApiResponse { data: pane.status.to_string() }))
+    Ok(Json(ApiResponse {
+        data: pane.status.to_string(),
+    }))
 }
 
 #[utoipa::path(post, path = "/api/pane", tag = "panes",
@@ -148,7 +163,9 @@ pub async fn create_pane(
     let event_payload = serde_json::json!({
         "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
     });
-    ctx.addon_manager.fire_app_event("pane_created", &event_payload).await;
+    ctx.addon_manager
+        .fire_app_event("pane_created", &event_payload)
+        .await;
     ctx.broadcast_event("pane_created", &event_payload, ws_id);
 
     tracing::info!(
@@ -171,7 +188,10 @@ pub async fn get_pane(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<Pane>>> {
-    let mut pane = ctx.db.get_pane(id).await?
+    let mut pane = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
     if let Some(ws) = ws_id {
@@ -206,7 +226,10 @@ pub async fn update_pane(
     auth: AuthUser,
     Json(body): Json<UpdatePaneBody>,
 ) -> Result<Json<ApiResponse<Pane>>> {
-    let original = ctx.db.get_pane(id).await?
+    let original = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, original.tab_id).await;
     if let Some(ws) = ws_id {
@@ -216,22 +239,44 @@ pub async fn update_pane(
     }
 
     let mut pane = original.clone();
-    if let Some(name) = body.name { pane.name = name; }
-    if let Some(icon) = body.icon { pane.icon = Some(icon); }
-    if let Some(desc) = body.description { pane.description = Some(desc); }
-    if let Some(cwd) = body.cwd { pane.cwd = Some(cwd); }
+    if let Some(name) = body.name {
+        pane.name = name;
+    }
+    if let Some(icon) = body.icon {
+        pane.icon = Some(icon);
+    }
+    if let Some(desc) = body.description {
+        pane.description = Some(desc);
+    }
+    if let Some(cwd) = body.cwd {
+        pane.cwd = Some(cwd);
+    }
     if let Some(status) = body.status {
         pane.status = status.parse().unwrap_or(PaneStatus::Idle);
     }
-    if let Some(w) = body.width { pane.width = Some(w); }
-    if let Some(h) = body.height { pane.height = Some(h); }
-    if let Some(p) = body.position { pane.position = p; }
-    if let Some(c) = body.column_idx { pane.column_idx = c; }
-    if let Some(r) = body.row_idx { pane.row_idx = r; }
-    if let Some(extra_str) = body.extra {
-        if let Ok(extra) = serde_json::from_str(&extra_str) { pane.extra = extra; }
+    if let Some(w) = body.width {
+        pane.width = Some(w);
     }
-    if let Some(collection) = body.collection { pane.collection = Some(collection); }
+    if let Some(h) = body.height {
+        pane.height = Some(h);
+    }
+    if let Some(p) = body.position {
+        pane.position = p;
+    }
+    if let Some(c) = body.column_idx {
+        pane.column_idx = c;
+    }
+    if let Some(r) = body.row_idx {
+        pane.row_idx = r;
+    }
+    if let Some(extra_str) = body.extra {
+        if let Ok(extra) = serde_json::from_str(&extra_str) {
+            pane.extra = extra;
+        }
+    }
+    if let Some(collection) = body.collection {
+        pane.collection = Some(collection);
+    }
 
     let mut pane = ctx.db.upsert_pane(&pane).await?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
@@ -252,7 +297,9 @@ pub async fn update_pane(
     let event_payload = serde_json::json!({
         "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
     });
-    ctx.addon_manager.fire_app_event("pane_updated", &event_payload).await;
+    ctx.addon_manager
+        .fire_app_event("pane_updated", &event_payload)
+        .await;
     ctx.broadcast_event("pane_updated", &event_payload, ws_id);
 
     tracing::info!(
@@ -288,8 +335,11 @@ pub async fn delete_pane(
     let _ = ctx.addon_manager.on_destroy(&pane_kind, id, "user").await;
     ctx.db.delete_pane(id).await?;
 
-    let event_payload = serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });
-    ctx.addon_manager.fire_app_event("pane_deleted", &event_payload).await;
+    let event_payload =
+        serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });
+    ctx.addon_manager
+        .fire_app_event("pane_deleted", &event_payload)
+        .await;
     ctx.broadcast_event("pane_deleted", &event_payload, ws_id);
 
     tracing::info!(
@@ -311,7 +361,10 @@ pub async fn get_pane_collections(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let pane = ctx.db.get_pane(id).await?
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
     if let Some(ws) = ws_id {
@@ -321,7 +374,9 @@ pub async fn get_pane_collections(
     }
 
     let collections = ctx.db.get_pane_collections(id).await?;
-    Ok(Json(ApiResponse { data: serde_json::json!(collections) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(collections),
+    }))
 }
 
 /// Replace the explicit per-pane collection assignments (pin/unpin).
@@ -335,7 +390,10 @@ pub async fn update_pane_collections(
     auth: AuthUser,
     Json(body): Json<UpdatePaneCollectionsBody>,
 ) -> Result<StatusCode> {
-    let pane = ctx.db.get_pane(id).await?
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
     if let Some(ws) = ws_id {

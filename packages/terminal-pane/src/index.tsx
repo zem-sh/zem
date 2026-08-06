@@ -443,6 +443,7 @@ export function register(): void {
     registerBindings() {
       return [
         {
+          id: 'new-terminal',
           keys: [{ key: 'n', meta: true }],
           description: 'New Terminal pane',
           action: () => {

@@ -29,6 +29,13 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
 
 const paneRegistry = (window as any).__zemPaneRegistry
 
+function normalizeTreePaths(paths: string[]): string[] {
+  const unique = [...new Set(paths)].sort((a, b) => a.length - b.length)
+  return unique.filter((path, index) => !unique
+    .slice(0, index)
+    .some((parent) => path.startsWith(`${parent}/`)))
+}
+
 // Export setAddonApi for the app to inject the API
 export { setAddonApi }
 
@@ -120,7 +127,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
     setBatchBusy(true)
     try {
       const files = useStore.getState().status?.files ?? []
-      for (const path of visualSelection) {
+      for (const path of normalizeTreePaths(visualSelection)) {
         const f = files.find((x) => x.path === path)
         if (f && f.staged) continue // already staged — skip
         await git.stageFile(path)
@@ -134,7 +141,7 @@ export function VersionControlPane({ paneId, isFocused }: PaneComponentProps) {
   const handleDiscardSelected = async () => {
     if (batchBusy) return
     const files = useStore.getState().status?.files ?? []
-    const paths = visualSelection.filter((path) => {
+    const paths = normalizeTreePaths(visualSelection).filter((path) => {
       const f = files.find((x) => x.path === path)
       return !f || f.status !== 'untracked'
     })
@@ -474,6 +481,7 @@ export function register(): void {
     registerBindings() {
       return [
         {
+          id: 'new-version-control',
           keys: [{ key: 'g', meta: true, shift: true }],
           description: 'Open Version Control pane',
           action: () => {

@@ -177,12 +177,23 @@ export interface AddonManifest {
   version: string
   description: string
   author: string
-  commands: any[]
+  operations: Array<{ name: string; kind: 'query' | 'mutation'; description: string; pane: string; title: string; icon: string }>
   collections: any[]
   panes: string[]
   events: any[]
-  actions: any[]
+  actions: AddonAction[]
   config: AddonConfigField[]
+}
+
+export interface AddonAction {
+  id: string
+  location: string
+  requires_write: boolean
+  executable: boolean
+  view: Array<{ type: string; value: string; color: string }>
+  options_json: string
+  badge?: { value: string; color: string }
+  ui_action?: { type?: 'click' | 'select'; command?: string; current_value?: string; options?: Array<{ value: string; label: string }> }
 }
 
 export interface AddonConfigField {

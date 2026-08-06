@@ -17,13 +17,16 @@ pub async fn run(cmd: EventCommand, json: bool) -> anyhow::Result<()> {
         EventCommand::Watch => {
             let url = base_url("local")?;
             // Convert http URL to ws URL
-            let ws_url = url.replace("http://", "ws://").replace("https://", "wss://");
+            let ws_url = url
+                .replace("http://", "ws://")
+                .replace("https://", "wss://");
             let ws_url = format!("{}/ws/events", ws_url);
 
             eprintln!("{} Connecting to {}...", "→".cyan().bold(), ws_url.dimmed());
             eprintln!("Press Ctrl+C to stop.\n");
 
-            let (mut socket, _response) = tokio_tungstenite::connect_async(&ws_url).await
+            let (mut socket, _response) = tokio_tungstenite::connect_async(&ws_url)
+                .await
                 .context("failed to connect to WebSocket")?;
 
             use futures_util::StreamExt;
@@ -41,8 +44,12 @@ pub async fn run(cmd: EventCommand, json: bool) -> anyhow::Result<()> {
                             if json {
                                 println!("{}", serde_json::to_string(&event)?);
                             } else {
-                                println!("[{}] {} {}", timestamp.to_string().dimmed(),
-                                    event_type.cyan().bold(), payload);
+                                println!(
+                                    "[{}] {} {}",
+                                    timestamp.to_string().dimmed(),
+                                    event_type.cyan().bold(),
+                                    payload
+                                );
                             }
                         }
                     }

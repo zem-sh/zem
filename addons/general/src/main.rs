@@ -11,7 +11,10 @@ use zem_addon_sdk::{init, Addon, AddonContext, Event};
 /// `project_cwd_changed` payloads and re-render the current directory item.
 async fn update_cwd_from_event(payload: &serde_json::Value, ctx: &AddonContext) {
     let cwd = payload.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
-    let workspace_id = payload.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let workspace_id = payload
+        .get("workspace_id")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
     status::update_cwd(ctx, cwd, workspace_id).await;
 }
 

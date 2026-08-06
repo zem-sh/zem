@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SettingsSection, SettingsSeparator } from './shared'
+import { DialogSection, DialogSeparator } from '../shared'
 import { PanePresetsSection } from './pane-presets'
 
 function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'number' }> }) {
@@ -108,7 +108,7 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
   return (
     <div className="space-y-4">
       <PanePresetsSection kind={kind} launchSchema={launchSchema} />
-      <SettingsSection title="SETTINGS" className="p-1">
+      <DialogSection title="SETTINGS" className="p-1">
         {!schema || schema.groups.length === 0 ? (
           <div className="flex items-center justify-center py-10 text-center">
             <p className="text-xs text-muted-foreground">No settings available for this pane.</p>
@@ -123,14 +123,14 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
                 {group.fields.map((field, index) => (
                   <div key={field.key}>
                     <SettingsItemRow field={field} />
-                    {index < group.fields.length - 1 && <SettingsSeparator />}
+                    {index < group.fields.length - 1 && <DialogSeparator />}
                   </div>
                 ))}
               </div>
             </div>
           ))
         )}
-      </SettingsSection>
+      </DialogSection>
     </div>
   )
 }

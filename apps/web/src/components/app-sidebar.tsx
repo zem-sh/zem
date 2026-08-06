@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import {
   Sidebar,
   SidebarContent,
@@ -7,15 +7,17 @@ import {
   SidebarMenuButton,
   SidebarTrigger,
   useSidebar,
+  SidebarGroupLabel,
 } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
 import { Kbd } from './ui/kbd'
-import { CogFour, Search, X } from '@mynaui/icons-react'
+import { CogFour, Search } from '@mynaui/icons-react'
 import { useProjectsTree } from '@/lib/queries'
 import { SidebarProject } from './sidebar-project'
-import { SidebarCollections } from './sidebar-collections'
+import { SidebarSections, type SidebarSection } from './sidebar-sections'
+import { CollectionBody, type CollectionPane } from './sidebar-collection'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
@@ -84,19 +86,8 @@ export function AppSidebar() {
     return { collectionPanes: panesMap, groupsWithItems: hasItems }
   }, [projects])
 
-  const groupCount = 1 + collectionGroups.length
-  const [ratios, setRatios] = useState<number[]>([0.3])
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set())
   const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<number>>(new Set())
-  const splitContainerRef = useRef<HTMLDivElement>(null)
-  const isDragging = useRef<number | null>(null)
-
-  const stableRatios = useMemo(() => {
-    const r = [...ratios]
-    while (r.length < groupCount) r.push(0.2)
-    if (r.length > groupCount) r.length = groupCount
-    return r
-  }, [ratios, groupCount])
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -109,12 +100,22 @@ export function AppSidebar() {
     ])
   }, [sidebarSide, setSidebarSide])
 
-  const handleCollectionOpenChange = (groupIdx: number, open: boolean) => {
-    const isEmpty = !groupsWithItems.has(collectionGroups[groupIdx - 1].id)
-    if (isEmpty && open) {
-      setUserExpandedEmpty(prev => new Set(prev).add(groupIdx))
-    } else if (isEmpty && !open) {
-      setUserExpandedEmpty(prev => { const n = new Set(prev); n.delete(groupIdx); return n })
+  const isCollectionCollapsed = (groupIdx: number) => {
+    if (collapsedIds.has(groupIdx)) return true
+    const col = collectionGroups[groupIdx - 1]
+    if (!col) return false
+    if (!groupsWithItems.has(col.id) && !userExpandedEmpty.has(groupIdx)) return true
+    return false
+  }
+
+  const toggleCollection = (groupIdx: number, open: boolean) => {
+    const col = collectionGroups[groupIdx - 1]
+    if (col && !groupsWithItems.has(col.id)) {
+      setUserExpandedEmpty(prev => {
+        const next = new Set(prev)
+        open ? next.add(groupIdx) : next.delete(groupIdx)
+        return next
+      })
     }
     setCollapsedIds(prev => {
       const next = new Set(prev)
@@ -123,53 +124,45 @@ export function AppSidebar() {
     })
   }
 
-  const isGroupCollapsed = (i: number) => {
-    if (i === 0) return false
-    if (collapsedIds.has(i)) return true
-    if (!groupsWithItems.has(collectionGroups[i - 1].id) && !userExpandedEmpty.has(i)) return true
-    return false
-  }
+  const sections = useMemo<SidebarSection[]>(() => {
+    const projectCount = projects.length
+    const list: SidebarSection[] = [
+      {
+        id: 'projects',
+        collapsible: false,
+        open: true,
+        onToggle: () => {},
+        initialWeight: 0.25,
+        body: <SidebarProject className="flex-1" />,
+      },
+    ]
 
-  const groupFlex = (i: number, base: number): string => {
-    if (isGroupCollapsed(i)) return "0 0 auto"
-    const expanded = Array.from({ length: groupCount }, (_, j) => j).filter(j => !isGroupCollapsed(j))
-    if (expanded.length <= 1) return "1"
-    const sum = expanded.reduce((s, j) => s + stableRatios[j], 0)
-    return String(base / sum)
-  }
-
-  const startSplitDrag = (index: number) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    isDragging.current = index
-    splitContainerRef.current?.querySelectorAll('[data-slot="sidebar-group"]').forEach(el => (el as HTMLElement).style.setProperty('transition', 'none'))
-    const startY = e.clientY
-    const startRatios = [...stableRatios]
-
-    const onMouseMove = (e: MouseEvent) => {
-      if (isDragging.current !== index || !splitContainerRef.current) return
-      const rect = splitContainerRef.current.getBoundingClientRect()
-      const d = (e.clientY - startY) / rect.height
-      const pair = startRatios[index] + startRatios[index + 1]
-      const r = Math.max(0.05, Math.min(0.95, startRatios[index] / pair + d))
-
-      setRatios((prev) => {
-        const next = [...prev]
-        next[index] = r * pair
-        next[index + 1] = (1 - r) * pair
-        return next
+    collectionGroups.forEach((col, idx) => {
+      const groupIdx = idx + 1
+      const panes = collectionPanes.get(col.id) ?? []
+      const open = !isCollectionCollapsed(groupIdx)
+      list.push({
+        id: col.id,
+        collapsible: true,
+        open,
+        onToggle: () => toggleCollection(groupIdx, !open),
+        initialWeight: 0.12,
+        label: <span className="truncate">{col.name}</span>,
+        trailing: (
+          <span className="shrink-0 text-xs text-muted-foreground/70">{panes.length}</span>
+        ),
+        body: (
+          <CollectionBody
+            collection={col}
+            panes={panes as CollectionPane[]}
+            projects={projects}
+            isEmpty={!groupsWithItems.has(col.id)}
+          />
+        ),
       })
-    }
-
-    const onMouseUp = () => {
-      isDragging.current = null
-      splitContainerRef.current?.querySelectorAll('[data-slot="sidebar-group"]').forEach(el => (el as HTMLElement).style.removeProperty('transition'))
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
-    }
-
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-  }
+    })
+    return list
+  }, [projects, collectionGroups, collectionPanes, groupsWithItems, collapsedIds, userExpandedEmpty])
 
   return (
     <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
@@ -208,23 +201,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        <>
-          <div ref={splitContainerRef} className="flex-1 flex flex-col min-h-0 gap-0">
-
-            <SidebarProject style={{ flex: groupFlex(0, stableRatios[0]) }} />
-
-            <SidebarCollections
-              collectionGroups={collectionGroups}
-              groupsWithItems={groupsWithItems}
-              collectionPanes={collectionPanes}
-              projects={projects}
-              stableRatios={stableRatios}
-              isGroupCollapsed={isGroupCollapsed}
-              onCollectionOpenChange={handleCollectionOpenChange}
-              onFirstDragStart={startSplitDrag(0)}
-            />
-          </div>
-        </>
+        <SidebarSections sections={sections} />
       </SidebarContent>
 
       <SidebarFooter className='flex-row justify-between items-center text-muted-foreground '>

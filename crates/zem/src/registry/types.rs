@@ -16,7 +16,11 @@ pub struct GitHubReleaseAsset {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AddonSource {
     Local(std::path::PathBuf),
-    GitHub { owner: String, repo: String, version: Option<String> },
+    GitHub {
+        owner: String,
+        repo: String,
+        version: Option<String>,
+    },
 }
 
 impl AddonSource {

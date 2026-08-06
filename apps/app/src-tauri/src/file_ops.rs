@@ -18,7 +18,9 @@ pub fn list_directory(path: String) -> Result<Vec<serde_json::Value>, String> {
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(|e| format!("Failed to read directory: {e}"))? {
         let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
-        let metadata = entry.metadata().map_err(|e| format!("Failed to get metadata: {e}"))?;
+        let metadata = entry
+            .metadata()
+            .map_err(|e| format!("Failed to get metadata: {e}"))?;
         let name = entry.file_name().to_string_lossy().to_string();
         let full_path = entry.path().to_string_lossy().to_string();
 
@@ -38,7 +40,9 @@ pub fn list_directory(path: String) -> Result<Vec<serde_json::Value>, String> {
     entries.sort_by(|a, b| {
         let a_dir = a["isDir"].as_bool().unwrap_or(false);
         let b_dir = b["isDir"].as_bool().unwrap_or(false);
-        b_dir.cmp(&a_dir).then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
+        b_dir
+            .cmp(&a_dir)
+            .then_with(|| a["name"].as_str().cmp(&b["name"].as_str()))
     });
 
     Ok(entries)
@@ -91,7 +95,9 @@ pub fn paste_clipboard(dest_dir: String) -> Result<String, String> {
         if !src.exists() {
             continue;
         }
-        let file_name = src.file_name().ok_or_else(|| format!("Invalid path: {src_str}"))?;
+        let file_name = src
+            .file_name()
+            .ok_or_else(|| format!("Invalid path: {src_str}"))?;
         let target = Path::new(&dest_dir).join(file_name);
 
         if src.is_dir() {
@@ -128,8 +134,7 @@ pub fn delete_entry(path: String) -> Result<(), String> {
 
 #[command]
 pub fn rename_entry(old_path: String, new_path: String) -> Result<(), String> {
-    std::fs::rename(&old_path, &new_path)
-        .map_err(|e| format!("Failed to rename: {e}"))
+    std::fs::rename(&old_path, &new_path).map_err(|e| format!("Failed to rename: {e}"))
 }
 
 #[command]
@@ -150,13 +155,14 @@ fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| format!("Failed to create dir: {e}"))?;
     for entry in std::fs::read_dir(src).map_err(|e| format!("Failed to read dir: {e}"))? {
         let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
-        let file_type = entry.file_type().map_err(|e| format!("Failed to get type: {e}"))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("Failed to get type: {e}"))?;
         let dest_path = dest.join(entry.file_name());
         if file_type.is_dir() {
             copy_dir_recursive(&entry.path(), &dest_path)?;
         } else {
-            std::fs::copy(entry.path(), &dest_path)
-                .map_err(|e| format!("Failed to copy: {e}"))?;
+            std::fs::copy(entry.path(), &dest_path).map_err(|e| format!("Failed to copy: {e}"))?;
         }
     }
     Ok(())
@@ -166,15 +172,16 @@ fn copy_dir_recursive(src: &Path, dest: &Path) -> Result<(), String> {
 pub fn copy_files_to_directory(sources: Vec<String>, destination: String) -> Result<(), String> {
     let dest = Path::new(&destination);
     if !dest.is_dir() {
-        std::fs::create_dir_all(dest)
-            .map_err(|e| format!("Failed to create destination: {e}"))?;
+        std::fs::create_dir_all(dest).map_err(|e| format!("Failed to create destination: {e}"))?;
     }
     for src_str in &sources {
         let src = Path::new(src_str);
         if !src.exists() {
             continue;
         }
-        let file_name = src.file_name().ok_or_else(|| format!("Invalid source path: {src_str}"))?;
+        let file_name = src
+            .file_name()
+            .ok_or_else(|| format!("Invalid source path: {src_str}"))?;
         let target = dest.join(file_name);
         if src.is_dir() {
             copy_dir_recursive(src, &target)?;

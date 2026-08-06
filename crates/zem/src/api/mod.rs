@@ -1,8 +1,8 @@
-pub(crate) mod admin;
 pub(crate) mod addon;
 pub(crate) mod addon_db;
-pub(crate) mod collection;
+pub(crate) mod admin;
 pub mod api_types;
+pub(crate) mod collection;
 pub(crate) mod context;
 mod environment;
 pub mod guard;
@@ -12,13 +12,13 @@ pub mod middleware;
 mod notification;
 mod pane;
 mod preset;
-mod workspace;
+mod project;
 mod tab;
 mod task;
 mod token;
 mod user;
 mod variable;
-mod project;
+mod workspace;
 mod ws;
 
 use std::sync::Arc;
@@ -149,7 +149,6 @@ pub async fn serve(
         .nest("/api/preset", preset::router())
         .nest("/api/admin", admin::router())
         .nest("/api/auth", token::router())
-
         .nest("/ws", ws::router())
         .route("/api-docs/openapi.json", get(openapi_handler))
         .layer(axum_middleware::from_fn(middleware::auth_middleware))

@@ -7,6 +7,7 @@ import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, typ
 import { getThemeColors } from './theme'
 import { setConfigHelpers } from '@zem/terminal-pane'
 import { parseSpec } from '@zem/keybinding'
+import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 
 /**
  * Resolve the effective theme mode from a ZemConfig.
@@ -56,7 +57,20 @@ export function setupConfigSync(): void {
     useThemeVariantStore.setState({ variant: config.general.theme_variant || 'default' })
     // setState rather than replaceKeymap: this is the disk -> store direction, and
     // going through the store's setter would bounce straight back to updateConfig.
-    useKeymapStore.setState({ keymap: config.general.keymap ?? {} })
+    const configuredKeymap = config.general.keymap ?? {}
+    const configuredProfile = config.general.keymap_profile
+    let profile = configuredProfile === 'vim' || configuredProfile === 'emacs' || configuredProfile === 'custom'
+      ? configuredProfile
+      : (Object.keys(configuredKeymap).length > 0 ? 'custom' : 'vim')
+    if (profile === 'vim' && Object.keys(configuredKeymap).length > 0) {
+      profile = 'custom'
+    } else if (profile === 'emacs' && Object.keys(configuredKeymap).length > 0 && !keymapsEqual(configuredKeymap, getKeymapPreset('emacs').keymap)) {
+      profile = 'custom'
+    }
+    const keymap = profile === 'emacs' && Object.keys(configuredKeymap).length === 0
+      ? { ...getKeymapPreset('emacs').keymap }
+      : configuredKeymap
+    useKeymapStore.setState({ keymap, profile })
 
     // Leader key: persisted as a spec string, parsed back to KeyChord[]
     const leaderSpec = config.general.leaderKey

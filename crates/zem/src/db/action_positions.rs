@@ -74,7 +74,10 @@ impl super::Database {
         Ok(())
     }
 
-    pub async fn get_workspace_overrides(&self, workspace_id: i32) -> Result<Vec<ActionWorkspaceOverride>> {
+    pub async fn get_workspace_overrides(
+        &self,
+        workspace_id: i32,
+    ) -> Result<Vec<ActionWorkspaceOverride>> {
         let rows = sqlx::query_as::<_, (i32, String, String, String, String, i32)>(
             "SELECT workspace_id, addon_id, item_type, item_id, location, sort_order FROM action_workspace_overrides WHERE workspace_id = ?1 ORDER BY sort_order",
         )
@@ -95,7 +98,11 @@ impl super::Database {
             .collect())
     }
 
-    pub async fn set_workspace_overrides(&self, workspace_id: i32, overrides: &[ActionWorkspaceOverride]) -> Result<()> {
+    pub async fn set_workspace_overrides(
+        &self,
+        workspace_id: i32,
+        overrides: &[ActionWorkspaceOverride],
+    ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query("DELETE FROM action_workspace_overrides WHERE workspace_id = ?1")
@@ -121,7 +128,10 @@ impl super::Database {
         Ok(())
     }
 
-    pub async fn get_effective_positions(&self, workspace_id: Option<i32>) -> Result<Vec<EffectiveActionPosition>> {
+    pub async fn get_effective_positions(
+        &self,
+        workspace_id: Option<i32>,
+    ) -> Result<Vec<EffectiveActionPosition>> {
         let global = self.get_global_positions().await?;
 
         let overrides = if let Some(ws_id) = workspace_id {
@@ -140,7 +150,9 @@ impl super::Database {
                     addon_id: g.addon_id,
                     item_id: g.item_id,
                     item_type: g.item_type,
-                    location: override_item.map(|o| o.location.clone()).unwrap_or(g.location),
+                    location: override_item
+                        .map(|o| o.location.clone())
+                        .unwrap_or(g.location),
                     sort_order: override_item.map(|o| o.sort_order).unwrap_or(g.sort_order),
                     is_global: override_item.is_none(),
                 }

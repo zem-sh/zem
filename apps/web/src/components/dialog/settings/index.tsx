@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSettingsStore } from '@/store/settings-store'
-import { SettingsDialogLayout, type NavItem } from '../settings-dialog-layout'
+import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { GeneralSettings } from './general'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
@@ -10,7 +10,7 @@ import { PaneMarketplace } from '@/components/pane-marketplace'
 import { paneRegistry } from '@zem/pane'
 import { PaneSettingsView } from './pane-settings'
 
-const STATIC_NAV: NavItem[] = [
+const STATIC_NAV: DialogNavItem[] = [
   { value: 'general', label: 'General' },
   { value: 'panes', label: 'Panes' },
   { value: 'workspace-ui', label: 'Workspace UI' },
@@ -79,7 +79,7 @@ export function SettingsDialog() {
   }
 
   return (
-    <SettingsDialogLayout
+    <DialogLayout
       open={open}
       onOpenChange={setOpen}
       title="Settings"
@@ -88,6 +88,6 @@ export function SettingsDialog() {
       onTabChange={setTab}
     >
       {renderContent()}
-    </SettingsDialogLayout>
+    </DialogLayout>
   )
 }

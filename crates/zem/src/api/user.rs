@@ -1,8 +1,8 @@
-use std::sync::Arc;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use std::sync::Arc;
 
 use super::api_types::{ApiResponse, SetFocusBody};
 use super::context::AppContext;
@@ -22,7 +22,10 @@ pub async fn get_user_info(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let user = ctx.db.get_user(&auth.uuid).await?
+    let user = ctx
+        .db
+        .get_user(&auth.uuid)
+        .await?
         .ok_or_else(|| not_found("User not found"))?;
 
     Ok(Json(ApiResponse {
@@ -48,5 +51,10 @@ pub async fn set_focus(
         "focused_pane_id": body.focused_pane_id,
     });
     ctx.broadcast_event("focus_changed", &payload, None);
-    Ok((StatusCode::OK, Json(ApiResponse { data: serde_json::json!({"ok": true}) })))
+    Ok((
+        StatusCode::OK,
+        Json(ApiResponse {
+            data: serde_json::json!({"ok": true}),
+        }),
+    ))
 }

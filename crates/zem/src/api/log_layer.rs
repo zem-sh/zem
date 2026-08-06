@@ -12,7 +12,10 @@ pub struct BroadcastLayer {
 
 impl BroadcastLayer {
     pub fn new(tx: broadcast::Sender<LogRecord>, buffer: LogBuffer) -> Self {
-        Self { tx: Arc::new(tx), buffer }
+        Self {
+            tx: Arc::new(tx),
+            buffer,
+        }
     }
 }
 
@@ -96,7 +99,11 @@ impl tracing::field::Visit for FieldVisitor {
         self.collect(field, &value.to_string());
     }
 
-    fn record_error(&mut self, field: &tracing::field::Field, value: &(dyn std::error::Error + 'static)) {
+    fn record_error(
+        &mut self,
+        field: &tracing::field::Field,
+        value: &(dyn std::error::Error + 'static),
+    ) {
         self.collect(field, &value.to_string());
     }
 }

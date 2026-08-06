@@ -12,5 +12,3 @@ pub struct Tab {
     pub created_at: String,
     pub updated_at: String,
 }
-
-

@@ -14,15 +14,43 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIconBuilder};
 
-use crate::addon_manager::manifest::AddonManifest;
-use crate::constant::defaults::{DEFAULT_HOST, DEFAULT_PORT};
-use crate::constant::paths::{
-    get_log_file, get_tray_config_file, get_tray_pid_file, DATABASE_FILE,
+use crate::{
+    is_process_running, read_pid, read_server_info, web, DATABASE_FILE, DEFAULT_HOST, DEFAULT_PORT,
 };
-use crate::registry::client::RegistryClient;
-use crate::registry::types::AddonSource;
 
-use super::{is_process_running, read_pid_file, read_server_info};
+#[derive(Debug, Clone, Deserialize)]
+struct AddonManifest {
+    #[allow(dead_code)]
+    id: String,
+    name: String,
+    version: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    license: String,
+}
+
+impl AddonManifest {
+    fn load(dir: &Path) -> Result<Self, String> {
+        let path = dir.join("manifest.toml");
+        let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        toml::from_str(&content).map_err(|e| e.to_string())
+    }
+}
+
+fn get_tray_pid_file(data_dir: &Path) -> PathBuf {
+    data_dir.join(crate::TRAY_PID_FILE)
+}
+
+fn get_tray_config_file(data_dir: &Path) -> PathBuf {
+    data_dir.join(crate::TRAY_CONFIG_FILE)
+}
+
+fn get_log_file(data_dir: &Path) -> PathBuf {
+    data_dir.join(crate::LOG_FILE)
+}
 
 const STATUS_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -35,6 +63,16 @@ enum UserEvent {
     Refresh,
     /// Latest-known release tag per GitHub-sourced addon (None = check failed).
     UpdateCheck(HashMap<String, Option<String>>),
+}
+
+struct TrayPidGuard {
+    path: PathBuf,
+}
+
+impl Drop for TrayPidGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
 }
 
 /// Tray persistence config stored in `tray.json` inside the data dir.
@@ -87,7 +125,9 @@ struct TrayMenu {
     open_dir: MenuItem,
     open_config: MenuItem,
     open_logs: MenuItem,
-    open_web: MenuItem,
+    web_status: MenuItem,
+    web_start: MenuItem,
+    web_stop: MenuItem,
     launch_at_login: CheckMenuItem,
     hide_tray: MenuItem,
     quit: MenuItem,
@@ -106,7 +146,25 @@ fn tray_pid(data_dir: &Path) -> Option<u32> {
     fs::read_to_string(get_tray_pid_file(data_dir))
         .ok()
         .and_then(|s| s.trim().parse::<u32>().ok())
-        .filter(|&pid| is_process_running(pid))
+        .filter(|&pid| is_process_running(pid) && is_tray_process(pid))
+}
+
+fn is_tray_process(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        let output = std::process::Command::new("ps")
+            .args(["-p", &pid.to_string(), "-o", "command="])
+            .output();
+        return output
+            .ok()
+            .map(|output| String::from_utf8_lossy(&output.stdout).contains("zem-tray"))
+            .unwrap_or(false);
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
 }
 
 /// Single source of truth for "is login autostart enabled". On macOS the
@@ -116,7 +174,7 @@ fn autostart_enabled(data_dir: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
         let _ = data_dir;
-        launch_agent_path().exists()
+        launch_agent_loaded()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -124,13 +182,13 @@ fn autostart_enabled(data_dir: &Path) -> bool {
     }
 }
 
-pub(crate) fn run_tray(data_dir: &Path) -> Result<()> {
+pub(crate) fn run(data_dir: &Path) -> Result<()> {
     // Refuse to double-launch: if a tray is already running, bail out (mirrors
     // `server start`'s PID-file check).
     let pid_path = get_tray_pid_file(data_dir);
     if let Some(pid) = tray_pid(data_dir) {
         anyhow::bail!(
-            "Tray is already running (PID: {}). Run `zem tray hide` to stop it first.",
+            "Tray is already running (PID: {}). Run `zem-tray hide` to stop it first.",
             pid
         );
     }
@@ -139,14 +197,17 @@ pub(crate) fn run_tray(data_dir: &Path) -> Result<()> {
 
     let config = TrayConfig::load(data_dir);
     if !config.visible {
-        println!("Tray is hidden. Run `zem tray show` to show it again.");
+        println!("Tray is hidden. Run `zem-tray show` to show it again.");
         return Ok(());
     }
 
-    // Record our PID so `zem tray hide` can find and stop us.
+    // Record our PID so `zem-tray hide` can find and stop us.
     fs::create_dir_all(data_dir)?;
     fs::write(&pid_path, std::process::id().to_string())
         .context("failed to write tray pid file")?;
+    let _pid_guard = TrayPidGuard {
+        path: pid_path.clone(),
+    };
 
     let event_loop: EventLoop<UserEvent> = EventLoopBuilder::with_user_event().build();
 
@@ -233,7 +294,7 @@ pub(crate) fn show(data_dir: &Path) -> Result<()> {
     if tray_pid(data_dir).is_none() {
         let exe = std::env::current_exe().context("failed to locate zem binary")?;
         let spawned = std::process::Command::new(exe)
-            .args(["tray", "run", "--dir"])
+            .args(["run", "--dir"])
             .arg(data_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -274,10 +335,7 @@ pub(crate) fn status(data_dir: &Path) -> Result<()> {
         Some(pid) => println!("  Running:   yes (PID {})", pid),
         None => println!("  Running:   no"),
     }
-    println!(
-        "  Visible:   {}",
-        if config.visible { "yes" } else { "no" }
-    );
+    println!("  Visible:   {}", if config.visible { "yes" } else { "no" });
     println!(
         "  Autostart: {}",
         if autostart_enabled(data_dir) {
@@ -326,13 +384,13 @@ pub(crate) fn no_autostart(data_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-
 // ─── LaunchAgent (macOS) ────────────────────────────────────────────────
 
 #[cfg(target_os = "macos")]
 fn launch_agent_path() -> PathBuf {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
-    home.join("Library/LaunchAgents").join(format!("{}.plist", TRAY_LABEL))
+    home.join("Library/LaunchAgents")
+        .join(format!("{}.plist", TRAY_LABEL))
 }
 
 #[cfg(target_os = "macos")]
@@ -362,7 +420,6 @@ fn install_launch_agent(data_dir: &Path) -> Result<()> {
     <key>ProgramArguments</key>
     <array>
         <string>{}</string>
-        <string>tray</string>
         <string>run</string>
         <string>--dir</string>
         <string>{}</string>
@@ -382,20 +439,42 @@ fn install_launch_agent(data_dir: &Path) -> Result<()> {
     let target = format!("gui/{}", uid);
     // Bootstrap is the modern way; if the service is already loaded it fails
     // with a non-zero exit, so treat that as success too.
-    let bootstrap = std::process::Command::new("launchctl")
+    let bootstrap_ok = std::process::Command::new("launchctl")
         .args(["bootstrap", &target])
         .arg(&plist_path)
-        .status();
-    if let Ok(status) = bootstrap {
-        if status.success() {
-            return Ok(());
-        }
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false);
+    let load_ok = if bootstrap_ok {
+        false
+    } else {
+        std::process::Command::new("launchctl")
+            .arg("load")
+            .arg(&plist_path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
+    };
+    if bootstrap_ok || load_ok || launch_agent_loaded() {
+        Ok(())
+    } else {
+        anyhow::bail!(
+            "failed to load LaunchAgent {}; run `launchctl print gui/{}/{}` to inspect it",
+            plist_path.display(),
+            uid,
+            TRAY_LABEL
+        )
     }
-    let _ = std::process::Command::new("launchctl")
-        .arg("load")
-        .arg(&plist_path)
-        .status();
-    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn launch_agent_loaded() -> bool {
+    let uid = unsafe { libc::getuid() };
+    std::process::Command::new("launchctl")
+        .args(["print", &format!("gui/{}/{}", uid, TRAY_LABEL)])
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
 }
 
 #[cfg(target_os = "macos")]
@@ -426,7 +505,9 @@ fn build_menu(data_dir: &Path, update_trigger: mpsc::Sender<()>) -> Result<(Menu
     let open_dir = MenuItem::new("Open Base Directory", true, None);
     let open_config = MenuItem::new("Open server.json", true, None);
     let open_logs = MenuItem::new("Open server.log", true, None);
-    let open_web = MenuItem::new("Open Web UI", true, None);
+    let web_status = MenuItem::new("Web App — stopped", false, None);
+    let web_start = MenuItem::new("Start Web App", true, None);
+    let web_stop = MenuItem::new("Stop Web App", true, None);
     let launch_at_login =
         CheckMenuItem::new("Launch at Login", true, autostart_enabled(data_dir), None);
     let hide_tray = MenuItem::new("Hide Tray Icon", true, None);
@@ -444,7 +525,10 @@ fn build_menu(data_dir: &Path, update_trigger: mpsc::Sender<()>) -> Result<(Menu
     menu.append(&open_dir)?;
     menu.append(&open_config)?;
     menu.append(&open_logs)?;
-    menu.append(&open_web)?;
+    menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&web_status)?;
+    menu.append(&web_start)?;
+    menu.append(&web_stop)?;
     menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&addons)?;
     menu.append(&PredefinedMenuItem::separator())?;
@@ -463,7 +547,9 @@ fn build_menu(data_dir: &Path, update_trigger: mpsc::Sender<()>) -> Result<(Menu
             open_dir,
             open_config,
             open_logs,
-            open_web,
+            web_status,
+            web_start,
+            web_stop,
             launch_at_login,
             hide_tray,
             quit,
@@ -527,30 +613,45 @@ async fn check_addon_updates(data_dir: &Path) -> HashMap<String, Option<String>>
         Err(_) => return result,
     };
 
-    let client = RegistryClient::new();
     for (name, source, source_url) in rows {
         if source != "github" || source_url.is_empty() {
             result.insert(name, None);
             continue;
         }
-        // The registry stores full URLs like "https://github.com/owner/repo",
-        // while AddonSource::parse expects a bare "owner/repo".
         let bare = source_url
             .trim_start_matches("https://github.com/")
             .trim_start_matches("http://github.com/")
             .trim_end_matches('/');
-        let src = match AddonSource::parse(bare) {
-            Ok(src) => src,
-            Err(_) => {
-                result.insert(name, None);
-                continue;
-            }
-        };
-        let tag = client.fetch_release(&src).await.ok().map(|r| r.tag_name);
-        result.insert(name, tag);
+        result.insert(name, fetch_latest_github_release(bare).await);
     }
 
     result
+}
+
+async fn fetch_latest_github_release(source: &str) -> Option<String> {
+    let mut parts = source.split('/');
+    let owner = parts.next()?;
+    let repo = parts.next()?;
+    if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    let url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
+    let response = reqwest::Client::new()
+        .get(url)
+        .header("User-Agent", "zem-tray")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response
+        .json::<serde_json::Value>()
+        .await
+        .ok()?
+        .get("tag_name")
+        .and_then(|tag| tag.as_str())
+        .map(str::to_owned)
 }
 
 /// A stable string identifying the current addon set + update status, used to
@@ -660,7 +761,11 @@ fn populate_addons_submenu(
         ))?;
         details.append(&MenuItem::new(format!("Author: {}", author), false, None))?;
         details.append(&PredefinedMenuItem::separator())?;
-        details.append(&MenuItem::new(update_line(latest, &addon.version), false, None))?;
+        details.append(&MenuItem::new(
+            update_line(latest, &addon.version),
+            false,
+            None,
+        ))?;
         details.append(&MenuItem::new(
             format!(
                 "Description: {}",
@@ -728,24 +833,45 @@ fn refresh_addons(data_dir: &Path, items: &TrayMenu) {
     }
 }
 
-/// Check whether the server is running, returning (pid, host, port).
 fn server_status(data_dir: &Path) -> Option<(u32, String, u16)> {
-    let pid = read_pid_file(data_dir).ok()?;
+    let pid = read_pid(data_dir)?;
     if !is_process_running(pid) {
         return None;
     }
-    let info = read_server_info(data_dir).ok();
+    let info = read_server_info(data_dir);
     let host = info
         .as_ref()
-        .and_then(|i| i.get("host").and_then(|h| h.as_str()))
+        .and_then(|value| value.get("host"))
+        .and_then(|value| value.as_str())
         .unwrap_or(DEFAULT_HOST)
         .to_string();
     let port = info
         .as_ref()
-        .and_then(|i| i.get("port").and_then(|p| p.as_u64()))
-        .map(|p| p as u16)
+        .and_then(|value| value.get("port"))
+        .and_then(|value| value.as_u64())
+        .map(|value| value as u16)
         .unwrap_or(DEFAULT_PORT);
     Some((pid, host, port))
+}
+
+fn refresh_web_status(data_dir: &Path, items: &TrayMenu) {
+    match web::production_status(data_dir) {
+        Some(status) => {
+            items.web_status.set_text(format!(
+                "Web App — running (PID {}, {}:{})",
+                status.pid,
+                web::WEB_HOST,
+                web::WEB_PORT
+            ));
+            items.web_start.set_enabled(false);
+            items.web_stop.set_enabled(true);
+        }
+        None => {
+            items.web_status.set_text("Web App — stopped");
+            items.web_start.set_enabled(true);
+            items.web_stop.set_enabled(false);
+        }
+    }
 }
 
 fn refresh_status(data_dir: &Path, items: &TrayMenu) {
@@ -759,21 +885,25 @@ fn refresh_status(data_dir: &Path, items: &TrayMenu) {
             items.start.set_enabled(false);
             items.stop.set_enabled(true);
             items.restart.set_enabled(true);
-            items.open_web.set_enabled(true);
         }
         None => {
             items.status.set_text("Zem Server — stopped");
             items.start.set_enabled(true);
             items.stop.set_enabled(false);
             items.restart.set_enabled(false);
-            items.open_web.set_enabled(false);
         }
     }
 
+    refresh_web_status(data_dir, items);
     refresh_addons(data_dir, items);
 }
 
-fn handle_menu_event(ev: &MenuEvent, data_dir: &Path, items: &TrayMenu, control_flow: &mut ControlFlow) {
+fn handle_menu_event(
+    ev: &MenuEvent,
+    data_dir: &Path,
+    items: &TrayMenu,
+    control_flow: &mut ControlFlow,
+) {
     let id = &ev.id;
     if id == items.start.id() {
         start_server(data_dir);
@@ -793,10 +923,16 @@ fn handle_menu_event(ev: &MenuEvent, data_dir: &Path, items: &TrayMenu, control_
         let _ = opener::open(target);
     } else if id == items.open_logs.id() {
         let _ = opener::open(get_log_file(data_dir));
-    } else if id == items.open_web.id() {
-        if let Some((_, host, port)) = server_status(data_dir) {
-            let _ = opener::open_browser(format!("http://{}:{}", host, port));
+    } else if id == items.web_start.id() {
+        if let Err(error) = web::production_start(data_dir, None) {
+            eprintln!("Failed to start web app: {error}");
         }
+        refresh_web_status(data_dir, items);
+    } else if id == items.web_stop.id() {
+        if let Err(error) = web::production_stop(data_dir) {
+            eprintln!("Failed to stop web app: {error}");
+        }
+        refresh_web_status(data_dir, items);
     } else if id == items.launch_at_login.id() {
         let checked = items.launch_at_login.is_checked();
         // Let the CLI commands own the LaunchAgent + config write, so the
@@ -826,8 +962,7 @@ fn handle_menu_event(ev: &MenuEvent, data_dir: &Path, items: &TrayMenu, control_
 }
 
 fn start_server(data_dir: &Path) {
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("zem"));
-    let result = std::process::Command::new(exe)
+    let result = server_command()
         .args(["server", "start", "--dir"])
         .arg(data_dir)
         .stdin(Stdio::null())
@@ -862,6 +997,21 @@ fn stop_server(data_dir: &Path) {
 fn restart_server(data_dir: &Path) {
     stop_server(data_dir);
     start_server(data_dir);
+}
+
+fn server_command() -> std::process::Command {
+    if let Ok(path) = std::env::var("ZEM_SERVER_BIN") {
+        return std::process::Command::new(path);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join("zem");
+            if sibling.exists() {
+                return std::process::Command::new(sibling);
+            }
+        }
+    }
+    std::process::Command::new("zem")
 }
 
 /// Build a 32x32 RGBA tray icon: a rounded slate square with a violet "Z".

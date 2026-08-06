@@ -1,5 +1,5 @@
-use anyhow::Result;
 use crate::{Pane, PaneMeta};
+use anyhow::Result;
 
 use super::{pane_from_row, pane_meta_from_row, Database};
 
@@ -128,7 +128,13 @@ impl Database {
         Ok(())
     }
 
-    pub async fn append_addon_data(&self, addon_id: &str, pane_id: Option<i32>, key: &str, data: &[u8]) -> Result<()> {
+    pub async fn append_addon_data(
+        &self,
+        addon_id: &str,
+        pane_id: Option<i32>,
+        key: &str,
+        data: &[u8],
+    ) -> Result<()> {
         if data.is_empty() {
             return Ok(());
         }
@@ -144,7 +150,14 @@ impl Database {
         Ok(())
     }
 
-    pub async fn get_addon_data(&self, addon_id: &str, pane_id: Option<i32>, key: &str, from_seq: i64, limit: i64) -> Result<Vec<(i64, Vec<u8>)>> {
+    pub async fn get_addon_data(
+        &self,
+        addon_id: &str,
+        pane_id: Option<i32>,
+        key: &str,
+        from_seq: i64,
+        limit: i64,
+    ) -> Result<Vec<(i64, Vec<u8>)>> {
         let rows = if limit > 0 {
             sqlx::query_as::<_, (i64, Vec<u8>)>(
                 "SELECT seq, data FROM addon_data WHERE addon_id = ?1 AND pane_id IS ?2 AND key = ?3 AND seq >= ?4 ORDER BY seq DESC LIMIT ?5",
@@ -178,20 +191,25 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?;
         match rows {
-            Some((_seq, data)) => {
-                Ok(serde_json::from_slice(&data).unwrap_or(serde_json::Value::Object(serde_json::Map::new())))
-            }
+            Some((_seq, data)) => Ok(serde_json::from_slice(&data)
+                .unwrap_or(serde_json::Value::Object(serde_json::Map::new()))),
             None => Ok(serde_json::Value::Object(serde_json::Map::new())),
         }
     }
 
-    pub async fn set_addon_settings(&self, addon_id: &str, settings: &serde_json::Value) -> Result<()> {
+    pub async fn set_addon_settings(
+        &self,
+        addon_id: &str,
+        settings: &serde_json::Value,
+    ) -> Result<()> {
         let data = serde_json::to_vec(settings)?;
         let mut tx = self.pool.begin().await?;
-        sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = 'settings'")
-            .bind(addon_id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = 'settings'",
+        )
+        .bind(addon_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, 'settings', ?2)")
             .bind(addon_id)
             .bind(&data)
@@ -214,7 +232,7 @@ impl Database {
 
     pub async fn cleanup_old_addon_data(&self, max_per_key: i64) -> Result<u64> {
         let mut tx = self.pool.begin().await?;
-        
+
         let result = sqlx::query(
             r#"
             DELETE FROM addon_data WHERE seq NOT IN (
@@ -229,7 +247,7 @@ impl Database {
         .bind(max_per_key)
         .execute(&mut *tx)
         .await?;
-        
+
         let deleted = result.rows_affected();
         tx.commit().await?;
         Ok(deleted)

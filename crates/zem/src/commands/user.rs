@@ -26,7 +26,10 @@ pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
             let resp = client.get(format!("{}/api/user/info", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let data = &body["data"];
             println!("UUID:      {}", data["uuid"].as_str().unwrap_or("").cyan());
@@ -34,8 +37,13 @@ pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
             println!("Role:      {}", data["role"].as_str().unwrap_or("user"));
         }
 
-        UserCommand::SetFocus { project_id, tab_id, pane_id } => {
-            client.post(format!("{}/api/user/focus", url))
+        UserCommand::SetFocus {
+            project_id,
+            tab_id,
+            pane_id,
+        } => {
+            client
+                .post(format!("{}/api/user/focus", url))
                 .json(&serde_json::json!({
                     "focused_project_id": project_id,
                     "focused_tab_id": tab_id,
@@ -44,7 +52,13 @@ pub async fn run(cmd: UserCommand, json: bool) -> anyhow::Result<()> {
                 .send()
                 .await?;
 
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
 
             println!("{} Focus state updated", "✓".green().bold());
         }

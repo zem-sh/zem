@@ -123,7 +123,10 @@ fn linux_stats() -> Value {
 #[cfg(target_os = "linux")]
 fn nvidia_stats() -> Option<Value> {
     let output = std::process::Command::new("nvidia-smi")
-        .args(["--query-gpu=utilization.gpu,temperature.gpu,memory.total", "--format=csv,noheader,nounits"])
+        .args([
+            "--query-gpu=utilization.gpu,temperature.gpu,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
         .output()
         .ok()?;
 

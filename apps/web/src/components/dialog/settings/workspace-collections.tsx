@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Lock } from 'lucide-react'
 import { collectionApi, type Collection, type CollectionOverride } from '@/lib/api'
-import { SettingsSection } from './shared'
+import { DialogSection } from '../shared'
 import { useToast } from '@/components/toast-provider'
 import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -70,18 +70,18 @@ export function WorkspaceCollectionsPanel() {
 
   if (!workspaceId) {
     return (
-      <SettingsSection title="WORKSPACE COLLECTIONS">
+      <DialogSection title="WORKSPACE COLLECTIONS">
         <div className="text-xs text-muted-foreground p-2">Select a workspace first.</div>
-      </SettingsSection>
+      </DialogSection>
     )
   }
 
   if (loading) {
-    return <SettingsSection title="WORKSPACE COLLECTIONS" loading><div /></SettingsSection>
+    return <DialogSection title="WORKSPACE COLLECTIONS" loading><div /></DialogSection>
   }
 
   return (
-    <SettingsSection title="WORKSPACE COLLECTIONS" description="Override collection visibility for this workspace.">
+    <DialogSection title="WORKSPACE COLLECTIONS" description="Override collection visibility for this workspace.">
       <div className="space-y-1">
         {collections.map(c => {
           const effectiveEnabled = getEffectiveEnabled(c)
@@ -116,6 +116,6 @@ export function WorkspaceCollectionsPanel() {
           <span className="text-[10px] text-muted-foreground italic py-2 block">No collections available</span>
         )}
       </div>
-    </SettingsSection>
+    </DialogSection>
   )
 }

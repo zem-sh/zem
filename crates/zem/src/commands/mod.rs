@@ -1,6 +1,5 @@
 pub mod addon;
 pub mod clone;
-pub mod command;
 pub mod connection;
 pub mod environment;
 pub mod event;
@@ -11,15 +10,14 @@ pub mod pane;
 pub mod preset;
 pub mod project;
 pub mod server_user;
-pub mod user;
-pub mod workspace;
 pub mod start;
 pub mod status;
 pub mod stop;
 pub mod tab;
 pub mod task;
-pub mod tray;
+pub mod user;
 pub mod variable;
+pub mod workspace;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -61,16 +59,6 @@ pub enum Commands {
         command: ServerCommand,
     },
 
-    /// System tray icon for managing the server
-    Tray {
-        /// Data directory for all server files (default: ~/.zem/)
-        #[arg(long, global = true)]
-        dir: Option<String>,
-
-        #[command(subcommand)]
-        command: TrayCommand,
-    },
-
     /// Workspace management
     Workspace {
         #[command(subcommand)]
@@ -93,12 +81,6 @@ pub enum Commands {
     Addon {
         #[command(subcommand)]
         command: addon::AddonCommand,
-    },
-
-    /// Command execution
-    Command {
-        #[command(subcommand)]
-        command: command::CommandCommand,
     },
 
     /// Event streaming
@@ -124,22 +106,6 @@ pub enum Commands {
         #[command(subcommand)]
         command: focus::FocusCommand,
     },
-}
-
-#[derive(Subcommand, Clone)]
-pub enum TrayCommand {
-    /// Run the tray icon in the foreground
-    Run,
-    /// Show the tray icon (re-shown after being hidden)
-    Show,
-    /// Hide the tray icon
-    Hide,
-    /// Launch the tray automatically at login (macOS)
-    Autostart,
-    /// Stop launching the tray automatically at login (macOS)
-    NoAutostart,
-    /// Show tray status (running, visible, autostart)
-    Status,
 }
 
 #[derive(Subcommand, Clone)]
@@ -215,8 +181,7 @@ pub(crate) fn get_default_data_dir() -> PathBuf {
 }
 
 pub(crate) fn get_data_dir(dir: Option<&str>) -> PathBuf {
-    dir.map(PathBuf::from)
-        .unwrap_or_else(get_default_data_dir)
+    dir.map(PathBuf::from).unwrap_or_else(get_default_data_dir)
 }
 
 pub(crate) fn write_pid_file(data_dir: &Path, pid: u32) -> Result<()> {
@@ -266,17 +231,6 @@ pub fn run() -> Result<()> {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(connection::run(command.clone(), args.json));
         }
-        Commands::Tray { dir, command } => {
-            let data_dir = get_data_dir(dir.as_deref());
-            match command {
-                TrayCommand::Run => return tray::run_tray(&data_dir),
-                TrayCommand::Show => return tray::show(&data_dir),
-                TrayCommand::Hide => return tray::hide(&data_dir),
-                TrayCommand::Autostart => return tray::autostart(&data_dir),
-                TrayCommand::NoAutostart => return tray::no_autostart(&data_dir),
-                TrayCommand::Status => return tray::status(&data_dir),
-            }
-        }
         Commands::Server { command } => match command {
             ServerCommand::Start {
                 dir,
@@ -287,7 +241,8 @@ pub fn run() -> Result<()> {
             } => {
                 let data_dir = get_data_dir(dir.as_deref());
                 start::daemonize(*foreground, *force, &data_dir, host, *port)?;
-                let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+                let rt =
+                    tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
                 return rt.block_on(start::handle_start(&data_dir, host, *port));
             }
             ServerCommand::Status => return status::handle_status(),
@@ -296,23 +251,27 @@ pub fn run() -> Result<()> {
                 let _ = stop::handle_stop();
                 let data_dir = get_data_dir(None);
                 let info = read_server_info(&data_dir).ok();
-                let host = info.as_ref()
+                let host = info
+                    .as_ref()
                     .and_then(|i| i.get("host"))
                     .and_then(|h| h.as_str())
                     .unwrap_or(DEFAULT_HOST)
                     .to_string();
-                let port = info.as_ref()
+                let port = info
+                    .as_ref()
                     .and_then(|i| i.get("port"))
                     .and_then(|p| p.as_u64())
                     .map(|p| p as u16)
                     .unwrap_or(DEFAULT_PORT);
                 start::daemonize(false, true, &data_dir, &host, port)?;
-                let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+                let rt =
+                    tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
                 return rt.block_on(start::handle_start(&data_dir, &host, port));
             }
             ServerCommand::Logs { follow } => return logs::handle_logs(*follow),
             ServerCommand::User { command } => {
-                let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+                let rt =
+                    tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
                 return rt.block_on(server_user::handle_user_command(command, args.json));
             }
         },
@@ -332,42 +291,36 @@ pub fn run() -> Result<()> {
 
     // For commands that need server connection, resolve connection config
     let connection_name = match &args.command {
-        Commands::Project { command } => {
-            match command {
-                project::ProjectCommand::Ls { connection, .. } => connection.clone(),
-                project::ProjectCommand::Create { connection, .. } => connection.clone(),
-                _ => connection::get_focused_connection(),
-            }
-        }
+        Commands::Project { command } => match command {
+            project::ProjectCommand::Ls { connection, .. } => connection.clone(),
+            project::ProjectCommand::Create { connection, .. } => connection.clone(),
+            _ => connection::get_focused_connection(),
+        },
         Commands::Workspace { .. } => connection::get_focused_connection(),
         Commands::Notification { .. } => connection::get_focused_connection(),
         Commands::Addon { .. } => connection::get_focused_connection(),
-        Commands::Command { .. } => connection::get_focused_connection(),
         Commands::Event { .. } => connection::get_focused_connection(),
         Commands::User { .. } => connection::get_focused_connection(),
         _ => unreachable!(),
     };
 
-    let _server_entry = connection::get_server_by_name(&connection_name)
-        .unwrap_or_else(|| {
-            eprintln!("Error: connection '{}' not found. Run 'zem connection add' first.", connection_name);
-            std::process::exit(1);
-        });
+    let _server_entry = connection::get_server_by_name(&connection_name).unwrap_or_else(|| {
+        eprintln!(
+            "Error: connection '{}' not found. Run 'zem connection add' first.",
+            connection_name
+        );
+        std::process::exit(1);
+    });
 
     let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
     rt.block_on(async {
         match &args.command {
-            Commands::Project { command } => {
-                project::run(command.clone(), args.json).await
-            }
-            Commands::Workspace { command } => {
-                workspace::run(command.clone(), args.json).await
-            }
+            Commands::Project { command } => project::run(command.clone(), args.json).await,
+            Commands::Workspace { command } => workspace::run(command.clone(), args.json).await,
             Commands::Notification { command } => {
                 notification::run(command.clone(), args.json).await
             }
             Commands::Addon { command } => addon::run(command.clone(), args.json).await,
-            Commands::Command { command } => command::run(command.clone(), args.json).await,
             Commands::Event { command } => event::run(command.clone(), args.json).await,
             _ => unreachable!(),
         }

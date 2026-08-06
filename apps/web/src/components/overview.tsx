@@ -132,7 +132,7 @@ export function Overview() {
         return
       }
 
-      // 1..9 — jump to project
+      // 1..9 — select a project in the overview
       const num = parseInt(key, 10)
       if (!isNaN(num) && num >= 1 && num <= 9) {
         e.preventDefault()

@@ -7,7 +7,12 @@ use crate::types::{Workspace, WorkspaceRole, WorkspaceUser};
 impl Database {
     // ── Workspace CRUD ─────────────────────────────────────────────────────
 
-    pub async fn create_workspace(&self, name: &str, owner_user_id: &str, base_directory: Option<&str>) -> Result<Workspace> {
+    pub async fn create_workspace(
+        &self,
+        name: &str,
+        owner_user_id: &str,
+        base_directory: Option<&str>,
+    ) -> Result<Workspace> {
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
             "INSERT INTO workspaces (name, owner_user_id, base_directory) VALUES (?1, ?2, ?3) RETURNING id, name, owner_user_id, focused_project_id, focused_tab_id, focused_pane_id, locked, base_directory, created_at, last_active_at",
@@ -94,7 +99,11 @@ impl Database {
         Ok(())
     }
 
-    pub async fn set_workspace_base_directory(&self, id: i32, base_directory: Option<&str>) -> Result<()> {
+    pub async fn set_workspace_base_directory(
+        &self,
+        id: i32,
+        base_directory: Option<&str>,
+    ) -> Result<()> {
         sqlx::query("UPDATE workspaces SET base_directory = ?1 WHERE id = ?2")
             .bind(base_directory)
             .bind(id)
@@ -115,7 +124,11 @@ impl Database {
 
     // ── Focus (moved from user.rs) ────────────────────────────────────────
 
-    pub async fn set_focused_project(&self, workspace_id: i32, project_id: Option<i32>) -> Result<()> {
+    pub async fn set_focused_project(
+        &self,
+        workspace_id: i32,
+        project_id: Option<i32>,
+    ) -> Result<()> {
         sqlx::query("UPDATE workspaces SET focused_project_id = ?1 WHERE id = ?2")
             .bind(project_id)
             .bind(workspace_id)
@@ -186,7 +199,12 @@ impl Database {
 
     // ── Sharing ───────────────────────────────────────────────────────────
 
-    pub async fn add_workspace_user(&self, workspace_id: i32, user_id: &str, role: &str) -> Result<()> {
+    pub async fn add_workspace_user(
+        &self,
+        workspace_id: i32,
+        user_id: &str,
+        role: &str,
+    ) -> Result<()> {
         sqlx::query(
             "INSERT OR REPLACE INTO workspace_users (workspace_id, user_id, role) VALUES (?1, ?2, ?3)",
         )
@@ -231,11 +249,13 @@ impl Database {
         workspace_id: i32,
         user_id: &str,
     ) -> Result<Option<WorkspaceRole>> {
-        let row = sqlx::query("SELECT role FROM workspace_users WHERE workspace_id = ?1 AND user_id = ?2")
-            .bind(workspace_id)
-            .bind(user_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(
+            "SELECT role FROM workspace_users WHERE workspace_id = ?1 AND user_id = ?2",
+        )
+        .bind(workspace_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
         match row {
             Some(row) => {
                 let role_str: String = row.get(0);

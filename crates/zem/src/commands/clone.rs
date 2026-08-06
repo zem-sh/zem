@@ -29,7 +29,11 @@ pub async fn clone_workspace(db: &Database, workspace_name: &str) -> Result<i32>
     Ok(new_workspace.id)
 }
 
-pub async fn clone_project(db: &Database, project_name: &str, target_workspace_id: Option<i32>) -> Result<i32> {
+pub async fn clone_project(
+    db: &Database,
+    project_name: &str,
+    target_workspace_id: Option<i32>,
+) -> Result<i32> {
     let all_projects = db.list_projects().await?;
     let project = all_projects
         .iter()
@@ -43,8 +47,17 @@ pub async fn clone_project(db: &Database, project_name: &str, target_workspace_i
         wid
     } else {
         let workspaces = db.list_workspaces().await?;
-        let owner_user_id = workspaces.first().map(|s| s.owner_user_id.as_str()).unwrap_or("default");
-        let ws = db.create_workspace(&format!("{} clone", preset_project.name), owner_user_id, None).await?;
+        let owner_user_id = workspaces
+            .first()
+            .map(|s| s.owner_user_id.as_str())
+            .unwrap_or("default");
+        let ws = db
+            .create_workspace(
+                &format!("{} clone", preset_project.name),
+                owner_user_id,
+                None,
+            )
+            .await?;
         ws.id
     };
 
@@ -54,7 +67,11 @@ pub async fn clone_project(db: &Database, project_name: &str, target_workspace_i
     Ok(projects.first().map(|p| p.id).unwrap_or(0))
 }
 
-pub async fn clone_tab(db: &Database, tab_name: &str, target_project_id: Option<i32>) -> Result<i32> {
+pub async fn clone_tab(
+    db: &Database,
+    tab_name: &str,
+    target_project_id: Option<i32>,
+) -> Result<i32> {
     let all_projects = db.list_projects().await?;
     let mut all_tabs = Vec::new();
     for project in &all_projects {
@@ -71,7 +88,11 @@ pub async fn clone_tab(db: &Database, tab_name: &str, target_project_id: Option<
     let panes = db.list_panes_by_tab(tab.id).await?;
 
     let new_tab = db
-        .create_tab(project_id, &format!("{} (clone)", tab.name), tab.icon.as_deref())
+        .create_tab(
+            project_id,
+            &format!("{} (clone)", tab.name),
+            tab.icon.as_deref(),
+        )
         .await?;
 
     for pane in &panes {
@@ -127,7 +148,8 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
 
     let result = db.upsert_pane(&new_pane).await?;
     if !preset_pane.collections.is_empty() {
-        db.set_pane_collections(result.id, &preset_pane.collections).await?;
+        db.set_pane_collections(result.id, &preset_pane.collections)
+            .await?;
     }
     Ok(result.id)
 }

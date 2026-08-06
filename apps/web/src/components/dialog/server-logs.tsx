@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { adminApi, WsConnection, decodeJson, requestWsToken } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
-import { SettingsSection, SettingsSeparator } from './settings/shared'
+import { DialogSection, DialogSeparator } from './shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface LogEntry {
@@ -163,7 +163,7 @@ export function ServerLogs() {
   })
 
   return (
-    <SettingsSection
+    <DialogSection
       title="LOGS"
       fullHeight
       actions={
@@ -240,7 +240,7 @@ export function ServerLogs() {
         ) : (
           filteredLogs.map((log, i) => (
             <div key={i}>
-              {i > 0 && <SettingsSeparator />}
+              {i > 0 && <DialogSeparator />}
               <div className="flex gap-2 py-1.5 px-2">
                 <span className="text-muted-foreground shrink-0 w-16">
                   {new Date(log.timestamp).toLocaleTimeString()}
@@ -304,6 +304,6 @@ export function ServerLogs() {
           </Select>
         </span>
       </div>
-    </SettingsSection>
+    </DialogSection>
   )
 }

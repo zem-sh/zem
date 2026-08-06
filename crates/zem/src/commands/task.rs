@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::table::DockerTable;
 use crate::resolver::api_client;
+use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum TaskCommand {
@@ -59,11 +59,20 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
 
     match cmd {
         TaskCommand::Ls { project_id } => {
-            let resp = client.get(format!("{}/api/task?pid={}", url, project_id)).send().await?;
+            let resp = client
+                .get(format!("{}/api/task?pid={}", url, project_id))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
-            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&items)?);
+                return Ok(());
+            }
 
             if items.is_empty() {
                 println!("{}", "No tasks.".dimmed());
@@ -82,10 +91,16 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TaskCommand::Get { project_id, name } => {
-            let resp = client.get(format!("{}/api/task?pid={}&name={}", url, project_id, name)).send().await?;
+            let resp = client
+                .get(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let t = &body["data"];
             println!("Task: {}", t["name"].as_str().unwrap_or("").cyan());
@@ -93,48 +108,91 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
             println!("  Status: {}", t["status"].as_str().unwrap_or(""));
         }
 
-        TaskCommand::Add { project_id, name, command, description } => {
+        TaskCommand::Add {
+            project_id,
+            name,
+            command,
+            description,
+        } => {
             let resp = client.post(format!("{}/api/task", url))
                 .json(&serde_json::json!({ "project_id": project_id, "name": name, "command": command, "description": description }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             println!("{} Task '{}' created", "✓".green().bold(), name.cyan());
         }
 
-        TaskCommand::Update { project_id, name, command } => {
-            let resp = client.put(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+        TaskCommand::Update {
+            project_id,
+            name,
+            command,
+        } => {
+            let resp = client
+                .put(format!("{}/api/task?pid={}&name={}", url, project_id, name))
                 .json(&serde_json::json!({ "command": command }))
-                .send().await?;
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             println!("{} Task '{}' updated", "✓".green().bold(), name.cyan());
         }
 
         TaskCommand::Rm { project_id, name } => {
-            client.delete(format!("{}/api/task?pid={}&name={}", url, project_id, name)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .delete(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Task '{}' removed", "✓".green().bold(), name.cyan());
         }
 
         TaskCommand::Run { project_id, name } => {
-            let resp = client.post(format!("{}/api/task/run?pid={}&name={}", url, project_id, name))
+            let resp = client
+                .post(format!(
+                    "{}/api/task/run?pid={}&name={}",
+                    url, project_id, name
+                ))
                 .json(&serde_json::json!({ "user_id": "" }))
-                .send().await?;
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let data = &body["data"];
             let exit_code = data["exit_code"].as_i64().unwrap_or(-1);
             if exit_code == 0 {
-                println!("{} Task '{}' completed successfully", "✓".green().bold(), name.cyan());
+                println!(
+                    "{} Task '{}' completed successfully",
+                    "✓".green().bold(),
+                    name.cyan()
+                );
             } else {
-                println!("{} Task '{}' failed (exit code: {})", "×".red().bold(), name.cyan(), exit_code);
+                println!(
+                    "{} Task '{}' failed (exit code: {})",
+                    "×".red().bold(),
+                    name.cyan(),
+                    exit_code
+                );
             }
 
             if let Some(output) = data["output"].as_str() {
@@ -145,12 +203,24 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TaskCommand::Runs { project_id, name } => {
-            let resp = client.get(format!("{}/api/task/runs?pid={}&name={}", url, project_id, name)).send().await?;
+            let resp = client
+                .get(format!(
+                    "{}/api/task/runs?pid={}&name={}",
+                    url, project_id, name
+                ))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             if items.is_empty() {
                 println!("{}", "No runs found.".dimmed());
                 return Ok(());
@@ -162,7 +232,10 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
                 table.add_row(vec![
                     run["id"].as_i64().unwrap_or(0).to_string(),
                     run["status"].as_str().unwrap_or("").to_string(),
-                    run["exit_code"].as_i64().map(|c| c.to_string()).unwrap_or_default(),
+                    run["exit_code"]
+                        .as_i64()
+                        .map(|c| c.to_string())
+                        .unwrap_or_default(),
                     run["started_at"].as_str().unwrap_or("").to_string(),
                 ]);
             }

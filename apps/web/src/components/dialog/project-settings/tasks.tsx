@@ -3,7 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Plus, Trash2 } from 'lucide-react'
-import { SettingsSection, SettingsItem, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 
 interface TaskDef {
   name: string
@@ -68,14 +68,14 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
 
   return (
     <div className="space-y-2">
-      <SettingsSection title="TASKS">
+      <DialogSection title="TASKS">
         {tasks.length === 0 && (
           <p className="text-xs text-muted-foreground p-2">No tasks configured.</p>
         )}
         {tasks.map((task, i) => (
           <div key={i}>
-            {i > 0 && <SettingsSeparator />}
-            <SettingsItem label={task.name || 'Unnamed Task'} description={task.command}>
+            {i > 0 && <DialogSeparator />}
+            <DialogRow label={task.name || 'Unnamed Task'} description={task.command}>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon-xs" onClick={() => openEdit(i, task)}>
                   Edit
@@ -84,16 +84,16 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
-            </SettingsItem>
+            </DialogRow>
           </div>
         ))}
-        <SettingsSeparator />
+        <DialogSeparator />
         <div className="p-2">
           <Button variant="ghost" size="sm" onClick={openAdd} className="gap-1.5">
             <Plus className="size-3.5" /> Add Task
           </Button>
         </div>
-      </SettingsSection>
+      </DialogSection>
 
       {editingIdx !== null && (
         <form
@@ -103,8 +103,8 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
             form.handleSubmit()
           }}
         >
-          <SettingsSection title="EDIT TASK">
-            <SettingsItem label="Name" description="Unique task identifier">
+          <DialogSection title="EDIT TASK">
+            <DialogRow label="Name" description="Unique task identifier">
               <form.Field
                 name="name"
                 children={(field) => (
@@ -117,9 +117,9 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                   />
                 )}
               />
-            </SettingsItem>
-            <SettingsSeparator />
-            <SettingsItem label="Command" description="Shell command to execute">
+            </DialogRow>
+            <DialogSeparator />
+            <DialogRow label="Command" description="Shell command to execute">
               <form.Field
                 name="command"
                 children={(field) => (
@@ -132,9 +132,9 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                   />
                 )}
               />
-            </SettingsItem>
-            <SettingsSeparator />
-            <SettingsItem label="Description" description="Optional task description">
+            </DialogRow>
+            <DialogSeparator />
+            <DialogRow label="Description" description="Optional task description">
               <form.Field
                 name="description"
                 children={(field) => (
@@ -147,9 +147,9 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                   />
                 )}
               />
-            </SettingsItem>
-            <SettingsSeparator />
-            <SettingsItem label="Depends" description="Comma-separated task dependencies">
+            </DialogRow>
+            <DialogSeparator />
+            <DialogRow label="Depends" description="Comma-separated task dependencies">
               <form.Field
                 name="depends"
                 children={(field) => (
@@ -162,8 +162,8 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                   />
                 )}
               />
-            </SettingsItem>
-            <SettingsSeparator />
+            </DialogRow>
+            <DialogSeparator />
             <div className="p-2 flex gap-2 justify-end">
               <Button type="button" variant="outline" size="sm" onClick={() => { setEditingIdx(null); form.reset() }}>Cancel</Button>
               <Button
@@ -174,7 +174,7 @@ export function TasksTab({ tasks, loading, onAdd, onUpdate, onRemove, onSave }: 
                 Save
               </Button>
             </div>
-          </SettingsSection>
+          </DialogSection>
         </form>
       )}
     </div>

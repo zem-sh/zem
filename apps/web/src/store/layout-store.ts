@@ -84,6 +84,7 @@ interface LayoutState {
   applyPaneResize: (wsIdx: number, paneId: number, newHeight: number) => void
   applyColumnResize: (wsIdx: number, columnId: string, newWidth: number) => void
   commitResize: () => void
+  setColumnWidth: (wsIdx: number, columnId: string, newWidth: number) => void
   adjustPaneHeight: (wsIdx: number, paneId: number, delta: number) => void
 
   // ── Pane reorder actions
@@ -271,6 +272,13 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           return { ...w, tabs: w.tabs.map(t => t.id === tab.id ? newTab : t) }
         }),
       }))
+    },
+
+    setColumnWidth: (wsIdx, columnId, newWidth) => {
+      get().applyColumnResize(wsIdx, columnId, newWidth)
+      const project = get().projects[wsIdx]
+      const tab = project ? getActiveTab(project) : undefined
+      if (tab) persistColumnWidth(tab.id, columnId)
     },
 
     adjustPaneHeight: (wsIdx, paneId, delta) =>

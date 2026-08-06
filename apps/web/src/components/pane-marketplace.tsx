@@ -8,7 +8,7 @@ import { usePaneStore } from '@/store/pane-store'
 import { installPane, uninstallPane, getInstalledPanes } from '@/lib/pane-loader'
 import { useToast } from '@/components/toast-provider'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { SettingsSection } from '@/components/dialog/settings/shared'
+import { DialogSection } from '@/components/dialog/shared'
 import {
   Popover,
   PopoverContent,
@@ -104,7 +104,7 @@ export function PaneMarketplace() {
   return (
     <>
       <div className="space-y-4">
-        <SettingsSection
+        <DialogSection
           title="PANES"
           className="p-1"
           actions={
@@ -189,11 +189,11 @@ export function PaneMarketplace() {
               </div>
             )
           })}
-        </SettingsSection>
+        </DialogSection>
 
         {/* Extra registered panes (user-installed, not built-in) */}
         {extraPanes.length > 0 && (
-          <SettingsSection title="INSTALLED" className="p-1">
+          <DialogSection title="INSTALLED" className="p-1">
             {extraPanes.map((desc) => {
               const Icon = desc.icon
               const userInstalled = installedPanes.find(
@@ -225,12 +225,12 @@ export function PaneMarketplace() {
                 </div>
               )
             })}
-          </SettingsSection>
+          </DialogSection>
         )}
 
         {/* User-installed packages list */}
         {installedPanes.length > 0 && (
-          <SettingsSection title="PACKAGES" className="p-1">
+          <DialogSection title="PACKAGES" className="p-1">
             {installedPanes.map((pane) => {
               const isLoaded = loadedPaneNames.has(pane.packageName)
               return (
@@ -263,7 +263,7 @@ export function PaneMarketplace() {
                 </div>
               )
             })}
-          </SettingsSection>
+          </DialogSection>
         )}
       </div>
 

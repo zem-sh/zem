@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { RangeSlider } from '@/components/motion/range-slider'
 import { useSettingsStore } from '@/store/settings-store'
 import { Switch } from '@/components/ui/switch'
-import { SettingsSection, SettingsItem, SettingsSeparator, ColorPickerField, borderSizeLabels } from './shared'
+import { DialogSection, DialogRow, DialogSeparator, ColorPickerField, borderSizeLabels } from '../shared'
 import { useThemeVariantStore } from '@/store/theme-store'
 import { themeVariants } from '@/lib/theme'
 
@@ -36,8 +36,8 @@ export function GeneralSettings() {
 
   return (
     <div className="space-y-2">
-      <SettingsSection title="GENERAL">
-        <SettingsItem label="Theme Variant" description="Color scheme preset">
+      <DialogSection title="GENERAL">
+        <DialogRow label="Theme Variant" description="Color scheme preset">
           <Select value={variant} onValueChange={setVariant}>
             <SelectTrigger className="w-45">
               <SelectValue placeholder="Theme Variant" />
@@ -50,9 +50,9 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Mode" description="Dark or light appearance">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Mode" description="Dark or light appearance">
           <Select value={theme} onValueChange={(value) => setTheme(value as any)}>
             <SelectTrigger className="w-45">
               <SelectValue placeholder="Mode" />
@@ -64,18 +64,18 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Layout Background" description="Main content area background color">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Layout Background" description="Main content area background color">
           <ColorPickerField value={getCssVar('--secondary')} onChange={handleColorChange('--secondary')} themeVar="--secondary" />
-        </SettingsItem>
-      </SettingsSection>
-      <SettingsSection title="BACKGROUND">
-        <SettingsItem label="Background Color" description="Custom background color override">
+        </DialogRow>
+      </DialogSection>
+      <DialogSection title="BACKGROUND">
+        <DialogRow label="Background Color" description="Custom background color override">
           <ColorPickerField value={getCssVar('--background')} onChange={handleColorChange('--background')} themeVar="--background" />
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Background Transparency" description="Background opacity">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Background Transparency" description="Background opacity">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               value={backgroundTransparency}
@@ -85,9 +85,9 @@ export function GeneralSettings() {
               step={10}
             />
           </div>
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Noise Amount" description="Grain texture overlay intensity">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Noise Amount" description="Grain texture overlay intensity">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               value={noiseAmount}
@@ -97,22 +97,22 @@ export function GeneralSettings() {
               step={5}
             />
           </div>
-        </SettingsItem>
-      </SettingsSection>
+        </DialogRow>
+      </DialogSection>
 
-      <SettingsSection title="PANE">
-        <SettingsItem label="Show Pane Headers" description="Display header bar on each pane">
+      <DialogSection title="PANE">
+        <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
           <Switch
             checked={useSettingsStore.getState().showPaneHeaders}
             onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
           />
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Pane Background Color" description="Custom pane background color override">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Pane Background Color" description="Custom pane background color override">
           <ColorPickerField value={getCssVar('--pane')} onChange={handleColorChange('--pane')} themeVar="--pane" />
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Border Size" description="Pane border width">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Border Size" description="Pane border width">
           <Select value={String(borderSize)} onValueChange={v => useSettingsStore.getState().setBorderSize(Number(v))}>
             <SelectTrigger className="w-45">
               <SelectValue>{borderSizeLabels[String(borderSize)]}</SelectValue>
@@ -126,17 +126,17 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Active Border Color" description="Border color of focused pane">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Active Border Color" description="Border color of focused pane">
           <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Inactive Border Color" description="Border color of unfocused panes">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Inactive Border Color" description="Border color of unfocused panes">
           <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Active Pane Opacity" description="Opacity of the focused pane">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Active Pane Opacity" description="Opacity of the focused pane">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               value={activePaneOpacity}
@@ -146,9 +146,9 @@ export function GeneralSettings() {
               step={10}
             />
           </div>
-        </SettingsItem>
-        <SettingsSeparator />
-        <SettingsItem label="Inactive Pane Opacity" description="Opacity of unfocused panes">
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Inactive Pane Opacity" description="Opacity of unfocused panes">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               value={inactivePaneOpacity}
@@ -158,8 +158,8 @@ export function GeneralSettings() {
               step={10}
             />
           </div>
-        </SettingsItem>
-      </SettingsSection>
+        </DialogRow>
+      </DialogSection>
 
     </div>
   )

@@ -238,6 +238,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     setSelectedPaths(new Set())
   }, [setSelectedPath])
 
+  const displayEntries = entries ? entries.filter(e => showHidden || !e.name.startsWith('.')) : []
+
   // ── Connection handling ────────────────────────────────────────────────────
   const lastSavedRef = useRef('')
   // `initialPath` lets a restore jump straight to the last visited folder
@@ -470,7 +472,6 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [entries, restoreSel])
 
   // ── Derived ────────────────────────────────────────────────────────────────
-  const displayEntries = entries ? entries.filter(e => showHidden || !e.name.startsWith('.')) : []
   const fileCount = displayEntries.filter(e => !e.is_dir).length
   const folderCount = displayEntries.filter(e => e.is_dir).length
   const canGoUp = currentPath && currentPath !== "/" && currentPath.split('/').filter(Boolean).length > 0
@@ -628,6 +629,7 @@ export function register(): void {
     registerBindings() {
       return [
         {
+          id: 'new-explorer',
           keys: [{ key: 'e', meta: true, shift: true }],
           description: 'New Explorer pane',
           action: () => {
@@ -635,6 +637,7 @@ export function register(): void {
           },
         },
         {
+          id: 'open-local-explorer',
           keys: [{ key: 'e', meta: true }],
           description: 'Open local explorer in home directory',
           action: () => {

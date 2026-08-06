@@ -72,8 +72,7 @@ impl super::Database {
         let entries = rows
             .into_iter()
             .map(|r| {
-                let platforms: Vec<String> =
-                    serde_json::from_str(&r.8).unwrap_or_default();
+                let platforms: Vec<String> = serde_json::from_str(&r.8).unwrap_or_default();
                 AddonRegistryEntry {
                     id: r.0,
                     name: r.1,
@@ -104,8 +103,7 @@ impl super::Database {
         .await?;
 
         Ok(row.map(|r| {
-            let platforms: Vec<String> =
-                serde_json::from_str(&r.8).unwrap_or_default();
+            let platforms: Vec<String> = serde_json::from_str(&r.8).unwrap_or_default();
             AddonRegistryEntry {
                 id: r.0,
                 name: r.1,

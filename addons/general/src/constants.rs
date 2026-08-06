@@ -36,10 +36,7 @@ pub const TIME_COLORS: &[&str] = &[
 ];
 
 /// Time format options as `(value, label)` pairs.
-pub const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[
-    ("24h", "24 Hour"),
-    ("12h", "12 Hour (AM/PM)"),
-];
+pub const TIME_FORMAT_OPTIONS: &[(&str, &str)] = &[("24h", "24 Hour"), ("12h", "12 Hour (AM/PM)")];
 
 /// Date format options as `(value, label)` pairs.
 pub const DATE_FORMAT_OPTIONS: &[(&str, &str)] = &[

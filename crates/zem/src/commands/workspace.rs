@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::table::DockerTable;
 use crate::resolver::api_client;
+use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum WorkspaceCommand {
@@ -103,7 +103,10 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
         WorkspaceCommand::Ls => {
             let resp = client.get(format!("{}/api/workspace", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
             if json {
                 println!("{}", serde_json::to_string(&items)?);
@@ -126,10 +129,15 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        WorkspaceCommand::Create { name, base_directory } => {
-            let resp = client.post(format!("{}/api/workspace", url))
+        WorkspaceCommand::Create {
+            name,
+            base_directory,
+        } => {
+            let resp = client
+                .post(format!("{}/api/workspace", url))
                 .json(&serde_json::json!({ "name": name, "base_directory": base_directory }))
-                .send().await?;
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
             if json {
@@ -138,12 +146,19 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
             }
 
             let s = &body["data"];
-            println!("{} Created workspace '{}' (id: {})", "✓".green().bold(),
-                s["name"].as_str().unwrap_or("").cyan(), s["id"].to_string().dimmed());
+            println!(
+                "{} Created workspace '{}' (id: {})",
+                "✓".green().bold(),
+                s["name"].as_str().unwrap_or("").cyan(),
+                s["id"].to_string().dimmed()
+            );
         }
 
         WorkspaceCommand::Get { id } => {
-            let resp = client.get(format!("{}/api/workspace/{}", url, id)).send().await?;
+            let resp = client
+                .get(format!("{}/api/workspace/{}", url, id))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
             if json {
@@ -159,42 +174,96 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
         }
 
         WorkspaceCommand::Delete { id } => {
-            client.delete(format!("{}/api/workspace/{}", url, id)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .delete(format!("{}/api/workspace/{}", url, id))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Workspace deleted", "✓".green().bold());
         }
 
         WorkspaceCommand::Rename { id, name } => {
-            client.put(format!("{}/api/workspace/{}/rename", url, id))
+            client
+                .put(format!("{}/api/workspace/{}/rename", url, id))
                 .json(&serde_json::json!({ "name": name }))
-                .send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
-            println!("{} Workspace renamed to '{}'", "✓".green().bold(), name.cyan());
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
+            println!(
+                "{} Workspace renamed to '{}'",
+                "✓".green().bold(),
+                name.cyan()
+            );
         }
 
-        WorkspaceCommand::SetBaseDirectory { id, directory, clear } => {
+        WorkspaceCommand::SetBaseDirectory {
+            id,
+            directory,
+            clear,
+        } => {
             let base_directory = if clear { None } else { directory.clone() };
-            client.put(format!("{}/api/workspace/{}/base-directory", url, id))
+            client
+                .put(format!("{}/api/workspace/{}/base-directory", url, id))
                 .json(&serde_json::json!({ "base_directory": base_directory }))
-                .send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             if clear {
                 println!("{} Workspace base directory cleared", "✓".green().bold());
             } else {
-                println!("{} Workspace base directory set to '{}'", "✓".green().bold(),
-                    directory.as_deref().unwrap_or("").cyan());
+                println!(
+                    "{} Workspace base directory set to '{}'",
+                    "✓".green().bold(),
+                    directory.as_deref().unwrap_or("").cyan()
+                );
             }
         }
 
         WorkspaceCommand::Lock { id } => {
-            client.post(format!("{}/api/workspace/{}/lock", url, id)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .post(format!("{}/api/workspace/{}/lock", url, id))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Workspace locked", "✓".green().bold());
         }
 
         WorkspaceCommand::Unlock { id } => {
-            client.post(format!("{}/api/workspace/{}/unlock", url, id)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .post(format!("{}/api/workspace/{}/unlock", url, id))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Workspace unlocked", "✓".green().bold());
         }
 
@@ -202,7 +271,10 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
             match command {
                 WorkspaceFocusCommand::Get { id } => {
                     let ws_id = resolve_focus_workspace(id, &client, &url).await?;
-                    let resp = client.get(format!("{}/api/workspace/{}", url, ws_id)).send().await?;
+                    let resp = client
+                        .get(format!("{}/api/workspace/{}", url, ws_id))
+                        .send()
+                        .await?;
                     let body: serde_json::Value = resp.json().await?;
                     let ws = &body["data"];
 
@@ -220,31 +292,51 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
                         return Ok(());
                     }
 
-                    println!("Workspace '{}' focus:", ws["name"].as_str().unwrap_or("").cyan());
+                    println!(
+                        "Workspace '{}' focus:",
+                        ws["name"].as_str().unwrap_or("").cyan()
+                    );
 
                     if let Some(pid) = ws["focused_project_id"].as_i64() {
                         let name = resolve_name(&client, &url, "project", pid as i32).await;
-                        println!("  Project: {} (id: {})", name.cyan(), pid.to_string().dimmed());
+                        println!(
+                            "  Project: {} (id: {})",
+                            name.cyan(),
+                            pid.to_string().dimmed()
+                        );
                     } else {
                         println!("  Project: {}", "none".dimmed());
                     }
 
                     if let Some(tid) = ws["focused_tab_id"].as_i64() {
                         let name = resolve_name(&client, &url, "tab", tid as i32).await;
-                        println!("  Tab:     {} (id: {})", name.cyan(), tid.to_string().dimmed());
+                        println!(
+                            "  Tab:     {} (id: {})",
+                            name.cyan(),
+                            tid.to_string().dimmed()
+                        );
                     } else {
                         println!("  Tab:     {}", "none".dimmed());
                     }
 
                     if let Some(pane_id) = ws["focused_pane_id"].as_i64() {
                         let name = resolve_name(&client, &url, "pane", pane_id as i32).await;
-                        println!("  Pane:    {} (id: {})", name.cyan(), pane_id.to_string().dimmed());
+                        println!(
+                            "  Pane:    {} (id: {})",
+                            name.cyan(),
+                            pane_id.to_string().dimmed()
+                        );
                     } else {
                         println!("  Pane:    {}", "none".dimmed());
                     }
                 }
 
-                WorkspaceFocusCommand::Set { id, project, tab, pane } => {
+                WorkspaceFocusCommand::Set {
+                    id,
+                    project,
+                    tab,
+                    pane,
+                } => {
                     let ws_id = resolve_focus_workspace(id, &client, &url).await?;
                     let mut body = serde_json::json!({});
 
@@ -263,60 +355,103 @@ pub async fn run(cmd: WorkspaceCommand, json: bool) -> anyhow::Result<()> {
                         body["focused_pane_id"] = serde_json::json!(p);
                     }
 
-                    client.put(format!("{}/api/workspace/{}/focus", url, ws_id))
+                    client
+                        .put(format!("{}/api/workspace/{}/focus", url, ws_id))
                         .json(&body)
-                        .send().await?;
+                        .send()
+                        .await?;
 
                     crate::commands::connection::set_workspace_id(&conn, ws_id)?;
 
                     if json {
-                        println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "workspace_id": ws_id}))?);
+                        println!(
+                            "{}",
+                            serde_json::to_string(
+                                &serde_json::json!({"ok": true, "workspace_id": ws_id})
+                            )?
+                        );
                         return Ok(());
                     }
-                    println!("{} Focus updated (workspace {})", "✓".green().bold(), ws_id.to_string().dimmed());
+                    println!(
+                        "{} Focus updated (workspace {})",
+                        "✓".green().bold(),
+                        ws_id.to_string().dimmed()
+                    );
                 }
             }
         }
 
-        WorkspaceCommand::User { command } => {
-            match command {
-                WorkspaceUserCommand::Ls { id } => {
-                    let resp = client.get(format!("{}/api/workspace/{}/users", url, id)).send().await?;
-                    let body: serde_json::Value = resp.json().await?;
-                    let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+        WorkspaceCommand::User { command } => match command {
+            WorkspaceUserCommand::Ls { id } => {
+                let resp = client
+                    .get(format!("{}/api/workspace/{}/users", url, id))
+                    .send()
+                    .await?;
+                let body: serde_json::Value = resp.json().await?;
+                let items = body["data"]["items"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
 
-                    if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
-
-                    if items.is_empty() {
-                        println!("{}", "No users in this workspace.".dimmed());
-                        return Ok(());
-                    }
-
-                    let mut table = DockerTable::new(vec!["USER_ID", "ROLE"]);
-                    for u in &items {
-                        table.add_row(vec![
-                            u["user_id"].as_str().unwrap_or("").to_string(),
-                            u["role"].as_str().unwrap_or("").to_string(),
-                        ]);
-                    }
-                    table.print();
+                if json {
+                    println!("{}", serde_json::to_string(&items)?);
+                    return Ok(());
                 }
 
-                WorkspaceUserCommand::Add { id, user_id, role } => {
-                    client.post(format!("{}/api/workspace/{}/users", url, id))
-                        .json(&serde_json::json!({ "user_id": user_id, "role": role }))
-                        .send().await?;
-                    if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
-                    println!("{} Added user '{}' to workspace", "✓".green().bold(), user_id.cyan());
+                if items.is_empty() {
+                    println!("{}", "No users in this workspace.".dimmed());
+                    return Ok(());
                 }
 
-                WorkspaceUserCommand::Rm { id, user_id } => {
-                    client.delete(format!("{}/api/workspace/{}/users/{}", url, id, user_id)).send().await?;
-                    if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
-                    println!("{} Removed user '{}' from workspace", "✓".green().bold(), user_id.cyan());
+                let mut table = DockerTable::new(vec!["USER_ID", "ROLE"]);
+                for u in &items {
+                    table.add_row(vec![
+                        u["user_id"].as_str().unwrap_or("").to_string(),
+                        u["role"].as_str().unwrap_or("").to_string(),
+                    ]);
                 }
+                table.print();
             }
-        }
+
+            WorkspaceUserCommand::Add { id, user_id, role } => {
+                client
+                    .post(format!("{}/api/workspace/{}/users", url, id))
+                    .json(&serde_json::json!({ "user_id": user_id, "role": role }))
+                    .send()
+                    .await?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&serde_json::json!({"ok": true}))?
+                    );
+                    return Ok(());
+                }
+                println!(
+                    "{} Added user '{}' to workspace",
+                    "✓".green().bold(),
+                    user_id.cyan()
+                );
+            }
+
+            WorkspaceUserCommand::Rm { id, user_id } => {
+                client
+                    .delete(format!("{}/api/workspace/{}/users/{}", url, id, user_id))
+                    .send()
+                    .await?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&serde_json::json!({"ok": true}))?
+                    );
+                    return Ok(());
+                }
+                println!(
+                    "{} Removed user '{}' from workspace",
+                    "✓".green().bold(),
+                    user_id.cyan()
+                );
+            }
+        },
     }
 
     Ok(())
@@ -340,14 +475,24 @@ async fn resolve_focus_workspace(
         return Ok(id);
     }
 
-    let resp = client.get(format!("{}/api/workspace", base_url)).send().await?;
+    let resp = client
+        .get(format!("{}/api/workspace", base_url))
+        .send()
+        .await?;
     let body: serde_json::Value = resp.json().await?;
-    let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+    let items = body["data"]["items"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
 
     let id = items
         .first()
         .and_then(|w| w["id"].as_i64().map(|v| v as i32))
-        .ok_or_else(|| anyhow::anyhow!("no workspaces found — create one with 'zem workspace create <name>' or pass --id"))?;
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "no workspaces found — create one with 'zem workspace create <name>' or pass --id"
+            )
+        })?;
 
     // Remember for next time.
     crate::commands::connection::set_workspace_id(&conn, id).ok();

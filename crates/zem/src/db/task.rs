@@ -1,6 +1,6 @@
+use crate::{Task, TaskMeta, TaskRun};
 use anyhow::{Context, Result};
 use sqlx::Row;
-use crate::{Task, TaskMeta, TaskRun};
 
 use crate::util::time::now_rfc3339;
 
@@ -202,13 +202,11 @@ impl Database {
     }
 
     pub async fn get_task_output(&self, project_id: i32, name: &str) -> Result<Option<String>> {
-        let row = sqlx::query(
-            "SELECT last_output FROM tasks WHERE project_id = ?1 AND name = ?2",
-        )
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = sqlx::query("SELECT last_output FROM tasks WHERE project_id = ?1 AND name = ?2")
+            .bind(project_id)
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?;
         match row {
             Some(row) => {
                 let output: String = row.try_get(0)?;

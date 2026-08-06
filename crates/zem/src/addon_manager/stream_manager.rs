@@ -45,19 +45,16 @@ impl PaneStreamManager {
     pub async fn register(&self, pane_id: i32, tx: mpsc::Sender<PaneOutputEvent>) -> u64 {
         let stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
         let mut streams = self.active_streams.lock().await;
-        streams
-            .entry(pane_id)
-            .or_default()
-            .insert(
-                stream_id,
-                StreamEntry {
-                    tx,
-                    cols: 0,
-                    rows: 0,
-                    width_px: 0,
-                    height_px: 0,
-                },
-            );
+        streams.entry(pane_id).or_default().insert(
+            stream_id,
+            StreamEntry {
+                tx,
+                cols: 0,
+                rows: 0,
+                width_px: 0,
+                height_px: 0,
+            },
+        );
         stream_id
     }
 
@@ -74,7 +71,10 @@ impl PaneStreamManager {
     ) -> Option<PaneSize> {
         {
             let mut streams = self.active_streams.lock().await;
-            if let Some(entry) = streams.get_mut(&pane_id).and_then(|m| m.get_mut(&stream_id)) {
+            if let Some(entry) = streams
+                .get_mut(&pane_id)
+                .and_then(|m| m.get_mut(&stream_id))
+            {
                 entry.cols = cols;
                 entry.rows = rows;
                 entry.width_px = width_px;

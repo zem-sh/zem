@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use tokio::sync::{RwLock, broadcast, mpsc, Notify};
+use tokio::sync::{broadcast, mpsc, Notify, RwLock};
 
 use crate::addon_manager::AddonManager;
 use crate::api::helpers::build_event;
@@ -17,8 +17,17 @@ use crate::types::Event;
 /// still trigger a refresh; the noisy parts of `.git` are filtered separately
 /// in [`is_git_state_change`].
 const IGNORED_DIRS: &[&str] = &[
-    "node_modules", "target", ".next", ".cache", ".venv", "venv",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".tox", ".nox",
+    "node_modules",
+    "target",
+    ".next",
+    ".cache",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".tox",
+    ".nox",
 ];
 
 /// How long the watcher must be quiet before `file_changed` fires. During
@@ -34,15 +43,22 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
 fn is_git_state_change(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     const SIGNAL_FILES: &[&str] = &[
-        "HEAD", "packed-refs", "FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD",
-        "CHERRY_PICK_HEAD", "REVERT_HEAD",
+        "HEAD",
+        "packed-refs",
+        "FETCH_HEAD",
+        "ORIG_HEAD",
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
     ];
     if SIGNAL_FILES.contains(&name) {
         return true;
     }
     let p = path.to_string_lossy();
-    p.contains("/.git/refs/") || p.contains("/.git/logs/")
-        || p.ends_with("/.git/refs") || p.ends_with("/.git/logs")
+    p.contains("/.git/refs/")
+        || p.contains("/.git/logs/")
+        || p.ends_with("/.git/refs")
+        || p.ends_with("/.git/logs")
 }
 
 fn is_ignored_path(path: &Path, cwd: &Path) -> bool {
@@ -108,11 +124,7 @@ impl FileWatcher {
         let canonical = match std::fs::canonicalize(cwd) {
             Ok(p) => p,
             Err(e) => {
-                tracing::warn!(
-                    "Cannot canonicalize file watch path {}: {}",
-                    cwd,
-                    e
-                );
+                tracing::warn!("Cannot canonicalize file watch path {}: {}", cwd, e);
                 return;
             }
         };
@@ -141,7 +153,10 @@ impl FileWatcher {
                     if matches!(
                         event.kind,
                         EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
-                    ) && event.paths.iter().any(|p| is_relevant_path(p, &canonical_cb))
+                    ) && event
+                        .paths
+                        .iter()
+                        .any(|p| is_relevant_path(p, &canonical_cb))
                     {
                         let _ = tx.send(());
                     }

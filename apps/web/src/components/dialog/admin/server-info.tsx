@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { apiFetch, apiPut, addonQuery } from '@/lib/api-client'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -168,7 +168,7 @@ export function ServerInfoPanel() {
 
   return (
     <div className="space-y-4">
-      <SettingsSection title="SERVER INFO" loading={isLoading}>
+      <DialogSection title="SERVER INFO" loading={isLoading}>
         {!info ? null : (
           <div className="space-y-1">
             {[
@@ -186,9 +186,9 @@ export function ServerInfoPanel() {
             ))}
           </div>
         )}
-      </SettingsSection>
+      </DialogSection>
 
-      <SettingsSection
+      <DialogSection
         title="BASE DIRECTORY"
         description="Restrict server file operations to a specific directory. Admin users can bypass this restriction."
         firstSection={false}
@@ -303,7 +303,7 @@ export function ServerInfoPanel() {
             <p>• Leave empty to allow unrestricted access</p>
           </div>
         </div>
-      </SettingsSection>
+      </DialogSection>
     </div>
   )
 }

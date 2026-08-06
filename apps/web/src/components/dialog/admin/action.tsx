@@ -10,7 +10,7 @@ import { Globe, ChevronDown, ChevronUp, Plus, Package } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { actionApi, type ActionPosition, type ActionPositionGroup } from '@/lib/api'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { useToast } from '@/components/toast-provider'
 import { useActionStore } from '@/store/action-store'
 import { cn } from '@/lib/utils'
@@ -149,7 +149,7 @@ export function ActionPanel() {
   return (
     <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="space-y-4">
-        <SettingsSection title="ACTIONS" className="p-1">
+        <DialogSection title="ACTIONS" className="p-1">
           <DropZone id="drop:pool">
             {pool.length === 0 ? (
               <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
@@ -171,9 +171,9 @@ export function ActionPanel() {
               )
             })}
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
 
-        <SettingsSection title="STATUS BAR" className="p-1">
+        <DialogSection title="STATUS BAR" className="p-1">
           <span className="text-xs px-2 uppercase text-muted-foreground/60">Left</span>
           <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
             <span className="shrink-0">NORMAL</span>
@@ -189,9 +189,9 @@ export function ActionPanel() {
             {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
             <ChevronDown className="size-3 text-muted-foreground/60 shrink-0" />
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
 
-        <SettingsSection title="TAB BAR" className="p-1">
+        <DialogSection title="TAB BAR" className="p-1">
           <DropZone id="drop:tab" className="bg-background border border-border p-1 h-10">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <div className="flex-1 flex items-center gap-2">
@@ -203,7 +203,7 @@ export function ActionPanel() {
               <Button variant="ghost" size="icon-xs"><ChevronUp className="size-3" /></Button>
             </div>
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
       </div>
 
       {ReactDOM.createPortal(

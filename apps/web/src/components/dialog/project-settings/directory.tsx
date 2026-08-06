@@ -8,7 +8,7 @@ import { updateProject } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Search, Folder, Check, X } from 'lucide-react'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
-import { SettingsSection, SettingsItem, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 
 interface DirHit {
   name: string
@@ -140,7 +140,7 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
   }
 
   return (
-    <SettingsSection
+    <DialogSection
       title="WORKING DIRECTORY"
       description="New terminal panes will start from this directory. If not set, they fall back to the workspace base directory."
       actions={
@@ -154,14 +154,14 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
         </>
       }
     >
-      <SettingsItem
+      <DialogRow
         label="Current"
         description="The directory new panes start in"
       >
         <span className="text-xs font-mono text-foreground truncate max-w-[300px]">
           {liveCwd || '(not set — uses workspace base)'}
         </span>
-      </SettingsItem>
+      </DialogRow>
 
       <div className="p-2  bg-background rounded-2xl">
         <span className="text-[10px] uppercase text-muted-foreground/60">Search or type a path</span>
@@ -229,6 +229,6 @@ export function DirectoryTab({ projectId, currentCwd }: DirectoryTabProps) {
         </div>,
         document.body
       )}
-    </SettingsSection>
+    </DialogSection>
   )
 }

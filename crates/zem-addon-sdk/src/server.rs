@@ -1,8 +1,8 @@
+use base64::Engine;
+use futures_util::FutureExt;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
-use base64::Engine;
-use futures_util::FutureExt;
 use tokio::io::{AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 
@@ -10,7 +10,8 @@ use zem_addon_protocol::framing::{read_message, write_message};
 use zem_addon_protocol::{AddonError, JsonMessage};
 
 use crate::builders::{
-    AppEventHandler, CommandHandler, CommandRequest, OnCreate, OnDestroy, OnResize, SubscribeOutput,
+    ActionHandler, ActionRequest, AppEventHandler, OnCreate, OnDestroy, OnResize, OperationHandler,
+    OperationRequest, SubscribeOutput,
 };
 use crate::context::AddonContext;
 
@@ -58,12 +59,21 @@ fn json_pane_id(v: &serde_json::Value) -> i32 {
 }
 
 fn json_str(v: &serde_json::Value, key: &str) -> String {
-    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 fn json_extra(v: &serde_json::Value) -> serde_json::Value {
     v.get("extra")
-        .and_then(|x| if x.is_string() { serde_json::from_str(x.as_str()?).ok() } else { Some(x.clone()) })
+        .and_then(|x| {
+            if x.is_string() {
+                serde_json::from_str(x.as_str()?).ok()
+            } else {
+                Some(x.clone())
+            }
+        })
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()))
 }
 
@@ -94,7 +104,10 @@ impl Clone for PaneLifecycle {
 // ---------------------------------------------------------------------------
 
 pub(crate) struct JsonServer {
-    pub commands: HashMap<String, CommandHandler>,
+    pub queries: HashMap<String, OperationHandler>,
+    pub mutations: HashMap<String, OperationHandler>,
+    pub actions: HashMap<String, ActionHandler>,
+    pub input_handlers: HashMap<String, crate::builders::InputHandler>,
     pub pane_lifecycle: HashMap<String, PaneLifecycle>,
     pub pane_collections: HashMap<String, String>,
     pub app_events: HashMap<String, AppEventHandler>,
@@ -110,12 +123,7 @@ impl JsonServer {
     pub async fn handle_message(&self, msg: JsonMessage) -> JsonMessage {
         let method = match &msg.method {
             Some(m) => m.as_str(),
-            None => {
-                return JsonMessage::error(
-                    msg.id,
-                    AddonError::internal("missing method"),
-                )
-            }
+            None => return JsonMessage::error(msg.id, AddonError::internal("missing method")),
         };
 
         let params = msg.params.unwrap_or(serde_json::Value::Null);
@@ -124,7 +132,9 @@ impl JsonServer {
             "on_destroy" => self.handle_on_destroy(&params).await,
             "on_resize" => self.handle_on_resize(&params).await,
             "on_app_event" => self.handle_on_app_event(&params).await,
-            "execute_command" => self.handle_execute_command(&params).await,
+            "execute_pane_operation" => self.handle_execute_pane_operation(&params).await,
+            "execute_action" => self.handle_execute_action(&params).await,
+            "write_input" => self.handle_write_input(&params).await,
             _ => Err(AddonError::code(
                 zem_addon_protocol::ERR_UNKNOWN_METHOD,
                 format!("unknown method: {}", method),
@@ -137,7 +147,10 @@ impl JsonServer {
         }
     }
 
-    async fn handle_on_create(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
+    async fn handle_on_create(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let cwd = json_str(params, "cwd");
@@ -145,7 +158,11 @@ impl JsonServer {
 
         tracing::info!("on_create pane {}", pane_id);
 
-        let collection = self.pane_collections.get(&pane).cloned().unwrap_or_default();
+        let collection = self
+            .pane_collections
+            .get(&pane)
+            .cloned()
+            .unwrap_or_default();
         self.panes.lock().unwrap().insert(pane_id, pane.clone());
 
         // The handler is awaited before responding so the host only continues to
@@ -159,7 +176,10 @@ impl JsonServer {
         Ok(serde_json::json!({ "extra": "", "collection": collection }))
     }
 
-    async fn handle_on_destroy(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
+    async fn handle_on_destroy(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let reason = json_str(params, "reason");
@@ -176,28 +196,43 @@ impl JsonServer {
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_on_resize(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
+    async fn handle_on_resize(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
         let cols = params.get("cols").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
         let rows = params.get("rows").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
         let width_px = params.get("width_px").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
-        let height_px = params.get("height_px").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+        let height_px = params
+            .get("height_px")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u16;
 
         tracing::info!("on_resize pane {} -> {}x{}", pane_id, cols, rows);
 
         if let Some(lc) = self.pane_lifecycle.get(&pane) {
             if let Some(on_resize) = &lc.on_resize {
-                catch_panic(on_resize(pane_id, cols, rows, width_px, height_px, &self.ctx)).await?;
+                catch_panic(on_resize(
+                    pane_id, cols, rows, width_px, height_px, &self.ctx,
+                ))
+                .await?;
             }
         }
 
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_on_app_event(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
+    async fn handle_on_app_event(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
         let event_type = json_str(params, "event_type");
-        let payload = params.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+        let payload = params
+            .get("payload")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
 
         // Built-in handling for the host log level so this add-on's verbosity
         // follows the host. Runs before user handlers so they see the new level.
@@ -218,10 +253,14 @@ impl JsonServer {
         Ok(serde_json::Value::Null)
     }
 
-    async fn handle_execute_command(&self, params: &serde_json::Value) -> Result<serde_json::Value, AddonError> {
+    async fn handle_execute_pane_operation(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
         let pane_id = json_pane_id(params);
         let pane = json_str(params, "pane");
-        let command = json_str(params, "command");
+        let operation = json_str(params, "operation");
+        let kind = json_str(params, "kind");
         let cwd = json_str(params, "cwd");
         let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
 
@@ -230,20 +269,20 @@ impl JsonServer {
             .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
         let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
 
-        let handler = if pane.is_empty() {
-            self.commands
-                .get(&command)
-                .cloned()
-                .ok_or_else(|| AddonError::unknown_command(&command))?
-        } else {
-            let key = format!("{}.{}", pane, command);
-            self.commands
-                .get(&key)
-                .cloned()
-                .ok_or_else(|| AddonError::unknown_command(&key))?
+        if pane.is_empty() {
+            return Err(AddonError::invalid_payload(
+                "pane is required for pane operations",
+            ));
+        }
+        let key = format!("{}.{}", pane, operation);
+        let handler = match kind.as_str() {
+            "query" => self.queries.get(&key).cloned(),
+            "mutation" => self.mutations.get(&key).cloned(),
+            _ => None,
         };
+        let handler = handler.ok_or_else(|| AddonError::unknown_operation(&key))?;
 
-        let req = CommandRequest {
+        let req = OperationRequest {
             pane_id,
             pane: &pane,
             cwd: &cwd,
@@ -253,8 +292,9 @@ impl JsonServer {
 
         match catch_panic(handler(&req, &self.ctx)).await {
             Ok(v) => {
-                let out = serde_json::to_vec(&v)
-                    .map_err(|e| AddonError::internal(format!("failed to serialize response: {}", e)))?;
+                let out = serde_json::to_vec(&v).map_err(|e| {
+                    AddonError::internal(format!("failed to serialize response: {}", e))
+                })?;
                 Ok(serde_json::json!({
                     "is_final": true,
                     "payload": base64::engine::general_purpose::STANDARD.encode(&out),
@@ -267,6 +307,58 @@ impl JsonServer {
                 "error": serde_json::to_value(&e).unwrap_or(serde_json::Value::Null),
             })),
         }
+    }
+
+    async fn handle_execute_action(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        let cwd = json_str(params, "cwd");
+        let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(payload_b64)
+            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
+        let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+        let action = json_str(params, "action");
+        let handler = self
+            .actions
+            .get(&action)
+            .cloned()
+            .ok_or_else(|| AddonError::unknown_action(&action))?;
+        let request = ActionRequest {
+            pane_id: json_pane_id(params),
+            cwd: &cwd,
+            payload: &payload,
+            raw: &raw,
+        };
+        let response = catch_panic(handler(&request, &self.ctx)).await?;
+        Ok(serde_json::to_value(response).map_err(|e| AddonError::internal(e.to_string()))?)
+    }
+
+    async fn handle_write_input(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        let pane_id = json_pane_id(params);
+        let pane = json_str(params, "pane");
+        let cwd = json_str(params, "cwd");
+        let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(payload_b64)
+            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
+        let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+        let handler = self.input_handlers.get(&pane).cloned().ok_or_else(|| {
+            AddonError::not_supported(format!("input is not supported for pane '{}'", pane))
+        })?;
+        let request = OperationRequest {
+            pane_id,
+            pane: &pane,
+            cwd: &cwd,
+            payload: &payload,
+            raw: &raw,
+        };
+        catch_panic(handler(&request, &self.ctx)).await?;
+        Ok(serde_json::json!({ "ok": true }))
     }
 
     async fn forward_output_events(

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/zem",
+    "apps/tray",
     "crates/zem-addon-protocol",
     "crates/zem-addon-sdk",
     "addons/general",
@@ -9,6 +10,7 @@ members = [
     "addons/terminal",
     "addons/version-control",
     "addons/explorer",
+    "addons/notes",
     "apps/app/src-tauri",
 ]
 

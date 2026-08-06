@@ -66,6 +66,7 @@ const BINDINGS: LocalBinding[] = [
   { name: 'refreshDir', keys: [{ key: 'r' }], description: 'Refresh' },
   { name: 'goHomeDir', keys: [{ key: '~' }], description: 'Go home' },
   { name: 'toggleSelect', keys: [{ key: ' ' }], description: 'Toggle selection' },
+  { name: 'selectAll', keys: [{ key: 'a' }], description: 'Select all entries' },
   { name: 'toggleVisual', keys: [{ key: 'v' }], description: 'Enter / exit visual mode' },
   { name: 'toggleVisualLine', keys: [{ key: 'v', shift: true }], description: 'Enter / exit visual line mode' },
   { name: 'yankSelection', keys: [{ key: 'y' }], description: 'Yank (copy) selection' },
@@ -127,20 +128,16 @@ export function useExplorerKeyboard({
     const cur = getCurIndex(rows)
     if (!rows.length || cur < 0) return
     selectAnchorRef.current = cur
-    selectBaseRef.current = new Set(selectedPaths)
+    // Visual mode owns the current contiguous range. Start with the cursor,
+    // rather than retaining a stale range from a previous visual session.
+    selectBaseRef.current = new Set()
     const curPath = rows[cur]?.dataset.path
-    if (curPath) {
-      if (selectBaseRef.current.has(curPath)) {
-        selectBaseRef.current.delete(curPath)
-      } else {
-        selectBaseRef.current.add(curPath)
-      }
-    }
+    if (curPath) selectBaseRef.current.add(curPath)
     setSelectMode(mode)
     selectModeRef.current = mode
     setSelectedPaths(new Set(selectBaseRef.current))
     setGlobalMode(mode)
-  }, [selectedPaths, setSelectMode, setSelectedPaths])
+  }, [setSelectMode, setSelectedPaths])
 
   const exitSelectMode = useCallback((clearSelection = false) => {
     setSelectMode('NORMAL')
@@ -151,10 +148,18 @@ export function useExplorerKeyboard({
     }
   }, [setSelectMode, setSelectedPaths])
 
+  const normalizeTreePaths = useCallback((paths: string[]) => {
+    const unique = [...new Set(paths)].sort((a, b) => a.length - b.length)
+    return unique.filter((path, index) => !unique
+      .slice(0, index)
+      .some((parent) => path.startsWith(`${parent}/`)))
+  }, [])
+
   const deleteSelected = useCallback(async () => {
-    const paths = selectedPathsRef.current.size > 0
+    const selected = selectedPathsRef.current.size > 0
       ? Array.from(selectedPathsRef.current)
       : selectedPathRef.current ? [selectedPathRef.current] : []
+    const paths = normalizeTreePaths(selected)
     if (paths.length === 0) return
 
     // Remember which item to land on after deletion: prefer the item before
@@ -179,7 +184,7 @@ export function useExplorerKeyboard({
     if (currentPathRef.current) {
       loadDirectory(currentPathRef.current, false, fallbackPath)
     }
-  }, [setSelectedPaths, exitSelectMode, showNotif, loadDirectory])
+  }, [setSelectedPaths, exitSelectMode, showNotif, loadDirectory, normalizeTreePaths])
 
   const getRows = () => {
     const root = rootRef.current
@@ -201,6 +206,24 @@ export function useExplorerKeyboard({
     if (path) setSelectedPath(path)
   }
 
+  const moveCursor = (rows: HTMLElement[], index: number) => {
+    if (!rows.length) return
+    const i = Math.max(0, Math.min(index, rows.length - 1))
+    const path = rows[i]?.dataset.path
+    if (!path) return
+    setSelectedPath(path)
+    if (selectModeRef.current === 'NORMAL' || selectAnchorRef.current < 0) return
+
+    const from = Math.min(selectAnchorRef.current, i)
+    const to = Math.max(selectAnchorRef.current, i)
+    const nextSet = new Set(selectBaseRef.current)
+    for (let rowIndex = from; rowIndex <= to; rowIndex++) {
+      const rowPath = rows[rowIndex]?.dataset.path
+      if (rowPath) nextSet.add(rowPath)
+    }
+    setSelectedPaths(nextSet)
+  }
+
   // Handlers read refs at dispatch time (never captured in a binding closure), so
   // bindings stay registered once per focus and always act on fresh state. The
   // table is reassigned each render; the registry actions call through `actionsRef`.
@@ -208,41 +231,11 @@ export function useExplorerKeyboard({
   actionsRef.current = {
     moveDown: () => {
       const rows = getRows()
-      if (!rows.length) return
-      const cur = getCurIndex(rows)
-      const next = cur + 1
-      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(rows, next)
-        const from = Math.min(selectAnchorRef.current, next)
-        const to = Math.max(selectAnchorRef.current, next)
-        const nextSet = new Set(selectBaseRef.current)
-        for (let i = from; i <= to; i++) {
-          const p = rows[i]?.dataset.path
-          if (p) nextSet.add(p)
-        }
-        setSelectedPaths(nextSet)
-      } else {
-        pick(rows, next)
-      }
+      moveCursor(rows, getCurIndex(rows) + 1)
     },
     moveUp: () => {
       const rows = getRows()
-      if (!rows.length) return
-      const cur = getCurIndex(rows)
-      const prev = cur - 1
-      if (selectModeRef.current !== 'NORMAL' && cur >= 0) {
-        pick(rows, prev)
-        const from = Math.min(selectAnchorRef.current, prev)
-        const to = Math.max(selectAnchorRef.current, prev)
-        const nextSet = new Set(selectBaseRef.current)
-        for (let i = from; i <= to; i++) {
-          const p = rows[i]?.dataset.path
-          if (p) nextSet.add(p)
-        }
-        setSelectedPaths(nextSet)
-      } else {
-        pick(rows, prev)
-      }
+      moveCursor(rows, getCurIndex(rows) - 1)
     },
     open: () => {
       const rows = getRows()
@@ -258,16 +251,16 @@ export function useExplorerKeyboard({
         // Vim-style `o` in visual mode: swap cursor to the other end
         const anchor = selectAnchorRef.current
         selectAnchorRef.current = cur
-        pick(rows, anchor)
+        moveCursor(rows, anchor)
       } else {
         // Normal mode: expand / collapse folder
         rows[cur]!.querySelector<HTMLElement>('[data-chevron]')?.click()
       }
     },
-    goTop: () => pick(getRows(), 0),
+    goTop: () => moveCursor(getRows(), 0),
     goBottom: () => {
       const rows = getRows()
-      if (rows.length) pick(rows, rows.length - 1)
+      moveCursor(rows, rows.length - 1)
     },
     goBackDir: () => goBack(),
     goForwardDir: () => goForward(),
@@ -282,6 +275,21 @@ export function useExplorerKeyboard({
       if (next.has(path)) next.delete(path)
       else next.add(path)
       setSelectedPaths(next)
+    },
+    selectAll: () => {
+      const rows = getRows()
+      const paths = rows.flatMap((row) => row.dataset.path ? [row.dataset.path] : [])
+      if (!paths.length) return
+      const current = selectedPathRef.current
+      const cursor = current && paths.includes(current) ? current : paths[0]
+      const cursorIndex = paths.indexOf(cursor)
+      setSelectedPath(cursor)
+      setSelectedPaths(new Set(paths))
+      selectBaseRef.current = new Set()
+      selectAnchorRef.current = cursorIndex
+      setSelectMode('VISUAL_LINE')
+      selectModeRef.current = 'VISUAL_LINE'
+      setGlobalMode('VISUAL_LINE')
     },
     // ── Visual mode toggles ────────────────────────────────────────────────
     toggleVisual: () => {
@@ -359,12 +367,12 @@ export function useExplorerKeyboard({
     halfDown: () => {
       const rows = getRows()
       const cur = getCurIndex(rows)
-      if (rows.length) pick(rows, cur + Math.ceil(rows.length / 2))
+      moveCursor(rows, cur + Math.ceil(rows.length / 2))
     },
     halfUp: () => {
       const rows = getRows()
       const cur = getCurIndex(rows)
-      if (rows.length) pick(rows, cur - Math.ceil(rows.length / 2))
+      moveCursor(rows, cur - Math.ceil(rows.length / 2))
     },
     deleteSelected: () => { void deleteSelected() },
   }
@@ -390,6 +398,11 @@ export function useExplorerKeyboard({
         keys: b.keys,
         description: b.description,
         group: 'Explorer',
+        when: (ctx: { event: KeyboardEvent }) => {
+          const target = ctx.event.target as HTMLElement | null
+          const editable = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT' || target?.isContentEditable
+          return !(editable && b.name === 'escapeDir')
+        },
         action: () => actionsRef.current[b.name]?.(),
       })
     })
@@ -397,6 +410,12 @@ export function useExplorerKeyboard({
       engine.popScope('local')
       for (const id of ids) engine.registry.unregister(id)
       engine.resetBuffer()
+      selectModeRef.current = 'NORMAL'
+      selectAnchorRef.current = -1
+      selectBaseRef.current.clear()
+      setSelectMode('NORMAL')
+      setSelectedPaths(new Set())
+      setGlobalMode('NORMAL')
     }
   }, [isFocused, paneId])
 
@@ -416,6 +435,7 @@ interface Actions {
   refreshDir: () => void
   goHomeDir: () => void
   toggleSelect: () => void
+  selectAll: () => void
   toggleVisual: () => void
   toggleVisualLine: () => void
   yankSelection: () => void

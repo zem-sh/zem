@@ -1,13 +1,13 @@
-use std::sync::Arc;
 use axum::extract::{Extension, Path};
-use axum::routing::{get, post, delete};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 use utoipa::ToSchema;
 
 use super::api_types::*;
 use super::context::AppContext;
-use super::helpers::{Result, forbidden};
+use super::helpers::{forbidden, Result};
 use super::middleware::AuthUser;
 use crate::commands::get_data_dir;
 use crate::types::UserRole;
@@ -37,7 +37,7 @@ pub async fn list_presets() -> Result<Json<ApiResponse<Vec<String>>>> {
     let data_dir = get_data_dir(None);
     let presets = crate::preset::list_presets(&data_dir)
         .map_err(|e| super::helpers::internal_error(format!("Failed to list presets: {}", e)))?;
-    
+
     Ok(Json(ApiResponse { data: presets }))
 }
 
@@ -54,19 +54,21 @@ pub async fn create_preset(
     }
 
     let data_dir = get_data_dir(None);
-    
+
     // Validate TOML content
     let _preset: crate::types::preset::Preset = toml::from_str(&body.content)
         .map_err(|e| super::helpers::bad_request(format!("Invalid TOML content: {}", e)))?;
-    
+
     // Write the preset file
     let presets_dir = crate::constant::paths::get_presets_dir(&data_dir);
-    std::fs::create_dir_all(&presets_dir)
-        .map_err(|e| super::helpers::internal_error(format!("Failed to create presets directory: {}", e)))?;
-    
+    std::fs::create_dir_all(&presets_dir).map_err(|e| {
+        super::helpers::internal_error(format!("Failed to create presets directory: {}", e))
+    })?;
+
     let path = presets_dir.join(format!("{}.toml", body.name));
-    std::fs::write(&path, &body.content)
-        .map_err(|e| super::helpers::internal_error(format!("Failed to write preset file: {}", e)))?;
+    std::fs::write(&path, &body.content).map_err(|e| {
+        super::helpers::internal_error(format!("Failed to write preset file: {}", e))
+    })?;
 
     tracing::info!(
         name = %body.name,
@@ -98,10 +100,11 @@ pub async fn load_preset(
     let data_dir = get_data_dir(None);
     let preset = crate::preset::load_preset_file(&data_dir, &body.name)
         .map_err(|e| super::helpers::bad_request(format!("Failed to load preset: {}", e)))?;
-    
-    let workspace_id = crate::preset::load_preset(&ctx.db, &preset).await
+
+    let workspace_id = crate::preset::load_preset(&ctx.db, &preset)
+        .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to apply preset: {}", e)))?;
-    
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "workspace_id": workspace_id,
@@ -123,7 +126,7 @@ pub async fn delete_preset(
     let data_dir = get_data_dir(None);
     crate::preset::delete_preset(&data_dir, &name)
         .map_err(|e| super::helpers::bad_request(format!("Failed to delete preset: {}", e)))?;
-    
+
     Ok(Json(ApiResponse {
         data: serde_json::json!({
             "deleted": true,

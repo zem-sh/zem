@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SettingsSection, SettingsItem, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 
 interface EnvironmentsTabProps {
   environments: Environment[]
@@ -49,14 +49,14 @@ export function EnvironmentsTab({
 
   return (
     <div className="space-y-2">
-      <SettingsSection title="ENVIRONMENTS">
+      <DialogSection title="ENVIRONMENTS">
         {environments.length === 0 && (
           <p className="text-xs text-muted-foreground p-2">No environments configured.</p>
         )}
         {environments.map((env, i) => (
           <div key={env.id}>
-            {i > 0 && <SettingsSeparator />}
-            <SettingsItem
+            {i > 0 && <DialogSeparator />}
+            <DialogRow
               label={env.name}
               description={env.id === activeEnvironmentId ? 'Active' : ''}
             >
@@ -83,10 +83,10 @@ export function EnvironmentsTab({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-            </SettingsItem>
+            </DialogRow>
           </div>
         ))}
-      </SettingsSection>
+      </DialogSection>
       <div>
         <Button variant="ghost" size="sm" onClick={() => setShowForm(!showForm)} className="gap-1.5">
           <Plus className="size-3.5" /> Add Environment

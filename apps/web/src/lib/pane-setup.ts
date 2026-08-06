@@ -3,6 +3,7 @@ import { register as registerExplorer, setServerUrl as setExplorerServerUrl, set
 import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
 import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
 import { register as registerVersionControl, setAddonApi as setVersionControlAddonApi } from '@zem/version-control-pane'
+import { register as registerNotes, setAddonApi as setNotesAddonApi } from '@zem/markdown-notes-pane'
 import { queryApi, mutationApi } from './api'
 import { requestWsToken, onBaseUrlChange } from './api-client'
 import { useConnectionStore } from '@/store/connection-store'
@@ -18,6 +19,7 @@ export function registerPanes(): void {
   registerEmpty()
   registerStats()
   registerVersionControl()
+  registerNotes()
 
   // Inject addon API into panes. Queries and mutations are distinct
   // self-explanatory endpoints (read-only vs mutating), routed by addon ID.
@@ -35,6 +37,7 @@ export function registerPanes(): void {
   setEmptyAddonApi(addonApiImpl)
   setStatsAddonApi(addonApiImpl)
   setVersionControlAddonApi(addonApiImpl)
+  setNotesAddonApi(addonApiImpl)
 
   // Set up token provider for terminal pane WebSocket connections
   setTerminalTokenProvider(async (kind: string, resourceId?: number) => {

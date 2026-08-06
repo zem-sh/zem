@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
+use crate::resolver::{api_client, resolve_environment, resolve_project_id};
 use crate::table::DockerTable;
-use crate::resolver::{api_client, resolve_project_id, resolve_environment};
 
 #[derive(Subcommand, Clone)]
 pub enum VariableCommand {
@@ -50,15 +50,31 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
     let (client, url) = api_client("local")?;
 
     match cmd {
-        VariableCommand::Ls { project, environment } => {
+        VariableCommand::Ls {
+            project,
+            environment,
+        } => {
             let ws_id = resolve_project_id(&client, &url, &project).await?;
-            let env_name = resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
+            let env_name =
+                resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
 
-            let resp = client.get(format!("{}/api/variable?pid={}&environment={}", url, ws_id, env_name)).send().await?;
+            let resp = client
+                .get(format!(
+                    "{}/api/variable?pid={}&environment={}",
+                    url, ws_id, env_name
+                ))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
-            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&items)?);
+                return Ok(());
+            }
 
             if items.is_empty() {
                 println!("{}", "No environment variables configured.".dimmed());
@@ -76,52 +92,117 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        VariableCommand::Get { project, key, environment } => {
+        VariableCommand::Get {
+            project,
+            key,
+            environment,
+        } => {
             let ws_id = resolve_project_id(&client, &url, &project).await?;
-            let env_name = resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
-            let resp = client.get(format!("{}/api/variable?pid={}&key={}&environment={}", url, ws_id, key, env_name)).send().await?;
+            let env_name =
+                resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
+            let resp = client
+                .get(format!(
+                    "{}/api/variable?pid={}&key={}&environment={}",
+                    url, ws_id, key, env_name
+                ))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let v = &body["data"];
-            println!("{}={} ({})", v["key"].as_str().unwrap_or("").cyan(),
-                v["value"].as_str().unwrap_or(""), v["environment"].as_str().unwrap_or("").dimmed());
+            println!(
+                "{}={} ({})",
+                v["key"].as_str().unwrap_or("").cyan(),
+                v["value"].as_str().unwrap_or(""),
+                v["environment"].as_str().unwrap_or("").dimmed()
+            );
         }
 
-        VariableCommand::Set { project, key, value, environment } => {
+        VariableCommand::Set {
+            project,
+            key,
+            value,
+            environment,
+        } => {
             let ws_id = resolve_project_id(&client, &url, &project).await?;
-            let env_name = resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
+            let env_name =
+                resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
             let resp = client.put(format!("{}/api/variable", url))
                 .json(&serde_json::json!({ "project_id": ws_id, "key": key, "value": value, "environment": env_name }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let v = &body["data"];
-            println!("{} Set {}={} ({})", "✓".green().bold(),
+            println!(
+                "{} Set {}={} ({})",
+                "✓".green().bold(),
                 v["key"].as_str().unwrap_or("").cyan(),
                 v["value"].as_str().unwrap_or(""),
-                v["environment"].as_str().unwrap_or("").dimmed());
+                v["environment"].as_str().unwrap_or("").dimmed()
+            );
         }
 
-        VariableCommand::Remove { project, key, environment } => {
+        VariableCommand::Remove {
+            project,
+            key,
+            environment,
+        } => {
             let ws_id = resolve_project_id(&client, &url, &project).await?;
-            let env_name = resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
-            client.delete(format!("{}/api/variable?pid={}&key={}&environment={}", url, ws_id, key, env_name)).send().await?;
+            let env_name =
+                resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
+            client
+                .delete(format!(
+                    "{}/api/variable?pid={}&key={}&environment={}",
+                    url, ws_id, key, env_name
+                ))
+                .send()
+                .await?;
 
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
-            println!("{} Removed '{}' from '{}'", "✓".green().bold(), key.cyan(), env_name.dimmed());
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
+            println!(
+                "{} Removed '{}' from '{}'",
+                "✓".green().bold(),
+                key.cyan(),
+                env_name.dimmed()
+            );
         }
 
-        VariableCommand::Current { project, environment } => {
+        VariableCommand::Current {
+            project,
+            environment,
+        } => {
             let ws_id = resolve_project_id(&client, &url, &project).await?;
-            let env_name = resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
-            let resp = client.get(format!("{}/api/variable/resolve?pid={}&environment={}", url, ws_id, env_name)).send().await?;
+            let env_name =
+                resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
+            let resp = client
+                .get(format!(
+                    "{}/api/variable/resolve?pid={}&environment={}",
+                    url, ws_id, env_name
+                ))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let data = &body["data"];
             if data.is_null() || data.as_object().is_some_and(|m| m.is_empty()) {

@@ -8,7 +8,7 @@ use crate::constants::FOLDER_ICON;
 /// from the admin action panel.
 pub fn current_dir() -> Action {
     Action::new("current_dir")
-        .query()
+        .read_only()
         .location("statusbar-left")
         .title("Current Directory")
         .icon(FOLDER_ICON)

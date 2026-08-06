@@ -7,7 +7,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::api_types::{ApiResponse, ListResponse, validate_name};
+use super::api_types::{validate_name, ApiResponse, ListResponse};
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
@@ -32,7 +32,10 @@ pub fn router(ctx: Arc<AppContext>) -> Router<()> {
         .route("/{id}/focus", put(set_workspace_focus))
         .route("/{id}/lock", post(lock_workspace))
         .route("/{id}/unlock", post(unlock_workspace))
-        .route("/{id}/users", get(list_workspace_users).post(add_workspace_user))
+        .route(
+            "/{id}/users",
+            get(list_workspace_users).post(add_workspace_user),
+        )
         .route("/{id}/users/{user_id}", delete(remove_workspace_user))
         .layer(Extension(ctx))
 }
@@ -56,7 +59,10 @@ async fn create_workspace(
     validate_name(&body.name).map_err(bad_request)?;
     let owner_id = &auth.uuid;
 
-    let workspace = ctx.db.create_workspace(&body.name, owner_id, body.base_directory.as_deref()).await?;
+    let workspace = ctx
+        .db
+        .create_workspace(&body.name, owner_id, body.base_directory.as_deref())
+        .await?;
 
     let project = crate::types::Project::new("Project".to_string(), workspace.id);
     let _ = ctx.db.upsert_project(&project).await?;
@@ -91,7 +97,10 @@ async fn get_workspace(
     };
 
     Ok(Json(ApiResponse {
-        data: WorkspaceDetail { workspace, role: role.to_string() },
+        data: WorkspaceDetail {
+            workspace,
+            role: role.to_string(),
+        },
     }))
 }
 
@@ -146,7 +155,9 @@ async fn set_workspace_base_directory(
 ) -> Result<StatusCode> {
     check_workspace_access(&ctx, id, &auth, &Permission::Write).await?;
 
-    ctx.db.set_workspace_base_directory(id, body.base_directory.as_deref()).await?;
+    ctx.db
+        .set_workspace_base_directory(id, body.base_directory.as_deref())
+        .await?;
     tracing::info!(
         workspace_id = id,
         base_directory = body.base_directory.as_deref().unwrap_or(""),
@@ -179,23 +190,29 @@ async fn set_workspace_focus(
                 user = %auth.username,
                 "workspace project focused"
             );
-            let event_payload =
-                serde_json::json!({ "workspace_id": id, "project_id": project_id });
+            let event_payload = serde_json::json!({ "workspace_id": id, "project_id": project_id });
             ctx.broadcast_event("project_focused", &event_payload, Some(id));
             // Notify addons of the new CWD for reactive status updates (e.g. git_branch).
             // Use the fully resolved CWD (project cwd → base_directory → workspace
             // base_directory) so addons see the same directory the file watcher uses.
-            let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+            let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id)
+                .await
                 .unwrap_or_default();
-            ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-                "pane_id": 0,
-                "cwd": cwd,
-                "workspace_id": id,
-            })).await;
+            ctx.addon_manager
+                .fire_app_event(
+                    "cwd_changed",
+                    &serde_json::json!({
+                        "pane_id": 0,
+                        "cwd": cwd,
+                        "workspace_id": id,
+                    }),
+                )
+                .await;
 
             // Update the file watcher if anyone is connected to this workspace.
             if ctx.presence.has_connections(id).await {
-                let resolved = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+                let resolved = super::helpers::resolve_project_cwd(&ctx.db, project_id)
+                    .await
                     .unwrap_or_default();
                 if !resolved.is_empty() {
                     ctx.file_watcher.update_cwd(id, &resolved).await;

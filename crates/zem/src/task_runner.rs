@@ -36,8 +36,13 @@ impl TaskRunner {
             .await?
             .context("task not found")?;
 
-        if !task.allowed_runners.is_empty() && !task.allowed_runners.contains(&user_id.to_string()) {
-            anyhow::bail!("user '{}' is not allowed to run task '{}'", user_id, task_name);
+        if !task.allowed_runners.is_empty() && !task.allowed_runners.contains(&user_id.to_string())
+        {
+            anyhow::bail!(
+                "user '{}' is not allowed to run task '{}'",
+                user_id,
+                task_name
+            );
         }
 
         let run = db.create_task_run(project_id, task_name, user_id).await?;
@@ -55,8 +60,13 @@ impl TaskRunner {
 
         // Validate cwd is within project's base_directory
         if !cwd.is_empty() {
-            let project = db.get_project(project_id).await?.ok_or_else(|| anyhow::anyhow!("project not found"))?;
-            if let Err(e) = crate::util::path::validate_task_cwd(&cwd, project.base_directory.as_deref()) {
+            let project = db
+                .get_project(project_id)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("project not found"))?;
+            if let Err(e) =
+                crate::util::path::validate_task_cwd(&cwd, project.base_directory.as_deref())
+            {
                 anyhow::bail!("task cwd validation failed: {}", e);
             }
         }
@@ -187,13 +197,24 @@ impl TaskRunner {
         }
     }
 
-    async fn resolve_variables(&self, db: &Arc<Database>, project_id: i32, command: &str) -> String {
+    async fn resolve_variables(
+        &self,
+        db: &Arc<Database>,
+        project_id: i32,
+        command: &str,
+    ) -> String {
         let env_name = "development";
-        let vars = db.resolve_variable(project_id, env_name).await.unwrap_or_default();
+        let vars = db
+            .resolve_variable(project_id, env_name)
+            .await
+            .unwrap_or_default();
 
         let project = db.get_project(project_id).await.ok().flatten();
         let project_name = project.as_ref().map(|p| p.name.as_str()).unwrap_or("");
-        let cwd = project.as_ref().and_then(|p| p.cwd.as_deref()).unwrap_or("");
+        let cwd = project
+            .as_ref()
+            .and_then(|p| p.cwd.as_deref())
+            .unwrap_or("");
 
         let mut result = command.to_string();
 

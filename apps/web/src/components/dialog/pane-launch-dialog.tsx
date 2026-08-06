@@ -9,7 +9,7 @@ import { paneRegistry, type PaneLaunchField } from '@zem/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { createPane } from '@/lib/queries'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { SettingsSeparator } from './settings/shared'
+import { DialogSeparator } from './shared'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (
@@ -221,11 +221,11 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                   value={values[field.key]}
                   onChange={(v) => setField(field.key, v)}
                 />
-                {index < fields.length - 1 && <SettingsSeparator />}
+                {index < fields.length - 1 && <DialogSeparator />}
               </div>
             ))}
 
-            <SettingsSeparator />
+            <DialogSeparator />
 
             {kindPresets.length > 0 && (
               <div>

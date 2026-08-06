@@ -42,7 +42,10 @@ pub async fn auth_middleware(
 ) -> Response {
     let path = req.uri().path().to_string();
 
-    if SKIP_AUTH_PREFIXES.iter().any(|prefix| path.starts_with(prefix)) {
+    if SKIP_AUTH_PREFIXES
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+    {
         return next.run(req).await;
     }
 
@@ -65,7 +68,11 @@ pub async fn auth_middleware(
 
     match ctx.db.get_user(&user_uuid).await {
         Ok(Some(user)) => {
-            req.extensions_mut().insert(AuthUser { uuid: user_uuid, username: user.username, role: user.role });
+            req.extensions_mut().insert(AuthUser {
+                uuid: user_uuid,
+                username: user.username,
+                role: user.role,
+            });
             next.run(req).await
         }
         Ok(None) => {
@@ -76,11 +83,7 @@ pub async fn auth_middleware(
             );
             (StatusCode::UNAUTHORIZED, "Invalid user UUID").into_response()
         }
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to verify user",
-        )
-            .into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to verify user").into_response(),
     }
 }
 
@@ -91,17 +94,18 @@ async fn ws_auth_middleware(
     next: axum::middleware::Next,
 ) -> Response {
     // Extract token from query params
-    let token_id = req
-        .uri()
-        .query()
-        .and_then(|q| {
-            q.split('&').find_map(|pair| {
-                let mut parts = pair.splitn(2, '=');
-                let key = parts.next()?;
-                let value = parts.next()?;
-                if key == "token" { Some(value.to_string()) } else { None }
-            })
-        });
+    let token_id = req.uri().query().and_then(|q| {
+        q.split('&').find_map(|pair| {
+            let mut parts = pair.splitn(2, '=');
+            let key = parts.next()?;
+            let value = parts.next()?;
+            if key == "token" {
+                Some(value.to_string())
+            } else {
+                None
+            }
+        })
+    });
 
     let token_id = match token_id {
         Some(t) => t,
@@ -133,10 +137,6 @@ async fn ws_auth_middleware(
             next.run(req).await
         }
         Ok(None) => (StatusCode::UNAUTHORIZED, "Invalid user").into_response(),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to verify user",
-        )
-            .into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Failed to verify user").into_response(),
     }
 }

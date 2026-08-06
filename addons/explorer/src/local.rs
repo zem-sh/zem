@@ -46,11 +46,7 @@ pub fn list_dir_contents(path: &Path, show_hidden: bool) -> Result<Vec<DirEntry>
         });
     }
 
-    entries.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
 
     Ok(entries)
 }
@@ -61,14 +57,30 @@ pub struct SearchDirHit {
     pub name: String,
 }
 
-pub fn search_dirs_impl(root: &Path, query: &str, limit: usize) -> Result<Vec<SearchDirHit>, String> {
+pub fn search_dirs_impl(
+    root: &Path,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<SearchDirHit>, String> {
     if query.is_empty() {
         return list_children(root, limit);
     }
 
     let query_lower = query.to_lowercase();
     let mut scored_hits: Vec<(SearchDirHit, i32)> = Vec::new();
-    let skip_dirs: &[&str] = &["node_modules", ".git", ".cache", "__pycache__", ".npm", ".yarn", "target", "dist", "build", ".local", ".config"];
+    let skip_dirs: &[&str] = &[
+        "node_modules",
+        ".git",
+        ".cache",
+        "__pycache__",
+        ".npm",
+        ".yarn",
+        "target",
+        "dist",
+        "build",
+        ".local",
+        ".config",
+    ];
 
     collect_matching_dirs(root, &query_lower, skip_dirs, &mut scored_hits, 3);
 
@@ -144,7 +156,8 @@ fn collect_matching_dirs(
             let idx = name_lower.find(query_lower).unwrap_or(0);
             let before_ok = idx == 0 || !name_lower.as_bytes()[idx - 1].is_ascii_alphanumeric();
             let after_idx = idx + query_lower.len();
-            let after_ok = after_idx >= name_lower.len() || !name_lower.as_bytes()[after_idx].is_ascii_alphanumeric();
+            let after_ok = after_idx >= name_lower.len()
+                || !name_lower.as_bytes()[after_idx].is_ascii_alphanumeric();
             score += if before_ok && after_ok { 3000 } else { 500 };
         } else {
             if max_depth > 1 {

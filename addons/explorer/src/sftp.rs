@@ -68,10 +68,7 @@ async fn connect(config: &SftpConfig) -> Result<SftpSession, String> {
     Ok(sftp)
 }
 
-pub async fn sftp_list_directory(
-    config: &SftpConfig,
-    path: &str,
-) -> Result<Vec<DirEntry>, String> {
+pub async fn sftp_list_directory(config: &SftpConfig, path: &str) -> Result<Vec<DirEntry>, String> {
     let sftp = connect(config).await?;
     let dir_path = if path.is_empty() { "/" } else { path };
 
@@ -98,11 +95,7 @@ pub async fn sftp_list_directory(
         });
     }
 
-    result.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    result.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
 
     Ok(result)
 }

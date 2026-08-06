@@ -37,7 +37,10 @@ impl AddonManager {
 
         {
             let mut sessions = self.active_sessions.lock().await;
-            sessions.entry(pane.to_string()).or_default().insert(pane_id);
+            sessions
+                .entry(pane.to_string())
+                .or_default()
+                .insert(pane_id);
         }
 
         tracing::info!(
@@ -47,18 +50,25 @@ impl AddonManager {
             "addon pane session created"
         );
 
-        let collection = resp.get("collection")
+        let collection = resp
+            .get("collection")
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string());
-        let extra_str = resp.get("extra")
+        let extra_str = resp
+            .get("extra")
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
         Ok((extra_str, collection))
     }
 
-    pub async fn on_destroy(&self, pane: &str, pane_id: i32, reason: &str) -> Result<(), AddonError> {
+    pub async fn on_destroy(
+        &self,
+        pane: &str,
+        pane_id: i32,
+        reason: &str,
+    ) -> Result<(), AddonError> {
         let entry = match self.entry_for_pane(pane) {
             Ok(e) => e,
             Err(e) => {
@@ -133,18 +143,12 @@ impl AddonManager {
             )));
         }
 
-        let rx = client
-            .subscribe_output(pane_id)
-            .await
-            .map_err(|e| {
-                if let Some(ae) = e.downcast_ref::<AddonError>() {
-                    return ae.clone();
-                }
-                AddonError::process_dead(format!(
-                    "addon '{}' stopped responding: {:#}",
-                    short_key, e
-                ))
-            })?;
+        let rx = client.subscribe_output(pane_id).await.map_err(|e| {
+            if let Some(ae) = e.downcast_ref::<AddonError>() {
+                return ae.clone();
+            }
+            AddonError::process_dead(format!("addon '{}' stopped responding: {:#}", short_key, e))
+        })?;
 
         let (tx, output_rx) = mpsc::channel(256);
         let stream_id = self.stream_manager().register(pane_id, tx.clone()).await;
@@ -166,14 +170,17 @@ impl AddonManager {
             }
             if let Some(size) = stream_mgr.unregister(pane_id, stream_id).await {
                 let _ = client_resize
-                    .request("on_resize", serde_json::json!({
-                        "pane_id": pane_id,
-                        "pane": pane_clone,
-                        "cols": size.cols,
-                        "rows": size.rows,
-                        "width_px": size.width_px,
-                        "height_px": size.height_px,
-                    }))
+                    .request(
+                        "on_resize",
+                        serde_json::json!({
+                            "pane_id": pane_id,
+                            "pane": pane_clone,
+                            "cols": size.cols,
+                            "rows": size.rows,
+                            "width_px": size.width_px,
+                            "height_px": size.height_px,
+                        }),
+                    )
                     .await;
             }
         });
@@ -181,7 +188,12 @@ impl AddonManager {
         Ok((output_rx, stream_id))
     }
 
-    pub async fn write_input(&self, pane: &str, pane_id: i32, data: &[u8]) -> Result<(), AddonError> {
+    pub async fn write_input(
+        &self,
+        pane: &str,
+        pane_id: i32,
+        data: &[u8],
+    ) -> Result<(), AddonError> {
         let entry = self
             .entry_for_pane(pane)
             .map_err(|e| AddonError::internal(e.to_string()))?;
@@ -190,11 +202,11 @@ impl AddonManager {
         use base64::Engine;
         self.client_request(
             &short_key,
-            "execute_command",
+            "write_input",
             serde_json::json!({
                 "pane_id": pane_id,
                 "pane": pane,
-                "command": "input",
+                "cwd": "",
                 "payload": base64::engine::general_purpose::STANDARD.encode(data),
             }),
         )

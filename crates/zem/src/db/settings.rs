@@ -4,12 +4,10 @@ use super::Database;
 
 impl Database {
     pub async fn get_setting(&self, key: &str) -> Result<Option<String>> {
-        let row = sqlx::query_as::<_, (String,)>(
-            "SELECT value FROM app_settings WHERE key = ?1",
-        )
-        .bind(key)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = sqlx::query_as::<_, (String,)>("SELECT value FROM app_settings WHERE key = ?1")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
         Ok(row.map(|r| r.0))
     }
 

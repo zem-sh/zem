@@ -1,3 +1,5 @@
+export { DialogLayout, type DialogNavItem } from './dialog-layout'
+export { DialogSection, DialogRow, DialogSeparator, ColorPickerField } from './shared'
 export { SettingsDialog } from './settings'
 export { ProjectSettingsDialog } from './project-settings'
 export { ProjectToolsDialog } from './project-tools'

@@ -35,8 +35,8 @@ pub async fn list_directory(params: &serde_json::Value) -> Result<Vec<DirEntry>,
                 s3_list_directory(&config, path).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_list_directory(&config, path).await
             }
             _ => list_dir_contents(Path::new(path), show_hidden),
@@ -59,8 +59,8 @@ pub async fn read_file(params: &serde_json::Value) -> Result<String, String> {
                 s3_read_file(&config, path).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_read_file(&config, path).await
             }
             _ => {
@@ -96,8 +96,8 @@ pub async fn write_file(params: &serde_json::Value) -> Result<(), String> {
                 s3_write_file(&config, path, content).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_write_file(&config, path, content).await
             }
             _ => {
@@ -132,8 +132,8 @@ pub async fn delete_entry(params: &serde_json::Value) -> Result<(), String> {
                 s3_delete_entry(&config, path).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_delete_entry(&config, path).await
             }
             _ => {
@@ -179,8 +179,8 @@ pub async fn rename_entry(params: &serde_json::Value) -> Result<(), String> {
                 s3_rename_entry(&config, from, to).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_rename_entry(&config, from, to).await
             }
             _ => {
@@ -223,8 +223,8 @@ pub async fn create_directory(params: &serde_json::Value) -> Result<(), String> 
                 s3_create_directory(&config, path).await
             }
             Some("sftp") => {
-                let config: SftpConfig =
-                    serde_json::from_value(conn).map_err(|e| format!("sftp config error: {}", e))?;
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
                 sftp_create_directory(&config, path).await
             }
             _ => std::fs::create_dir_all(Path::new(path)).map_err(|e| e.to_string()),

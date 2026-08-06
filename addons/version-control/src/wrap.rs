@@ -1,5 +1,5 @@
 /// Generate the boilerplate closure that extracts `cwd`, `payload`, and
-/// `pane_id` from a `CommandRequest` and forwards them to a typed handler,
+/// `pane_id` from a `OperationRequest` and forwards them to a typed handler,
 /// mapping the handler's `String` error into a coded `AddonError`.
 ///
 /// Usage: `.query("name", wrap!(handle_get_status))`

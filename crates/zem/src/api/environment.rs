@@ -1,15 +1,15 @@
-use std::sync::Arc;
 use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
 use axum::routing::{delete, get};
 use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 use utoipa::IntoParams;
 
 use super::api_types::{ApiResponse, CreateEnvironmentBody, ListResponse};
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{Result, get_workspace_id_for_project};
+use super::helpers::{get_workspace_id_for_project, Result};
 use super::middleware::AuthUser;
 
 use crate::db::Environment;
@@ -35,7 +35,9 @@ pub async fn list_environments(
 ) -> Result<Json<ApiResponse<ListResponse<Environment>>>> {
     let pid = params.pid.unwrap_or(0);
     let envs = ctx.db.list_environments(pid).await?;
-    Ok(Json(ApiResponse { data: ListResponse { items: envs } }))
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: envs },
+    }))
 }
 
 #[utoipa::path(post, path = "/api/environment", tag = "environments",
@@ -59,8 +61,11 @@ pub async fn create_environment(
     let env = ctx.db.create_environment(pid, &body.name).await?;
     let ws_id = get_workspace_id_for_project(&ctx.db, pid).await;
 
-    let event_payload = serde_json::json!({ "environment_id": env.id, "project_id": pid, "workspace_id": ws_id });
-    ctx.addon_manager.fire_app_event("environment_created", &event_payload).await;
+    let event_payload =
+        serde_json::json!({ "environment_id": env.id, "project_id": pid, "workspace_id": ws_id });
+    ctx.addon_manager
+        .fire_app_event("environment_created", &event_payload)
+        .await;
     ctx.broadcast_event("environment_created", &event_payload, ws_id);
 
     tracing::info!(
@@ -85,7 +90,9 @@ pub async fn delete_environment(
     ctx.db.delete_environment(id).await?;
 
     let event_payload = serde_json::json!({ "environment_id": id });
-    ctx.addon_manager.fire_app_event("environment_deleted", &event_payload).await;
+    ctx.addon_manager
+        .fire_app_event("environment_deleted", &event_payload)
+        .await;
     ctx.broadcast_event("environment_deleted", &event_payload, None);
 
     tracing::info!(

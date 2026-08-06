@@ -1,9 +1,9 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::commands::{tab, pane, task, environment, variable};
-use crate::table::DockerTable;
+use crate::commands::{environment, pane, tab, task, variable};
 use crate::resolver::api_client;
+use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum ProjectCommand {
@@ -27,9 +27,7 @@ pub enum ProjectCommand {
         connection: String,
     },
     /// Get project details
-    Get {
-        id: i32,
-    },
+    Get { id: i32 },
     /// Update a project
     Update {
         id: i32,
@@ -41,9 +39,7 @@ pub enum ProjectCommand {
         base_directory: Option<String>,
     },
     /// Delete a project
-    Rm {
-        id: i32,
-    },
+    Rm { id: i32 },
 
     // ─── Nested subcommands ─────────────────────────────────────────────
     /// Tab management
@@ -79,11 +75,20 @@ pub enum ProjectCommand {
 
 pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        ProjectCommand::Ls { workspace, connection } => {
+        ProjectCommand::Ls {
+            workspace,
+            connection,
+        } => {
             let (client, url) = api_client(&connection)?;
-            let resp = client.get(format!("{}/api/project?workspace_id={}", url, workspace)).send().await?;
+            let resp = client
+                .get(format!("{}/api/project?workspace_id={}", url, workspace))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
             if json {
                 println!("{}", serde_json::to_string(&items)?);
@@ -108,7 +113,13 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
             Ok(())
         }
 
-        ProjectCommand::Create { name, workspace, cwd, base_directory, connection } => {
+        ProjectCommand::Create {
+            name,
+            workspace,
+            cwd,
+            base_directory,
+            connection,
+        } => {
             let (client, url) = api_client(&connection)?;
             let resp = client
                 .post(format!("{}/api/project", url))
@@ -134,7 +145,10 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
 
         ProjectCommand::Get { id } => {
             let (client, url) = api_client("local")?;
-            let resp = client.get(format!("{}/api/project/{}", url, id)).send().await?;
+            let resp = client
+                .get(format!("{}/api/project/{}", url, id))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
             if json {
@@ -146,12 +160,20 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
             println!("Project: {}", project["name"].as_str().unwrap_or("").cyan());
             println!("  ID: {}", project["id"]);
             println!("  CWD: {}", project["cwd"].as_str().unwrap_or("-"));
-            println!("  Base Directory: {}", project["base_directory"].as_str().unwrap_or("-"));
+            println!(
+                "  Base Directory: {}",
+                project["base_directory"].as_str().unwrap_or("-")
+            );
             println!("  Pinned: {}", project["pinned"]);
             Ok(())
         }
 
-        ProjectCommand::Update { id, name, cwd, base_directory } => {
+        ProjectCommand::Update {
+            id,
+            name,
+            cwd,
+            base_directory,
+        } => {
             let (client, url) = api_client("local")?;
             let resp = client
                 .put(format!("{}/api/project/{}", url, id))
@@ -171,10 +193,16 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
 
         ProjectCommand::Rm { id } => {
             let (client, url) = api_client("local")?;
-            client.delete(format!("{}/api/project/{}", url, id)).send().await?;
+            client
+                .delete(format!("{}/api/project/{}", url, id))
+                .send()
+                .await?;
 
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
                 return Ok(());
             }
 

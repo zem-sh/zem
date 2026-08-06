@@ -98,7 +98,11 @@ impl super::Database {
     /// made unique by appending a numeric suffix on collision.
     pub async fn create_user_collection(&self, name: &str) -> Result<Collection> {
         let base = slugify(name);
-        let base = if base.is_empty() { "collection".to_string() } else { base };
+        let base = if base.is_empty() {
+            "collection".to_string()
+        } else {
+            base
+        };
 
         let mut id = base.clone();
         let mut n = 2;
@@ -111,13 +115,11 @@ impl super::Database {
             n += 1;
         }
 
-        sqlx::query(
-            "INSERT INTO collections (id, name, managed_by) VALUES (?1, ?2, 'user')",
-        )
-        .bind(&id)
-        .bind(name)
-        .execute(&self.pool)
-        .await?;
+        sqlx::query("INSERT INTO collections (id, name, managed_by) VALUES (?1, ?2, 'user')")
+            .bind(&id)
+            .bind(name)
+            .execute(&self.pool)
+            .await?;
 
         Ok(Collection {
             id,
@@ -129,7 +131,12 @@ impl super::Database {
         })
     }
 
-    pub async fn update_collection(&self, id: &str, name: Option<&str>, enabled: Option<bool>) -> Result<()> {
+    pub async fn update_collection(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        enabled: Option<bool>,
+    ) -> Result<()> {
         if let Some(name) = name {
             sqlx::query("UPDATE collections SET name = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2")
                 .bind(name)
@@ -156,7 +163,12 @@ impl super::Database {
     }
 
     /// Upsert an addon-managed collection row (auto-registered from a manifest).
-    pub async fn upsert_addon_collection(&self, addon_id: &str, source_id: &str, name: &str) -> Result<()> {
+    pub async fn upsert_addon_collection(
+        &self,
+        addon_id: &str,
+        source_id: &str,
+        name: &str,
+    ) -> Result<()> {
         let id = format!("{}:{}", addon_id, source_id);
         sqlx::query(
             "INSERT INTO collections (id, name, managed_by, addon_id, source_id)
@@ -280,20 +292,21 @@ impl super::Database {
         // Only assign collections that exist on this server. Presets can
         // reference collections from addons not installed here (or ones that
         // were deleted), and the FK would otherwise reject the insert.
-        let existing: std::collections::HashSet<String> = sqlx::query_scalar::<_, String>(
-            "SELECT id FROM collections",
-        )
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .collect();
+        let existing: std::collections::HashSet<String> =
+            sqlx::query_scalar::<_, String>("SELECT id FROM collections")
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .collect();
         for c in collections {
             if existing.contains(c) {
-                sqlx::query("INSERT INTO pane_collections (pane_id, collection_id) VALUES (?1, ?2)")
-                    .bind(pane_id)
-                    .bind(c)
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(
+                    "INSERT INTO pane_collections (pane_id, collection_id) VALUES (?1, ?2)",
+                )
+                .bind(pane_id)
+                .bind(c)
+                .execute(&mut *tx)
+                .await?;
             }
         }
         tx.commit().await?;
@@ -301,7 +314,9 @@ impl super::Database {
     }
 
     /// All explicit assignments as `pane_id -> collection ids` (for batch reads).
-    pub async fn all_pane_collections(&self) -> Result<std::collections::HashMap<i32, Vec<String>>> {
+    pub async fn all_pane_collections(
+        &self,
+    ) -> Result<std::collections::HashMap<i32, Vec<String>>> {
         let rows = sqlx::query_as::<_, (i32, String)>(
             "SELECT pane_id, collection_id FROM pane_collections",
         )
@@ -321,7 +336,10 @@ impl super::Database {
     /// the addon-managed collection rows, so rules keyed by the addon's manifest
     /// id still match. Panes whose addon declares neither a default collection
     /// nor a matching source id will only match rules keyed by the pane kind.
-    pub async fn resolve_pane_collections_for_pane(&self, pane: &crate::Pane) -> Result<Vec<String>> {
+    pub async fn resolve_pane_collections_for_pane(
+        &self,
+        pane: &crate::Pane,
+    ) -> Result<Vec<String>> {
         let rules = self.all_collection_rules().await?;
         let addon_infos = self.addon_collection_infos().await?;
         let explicit = self.get_pane_collections(pane.id).await?;
@@ -361,7 +379,10 @@ impl super::Database {
 
     // ── Workspace overrides ────────────────────────────────────────────────
 
-    pub async fn get_workspace_collection_overrides(&self, workspace_id: i32) -> Result<Vec<CollectionOverride>> {
+    pub async fn get_workspace_collection_overrides(
+        &self,
+        workspace_id: i32,
+    ) -> Result<Vec<CollectionOverride>> {
         let rows = sqlx::query_as::<_, (i32, String, bool)>(
             "SELECT workspace_id, collection_id, enabled FROM collection_overrides WHERE workspace_id = ?1 ORDER BY collection_id",
         )
@@ -379,7 +400,11 @@ impl super::Database {
             .collect())
     }
 
-    pub async fn set_workspace_collection_overrides(&self, workspace_id: i32, overrides: &[CollectionOverride]) -> Result<()> {
+    pub async fn set_workspace_collection_overrides(
+        &self,
+        workspace_id: i32,
+        overrides: &[CollectionOverride],
+    ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query("DELETE FROM collection_overrides WHERE workspace_id = ?1")
@@ -404,7 +429,10 @@ impl super::Database {
 
     /// Effective collections for a workspace: global `enabled` merged with
     /// per-workspace overrides (override wins).
-    pub async fn list_effective_collections(&self, workspace_id: Option<i32>) -> Result<Vec<EffectiveCollection>> {
+    pub async fn list_effective_collections(
+        &self,
+        workspace_id: Option<i32>,
+    ) -> Result<Vec<EffectiveCollection>> {
         let collections = self.list_collections().await?;
         let overrides = if let Some(ws_id) = workspace_id {
             self.get_workspace_collection_overrides(ws_id).await?
@@ -479,7 +507,9 @@ pub fn resolve_pane_collections(
                 None => true,
                 Some(ws) => pane_workspace_id == Some(ws),
             };
-            addon_match && workspace_match && rule_matches(r, pane_kind, pane_cwd, pane_name, pane_status, extra)
+            addon_match
+                && workspace_match
+                && rule_matches(r, pane_kind, pane_cwd, pane_name, pane_status, extra)
         })
         .collect();
     matched.sort_by_key(|r| r.priority);

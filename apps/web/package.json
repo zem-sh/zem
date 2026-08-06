@@ -33,6 +33,7 @@
     "@zem/explorer-pane": "workspace:*",
     "@zem/keybinding": "workspace:*",
     "@zem/keyboard": "workspace:*",
+    "@zem/markdown-notes-pane": "workspace:*",
     "@zem/pane": "workspace:*",
     "@zem/stats-pane": "workspace:*",
     "@zem/terminal": "workspace:*",

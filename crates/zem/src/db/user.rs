@@ -71,5 +71,4 @@ impl Database {
         }
         Ok(users)
     }
-
 }

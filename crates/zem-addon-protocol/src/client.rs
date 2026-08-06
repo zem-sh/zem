@@ -9,7 +9,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{mpsc, Mutex};
 
 use crate::framing::{read_message, write_message};
 use crate::{JsonMessage, OutputEvent};
@@ -46,7 +46,11 @@ impl JsonClient {
     }
 
     /// Send a request and await its response.
-    pub async fn request(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+    pub async fn request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value> {
         let mut inner = self.inner.lock().await;
 
         if inner.reader.is_none() {
@@ -117,7 +121,11 @@ impl JsonClient {
         let mut buf_reader = AsyncBufReader::new(reader);
         let ack = match read_message(&mut buf_reader).await? {
             Some(m) => m,
-            None => return Err(anyhow::anyhow!("connection closed before subscribe_output ack")),
+            None => {
+                return Err(anyhow::anyhow!(
+                    "connection closed before subscribe_output ack"
+                ))
+            }
         };
         if let Some(err) = ack.error {
             return Err(anyhow::Error::new(err));
@@ -134,7 +142,9 @@ impl JsonClient {
                     continue;
                 }
                 let Some(params) = msg.params else { continue };
-                let Ok(event) = serde_json::from_value::<OutputEvent>(params) else { continue };
+                let Ok(event) = serde_json::from_value::<OutputEvent>(params) else {
+                    continue;
+                };
                 if tx.send(event).await.is_err() {
                     break;
                 }

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use base64::{Engine as _, engine::general_purpose};
+use base64::{engine::general_purpose, Engine as _};
 use git2::{Oid, Repository};
 
 pub trait IntoStringError<T> {
@@ -71,5 +71,3 @@ pub fn get_ahead_behind_counts(repo: &Repository, branch: &str) -> ((i32, i32), 
         Err(_) => ((0, 0), true),
     }
 }
-
-

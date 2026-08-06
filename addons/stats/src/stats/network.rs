@@ -33,7 +33,11 @@ impl Tracker {
         } else {
             (0, 0)
         };
-        *self = Tracker { bytes_sent: total_sent, bytes_recv: total_recv, timestamp: now };
+        *self = Tracker {
+            bytes_sent: total_sent,
+            bytes_recv: total_recv,
+            timestamp: now,
+        };
 
         json!({ "bytes_sent": upload, "bytes_recv": download })
     }

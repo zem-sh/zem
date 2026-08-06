@@ -10,7 +10,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use tokio::sync::Mutex;
 use zem_addon_protocol::JsonClient;
 
@@ -19,7 +19,7 @@ use stream_manager::PaneStreamManager;
 
 pub use commands::AddonMeta;
 pub use info::*;
-pub use manifest::CommandKind;
+pub use manifest::OperationKind;
 pub use zem_addon_protocol::AddonError;
 
 pub struct AddonEntry {
@@ -86,7 +86,9 @@ impl AddonManager {
             if !path.is_dir() {
                 continue;
             }
-            if let Some(entry) = load_single_addon(&path, db_endpoint, log_level, &mut pane_map).await? {
+            if let Some(entry) =
+                load_single_addon(&path, db_endpoint, log_level, &mut pane_map).await?
+            {
                 addons.insert(entry.0, entry.1);
             }
         }
@@ -124,10 +126,9 @@ impl AddonManager {
             )));
         }
 
-        let entry = self
-            .addons
-            .get(short_key)
-            .ok_or_else(|| AddonError::process_dead(format!("addon '{}' is unavailable", short_key)))?;
+        let entry = self.addons.get(short_key).ok_or_else(|| {
+            AddonError::process_dead(format!("addon '{}' is unavailable", short_key))
+        })?;
 
         match entry.client.request(method, params).await {
             Ok(v) => Ok(v),
@@ -253,10 +254,7 @@ async fn kill_orphan_addons() {
                 }
                 if let Ok(pid) = pid_str.parse::<i32>() {
                     if pid != current_pid {
-                        tracing::info!(
-                            "Killing orphan addon process (pid: {})",
-                            pid
-                        );
+                        tracing::info!("Killing orphan addon process (pid: {})", pid);
                         unsafe { libc::kill(pid, libc::SIGKILL) };
                         killed += 1;
                     }
@@ -320,12 +318,20 @@ async fn load_single_addon(
     let socket_path = addon_dir.join(format!("{}.sock", short_key));
     if let Err(e) = tokio::fs::remove_file(&socket_path).await {
         if e.kind() != std::io::ErrorKind::NotFound {
-            tracing::warn!("Failed to remove stale socket {}: {}", socket_path.display(), e);
+            tracing::warn!(
+                "Failed to remove stale socket {}: {}",
+                socket_path.display(),
+                e
+            );
         }
     }
 
     if let Err(e) = tokio::fs::create_dir_all(&addon_dir).await {
-        tracing::error!("Failed to create addon socket directory {}: {}", addon_dir.display(), e);
+        tracing::error!(
+            "Failed to create addon socket directory {}: {}",
+            addon_dir.display(),
+            e
+        );
         return Ok(None);
     }
 

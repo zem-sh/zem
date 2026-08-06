@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use super::api_types::*;
 use super::context::AppContext;
-use super::helpers::{Result, bad_request, forbidden, not_found};
+use super::helpers::{bad_request, forbidden, not_found, Result};
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
@@ -63,7 +63,10 @@ pub async fn list_collections(
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     sync_addon_collections(&ctx).await?;
 
-    let effective = ctx.db.list_effective_collections(query.workspace_id).await?;
+    let effective = ctx
+        .db
+        .list_effective_collections(query.workspace_id)
+        .await?;
     let rules = ctx.db.all_collection_rules().await?;
     let mut rule_counts: HashMap<String, usize> = HashMap::new();
     for r in &rules {
@@ -85,7 +88,9 @@ pub async fn list_collections(
         })
         .collect();
 
-    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(result),
+    }))
 }
 
 pub async fn create_collection(
@@ -145,7 +150,9 @@ pub async fn update_collection(
         .as_deref()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    ctx.db.update_collection(&id, name.as_deref(), body.enabled).await?;
+    ctx.db
+        .update_collection(&id, name.as_deref(), body.enabled)
+        .await?;
     ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
 
     Ok(StatusCode::OK)
@@ -209,7 +216,9 @@ pub async fn get_rules(
         })
         .collect();
 
-    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(result),
+    }))
 }
 
 pub async fn update_rules(
@@ -304,7 +313,11 @@ impl CollectionResolver {
             .entry_for_pane(pane_kind)
             .ok()
             .map(|e| e.manifest.id.clone());
-        let explicit: Vec<String> = self.pane_collections.get(&pane_id).cloned().unwrap_or_default();
+        let explicit: Vec<String> = self
+            .pane_collections
+            .get(&pane_id)
+            .cloned()
+            .unwrap_or_default();
         crate::db::collections::resolve_pane_collections(
             pane_kind,
             pane_cwd,

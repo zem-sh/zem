@@ -1,6 +1,6 @@
+use crate::Project;
 use anyhow::Result;
 use sqlx::Row;
-use crate::Project;
 
 use super::{project_from_row, Database};
 

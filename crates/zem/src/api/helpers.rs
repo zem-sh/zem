@@ -13,7 +13,10 @@ pub struct AppError {
 
 impl<E: Into<anyhow::Error>> From<E> for AppError {
     fn from(err: E) -> Self {
-        AppError { error: err.into(), status: StatusCode::INTERNAL_SERVER_ERROR }
+        AppError {
+            error: err.into(),
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+        }
     }
 }
 
@@ -45,26 +48,45 @@ impl IntoResponse for AppError {
 }
 
 pub fn not_found(msg: impl std::fmt::Display) -> AppError {
-    AppError { error: anyhow::anyhow!(msg.to_string()), status: StatusCode::NOT_FOUND }
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::NOT_FOUND,
+    }
 }
 
 pub fn forbidden(msg: impl std::fmt::Display) -> AppError {
-    AppError { error: anyhow::anyhow!(msg.to_string()), status: StatusCode::FORBIDDEN }
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::FORBIDDEN,
+    }
 }
 
 pub fn bad_request(msg: impl std::fmt::Display) -> AppError {
-    AppError { error: anyhow::anyhow!(msg.to_string()), status: StatusCode::BAD_REQUEST }
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::BAD_REQUEST,
+    }
 }
 
 pub fn internal_error(msg: impl std::fmt::Display) -> AppError {
-    AppError { error: anyhow::anyhow!(msg.to_string()), status: StatusCode::INTERNAL_SERVER_ERROR }
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::INTERNAL_SERVER_ERROR,
+    }
 }
 
 pub fn too_many_requests(msg: impl std::fmt::Display) -> AppError {
-    AppError { error: anyhow::anyhow!(msg.to_string()), status: StatusCode::TOO_MANY_REQUESTS }
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::TOO_MANY_REQUESTS,
+    }
 }
 
-pub fn build_event(event_type: &str, payload: &serde_json::Value, workspace_id: Option<i32>) -> Event {
+pub fn build_event(
+    event_type: &str,
+    payload: &serde_json::Value,
+    workspace_id: Option<i32>,
+) -> Event {
     Event {
         event_type: event_type.to_string(),
         payload: payload.to_string(),
@@ -78,8 +100,15 @@ pub fn build_event(event_type: &str, payload: &serde_json::Value, workspace_id: 
 
 pub type Result<T> = std::result::Result<T, AppError>;
 
-pub async fn get_workspace_id_for_project(db: &crate::db::Database, project_id: i32) -> Option<i32> {
-    db.get_project(project_id).await.ok().flatten().map(|p| p.workspace_id)
+pub async fn get_workspace_id_for_project(
+    db: &crate::db::Database,
+    project_id: i32,
+) -> Option<i32> {
+    db.get_project(project_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|p| p.workspace_id)
 }
 
 pub async fn get_workspace_id_for_tab(db: &crate::db::Database, tab_id: i32) -> Option<i32> {
@@ -101,7 +130,11 @@ pub async fn resolve_project_cwd(db: &crate::db::Database, project_id: i32) -> O
     if let Some(base) = project.base_directory.filter(|c| !c.is_empty()) {
         return Some(base);
     }
-    let workspace = db.get_workspace(project.workspace_id).await.ok().flatten()?;
+    let workspace = db
+        .get_workspace(project.workspace_id)
+        .await
+        .ok()
+        .flatten()?;
     workspace.base_directory.filter(|b| !b.is_empty())
 }
 

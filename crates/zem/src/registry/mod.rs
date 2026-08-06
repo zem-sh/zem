@@ -1,14 +1,14 @@
 pub mod client;
 pub mod types;
 
+use anyhow::{anyhow, Result};
 use std::path::{Path, PathBuf};
-use anyhow::{Result, anyhow};
 
 use client::RegistryClient;
 use types::AddonSource;
 
-use crate::db::addon::AddonRegistryEntry;
 use crate::addon_manager::manifest::AddonManifest;
+use crate::db::addon::AddonRegistryEntry;
 
 pub struct Registry {
     client: RegistryClient,
@@ -29,7 +29,7 @@ impl Registry {
         db: &crate::db::Database,
     ) -> Result<AddonRegistryEntry> {
         let parsed = AddonSource::parse(source).map_err(|e| anyhow!(e))?;
-        
+
         match &parsed {
             AddonSource::Local(path) => self.install_from_local(path, db).await,
             AddonSource::GitHub { .. } => self.install_from_github(&parsed, db).await,
@@ -42,24 +42,28 @@ impl Registry {
         db: &crate::db::Database,
     ) -> Result<AddonRegistryEntry> {
         if !manifest_path.exists() {
-            return Err(anyhow!("Manifest file does not exist: {}", manifest_path.display()));
+            return Err(anyhow!(
+                "Manifest file does not exist: {}",
+                manifest_path.display()
+            ));
         }
-        
-        let manifest_dir = manifest_path.parent()
+
+        let manifest_dir = manifest_path
+            .parent()
             .ok_or_else(|| anyhow!("Cannot determine manifest directory"))?;
-        
+
         let manifest = AddonManifest::load(manifest_dir)
             .map_err(|e| anyhow!("Failed to load manifest: {}", e))?;
-        
+
         let addon_dir = self.addons_dir.join(&manifest.name);
         std::fs::create_dir_all(&addon_dir)?;
-        
+
         std::fs::copy(manifest_path, addon_dir.join("manifest.toml"))?;
-        
+
         let binary_path = manifest.executable_path(manifest_dir);
         if binary_path.exists() {
             std::fs::copy(&binary_path, addon_dir.join("addon"))?;
-            
+
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -69,9 +73,12 @@ impl Registry {
                 std::fs::set_permissions(&dest_binary, perms)?;
             }
         } else {
-            return Err(anyhow!("Addon binary not found at {}", binary_path.display()));
+            return Err(anyhow!(
+                "Addon binary not found at {}",
+                binary_path.display()
+            ));
         }
-        
+
         let entry = AddonRegistryEntry {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
@@ -87,9 +94,9 @@ impl Registry {
             installed_at: chrono::Utc::now().to_rfc3339(),
             updated_at: chrono::Utc::now().to_rfc3339(),
         };
-        
+
         db.install_addon(&entry).await?;
-        
+
         Ok(entry)
     }
 
@@ -99,32 +106,32 @@ impl Registry {
         db: &crate::db::Database,
     ) -> Result<AddonRegistryEntry> {
         let release = self.client.fetch_release(source).await?;
-        
+
         let (owner, repo) = match source {
             AddonSource::GitHub { owner, repo, .. } => (owner.clone(), repo.clone()),
             _ => return Err(anyhow!("Invalid source type")),
         };
-        
+
         let addon_name = self.infer_addon_name(&release, &repo);
         let asset = self.client.find_platform_asset(&release, &addon_name)?;
         let manifest_asset = self.client.find_manifest_asset(&release)?;
-        
+
         let addon_dir = self.addons_dir.join(&addon_name);
         std::fs::create_dir_all(&addon_dir)?;
-        
+
         let binary_path = addon_dir.join("addon");
         self.client
             .download_binary(&asset.browser_download_url, &binary_path)
             .await?;
-        
+
         let manifest_path = addon_dir.join("manifest.toml");
         self.client
             .download_file(&manifest_asset.browser_download_url, &manifest_path)
             .await?;
-        
+
         let manifest = AddonManifest::load(&addon_dir)
             .map_err(|e| anyhow!("Failed to load manifest: {}", e))?;
-        
+
         let entry = AddonRegistryEntry {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
@@ -140,31 +147,29 @@ impl Registry {
             installed_at: chrono::Utc::now().to_rfc3339(),
             updated_at: chrono::Utc::now().to_rfc3339(),
         };
-        
+
         db.install_addon(&entry).await?;
-        
+
         Ok(entry)
     }
 
-    pub async fn uninstall_addon(
-        &self,
-        id: &str,
-        db: &crate::db::Database,
-    ) -> Result<()> {
-        let entry = db.get_installed_addon(id).await?
+    pub async fn uninstall_addon(&self, id: &str, db: &crate::db::Database) -> Result<()> {
+        let entry = db
+            .get_installed_addon(id)
+            .await?
             .ok_or_else(|| anyhow!("Addon '{}' not found in registry", id))?;
-        
+
         if entry.source == "core" {
             return Err(anyhow!("Cannot uninstall core addon '{}'", id));
         }
-        
+
         let addon_dir = self.addons_dir.join(&entry.name);
         if addon_dir.exists() {
             std::fs::remove_dir_all(&addon_dir)?;
         }
-        
+
         db.uninstall_addon(id).await?;
-        
+
         Ok(())
     }
 
@@ -173,42 +178,47 @@ impl Registry {
         id: &str,
         db: &crate::db::Database,
     ) -> Result<AddonRegistryEntry> {
-        let existing = db.get_installed_addon(id).await?
+        let existing = db
+            .get_installed_addon(id)
+            .await?
             .ok_or_else(|| anyhow!("Addon '{}' not found in registry", id))?;
-        
+
         if existing.source == "core" {
             return Err(anyhow!("Cannot update core addon '{}'", id));
         }
-        
+
         if existing.source == "local" {
-            return Err(anyhow!("Cannot update local addon '{}'. Reinstall from source.", id));
+            return Err(anyhow!(
+                "Cannot update local addon '{}'. Reinstall from source.",
+                id
+            ));
         }
-        
+
         let source = AddonSource::parse(&existing.source_url).map_err(|e| anyhow!(e))?;
-        
+
         let release = self.client.fetch_release(&source).await?;
         let asset = self.client.find_platform_asset(&release, &existing.name)?;
         let manifest_asset = self.client.find_manifest_asset(&release)?;
-        
+
         let addon_dir = self.addons_dir.join(&existing.name);
         if addon_dir.exists() {
             std::fs::remove_dir_all(&addon_dir)?;
         }
         std::fs::create_dir_all(&addon_dir)?;
-        
+
         let binary_path = addon_dir.join("addon");
         self.client
             .download_binary(&asset.browser_download_url, &binary_path)
             .await?;
-        
+
         let manifest_path = addon_dir.join("manifest.toml");
         self.client
             .download_file(&manifest_asset.browser_download_url, &manifest_path)
             .await?;
-        
+
         let manifest = AddonManifest::load(&addon_dir)
             .map_err(|e| anyhow!("Failed to load manifest: {}", e))?;
-        
+
         let entry = AddonRegistryEntry {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
@@ -224,17 +234,13 @@ impl Registry {
             installed_at: existing.installed_at,
             updated_at: chrono::Utc::now().to_rfc3339(),
         };
-        
+
         db.install_addon(&entry).await?;
-        
+
         Ok(entry)
     }
 
-    fn infer_addon_name(
-        &self,
-        release: &types::GitHubRelease,
-        repo: &str,
-    ) -> String {
+    fn infer_addon_name(&self, release: &types::GitHubRelease, repo: &str) -> String {
         if let Some(asset) = release.assets.first() {
             let name = &asset.name;
             if let Some(pos) = name.rfind('-') {
@@ -244,7 +250,7 @@ impl Registry {
                 }
             }
         }
-        
+
         repo.replace("zem-", "").replace("-addon", "")
     }
 }

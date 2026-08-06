@@ -22,9 +22,9 @@ pub enum ConnectionCommand {
         #[arg(long, short = 'a', default_value = "127.0.0.1:50051")]
         address: String,
 
-    /// User UUID for this server (required)
-    #[arg(long, short = 'u')]
-    user: String,
+        /// User UUID for this server (required)
+        #[arg(long, short = 'u')]
+        user: String,
     },
 
     /// Delete a connection
@@ -78,7 +78,8 @@ pub fn load_servers() -> Result<ServersFile> {
         });
     }
     let data = fs::read_to_string(&path).context("failed to read connections.json")?;
-    let file: ServersFile = serde_json::from_str(&data).context("failed to parse connections.json")?;
+    let file: ServersFile =
+        serde_json::from_str(&data).context("failed to parse connections.json")?;
     Ok(file)
 }
 
@@ -89,11 +90,7 @@ pub fn save_servers(file: &ServersFile) -> Result<()> {
     Ok(())
 }
 
-pub fn add_server(
-    name: &str,
-    address: &str,
-    user: &str,
-) -> Result<ServerEntry> {
+pub fn add_server(name: &str, address: &str, user: &str) -> Result<ServerEntry> {
     let mut file = load_servers()?;
     if file.servers.iter().any(|s| s.name == name) {
         anyhow::bail!("connection '{}' already exists", name);
@@ -189,12 +186,12 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
 
             let mut table = DockerTable::new(vec!["NAME", "ADDRESS", ""]);
             for s in &file.servers {
-                let marker = if s.name == focused { "*".green().to_string() } else { "".to_string() };
-                table.add_row(vec![
-                    s.name.clone(),
-                    s.address.clone(),
-                    marker,
-                ]);
+                let marker = if s.name == focused {
+                    "*".green().to_string()
+                } else {
+                    "".to_string()
+                };
+                table.add_row(vec![s.name.clone(), s.address.clone(), marker]);
             }
             table.print();
         }

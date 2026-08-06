@@ -9,7 +9,7 @@ import { Globe, ChevronDown, ChevronUp, Plus, Package } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { actionApi, type EffectiveActionPosition, type EffectiveActionPositionGroup } from '@/lib/api'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { SettingsSection } from './shared'
+import { DialogSection } from '../shared'
 import { useToast } from '@/components/toast-provider'
 import { useActionStore } from '@/store/action-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -155,17 +155,17 @@ export function WorkspaceActionPanel() {
   }
 
   if (!workspaceId) return (
-    <SettingsSection title="WORKSPACE ACTIONS">
+    <DialogSection title="WORKSPACE ACTIONS">
       <div className="text-xs text-muted-foreground p-2">Select a workspace first.</div>
-    </SettingsSection>
+    </DialogSection>
   )
 
-  if (loading) return <SettingsSection title="WORKSPACE ACTIONS" loading><div /></SettingsSection>
+  if (loading) return <DialogSection title="WORKSPACE ACTIONS" loading><div /></DialogSection>
 
   return (
     <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="space-y-4">
-        <SettingsSection title="ITEMS">
+        <DialogSection title="ITEMS">
           <DropZone id="drop:pool">
             {pool.length === 0 ? (
               <span className="text-[10px] text-muted-foreground italic py-1">All items are in use</span>
@@ -187,9 +187,9 @@ export function WorkspaceActionPanel() {
               )
             })}
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
 
-        <SettingsSection title="STATUS BAR">
+        <DialogSection title="STATUS BAR">
           <span className="text-xs px-2 uppercase text-muted-foreground/60">Left</span>
           <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
             <span className="shrink-0">NORMAL</span>
@@ -205,9 +205,9 @@ export function WorkspaceActionPanel() {
             {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
             <ChevronDown className="size-3 text-muted-foreground/60 shrink-0" />
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
 
-        <SettingsSection title="TAB BAR">
+        <DialogSection title="TAB BAR">
           <DropZone id="drop:tab" className="bg-background border border-border p-1 h-10">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <div className="flex-1 flex items-center gap-2">
@@ -219,7 +219,7 @@ export function WorkspaceActionPanel() {
               <Button variant="ghost" size="icon-xs"><ChevronUp className="size-3" /></Button>
             </div>
           </DropZone>
-        </SettingsSection>
+        </DialogSection>
       </div>
 
       {ReactDOM.createPortal(

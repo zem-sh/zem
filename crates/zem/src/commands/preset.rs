@@ -84,9 +84,13 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
             }
 
             if has_workspaces {
-                let path = preset::save_workspace_preset(&db, &data_dir, &name, &workspaces).await?;
+                let path =
+                    preset::save_workspace_preset(&db, &data_dir, &name, &workspaces).await?;
                 if json {
-                    println!("{}", serde_json::json!({"ok": true, "path": path.to_string_lossy()}));
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "path": path.to_string_lossy()})
+                    );
                 } else {
                     println!(
                         "{} Preset '{}' saved (workspaces: {})",
@@ -96,10 +100,12 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                     );
                 }
             } else if has_projects {
-                let path =
-                    preset::save_project_preset(&db, &data_dir, &name, &projects).await?;
+                let path = preset::save_project_preset(&db, &data_dir, &name, &projects).await?;
                 if json {
-                    println!("{}", serde_json::json!({"ok": true, "path": path.to_string_lossy()}));
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "path": path.to_string_lossy()})
+                    );
                 } else {
                     println!(
                         "{} Preset '{}' saved (projects: {})",
@@ -111,7 +117,10 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
             } else if has_tabs {
                 let path = preset::save_tab_preset(&db, &data_dir, &name, &tabs).await?;
                 if json {
-                    println!("{}", serde_json::json!({"ok": true, "path": path.to_string_lossy()}));
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "path": path.to_string_lossy()})
+                    );
                 } else {
                     println!(
                         "{} Preset '{}' saved (tabs: {})",
@@ -123,7 +132,10 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
             } else {
                 let path = preset::save_panes_preset(&db, &data_dir, &name, &panes).await?;
                 if json {
-                    println!("{}", serde_json::json!({"ok": true, "path": path.to_string_lossy()}));
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok": true, "path": path.to_string_lossy()})
+                    );
                 } else {
                     println!(
                         "{} Preset '{}' saved (panes: {})",
@@ -189,10 +201,7 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
             let content = toml::to_string_pretty(&loaded)?;
             std::fs::write(&output, content)?;
             if json {
-                println!(
-                    "{}",
-                    serde_json::json!({"ok": true, "path": output})
-                );
+                println!("{}", serde_json::json!({"ok": true, "path": output}));
             } else {
                 println!(
                     "{} Preset '{}' exported to {}",

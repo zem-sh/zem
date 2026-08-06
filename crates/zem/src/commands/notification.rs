@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::table::DockerTable;
 use crate::resolver::api_client;
+use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum NotificationCommand {
@@ -32,11 +32,20 @@ pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
 
     match cmd {
         NotificationCommand::Ls => {
-            let resp = client.get(format!("{}/api/notification", url)).send().await?;
+            let resp = client
+                .get(format!("{}/api/notification", url))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
-            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&items)?);
+                return Ok(());
+            }
 
             if items.is_empty() {
                 println!("{}", "No notifications.".dimmed());
@@ -49,32 +58,65 @@ pub async fn run(cmd: NotificationCommand, json: bool) -> anyhow::Result<()> {
                     n["id"].to_string(),
                     n["title"].as_str().unwrap_or("").to_string(),
                     n["level"].as_str().unwrap_or("").to_string(),
-                    if n["read"].as_bool().unwrap_or(false) { "✓" } else { " " }.to_string(),
+                    if n["read"].as_bool().unwrap_or(false) {
+                        "✓"
+                    } else {
+                        " "
+                    }
+                    .to_string(),
                 ]);
             }
             table.print();
         }
 
-        NotificationCommand::Push { title, body, level, silent, for_user, action } => {
+        NotificationCommand::Push {
+            title,
+            body,
+            level,
+            silent,
+            for_user,
+            action,
+        } => {
             let resp = client.post(format!("{}/api/notification", url))
                 .json(&serde_json::json!({ "title": title, "body": body, "level": level, "source": "cli", "silent": silent, "for_user": for_user, "action": action }))
                 .send().await?;
             let resp_body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&resp_body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&resp_body["data"])?);
+                return Ok(());
+            }
 
             println!("{} Notification pushed", "✓".green().bold());
         }
 
         NotificationCommand::Read { id } => {
-            client.put(format!("{}/api/notification/{}/read", url, id)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .put(format!("{}/api/notification/{}/read", url, id))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Notification marked as read", "✓".green().bold());
         }
 
         NotificationCommand::Rm { id } => {
-            client.delete(format!("{}/api/notification/{}", url, id)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .delete(format!("{}/api/notification/{}", url, id))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Notification removed", "✓".green().bold());
         }
     }

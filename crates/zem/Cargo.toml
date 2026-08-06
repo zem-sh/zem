@@ -52,8 +52,3 @@ regex = "1"
 ignore = "0.4"
 dirs = "6"
 notify = { version = "7", features = ["macos_fsevent"] }
-
-# System tray
-opener = "0.7"
-tao = "0.35"
-tray-icon = "0.24"

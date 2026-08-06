@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use anyhow::Result;
 use base64::Engine;
 
-use super::manifest::AddonPane;
+use super::manifest::{AddonOperation, AddonPane, OperationKind};
 use super::{
-    ActionInfo, AddonError, AddonInfo, AddonManager, CommandInfo, CommandOption, CommandOptionChoice,
-    ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, RuntimeAction, StatusBadge, StatusElement,
+    ActionInfo, AddonError, AddonInfo, AddonManager, ConfigFieldChoiceInfo, ConfigFieldInfo,
+    EventInfo, OperationInfo, RuntimeAction, StatusBadge, StatusElement,
 };
 
 pub struct AddonMeta {
@@ -17,10 +17,6 @@ pub struct AddonMeta {
     pub author: String,
 }
 
-// ── Private helpers ──────────────────────────────────────────────────────
-
-/// Look up a runtime action scoped to `workspace_id`, falling back to the
-/// global scope (workspace_id 0) when no workspace-specific state exists.
 fn find_runtime_action<'a>(
     runtime_actions: &'a HashMap<(String, String, i32), RuntimeAction>,
     manifest_id: &str,
@@ -28,123 +24,106 @@ fn find_runtime_action<'a>(
     workspace_id: i32,
 ) -> Option<&'a RuntimeAction> {
     let scoped_key = (manifest_id.to_string(), action_id.to_string(), workspace_id);
-    if let Some(ra) = runtime_actions.get(&scoped_key) {
-        return Some(ra);
-    }
-    // Fall back to global (workspace_id 0)
-    let global_key = (manifest_id.to_string(), action_id.to_string(), 0);
-    runtime_actions.get(&global_key)
+    runtime_actions
+        .get(&scoped_key)
+        .or_else(|| runtime_actions.get(&(manifest_id.to_string(), action_id.to_string(), 0)))
 }
 
 fn build_action_info(
     manifest_id: &str,
-    a: &super::manifest::AddonAction,
+    action: &super::manifest::AddonAction,
     runtime_actions: &HashMap<(String, String, i32), RuntimeAction>,
     workspace_id: i32,
 ) -> ActionInfo {
-    let ra = find_runtime_action(runtime_actions, manifest_id, &a.id, workspace_id);
+    let runtime = find_runtime_action(runtime_actions, manifest_id, &action.id, workspace_id);
     ActionInfo {
-        id: a.id.clone(),
-        title: a.title.clone(),
-        icon: a.icon.clone(),
-        description: a.description.clone(),
-        kind: a.kind,
-        action: a.action.clone(),
-        location: a.location.clone(),
-        view: ra
-            .map(|v| {
-                v.view
+        id: action.id.clone(),
+        title: action.title.clone(),
+        icon: action.icon.clone(),
+        description: action.description.clone(),
+        requires_write: action.requires_write,
+        location: action.location.clone(),
+        view: runtime
+            .map(|value| {
+                value
+                    .view
                     .iter()
-                    .map(|e| StatusElement {
-                        element_type: e.element_type.clone(),
-                        value: e.value.clone(),
-                        color: e.color.clone(),
+                    .map(|element| StatusElement {
+                        element_type: element.element_type.clone(),
+                        value: element.value.clone(),
+                        color: element.color.clone(),
                     })
                     .collect()
             })
             .unwrap_or_default(),
-        options_json: ra.map(|v| v.options_json.clone()).unwrap_or_default(),
-        badge: ra.and_then(|v| v.badge.as_ref()).map(|b| StatusBadge {
-            value: b.value.clone(),
-            color: b.color.clone(),
-        }),
-        ui_action: ra.and_then(|v| v.action.clone()),
+        options_json: runtime
+            .map(|value| value.options_json.clone())
+            .unwrap_or_default(),
+        badge: runtime
+            .and_then(|value| value.badge.as_ref())
+            .map(|badge| StatusBadge {
+                value: badge.value.clone(),
+                color: badge.color.clone(),
+            }),
+        ui_action: runtime.and_then(|value| value.action.clone()),
+        executable: action.executable || runtime.and_then(|value| value.action.as_ref()).is_some(),
     }
 }
 
-fn build_commands_from_panes(
+fn operation_info(operation: &AddonOperation, pane: &str, kind: OperationKind) -> OperationInfo {
+    OperationInfo {
+        name: operation.name.clone(),
+        kind,
+        description: operation.description.clone(),
+        pane: pane.to_string(),
+        title: operation.title.clone(),
+        icon: operation.icon.clone(),
+    }
+}
+
+fn build_operations_from_panes(
     panes: &[AddonPane],
     collections: &mut Vec<(String, String)>,
-) -> Vec<CommandInfo> {
-    let mut commands = Vec::new();
+) -> Vec<OperationInfo> {
+    let mut operations = Vec::new();
     for pane in panes {
-        for cmd in &pane.command {
-            let options = cmd
-                .option
+        operations.extend(
+            pane.query
                 .iter()
-                .map(|o| CommandOption {
-                    name: o.name.clone(),
-                    label: o.label.clone(),
-                    r#type: o.r#type.clone(),
-                    default_value: o.default.clone(),
-                    choices: o
-                        .choice
-                        .iter()
-                        .map(|ch| CommandOptionChoice {
-                            value: ch.value.clone(),
-                            label: ch.label.clone(),
-                        })
-                        .collect(),
-                })
-                .collect();
-            commands.push(CommandInfo {
-                name: cmd.name.clone(),
-                kind: cmd.kind,
-                description: cmd.description.clone(),
-                pane: pane.name.clone(),
-                title: cmd.title.clone(),
-                icon: cmd.icon.clone(),
-                options,
-            });
-        }
-        if let Some(ref collection) = pane.collection {
+                .map(|operation| operation_info(operation, &pane.name, OperationKind::Query)),
+        );
+        operations.extend(
+            pane.mutation
+                .iter()
+                .map(|operation| operation_info(operation, &pane.name, OperationKind::Mutation)),
+        );
+        if let Some(collection) = &pane.collection {
             if !collections.iter().any(|(id, _)| id == collection) {
                 collections.push((collection.clone(), collection.clone()));
             }
         }
     }
-    commands
+    operations
 }
-
-// ── AddonManager implementation ──────────────────────────────────────────
 
 impl AddonManager {
     pub async fn fire_app_event(&self, event_type: &str, payload: &serde_json::Value) {
-        let futures: Vec<_> = self
-            .addons
-            .values()
-            .map(|entry| {
-                let client = entry.client.clone();
-                let event_type = event_type.to_string();
-                let payload = payload.clone();
-                async move {
-                    let _ = client
-                        .request(
-                            "on_app_event",
-                            serde_json::json!({
-                                "event_type": event_type,
-                                "payload": payload,
-                            }),
-                        )
-                        .await;
-                }
-            })
-            .collect();
+        let futures = self.addons.values().map(|entry| {
+            let client = entry.client.clone();
+            let event_type = event_type.to_string();
+            let payload = payload.clone();
+            async move {
+                let _ = client
+                    .request(
+                        "on_app_event",
+                        serde_json::json!({ "event_type": event_type, "payload": payload }),
+                    )
+                    .await;
+            }
+        });
         futures_util::future::join_all(futures).await;
     }
 
-    /// Execute a read-only query on an addon. The caller is responsible for
-    /// enforcing read access; queries never mutate state by definition.
     pub async fn execute_addon_query(
         &self,
         addon_id: &str,
@@ -154,12 +133,10 @@ impl AddonManager {
         pane_id: Option<i32>,
         cwd: Option<&str>,
     ) -> Result<serde_json::Value, AddonError> {
-        self.dispatch_command(addon_id, query, payload, pane, pane_id, cwd)
+        self.dispatch_operation(addon_id, query, "query", payload, pane, pane_id, cwd)
             .await
     }
 
-    /// Execute a mutating command on an addon. The caller is responsible for
-    /// enforcing write access; mutations change state by definition.
     pub async fn execute_addon_mutation(
         &self,
         addon_id: &str,
@@ -169,35 +146,61 @@ impl AddonManager {
         pane_id: Option<i32>,
         cwd: Option<&str>,
     ) -> Result<serde_json::Value, AddonError> {
-        self.dispatch_command(addon_id, mutation, payload, pane, pane_id, cwd)
+        self.dispatch_operation(addon_id, mutation, "mutation", payload, pane, pane_id, cwd)
             .await
     }
 
-    async fn dispatch_command(
+    pub async fn execute_addon_action(
         &self,
         addon_id: &str,
-        command: &str,
+        action: &str,
+        payload: &[u8],
+        pane_id: Option<i32>,
+        cwd: Option<&str>,
+    ) -> Result<serde_json::Value, AddonError> {
+        let entry = self
+            .entry_for_id(addon_id)
+            .map_err(|error| AddonError::internal(error.to_string()))?;
+        let short_key = entry.manifest.short_key().to_string();
+        self.client_request(
+            &short_key,
+            "execute_action",
+            serde_json::json!({
+                "action": action,
+                "pane_id": pane_id.unwrap_or(0),
+                "cwd": cwd.unwrap_or(""),
+                "payload": base64::engine::general_purpose::STANDARD.encode(payload),
+            }),
+        )
+        .await
+    }
+
+    async fn dispatch_operation(
+        &self,
+        addon_id: &str,
+        operation: &str,
+        kind: &str,
         payload: &[u8],
         pane: Option<&str>,
         pane_id: Option<i32>,
         cwd: Option<&str>,
     ) -> Result<serde_json::Value, AddonError> {
         let entry = if addon_id.is_empty() {
-            let pane_name = pane.unwrap_or("");
-            self.entry_for_pane(pane_name)
-                .map_err(|e| AddonError::internal(e.to_string()))?
+            self.entry_for_pane(pane.unwrap_or(""))
+                .map_err(|error| AddonError::internal(error.to_string()))?
         } else {
             self.entry_for_id(addon_id)
-                .map_err(|e| AddonError::internal(e.to_string()))?
+                .map_err(|error| AddonError::internal(error.to_string()))?
         };
         let short_key = entry.manifest.short_key().to_string();
         self.client_request(
             &short_key,
-            "execute_command",
+            "execute_pane_operation",
             serde_json::json!({
                 "pane_id": pane_id.unwrap_or(0),
                 "pane": pane.unwrap_or(""),
-                "command": command,
+                "operation": operation,
+                "kind": kind,
                 "cwd": cwd.unwrap_or(""),
                 "payload": base64::engine::general_purpose::STANDARD.encode(payload),
             }),
@@ -217,16 +220,22 @@ impl AddonManager {
         let entry = self
             .addons
             .values()
-            .find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)
+            .find(|entry| entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id)
             .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
-
-        if !entry.manifest.action.iter().any(|a| a.id == action_id) {
+        if !entry
+            .manifest
+            .action
+            .iter()
+            .any(|item| item.id == action_id)
+        {
             anyhow::bail!("action '{}' not found in addon '{}'", action_id, addon_id);
         }
-
-        let mut actions = self.runtime_actions.lock().await;
-        actions.insert(
-            (entry.manifest.id.clone(), action_id.to_string(), workspace_id),
+        self.runtime_actions.lock().await.insert(
+            (
+                entry.manifest.id.clone(),
+                action_id.to_string(),
+                workspace_id,
+            ),
             RuntimeAction {
                 view,
                 options_json: options_json.to_string(),
@@ -237,10 +246,11 @@ impl AddonManager {
         Ok(())
     }
 
-    /// Remove all runtime action state for a workspace.
     pub async fn clear_workspace_actions(&self, workspace_id: i32) {
-        let mut actions = self.runtime_actions.lock().await;
-        actions.retain(|(_addon_id, _action_id, ws_id), _| *ws_id != workspace_id);
+        self.runtime_actions
+            .lock()
+            .await
+            .retain(|(_, _, stored_workspace), _| *stored_workspace != workspace_id);
     }
 
     pub async fn list_addon_meta(&self) -> Vec<AddonMeta> {
@@ -258,61 +268,81 @@ impl AddonManager {
 
     pub async fn get_addon_actions(&self, addon_id: &str, workspace_id: i32) -> Vec<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let entry = match self
-            .addons
-            .values()
-            .find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)
-        {
-            Some(e) => e,
-            None => return Vec::new(),
-        };
+        let entry =
+            match self.addons.values().find(|entry| {
+                entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
+            }) {
+                Some(entry) => entry,
+                None => return Vec::new(),
+            };
         entry
             .manifest
             .action
             .iter()
-            .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
+            .map(|action| {
+                build_action_info(&entry.manifest.id, action, &runtime_actions, workspace_id)
+            })
             .collect()
     }
 
-    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str, workspace_id: i32) -> Option<ActionInfo> {
+    pub async fn get_addon_action(
+        &self,
+        addon_id: &str,
+        action_id: &str,
+        workspace_id: i32,
+    ) -> Option<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let entry = self
-            .addons
-            .values()
-            .find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)?;
-        let a = entry.manifest.action.iter().find(|a| a.id == action_id)?;
-        Some(build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
+        let entry = self.addons.values().find(|entry| {
+            entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
+        })?;
+        let action = entry
+            .manifest
+            .action
+            .iter()
+            .find(|action| action.id == action_id)?;
+        Some(build_action_info(
+            &entry.manifest.id,
+            action,
+            &runtime_actions,
+            workspace_id,
+        ))
     }
 
     pub async fn get_all_actions(&self, workspace_id: i32) -> HashMap<String, Vec<ActionInfo>> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let mut result = HashMap::new();
-        for entry in self.addons.values() {
-            let actions: Vec<ActionInfo> = entry
-                .manifest
-                .action
-                .iter()
-                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
-                .collect();
-            result.insert(entry.manifest.id.clone(), actions);
-        }
-        result
+        self.addons
+            .values()
+            .map(|entry| {
+                let actions = entry
+                    .manifest
+                    .action
+                    .iter()
+                    .map(|action| {
+                        build_action_info(
+                            &entry.manifest.id,
+                            action,
+                            &runtime_actions,
+                            workspace_id,
+                        )
+                    })
+                    .collect();
+                (entry.manifest.id.clone(), actions)
+            })
+            .collect()
     }
 
     pub async fn get_addon_manifest(&self, addon_id: &str, workspace_id: i32) -> Option<AddonInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let entry = self
-            .addons
-            .values()
-            .find(|e| e.manifest.id == addon_id || e.manifest.short_key() == addon_id)?;
-
+        let entry = self.addons.values().find(|entry| {
+            entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
+        })?;
         let mut collections: Vec<(String, String)> = entry
             .manifest
             .collection
             .iter()
-            .map(|c| (c.id.clone(), c.name.clone()))
+            .map(|collection| (collection.id.clone(), collection.name.clone()))
             .collect();
-        let commands = build_commands_from_panes(&entry.manifest.pane, &mut collections);
+        let operations = build_operations_from_panes(&entry.manifest.pane, &mut collections);
 
         Some(AddonInfo {
             id: entry.manifest.id.clone(),
@@ -320,44 +350,46 @@ impl AddonManager {
             version: entry.manifest.version.clone(),
             description: entry.manifest.description.clone(),
             author: entry.manifest.author.clone(),
-            commands,
+            operations,
             collections,
             panes: entry
                 .manifest
                 .pane
                 .iter()
-                .map(|p| p.name.clone())
+                .map(|pane| pane.name.clone())
                 .collect(),
             events: entry
                 .manifest
                 .event
                 .iter()
-                .map(|e| EventInfo {
-                    event_type: e.event_type.clone(),
+                .map(|event| EventInfo {
+                    event_type: event.event_type.clone(),
                 })
                 .collect(),
             actions: entry
                 .manifest
                 .action
                 .iter()
-                .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
+                .map(|action| {
+                    build_action_info(&entry.manifest.id, action, &runtime_actions, workspace_id)
+                })
                 .collect(),
             config: entry
                 .manifest
                 .config
                 .iter()
-                .map(|f| ConfigFieldInfo {
-                    name: f.name.clone(),
-                    label: f.label.clone(),
-                    field_type: f.r#type.clone(),
-                    default_value: f.default.clone(),
-                    description: f.description.clone(),
-                    choices: f
+                .map(|field| ConfigFieldInfo {
+                    name: field.name.clone(),
+                    label: field.label.clone(),
+                    field_type: field.r#type.clone(),
+                    default_value: field.default.clone(),
+                    description: field.description.clone(),
+                    choices: field
                         .choice
                         .iter()
-                        .map(|ch| ConfigFieldChoiceInfo {
-                            value: ch.value.clone(),
-                            label: ch.label.clone(),
+                        .map(|choice| ConfigFieldChoiceInfo {
+                            value: choice.value.clone(),
+                            label: choice.label.clone(),
                         })
                         .collect(),
                 })
@@ -374,53 +406,61 @@ impl AddonManager {
                     .manifest
                     .collection
                     .iter()
-                    .map(|c| (c.id.clone(), c.name.clone()))
+                    .map(|collection| (collection.id.clone(), collection.name.clone()))
                     .collect();
-                let commands = build_commands_from_panes(&entry.manifest.pane, &mut collections);
+                let operations =
+                    build_operations_from_panes(&entry.manifest.pane, &mut collections);
                 AddonInfo {
                     id: entry.manifest.id.clone(),
                     name: entry.manifest.name.clone(),
                     version: entry.manifest.version.clone(),
                     description: entry.manifest.description.clone(),
                     author: entry.manifest.author.clone(),
-                    commands,
+                    operations,
                     collections,
                     panes: entry
                         .manifest
                         .pane
                         .iter()
-                        .map(|p| p.name.clone())
+                        .map(|pane| pane.name.clone())
                         .collect(),
                     events: entry
                         .manifest
                         .event
                         .iter()
-                        .map(|e| EventInfo {
-                            event_type: e.event_type.clone(),
+                        .map(|event| EventInfo {
+                            event_type: event.event_type.clone(),
                         })
                         .collect(),
                     actions: entry
                         .manifest
                         .action
                         .iter()
-                        .map(|a| build_action_info(&entry.manifest.id, a, &runtime_actions, workspace_id))
+                        .map(|action| {
+                            build_action_info(
+                                &entry.manifest.id,
+                                action,
+                                &runtime_actions,
+                                workspace_id,
+                            )
+                        })
                         .collect(),
                     config: entry
                         .manifest
                         .config
                         .iter()
-                        .map(|f| ConfigFieldInfo {
-                            name: f.name.clone(),
-                            label: f.label.clone(),
-                            field_type: f.r#type.clone(),
-                            default_value: f.default.clone(),
-                            description: f.description.clone(),
-                            choices: f
+                        .map(|field| ConfigFieldInfo {
+                            name: field.name.clone(),
+                            label: field.label.clone(),
+                            field_type: field.r#type.clone(),
+                            default_value: field.default.clone(),
+                            description: field.description.clone(),
+                            choices: field
                                 .choice
                                 .iter()
-                                .map(|ch| ConfigFieldChoiceInfo {
-                                    value: ch.value.clone(),
-                                    label: ch.label.clone(),
+                                .map(|choice| ConfigFieldChoiceInfo {
+                                    value: choice.value.clone(),
+                                    label: choice.label.clone(),
                                 })
                                 .collect(),
                         })

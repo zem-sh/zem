@@ -4,12 +4,14 @@ import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem/keybinding'
 import { Search, Pencil, RotateCcw, Download, Upload, Undo2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useToast } from '@/components/toast-provider'
 import { useKeymapPorting } from './keymap-import'
-import { SettingsSection } from './shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { LeaderConfig } from './leader-config'
+import { KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
 
 interface KeybindingGroup {
   label: string
@@ -110,6 +112,8 @@ export function KeybindingsSettings() {
   const { bindings, overrides, conflicts } = useRegistrySnapshot(engine.registry)
   const overriddenIds = useMemo(() => new Set(Object.keys(overrides)), [overrides])
   const bindingById = useMemo(() => new Map<string, Binding>(bindings.map(b => [b.id, b])), [bindings])
+  const profile = useKeymapStore(s => s.profile)
+  const setProfile = useKeymapStore(s => s.setProfile)
   const resetAll = useKeymapStore(s => s.resetAll)
   const showConfirm = useDialogStore(s => s.showConfirm)
   const { showToast } = useToast()
@@ -156,6 +160,17 @@ export function KeybindingsSettings() {
     }
   }, [resetAll, showConfirm, showToast])
 
+  const handleProfileChange = useCallback((value: string) => {
+    setProfile(value as KeymapProfile)
+    showToast({
+      title: `${value === 'custom' ? 'Custom' : value === 'vim' ? 'Vim' : 'Emacs'} keybindings selected`,
+      description: value === 'custom'
+        ? 'Your keybindings are now editable and will be saved automatically.'
+        : 'The preset has been applied immediately.',
+      status: 'success',
+    })
+  }, [setProfile, showToast])
+
   const actions = (
     <div className="flex items-center gap-2">
       <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
@@ -180,9 +195,32 @@ export function KeybindingsSettings() {
   )
 
   return (
-    <SettingsSection title="KEYBINDINGS" actions={actions} className="p-1">
+    <DialogSection title="KEYBINDINGS" actions={actions} className="p-1">
       <div className="mb-3 px-1">
-        <LeaderConfig />
+        <DialogRow
+          label="Keybinding Preset"
+          description={profile === 'custom'
+            ? 'Custom bindings are saved automatically as you edit.'
+            : 'Choose a style; editing any shortcut switches to Custom.'}
+        >
+          <Select value={profile} onValueChange={handleProfileChange}>
+            <SelectTrigger className="w-45">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {KEYMAP_PRESETS.map(preset => (
+                  <SelectItem key={preset.id} value={preset.id}>{preset.label}</SelectItem>
+                ))}
+                <SelectItem value="custom">Custom</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </DialogRow>
+        <DialogSeparator />
+        <div className="pt-2">
+          <LeaderConfig />
+        </div>
       </div>
       {conflicts.length > 0 && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
@@ -221,6 +259,6 @@ export function KeybindingsSettings() {
           <p className="text-[11px] text-muted-foreground">No keybindings match your search.</p>
         </div>
       )}
-    </SettingsSection>
+    </DialogSection>
   )
 }

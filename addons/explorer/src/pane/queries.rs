@@ -12,7 +12,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(path, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             let entries = routes::list_directory(&p).await?;
             Ok(json!({ "items": entries }))
         }
@@ -23,7 +25,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(path, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             let content = routes::read_file(&p).await?;
             let size = content.len() as u64;
             Ok(json!({ "content": content, "size": size }))
@@ -38,7 +42,9 @@ pub fn register(pane: Pane) -> Pane {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
 
             let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
-            ctx.validate_path_access(home.to_str().unwrap_or("/"), user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(home.to_str().unwrap_or("/"), user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
 
             let hits: Vec<SearchDirHit> = search_dirs_impl(&home, query, limit)?;
             Ok(json!({ "items": hits }))
@@ -52,7 +58,9 @@ pub fn register(pane: Pane) -> Pane {
 
             let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
             let home_str = home.to_string_lossy().to_string();
-            ctx.validate_path_access(&home_str, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(&home_str, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
 
             Ok(json!({ "path": home_str }))
         }
@@ -60,11 +68,15 @@ pub fn register(pane: Pane) -> Pane {
     .query("get_saved_connections", move |_req, ctx| {
         let ctx = ctx.clone();
         async move {
-            let data = ctx.get_global_data("connections").await.map_err(|e| e.to_string())?;
+            let data = ctx
+                .get_global_data("connections")
+                .await
+                .map_err(|e| e.to_string())?;
             if data.is_empty() {
                 return Ok(json!({ "connections": [] }));
             }
-            let connections: serde_json::Value = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+            let connections: serde_json::Value =
+                serde_json::from_slice(&data).map_err(|e| e.to_string())?;
             Ok(json!({ "connections": connections }))
         }
     })

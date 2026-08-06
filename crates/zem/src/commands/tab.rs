@@ -1,8 +1,8 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::table::DockerTable;
 use crate::resolver::{api_client, resolve_project_id};
+use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum TabCommand {
@@ -55,11 +55,20 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
         TabCommand::Ls { project } => {
             let pid = resolve_project_id(&client, &url, &project).await?;
-            let resp = client.get(format!("{}/api/tab?pid={}", url, pid)).send().await?;
+            let resp = client
+                .get(format!("{}/api/tab?pid={}", url, pid))
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
-            let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+            let items = body["data"]["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
 
-            if json { println!("{}", serde_json::to_string(&items)?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&items)?);
+                return Ok(());
+            }
 
             if items.is_empty() {
                 println!("{}", "No tabs in this project.".dimmed());
@@ -77,34 +86,65 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        TabCommand::Create { project, name, icon } => {
+        TabCommand::Create {
+            project,
+            name,
+            icon,
+        } => {
             let pid = resolve_project_id(&client, &url, &project).await?;
-            let resp = client.post(format!("{}/api/tab", url))
+            let resp = client
+                .post(format!("{}/api/tab", url))
                 .json(&serde_json::json!({ "project_id": pid, "name": name, "icon": icon }))
-                .send().await?;
+                .send()
+                .await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             let tab = &body["data"];
-            println!("{} Tab '{}' created (id: {})", "✓".green().bold(),
-                tab["name"].as_str().unwrap_or("").cyan(), tab["id"].to_string().dimmed());
+            println!(
+                "{} Tab '{}' created (id: {})",
+                "✓".green().bold(),
+                tab["name"].as_str().unwrap_or("").cyan(),
+                tab["id"].to_string().dimmed()
+            );
         }
 
-        TabCommand::Update { tab, name, icon, position, pinned } => {
+        TabCommand::Update {
+            tab,
+            name,
+            icon,
+            position,
+            pinned,
+        } => {
             let resp = client.put(format!("{}/api/tab/{}", url, tab))
                 .json(&serde_json::json!({ "name": name, "icon": icon, "position": position, "pinned": pinned }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
-            if json { println!("{}", serde_json::to_string(&body["data"])?); return Ok(()); }
+            if json {
+                println!("{}", serde_json::to_string(&body["data"])?);
+                return Ok(());
+            }
 
             println!("{} Tab updated", "✓".green().bold());
         }
 
         TabCommand::Delete { tab } => {
-            client.delete(format!("{}/api/tab/{}", url, tab)).send().await?;
-            if json { println!("{}", serde_json::to_string(&serde_json::json!({"ok": true}))?); return Ok(()); }
+            client
+                .delete(format!("{}/api/tab/{}", url, tab))
+                .send()
+                .await?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true}))?
+                );
+                return Ok(());
+            }
             println!("{} Tab deleted", "✓".green().bold());
         }
 
@@ -113,9 +153,17 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
             let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
             let new_id = crate::commands::clone::clone_tab(&db, &name, None).await?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({"ok": true, "tab_id": new_id}))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({"ok": true, "tab_id": new_id}))?
+                );
             } else {
-                println!("{} Cloned tab '{}' as tab {}", "✓".green().bold(), name.cyan(), new_id.to_string().dimmed());
+                println!(
+                    "{} Cloned tab '{}' as tab {}",
+                    "✓".green().bold(),
+                    name.cyan(),
+                    new_id.to_string().dimmed()
+                );
             }
         }
     }

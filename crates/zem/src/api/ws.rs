@@ -1,10 +1,10 @@
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use std::sync::Arc;
 use axum::extract::{Extension, Path};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Router};
 use futures_util::{SinkExt, StreamExt};
+use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use super::context::AppContext;
@@ -30,7 +30,12 @@ async fn ws_events(
     Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, ws_id, Some(user_id))))
 }
 
-async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Option<i32>, user_id: Option<String>) {
+async fn handle_events(
+    socket: WebSocket,
+    ctx: Arc<AppContext>,
+    workspace_id: Option<i32>,
+    user_id: Option<String>,
+) {
     let mut rx = ctx.event_tx.subscribe();
     let (mut sender, mut receiver) = socket.split();
 
@@ -65,7 +70,9 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
         if users.len() == 1 {
             if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
                 if let Some(project_id) = ws.focused_project_id {
-                    if let Some(cwd) = super::helpers::resolve_project_cwd(&ctx.db, project_id).await {
+                    if let Some(cwd) =
+                        super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+                    {
                         ctx.file_watcher.ensure_watching(ws_id, &cwd).await;
                     }
                 }
@@ -78,13 +85,19 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
         // (e.g. git operations that only touched `.git/`).
         if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
             if let Some(project_id) = ws.focused_project_id {
-                let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id).await
+                let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id)
+                    .await
                     .unwrap_or_default();
-                ctx.addon_manager.fire_app_event("cwd_changed", &serde_json::json!({
-                    "pane_id": 0,
-                    "cwd": cwd,
-                    "workspace_id": ws_id,
-                })).await;
+                ctx.addon_manager
+                    .fire_app_event(
+                        "cwd_changed",
+                        &serde_json::json!({
+                            "pane_id": 0,
+                            "cwd": cwd,
+                            "workspace_id": ws_id,
+                        }),
+                    )
+                    .await;
             }
         }
     }
@@ -126,9 +139,7 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, workspace_id: Op
         }
     });
 
-    let recv_task = tokio::spawn(async move {
-        while let Some(Ok(_)) = receiver.next().await {}
-    });
+    let recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
 
     tokio::select! {
         _ = send_task => {},
@@ -179,14 +190,18 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                 pane_id,
                 data: b"error: expected init message".to_vec(),
                 kind: "error".to_string(),
-            }).unwrap_or_default();
+            })
+            .unwrap_or_default();
             let _ = sender.send(Message::Text(msg.into())).await;
             return;
         }
     };
 
     if ctx.addon_manager.stream_manager().has_stream(pane_id).await {
-        tracing::info!("pane {} already has active client(s); attaching new client", pane_id);
+        tracing::info!(
+            "pane {} already has active client(s); attaching new client",
+            pane_id
+        );
     }
 
     // Look up pane info
@@ -198,7 +213,8 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                     pane_id,
                     data: b"error: pane not found".to_vec(),
                     kind: "error".to_string(),
-                }).unwrap_or_default();
+                })
+                .unwrap_or_default();
                 let _ = sender.send(Message::Text(msg.into())).await;
                 return;
             }
@@ -210,26 +226,47 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                     pane_id,
                     data: b"error: tab not found".to_vec(),
                     kind: "error".to_string(),
-                }).unwrap_or_default();
+                })
+                .unwrap_or_default();
                 let _ = sender.send(Message::Text(msg.into())).await;
                 return;
             }
         };
-        (pane.kind, pane.tab_id, tab.project_id, pane.extra.to_string())
+        (
+            pane.kind,
+            pane.tab_id,
+            tab.project_id,
+            pane.extra.to_string(),
+        )
     };
 
     // Resolve the working directory from the project (pane → tab → project),
     // falling back to the frontend-supplied CWD for legacy panes.
-    let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
+    let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id)
+        .await
         .or_else(|| {
             serde_json::from_slice::<serde_json::Value>(&init.data)
                 .ok()
                 .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
         });
-    tracing::info!("pane {} reconnect: using cwd={:?}, extra={}", pane_id, cwd, extra);
-    let (extra_out, collection) = match ctx.addon_manager.on_create(
-        pane_id, tab_id, project_id, cwd.as_deref(), &extra, &pane_kind,
-    ).await {
+    tracing::info!(
+        "pane {} reconnect: using cwd={:?}, extra={}",
+        pane_id,
+        cwd,
+        extra
+    );
+    let (extra_out, collection) = match ctx
+        .addon_manager
+        .on_create(
+            pane_id,
+            tab_id,
+            project_id,
+            cwd.as_deref(),
+            &extra,
+            &pane_kind,
+        )
+        .await
+    {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!("on_create failed for pane {}: {}", pane_id, e);
@@ -253,7 +290,8 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     }
 
     // Subscribe to addon output
-    let (mut output_rx, stream_id) = match ctx.addon_manager.init_stream(&pane_kind, pane_id).await {
+    let (mut output_rx, stream_id) = match ctx.addon_manager.init_stream(&pane_kind, pane_id).await
+    {
         Ok(v) => v,
         Err(e) => {
             tracing::warn!("init_stream failed for pane {}: {}", pane_id, e);
@@ -276,7 +314,9 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                         kind: "output".to_string(),
                     };
                     if let Ok(json) = serde_json::to_string(&msg) {
-                        if tx_clone.send(json).await.is_err() { break; }
+                        if tx_clone.send(json).await.is_err() {
+                            break;
+                        }
                     }
                 }
                 crate::PaneOutputEvent::Exit(data) => {
@@ -309,7 +349,10 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
             if let Ok(input) = serde_json::from_str::<super::api_types::WsPaneInput>(&data) {
                 match input.kind.as_str() {
                     "input" => {
-                        if let Err(e) = input_reader_addon_mgr.write_input(&input_reader_pane_kind, pane_id, &input.data).await {
+                        if let Err(e) = input_reader_addon_mgr
+                            .write_input(&input_reader_pane_kind, pane_id, &input.data)
+                            .await
+                        {
                             tracing::warn!("write_input failed for pane {}: {}", pane_id, e);
                         }
                     }
@@ -317,26 +360,39 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&input.data) {
                             let cols = v.get("cols").and_then(|c| c.as_u64()).unwrap_or(80) as u16;
                             let rows = v.get("rows").and_then(|r| r.as_u64()).unwrap_or(24) as u16;
-                            let width_px = v.get("width_px").and_then(|w| w.as_u64()).unwrap_or(640) as u16;
-                            let height_px = v.get("height_px").and_then(|h| h.as_u64()).unwrap_or(384) as u16;
+                            let width_px =
+                                v.get("width_px").and_then(|w| w.as_u64()).unwrap_or(640) as u16;
+                            let height_px =
+                                v.get("height_px").and_then(|h| h.as_u64()).unwrap_or(384) as u16;
                             if let Some(size) = input_reader_stream_mgr
-                                .record_resize(pane_id, input_reader_stream_id, cols, rows, width_px, height_px)
+                                .record_resize(
+                                    pane_id,
+                                    input_reader_stream_id,
+                                    cols,
+                                    rows,
+                                    width_px,
+                                    height_px,
+                                )
                                 .await
                             {
-                                let _ = input_reader_addon_mgr.on_resize(
-                                    &input_reader_pane_kind,
-                                    pane_id,
-                                    size.cols,
-                                    size.rows,
-                                    size.width_px,
-                                    size.height_px,
-                                ).await;
+                                let _ = input_reader_addon_mgr
+                                    .on_resize(
+                                        &input_reader_pane_kind,
+                                        pane_id,
+                                        size.cols,
+                                        size.rows,
+                                        size.width_px,
+                                        size.height_px,
+                                    )
+                                    .await;
                             }
                         }
                     }
                     "close" => {
                         closed_flag.store(true, std::sync::atomic::Ordering::SeqCst);
-                        let _ = input_reader_addon_mgr.on_destroy(&input_reader_pane_kind, pane_id, "client").await;
+                        let _ = input_reader_addon_mgr
+                            .on_destroy(&input_reader_pane_kind, pane_id, "client")
+                            .await;
                         break;
                     }
                     _ => {}
@@ -371,7 +427,12 @@ async fn ws_task_stream(
     ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth.uuid))
 }
 
-async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext>, authenticated_user_id: String) {
+async fn handle_task_stream(
+    socket: WebSocket,
+    _run_id: i32,
+    ctx: Arc<AppContext>,
+    authenticated_user_id: String,
+) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<String>(128);
 
@@ -400,7 +461,10 @@ async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext
 
     // Run task
     tokio::spawn(async move {
-        match runner.run_task(&db, project_id, &task_name, &user_id, output_tx).await {
+        match runner
+            .run_task(&db, project_id, &task_name, &user_id, output_tx)
+            .await
+        {
             Ok(run) => {
                 let msg = super::api_types::WsTaskOutput {
                     project_id,
@@ -409,7 +473,9 @@ async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext
                     data: serde_json::json!({
                         "exit_code": run.exit_code.unwrap_or(0),
                         "run_id": run.id,
-                    }).to_string().into_bytes(),
+                    })
+                    .to_string()
+                    .into_bytes(),
                 };
                 if let Ok(json) = serde_json::to_string(&msg) {
                     let _ = tx_clone.send(json).await;
@@ -440,7 +506,9 @@ async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext
                 data: line.into_bytes(),
             };
             if let Ok(json) = serde_json::to_string(&msg) {
-                if tx.send(json).await.is_err() { break; }
+                if tx.send(json).await.is_err() {
+                    break;
+                }
             }
         }
     });
@@ -453,7 +521,10 @@ async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
             if let Ok(input) = serde_json::from_str::<super::api_types::WsTaskInput>(&data) {
                 if input.kind == "cancel" {
-                    let _ = cancel_ctx.task_runner.cancel_task(cancel_project_id, &cancel_task_name).await;
+                    let _ = cancel_ctx
+                        .task_runner
+                        .cancel_task(cancel_project_id, &cancel_task_name)
+                        .await;
                     break;
                 }
             }
@@ -476,5 +547,8 @@ async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext
     }
 
     // Cancel task when WebSocket disconnects
-    let _ = ctx.task_runner.cancel_task(project_id, &task_name_cancel).await;
+    let _ = ctx
+        .task_runner
+        .cancel_task(project_id, &task_name_cancel)
+        .await;
 }

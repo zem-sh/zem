@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SettingsSection, SettingsSeparator } from './shared'
+import { DialogSection, DialogSeparator } from '../shared'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
@@ -243,7 +243,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
   }
 
   return (
-    <SettingsSection
+    <DialogSection
       title="PRESETS"
       description="Saved launch parameters for this pane"
       className="p-1"
@@ -278,13 +278,13 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                   </Button>
                 </div>
               </div>
-              {index < kindPresets.length - 1 && <SettingsSeparator />}
+              {index < kindPresets.length - 1 && <DialogSeparator />}
             </div>
           ))}
 
           {showCreate && (
             <>
-              <SettingsSeparator />
+              <DialogSeparator />
               <div className="p-2 space-y-2">
                 <h2 className="text-xs font-semibold">{editingId ? 'Edit preset' : 'New preset'}</h2>
                 <Input
@@ -297,7 +297,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 {fields.map((field, index) => (
                   <div key={field.key}>
                     <FieldRow field={effectiveField(field)} value={values[field.key]} onChange={(v) => setField(field.key, v)} />
-                    {index < fields.length - 1 && <SettingsSeparator />}
+                    {index < fields.length - 1 && <DialogSeparator />}
                   </div>
                 ))}
                 {fields.length === 0 && (
@@ -320,6 +320,6 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
           )}
         </div>
       )}
-    </SettingsSection>
+    </DialogSection>
   )
 }

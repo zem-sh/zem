@@ -151,7 +151,14 @@ pub struct AppContext {
 }
 
 impl AppContext {
-    pub fn broadcast_event(&self, event_type: &str, payload: &serde_json::Value, workspace_id: Option<i32>) {
-        let _ = self.event_tx.send(build_event(event_type, payload, workspace_id));
+    pub fn broadcast_event(
+        &self,
+        event_type: &str,
+        payload: &serde_json::Value,
+        workspace_id: Option<i32>,
+    ) {
+        let _ = self
+            .event_tx
+            .send(build_event(event_type, payload, workspace_id));
     }
 }

@@ -1,12 +1,14 @@
-use std::sync::Arc;
-use axum::extract::{Path, Query, Extension};
+use axum::extract::{Extension, Path, Query};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use axum::routing::{delete, get, put};
+use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 use utoipa::IntoParams;
 
-use super::api_types::{ApiResponse, ListResponse, PushNotificationBody, validate_name, MAX_BODY_LEN};
+use super::api_types::{
+    validate_name, ApiResponse, ListResponse, PushNotificationBody, MAX_BODY_LEN,
+};
 use super::context::AppContext;
 use super::helpers::{bad_request, Result};
 use super::middleware::AuthUser;
@@ -37,13 +39,18 @@ pub async fn list_notifications(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<ListNotifQuery>,
 ) -> Result<Json<ApiResponse<ListResponse<Notification>>>> {
-    let notifs = ctx.db.list_notifications(
-        params.scope_type.as_deref(),
-        params.scope_id,
-        params.for_user.as_deref(),
-        params.unread_only,
-    ).await?;
-    Ok(Json(ApiResponse { data: ListResponse { items: notifs } }))
+    let notifs = ctx
+        .db
+        .list_notifications(
+            params.scope_type.as_deref(),
+            params.scope_id,
+            params.for_user.as_deref(),
+            params.unread_only,
+        )
+        .await?;
+    Ok(Json(ApiResponse {
+        data: ListResponse { items: notifs },
+    }))
 }
 
 #[utoipa::path(post, path = "/api/notifications", tag = "notifications",
@@ -56,17 +63,29 @@ pub async fn push_notification(
 ) -> Result<(StatusCode, Json<ApiResponse<Notification>>)> {
     validate_name(&body.title).map_err(bad_request)?;
     if body.body.len() > MAX_BODY_LEN {
-        return Err(bad_request(format!("body exceeds maximum length of {}", MAX_BODY_LEN)));
+        return Err(bad_request(format!(
+            "body exceeds maximum length of {}",
+            MAX_BODY_LEN
+        )));
     }
-    let for_user_json = body.for_user.as_ref().map(|users| serde_json::to_string(users).unwrap_or_default());
-    let notif = ctx.db.push_notification(
-        &body.title, &body.body, &body.level, &body.source,
-        body.scope_type.as_deref().unwrap_or("global"),
-        body.scope_id,
-        for_user_json.as_deref(),
-        body.silent.unwrap_or(false),
-        body.action.as_deref(),
-    ).await?;
+    let for_user_json = body
+        .for_user
+        .as_ref()
+        .map(|users| serde_json::to_string(users).unwrap_or_default());
+    let notif = ctx
+        .db
+        .push_notification(
+            &body.title,
+            &body.body,
+            &body.level,
+            &body.source,
+            body.scope_type.as_deref().unwrap_or("global"),
+            body.scope_id,
+            for_user_json.as_deref(),
+            body.silent.unwrap_or(false),
+            body.action.as_deref(),
+        )
+        .await?;
 
     let event_payload = serde_json::json!({ "notification_id": notif.id });
     ctx.broadcast_event("notification_pushed", &event_payload, None);

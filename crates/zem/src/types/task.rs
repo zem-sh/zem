@@ -41,5 +41,3 @@ pub struct TaskRun {
     pub duration_secs: Option<f32>,
     pub run_by: String,
 }
-
-

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, useDeferredValue, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useState, useCallback, useDeferredValue, useRef, type KeyboardEvent, type ReactNode } from "react"
 import {
   Command,
   CommandCollection,
@@ -18,7 +18,12 @@ import { paneRegistry } from "@zem/pane"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { addonCache } from "@/store/addon-cache"
-import { queryApi, mutationApi } from "@/lib/api"
+import { useLaunchPresetStore, type LaunchPreset } from "@/store/launch-preset-store"
+import { useConnectionStore } from "@/store/connection-store"
+import { addonApi, actionApi, presetApi, queryApi, mutationApi } from "@/lib/api"
+import { useToast } from "@/components/toast-provider"
+import { getKeybindingEngine } from "@/lib/keybinding-init"
+import { useRegistrySnapshot, formatChord } from "@zem/keybinding"
 import { createProject, updateProject, deleteProject, createPane, deletePane } from "@/lib/queries"
 import { ProjectToolsDialog } from "@/components/dialog"
 import { ProjectSettingsDialog } from "@/components/dialog"
@@ -44,8 +49,11 @@ import {
   Play,
   Terminal,
   Zap,
+  Database,
+  Layers,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { renderIconOrEmoji } from "@/lib/pane-icons"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,7 +65,21 @@ interface CommandItemData {
   description?: string
   icon: ReactNode
   shortcut?: string
+  badge?: string
   run: () => void
+}
+
+interface PaletteAddonAction {
+  addonId: string
+  addonName: string
+  id: string
+  title: string
+  description: string
+  icon: string
+  requiresWrite: boolean
+  uiAction?: { type?: string; command?: string }
+  location?: string
+  executable?: boolean
 }
 
 interface CommandGroupData {
@@ -71,10 +93,14 @@ interface CommandGroupData {
 const normalizeSearch = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ")
 
 function filterGroups(groups: CommandGroupData[], query: string): CommandGroupData[] {
-  const normalized = normalizeSearch(query)
-  if (!normalized) return groups
+  const actionsOnly = query.trimStart().startsWith('>')
+  const normalized = normalizeSearch(actionsOnly ? query.trimStart().slice(1) : query)
+  const source = actionsOnly
+    ? groups.filter(group => !['projects', 'panes'].includes(group.value))
+    : groups
+  if (!normalized) return source
 
-  return groups
+  return source
     .map((g) => ({
       ...g,
       items: g.items.filter((item) =>
@@ -163,12 +189,21 @@ function CommandPaletteContent({
   onOpenLaunch: (kind: string) => void
 }) {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
+  const navigationRequest = useCommandPaletteStore((s) => s.navigationRequest)
+  const clearNavigationRequest = useCommandPaletteStore((s) => s.clearNavigationRequest)
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
   const { toggleSidebar } = useSidebar()
+  const { showToast } = useToast()
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore((s) => s.setSettingsTab)
-  const [addonCommands, setAddonCommands] = useState<Array<{ name: string; kind: 'query' | 'mutation'; description: string; pane: string | null; addonId: string }>>([])
+  const launchPresets = useLaunchPresetStore((s) => s.presets)
+  const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
+  const [addonOperations, setAddonOperations] = useState<Array<{ name: string; title?: string; kind: 'query' | 'mutation'; description: string; pane: string; addonId: string }>>([])
+  const [addonActions, setAddonActions] = useState<PaletteAddonAction[]>([])
+  const [serverPresets, setServerPresets] = useState<string[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [catalogVersion, setCatalogVersion] = useState(0)
 
   const {
     projects,
@@ -183,24 +218,169 @@ function CommandPaletteContent({
     movePaneRight,
   } = useLayoutStore()
 
-  // Load addon commands for active pane
+  // Load the complete addon catalog while the palette is open. Pane operations are
+  // loaded from every registered pane kind; actions are loaded independently so
+  // hidden/disabled status-bar actions are still discoverable here.
   useEffect(() => {
-    if (!focusedPaneId) return
-    const currentWs = projects[focusedWs]
-    if (!currentWs) return
+    let cancelled = false
+    setCatalogLoading(true)
+    const safe = <T,>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback)
+    Promise.all([
+      safe(addonCache.loadAll().then(async () => {
+        const operations = await Promise.all(
+          paneRegistry.getAll().map(pane => addonCache.getOperationsForKind(pane.kind)),
+        )
+        return operations.flat()
+      }), []),
+      safe(addonApi.getAllActions(workspaceId), {}),
+      safe(actionApi.getPositionsFlat(), []),
+      safe(presetApi.list(), []),
+      safe(addonApi.listInstalled(), []),
+    ]).then(([operations, rawActions, positions, presets, installedAddons]) => {
+      if (cancelled) return
+      const positionMap = new Map(
+        positions.map(position => [`${position.addon_id}::${position.item_id}`, position]),
+      )
+      const addonNames = new Map((installedAddons as any[]).map(addon => [addon.id, addon.name]))
+      const actions: PaletteAddonAction[] = Object.entries(rawActions as Record<string, any[]>).flatMap(([addonId, values]) =>
+        values.map(action => {
+          const position = positionMap.get(`${addonId}::${action.id}`)
+          return {
+            addonId,
+            addonName: addonNames.get(addonId) ?? addonId,
+            id: action.id,
+            title: position?.title || action.id.replace(/[-_]/g, ' '),
+            description: position?.description || 'Addon action',
+            icon: position?.icon || '',
+            requiresWrite: Boolean(action.requires_write),
+            uiAction: action.ui_action,
+            location: position?.location,
+            executable: Boolean(action.executable),
+          }
+        }),
+      )
+      setAddonOperations(Array.from(new Map((operations as any[]).map(operation => [
+        `${operation.addonId}:${operation.name}:${operation.pane}`,
+        operation,
+      ])).values()))
+      setAddonActions(actions)
+      setServerPresets(presets as string[])
+    }).catch(() => {
+      if (!cancelled) {
+        setAddonOperations([])
+        setAddonActions([])
+        setServerPresets([])
+      }
+    }).finally(() => {
+      if (!cancelled) setCatalogLoading(false)
+    })
 
-    const activePane = getActivePanes(currentWs).find(p => p.id === focusedPaneId)
-    if (!activePane) return
+    return () => { cancelled = true }
+  }, [workspaceId, catalogVersion])
 
-    addonCache.getCommandsForPane(activePane.id, activePane.kind).then(cmds => {
-      setAddonCommands(cmds)
-    }).catch(() => setAddonCommands([]))
-  }, [focusedPaneId, focusedWs, projects])
+  // The event stream invalidates addon state and action positions. Rebuild the
+  // catalog so newly installed actions and fresh status metadata appear live.
+  useEffect(() => {
+    const refresh = () => {
+      addonCache.invalidate()
+      setCatalogLoading(true)
+      setCatalogVersion(version => version + 1)
+    }
+    window.addEventListener('addon_action_updated', refresh)
+    window.addEventListener('action_positions_changed', refresh)
+    window.addEventListener('addon_list_changed', refresh)
+    return () => {
+      window.removeEventListener('addon_action_updated', refresh)
+      window.removeEventListener('action_positions_changed', refresh)
+      window.removeEventListener('addon_list_changed', refresh)
+    }
+  }, [])
+
+  const inputRef = useRef<HTMLInputElement>(null)
+  const keybindingEngine = getKeybindingEngine()
+  const { bindings } = useRegistrySnapshot(keybindingEngine.registry)
+
+  useEffect(() => {
+    if (!navigationRequest || !inputRef.current) return
+    const key = navigationRequest.direction === 'next' ? 'ArrowDown' : 'ArrowUp'
+    const synthetic = new globalThis.KeyboardEvent('keydown', { key, bubbles: true })
+    inputRef.current.dispatchEvent(synthetic)
+    clearNavigationRequest()
+  }, [navigationRequest, clearNavigationRequest])
 
   // ── Build groups ──────────────────────────────────────────────────────────
 
   const groups = useMemo<CommandGroupData[]>(() => {
     const result: CommandGroupData[] = []
+    const bindingShortcut = (id: string) => {
+      const binding = bindings.find(candidate => candidate.id === id)
+      return binding?.keys.map(chord => formatChord(chord).join('')).join(' › ')
+    }
+    const launchPane = async (kind: string, params: Record<string, unknown>, name: string) => {
+      const state = useLayoutStore.getState()
+      const project = state.projects[state.focusedWs]
+      const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
+      if (!project || !tab) return
+      const columns = getActiveColumns(project)
+      const created = await createPane({
+        tab_id: tab.id,
+        kind,
+        name,
+        width: 0.5,
+        height: 1,
+        position: columns.length,
+        column_idx: columns.length,
+        row_idx: 0,
+        extra: JSON.stringify({ launch: params }),
+      })
+      useLayoutStore.getState().focusNewPane(project.id, String(columns.length), 0, created.id)
+    }
+
+    const presetItems: CommandItemData[] = launchPresets.map((preset: LaunchPreset) => ({
+      kind: 'action',
+      value: `launch-preset:${preset.id}`,
+      searchTerms: [preset.name, preset.kind, 'preset', 'launch', 'open pane'],
+      title: preset.name,
+      description: `Open ${paneRegistry.getTitle(preset.kind)} with saved parameters`,
+      icon: (() => {
+        const Icon = paneRegistry.getIcon(preset.kind)
+        return Icon ? <Icon className="size-4 text-muted-foreground/80" /> : <Layers className="size-4 text-muted-foreground/80" />
+      })(),
+      badge: 'Preset',
+      run: () => {
+        launchPane(preset.kind, preset.params, preset.name).catch(() => showToast({ title: 'Could not open preset', status: 'error' }))
+        setOpen(false)
+      },
+    }))
+
+    const actionItems: CommandItemData[] = addonActions
+
+      .filter(action => action.executable)
+      .map(action => ({
+        kind: 'action',
+        value: `addon-action:${action.addonId}:${action.id}`,
+        searchTerms: [action.title, action.description, action.id, action.addonId, 'addon', 'action', action.requiresWrite ? 'write' : 'read'],
+        title: action.title,
+        description: `${action.description || 'Addon action'} · ${action.addonName}${action.location ? ` · ${action.location}` : ''}`,
+        icon: action.icon ? <span className="size-4 shrink-0">{renderIconOrEmoji(action.icon, <Zap className="size-4" />)}</span> : <Zap className="size-4 text-muted-foreground/80" />,
+        badge: action.requiresWrite ? 'Write' : 'Read',
+        run: async () => {
+          try {
+            const state = useLayoutStore.getState()
+            const result = await addonApi.execute(action.addonId, action.id, {}, state.focusedPaneId ?? undefined)
+            if (!result.success && result.error) {
+              showToast({ title: `${action.title} failed`, description: result.error.message, status: 'error' })
+            } else if ((result.data as { open_pane?: string } | null)?.open_pane) {
+              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: (result.data as any).open_pane } }))
+            } else {
+              showToast({ title: action.title, description: `Completed · ${action.addonName}`, status: 'success', duration: 2500 })
+            }
+          } catch (error) {
+            showToast({ title: `${action.title} failed`, description: String(error), status: 'error' })
+          }
+          setOpen(false)
+        },
+      }))
 
     // ── Actions group ────────────────────────────────────────────────────
     const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
@@ -302,7 +482,7 @@ function CommandPaletteContent({
         title: "Split pane down",
         description: "Split focused pane horizontally",
         icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘S",
+        shortcut: bindingShortcut('layout:split-down'),
         run: () => {
           const state = useLayoutStore.getState()
           const project = state.projects[state.focusedWs]
@@ -335,7 +515,7 @@ function CommandPaletteContent({
         title: "Close pane",
         description: "Close the focused pane",
         icon: <X className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘W",
+        shortcut: bindingShortcut('layout:close-pane'),
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) deletePane(state.focusedPaneId).catch(() => { })
@@ -349,7 +529,7 @@ function CommandPaletteContent({
         title: "Close tile",
         description: "Close the focused tile and all its panes",
         icon: <ArrowUpFromLine className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘⇧C",
+        shortcut: bindingShortcut('layout:close-column'),
         run: () => {
           const state = useLayoutStore.getState()
           const project = state.projects[state.focusedWs]
@@ -371,7 +551,7 @@ function CommandPaletteContent({
         title: "Move pane up",
         description: "Move focused pane up in the tile",
         icon: <ArrowUp className="size-4 text-muted-foreground/80" />,
-        shortcut: "⇧K",
+        shortcut: bindingShortcut('layout:move-pane-up'),
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) movePaneUp(state.focusedWs, state.focusedPaneId)
@@ -385,7 +565,7 @@ function CommandPaletteContent({
         title: "Move pane down",
         description: "Move focused pane down in the tile",
         icon: <ArrowDown className="size-4 text-muted-foreground/80" />,
-        shortcut: "⇧J",
+        shortcut: bindingShortcut('layout:move-pane-down'),
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) movePaneDown(state.focusedWs, state.focusedPaneId)
@@ -399,7 +579,7 @@ function CommandPaletteContent({
         title: "Move pane left",
         description: "Move focused pane to the left tile",
         icon: <ArrowLeft className="size-4 text-muted-foreground/80" />,
-        shortcut: "⇧H",
+        shortcut: bindingShortcut('layout:move-pane-left'),
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) movePaneLeft(state.focusedWs, state.focusedPaneId)
@@ -413,7 +593,7 @@ function CommandPaletteContent({
         title: "Move pane right",
         description: "Move focused pane to the right tile",
         icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
-        shortcut: "⇧L",
+        shortcut: bindingShortcut('layout:move-pane-right'),
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) movePaneRight(state.focusedWs, state.focusedPaneId)
@@ -426,7 +606,6 @@ function CommandPaletteContent({
         searchTerms: ["toggle sidebar", "sidebar", "panel", "toggle panel"],
         title: "Toggle sidebar",
         icon: <PanelRightClose className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘B",
         run: () => {
           toggleSidebar()
           setOpen(false)
@@ -439,7 +618,7 @@ function CommandPaletteContent({
         title: "Open overview",
         description: "Zoomed-out view of all projects",
         icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘O",
+        shortcut: bindingShortcut('global:toggle-overview'),
         run: () => {
           toggleOverview()
           setOpen(false)
@@ -448,32 +627,46 @@ function CommandPaletteContent({
     ]
 
     result.push({ value: "actions", label: "Actions", items: actions })
+    if (presetItems.length > 0) result.push({ value: 'launch-presets', label: 'Launch Presets', items: presetItems })
+    if (actionItems.length > 0) result.push({ value: 'addon-actions', label: 'Addon Actions', items: actionItems })
 
-    // ── Addon Commands group (context-aware) ─────────────────────────────
-    if (addonCommands.length > 0) {
-      const addonItems: CommandItemData[] = addonCommands.map(cmd => ({
-        kind: "action",
-        value: `addon:${cmd.name}`,
-        searchTerms: [cmd.name, cmd.description, cmd.pane ?? "", "addon", "command"],
-        title: cmd.name.replace(/_/g, ' '),
-        description: cmd.description,
-        icon: <Zap className="size-4 text-muted-foreground/80" />,
-        run: async () => {
-          const state = useLayoutStore.getState()
-          const w = state.projects[state.focusedWs]
-          const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
-          if (activePane) {
-            try {
-              const runner = cmd.kind === 'query' ? queryApi : mutationApi
-              await runner.run(cmd.name, { addon: cmd.addonId, pane: cmd.pane ?? undefined })
-            } catch (e) {
-              console.error(`Addon command ${cmd.name} failed:`, e)
+    // ── Pane operations group (context-aware) ─────────────────────────────
+    if (addonOperations.length > 0) {
+      const addonItems: CommandItemData[] = addonOperations.flatMap(operation => {
+        const makeItem = (): CommandItemData => ({
+          kind: "action",
+          value: `addon-operation:${operation.addonId}:${operation.pane}:${operation.name}`,
+          searchTerms: [operation.name, operation.title ?? '', operation.description, operation.pane, operation.addonId, "addon", operation.kind],
+          title: (operation.title || operation.name).replace(/_/g, ' '),
+          description: operation.description || `${operation.addonId} / ${operation.pane}`,
+          icon: <Zap className="size-4 text-muted-foreground/80" />,
+          badge: operation.kind === 'mutation' ? 'Write' : 'Read',
+          run: async () => {
+            const state = useLayoutStore.getState()
+            const w = state.projects[state.focusedWs]
+            const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
+            if (activePane?.kind === operation.pane) {
+              try {
+                const runner = operation.kind === 'query' ? queryApi : mutationApi
+                const result = await runner.run(operation.name, {
+                  addon: operation.addonId,
+                  pane: operation.pane,
+                  paneId: activePane?.id,
+                  params: '',
+                })
+                if (!result.success && result.error) {
+                  showToast({ title: `${operation.title || operation.name} failed`, description: result.error.message, status: 'error' })
+                }
+              } catch (e) {
+                showToast({ title: `${operation.title || operation.name} failed`, description: String(e), status: 'error' })
+              }
             }
-          }
-          setOpen(false)
-        },
-      }))
-      result.push({ value: "addon-commands", label: "Addon Commands", items: addonItems })
+            setOpen(false)
+          },
+        })
+        return [makeItem()]
+      })
+      result.push({ value: "addon-operations", label: "Pane Operations", items: addonItems })
     }
 
     // ── Project Tools group ────────────────────────────────────────────
@@ -505,6 +698,26 @@ function CommandPaletteContent({
     ]
     result.push({ value: "project-tools", label: "Project Tools", items: wsTools })
 
+    if (serverPresets.length > 0) {
+      result.push({
+        value: 'server-presets',
+        label: 'Workspace Presets',
+        items: serverPresets.map(name => ({
+          kind: 'action',
+          value: `server-preset:${name}`,
+          searchTerms: [name, 'workspace preset', 'preset', 'load'],
+          title: name,
+          description: 'Create a workspace from this server preset',
+          icon: <Database className="size-4 text-muted-foreground/80" />,
+          badge: 'Server',
+          run: () => {
+            presetApi.load(name).then(() => showToast({ title: 'Preset loaded', description: `Created workspace from ${name}`, status: 'success' })).catch(error => showToast({ title: 'Could not load preset', description: String(error), status: 'error' }))
+            setOpen(false)
+          },
+        })),
+      })
+    }
+
     // ── Navigation group ─────────────────────────────────────────────────
     const nav: CommandItemData[] = [
       {
@@ -514,7 +727,7 @@ function CommandPaletteContent({
         title: "Settings",
         description: "General settings",
         icon: <Settings className="size-4 text-muted-foreground/80" />,
-        shortcut: "⌘,",
+        shortcut: bindingShortcut('global:settings'),
         run: () => {
           setOpen(false)
           setSettingsOpen(true)
@@ -626,23 +839,30 @@ function CommandPaletteContent({
     projects,
     focusedWs,
     focusedPaneId,
-    addonCommands,
+    addonOperations,
     focusPaneById,
     selectProject,
     toggleOverview,
     toggleSidebar,
+    launchPresets,
+    addonActions,
+    serverPresets,
+    workspaceId,
+    showToast,
     onOpenTools,
     onOpenWsSettings,
     onOpenLaunch,
     setOpen,
     setSettingsOpen,
     setSettingsTab,
+    bindings,
+    keybindingEngine,
   ])
 
   // ── Filter ────────────────────────────────────────────────────────────────
 
   const filtered = useMemo(() => filterGroups(groups, deferredQuery), [groups, deferredQuery])
-  const isActionsOnly = deferredQuery.startsWith(">")
+  const isActionsOnly = deferredQuery.trimStart().startsWith(">")
 
   // ── Execute item ──────────────────────────────────────────────────────────
 
@@ -654,9 +874,10 @@ function CommandPaletteContent({
 
   const handleKeyDown = useCallback((e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
+      clearNavigationRequest()
       setOpen(false)
     }
-  }, [setOpen])
+  }, [setOpen, clearNavigationRequest])
 
   return (
     <CommandDialogPopup
@@ -673,6 +894,7 @@ function CommandPaletteContent({
         value={query}
       >
         <CommandInput
+          ref={inputRef}
           placeholder={
             isActionsOnly
               ? "Search actions..."
@@ -682,6 +904,12 @@ function CommandPaletteContent({
         />
         <CommandPanel className="p-0">
           <CommandList className="p-0">
+            {catalogLoading && (
+              <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+                <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+                Updating addon actions and presets…
+              </div>
+            )}
             {filtered.length === 0 ? (
               <CommandEmpty>
                 <span className="py-10 text-center text-sm text-muted-foreground block">
@@ -718,6 +946,7 @@ function CommandPaletteContent({
                             <span className="truncate">{item.title}</span>
                           </span>
                         )}
+                        {item.badge && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{item.badge}</span>}
                         {item.shortcut && <CommandShortcut>{item.shortcut}</CommandShortcut>}
                       </CommandItem>
                     )}
@@ -726,6 +955,10 @@ function CommandPaletteContent({
               ))
             )}
           </CommandList>
+          <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
+            <span><kbd className="rounded bg-muted px-1">↑</kbd> <kbd className="rounded bg-muted px-1">↓</kbd> navigate · <kbd className="rounded bg-muted px-1">Enter</kbd> run</span>
+            <span><kbd className="rounded bg-muted px-1">Ctrl J</kbd>/<kbd className="rounded bg-muted px-1">Ctrl K</kbd> next/previous · <kbd className="rounded bg-muted px-1">Esc</kbd> close</span>
+          </div>
         </CommandPanel>
       </Command>
     </CommandDialogPopup>

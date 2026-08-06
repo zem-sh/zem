@@ -1,5 +1,5 @@
 use crate::git::{GitStash, IntoStringError};
-use anyhow::{Context, Result, bail};
+use anyhow::{bail, Context, Result};
 use std::{path::Path, process::Command};
 
 pub fn git_get_stashes(repo_path: String) -> Result<Vec<GitStash>, String> {

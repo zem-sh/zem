@@ -35,7 +35,10 @@ pub(crate) fn start() {
 fn install_pdeathsig() {
     let r = unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) };
     if r != 0 {
-        tracing::warn!("prctl(PR_SET_PDEATHSIG) failed: {}", io::Error::last_os_error());
+        tracing::warn!(
+            "prctl(PR_SET_PDEATHSIG) failed: {}",
+            io::Error::last_os_error()
+        );
         return;
     }
     // Race: if the parent died between spawn and this call the signal may be

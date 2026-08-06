@@ -24,12 +24,19 @@ pub fn validate_command(cmd: &str) -> Result<(), String> {
         return Err("command must not be empty".into());
     }
     if cmd.len() > MAX_COMMAND_LEN {
-        return Err(format!("command exceeds maximum length of {}", MAX_COMMAND_LEN));
+        return Err(format!(
+            "command exceeds maximum length of {}",
+            MAX_COMMAND_LEN
+        ));
     }
     Ok(())
 }
 
-pub fn validate_optional_string(val: Option<&str>, field: &str, max_len: usize) -> Result<(), String> {
+pub fn validate_optional_string(
+    val: Option<&str>,
+    field: &str,
+    max_len: usize,
+) -> Result<(), String> {
     if let Some(v) = val {
         if v.len() > max_len {
             return Err(format!("{} exceeds maximum length of {}", field, max_len));
@@ -208,6 +215,13 @@ pub struct ExecuteAddonOperationBody {
     pub pane: Option<String>,
     /// Workspace the query/mutation runs in. Used to enforce role-based access
     /// (viewers cannot run mutations).
+    pub workspace_id: Option<i32>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ExecuteAddonActionBody {
+    pub params: Option<String>,
+    pub pane_id: Option<i32>,
     pub workspace_id: Option<i32>,
 }
 
@@ -420,5 +434,3 @@ pub struct EffectiveActionGroup {
     pub addon: AddonMetaBody,
     pub actions: Vec<EffectiveActionPositionResponse>,
 }
-
-

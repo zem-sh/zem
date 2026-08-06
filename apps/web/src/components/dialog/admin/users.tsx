@@ -12,7 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SettingsSection, SettingsSeparator } from '../settings/shared'
+import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import {
   Popover,
@@ -54,7 +54,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
   })
 
   return (
-    <SettingsSection
+    <DialogSection
       className="mb-2"
       title="USERS"
       actions={
@@ -147,7 +147,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
           </div>
           {users.map((user, i) => (
             <div key={user.uuid}>
-              {i > 0 && <SettingsSeparator />}
+              {i > 0 && <DialogSeparator />}
               <div className="flex items-center px-2 py-2">
                 <span className="w-32 text-xs font-medium truncate">
                   {user.username}
@@ -178,6 +178,6 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
           ))}
         </div>
       )}
-    </SettingsSection>
+    </DialogSection>
   )
 }

@@ -11,7 +11,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(path, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             routes::write_file(&p).await?;
             Ok(json!({ "success": true }))
         }
@@ -22,7 +24,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(path, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             routes::create_directory(&p).await?;
             Ok(json!({ "success": true }))
         }
@@ -33,7 +37,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(path, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             routes::delete_entry(&p).await?;
             Ok(json!({ "success": true }))
         }
@@ -44,9 +50,13 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
             let from = p.get("from").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(from, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(from, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             let to = p.get("to").and_then(|v| v.as_str()).unwrap_or("");
-            ctx.validate_path_access(to, user_uuid).await.map_err(|e| e.to_string())?;
+            ctx.validate_path_access(to, user_uuid)
+                .await
+                .map_err(|e| e.to_string())?;
             routes::rename_entry(&p).await?;
             Ok(json!({ "success": true }))
         }
@@ -57,7 +67,9 @@ pub fn register(pane: Pane) -> Pane {
         async move {
             let connections = p.get("connections").ok_or("connections is required")?;
             let data = serde_json::to_vec(connections).map_err(|e| e.to_string())?;
-            ctx.set_global_data("connections", &data).await.map_err(|e| e.to_string())?;
+            ctx.set_global_data("connections", &data)
+                .await
+                .map_err(|e| e.to_string())?;
             Ok(json!({ "success": true }))
         }
     })
@@ -82,20 +94,27 @@ pub fn register(pane: Pane) -> Pane {
                 .unwrap_or(true);
             let path = state.get("path").and_then(|v| v.as_str()).unwrap_or("");
             if is_local && !path.is_empty() {
-                ctx.set_cwd(pane_id, path).await.map_err(|e| e.to_string())?;
+                ctx.set_cwd(pane_id, path)
+                    .await
+                    .map_err(|e| e.to_string())?;
             }
 
             // Persist the last connection + current directory into the pane's
             // `extra` (merging so existing keys like `launch` survive). The host
             // returns `extra` to the frontend as `params`, so on a page refresh
             // the pane can reconnect to the same connection at the same folder.
-            let mut extra = ctx.get_extra_json(pane_id).await.map_err(|e| e.to_string())?;
+            let mut extra = ctx
+                .get_extra_json(pane_id)
+                .await
+                .map_err(|e| e.to_string())?;
             if let Some(obj) = extra.as_object_mut() {
                 obj.insert("explorer".to_string(), state.clone());
             } else {
                 extra = json!({ "explorer": state.clone() });
             }
-            ctx.set_extra(pane_id, &extra).await.map_err(|e| e.to_string())?;
+            ctx.set_extra(pane_id, &extra)
+                .await
+                .map_err(|e| e.to_string())?;
 
             Ok(json!({ "success": true }))
         }

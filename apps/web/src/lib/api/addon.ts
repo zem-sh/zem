@@ -28,8 +28,29 @@ export const addonApi = {
     return res.data
   },
 
-  getAllActions: async () => {
-    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/actions')
+  execute: async (addonId: string, actionId: string, params: Record<string, unknown> = {}, paneId?: number) => {
+    const [{ useConnectionStore }, { useLayoutStore }] = await Promise.all([
+      import('@/store/connection-store'),
+      import('@/store/layout-store'),
+    ])
+    const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
+    const focusedPaneId = useLayoutStore.getState().focusedPaneId
+    const res = await apiPost<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}/execute`, {
+      params: JSON.stringify(params),
+      pane_id: paneId ?? focusedPaneId ?? null,
+      workspace_id: workspaceId,
+    })
+    const data = res.data
+    return {
+      success: !data?.error,
+      data,
+      error: data?.error,
+    }
+  },
+
+  getAllActions: async (workspaceId?: number) => {
+    const qs = workspaceId ? `?workspace_id=${workspaceId}` : ''
+    const res = await apiFetch<{ data: Record<string, any[]> }>(`/api/addon/actions${qs}`)
     return res.data
   },
 

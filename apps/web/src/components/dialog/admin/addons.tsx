@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
 import { apiFetch } from '@/lib/api-client'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import {
   Popover,
@@ -78,7 +78,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   }
 
   return (
-    <SettingsSection
+    <DialogSection
       title="ADDONS"
       className="bg-transparent border-none p-0"
       actions={
@@ -139,7 +139,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
           ))}
         </div>
       )}
-    </SettingsSection>
+    </DialogSection>
   )
 }
 
@@ -231,14 +231,12 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
     }
   }, [expanded, addon.id])
 
-  const commands = manifest?.commands ?? []
-  const paneCommands = commands.filter((c: any) => c.pane)
-
+  const operations = manifest?.operations ?? []
   const paneGroups = new Map<string, any[]>()
-  for (const cmd of paneCommands) {
-    const pane = cmd.pane!
+  for (const operation of operations) {
+    const pane = operation.pane
     if (!paneGroups.has(pane)) paneGroups.set(pane, [])
-    paneGroups.get(pane)!.push(cmd)
+    paneGroups.get(pane)!.push(operation)
   }
 
   const isCore = addon.id?.startsWith('com.zem.')
@@ -356,14 +354,14 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                     <span className="text-[11px] font-medium text-foreground bg-muted/50 px-2 py-1 rounded-md min-w-[60px] text-center">{pane}</span>
                     {paneGroups.has(pane) ? (
                       <div className="flex flex-wrap gap-1.5">
-                        {paneGroups.get(pane)!.map((cmd: any) => (
-                          <span key={cmd.name} className="text-[11px] font-mono text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">
-                            {cmd.name}
+                        {paneGroups.get(pane)!.map((operation: any) => (
+                          <span key={`${operation.kind}:${operation.name}`} className="text-[11px] font-mono text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">
+                            {operation.kind}: {operation.name}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-muted-foreground italic">No commands</span>
+                      <span className="text-[11px] text-muted-foreground italic">No pane operations</span>
                     )}
                   </div>
                 ))}

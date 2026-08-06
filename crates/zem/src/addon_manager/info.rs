@@ -6,30 +6,16 @@ pub struct RuntimeAction {
     pub action: Option<serde_json::Value>,
 }
 
-use super::manifest::CommandKind;
+use super::manifest::OperationKind;
 
-/// Static metadata about an addon command surfaced to the frontend.
-pub struct CommandInfo {
+/// Static metadata about a pane query or mutation surfaced to the frontend.
+pub struct OperationInfo {
     pub name: String,
-    pub kind: CommandKind,
+    pub kind: OperationKind,
     pub description: String,
     pub pane: String,
     pub title: String,
     pub icon: String,
-    pub options: Vec<CommandOption>,
-}
-
-pub struct CommandOption {
-    pub name: String,
-    pub label: String,
-    pub r#type: String,
-    pub default_value: String,
-    pub choices: Vec<CommandOptionChoice>,
-}
-
-pub struct CommandOptionChoice {
-    pub value: String,
-    pub label: String,
 }
 
 pub struct EventInfo {
@@ -41,13 +27,13 @@ pub struct ActionInfo {
     pub title: String,
     pub icon: String,
     pub description: String,
-    pub kind: CommandKind,
-    pub action: String,
+    pub requires_write: bool,
     pub location: String,
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,
     pub ui_action: Option<serde_json::Value>,
+    pub executable: bool,
 }
 
 pub struct StatusElement {
@@ -67,7 +53,7 @@ pub struct AddonInfo {
     pub version: String,
     pub description: String,
     pub author: String,
-    pub commands: Vec<CommandInfo>,
+    pub operations: Vec<OperationInfo>,
     pub collections: Vec<(String, String)>,
     pub panes: Vec<String>,
     pub events: Vec<EventInfo>,

@@ -79,13 +79,25 @@ pub async fn generate_ws_token(
                 ctx.db
                     .get_user_workspace_role(ws_id, &auth.uuid)
                     .await
-                    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to check workspace access").into_response())?
-                    .ok_or_else(|| (StatusCode::FORBIDDEN, "No access to workspace").into_response())?;
+                    .map_err(|_| {
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "Failed to check workspace access",
+                        )
+                            .into_response()
+                    })?
+                    .ok_or_else(|| {
+                        (StatusCode::FORBIDDEN, "No access to workspace").into_response()
+                    })?;
             }
         }
         "pane" => {
             let pane_id = req.resource_id.ok_or_else(|| {
-                (StatusCode::BAD_REQUEST, "resource_id required for pane token").into_response()
+                (
+                    StatusCode::BAD_REQUEST,
+                    "resource_id required for pane token",
+                )
+                    .into_response()
             })?;
 
             // Check pane access via tab -> project -> workspace
@@ -93,27 +105,39 @@ pub async fn generate_ws_token(
                 .db
                 .get_pane(pane_id)
                 .await
-                .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get pane").into_response())?
+                .map_err(|_| {
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get pane").into_response()
+                })?
                 .ok_or_else(|| (StatusCode::NOT_FOUND, "Pane not found").into_response())?;
 
             let tab = ctx
                 .db
                 .get_tab(pane.tab_id)
                 .await
-                .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get tab").into_response())?
+                .map_err(|_| {
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get tab").into_response()
+                })?
                 .ok_or_else(|| (StatusCode::NOT_FOUND, "Tab not found").into_response())?;
 
             let project = ctx
                 .db
                 .get_project(tab.project_id)
                 .await
-                .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get project").into_response())?
+                .map_err(|_| {
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get project").into_response()
+                })?
                 .ok_or_else(|| (StatusCode::NOT_FOUND, "Project not found").into_response())?;
 
             ctx.db
                 .get_user_workspace_role(project.workspace_id, &auth.uuid)
                 .await
-                .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to check workspace access").into_response())?
+                .map_err(|_| {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Failed to check workspace access",
+                    )
+                        .into_response()
+                })?
                 .ok_or_else(|| (StatusCode::FORBIDDEN, "No access to workspace").into_response())?;
         }
         "task" => {
@@ -151,7 +175,5 @@ pub async fn generate_ws_token(
 
     let token_id = token_registry.insert(token).await;
 
-    Ok(Json(TokenResponse {
-        token: token_id,
-    }))
+    Ok(Json(TokenResponse { token: token_id }))
 }

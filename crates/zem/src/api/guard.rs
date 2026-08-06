@@ -34,9 +34,11 @@ impl IntoResponse for GuardError {
             GuardError::Forbidden => {
                 (StatusCode::FORBIDDEN, "Not a workspace member").into_response()
             }
-            GuardError::InternalError => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "Failed to check permissions").into_response()
-            }
+            GuardError::InternalError => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to check permissions",
+            )
+                .into_response(),
         }
     }
 }

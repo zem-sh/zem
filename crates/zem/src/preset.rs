@@ -54,7 +54,9 @@ pub async fn save_project_preset(
             .iter()
             .find(|p| p.name == *project_name)
             .context(format!("project '{}' not found", project_name))?;
-        preset.projects.push(build_preset_project(db, project).await?);
+        preset
+            .projects
+            .push(build_preset_project(db, project).await?);
     }
 
     write_preset(data_dir, preset_name, &preset)
@@ -123,7 +125,10 @@ pub async fn save_panes_preset(
     write_preset(data_dir, preset_name, &preset)
 }
 
-pub async fn build_preset_project(db: &Database, project: &crate::Project) -> Result<PresetProject> {
+pub async fn build_preset_project(
+    db: &Database,
+    project: &crate::Project,
+) -> Result<PresetProject> {
     let tabs = db.list_tabs(project.id).await?;
     let mut preset_tabs = Vec::new();
     for tab in &tabs {
@@ -144,7 +149,10 @@ pub async fn build_preset_project(db: &Database, project: &crate::Project) -> Re
     let environments = db.list_environments(project.id).await.unwrap_or_default();
     let mut preset_envs = Vec::new();
     for env in &environments {
-        let vars = db.list_variables(project.id, &env.name).await.unwrap_or_default();
+        let vars = db
+            .list_variables(project.id, &env.name)
+            .await
+            .unwrap_or_default();
         preset_envs.push(PresetEnvironment {
             name: env.name.clone(),
             variables: vars
@@ -208,8 +216,7 @@ pub async fn build_preset_pane(db: &Database, pane: &crate::Pane) -> Result<Pres
 
 fn write_preset(data_dir: &Path, name: &str, preset: &Preset) -> Result<PathBuf> {
     let presets_dir = get_presets_dir(data_dir);
-    std::fs::create_dir_all(&presets_dir)
-        .context("failed to create presets directory")?;
+    std::fs::create_dir_all(&presets_dir).context("failed to create presets directory")?;
     let path = presets_dir.join(format!("{}.toml", name));
     let content = toml::to_string_pretty(preset).context("failed to serialize preset")?;
     std::fs::write(&path, content).context("failed to write preset file")?;
@@ -244,8 +251,8 @@ pub fn load_preset_file(data_dir: &Path, name: &str) -> Result<Preset> {
 pub fn read_preset_file(path: &Path) -> Result<Preset> {
     let content = std::fs::read_to_string(path)
         .context(format!("failed to read preset file: {}", path.display()))?;
-    let preset: Preset =
-        toml::from_str(&content).context(format!("failed to parse preset file: {}", path.display()))?;
+    let preset: Preset = toml::from_str(&content)
+        .context(format!("failed to parse preset file: {}", path.display()))?;
     Ok(preset)
 }
 
@@ -278,7 +285,11 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
 
     if !preset.projects.is_empty() {
         let workspace = db
-            .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id, None)
+            .create_workspace(
+                &format!("{} - imported", preset.preset.name),
+                owner_user_id,
+                None,
+            )
             .await?;
         for preset_project in &preset.projects {
             create_project_from_preset(db, workspace.id, preset_project).await?;
@@ -287,7 +298,11 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
     }
 
     let workspace = db
-        .create_workspace(&format!("{} - imported", preset.preset.name), owner_user_id, None)
+        .create_workspace(
+            &format!("{} - imported", preset.preset.name),
+            owner_user_id,
+            None,
+        )
         .await?;
 
     if !preset.tabs.is_empty() {
@@ -298,7 +313,9 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
             ))
             .await?;
         for preset_tab in &preset.tabs {
-            let tab = db.create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref()).await?;
+            let tab = db
+                .create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref())
+                .await?;
             for preset_pane in &preset_tab.panes {
                 create_pane_from_preset(db, tab.id, preset_pane).await?;
             }
@@ -341,9 +358,7 @@ pub async fn create_project_from_preset(
     }
 
     for preset_env in &preset_project.environments {
-        let env = db
-            .create_environment(project.id, &preset_env.name)
-            .await?;
+        let env = db.create_environment(project.id, &preset_env.name).await?;
         for preset_var in &preset_env.variables {
             db.set_variable(project.id, &env.name, &preset_var.key, &preset_var.value)
                 .await?;
@@ -402,7 +417,8 @@ pub async fn create_pane_from_preset(
     // pane keeps its collections even if the destination workspace's rules
     // would not reproduce them.
     if !preset_pane.collections.is_empty() {
-        db.set_pane_collections(created.id, &preset_pane.collections).await?;
+        db.set_pane_collections(created.id, &preset_pane.collections)
+            .await?;
     }
     Ok(())
 }

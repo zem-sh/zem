@@ -44,10 +44,9 @@ pub fn validate_project_cwd(cwd: &str, workspace_base: Option<&str>) -> Result<(
         None => return Ok(()),
     };
 
-    let cwd_canonical = canonicalize_path(cwd)
-        .context("failed to resolve project cwd path")?;
-    let base_canonical = canonicalize_path(workspace_base)
-        .context("failed to resolve workspace base directory")?;
+    let cwd_canonical = canonicalize_path(cwd).context("failed to resolve project cwd path")?;
+    let base_canonical =
+        canonicalize_path(workspace_base).context("failed to resolve workspace base directory")?;
 
     if !is_within_directory(&cwd_canonical, &base_canonical) {
         anyhow::bail!(
@@ -69,10 +68,10 @@ pub fn validate_project_base(project_base: &str, workspace_base: Option<&str>) -
         None => return Ok(()),
     };
 
-    let project_base_canonical = canonicalize_path(project_base)
-        .context("failed to resolve project base directory")?;
-    let workspace_base_canonical = canonicalize_path(workspace_base)
-        .context("failed to resolve workspace base directory")?;
+    let project_base_canonical =
+        canonicalize_path(project_base).context("failed to resolve project base directory")?;
+    let workspace_base_canonical =
+        canonicalize_path(workspace_base).context("failed to resolve workspace base directory")?;
 
     if !is_within_directory(&project_base_canonical, &workspace_base_canonical) {
         anyhow::bail!(
@@ -94,10 +93,9 @@ pub fn validate_task_cwd(cwd: &str, project_base: Option<&str>) -> Result<()> {
         None => return Ok(()),
     };
 
-    let cwd_canonical = canonicalize_path(cwd)
-        .context("failed to resolve task cwd path")?;
-    let base_canonical = canonicalize_path(project_base)
-        .context("failed to resolve project base directory")?;
+    let cwd_canonical = canonicalize_path(cwd).context("failed to resolve task cwd path")?;
+    let base_canonical =
+        canonicalize_path(project_base).context("failed to resolve project base directory")?;
 
     if !is_within_directory(&cwd_canonical, &base_canonical) {
         anyhow::bail!(

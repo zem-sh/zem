@@ -8,10 +8,10 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixListener;
 
 use crate::addon_manager::AddonManager;
-use crate::db::Database;
-use crate::types::UserRole;
 use crate::api::context::{LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
 use crate::api::helpers::{build_event, get_workspace_id_for_tab};
+use crate::db::Database;
+use crate::types::UserRole;
 use zem_addon_protocol::framing::write_message;
 use zem_addon_protocol::JsonMessage;
 
@@ -25,8 +25,22 @@ pub struct AddonDbServiceImpl {
 }
 
 impl AddonDbServiceImpl {
-    pub fn new(db: std::sync::Arc<Database>, addon_manager: std::sync::Arc<AddonManager>, event_tx: tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: std::path::PathBuf, log_tx: tokio::sync::broadcast::Sender<LogRecord>, log_buffer: LogBuffer) -> Self {
-        Self { db, addon_manager, event_tx, data_dir, log_tx, log_buffer }
+    pub fn new(
+        db: std::sync::Arc<Database>,
+        addon_manager: std::sync::Arc<AddonManager>,
+        event_tx: tokio::sync::broadcast::Sender<crate::types::Event>,
+        data_dir: std::path::PathBuf,
+        log_tx: tokio::sync::broadcast::Sender<LogRecord>,
+        log_buffer: LogBuffer,
+    ) -> Self {
+        Self {
+            db,
+            addon_manager,
+            event_tx,
+            data_dir,
+            log_tx,
+            log_buffer,
+        }
     }
 }
 
@@ -46,7 +60,7 @@ pub async fn serve_addon_db(
         let data_dir = service.data_dir.clone();
         let log_tx = service.log_tx.clone();
         let log_buffer = service.log_buffer.clone();
-            let throttle = last_broadcast.clone();
+        let throttle = last_broadcast.clone();
 
         tokio::spawn(async move {
             let (reader, mut writer) = stream.into_split();
@@ -66,7 +80,17 @@ pub async fn serve_addon_db(
                             }
                         };
 
-                        let response = handle_request(&db, &addon_manager, &event_tx, &data_dir, &throttle, &log_tx, &log_buffer, msg).await;
+                        let response = handle_request(
+                            &db,
+                            &addon_manager,
+                            &event_tx,
+                            &data_dir,
+                            &throttle,
+                            &log_tx,
+                            &log_buffer,
+                            msg,
+                        )
+                        .await;
                         write_message(&mut writer, &response).await?;
                     }
                     Err(e) => {
@@ -80,7 +104,16 @@ pub async fn serve_addon_db(
     }
 }
 
-async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, data_dir: &Path, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buffer: &LogBuffer, msg: JsonMessage) -> JsonMessage {
+async fn handle_request(
+    db: &Database,
+    addon_manager: &Arc<AddonManager>,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    data_dir: &Path,
+    last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>,
+    log_tx: &tokio::sync::broadcast::Sender<LogRecord>,
+    log_buffer: &LogBuffer,
+    msg: JsonMessage,
+) -> JsonMessage {
     let method = match &msg.method {
         Some(m) => m.as_str(),
         None => {
@@ -104,7 +137,9 @@ async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_
         "get_extra" => handle_get_extra(db, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, &params).await,
         "notify" => handle_notify(db, event_tx, &params).await,
-        "update_action" => handle_update_action(addon_manager, event_tx, last_broadcast, &params).await,
+        "update_action" => {
+            handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
+        }
         "log" => handle_log(log_tx, log_buffer, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
@@ -128,32 +163,53 @@ async fn handle_request(db: &Database, addon_manager: &Arc<AddonManager>, event_
     }
 }
 
-async fn handle_get_data(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
-    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+async fn handle_get_data(
+    db: &Database,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let pane_id = params
+        .get("pane_id")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
     let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("data");
     let from_seq = params.get("from_seq").and_then(|v| v.as_i64()).unwrap_or(0);
     let limit = params.get("limit").and_then(|v| v.as_i64()).unwrap_or(0);
 
-    let rows = db.get_addon_data(addon_id, pane_id, key, from_seq, limit)
+    let rows = db
+        .get_addon_data(addon_id, pane_id, key, from_seq, limit)
         .await
         .map_err(|e| e.to_string())?;
 
     use base64::Engine;
-    let rows: Vec<serde_json::Value> = rows.into_iter().map(|(seq, data)| {
-        serde_json::json!({
-            "seq": seq,
-            "data": base64::engine::general_purpose::STANDARD.encode(&data),
+    let rows: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(seq, data)| {
+            serde_json::json!({
+                "seq": seq,
+                "data": base64::engine::general_purpose::STANDARD.encode(&data),
+            })
         })
-    }).collect();
+        .collect();
 
     Ok(serde_json::json!({ "rows": rows }))
 }
 
 /// Accept a structured log record forwarded from an addon and surface it in the
 /// host's log buffer + broadcast so it appears in the admin log viewer.
-async fn handle_log(log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buffer: &LogBuffer, params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let source = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("addon").to_string();
+async fn handle_log(
+    log_tx: &tokio::sync::broadcast::Sender<LogRecord>,
+    log_buffer: &LogBuffer,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let source = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("addon")
+        .to_string();
     let fields = params
         .get("fields")
         .and_then(|v| v.as_array())
@@ -170,10 +226,25 @@ async fn handle_log(log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buff
         .unwrap_or_default();
 
     let record = LogRecord {
-        level: params.get("level").and_then(|v| v.as_str()).unwrap_or("INFO").to_string(),
-        target: params.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-        message: params.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-        timestamp: params.get("timestamp").and_then(|v| v.as_i64()).unwrap_or_else(|| chrono::Utc::now().timestamp_millis()),
+        level: params
+            .get("level")
+            .and_then(|v| v.as_str())
+            .unwrap_or("INFO")
+            .to_string(),
+        target: params
+            .get("target")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        message: params
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        timestamp: params
+            .get("timestamp")
+            .and_then(|v| v.as_i64())
+            .unwrap_or_else(|| chrono::Utc::now().timestamp_millis()),
         source,
         fields,
     };
@@ -189,14 +260,24 @@ async fn handle_log(log_tx: &tokio::sync::broadcast::Sender<LogRecord>, log_buff
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_append_data(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
-    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+async fn handle_append_data(
+    db: &Database,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let pane_id = params
+        .get("pane_id")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
     let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("data");
     let data_b64 = params.get("data").and_then(|v| v.as_str()).unwrap_or("");
 
     use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.decode(data_b64)
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(data_b64)
         .map_err(|e| e.to_string())?;
 
     db.append_addon_data(addon_id, pane_id, key, &data)
@@ -206,9 +287,16 @@ async fn handle_append_data(db: &Database, params: &serde_json::Value) -> Result
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_set_status(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_status(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let status = params.get("status").and_then(|v| v.as_str()).unwrap_or("idle");
+    let status = params
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("idle");
 
     db.set_pane_status(pane_id, status)
         .await
@@ -226,7 +314,11 @@ async fn handle_set_status(db: &Database, event_tx: &tokio::sync::broadcast::Sen
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_set_extra(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_extra(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let extra = params.get("extra").and_then(|v| v.as_str()).unwrap_or("{}");
 
@@ -246,19 +338,26 @@ async fn handle_set_extra(db: &Database, event_tx: &tokio::sync::broadcast::Send
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_get_extra(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_get_extra(
+    db: &Database,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
 
-    let pane = db.get_pane(pane_id)
-        .await
-        .map_err(|e| e.to_string())?;
+    let pane = db.get_pane(pane_id).await.map_err(|e| e.to_string())?;
 
-    let extra = pane.map(|p| p.extra.to_string()).unwrap_or_else(|| "{}".to_string());
+    let extra = pane
+        .map(|p| p.extra.to_string())
+        .unwrap_or_else(|| "{}".to_string());
 
     Ok(serde_json::json!({ "extra": extra }))
 }
 
-async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_set_cwd(
+    db: &Database,
+    addon_manager: &Arc<AddonManager>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
 
@@ -268,8 +367,11 @@ async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params
 
     // Resolve workspace_id from the pane to scope the cwd_changed event.
     let tab_id = if pane_id > 0 {
-        db.get_pane(pane_id).await.map_err(|e| e.to_string())?
-            .map(|p| p.tab_id).unwrap_or(0)
+        db.get_pane(pane_id)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|p| p.tab_id)
+            .unwrap_or(0)
     } else {
         0
     };
@@ -294,14 +396,24 @@ async fn handle_set_cwd(db: &Database, addon_manager: &Arc<AddonManager>, params
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
-    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+async fn handle_set_addon_data(
+    db: &Database,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let pane_id = params
+        .get("pane_id")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
     let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("data");
     let data_b64 = params.get("data").and_then(|v| v.as_str()).unwrap_or("");
 
     use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.decode(data_b64)
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(data_b64)
         .map_err(|e| e.to_string())?;
 
     // Delete old data and insert new (replace semantics)
@@ -314,14 +426,16 @@ async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Res
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
-        sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, ?2, ?3, ?4)")
-            .bind(addon_id)
-            .bind(pid)
-            .bind(key)
-            .bind(&data)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
+        sqlx::query(
+            "INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(addon_id)
+        .bind(pid)
+        .bind(key)
+        .bind(&data)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     } else {
         sqlx::query("DELETE FROM addon_data WHERE addon_id = ?1 AND pane_id IS NULL AND key = ?2")
             .bind(addon_id)
@@ -329,39 +443,66 @@ async fn handle_set_addon_data(db: &Database, params: &serde_json::Value) -> Res
             .execute(&mut *tx)
             .await
             .map_err(|e| e.to_string())?;
-        sqlx::query("INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, ?2, ?3)")
-            .bind(addon_id)
-            .bind(key)
-            .bind(&data)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
+        sqlx::query(
+            "INSERT INTO addon_data (addon_id, pane_id, key, data) VALUES (?1, NULL, ?2, ?3)",
+        )
+        .bind(addon_id)
+        .bind(key)
+        .bind(&data)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     }
     tx.commit().await.map_err(|e| e.to_string())?;
 
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_notify(db: &Database, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_notify(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
     let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
-    let level = params.get("level").and_then(|v| v.as_str()).unwrap_or("info");
-    let silent = params.get("silent").and_then(|v| v.as_bool()).unwrap_or(false);
-    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).map(|v| v as i32);
+    let level = params
+        .get("level")
+        .and_then(|v| v.as_str())
+        .unwrap_or("info");
+    let silent = params
+        .get("silent")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let pane_id = params
+        .get("pane_id")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
 
     // Auto-generate a pane:open action when the notification is tied to a pane
     // but no explicit action was provided by the caller.
     // This makes the notification clickable so it opens the related pane.
-    let action = params.get("action")
-        .map(|v| v.to_string())
-        .or_else(|| {
-            pane_id.map(|pid| serde_json::json!({
+    let action = params.get("action").map(|v| v.to_string()).or_else(|| {
+        pane_id.map(|pid| {
+            serde_json::json!({
                 "type": "pane:open",
                 "pane_id": pid,
-            }).to_string())
-        });
+            })
+            .to_string()
+        })
+    });
 
-    let notif = db.push_notification(title, body, level, "", "global", None, None, silent, action.as_deref())
+    let notif = db
+        .push_notification(
+            title,
+            body,
+            level,
+            "",
+            "global",
+            None,
+            None,
+            silent,
+            action.as_deref(),
+        )
         .await
         .map_err(|e| e.to_string())?;
 
@@ -386,11 +527,28 @@ async fn handle_notify(db: &Database, event_tx: &tokio::sync::broadcast::Sender<
     Ok(serde_json::json!({ "id": notif.id }))
 }
 
-async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>, last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>, params: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let addon_id = params.get("addon_id").and_then(|v| v.as_str()).unwrap_or("");
-    let action_id = params.get("action_id").and_then(|v| v.as_str()).unwrap_or("");
-    let workspace_id = params.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let data = params.get("data").cloned().unwrap_or(serde_json::Value::Null);
+async fn handle_update_action(
+    addon_manager: &AddonManager,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let action_id = params
+        .get("action_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let workspace_id = params
+        .get("workspace_id")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
+    let data = params
+        .get("data")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
 
     // Addons are spawned with ADDON_ID = manifest short key (e.g. "general"),
     // so `set_action` broadcasts arrive with the short key. The frontend matches
@@ -403,20 +561,36 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
         .unwrap_or_else(|_| addon_id.to_string());
 
     // Extract view from data
-    let view: Vec<crate::addon_manager::StatusElement> = data.get("view")
+    let view: Vec<crate::addon_manager::StatusElement> = data
+        .get("view")
         .and_then(|v| v.as_array())
         .map(|arr| {
-            arr.iter().filter_map(|e| {
-                Some(crate::addon_manager::StatusElement {
-                    element_type: e.get("type").and_then(|v| v.as_str()).unwrap_or("text").to_string(),
-                    value: e.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    color: e.get("color").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            arr.iter()
+                .filter_map(|e| {
+                    Some(crate::addon_manager::StatusElement {
+                        element_type: e
+                            .get("type")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("text")
+                            .to_string(),
+                        value: e
+                            .get("value")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        color: e
+                            .get("color")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                    })
                 })
-            }).collect::<Vec<_>>()
+                .collect::<Vec<_>>()
         })
         .unwrap_or_default();
 
-    let options_json = data.get("options_json")
+    let options_json = data
+        .get("options_json")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
@@ -424,15 +598,26 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
     let action = data.get("action").cloned();
 
     // Build broadcast payload (before moving view)
-    let view_json: Vec<serde_json::Value> = view.iter().map(|e| {
-        serde_json::json!({
-            "type": e.element_type,
-            "value": e.value,
-            "color": e.color,
+    let view_json: Vec<serde_json::Value> = view
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "type": e.element_type,
+                "value": e.value,
+                "color": e.color,
+            })
         })
-    }).collect();
+        .collect();
 
-    addon_manager.update_action(&canonical_id, action_id, workspace_id, view, &options_json, action.as_ref())
+    addon_manager
+        .update_action(
+            &canonical_id,
+            action_id,
+            workspace_id,
+            view,
+            &options_json,
+            action.as_ref(),
+        )
         .await
         .map_err(|e| e.to_string())?;
 
@@ -442,7 +627,8 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
         "workspace_id": workspace_id,
         "view": view_json,
         "action": action,
-    }).to_string();
+    })
+    .to_string();
 
     // Scoped dedup key: include workspace_id so different workspaces don't suppress each other
     let dedup_key = format!("{}:{}:{}", addon_id, action_id, workspace_id);
@@ -455,7 +641,11 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
     }
     // Scope broadcast: global actions (workspace_id 0) go to all clients;
     // workspace-scoped actions go only to clients viewing that workspace.
-    let ws_scope = if workspace_id == 0 { None } else { Some(workspace_id) };
+    let ws_scope = if workspace_id == 0 {
+        None
+    } else {
+        Some(workspace_id)
+    };
     let _ = event_tx.send(crate::types::Event {
         event_type: "addon_action_updated".to_string(),
         payload: payload_str,
@@ -469,9 +659,16 @@ async fn handle_update_action(addon_manager: &AddonManager, event_tx: &tokio::sy
     Ok(serde_json::Value::Null)
 }
 
-async fn handle_validate_path_access(db: &Database, data_dir: &Path, params: &serde_json::Value) -> Result<serde_json::Value, String> {
+async fn handle_validate_path_access(
+    db: &Database,
+    data_dir: &Path,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
-    let user_uuid = params.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
+    let user_uuid = params
+        .get("user_uuid")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
     if path.is_empty() {
         return Err("path is required".to_string());
@@ -481,9 +678,7 @@ async fn handle_validate_path_access(db: &Database, data_dir: &Path, params: &se
     }
 
     // Admins have unrestricted access
-    let user = db.get_user(user_uuid)
-        .await
-        .map_err(|e| e.to_string())?;
+    let user = db.get_user(user_uuid).await.map_err(|e| e.to_string())?;
 
     if let Some(user) = user {
         if user.role == UserRole::Admin {

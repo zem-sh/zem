@@ -6,7 +6,10 @@ pub fn row_text(row: &sqlx::sqlite::SqliteRow, idx: usize) -> anyhow::Result<Str
         .context("expected text at column")
 }
 
-pub fn row_optional_text(row: &sqlx::sqlite::SqliteRow, idx: usize) -> anyhow::Result<Option<String>> {
+pub fn row_optional_text(
+    row: &sqlx::sqlite::SqliteRow,
+    idx: usize,
+) -> anyhow::Result<Option<String>> {
     row.try_get::<Option<String>, _>(idx)
         .context("failed to get column")
 }

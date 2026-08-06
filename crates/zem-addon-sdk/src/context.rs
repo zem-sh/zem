@@ -5,7 +5,7 @@ use zem_addon_protocol::JsonClient;
 /// Context passed to addon handlers, providing access to server communication.
 ///
 /// The context is immutable and cheaply cloneable. Per-request state (`pane_id`,
-/// `cwd`, payload) is passed to handlers explicitly as a [`CommandRequest`](crate::CommandRequest)
+/// `cwd`, payload) is passed to handlers explicitly as a [`OperationRequest`](crate::OperationRequest)
 /// instead of being stashed in the context, so concurrent handlers can never
 /// clobber each other's request data.
 #[derive(Clone)]
@@ -38,25 +38,37 @@ impl AddonContext {
         &self.addon_id
     }
 
-    async fn send_request(&self, method: &str, params: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    async fn send_request(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> anyhow::Result<serde_json::Value> {
         self.client.request(method, params).await
     }
 
     /// Set the status of a pane.
     pub async fn set_status(&self, pane_id: i32, status: &str) -> anyhow::Result<()> {
-        self.send_request("set_status", serde_json::json!({
-            "pane_id": pane_id,
-            "status": status,
-        })).await?;
+        self.send_request(
+            "set_status",
+            serde_json::json!({
+                "pane_id": pane_id,
+                "status": status,
+            }),
+        )
+        .await?;
         Ok(())
     }
 
     /// Set extra metadata for a pane as a raw string.
     pub async fn set_extra_raw(&self, pane_id: i32, extra: &str) -> anyhow::Result<()> {
-        self.send_request("set_extra", serde_json::json!({
-            "pane_id": pane_id,
-            "extra": extra,
-        })).await?;
+        self.send_request(
+            "set_extra",
+            serde_json::json!({
+                "pane_id": pane_id,
+                "extra": extra,
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -67,10 +79,19 @@ impl AddonContext {
 
     /// Get extra metadata for a pane as a string.
     pub async fn get_extra(&self, pane_id: i32) -> anyhow::Result<String> {
-        let resp = self.send_request("get_extra", serde_json::json!({
-            "pane_id": pane_id,
-        })).await?;
-        Ok(resp.get("extra").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        let resp = self
+            .send_request(
+                "get_extra",
+                serde_json::json!({
+                    "pane_id": pane_id,
+                }),
+            )
+            .await?;
+        Ok(resp
+            .get("extra")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string())
     }
 
     /// Get extra metadata for a pane as a JSON value.
@@ -81,10 +102,14 @@ impl AddonContext {
 
     /// Set the working directory for a pane.
     pub async fn set_cwd(&self, pane_id: i32, cwd: &str) -> anyhow::Result<()> {
-        self.send_request("set_cwd", serde_json::json!({
-            "pane_id": pane_id,
-            "cwd": cwd,
-        })).await?;
+        self.send_request(
+            "set_cwd",
+            serde_json::json!({
+                "pane_id": pane_id,
+                "cwd": cwd,
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -99,7 +124,15 @@ impl AddonContext {
     }
 
     /// Send a notification to the user.
-    pub async fn notify(&self, pane_id: i32, title: &str, body: &str, level: &str, silent: bool, action: Option<serde_json::Value>) -> anyhow::Result<()> {
+    pub async fn notify(
+        &self,
+        pane_id: i32,
+        title: &str,
+        body: &str,
+        level: &str,
+        silent: bool,
+        action: Option<serde_json::Value>,
+    ) -> anyhow::Result<()> {
         let mut params = serde_json::json!({
             "pane_id": pane_id,
             "title": title,
@@ -116,22 +149,35 @@ impl AddonContext {
 
     /// Update an addon action item (view, options, and optional badge).
     /// `workspace_id` scopes the action to a specific workspace; use 0 for global actions.
-    pub async fn set_action(&self, action_id: &str, workspace_id: i32, data: &serde_json::Value) -> anyhow::Result<()> {
-        self.send_request("update_action", serde_json::json!({
-            "addon_id": self.addon_id,
-            "action_id": action_id,
-            "workspace_id": workspace_id,
-            "data": data,
-        })).await?;
+    pub async fn set_action(
+        &self,
+        action_id: &str,
+        workspace_id: i32,
+        data: &serde_json::Value,
+    ) -> anyhow::Result<()> {
+        self.send_request(
+            "update_action",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "action_id": action_id,
+                "workspace_id": workspace_id,
+                "data": data,
+            }),
+        )
+        .await?;
         Ok(())
     }
 
     /// Validate that a user has access to a given path.
     pub async fn validate_path_access(&self, path: &str, user_uuid: &str) -> anyhow::Result<()> {
-        self.send_request("validate_path_access", serde_json::json!({
-            "path": path,
-            "user_uuid": user_uuid,
-        })).await?;
+        self.send_request(
+            "validate_path_access",
+            serde_json::json!({
+                "path": path,
+                "user_uuid": user_uuid,
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -141,17 +187,22 @@ impl AddonContext {
         if data.is_empty() {
             return Ok(serde_json::Value::Object(serde_json::Map::new()));
         }
-        Ok(serde_json::from_slice(&data).unwrap_or(serde_json::Value::Object(serde_json::Map::new())))
+        Ok(serde_json::from_slice(&data)
+            .unwrap_or(serde_json::Value::Object(serde_json::Map::new())))
     }
 
     /// Set addon settings (stored under key "settings" in addon data, no pane scope).
     pub async fn set_settings(&self, settings: &serde_json::Value) -> anyhow::Result<()> {
         let data = serde_json::to_vec(settings).unwrap_or_default();
-        self.send_request("set_addon_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "key": "settings",
-            "data": base64::engine::general_purpose::STANDARD.encode(&data),
-        })).await?;
+        self.send_request(
+            "set_addon_data",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "key": "settings",
+                "data": base64::engine::general_purpose::STANDARD.encode(&data),
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -162,11 +213,15 @@ impl AddonContext {
 
     /// Set data in global (non-pane-scoped) persistent storage (replace semantics).
     pub async fn set_global_data(&self, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        self.send_request("set_addon_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "key": key,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
-        })).await?;
+        self.send_request(
+            "set_addon_data",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "key": key,
+                "data": base64::engine::general_purpose::STANDARD.encode(data),
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -174,12 +229,16 @@ impl AddonContext {
     /// The explicit `pane_id` parameter is intentional — background tasks
     /// (e.g. scrollback autosave) may target a different pane than the current one.
     pub async fn set_pane_data(&self, pane_id: i32, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        self.send_request("set_addon_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "pane_id": pane_id,
-            "key": key,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
-        })).await?;
+        self.send_request(
+            "set_addon_data",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "pane_id": pane_id,
+                "key": key,
+                "data": base64::engine::general_purpose::STANDARD.encode(data),
+            }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -189,25 +248,43 @@ impl AddonContext {
         self.get_data_inner(None, key).await
     }
 
-    async fn append_data_inner(&self, pane_id: Option<i32>, key: &str, data: &[u8]) -> anyhow::Result<()> {
-        self.send_request("append_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "pane_id": pane_id,
-            "key": key,
-            "data": base64::engine::general_purpose::STANDARD.encode(data),
-        })).await?;
+    async fn append_data_inner(
+        &self,
+        pane_id: Option<i32>,
+        key: &str,
+        data: &[u8],
+    ) -> anyhow::Result<()> {
+        self.send_request(
+            "append_data",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "pane_id": pane_id,
+                "key": key,
+                "data": base64::engine::general_purpose::STANDARD.encode(data),
+            }),
+        )
+        .await?;
         Ok(())
     }
 
     async fn get_data_inner(&self, pane_id: Option<i32>, key: &str) -> anyhow::Result<Vec<u8>> {
-        let resp = self.send_request("get_data", serde_json::json!({
-            "addon_id": self.addon_id,
-            "pane_id": pane_id,
-            "key": key,
-            "from_seq": 0,
-            "limit": 0,
-        })).await?;
-        let rows = resp.get("rows").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let resp = self
+            .send_request(
+                "get_data",
+                serde_json::json!({
+                    "addon_id": self.addon_id,
+                    "pane_id": pane_id,
+                    "key": key,
+                    "from_seq": 0,
+                    "limit": 0,
+                }),
+            )
+            .await?;
+        let rows = resp
+            .get("rows")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         let mut data = Vec::new();
         for row in rows {
             if let Some(d) = row.get("data").and_then(|v| v.as_str()) {

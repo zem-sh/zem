@@ -4,63 +4,39 @@ use std::path::{Path, PathBuf};
 const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct AddonCommandOptionChoice {
-    pub value: String,
-    #[serde(default)]
-    pub label: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AddonCommandOption {
-    pub name: String,
-    #[serde(default)]
-    pub label: String,
-    #[serde(default = "default_option_type")]
-    pub r#type: String,
-    #[serde(default)]
-    pub default: String,
-    #[serde(default)]
-    pub choice: Vec<AddonCommandOptionChoice>,
-}
-
-fn default_option_type() -> String {
-    "string".to_string()
-}
-
-/// Whether an addon command or action is a read-only query or a mutation.
+/// Whether an addon operation or action is a read-only query or a mutation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandKind {
+pub enum OperationKind {
     Query,
     Mutation,
 }
 
-impl CommandKind {
+impl OperationKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            CommandKind::Query => "query",
-            CommandKind::Mutation => "mutation",
+            OperationKind::Query => "query",
+            OperationKind::Mutation => "mutation",
         }
     }
 }
 
-impl Default for CommandKind {
+impl Default for OperationKind {
     fn default() -> Self {
-        CommandKind::Mutation
+        OperationKind::Mutation
     }
 }
 
-impl<'de> serde::Deserialize<'de> for CommandKind {
+impl<'de> serde::Deserialize<'de> for OperationKind {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
         let s = String::deserialize(deserializer)?;
         match s.as_str() {
-            "query" => Ok(CommandKind::Query),
-            "mutation" => Ok(CommandKind::Mutation),
+            "query" => Ok(OperationKind::Query),
+            "mutation" => Ok(OperationKind::Mutation),
             other => Err(serde::de::Error::custom(format!(
-                "invalid command kind '{}' (expected 'query' or 'mutation')",
+                "invalid operation kind '{}' (expected 'query' or 'mutation')",
                 other
             ))),
         }
@@ -68,30 +44,31 @@ impl<'de> serde::Deserialize<'de> for CommandKind {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct AddonCommand {
+#[serde(deny_unknown_fields)]
+pub struct AddonOperation {
     pub name: String,
-    #[serde(default)]
-    pub kind: CommandKind,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub icon: String,
-    #[serde(default)]
-    pub option: Vec<AddonCommandOption>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonPane {
     pub name: String,
     #[serde(default)]
     pub collection: Option<String>,
     #[serde(default)]
-    pub command: Vec<AddonCommand>,
+    pub query: Vec<AddonOperation>,
+    #[serde(default)]
+    pub mutation: Vec<AddonOperation>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonCollection {
     pub id: String,
     #[serde(default)]
@@ -99,18 +76,20 @@ pub struct AddonCollection {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonEvent {
     #[serde(rename = "type")]
     pub event_type: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonAction {
     pub id: String,
     #[serde(default)]
-    pub action: String,
-    #[serde(default)]
-    pub kind: CommandKind,
+    pub executable: bool,
+    #[serde(default = "default_requires_write")]
+    pub requires_write: bool,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -124,6 +103,7 @@ pub struct AddonAction {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonConfigChoice {
     pub value: String,
     #[serde(default)]
@@ -131,6 +111,7 @@ pub struct AddonConfigChoice {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonConfigField {
     pub name: String,
     #[serde(default)]
@@ -145,11 +126,16 @@ pub struct AddonConfigField {
     pub choice: Vec<AddonConfigChoice>,
 }
 
+fn default_requires_write() -> bool {
+    true
+}
+
 fn default_config_type() -> String {
     "string".to_string()
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonManifest {
     pub id: String,
     pub name: String,

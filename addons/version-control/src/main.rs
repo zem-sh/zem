@@ -30,7 +30,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 let ctx = ctx.clone();
                 async move {
                     if let Some(cwd) = payload.get("cwd").and_then(|v| v.as_str()) {
-                        let workspace_id = payload.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                        let workspace_id = payload
+                            .get("workspace_id")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0) as i32;
                         if !cwd.is_empty() {
                             update_status_bar(&ctx, cwd, workspace_id).await;
                         } else {
@@ -49,7 +52,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 let ctx = ctx.clone();
                 async move {
                     let cwd = payload.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
-                    let workspace_id = payload.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    let workspace_id = payload
+                        .get("workspace_id")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0) as i32;
                     if !cwd.is_empty() {
                         update_status_bar(&ctx, cwd, workspace_id).await;
                     }
@@ -65,7 +71,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 let ctx = ctx.clone();
                 async move {
                     let cwd = payload.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
-                    let workspace_id = payload.get("workspace_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                    let workspace_id = payload
+                        .get("workspace_id")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0) as i32;
                     if !cwd.is_empty() {
                         update_status_bar(&ctx, cwd, workspace_id).await;
                     } else {

@@ -1,13 +1,13 @@
-use std::sync::Arc;
 use axum::extract::{Extension, Path, Query};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 
 use super::api_types::*;
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{get_workspace_id_for_pane, Result, forbidden};
+use super::helpers::{forbidden, get_workspace_id_for_pane, Result};
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
@@ -25,7 +25,10 @@ pub fn router() -> Router<()> {
             "/actions/positions",
             get(get_global_positions).put(update_global_positions),
         )
-        .route("/actions/positions/{workspace_id}", get(get_effective_positions))
+        .route(
+            "/actions/positions/{workspace_id}",
+            get(get_effective_positions),
+        )
         .route(
             "/actions/positions/{workspace_id}/overrides",
             put(update_workspace_overrides),
@@ -34,10 +37,19 @@ pub fn router() -> Router<()> {
         .route("/{addon_id}/manifest", get(get_addon_manifest))
         .route("/{addon_id}/update", post(update_addon))
         .route("/{addon_id}/queries/{query}", post(execute_addon_query))
-        .route("/{addon_id}/mutations/{mutation}", post(execute_addon_mutation))
-        .route("/{addon_id}/actions/{action_id}", put(update_action))
+        .route(
+            "/{addon_id}/mutations/{mutation}",
+            post(execute_addon_mutation),
+        )
+        .route(
+            "/{addon_id}/actions/{action_id}/execute",
+            post(execute_addon_action),
+        )
         .route("/{addon_id}/actions", get(get_addon_actions))
-        .route("/{addon_id}/actions/{action_id}", get(get_addon_action))
+        .route(
+            "/{addon_id}/actions/{action_id}",
+            get(get_addon_action).put(update_action),
+        )
         .route(
             "/{addon_id}/settings",
             get(get_addon_settings).put(update_addon_settings),
@@ -51,17 +63,22 @@ pub async fn list_addons(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let addons = ctx.addon_manager.list_addon_meta().await;
-    let result: Vec<serde_json::Value> = addons.into_iter().map(|a| {
-        serde_json::json!({
-            "id": a.id,
-            "name": a.name,
-            "version": a.version,
-            "description": a.description,
-            "author": a.author,
+    let result: Vec<serde_json::Value> = addons
+        .into_iter()
+        .map(|a| {
+            serde_json::json!({
+                "id": a.id,
+                "name": a.name,
+                "version": a.version,
+                "description": a.description,
+                "author": a.author,
+            })
         })
-    }).collect();
+        .collect();
 
-    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(result),
+    }))
 }
 
 pub async fn get_addon_manifest(
@@ -70,7 +87,10 @@ pub async fn get_addon_manifest(
     Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let ws = query.workspace_id.unwrap_or(0);
-    let manifest = ctx.addon_manager.get_addon_manifest(&addon_id, ws).await
+    let manifest = ctx
+        .addon_manager
+        .get_addon_manifest(&addon_id, ws)
+        .await
         .ok_or_else(|| super::helpers::not_found("Addon not found"))?;
 
     let result = serde_json::json!({
@@ -79,23 +99,13 @@ pub async fn get_addon_manifest(
         "version": manifest.version,
         "description": manifest.description,
         "author": manifest.author,
-        "commands": manifest.commands.into_iter().map(|c| serde_json::json!({
-            "name": c.name,
-            "kind": c.kind.as_str(),
-            "description": c.description,
-            "pane": c.pane,
-            "title": c.title,
-            "icon": c.icon,
-            "options": c.options.into_iter().map(|o| serde_json::json!({
-                "name": o.name,
-                "label": o.label,
-                "type": o.r#type,
-                "default_value": o.default_value,
-                "choices": o.choices.into_iter().map(|ch| serde_json::json!({
-                    "value": ch.value,
-                    "label": ch.label,
-                })).collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
+        "operations": manifest.operations.into_iter().map(|operation| serde_json::json!({
+            "name": operation.name,
+            "kind": operation.kind.as_str(),
+            "description": operation.description,
+            "pane": operation.pane,
+            "title": operation.title,
+            "icon": operation.icon,
         })).collect::<Vec<_>>(),
         "collections": manifest.collections.into_iter().map(|(id, name)| serde_json::json!({
             "id": id, "name": name,
@@ -110,14 +120,14 @@ pub async fn get_addon_manifest(
             }));
             let mut action_json = serde_json::json!({
                 "id": a.id,
-                "action": a.action,
-                "kind": a.kind.as_str(),
                 "location": a.location,
+                "requires_write": a.requires_write,
                 "view": a.view.into_iter().map(|e| serde_json::json!({
                     "type": e.element_type, "value": e.value, "color": e.color,
                 })).collect::<Vec<_>>(),
                 "options_json": a.options_json,
                 "badge": badge,
+                "executable": a.executable,
             });
             if let Some(ui_action) = a.ui_action {
                 action_json["ui_action"] = ui_action;
@@ -148,27 +158,33 @@ pub async fn get_addon_actions(
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let ws = query.workspace_id.unwrap_or(0);
     let actions = ctx.addon_manager.get_addon_actions(&addon_id, ws).await;
-    let result: Vec<serde_json::Value> = actions.into_iter().map(|a| {
-        let badge = a.badge.map(|b| serde_json::json!({
-            "value": b.value, "color": b.color,
-        }));
-        let mut action_json = serde_json::json!({
+    let result: Vec<serde_json::Value> = actions
+        .into_iter()
+        .map(|a| {
+            let badge = a.badge.map(|b| {
+                serde_json::json!({
+                    "value": b.value, "color": b.color,
+                })
+            });
+            let mut action_json = serde_json::json!({
             "id": a.id,
-            "action": a.action,
-            "kind": a.kind.as_str(),
+            "requires_write": a.requires_write,
             "view": a.view.into_iter().map(|e| serde_json::json!({
                 "type": e.element_type, "value": e.value, "color": e.color,
-            })).collect::<Vec<_>>(),
-            "options_json": a.options_json,
-            "badge": badge,
-        });
-        if let Some(ui_action) = a.ui_action {
-            action_json["ui_action"] = ui_action;
-        }
-        action_json
-    }).collect();
+            })).collect::<Vec<_>>(),                "options_json": a.options_json,
+                "badge": badge,
+                "executable": a.executable,
+            });
+            if let Some(ui_action) = a.ui_action {
+                action_json["ui_action"] = ui_action;
+            }
+            action_json
+        })
+        .collect();
 
-    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(result),
+    }))
 }
 
 pub async fn get_addon_action(
@@ -177,21 +193,26 @@ pub async fn get_addon_action(
     Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let ws = query.workspace_id.unwrap_or(0);
-    let action = ctx.addon_manager.get_addon_action(&addon_id, &action_id, ws).await
+    let action = ctx
+        .addon_manager
+        .get_addon_action(&addon_id, &action_id, ws)
+        .await
         .ok_or_else(|| super::helpers::not_found("Action not found"))?;
 
-    let badge = action.badge.map(|b| serde_json::json!({
-        "value": b.value, "color": b.color,
-    }));
+    let badge = action.badge.map(|b| {
+        serde_json::json!({
+            "value": b.value, "color": b.color,
+        })
+    });
     let mut action_json = serde_json::json!({
         "id": action.id,
-        "action": action.action,
-        "kind": action.kind.as_str(),
+        "requires_write": action.requires_write,
         "view": action.view.into_iter().map(|e| serde_json::json!({
             "type": e.element_type, "value": e.value, "color": e.color,
         })).collect::<Vec<_>>(),
         "options_json": action.options_json,
         "badge": badge,
+        "executable": action.executable,
     });
     if let Some(ui_action) = action.ui_action {
         action_json["ui_action"] = ui_action;
@@ -200,36 +221,121 @@ pub async fn get_addon_action(
     Ok(Json(ApiResponse { data: action_json }))
 }
 
+pub async fn execute_addon_action(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((addon_id, action_id)): Path<(String, String)>,
+    auth: AuthUser,
+    Query(query): Query<WorkspaceQuery>,
+    Json(body): Json<ExecuteAddonActionBody>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let workspace_id = body.workspace_id.or(query.workspace_id);
+    let pane_id = body.pane_id.unwrap_or(0);
+    if workspace_id.is_none() && pane_id == 0 {
+        return Err(super::helpers::bad_request(
+            "workspace_id or pane_id is required to execute an addon action",
+        ));
+    }
+
+    let action = ctx
+        .addon_manager
+        .get_addon_action(&addon_id, &action_id, workspace_id.unwrap_or(0))
+        .await
+        .ok_or_else(|| super::helpers::not_found("Action not found"))?;
+
+    let required = if action.requires_write {
+        Permission::Write
+    } else {
+        Permission::Read
+    };
+
+    let pane_workspace_id = if pane_id > 0 {
+        Some(
+            get_workspace_id_for_pane(&ctx.db, pane_id)
+                .await
+                .ok_or_else(|| {
+                    super::helpers::bad_request("pane does not belong to a workspace")
+                })?,
+        )
+    } else {
+        None
+    };
+    if let Some(ws_id) = workspace_id {
+        if let Some(pane_ws_id) = pane_workspace_id {
+            if pane_ws_id != ws_id {
+                return Err(super::helpers::bad_request(
+                    "pane does not belong to the requested workspace",
+                ));
+            }
+        }
+        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+    } else if let Some(ws_id) = pane_workspace_id {
+        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
+    }
+
+    let cwd = if pane_id > 0 {
+        super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
+    } else {
+        None
+    };
+    let result = ctx
+        .addon_manager
+        .execute_addon_action(
+            &addon_id,
+            &action_id,
+            body.params.unwrap_or_default().as_bytes(),
+            if pane_id == 0 { None } else { Some(pane_id) },
+            cwd.as_deref(),
+        )
+        .await;
+
+    match result {
+        Ok(data) => Ok(Json(ApiResponse { data })),
+        Err(error) => Ok(Json(ApiResponse {
+            data: serde_json::json!({ "error": error }),
+        })),
+    }
+}
+
 pub async fn get_all_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let ws = query.workspace_id.unwrap_or(0);
     let all_actions = ctx.addon_manager.get_all_actions(ws).await;
-    let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_actions.into_iter().map(|(addon_id, actions)| {
-        let items: Vec<serde_json::Value> = actions.into_iter().map(|a| {
-            let badge = a.badge.map(|b| serde_json::json!({
-                "value": b.value, "color": b.color,
-            }));
-            let mut action_json = serde_json::json!({
-                "id": a.id,
-                "action": a.action,
-                "kind": a.kind.as_str(),
-                "view": a.view.into_iter().map(|e| serde_json::json!({
-                    "type": e.element_type, "value": e.value, "color": e.color,
-                })).collect::<Vec<_>>(),
-                "options_json": a.options_json,
-                "badge": badge,
-            });
-            if let Some(ui_action) = a.ui_action {
-                action_json["ui_action"] = ui_action;
-            }
-            action_json
-        }).collect();
-        (addon_id, items)
-    }).collect();
+    let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_actions
+        .into_iter()
+        .map(|(addon_id, actions)| {
+            let items: Vec<serde_json::Value> = actions
+                .into_iter()
+                .map(|a| {
+                    let badge = a.badge.map(|b| {
+                        serde_json::json!({
+                            "value": b.value, "color": b.color,
+                        })
+                    });
+                    let mut action_json = serde_json::json!({
+                        "id": a.id,
+                        "requires_write": a.requires_write,
+                        "view": a.view.into_iter().map(|e| serde_json::json!({
+                            "type": e.element_type, "value": e.value, "color": e.color,
+                        })).collect::<Vec<_>>(),
+                        "options_json": a.options_json,
+                        "badge": badge,
+                        "executable": a.executable,
+                    });
+                    if let Some(ui_action) = a.ui_action {
+                        action_json["ui_action"] = ui_action;
+                    }
+                    action_json
+                })
+                .collect();
+            (addon_id, items)
+        })
+        .collect();
 
-    Ok(Json(ApiResponse { data: serde_json::json!(result) }))
+    Ok(Json(ApiResponse {
+        data: serde_json::json!(result),
+    }))
 }
 
 #[utoipa::path(post, path = "/api/addon/{addon_id}/queries/{query}", tag = "addons",
@@ -246,7 +352,7 @@ pub async fn execute_addon_query(
         &ctx,
         &auth,
         Permission::Read,
-        crate::addon_manager::CommandKind::Query,
+        crate::addon_manager::OperationKind::Query,
         &addon_id,
         &query,
         body,
@@ -268,7 +374,7 @@ pub async fn execute_addon_mutation(
         &ctx,
         &auth,
         Permission::Write,
-        crate::addon_manager::CommandKind::Mutation,
+        crate::addon_manager::OperationKind::Mutation,
         &addon_id,
         &mutation,
         body,
@@ -284,7 +390,7 @@ async fn execute_addon_operation(
     ctx: &AppContext,
     auth: &AuthUser,
     required: Permission,
-    kind: crate::addon_manager::CommandKind,
+    kind: crate::addon_manager::OperationKind,
     addon_id: &str,
     operation: &str,
     body: ExecuteAddonOperationBody,
@@ -309,7 +415,7 @@ async fn execute_addon_operation(
     };
 
     let result = match kind {
-        crate::addon_manager::CommandKind::Query => {
+        crate::addon_manager::OperationKind::Query => {
             ctx.addon_manager
                 .execute_addon_query(
                     addon_id,
@@ -321,7 +427,7 @@ async fn execute_addon_operation(
                 )
                 .await
         }
-        crate::addon_manager::CommandKind::Mutation => {
+        crate::addon_manager::OperationKind::Mutation => {
             ctx.addon_manager
                 .execute_addon_mutation(
                     addon_id,
@@ -355,7 +461,7 @@ async fn execute_addon_operation(
                     result: String::new(),
                     error: Some(e),
                 },
-            }))
+            }));
         }
     };
 
@@ -368,7 +474,10 @@ async fn execute_addon_operation(
         "addon operation executed"
     );
 
-    let is_final = result.get("is_final").and_then(|v| v.as_bool()).unwrap_or(true);
+    let is_final = result
+        .get("is_final")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
     let payload_str = result.get("payload").and_then(|v| v.as_str()).unwrap_or("");
     let error = parse_addon_error(result.get("error"));
 
@@ -376,7 +485,9 @@ async fn execute_addon_operation(
         String::new()
     } else {
         use base64::Engine;
-        let decoded = base64::engine::general_purpose::STANDARD.decode(payload_str).unwrap_or_default();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(payload_str)
+            .unwrap_or_default();
         String::from_utf8_lossy(&decoded).to_string()
     };
 
@@ -422,17 +533,26 @@ pub async fn update_action(
     Json(body): Json<UpdateActionBody>,
 ) -> Result<axum::http::StatusCode> {
     let ws = query.workspace_id.unwrap_or(0);
-    let view: Vec<crate::addon_manager::StatusElement> = body.view.into_iter().map(|e| {
-        crate::addon_manager::StatusElement {
+    let view: Vec<crate::addon_manager::StatusElement> = body
+        .view
+        .into_iter()
+        .map(|e| crate::addon_manager::StatusElement {
             element_type: e.element_type,
             value: e.value,
             color: e.color,
-        }
-    }).collect();
+        })
+        .collect();
 
-    ctx.addon_manager.update_action(
-        &addon_id, &action_id, ws, view, &body.options_json.unwrap_or_default(), None,
-    ).await?;
+    ctx.addon_manager
+        .update_action(
+            &addon_id,
+            &action_id,
+            ws,
+            view,
+            &body.options_json.unwrap_or_default(),
+            None,
+        )
+        .await?;
 
     Ok(axum::http::StatusCode::OK)
 }
@@ -483,10 +603,14 @@ pub async fn install_addon(
 
     let entry = ctx.registry.install_addon(&body.source, &ctx.db).await?;
 
-    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
-        "action": "installed",
-        "addon_id": entry.id,
-    }), None);
+    ctx.broadcast_event(
+        "addon_list_changed",
+        &serde_json::json!({
+            "action": "installed",
+            "addon_id": entry.id,
+        }),
+        None,
+    );
 
     tracing::info!(
         addon_id = %entry.id,
@@ -575,10 +699,14 @@ pub async fn uninstall_addon(
 
     ctx.registry.uninstall_addon(&addon_id, &ctx.db).await?;
 
-    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
-        "action": "uninstalled",
-        "addon_id": addon_id,
-    }), None);
+    ctx.broadcast_event(
+        "addon_list_changed",
+        &serde_json::json!({
+            "action": "uninstalled",
+            "addon_id": addon_id,
+        }),
+        None,
+    );
 
     tracing::info!(
         addon_id = %addon_id,
@@ -608,10 +736,14 @@ pub async fn update_addon(
 
     let entry = ctx.registry.update_addon(&addon_id, &ctx.db).await?;
 
-    ctx.broadcast_event("addon_list_changed", &serde_json::json!({
-        "action": "updated",
-        "addon_id": entry.id,
-    }), None);
+    ctx.broadcast_event(
+        "addon_list_changed",
+        &serde_json::json!({
+            "action": "updated",
+            "addon_id": entry.id,
+        }),
+        None,
+    );
 
     Ok(Json(ApiResponse {
         data: serde_json::json!({
@@ -635,29 +767,47 @@ pub async fn get_global_positions(
     let positions = ctx.db.get_global_positions().await?;
     let addon_metas = ctx.addon_manager.list_addon_meta().await;
 
-    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> = std::collections::HashMap::new();
+    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> =
+        std::collections::HashMap::new();
     for m in &addon_metas {
-        addon_meta_map.insert(m.id.clone(), AddonMetaBody {
-            id: m.id.clone(),
-            name: m.name.clone(),
-            version: m.version.clone(),
-            description: m.description.clone(),
-            author: m.author.clone(),
-        });
+        addon_meta_map.insert(
+            m.id.clone(),
+            AddonMetaBody {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                version: m.version.clone(),
+                description: m.description.clone(),
+                author: m.author.clone(),
+            },
+        );
     }
 
     // Build manifest metadata lookup: (addon_id, action_id) ->
     // (title, icon, description, default location)
-    let mut meta: std::collections::HashMap<(String, String), (String, String, String, String)> = std::collections::HashMap::new();
+    let mut meta: std::collections::HashMap<(String, String), (String, String, String, String)> =
+        std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id, 0).await {
+        if let Some(manifest) = ctx
+            .addon_manager
+            .get_addon_manifest(&meta_entry.id, 0)
+            .await
+        {
             for action in &manifest.actions {
-                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone(), action.location.clone()));
+                meta.insert(
+                    (meta_entry.id.clone(), action.id.clone()),
+                    (
+                        action.title.clone(),
+                        action.icon.clone(),
+                        action.description.clone(),
+                        action.location.clone(),
+                    ),
+                );
             }
         }
     }
 
-    let mut current_items: std::collections::HashSet<(String, String, String)> = std::collections::HashSet::new();
+    let mut current_items: std::collections::HashSet<(String, String, String)> =
+        std::collections::HashSet::new();
     for (addon_id, action_id) in meta.keys() {
         current_items.insert((addon_id.clone(), "action".to_string(), action_id.clone()));
     }
@@ -707,15 +857,20 @@ pub async fn get_global_positions(
         let _ = ctx.db.set_global_positions(&synced).await;
     }
 
-    let mut groups: std::collections::BTreeMap<String, ActionGroup> = std::collections::BTreeMap::new();
+    let mut groups: std::collections::BTreeMap<String, ActionGroup> =
+        std::collections::BTreeMap::new();
     for p in &synced {
-        let addon_meta = addon_meta_map.get(&p.addon_id).cloned().unwrap_or_else(|| AddonMetaBody {
-            id: p.addon_id.clone(),
-            name: p.addon_id.clone(),
-            version: String::new(),
-            description: String::new(),
-            author: String::new(),
-        });
+        let addon_meta =
+            addon_meta_map
+                .get(&p.addon_id)
+                .cloned()
+                .unwrap_or_else(|| AddonMetaBody {
+                    id: p.addon_id.clone(),
+                    name: p.addon_id.clone(),
+                    version: String::new(),
+                    description: String::new(),
+                    author: String::new(),
+                });
         let group = groups.entry(p.addon_id.clone()).or_insert(ActionGroup {
             addon: addon_meta,
             actions: Vec::new(),
@@ -742,20 +897,34 @@ pub async fn update_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Json(body): Json<UpdateActionPositionsBody>,
 ) -> Result<axum::http::StatusCode> {
-    let mut incoming: std::collections::HashMap<(String, String, String), crate::db::action_positions::ActionPosition> = std::collections::HashMap::new();
+    let mut incoming: std::collections::HashMap<
+        (String, String, String),
+        crate::db::action_positions::ActionPosition,
+    > = std::collections::HashMap::new();
     for s in &body.positions {
-        incoming.insert((s.addon_id.clone(), s.item_type.clone(), s.item_id.clone()), crate::db::action_positions::ActionPosition {
-            addon_id: s.addon_id.clone(),
-            item_type: s.item_type.clone(),
-            item_id: s.item_id.clone(),
-            location: s.location.clone(),
-            sort_order: s.sort_order,
-        });
+        incoming.insert(
+            (s.addon_id.clone(), s.item_type.clone(), s.item_id.clone()),
+            crate::db::action_positions::ActionPosition {
+                addon_id: s.addon_id.clone(),
+                item_type: s.item_type.clone(),
+                item_id: s.item_id.clone(),
+                location: s.location.clone(),
+                sort_order: s.sort_order,
+            },
+        );
     }
 
     let existing = ctx.db.get_global_positions().await?;
-    let mut merged: Vec<crate::db::action_positions::ActionPosition> = existing.into_iter()
-        .filter(|p| p.location == "disabled" && !incoming.contains_key(&(p.addon_id.clone(), p.item_type.clone(), p.item_id.clone())))
+    let mut merged: Vec<crate::db::action_positions::ActionPosition> = existing
+        .into_iter()
+        .filter(|p| {
+            p.location == "disabled"
+                && !incoming.contains_key(&(
+                    p.addon_id.clone(),
+                    p.item_type.clone(),
+                    p.item_id.clone(),
+                ))
+        })
         .collect();
     merged.extend(incoming.into_values());
 
@@ -773,40 +942,63 @@ pub async fn get_effective_positions(
     let items = ctx.db.get_effective_positions(Some(workspace_id)).await?;
     let addon_metas = ctx.addon_manager.list_addon_meta().await;
 
-    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> = std::collections::HashMap::new();
+    let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> =
+        std::collections::HashMap::new();
     for m in &addon_metas {
-        addon_meta_map.insert(m.id.clone(), AddonMetaBody {
-            id: m.id.clone(),
-            name: m.name.clone(),
-            version: m.version.clone(),
-            description: m.description.clone(),
-            author: m.author.clone(),
-        });
+        addon_meta_map.insert(
+            m.id.clone(),
+            AddonMetaBody {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                version: m.version.clone(),
+                description: m.description.clone(),
+                author: m.author.clone(),
+            },
+        );
     }
 
     // Build metadata lookup from manifests
-    let mut meta: std::collections::HashMap<(String, String), (String, String, String)> = std::collections::HashMap::new();
+    let mut meta: std::collections::HashMap<(String, String), (String, String, String)> =
+        std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id, 0).await {
+        if let Some(manifest) = ctx
+            .addon_manager
+            .get_addon_manifest(&meta_entry.id, 0)
+            .await
+        {
             for action in &manifest.actions {
-                meta.insert((meta_entry.id.clone(), action.id.clone()), (action.title.clone(), action.icon.clone(), action.description.clone()));
+                meta.insert(
+                    (meta_entry.id.clone(), action.id.clone()),
+                    (
+                        action.title.clone(),
+                        action.icon.clone(),
+                        action.description.clone(),
+                    ),
+                );
             }
         }
     }
 
-    let mut groups: std::collections::BTreeMap<String, EffectiveActionGroup> = std::collections::BTreeMap::new();
+    let mut groups: std::collections::BTreeMap<String, EffectiveActionGroup> =
+        std::collections::BTreeMap::new();
     for i in &items {
-        let addon_meta = addon_meta_map.get(&i.addon_id).cloned().unwrap_or_else(|| AddonMetaBody {
-            id: i.addon_id.clone(),
-            name: i.addon_id.clone(),
-            version: String::new(),
-            description: String::new(),
-            author: String::new(),
-        });
-        let group = groups.entry(i.addon_id.clone()).or_insert(EffectiveActionGroup {
-            addon: addon_meta,
-            actions: Vec::new(),
-        });
+        let addon_meta =
+            addon_meta_map
+                .get(&i.addon_id)
+                .cloned()
+                .unwrap_or_else(|| AddonMetaBody {
+                    id: i.addon_id.clone(),
+                    name: i.addon_id.clone(),
+                    version: String::new(),
+                    description: String::new(),
+                    author: String::new(),
+                });
+        let group = groups
+            .entry(i.addon_id.clone())
+            .or_insert(EffectiveActionGroup {
+                addon: addon_meta,
+                actions: Vec::new(),
+            });
         let m = meta.get(&(i.addon_id.clone(), i.item_id.clone()));
         group.actions.push(EffectiveActionPositionResponse {
             addon_id: i.addon_id.clone(),
@@ -831,24 +1023,30 @@ pub async fn update_workspace_overrides(
     Path(workspace_id): Path<i32>,
     Json(body): Json<UpdateActionWorkspaceOverridesBody>,
 ) -> Result<axum::http::StatusCode> {
-    let overrides: Vec<crate::db::action_positions::ActionWorkspaceOverride> = body.overrides.into_iter().map(|o| {
-        crate::db::action_positions::ActionWorkspaceOverride {
+    let overrides: Vec<crate::db::action_positions::ActionWorkspaceOverride> = body
+        .overrides
+        .into_iter()
+        .map(|o| crate::db::action_positions::ActionWorkspaceOverride {
             workspace_id,
             addon_id: o.addon_id,
             item_type: o.item_type,
             item_id: o.item_id,
             location: o.location,
             sort_order: o.sort_order,
-        }
-    }).collect();
+        })
+        .collect();
 
-    ctx.db.set_workspace_overrides(workspace_id, &overrides).await?;
+    ctx.db
+        .set_workspace_overrides(workspace_id, &overrides)
+        .await?;
 
-    ctx.broadcast_event("action_positions_changed", &serde_json::json!({
-        "workspace_id": workspace_id,
-    }), Some(workspace_id));
+    ctx.broadcast_event(
+        "action_positions_changed",
+        &serde_json::json!({
+            "workspace_id": workspace_id,
+        }),
+        Some(workspace_id),
+    );
 
     Ok(axum::http::StatusCode::OK)
 }
-
-

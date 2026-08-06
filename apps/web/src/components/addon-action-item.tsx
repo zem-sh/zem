@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useConnectionStore } from '@/store/connection-store'
 import type { EffectiveActionPosition } from '@/lib/api'
+import { addonApi } from '@/lib/api'
 
 interface StatusViewElement {
   type: string
@@ -19,7 +20,7 @@ interface StatusBadge {
 
 interface StatusAction {
   type: 'click' | 'select'
-  command: string
+  command?: string
   current_value?: string
   options?: Array<{ value: string; label: string }>
 }
@@ -28,7 +29,7 @@ interface StatusData {
   view: StatusViewElement[]
   badge?: StatusBadge
   action?: StatusAction
-  kind?: 'query' | 'mutation'
+  requires_write?: boolean
 }
 
 export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
@@ -48,7 +49,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
           view: action.view || [],
           badge: action.badge || undefined,
           action: action.ui_action || undefined,
-          kind: action.kind === 'query' ? 'query' : 'mutation',
+          requires_write: Boolean(action.requires_write),
         })
       }
     } catch {
@@ -80,10 +81,8 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   const handleClick = async () => {
     if (!statusData?.action || statusData.action.type !== 'click') return
     try {
-      const { queryApi, mutationApi } = await import('@/lib/api')
       const { ERR_ADDON_PROCESS_DEAD } = await import('@/lib/api/types')
-      const runner = statusData.kind === 'query' ? queryApi : mutationApi
-      const result = await runner.run(statusData.action.command, { addon: item.addon_id })
+      const result = await addonApi.execute(item.addon_id, item.item_id, {})
       const openPane = (result.data as { open_pane?: string } | null)?.open_pane
       if (!result.success && result.error) {
         // React to the coded error instead of parsing message text: a dead
@@ -104,12 +103,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   const handleSelect = async (value: string) => {
     if (!statusData?.action || statusData.action.type !== 'select') return
     try {
-      const { queryApi, mutationApi } = await import('@/lib/api')
-      const runner = statusData.kind === 'query' ? queryApi : mutationApi
-      const result = await runner.run(statusData.action.command, {
-        addon: item.addon_id,
-        params: JSON.stringify({ format: value }),
-      })
+      const result = await addonApi.execute(item.addon_id, item.item_id, { format: value })
       if (!result.success && result.error) {
         showToast({ title: 'Checkout Branch Error', description: result.error.message, status: 'error', duration: 5000 })
       }

@@ -465,7 +465,11 @@ pub async fn handle_github_create_pr(
     let token = github::get_github_token(ctx).await?;
     let (owner, repo) = github::repo_from_remote(&cwd)?;
 
-    let head = p.head.unwrap_or_else(|| git::git_status(cwd.clone()).map(|s| s.branch).unwrap_or_default());
+    let head = p.head.unwrap_or_else(|| {
+        git::git_status(cwd.clone())
+            .map(|s| s.branch)
+            .unwrap_or_default()
+    });
     if head.is_empty() {
         return Err("could not determine the current branch".to_string());
     }
@@ -475,7 +479,16 @@ pub async fn handle_github_create_pr(
             .unwrap_or_else(|_| "main".to_string())
     });
 
-    let pr = github::github_create_pr(&owner, &repo, &token, &p.title, &head, &base, p.body.as_deref(), p.draft)?;
+    let pr = github::github_create_pr(
+        &owner,
+        &repo,
+        &token,
+        &p.title,
+        &head,
+        &base,
+        p.body.as_deref(),
+        p.draft,
+    )?;
     serde_json::to_value(pr).map_err(|e| e.to_string())
 }
 
@@ -522,7 +535,16 @@ pub async fn handle_github_checkout_pr(
     }
     let p: GithubPrNumberPayload = parse_payload(&payload)?;
     let message = github::github_checkout_pr(&cwd, p.number, None)?;
-    let _ = ctx.notify(pane_id, "Checked out PR", &format!("PR #{} {}", p.number, message), "info", true, None).await;
+    let _ = ctx
+        .notify(
+            pane_id,
+            "Checked out PR",
+            &format!("PR #{} {}", p.number, message),
+            "info",
+            true,
+            None,
+        )
+        .await;
     status::update_status_bar(ctx, &cwd, 0).await;
     Ok(json!({"success": true, "message": message}))
 }

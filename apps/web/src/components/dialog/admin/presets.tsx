@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Settings, Trash2, Plus, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { presetApi } from '@/lib/api'
-import { SettingsSection } from '../settings/shared'
+import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { CodeEditor } from '@/components/ui/code-editor'
 import {
@@ -126,7 +126,7 @@ export function PresetsPanel({ onNavigateToWorkspaces }: PresetsPanelProps) {
 
   if (isCreating) {
     return (
-      <SettingsSection
+      <DialogSection
         title="CREATE PRESET"
         fullHeight
       actions={
@@ -154,12 +154,12 @@ export function PresetsPanel({ onNavigateToWorkspaces }: PresetsPanelProps) {
           onChange={setNewPresetContent}
           fullHeight
         />
-      </SettingsSection>
+      </DialogSection>
     )
   }
 
   return (
-    <SettingsSection
+    <DialogSection
       title="PRESETS"
       loading={isLoading}
       actions={
@@ -227,6 +227,6 @@ export function PresetsPanel({ onNavigateToWorkspaces }: PresetsPanelProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </SettingsSection>
+    </DialogSection>
   )
 }
