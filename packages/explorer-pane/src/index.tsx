@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Spinner } from '@mynaui/icons-react'
 import { usePane, type PaneComponentProps } from '@zem/pane'
+import { FilePreview } from './preview/file-preview'
+import { normalizeViewerPayload, inlineUrl, type NormalizedViewerPayload } from './preview/types'
 
 // Self-inject CSS so styles travel with the pane regardless of how it's loaded
 import styles from './styles.css?inline'
@@ -44,6 +46,14 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
   const [restoreSel, setRestoreSel] = useState<string | null | undefined>(undefined)
 
+  // ── File preview (inline viewer) ──────────────────────────────────────────
+  // viewerOnly: launched as a clean viewer (no tree/toolbar) or expanded from
+  // inline preview. When active the entire pane shows only the FilePreview.
+  const isViewerOnlyLaunch = !!(params?.launch as Record<string,unknown>|undefined)?.viewerOnly
+  const [viewerOnly, setViewerOnly] = useState(isViewerOnlyLaunch)
+  const [previewPayload, setPreviewPayload] = useState<NormalizedViewerPayload | null>(null)
+  const [previewContent, setPreviewContent] = useState('')
+
   const entriesContainerRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
   const scrollThumbRef = useRef<HTMLDivElement>(null)
@@ -55,6 +65,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const intentionallyDisconnectedRef = useRef(false)
   const restoreSelRef = useRef(restoreSel)
   restoreSelRef.current = restoreSel
+  const pendingOpenFileRef = useRef<string | null>(null)
   const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean, fallbackPath?: string, connectionState?: import('./hooks/use-remote-connection').RemoteState) => Promise<void>>(null!)
 
   const remote = useRemoteConnection()
@@ -247,24 +258,6 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [loadDirectory])
 
   const handleOpenFile = useCallback(async (path: string, entry: FileEntry) => {
-    // Local files stay on the server: the viewer addon resolves and reads the
-    // path. Do not load file bytes into the Explorer or persist them in pane
-    // params; the only launch payload is the source path.
-    if (remote.remote.type === 'local') {
-      window.dispatchEvent(new CustomEvent('pane:new-tile', {
-        detail: {
-          kind: 'viewer',
-          name: entry.name,
-          params: { viewer: { path } },
-        },
-      }))
-      setNotif(`Opened ${entry.name}`)
-      return
-    }
-
-    // Remote connections keep the existing inline payload flow because their
-    // bytes are owned by the SFTP/S3 connection rather than the local viewer
-    // addon.
     const ext = entry.name.split('.').pop()?.toLowerCase() ?? ''
     const imageExt = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'])
     const audioExt = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'webm'])
@@ -273,28 +266,37 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
       const file = kind === 'image' || kind === 'audio'
         ? await remote.readFileBytes(path)
         : await remote.readFile(path)
-      window.dispatchEvent(new CustomEvent('pane:new-tile', {
-        detail: {
-          kind: 'viewer',
-          name: entry.name,
-          params: {
-            viewer: {
-              kind,
-              data: file.data,
-              encoding: file.encoding,
-              filename: entry.name,
-              title: entry.name,
-              source: path,
-              editable: kind === 'code',
-            },
-          },
-        },
-      }))
+      const raw: Record<string, unknown> = {
+        kind,
+        data: file.data,
+        encoding: file.encoding,
+        filename: entry.name,
+        title: entry.name,
+        source: path,
+        editable: false,
+        path: entry.path,
+      }
+      const normalized = normalizeViewerPayload(raw)
+      if (!normalized) return
+      setPreviewPayload(normalized)
+      setPreviewContent(file.data)
       setNotif(`Opened ${entry.name}`)
     } catch (cause) {
       setError(String(cause))
     }
   }, [remote])
+
+  const handleOpenFileRef = useRef(handleOpenFile)
+  handleOpenFileRef.current = handleOpenFile
+
+  // Auto-open a file on mount when launched with a file path ("Open in new pane").
+  useEffect(() => {
+    if (!entries || !pendingOpenFileRef.current) return
+    const filePath = pendingOpenFileRef.current
+    pendingOpenFileRef.current = null
+    const entry = entries.find(e => e.path === filePath)
+    if (entry) handleOpenFileRef.current(entry.path, entry)
+  }, [entries])
 
   const handleSelect = useCallback((path: string, _isDir: boolean) => {
     setSelectedPath(path)
@@ -502,8 +504,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
       return
     }
 
-    // 2) Launch params (pane opened with a saved preset).
-    const launch = (p as { launch?: { connectionId?: string; rootPath?: string } } | undefined)?.launch
+    // 2) Launch params (pane opened with a saved preset or "Open in new pane").
+    const launch = (p as { launch?: { connectionId?: string; rootPath?: string; path?: string } } | undefined)?.launch
     if (!launch?.connectionId) return
     ;(async () => {
       try {
@@ -511,7 +513,15 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
         const config = (res.connections || []).find(c => c.id === launch.connectionId)
         if (config && attempt === restoreAttemptRef.current && !intentionallyDisconnectedRef.current) {
           const rootPath = launch.rootPath || (config.type === 'local' ? config.path : '/')
-          hc(config, rootPath)
+          // If a specific file path was requested, navigate to its parent
+          // directory and schedule the file to open once entries load.
+          if (launch.path) {
+            const parent = launch.path.substring(0, launch.path.lastIndexOf('/')) || '/'
+            pendingOpenFileRef.current = launch.path
+            hc(config, rootPath, parent)
+          } else {
+            hc(config, rootPath)
+          }
         }
       } catch {}
     })()
@@ -564,6 +574,68 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const fileCount = displayEntries.filter(e => !e.is_dir).length
   const folderCount = displayEntries.filter(e => e.is_dir).length
   const canGoUp = currentPath && currentPath !== "/" && currentPath.split('/').filter(Boolean).length > 0
+
+  // ── Viewer-only mode: clean full-screen preview, no tree/toolbar ─────────
+  if (viewerOnly && previewPayload) {
+    return (
+      <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
+        <FilePreview
+          payload={previewPayload}
+          content={previewContent}
+          expanded={true}
+          viewerOnly
+          onCopy={() => navigator.clipboard.writeText(previewContent).then(() => setNotif('Copied'))}
+          onDownload={() => {
+            const href = previewPayload.kind === 'code' || previewPayload.kind === 'raw'
+              ? `data:${previewPayload.mimeType};charset=utf-8,${encodeURIComponent(previewContent)}`
+              : inlineUrl(previewPayload)
+            if (!href) return
+            const anchor = document.createElement('a')
+            anchor.href = href
+            anchor.download = previewPayload.filename || 'download'
+            anchor.click()
+          }}
+          onClose={() => {
+            setViewerOnly(false)
+            setPreviewPayload(null)
+            setPreviewContent('')
+          }}
+          onToggleExpand={() => {}} // no-op in viewerOnly (no tree to return to)
+          onBack={isViewerOnlyLaunch ? undefined : () => setViewerOnly(false)}
+          onOpenInNotes={previewPayload.filename.endsWith('.md') ? () => {
+            const path = previewPayload.path || previewPayload.source
+            if (!path) return
+            const parentDir = path.substring(0, path.lastIndexOf('/')) || '/'
+            const nameWithoutExt = previewPayload.filename.replace(/\.md$/i, '')
+            window.dispatchEvent(new CustomEvent('pane:new-tile', {
+              detail: {
+                kind: 'notes',
+                name: nameWithoutExt,
+                params: { launch: { storage: 'disk', directory: parentDir, noteId: path, noteName: nameWithoutExt } },
+              },
+            }))
+          } : undefined}
+          onOpenInNewPane={() => {
+            const r = remote.remote
+            window.dispatchEvent(new CustomEvent('pane:new-tile', {
+              detail: {
+                kind: 'explorer',
+                name: previewPayload.filename,
+                params: {
+                  launch: {
+                    viewerOnly: true,
+                    connectionId: r.connectionId ?? undefined,
+                    rootPath: r.rootPath || undefined,
+                    path: previewPayload.path,
+                  },
+                },
+              },
+            }))
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div ref={rootRef} className="w-full h-full flex flex-col text-xs">
@@ -648,6 +720,63 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
         ) : null}
       </div>
 
+      {/* ── File Preview (inline viewer) ───────────────────────────────── */}
+      {previewPayload && (
+        <FilePreview
+          payload={previewPayload}
+          content={previewContent}
+          expanded={false}
+          onCopy={() => {
+            navigator.clipboard.writeText(previewContent).then(() => setNotif('Copied'))
+          }}
+          onDownload={() => {
+            const href = previewPayload.kind === 'code' || previewPayload.kind === 'raw'
+              ? `data:${previewPayload.mimeType};charset=utf-8,${encodeURIComponent(previewContent)}`
+              : inlineUrl(previewPayload)
+            if (!href) return
+            const anchor = document.createElement('a')
+            anchor.href = href
+            anchor.download = previewPayload.filename || 'download'
+            anchor.click()
+          }}
+          onClose={() => {
+            setPreviewPayload(null)
+            setPreviewContent('')
+          }}
+          onToggleExpand={() => setViewerOnly(true)}
+          onOpenInNotes={previewPayload.filename.endsWith('.md') ? () => {
+            const path = previewPayload.path || previewPayload.source
+            if (!path) return
+            const parentDir = path.substring(0, path.lastIndexOf('/')) || '/'
+            const nameWithoutExt = previewPayload.filename.replace(/\.md$/i, '')
+            window.dispatchEvent(new CustomEvent('pane:new-tile', {
+              detail: {
+                kind: 'notes',
+                name: nameWithoutExt,
+                params: { launch: { storage: 'disk', directory: parentDir, noteId: path, noteName: nameWithoutExt } },
+              },
+            }))
+          } : undefined}
+          onOpenInNewPane={() => {
+            const r = remote.remote
+            window.dispatchEvent(new CustomEvent('pane:new-tile', {
+              detail: {
+                kind: 'explorer',
+                name: previewPayload.filename,
+                params: {
+                  launch: {
+                    viewerOnly: true,
+                    connectionId: r.connectionId ?? undefined,
+                    rootPath: r.rootPath || undefined,
+                    path: previewPayload.path,
+                  },
+                },
+              },
+            }))
+          }}
+        />
+      )}
+
       {entries && (
         <StatusBar
           showHidden={showHidden}
@@ -691,6 +820,32 @@ export function register(): void {
               window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'cut', path: targetPath } }))
             }
           },
+          {
+            label: 'Open in Terminal', shortcut: 't', action: () => {
+              const isFile = targetPath.split('/').pop()?.includes('.') ?? false
+              const dir = isFile ? targetPath.substring(0, targetPath.lastIndexOf('/')) || '/' : targetPath
+              window.dispatchEvent(new CustomEvent('pane:new-tile', {
+                detail: {
+                  kind: 'terminal',
+                  name: dir.split('/').pop() || dir,
+                  params: { cwd: dir },
+                },
+              }))
+            }
+          },
+          ...(targetPath.endsWith('.md') ? [{
+            label: 'Open in Notes', shortcut: 'O', action: () => {
+              const parentDir = targetPath.substring(0, targetPath.lastIndexOf('/')) || '/'
+              const name = targetPath.split('/').pop()?.replace(/\.md$/i, '') || ''
+              window.dispatchEvent(new CustomEvent('pane:new-tile', {
+                detail: {
+                  kind: 'notes',
+                  name,
+                  params: { launch: { storage: 'disk', directory: parentDir, noteId: targetPath, noteName: name } },
+                },
+              }))
+            }
+          }] : []),
         ] : []),
         {
           label: 'Paste', shortcut: 'p', action: () => {

@@ -110,9 +110,6 @@ importers:
       '@zem/version-control-pane':
         specifier: workspace:*
         version: link:../../packages/version-control-pane
-      '@zem/viewer-pane':
-        specifier: workspace:*
-        version: link:../../packages/viewer-pane
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -220,12 +217,33 @@ importers:
 
   packages/explorer-pane:
     dependencies:
+      '@codemirror/commands':
+        specifier: ^6.10.4
+        version: 6.10.4
+      '@codemirror/language':
+        specifier: ^6.12.4
+        version: 6.12.4
+      '@codemirror/language-data':
+        specifier: ^6.5.2
+        version: 6.5.2
+      '@codemirror/state':
+        specifier: ^6.7.1
+        version: 6.7.1
+      '@codemirror/view':
+        specifier: ^6.43.6
+        version: 6.43.6
+      '@lezer/highlight':
+        specifier: ^1.2.3
+        version: 1.2.3
       '@tauri-apps/api':
         specifier: ^2
         version: 2.11.0
       '@zem/pane':
         specifier: workspace:*
         version: link:../pane
+      lucide-react:
+        specifier: ^1.16.0
+        version: 1.16.0(react@19.2.6)
       react:
         specifier: ^19.0.0
         version: 19.2.6
