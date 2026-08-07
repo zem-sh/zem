@@ -15,6 +15,7 @@ import {
   type Event,
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
+import { resolvePaneTitle } from './pane-title'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePresenceStore } from '@/store/presence-store'
 
@@ -516,7 +517,7 @@ export function useProjectsTree() {
             // user value → addon-set temp value → kind fallback); the client
             // only ever sees the resolved result, never the temp fields
             // themselves, and does no resolution of its own.
-            title: p.resolved_name ?? p.kind,
+            title: resolvePaneTitle({ title: p.resolved_name, kind: p.kind }),
             icon: p.resolved_icon ?? p.icon ?? null,
             cwd: p.cwd || null,
             collections: p.collections ?? [],

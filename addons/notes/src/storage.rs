@@ -564,8 +564,7 @@ pub async fn rename_disk(
     validate(ctx, payload, &old_path).await?;
     // The new filename comes from the requested name (single filename only).
     let components: Vec<_> = Path::new(name).components().collect();
-    if components.len() != 1
-        || !matches!(components.first(), Some(std::path::Component::Normal(_)))
+    if components.len() != 1 || !matches!(components.first(), Some(std::path::Component::Normal(_)))
     {
         return Err("a note name must be a single filename".to_string());
     }

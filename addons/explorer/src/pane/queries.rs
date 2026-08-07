@@ -33,6 +33,18 @@ pub fn register(pane: Pane) -> Pane {
             Ok(json!({ "content": content, "size": size }))
         }
     })
+    .query("read_file_bytes", move |req, ctx| {
+        let ctx = ctx.clone();
+        let p = req.payload.clone();
+        async move {
+            let user_uuid = p.get("user_uuid").and_then(|v| v.as_str()).unwrap_or("");
+            let path = p.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            ctx.validate_path_access(path, user_uuid).await.map_err(|e| e.to_string())?;
+            let bytes = routes::read_file_bytes(&p).await?;
+            use base64::Engine;
+            Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(bytes), "encoding": "base64" }))
+        }
+    })
     .query("search_dirs", move |req, ctx| {
         let ctx = ctx.clone();
         let p = req.payload.clone();

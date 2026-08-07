@@ -87,6 +87,15 @@ pub fn register(pane: Pane) -> Pane {
             ctx.set_extra(pane_id, &extra)
                 .await
                 .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+            // Notes owns this collection and membership is exactly whether a
+            // note id is open in this pane.
+            let has_open_note = state
+                .get("noteId")
+                .and_then(|value| value.as_str())
+                .is_some_and(|value| !value.is_empty());
+            ctx.set_pane_collection(pane_id, "Notes", has_open_note)
+                .await
+                .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
 
             // Drive the pane's dynamic display name from the open note (the
             // user-set manual name always wins on the host). Cleared when no

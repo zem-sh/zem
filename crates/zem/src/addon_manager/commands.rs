@@ -15,6 +15,7 @@ pub struct AddonMeta {
     pub version: String,
     pub description: String,
     pub author: String,
+    pub panes: Vec<String>,
 }
 
 fn find_runtime_action<'a>(
@@ -278,6 +279,7 @@ impl AddonManager {
                 version: entry.manifest.version.clone(),
                 description: entry.manifest.description.clone(),
                 author: entry.manifest.author.clone(),
+                panes: entry.manifest.pane.iter().map(|pane| pane.name.clone()).collect(),
             })
             .collect()
     }

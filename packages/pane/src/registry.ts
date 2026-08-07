@@ -3,10 +3,41 @@ import type { PaneDescriptor } from './types'
 class PaneRegistry {
   private panes = new Map<string, PaneDescriptor>()
   private listeners = new Set<() => void>()
+  /** Server-declared pane kinds. Empty until the server catalog is synced. */
+  private serverKinds = new Set<string>()
 
   register(descriptor: PaneDescriptor): void {
+    // A frontend package may describe a pane, but it cannot make that kind
+    // valid. Once the server catalog is known, only server-declared kinds may
+    // enter the client registry.
+    if (!this.serverKinds.has(descriptor.kind)) return
     this.panes.set(descriptor.kind, descriptor)
     this.emit()
+  }
+
+  /**
+   * Apply the server's authoritative pane catalog. This also removes local
+   * descriptors whose server addon is unavailable, so menus and renderers do
+   * not advertise pane kinds the server cannot create or manage.
+   */
+  setServerKinds(kinds: readonly string[]): void {
+    this.serverKinds = new Set(kinds)
+    let changed = false
+    for (const kind of this.panes.keys()) {
+      if (!this.serverKinds.has(kind)) {
+        this.panes.delete(kind)
+        changed = true
+      }
+    }
+    if (changed) this.emit()
+  }
+
+  hasServerKind(kind: string): boolean {
+    return this.serverKinds.has(kind)
+  }
+
+  getServerKinds(): string[] | null {
+    return Array.from(this.serverKinds)
   }
 
   unregister(kind: string): void {

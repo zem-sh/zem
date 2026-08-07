@@ -50,9 +50,12 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const pendingPathRef = useRef<string | null>(null)
   const restoreScrollTopRef = useRef(0)
+  const restoreAttemptRef = useRef(0)
+  const connectionEpochRef = useRef(0)
+  const intentionallyDisconnectedRef = useRef(false)
   const restoreSelRef = useRef(restoreSel)
   restoreSelRef.current = restoreSel
-  const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean, fallbackPath?: string) => Promise<void>>(null!)
+  const loadDirectoryRef = useRef<(path: string, addToHistory?: boolean, fallbackPath?: string, connectionState?: import('./hooks/use-remote-connection').RemoteState) => Promise<void>>(null!)
 
   const remote = useRemoteConnection()
 
@@ -155,11 +158,13 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [entries])
 
   // ── Navigation ─────────────────────────────────────────────────────────────
-  const loadDirectory = useCallback(async (path: string, addToHistory = true, fallbackPath?: string) => {
+  const loadDirectory = useCallback(async (path: string, addToHistory = true, fallbackPath?: string, connectionState?: import('./hooks/use-remote-connection').RemoteState) => {
+    const epoch = connectionEpochRef.current
     setLoading(true)
     setError(null)
     try {
-      const result = await remote.listDirectory(path)
+      const result = await remote.listDirectory(path, connectionState)
+      if (epoch !== connectionEpochRef.current || intentionallyDisconnectedRef.current) return
       const sorted = sortEntries(result)
       setEntries(sorted)
       setCurrentPath(path)
@@ -188,9 +193,11 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
         setHistoryIndex(newHistory.length - 1)
       }
     } catch (e) {
-      setError(String(e))
+      if (epoch === connectionEpochRef.current && !intentionallyDisconnectedRef.current) {
+        setError(String(e))
+      }
     } finally {
-      setLoading(false)
+      if (epoch === connectionEpochRef.current) setLoading(false)
     }
   }, [showHidden, history, historyIndex, setSelectedPath, remote])
 
@@ -239,6 +246,56 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     loadDirectory(path, true)
   }, [loadDirectory])
 
+  const handleOpenFile = useCallback(async (path: string, entry: FileEntry) => {
+    // Local files stay on the server: the viewer addon resolves and reads the
+    // path. Do not load file bytes into the Explorer or persist them in pane
+    // params; the only launch payload is the source path.
+    if (remote.remote.type === 'local') {
+      window.dispatchEvent(new CustomEvent('pane:new-tile', {
+        detail: {
+          kind: 'viewer',
+          name: entry.name,
+          params: { viewer: { path } },
+        },
+      }))
+      setNotif(`Opened ${entry.name}`)
+      return
+    }
+
+    // Remote connections keep the existing inline payload flow because their
+    // bytes are owned by the SFTP/S3 connection rather than the local viewer
+    // addon.
+    const ext = entry.name.split('.').pop()?.toLowerCase() ?? ''
+    const imageExt = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif'])
+    const audioExt = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'webm'])
+    const kind = imageExt.has(ext) ? 'image' : audioExt.has(ext) ? 'audio' : 'code'
+    try {
+      const file = kind === 'image' || kind === 'audio'
+        ? await remote.readFileBytes(path)
+        : await remote.readFile(path)
+      window.dispatchEvent(new CustomEvent('pane:new-tile', {
+        detail: {
+          kind: 'viewer',
+          name: entry.name,
+          params: {
+            viewer: {
+              kind,
+              data: file.data,
+              encoding: file.encoding,
+              filename: entry.name,
+              title: entry.name,
+              source: path,
+              editable: kind === 'code',
+            },
+          },
+        },
+      }))
+      setNotif(`Opened ${entry.name}`)
+    } catch (cause) {
+      setError(String(cause))
+    }
+  }, [remote])
+
   const handleSelect = useCallback((path: string, _isDir: boolean) => {
     setSelectedPath(path)
     setSelectedPaths(new Set())
@@ -248,16 +305,31 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
 
   // ── Connection handling ────────────────────────────────────────────────────
   const lastSavedRef = useRef('')
+  // Keep state writes ordered so an older remote save cannot finish after the
+  // disconnect snapshot and restore the connection on the next mount.
+  const persistenceQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const queuePersistState = useCallback((state: Record<string, unknown>) => {
+    const write = () => addonMutation('save_state', {
+      pane_id: paneId,
+      state,
+    }, paneId)
+    const queued = persistenceQueueRef.current.catch(() => {}).then(write)
+    persistenceQueueRef.current = queued
+    return queued
+  }, [paneId])
   // `initialPath` lets a restore jump straight to the last visited folder
   // instead of landing on the connection root.
   const handleConnect = useCallback((config: RemoteConnectionConfig, rootPath: string, initialPath?: string) => {
-    remote.connect(config, rootPath)
+    intentionallyDisconnectedRef.current = false
+    restoreAttemptRef.current += 1
+    connectionEpochRef.current += 1
+    const connectionState = remote.connect(config, rootPath)
     const path = initialPath || rootPath || ''
     if (path) {
       setHistory([])
       setHistoryIndex(-1)
       setEntries(null)
-      loadDirectory(path)
+      loadDirectory(path, true, undefined, connectionState)
     } else {
       fetchHomeDir().then((home) => {
         setHistory([])
@@ -269,6 +341,9 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   }, [remote, loadDirectory])
 
   const handleDisconnect = useCallback(() => {
+    intentionallyDisconnectedRef.current = true
+    restoreAttemptRef.current += 1
+    connectionEpochRef.current += 1
     remote.disconnect()
     setHistory([])
     setHistoryIndex(-1)
@@ -277,11 +352,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     setCurrentPath(null)
     // Forget the last connection so a page refresh doesn't auto-reconnect.
     lastSavedRef.current = ''
-    addonMutation('save_state', {
-      pane_id: paneId,
-      state: { type: 'local', connectionId: null, rootPath: '', path: '' },
-    }, paneId).catch(() => {})
-  }, [remote, paneId])
+    queuePersistState({ type: 'local', connectionId: null, rootPath: '', path: '' }).catch(() => {})
+  }, [remote, paneId, queuePersistState])
 
   // ── Persist connection + current directory (like the terminal addon) ──────
   // The addon writes the state into the pane's `extra` (returned as `params` on
@@ -289,16 +361,13 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   // the same connection and folder after a page refresh.
   const persistState = useCallback(async () => {
     const r = remote.remote
-    await addonMutation('save_state', {
-      pane_id: paneId,
-      state: {
-        type: r.type,
-        connectionId: r.connectionId,
-        rootPath: r.rootPath,
-        path: currentPath ?? '',
-      },
-    }, paneId)
-  }, [remote.remote, currentPath, paneId])
+    await queuePersistState({
+      type: r.type,
+      connectionId: r.connectionId,
+      rootPath: r.rootPath,
+      path: currentPath ?? '',
+    })
+  }, [remote.remote, currentPath, queuePersistState])
 
   useEffect(() => {
     if (entries === null) return
@@ -308,6 +377,19 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
     lastSavedRef.current = key
     persistState().catch(() => {})
   }, [currentPath, remote.remote, entries, persistState])
+
+  // A connection label can be edited from another explorer pane's welcome
+  // screen while this pane is already open. Re-publish the current connection
+  // state so the addon resolves the newly saved label immediately. Do not
+  // reload the directory or alter the user's current navigation.
+  useEffect(() => {
+    const refreshTempName = () => {
+      if (entries === null || intentionallyDisconnectedRef.current) return
+      persistState().catch(() => {})
+    }
+    window.addEventListener('explorer-connections-updated', refreshTempName)
+    return () => window.removeEventListener('explorer-connections-updated', refreshTempName)
+  }, [entries, persistState])
 
   // ── Keyboard ───────────────────────────────────────────────────────────────
   useExplorerKeyboard({
@@ -376,7 +458,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
 
   // ── Auto-connect to local home (triggered by Cmd+E shortcut) ──────────────
   useEffect(() => {
-    if (entries !== null) return
+    if (entries !== null || intentionallyDisconnectedRef.current) return
     if (pendingAutoConnectLocal > 0) {
       pendingAutoConnectLocal--
       const config: RemoteConnectionConfig = { type: 'local', id: crypto.randomUUID(), label: 'Local', path: '' }
@@ -390,9 +472,10 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   // hook returns a fresh object every render, which would otherwise re-fire
   // this effect in a loop while the initial load is in flight.
   useEffect(() => {
-    if (entries !== null) return
+    if (entries !== null || intentionallyDisconnectedRef.current) return
     const hc = handleConnectRef.current
     const p = paramsRef.current
+    const attempt = ++restoreAttemptRef.current
 
     // 1) Restore the last connection + directory from a previous session. The
     //    saved state arrives in `params` (the pane's `extra`), which the addon
@@ -406,7 +489,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
           try {
             const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
             const config = (res.connections || []).find(c => c.id === saved.connectionId)
-            if (config) {
+            if (config && attempt === restoreAttemptRef.current && !intentionallyDisconnectedRef.current) {
               const rootPath = saved.rootPath || (config.type === 'local' ? config.path : '/')
               hc(config, rootPath, saved.path)
             }
@@ -426,7 +509,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
       try {
         const res = await addonQuery<{ connections: RemoteConnectionConfig[] }>('get_saved_connections', {})
         const config = (res.connections || []).find(c => c.id === launch.connectionId)
-        if (config) {
+        if (config && attempt === restoreAttemptRef.current && !intentionallyDisconnectedRef.current) {
           const rootPath = launch.rootPath || (config.type === 'local' ? config.path : '/')
           hc(config, rootPath)
         }
@@ -555,6 +638,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
                     connectionType={remote.remote.type}
                     onSelect={handleSelect}
                     onNavigate={handleNavigate}
+                    onOpenFile={handleOpenFile}
                     listDirectory={remote.remote.type !== 'local' ? remote.listDirectory : undefined}
                   />
                 ))

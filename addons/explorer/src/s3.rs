@@ -128,6 +128,19 @@ pub async fn s3_list_directory(config: &S3Config, path: &str) -> Result<Vec<DirE
     Ok(entries)
 }
 
+pub async fn s3_read_file_bytes(config: &S3Config, path: &str) -> Result<Vec<u8>, String> {
+    let bucket = build_bucket(config)?;
+    let key = path.trim_start_matches('/');
+    let data = bucket
+        .get_object(key)
+        .await
+        .map_err(|e| format!("s3 get error: {}", e))?;
+    if data.status_code() != 200 {
+        return Err(format!("s3 get returned status {}", data.status_code()));
+    }
+    Ok(data.bytes().to_vec())
+}
+
 pub async fn s3_read_file(config: &S3Config, path: &str) -> Result<String, String> {
     let bucket = build_bucket(config)?;
     let key = path.trim_start_matches('/');

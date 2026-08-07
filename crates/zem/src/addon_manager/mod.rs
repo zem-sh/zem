@@ -123,6 +123,47 @@ impl AddonManager {
         Self::new(HashMap::new(), HashMap::new(), HashMap::new())
     }
 
+    /// Build a pane-kind catalog from installed addon manifests without
+    /// spawning addon processes. This is used by local CLI commands that write
+    /// through the shared database; it applies the same executable-presence
+    /// rule as the live server loader without requiring the server's internal
+    /// addon socket.
+    pub fn from_installed_manifests(addons_dir: &Path) -> Result<Self> {
+        if !addons_dir.exists() {
+            return Ok(Self::empty());
+        }
+
+        let mut pane_map = HashMap::new();
+        let mut pane_icons = HashMap::new();
+        for entry in std::fs::read_dir(addons_dir)? {
+            let path = entry?.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let manifest = match AddonManifest::load(&path) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    tracing::warn!("Failed to load addon manifest in {}: {}", path.display(), error);
+                    continue;
+                }
+            };
+            if !manifest.executable_path(&path).exists() {
+                continue;
+            }
+            let short_key = manifest.short_key().to_string();
+            for pane in &manifest.pane {
+                if pane_map.insert(pane.name.clone(), short_key.clone()).is_some() {
+                    return Err(anyhow!("duplicate pane kind '{}'", pane.name));
+                }
+                if !pane.icon.is_empty() {
+                    pane_icons.insert(pane.name.clone(), pane.icon.clone());
+                }
+            }
+        }
+
+        Ok(Self::new(HashMap::new(), pane_map, pane_icons))
+    }
+
     /// Test-only constructor: attach an in-process tap that receives a copy of
     /// every app event `fire_app_event` delivers to addon processes.
     #[cfg(test)]
@@ -207,6 +248,13 @@ impl AddonManager {
     /// that don't specify an explicit icon.
     pub fn default_pane_icon(&self, pane_kind: &str) -> Option<String> {
         self.pane_icons.get(pane_kind).cloned()
+    }
+
+    /// Whether the server has a loaded addon that declares this pane kind.
+    /// Pane kinds are server-owned; frontend descriptors do not make a kind
+    /// creatable by themselves.
+    pub fn has_pane_kind(&self, pane_kind: &str) -> bool {
+        self.pane_map.contains_key(pane_kind)
     }
 
     /// Clear the user-facing `icon` on panes where it is just the pane kind's

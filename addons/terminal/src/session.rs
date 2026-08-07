@@ -66,6 +66,14 @@ pub struct SessionManager {
     /// (shell `CmdStart` or a launch command), disarmed when it ends
     /// (`CmdEnd` or the agent process disappearing).
     agent_arms: Arc<Mutex<HashMap<i32, (AgentKind, u64)>>>,
+    /// Monotonic command generations. Watch ticks capture a generation and
+    /// re-check it before host writes, so an old async tick cannot resurrect
+    /// an agent after CmdEnd or a new command.
+    agent_generations: Arc<Mutex<HashMap<i32, u64>>>,
+    /// Serializes host metadata writes for each pane. A watch tick can await
+    /// several RPCs; this prevents CmdEnd cleanup from interleaving and lets
+    /// the final clear win over an older persistence operation.
+    agent_write_locks: Arc<Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>>,
     last_agents_view: Arc<Mutex<Option<String>>>,
 }
 
@@ -80,6 +88,8 @@ impl SessionManager {
             create_lock: Arc::new(tokio::sync::Mutex::new(())),
             agents: Arc::new(RwLock::new(AgentRegistry::builtin())),
             agent_arms: Arc::new(Mutex::new(HashMap::new())),
+            agent_generations: Arc::new(Mutex::new(HashMap::new())),
+            agent_write_locks: Arc::new(Mutex::new(HashMap::new())),
             last_agents_view: Arc::new(Mutex::new(None)),
         };
         mgr.spawn_agent_watch();
@@ -211,6 +221,13 @@ impl SessionManager {
         let mut parts = pty::open_pty(pane_id, cwd, command, &args)?;
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
         let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
+        let launch_agent_kind = self.launch_agent_kind(extra).await;
+        if let Some(kind) = launch_agent_kind {
+            // Arm before starting the reader. A directly launched Pi process
+            // can paint its first full-screen frame immediately; pre-arming
+            // here prevents that frame from being wiped by a later async arm.
+            session.agent.lock().await.pre_arm(kind, now_ms());
+        }
 
         // Load saved scrollback from DB and replay it into the new session's buffer
         let saved_scrollback = self.load_scrollback_from_db(pane_id).await;
@@ -223,13 +240,20 @@ impl SessionManager {
             );
         }
 
-        // Seed the agent detector with any replayed scrollback so detection
-        // works immediately after reconnect.
-        session.agent.lock().await.seed_tail(&saved_scrollback);
+        // Seed only line-oriented tail history. A fresh TUI agent must not
+        // replay old escape sequences into its new screen model: stale Pi
+        // frames can otherwise look like a live spinner before the new process
+        // paints its first screen.
+        if !saved_scrollback.is_empty() {
+            session.agent.lock().await.seed_tail(&saved_scrollback);
+        }
 
         // Set up channels for background tasks
         let (_cwd_tx, cwd_rx) = mpsc::channel::<String>(4);
-        let (_status_tx, status_rx) = mpsc::channel::<Osc1337Event>(16);
+        // Status markers must never back-pressure the PTY reader. The watcher
+        // deliberately waits during command debounce, so a bounded channel
+        // could block terminal output and make agent startup look frozen.
+        let (_status_tx, status_rx) = mpsc::unbounded_channel::<Osc1337Event>();
 
         // Spawn CWD watcher
         let mgr_cwd = self.clone();
@@ -257,6 +281,7 @@ impl SessionManager {
             _cwd_tx,
             _status_tx,
             session.agent.clone(),
+            self.agents.clone(),
         );
 
         // Spawn periodic scrollback saver
@@ -271,7 +296,7 @@ impl SessionManager {
         // front — there is no shell integration involved, so the process tree
         // (and this arm) is the signal. Shell panes arm via the OSC 1337
         // `CmdStart` when the user runs an agent.
-        if let Some(kind) = self.launch_agent_kind(extra).await {
+        if let Some(kind) = launch_agent_kind {
             self.arm_agent(pane_id, kind).await;
         }
 
@@ -341,13 +366,17 @@ impl SessionManager {
                 None => false,
             }
         };
+        // Invalidate queued watch writes before clearing host metadata. This
+        // ordering prevents a stale tick from being queued between the clear
+        // and the generation bump and resurrecting the disconnected agent.
+        self.bump_agent_generation(pane_id).await;
+        self.agent_arms.lock().await.remove(&pane_id);
         // A killed/disconnected session no longer gets watch ticks — clear any
         // stale `extra.agent` so the pane leaves the Agents collection instead
         // of being pinned to a dead agent forever.
         if had_agent {
-            self.clear_agent(pane_id).await;
+            self.clear_agent(pane_id, None).await;
         }
-        self.agent_arms.lock().await.remove(&pane_id);
         // Refresh the status-bar agent list (this pane's agent is gone).
         self.publish_agents_view().await;
     }
@@ -511,7 +540,7 @@ impl SessionManager {
         mgr: &SessionManager,
         ctx: AddonContext,
         pane_id: i32,
-        mut rx: mpsc::Receiver<Osc1337Event>,
+        mut rx: mpsc::UnboundedReceiver<Osc1337Event>,
     ) {
         let mut last_cmd = String::new();
         // Commands shorter than this won't trigger the "running" status (e.g. `ls`, `pwd`).
@@ -593,7 +622,16 @@ impl SessionManager {
                 }
                 Osc1337Event::CmdEnd(exit_code) => {
                     let was_agent = mgr.disarm_agent(pane_id, &last_cmd, exit_code).await;
-                    Self::finalize_status(mgr, &ctx, pane_id, &last_cmd, exit_code, was_agent, cmd_started_ms).await;
+                    Self::finalize_status(
+                        mgr,
+                        &ctx,
+                        pane_id,
+                        &last_cmd,
+                        exit_code,
+                        was_agent,
+                        cmd_started_ms,
+                    )
+                    .await;
                     cmd_started_ms = None;
                 }
             }
@@ -641,8 +679,8 @@ impl SessionManager {
         // are handled by the agent watch loop (which owns their status and
         // error toasts), so skip them to avoid duplicates.
         let threshold_ms = mgr.get_notify_threshold().await.as_millis() as u64;
-        let ran_long = cmd_started_ms
-            .is_some_and(|started| now_ms().saturating_sub(started) >= threshold_ms);
+        let ran_long =
+            cmd_started_ms.is_some_and(|started| now_ms().saturating_sub(started) >= threshold_ms);
         if ran_long && !is_agent_pane {
             let secs = cmd_started_ms
                 .map(|started| now_ms().saturating_sub(started) / 1000)
@@ -653,7 +691,10 @@ impl SessionManager {
                     .notify(
                         pane_id,
                         "Command Failed",
-                        &format!("`{}` exited with code {} after {}s", last_cmd, exit_code, secs),
+                        &format!(
+                            "`{}` exited with code {} after {}s",
+                            last_cmd, exit_code, secs
+                        ),
                         "error",
                         false,
                         None,
@@ -698,6 +739,25 @@ impl SessionManager {
 
     /// If `command` is a supported agent, arm detection for the pane — the
     /// agent command's lifecycle starts now. Returns whether it matched.
+    async fn bump_agent_generation(&self, pane_id: i32) -> u64 {
+        let write_lock = self.agent_write_lock(pane_id).await;
+        let _write_guard = write_lock.lock().await;
+        let mut generations = self.agent_generations.lock().await;
+        let generation = generations.entry(pane_id).or_insert(0);
+        *generation = generation.saturating_add(1);
+        *generation
+    }
+
+    async fn is_current_agent_generation(&self, pane_id: i32, generation: u64) -> bool {
+        self.agent_generations
+            .lock()
+            .await
+            .get(&pane_id)
+            .copied()
+            .unwrap_or(0)
+            == generation
+    }
+
     async fn maybe_arm_agent(&self, pane_id: i32, command: &str) -> bool {
         let kind = {
             let registry = self.agents.read().await;
@@ -728,9 +788,11 @@ impl SessionManager {
             }
         };
         if is_new {
+            let generation = self.bump_agent_generation(pane_id).await;
             if let Some(session) = self.sessions.lock().await.get(&pane_id) {
-                session.agent.lock().await.arm(now_ms());
+                session.agent.lock().await.confirm_arm(kind, now_ms());
             }
+            tracing::debug!(pane_id, generation, agent = ?kind, "agent lifecycle armed");
         }
     }
 
@@ -756,6 +818,10 @@ impl SessionManager {
         if !was_armed {
             return false;
         }
+        self.bump_agent_generation(pane_id).await;
+        if let Some(session) = self.sessions.lock().await.get(&pane_id) {
+            session.agent.lock().await.clear_arm();
+        }
         let clean = exit_code == 0 || Self::is_cancellation(exit_code);
         if clean {
             // Clear the host first; only record the in-memory clear once the
@@ -763,9 +829,11 @@ impl SessionManager {
             // false and a transiently-failed clear would never be retried,
             // leaving a stale `extra.agent` that pins the pane to the Agents
             // collection forever.
-            if self.clear_agent(pane_id).await {
+            if self.clear_agent(pane_id, None).await {
                 if let Some(session) = self.sessions.lock().await.get(&pane_id) {
-                    session.agent.lock().await.mark_persisted(None);
+                    let mut detector = session.agent.lock().await;
+                    detector.mark_persisted(None);
+                    detector.clear_arm();
                 }
                 // The agent loop owned the status while the agent ran —
                 // restore the shell's idle state on close.
@@ -808,7 +876,12 @@ impl SessionManager {
     /// Everything else is skipped entirely, so no process snapshot is taken
     /// unless an agent is actually (or was recently) running.
     async fn agent_watch_tick(&self) {
-        let sessions: Vec<(i32, Option<u32>, Arc<Mutex<crate::agent::AgentDetector>>, bool)> = {
+        let sessions: Vec<(
+            i32,
+            Option<u32>,
+            Arc<Mutex<crate::agent::AgentDetector>>,
+            bool,
+        )> = {
             let sessions = self.sessions.lock().await;
             sessions
                 .iter()
@@ -832,20 +905,41 @@ impl SessionManager {
             return;
         }
         let armed: HashMap<i32, (AgentKind, u64)> = self.agent_arms.lock().await.clone();
-        let active: Vec<(i32, Option<u32>, Arc<Mutex<crate::agent::AgentDetector>>)> = sessions
+        let generations = self.agent_generations.lock().await.clone();
+        let active: Vec<(
+            i32,
+            Option<u32>,
+            Arc<Mutex<crate::agent::AgentDetector>>,
+            u64,
+        )> = sessions
             .into_iter()
             .filter(|(pane_id, _, _, has_current)| armed.contains_key(pane_id) || *has_current)
-            .map(|(pane_id, pid, detector, _)| (pane_id, pid, detector))
+            .map(|(pane_id, pid, detector, _)| {
+                (
+                    pane_id,
+                    pid,
+                    detector,
+                    generations.get(&pane_id).copied().unwrap_or(0),
+                )
+            })
             .collect();
         if active.is_empty() {
             return;
         }
-        let Some(ps) = crate::agent::process::PsSnapshot::capture() else {
+        // `ps` is a synchronous subprocess. Running it on Tokio's executor
+        // was the main source of visible lag during agent startup and under
+        // multiple panes. Keep the async watch loop responsive by isolating
+        // process discovery on the blocking pool.
+        let Some(ps) = tokio::task::spawn_blocking(crate::agent::process::PsSnapshot::capture)
+            .await
+            .ok()
+            .flatten()
+        else {
             return;
         };
         let now = now_ms();
 
-        for (pane_id, root_pid, detector) in active {
+        for (pane_id, root_pid, detector, generation) in active {
             let armed_kind = armed.get(&pane_id).map(|(kind, _)| *kind);
             let armed_since = armed.get(&pane_id).map(|(_, at)| *at).unwrap_or(0);
             // Read the registry per-pane and clone the matched mechanism so the
@@ -882,16 +976,20 @@ impl SessionManager {
                 && now.saturating_sub(armed_since) >= ARM_CONFIRM_MS;
             if lifecycle_over {
                 self.agent_arms.lock().await.remove(&pane_id);
+                let generation = self.bump_agent_generation(pane_id).await;
+                detector.lock().await.clear_arm();
                 tracing::debug!(
                     pane_id,
+                    generation,
                     ?armed_kind,
                     "agent arm dropped — no matching process within the confirm window"
                 );
             }
 
-            let mut det = detector.lock().await;
+            let det = detector.lock().await;
             let next = det.detect(
-                mech.as_ref().map(|(mech, name)| (mech.as_ref(), name.clone())),
+                mech.as_ref()
+                    .map(|(mech, name)| (mech.as_ref(), name.clone())),
                 now,
             );
             if !det.changed(&next) {
@@ -909,16 +1007,25 @@ impl SessionManager {
             // a transient failure the next tick re-sees the change and retries.
             match next {
                 Some(snapshot) => {
-                    if self.persist_agent(pane_id, &snapshot).await {
+                    if !self.is_current_agent_generation(pane_id, generation).await {
+                        continue;
+                    }
+                    if self.persist_agent(pane_id, &snapshot, generation).await {
                         if error_transition {
                             self.notify_agent_error(pane_id, &snapshot).await;
                         }
-                        detector.lock().await.mark_persisted(Some(snapshot));
+                        let write_lock = self.agent_write_lock(pane_id).await;
+                        let _write_guard = write_lock.lock().await;
+                        if self.is_current_agent_generation(pane_id, generation).await {
+                            detector.lock().await.mark_persisted(Some(snapshot));
+                        }
                     }
                 }
                 None => {
-                    if self.clear_agent(pane_id).await {
-                        detector.lock().await.mark_persisted(None);
+                    if self.clear_agent(pane_id, Some(generation)).await {
+                        let mut detector = detector.lock().await;
+                        detector.mark_persisted(None);
+                        detector.clear_arm();
                     }
                 }
             }
@@ -986,7 +1093,11 @@ impl SessionManager {
             let mut value = format!("{} {} · {}", glyph, snapshot.display, snapshot.status);
             if let Some(message) = &snapshot.message {
                 let truncated: String = message.chars().take(48).collect();
-                let suffix = if message.chars().count() > 48 { "…" } else { "" };
+                let suffix = if message.chars().count() > 48 {
+                    "…"
+                } else {
+                    ""
+                };
                 value.push_str(&format!(" — {}{}", truncated, suffix));
             }
             elements.push(serde_json::json!({
@@ -1016,13 +1127,29 @@ impl SessionManager {
         *self.last_agents_view.lock().await = Some(payload_key);
     }
 
+    async fn agent_write_lock(&self, pane_id: i32) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self.agent_write_locks.lock().await;
+        locks
+            .entry(pane_id)
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
+
     /// Persist `extra.agent` + pane status. The pane stays in the Agents
     /// collection for as long as `extra.agent` exists (host rule-driven).
     /// Returns whether the `extra.agent` write succeeded — the caller only
     /// records the snapshot as persisted when it did, so a transient failure
     /// is retried on the next watch tick instead of dropping the pane
     /// silently.
-    async fn persist_agent(&self, pane_id: i32, snapshot: &AgentSnapshot) -> bool {
+    async fn persist_agent(&self, pane_id: i32, snapshot: &AgentSnapshot, generation: u64) -> bool {
+        let write_lock = self.agent_write_lock(pane_id).await;
+        let _write_guard = write_lock.lock().await;
+        // Re-check while holding the same lock used by clear_agent. If the
+        // lifecycle ended while this write was queued, never resurrect the
+        // stale snapshot.
+        if !self.is_current_agent_generation(pane_id, generation).await {
+            return false;
+        }
         let mut extra = self
             .ctx
             .get_extra_json(pane_id)
@@ -1078,7 +1205,14 @@ impl SessionManager {
     /// Returns whether the removal write succeeded (or there was nothing to
     /// remove) — on failure the caller keeps the in-memory snapshot so the
     /// next watch tick retries.
-    async fn clear_agent(&self, pane_id: i32) -> bool {
+    async fn clear_agent(&self, pane_id: i32, expected_generation: Option<u64>) -> bool {
+        let write_lock = self.agent_write_lock(pane_id).await;
+        let _write_guard = write_lock.lock().await;
+        if let Some(generation) = expected_generation {
+            if !self.is_current_agent_generation(pane_id, generation).await {
+                return false;
+            }
+        }
         let mut extra = self
             .ctx
             .get_extra_json(pane_id)
@@ -1174,7 +1308,9 @@ impl SessionManager {
         let mut current = std::path::Path::new(dir);
         loop {
             if current.join(".git").exists() {
-                return current.file_name().map(|f| f.to_string_lossy().into_owned());
+                return current
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned());
             }
             current = current.parent()?;
         }
@@ -1200,10 +1336,22 @@ mod tests {
 
     #[test]
     fn dynamic_name_uses_running_program() {
-        assert_eq!(SessionManager::dynamic_temp_name("vim foo.txt", Some("/tmp")), "vim");
-        assert_eq!(SessionManager::dynamic_temp_name("npm run dev", Some("/proj")), "npm");
-        assert_eq!(SessionManager::dynamic_temp_name("claude", Some("/proj")), "claude");
-        assert_eq!(SessionManager::dynamic_temp_name("sudo htop", Some("/")), "sudo");
+        assert_eq!(
+            SessionManager::dynamic_temp_name("vim foo.txt", Some("/tmp")),
+            "vim"
+        );
+        assert_eq!(
+            SessionManager::dynamic_temp_name("npm run dev", Some("/proj")),
+            "npm"
+        );
+        assert_eq!(
+            SessionManager::dynamic_temp_name("claude", Some("/proj")),
+            "claude"
+        );
+        assert_eq!(
+            SessionManager::dynamic_temp_name("sudo htop", Some("/")),
+            "sudo"
+        );
     }
 
     #[test]
@@ -1212,7 +1360,10 @@ mod tests {
             SessionManager::dynamic_temp_name("", Some("/Users/me/code/zem")),
             "zem"
         );
-        assert_eq!(SessionManager::dynamic_temp_name("   ", Some("/var/log")), "log");
+        assert_eq!(
+            SessionManager::dynamic_temp_name("   ", Some("/var/log")),
+            "log"
+        );
         assert_eq!(SessionManager::dynamic_temp_name("", Some("/")), "");
         assert_eq!(SessionManager::dynamic_temp_name("", None), "");
     }
@@ -1243,4 +1394,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
-

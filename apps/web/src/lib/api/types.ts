@@ -4,6 +4,8 @@ export interface CreatePaneArgs {
   tab_id: number
   kind: string
   name: string
+  /** JSON-serializable launch/state payload passed to the pane on mount. */
+  extra?: string
   cwd?: string
   icon?: string
   description?: string
@@ -12,7 +14,6 @@ export interface CreatePaneArgs {
   position: number
   column_idx: number
   row_idx: number
-  extra?: string
 }
 
 export interface Pane {
@@ -169,6 +170,7 @@ export interface AddonMeta {
   version: string
   description: string
   author: string
+  panes: string[]
 }
 
 export interface AddonInfo {

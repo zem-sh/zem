@@ -77,10 +77,14 @@ impl From<Pane> for PaneMeta {
 
 /// Resolve the effective display name for a pane: the user-set manual `name`
 /// wins; otherwise the dynamically-set `temp_name` (e.g. what an addon last
-/// recorded) is used. This is the single source of truth — clients never
-/// resolve it themselves.
-pub fn resolve_pane_display_name(manual: &str, temp: Option<&str>) -> Option<String> {
-    if !manual.is_empty() {
+/// recorded) is used.
+///
+/// The legacy default name `"Terminal"` was written onto all panes regardless
+/// of kind. Treat it as empty for non-terminal panes so that addon-set temp
+/// names (explorer connection, note title, etc.) can surface.
+pub fn resolve_pane_display_name(manual: &str, temp: Option<&str>, kind: &str) -> Option<String> {
+    let is_stale_terminal = manual == "Terminal" && kind != "terminal";
+    if !manual.is_empty() && !is_stale_terminal {
         return Some(manual.to_string());
     }
     temp.filter(|t| !t.is_empty()).map(|t| t.to_string())
@@ -148,6 +152,8 @@ pub enum PaneStatus {
     Working,
     /// A coding agent is waiting for the user (permission prompt, etc.).
     Blocked,
+    /// Work finished while this pane was not focused and still needs review.
+    Done,
     Error,
     Success,
 }
@@ -159,6 +165,7 @@ impl std::fmt::Display for PaneStatus {
             PaneStatus::Running => write!(f, "running"),
             PaneStatus::Working => write!(f, "working"),
             PaneStatus::Blocked => write!(f, "blocked"),
+            PaneStatus::Done => write!(f, "done"),
             PaneStatus::Error => write!(f, "error"),
             PaneStatus::Success => write!(f, "success"),
         }
@@ -173,6 +180,7 @@ impl std::str::FromStr for PaneStatus {
             "running" => Ok(PaneStatus::Running),
             "working" => Ok(PaneStatus::Working),
             "blocked" => Ok(PaneStatus::Blocked),
+            "done" => Ok(PaneStatus::Done),
             "error" => Ok(PaneStatus::Error),
             "success" => Ok(PaneStatus::Success),
             _ => Ok(PaneStatus::Idle),
@@ -218,7 +226,7 @@ mod tests {
     #[test]
     fn manual_name_wins_over_temp_name() {
         assert_eq!(
-            resolve_pane_display_name("Manual", Some("temp")).as_deref(),
+            resolve_pane_display_name("Manual", Some("temp"), "explorer").as_deref(),
             Some("Manual")
         );
     }
@@ -226,15 +234,42 @@ mod tests {
     #[test]
     fn empty_manual_name_falls_back_to_temp_name() {
         assert_eq!(
-            resolve_pane_display_name("", Some("temp")).as_deref(),
+            resolve_pane_display_name("", Some("temp"), "explorer").as_deref(),
             Some("temp")
         );
     }
 
     #[test]
     fn empty_temp_name_is_ignored() {
-        assert_eq!(resolve_pane_display_name("", Some("")), None);
-        assert_eq!(resolve_pane_display_name("", None), None);
+        assert_eq!(resolve_pane_display_name("", Some(""), "terminal"), None);
+        assert_eq!(resolve_pane_display_name("", None, "terminal"), None);
+    }
+
+    #[test]
+    fn stale_terminal_name_yields_to_temp_for_non_terminal() {
+        // Explorer pane with legacy "Terminal" name → temp_name surfaces
+        assert_eq!(
+            resolve_pane_display_name("Terminal", Some("s3://my-bucket"), "explorer").as_deref(),
+            Some("s3://my-bucket")
+        );
+    }
+
+    #[test]
+    fn terminal_pane_keeps_terminal_name() {
+        // Real terminal panes keep "Terminal" as their display name
+        assert_eq!(
+            resolve_pane_display_name("Terminal", None, "terminal").as_deref(),
+            Some("Terminal")
+        );
+    }
+
+    #[test]
+    fn stale_terminal_without_temp_returns_none() {
+        // Explorer with legacy "Terminal" and no temp → None (client falls back to registry)
+        assert_eq!(
+            resolve_pane_display_name("Terminal", None, "explorer"),
+            None
+        );
     }
 
     #[test]

@@ -100,6 +100,13 @@ pub async fn sftp_list_directory(config: &SftpConfig, path: &str) -> Result<Vec<
     Ok(result)
 }
 
+pub async fn sftp_read_file_bytes(config: &SftpConfig, path: &str) -> Result<Vec<u8>, String> {
+    let sftp = connect(config).await?;
+    sftp.read(path)
+        .await
+        .map_err(|e| format!("sftp read error: {}", e))
+}
+
 pub async fn sftp_read_file(config: &SftpConfig, path: &str) -> Result<String, String> {
     let sftp = connect(config).await?;
 

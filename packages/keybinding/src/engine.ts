@@ -58,6 +58,21 @@ export class KeybindingEngine {
     return this.activeScopes.includes(scope)
   }
 
+  /** Exit transient keybinding modes without affecting the focused pane. */
+  exitTransientModes(): void {
+    this.resetBuffer()
+    if (this.activeScopes.includes('zemx')) this.popScope('zemx')
+    for (const listener of this.transientExitListeners) listener()
+  }
+
+  /** Subscribe to transient-mode exits so UI-only feedback can be dismissed too. */
+  subscribeTransientExit(listener: () => void): () => void {
+    this.transientExitListeners.add(listener)
+    return () => { this.transientExitListeners.delete(listener) }
+  }
+
+  private transientExitListeners: Set<() => void> = new Set()
+
   /** Subscribe to changes in the active scope stack (e.g. for a ZEMX badge). */
   subscribeActiveScopes(fn: (scopes: Scope[]) => void): () => void {
     this.scopeListeners.add(fn)
@@ -350,14 +365,27 @@ export class KeybindingEngine {
   /** Possible next chords across the active scopes for a pending buffer, for a
    *  chord affordance hint ("<leader> then: s, w, q"). */
   nextChords(buffer: KeyChord[]): KeyChord[] {
-    const out: KeyChord[] = []
-    const seen = new Set<string>()
+    return this.nextBindings(buffer).map(({ chord }) => chord)
+  }
+
+  /**
+   * Possible next chords with their binding descriptions. Results are merged by
+   * chord and preserve active-scope order, so the UI can render a full hint
+   * without coupling the keybinding engine to presentation preferences.
+   */
+  nextBindings(buffer: KeyChord[]): Array<{ chord: KeyChord; descriptions: string[] }> {
+    const out: Array<{ chord: KeyChord; descriptions: string[] }> = []
+    const byChord = new Map<string, { chord: KeyChord; descriptions: string[] }>()
     for (const scope of this.activeScopes) {
-      for (const c of this.registry.scope(scope).nextChords(buffer)) {
-        const k = chordKey(c)
-        if (!seen.has(k)) {
-          seen.add(k)
-          out.push(c)
+      for (const binding of this.registry.scope(scope).nextBindings(buffer)) {
+        const key = chordKey(binding.chord)
+        const existing = byChord.get(key)
+        if (existing) {
+          if (!existing.descriptions.includes(binding.description)) existing.descriptions.push(binding.description)
+        } else {
+          const entry = { chord: binding.chord, descriptions: [binding.description] }
+          byChord.set(key, entry)
+          out.push(entry)
         }
       }
     }

@@ -49,8 +49,13 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
             }
         }
         for (source_id, name) in items {
+            let display_name = if name.trim().is_empty() {
+                source_id.as_str()
+            } else {
+                name.as_str()
+            };
             ctx.db
-                .upsert_addon_collection(&entry.manifest.id, &source_id, &name)
+                .upsert_addon_collection(&entry.manifest.id, &source_id, display_name)
                 .await?;
         }
     }

@@ -163,8 +163,9 @@ export class ScopeTrie {
   }
 
   /** Distinct chords that can continue the typed `buffer`, for a chord
-   *  affordance hint ("<leader> then: s, w, q"). Empty when `buffer` is not a
-   *  valid prefix. */
+   *  affordance hint ("<leader> then: s, w, q"). This includes namespace
+   *  prefixes whose binding needs additional chords (for example `g` in
+   *  `<leader> g 1`). */
   nextChords(buffer: KeyChord[]): KeyChord[] {
     let node = this.root
     for (const c of buffer) {
@@ -176,6 +177,7 @@ export class ScopeTrie {
     const seen = new Set<string>()
     const visit = (n: TrieNode) => {
       for (const b of n.bindings) {
+        if (b.enabled === false) continue
         const next = b.keys[buffer.length]
         if (next && !seen.has(chordKey(next))) {
           seen.add(chordKey(next))
@@ -185,6 +187,36 @@ export class ScopeTrie {
       for (const child of n.children.values()) visit(child)
     }
     visit(node)
+    return out
+  }
+
+  /**
+   * Descriptions for bindings completed by exactly one more chord. Longer
+   * descendants are namespace prefixes, not immediate actions, so they stay
+   * out of the Full hint until the user enters that namespace.
+   */
+  nextBindings(buffer: KeyChord[]): Array<{ chord: KeyChord; description: string }> {
+    let node = this.root
+    for (const c of buffer) {
+      const child = node.children.get(chordKey(c))
+      if (!child) return []
+      node = child
+    }
+    const out: Array<{ chord: KeyChord; description: string }> = []
+    const seen = new Set<string>()
+    for (const [key, child] of node.children) {
+      for (const b of child.bindings) {
+        // Disabled bindings should not be advertised by either hint mode.
+        // Dynamic `when` predicates are intentionally evaluated by dispatch,
+        // since a hint has no KeyboardEvent context to evaluate against.
+        if (b.enabled === false || b.keys.length !== buffer.length + 1) continue
+        const signature = `${key}\u0000${b.description}`
+        if (!seen.has(signature)) {
+          seen.add(signature)
+          out.push({ chord: b.keys[buffer.length]!, description: b.description })
+        }
+      }
+    }
     return out
   }
 

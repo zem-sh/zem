@@ -1,11 +1,15 @@
 import { create } from 'zustand'
 import { updateConfig } from '@/lib/config'
 
+export type LeaderHintMode = 'disabled' | 'compact' | 'full'
+
 interface SettingsState {
   settingsOpen: boolean
+  leaderHintMode: LeaderHintMode
   settingsTab: string
   setSettingsOpen: (open: boolean) => void
   setSettingsTab: (tab: string) => void
+  setLeaderHintMode: (mode: LeaderHintMode) => void
 
   backgroundColor: string
   backgroundTransparency: number
@@ -43,8 +47,10 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set) => ({
   settingsOpen: false,
   settingsTab: 'general',
+  leaderHintMode: 'compact',
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
+  setLeaderHintMode: (mode) => { updateConfig('general', 'leaderHintMode', mode); set({ leaderHintMode: mode }) },
 
   backgroundColor: '',
   backgroundTransparency: 100,

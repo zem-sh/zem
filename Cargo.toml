@@ -11,6 +11,7 @@ members = [
     "addons/version-control",
     "addons/explorer",
     "addons/notes",
+    "addons/viewer",
     "apps/app/src-tauri",
 ]
 

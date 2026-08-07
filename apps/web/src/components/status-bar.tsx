@@ -31,11 +31,13 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   modeLabel: string
   className?: string
 }) {
-  const status = useStatusBarStore(s => s.status)
-  const selectMode = useStatusBarStore(s => s.selectMode)
+  const appMode = useStatusBarStore(s => s.appMode)
+  const selectModeState = useStatusBarStore(s => s.selectMode)
+  const terminalMode = useStatusBarStore(s => s.terminalMode)
+  const focusedPaneId = useLayoutStore(s => s.focusedPaneId)
   const pending = usePendingSequence(getKeybindingEngine())
   const engine = getKeybindingEngine()
-  const [zemxActive, setZemxActive] = useState(false)
+  const [zemxActive, setZemxActive] = useState(() => engine.isScopeActive('zemx'))
   useEffect(() => {
     return engine.subscribeActiveScopes((scopes) => setZemxActive(scopes.includes('zemx')))
   }, [engine])
@@ -104,24 +106,59 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
     }
   }
 
-  const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
+  const appModeLabel: Record<typeof appMode, string> = {
+    NORMAL: 'NORMAL',
+    DRAGGING: 'DRAGGING',
+  }
+  const appModeColor: Record<typeof appMode, string> = {
+    NORMAL: 'text-foreground',
+    DRAGGING: 'text-orange-500',
+  }
   const isZemMode = pending !== null && pending.length > 0
-  const visualLabel = selectMode === 'VISUAL_LINE' ? 'VISUAL LINE' : selectMode === 'VISUAL' ? 'VISUAL' : null
+  const visualMode = selectModeState?.paneId === focusedPaneId ? selectModeState.mode : null
+  const visualLabel = visualMode === 'VISUAL_LINE' ? 'VISUAL LINE' : visualMode === 'VISUAL' ? 'VISUAL' : null
+  const focusedTerminalMode = terminalMode?.paneId === focusedPaneId ? terminalMode : null
+  const terminalModeLabel = focusedTerminalMode?.mode ?? null
   const flashActive = useFlashStore(s => s.active)
-  const modeLabel_ = flashActive ? 'FLASH' : zemxActive ? 'ZEMX' : visualLabel ?? (isZemMode ? 'ZEM' : status)
+  // Keybinding modes take precedence over pane-specific modes: while ZEM is
+  // waiting for the next chord, the terminal's INSERT/NORMAL state must not
+  // hide the active app-level mode. ZEMX is the persistent variant of ZEM.
+  const modeLabel_ = flashActive
+    ? 'FLASH'
+    : zemxActive
+      ? 'ZEMX'
+      : isZemMode
+        ? 'ZEM'
+        : terminalModeLabel
+          ?? visualLabel
+          ?? appModeLabel[appMode]
   const modeColor = flashActive
     ? 'text-primary font-semibold tracking-wider'
     : zemxActive
-      ? 'text-primary font-semibold tracking-wider'
-      : isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
+      ? 'text-red-500 font-semibold tracking-wider'
+      : isZemMode
+        ? 'text-amber-400 font-semibold tracking-wider'
+        : terminalModeLabel === 'VISUAL' || terminalModeLabel === 'VISUAL_LINE'
+          ? 'text-purple-400 font-semibold tracking-wider'
+          : terminalModeLabel === 'NORMAL'
+            ? 'text-blue-400 font-semibold tracking-wider'
+            : appModeColor[appMode]
 
   return (
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
       <div className="flex items-center gap-3">
-        <span className={cn(
-          'w-12 shrink-0 font-mono',
-          modeColor
-        )}>{modeLabel_}</span>
+        <button
+          type="button"
+          className={cn(
+            'min-w-12 shrink-0 cursor-default bg-transparent p-0 text-left font-mono',
+            (zemxActive || isZemMode) && 'cursor-pointer hover:opacity-80',
+            modeColor,
+          )}
+          onClick={() => {
+            if (zemxActive || isZemMode) engine.exitTransientModes()
+          }}
+          aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
+        >{modeLabel_}</button>
         <DropdownMenu>
           <DropdownMenuTrigger className='flex items-center gap-1 w-30 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />

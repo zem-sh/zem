@@ -12,7 +12,9 @@ use super::api_types::{
 use super::collection::CollectionResolver;
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
+use super::helpers::{
+    bad_request, get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result,
+};
 use super::middleware::AuthUser;
 
 use crate::constant::strings::PANE_KIND_TERMINAL;
@@ -129,6 +131,10 @@ pub async fn create_pane(
             check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
         }
     }
+    if !ctx.addon_manager.has_pane_kind(&body.kind) {
+        return Err(bad_request(format!("unknown pane kind '{}'", body.kind)));
+    }
+
     let kind = body.kind.clone();
     let mut pane = Pane::new(body.tab_id, kind, body.name);
     // An explicit (non-empty) icon wins; otherwise the addon's declared
@@ -401,7 +407,7 @@ pub async fn clone_pane(
         }
     }
 
-    let new_id = crate::commands::clone::clone_pane_by_id(&ctx.db, id)
+    let new_id = crate::commands::clone::clone_pane_by_id(&ctx.db, &ctx.addon_manager, id)
         .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to clone pane: {}", e)))?;
 

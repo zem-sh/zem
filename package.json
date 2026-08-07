@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "pnpm --filter zem dev",
     "build": "pnpm --filter zem build",
-    "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane --filter @zem/explorer-pane --filter @zem/version-control-pane --filter @zem/markdown-notes-pane build",
+    "build:panes": "pnpm --filter @zem/empty-pane --filter @zem/terminal-pane --filter @zem/stats-pane --filter @zem/explorer-pane --filter @zem/version-control-pane --filter @zem/markdown-notes-pane --filter @zem/viewer-pane build",
     "build:tray": "cargo build -p zem-tray",
     "tauri:dev": "pnpm --filter @zem/app tauri dev",
     "tauri:build": "pnpm --filter @zem/app tauri build",

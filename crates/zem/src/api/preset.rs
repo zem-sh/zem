@@ -157,7 +157,7 @@ pub async fn load_preset(
     let preset = crate::preset::load_preset_file(&data_dir, &body.name)
         .map_err(|e| super::helpers::bad_request(format!("Failed to load preset: {}", e)))?;
 
-    let workspace_id = crate::preset::load_preset(&ctx.db, &preset)
+    let workspace_id = crate::preset::load_preset(&ctx.db, &ctx.addon_manager, &preset)
         .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to apply preset: {}", e)))?;
 

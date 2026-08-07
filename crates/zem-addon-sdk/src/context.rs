@@ -100,6 +100,30 @@ impl AddonContext {
         Ok(serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null))
     }
 
+    /// Add or remove this addon's collection membership for a pane.
+    ///
+    /// `collection_id` is the addon's manifest collection source id (for
+    /// example `Explorer`), not the namespaced database id. Other collection
+    /// memberships are preserved.
+    pub async fn set_pane_collection(
+        &self,
+        pane_id: i32,
+        collection_id: &str,
+        enabled: bool,
+    ) -> anyhow::Result<()> {
+        self.send_request(
+            "set_pane_collection",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "pane_id": pane_id,
+                "collection_id": collection_id,
+                "enabled": enabled,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Set the working directory for a pane.
     pub async fn set_cwd(&self, pane_id: i32, cwd: &str) -> anyhow::Result<()> {
         self.send_request(

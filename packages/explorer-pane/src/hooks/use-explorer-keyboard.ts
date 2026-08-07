@@ -119,8 +119,8 @@ export function useExplorerKeyboard({
     notifTimer.current = setTimeout(() => setNotif(null), 2500)
   }, [setNotif])
 
-  const setGlobalMode = (mode: SelectMode) => {
-    ;(window as any).__zemSetSelectMode?.(mode)
+  const setGlobalMode = (mode: SelectMode | null) => {
+    ;(window as any).__zemSetSelectMode?.(paneId, mode)
   }
 
   const enterVisualMode = useCallback((mode: 'VISUAL' | 'VISUAL_LINE') => {
@@ -415,7 +415,7 @@ export function useExplorerKeyboard({
       selectBaseRef.current.clear()
       setSelectMode('NORMAL')
       setSelectedPaths(new Set())
-      setGlobalMode('NORMAL')
+      setGlobalMode(null)
     }
   }, [isFocused, paneId])
 

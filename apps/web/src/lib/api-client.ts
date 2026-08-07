@@ -6,8 +6,16 @@ let _currentUserUuid: string = ''
 type BaseUrlCallback = (url: string) => void
 const _baseUrlCallbacks: BaseUrlCallback[] = []
 
-export function onBaseUrlChange(cb: BaseUrlCallback) {
+export function onBaseUrlChange(cb: BaseUrlCallback): () => void {
   _baseUrlCallbacks.push(cb)
+  // Pane packages may register after the active server has already been
+  // selected. Replay the current value so late subscribers (notably the
+  // terminal PTY transport) cannot keep an empty/stale WebSocket URL.
+  if (_baseUrl) cb(_baseUrl)
+  return () => {
+    const index = _baseUrlCallbacks.indexOf(cb)
+    if (index >= 0) _baseUrlCallbacks.splice(index, 1)
+  }
 }
 
 export function setBaseUrl(url: string) {

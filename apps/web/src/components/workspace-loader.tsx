@@ -5,23 +5,27 @@ import { useLoaderStore } from '@/store/loader-store'
 
 interface WorkspaceLoaderProps {
   children: React.ReactNode
+  /** Run server-dependent bootstrap after the API base URL and user UUID are set. */
+  onServerReady?: (server: import('@/store/connection-store').ServerConfig) => Promise<boolean>
 }
 
 /**
  * Handles server health checks, workspace loading, and auto-save setup.
  * Renders nothing until the workspace is ready.
  */
-export function WorkspaceLoader({ children }: WorkspaceLoaderProps) {
+export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProps) {
   const [ready, setReady] = useState(false)
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const activeServerId = useConnectionStore(s => s.activeServerId)
+  const activeServer = useConnectionStore(s => s.getActiveServer())
 
   useEffect(() => {
     let cancelled = false
     let cleanup: (() => void) | undefined
     void (async () => {
-      const activeServer = useConnectionStore.getState().getActiveServer()
+      const selectedServer = useConnectionStore.getState().getActiveServer()
       const currentWorkspace = useConnectionStore.getState().activeWorkspace
-      if (!activeServer || !currentWorkspace) {
+      if (!selectedServer || !currentWorkspace) {
         if (!cancelled) setReady(true)
         return
       }
@@ -30,11 +34,11 @@ export function WorkspaceLoader({ children }: WorkspaceLoaderProps) {
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 3000)
-        const res = await fetch(`${activeServer.address}/api/user/info`, {
+        const res = await fetch(`${selectedServer.address}/api/user/info`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
-            'X-User-UUID': activeServer.uuid,
+            'X-User-UUID': selectedServer.uuid,
           },
           signal: controller.signal,
         })
@@ -45,11 +49,24 @@ export function WorkspaceLoader({ children }: WorkspaceLoaderProps) {
         return
       }
 
-      if (!getBaseUrl()) {
-        setBaseUrl(activeServer.address)
-        setCurrentUserUuid(activeServer.uuid)
+      // Establish the API client credentials before any server-dependent
+      // bootstrap runs. Calling /api/addon before this point sends the request
+      // to the current origin with an empty UUID.
+      if (cancelled) return
+      const currentServer = useConnectionStore.getState().getActiveServer()
+      if (!currentServer || currentServer.id !== selectedServer.id || currentServer.address !== selectedServer.address || currentServer.uuid !== selectedServer.uuid) return
+      setBaseUrl(selectedServer.address)
+      setCurrentUserUuid(selectedServer.uuid)
+
+      if (onServerReady) {
+        const panesReady = await onServerReady(selectedServer)
+        if (cancelled) return
+        if (!panesReady) {
+          console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
+        }
       }
 
+      if (cancelled) return
       try {
         const saved = await loadWorkspace()
         if (!cancelled && saved) {
@@ -69,7 +86,7 @@ export function WorkspaceLoader({ children }: WorkspaceLoaderProps) {
       cancelled = true
       cleanup?.()
     }
-  }, [activeWorkspace?.workspaceId])
+  }, [activeServerId, activeServer?.address, activeServer?.uuid, activeWorkspace?.workspaceId, onServerReady])
 
   useEffect(() => {
     if (!ready) return

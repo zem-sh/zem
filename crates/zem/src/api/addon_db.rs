@@ -134,6 +134,9 @@ async fn handle_request(
         "set_addon_data" => handle_set_addon_data(db, &params).await,
         "set_status" => handle_set_status(db, event_tx, &params).await,
         "set_extra" => handle_set_extra(db, event_tx, &params).await,
+        "set_pane_collection" => {
+            handle_set_pane_collection(db, addon_manager, event_tx, &params).await
+        }
         "get_extra" => handle_get_extra(db, &params).await,
         "set_temp_name" => handle_set_temp_name(db, event_tx, &params).await,
         "set_temp_icon" => handle_set_temp_icon(db, addon_manager, event_tx, &params).await,
@@ -311,14 +314,49 @@ async fn handle_set_status(
     params: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-    let status = params
+    let requested = params
         .get("status")
         .and_then(|v| v.as_str())
         .unwrap_or("idle");
+    if !matches!(
+        requested,
+        "idle" | "running" | "working" | "blocked" | "done" | "error" | "success"
+    ) {
+        return Err(format!("invalid pane status: {}", requested));
+    }
 
-    db.set_pane_status(pane_id, status)
-        .await
-        .map_err(|e| e.to_string())?;
+    // A completion acknowledgement belongs to the host, not to individual
+    // addons. If work transitions from running/working to idle while another
+    // pane is focused in the same workspace, retain it as `done` until the
+    // user checks that pane.
+    if requested == "idle" {
+        // Preserve an existing acknowledgement: agent cleanup may issue a
+        // second idle write after the work transition. Otherwise this update
+        // is atomic with the focus check, so a pane focused concurrently with
+        // completion cannot be left in `done`.
+        let prior = db.get_pane(pane_id).await.map_err(|e| e.to_string())?;
+        if prior
+            .as_ref()
+            .is_some_and(|pane| matches!(&pane.status, crate::PaneStatus::Done))
+        {
+            db.set_pane_status(pane_id, "done")
+                .await
+                .map_err(|e| e.to_string())?;
+        } else if !db
+            .mark_pane_done_if_unfocused(pane_id)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            let _ = db
+                .set_pane_idle_if_active(pane_id)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    } else {
+        db.set_pane_status(pane_id, requested)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
 
     broadcast_pane_updated(db, event_tx, pane_id).await;
 
@@ -414,6 +452,78 @@ async fn handle_set_temp_icon(
     Ok(serde_json::Value::Null)
 }
 
+async fn handle_set_pane_collection(
+    db: &Database,
+    addon_manager: &Arc<AddonManager>,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let source_id = params
+        .get("collection_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let enabled = params
+        .get("enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if pane_id <= 0 || addon_id.is_empty() || source_id.is_empty() {
+        return Err("addon_id, pane_id, and collection_id are required".to_string());
+    }
+
+    // Resolve the addon's namespaced collection id from the manifest-owned
+    // source id. Addons may only control collections they declared.
+    let entry = addon_manager
+        .entry_for_id(addon_id)
+        .map_err(|e| e.to_string())?;
+    let pane = db
+        .get_pane(pane_id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("pane {} not found", pane_id))?;
+    let pane_entry = addon_manager
+        .entry_for_pane(&pane.kind)
+        .map_err(|e| e.to_string())?;
+    if pane_entry.manifest.id != entry.manifest.id {
+        return Err(format!(
+            "addon '{}' cannot modify pane {} of kind '{}'",
+            addon_id, pane_id, pane.kind
+        ));
+    }
+    let collection = entry
+        .manifest
+        .collection
+        .iter()
+        .find(|collection| collection.id == source_id)
+        .ok_or_else(|| {
+            format!(
+                "addon '{}' has not declared collection '{}'",
+                addon_id, source_id
+            )
+        })?;
+    let collection_id = format!("{}:{}", entry.manifest.id, source_id);
+    // Collection rows are normally synchronized when the collections endpoint
+    // is read, but addon state can be saved before that happens on startup.
+    db.upsert_addon_collection(&entry.manifest.id, source_id, &collection.name)
+        .await
+        .map_err(|e| e.to_string())?;
+    db.set_pane_collection_membership(pane_id, &collection_id, enabled)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    broadcast_pane_updated(db, event_tx, pane_id).await;
+    let _ = event_tx.send(build_event(
+        "collections_changed",
+        &serde_json::json!({ "pane_id": pane_id }),
+        None,
+    ));
+    Ok(serde_json::Value::Null)
+}
+
 async fn handle_get_extra(
     db: &Database,
     params: &serde_json::Value,
@@ -461,7 +571,11 @@ async fn handle_set_cwd(
             if tab.project_id > 0 {
                 project_id = tab.project_id;
                 if let Err(e) = db.set_project_temp_cwd(tab.project_id, cwd).await {
-                    tracing::warn!("Failed to record temp_cwd for project {}: {}", tab.project_id, e);
+                    tracing::warn!(
+                        "Failed to record temp_cwd for project {}: {}",
+                        tab.project_id,
+                        e
+                    );
                 }
             }
         }
@@ -912,7 +1026,11 @@ mod tests {
         .expect("set_cwd succeeds");
 
         // The pane's own cwd and the project's temp_cwd are still recorded.
-        let pane = db.get_pane(pane_id).await.expect("get pane").expect("pane exists");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
         assert_eq!(pane.cwd.as_deref(), Some(nav_cwd));
         let project = db
             .get_project(project_id)
@@ -995,12 +1113,10 @@ mod tests {
 
         // Both handlers broadcast pane_updated so clients re-fetch.
         let mut saw_updates = 0;
-        while let Ok(event) = tokio::time::timeout(
-            std::time::Duration::from_secs(2),
-            event_rx.recv(),
-        )
-        .await
-        .expect("timed out waiting for pane_updated")
+        while let Ok(event) =
+            tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for pane_updated")
         {
             assert_eq!(event.event_type, "pane_updated");
             saw_updates += 1;
@@ -1011,7 +1127,11 @@ mod tests {
         assert_eq!(saw_updates, 2);
 
         // A user-set manual name wins over the temp name.
-        let mut manual = db.get_pane(pane_id).await.expect("get pane").expect("pane exists");
+        let mut manual = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
         manual.name = "My Pane".to_string();
         db.upsert_pane(&manual).await.expect("upsert pane");
         let pane = db
@@ -1171,7 +1291,69 @@ mod tests {
             }
         }
         assert!(saw_cwd_changed, "expected a cwd_changed event");
-        assert!(saw_project_cwd_changed, "expected a project_cwd_changed event");
+        assert!(
+            saw_project_cwd_changed,
+            "expected a project_cwd_changed event"
+        );
+
+        remove_db_files(&path);
+    }
+
+    #[tokio::test]
+    async fn completion_becomes_done_only_when_unfocused() {
+        let (db, path) = test_db().await;
+        let (workspace_id, _project_id, pane_id) = fixture(&db, None).await;
+        let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
+        let second = db
+            .upsert_pane(&crate::Pane::new(
+                tab_id,
+                "terminal".to_string(),
+                "Second".to_string(),
+            ))
+            .await
+            .unwrap();
+
+        let (event_tx, _event_rx) = tokio::sync::broadcast::channel(16);
+        db.set_focused_pane(workspace_id, Some(second.id))
+            .await
+            .unwrap();
+        db.set_pane_status(pane_id, "running").await.unwrap();
+        handle_set_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "status": "idle" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            db.get_pane(pane_id).await.unwrap().unwrap().status,
+            crate::PaneStatus::Done
+        );
+
+        db.set_focused_pane(workspace_id, Some(pane_id))
+            .await
+            .unwrap();
+        assert!(db.clear_pane_done_status(pane_id).await.unwrap());
+        assert_eq!(
+            db.get_pane(pane_id).await.unwrap().unwrap().status,
+            crate::PaneStatus::Idle
+        );
+
+        db.set_focused_pane(workspace_id, Some(pane_id))
+            .await
+            .unwrap();
+        db.set_pane_status(pane_id, "working").await.unwrap();
+        handle_set_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "status": "idle" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            db.get_pane(pane_id).await.unwrap().unwrap().status,
+            crate::PaneStatus::Idle
+        );
 
         remove_db_files(&path);
     }

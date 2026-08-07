@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::addon_manager::AddonManager;
 use crate::constant::paths::get_presets_dir;
 use crate::db::Database;
 use crate::types::preset::*;
@@ -249,7 +250,49 @@ pub fn delete_preset(data_dir: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
+pub fn validate_preset_panes(addon_manager: &AddonManager, preset: &Preset) -> Result<()> {
+    let mut is_registered = |kind: &str| addon_manager.has_pane_kind(kind);
+    let validate = |pane: &PresetPane, is_registered: &mut dyn FnMut(&str) -> bool| {
+        if is_registered(&pane.kind) {
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!("unknown pane kind '{}'", pane.kind))
+        }
+    };
+
+    for workspace in &preset.workspaces {
+        for project in &workspace.projects {
+            for tab in &project.tabs {
+                for pane in &tab.panes {
+                    validate(pane, &mut is_registered)?;
+                }
+            }
+        }
+    }
+    for project in &preset.projects {
+        for tab in &project.tabs {
+            for pane in &tab.panes {
+                validate(pane, &mut is_registered)?;
+            }
+        }
+    }
+    for tab in &preset.tabs {
+        for pane in &tab.panes {
+            validate(pane, &mut is_registered)?;
+        }
+    }
+    for pane in &preset.panes {
+        validate(pane, &mut is_registered)?;
+    }
+    Ok(())
+}
+
+pub async fn load_preset(
+    db: &Database,
+    addon_manager: &AddonManager,
+    preset: &Preset,
+) -> Result<i32> {
+    validate_preset_panes(addon_manager, preset)?;
     let workspaces = db.list_workspaces().await?;
     let owner_user_id = if let Some(s) = workspaces.first() {
         &s.owner_user_id
@@ -262,7 +305,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
             .create_workspace(&preset_workspace.name, owner_user_id, None)
             .await?;
         for preset_project in &preset_workspace.projects {
-            create_project_from_preset(db, workspace.id, preset_project).await?;
+            create_project_from_preset(db, addon_manager, workspace.id, preset_project).await?;
         }
         return Ok(workspace.id);
     }
@@ -276,7 +319,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
             )
             .await?;
         for preset_project in &preset.projects {
-            create_project_from_preset(db, workspace.id, preset_project).await?;
+            create_project_from_preset(db, addon_manager, workspace.id, preset_project).await?;
         }
         return Ok(workspace.id);
     }
@@ -301,7 +344,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
                 .create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref())
                 .await?;
             for preset_pane in &preset_tab.panes {
-                create_pane_from_preset(db, tab.id, preset_pane).await?;
+                create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
             }
         }
     } else if !preset.panes.is_empty() {
@@ -313,7 +356,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
             .await?;
         let tab = db.create_tab(project.id, "Panes", None).await?;
         for preset_pane in &preset.panes {
-            create_pane_from_preset(db, tab.id, preset_pane).await?;
+            create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
         }
     }
 
@@ -322,6 +365,7 @@ pub async fn load_preset(db: &Database, preset: &Preset) -> Result<i32> {
 
 pub async fn create_project_from_preset(
     db: &Database,
+    addon_manager: &AddonManager,
     workspace_id: i32,
     preset_project: &PresetProject,
 ) -> Result<crate::Project> {
@@ -337,7 +381,7 @@ pub async fn create_project_from_preset(
             .create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref())
             .await?;
         for preset_pane in &preset_tab.panes {
-            create_pane_from_preset(db, tab.id, preset_pane).await?;
+            create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
         }
     }
 
@@ -367,9 +411,13 @@ pub async fn create_project_from_preset(
 
 pub async fn create_pane_from_preset(
     db: &Database,
+    addon_manager: &AddonManager,
     tab_id: i32,
     preset_pane: &PresetPane,
 ) -> Result<()> {
+    if !addon_manager.has_pane_kind(&preset_pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane kind '{}'", preset_pane.kind));
+    }
     let extra = preset_pane
         .extra
         .as_deref()

@@ -450,12 +450,17 @@ impl AgentMechanism for AgentProfile {
 /// tail/title heuristics with a Working fallback.
 fn builtin_profiles() -> Vec<AgentProfile> {
     vec![
-        AgentProfile::profile(AgentKind::Pi, "Pi", &["pi"], &["pi-coding-agent"]).tui_agent_with_braille(&[
-            "working...",
-            "esc interrupt",
-            "■■■■",
-            "⬝⬝⬝⬝",
-        ]),
+        AgentProfile::profile(
+            AgentKind::Pi,
+            "Pi",
+            &["pi"],
+            &[
+                "pi-coding-agent",
+                "@earendil-works/pi-coding-agent",
+                "@mariozechner/pi-coding-agent",
+            ],
+        )
+        .tui_agent_with_braille(&["working...", "esc interrupt", "■■■■", "⬝⬝⬝⬝"]),
         AgentProfile::profile(
             AgentKind::Claude,
             "Claude Code",
@@ -464,7 +469,12 @@ fn builtin_profiles() -> Vec<AgentProfile> {
         ),
         AgentProfile::profile(AgentKind::Codex, "Codex", &["codex"], &[]),
         AgentProfile::profile(AgentKind::Gemini, "Gemini CLI", &["gemini"], &[]),
-        AgentProfile::profile(AgentKind::Cursor, "Cursor", &["cursor", "cursor-agent"], &[]),
+        AgentProfile::profile(
+            AgentKind::Cursor,
+            "Cursor",
+            &["cursor", "cursor-agent"],
+            &[],
+        ),
         AgentProfile::profile(AgentKind::Devin, "Devin", &["devin", "devin-cli"], &[]),
         AgentProfile::profile(
             AgentKind::Antigravity,
@@ -703,7 +713,8 @@ impl AgentRegistry {
     /// available to process identification immediately.
     pub fn register(&mut self, mech: Arc<dyn AgentMechanism>) {
         for alias in mech.aliases() {
-            self.aliases.insert(process::normalize_name(alias), mech.kind());
+            self.aliases
+                .insert(process::normalize_name(alias), mech.kind());
         }
         for frag in mech.path_fragments() {
             self.fragments.push((frag, mech.kind()));
@@ -748,9 +759,8 @@ impl AgentRegistry {
 /// counted as waiting while they are the *last* output line (a submitted prompt
 /// line lingers in the scrollback while the agent works). `✻` is Claude's
 /// *working* spinner and is deliberately not listed here.
-static DEFAULT_PROMPT_MARKERS: LazyLock<Vec<String>> = LazyLock::new(|| {
-    ["❯", "▌"].iter().map(|s| s.to_string()).collect()
-});
+static DEFAULT_PROMPT_MARKERS: LazyLock<Vec<String>> =
+    LazyLock::new(|| ["❯", "▌"].iter().map(|s| s.to_string()).collect());
 
 static DEFAULT_BLOCKED_MARKERS: LazyLock<Vec<String>> = LazyLock::new(|| {
     [
@@ -976,7 +986,8 @@ fn status_from_markers(
     //    finish (the idle frame repaints them), so a lingering "Working..."
     //    or braille char can't pin the status — while a long quiet tool run
     //    (e.g. a build that repaints nothing for seconds) must keep Working.
-    let screen_working = (!working_markers.is_empty() && contains_any(&screen_lower, working_markers))
+    let screen_working = (!working_markers.is_empty()
+        && contains_any(&screen_lower, working_markers))
         || (braille_working && screen.chars().any(|c| matches!(c as u32, 0x2800..=0x28FF)));
     if screen_working {
         return AgentStatus::Working;
@@ -992,11 +1003,14 @@ fn status_from_markers(
     let is_tui = default_status == AgentStatus::Idle;
     let last_trimmed = last_line.trim();
     let at_prompt_tail = last_trimmed.starts_with('❯')
-        || prompt_markers.iter().any(|m| last_trimmed.eq_ignore_ascii_case(m));
-    let at_prompt_screen = is_tui && screen.lines().any(|l| {
-        let t = l.trim();
-        t.starts_with('❯') || prompt_markers.iter().any(|m| t.eq_ignore_ascii_case(m))
-    });
+        || prompt_markers
+            .iter()
+            .any(|m| last_trimmed.eq_ignore_ascii_case(m));
+    let at_prompt_screen = is_tui
+        && screen.lines().any(|l| {
+            let t = l.trim();
+            t.starts_with('❯') || prompt_markers.iter().any(|m| t.eq_ignore_ascii_case(m))
+        });
     if at_prompt_tail || at_prompt_screen {
         if is_tui || ctx.quiet || ctx.screen_quiet || !ctx.title.is_empty() || ctx.armed_grace {
             return AgentStatus::Idle;
@@ -1054,9 +1068,15 @@ fn recent_lines(tail: &str, n: usize) -> Vec<&str> {
 /// information. Prefers the current screen (TUI agents' visible state),
 /// falling back to the tail.
 fn idle_message(tail: &str, screen: &str) -> Option<String> {
-    let source = if screen.trim().is_empty() { tail } else { screen };
+    let source = if screen.trim().is_empty() {
+        tail
+    } else {
+        screen
+    };
     let msg = tail_message(source)?;
-    let stripped = msg.trim().trim_matches(|c| matches!(c, '❯' | '✻' | '▌' | '>' | '·'));
+    let stripped = msg
+        .trim()
+        .trim_matches(|c| matches!(c, '❯' | '✻' | '▌' | '>' | '·'));
     if stripped.is_empty() {
         None
     } else {
@@ -1081,7 +1101,11 @@ fn blocked_message(tail: &str, screen: &str, markers: &[String]) -> Option<Strin
             return Some(truncate_message(trimmed));
         }
     }
-    tail_message(if screen.trim().is_empty() { tail } else { screen })
+    tail_message(if screen.trim().is_empty() {
+        tail
+    } else {
+        screen
+    })
 }
 
 /// Message for the error state: the most recent line carrying an error
@@ -1101,7 +1125,11 @@ fn error_message(tail: &str, screen: &str, markers: &[String]) -> Option<String>
             return Some(truncate_message(trimmed));
         }
     }
-    tail_message(if screen.trim().is_empty() { tail } else { screen })
+    tail_message(if screen.trim().is_empty() {
+        tail
+    } else {
+        screen
+    })
 }
 
 fn truncate_message(text: &str) -> String {
@@ -1206,6 +1234,11 @@ pub struct AgentDetector {
     /// Unix ms until which the agent is in its arming grace (just launched —
     /// booting to its prompt). See `armed()`.
     armed_until_ms: u64,
+    /// Agent kind pre-armed synchronously by the PTY reader. Keeping this
+    /// separate from the host-side arm map closes the race where output arrives
+    /// before the async status watcher handles CmdStart.
+    armed_kind: Option<AgentKind>,
+    prearmed: bool,
     /// The snapshot last persisted to the host (what the collection/membership
     /// currently reflects).
     pub current: Option<AgentSnapshot>,
@@ -1228,6 +1261,8 @@ impl AgentDetector {
             last_title_ms: 0,
             last_output_ms: 0,
             armed_until_ms: 0,
+            armed_kind: None,
+            prearmed: false,
             current: None,
         }
     }
@@ -1237,7 +1272,43 @@ impl AgentDetector {
     /// status, and start the arming grace — until it shows real work the new
     /// agent reads as Idle (it is booting to its prompt, so opening an agent
     /// must never flash "working"). Called when an agent command starts.
+    #[allow(dead_code)]
     pub fn arm(&mut self, now: u64) {
+        self.reset_for_arm(now);
+        self.armed_kind = None;
+        self.prearmed = false;
+    }
+
+    /// Reset immediately when the reader sees CmdStart, before any later PTY
+    /// output can race the async status watcher. The manager subsequently calls
+    /// `confirm_arm`, which intentionally preserves this captured output.
+    pub fn pre_arm(&mut self, kind: AgentKind, now: u64) {
+        if self.armed_kind != Some(kind) {
+            self.reset_for_arm(now);
+            self.armed_kind = Some(kind);
+        }
+        self.prearmed = true;
+    }
+
+    /// Confirm an arm recorded in the manager's lifecycle map. A synchronous
+    /// reader-side pre-arm for the same command is already clean and must not
+    /// wipe Pi's startup frame a second time.
+    pub fn confirm_arm(&mut self, kind: AgentKind, now: u64) {
+        if !(self.prearmed && self.armed_kind == Some(kind)) {
+            self.reset_for_arm(now);
+            self.armed_kind = Some(kind);
+        }
+        self.prearmed = false;
+    }
+
+    /// Clear the command-generation marker after the agent command ends, so a
+    /// later invocation of the same agent starts from a clean detector.
+    pub fn clear_arm(&mut self) {
+        self.armed_kind = None;
+        self.prearmed = false;
+    }
+
+    fn reset_for_arm(&mut self, now: u64) {
         self.tail.clear();
         self.screen = screen::Screen::new(now);
         self.screen_text.clear();
@@ -1270,8 +1341,21 @@ impl AgentDetector {
         }
         let text = String::from_utf8_lossy(data);
         let clean = strip_ansi(&text);
-        self.tail.push_str(&clean);
+        self.append_tail(&clean);
         self.last_output_ms = now;
+    }
+
+    /// Replay saved scrollback into the text tail (e.g. after reconnect) so
+    /// line-oriented status detection has history. It intentionally does not
+    /// feed the screen model: saved TUI escape sequences belong to an old
+    /// process and must not contaminate a newly launched Pi screen.
+    pub fn seed_tail(&mut self, data: &[u8]) {
+        let text = String::from_utf8_lossy(data);
+        self.append_tail(&strip_ansi(&text));
+    }
+
+    fn append_tail(&mut self, clean: &str) {
+        self.tail.push_str(clean);
         if self.tail.len() > MAX_TAIL_BYTES {
             let excess = self.tail.len() - MAX_TAIL_BYTES;
             let cut = self
@@ -1282,12 +1366,6 @@ impl AgentDetector {
                 .unwrap_or(excess);
             self.tail.drain(..cut);
         }
-    }
-
-    /// Replay saved scrollback into the tail (e.g. after reconnect) so status
-    /// detection works immediately.
-    pub fn seed_tail(&mut self, data: &[u8]) {
-        self.feed_output(data);
     }
 
     /// Record a command exit reported by the shell integration. Used to detect
@@ -1314,7 +1392,9 @@ impl AgentDetector {
                 let since_ms = self
                     .current
                     .as_ref()
-                    .filter(|c| c.kind == mech.kind().id() && c.process.as_deref() == Some(&process))
+                    .filter(|c| {
+                        c.kind == mech.kind().id() && c.process.as_deref() == Some(&process)
+                    })
                     .map(|c| c.since_ms)
                     .unwrap_or(now);
                 let ctx = StatusContext {
@@ -1352,8 +1432,8 @@ impl AgentDetector {
                 let recent_failure = self.last_exit.is_some_and(|(code, ts)| {
                     code != 0 && code != 130 && now.saturating_sub(ts) < FAILURE_WINDOW_MS
                 });
-                let in_error_grace = cur.status == "error"
-                    && now.saturating_sub(cur.updated_ms) < ERROR_GRACE_MS;
+                let in_error_grace =
+                    cur.status == "error" && now.saturating_sub(cur.updated_ms) < ERROR_GRACE_MS;
                 if recent_failure || in_error_grace {
                     let mut snap = cur.clone();
                     snap.status = "error".to_string();
@@ -1563,7 +1643,10 @@ mod tests {
         // The user is typing at the prompt — the last line is still the
         // prompt, so the status must not move off idle.
         let mech = profile(AgentKind::Claude);
-        assert_eq!(mech.detect_status(&ctx("❯ add a test for ")), AgentStatus::Idle);
+        assert_eq!(
+            mech.detect_status(&ctx("❯ add a test for ")),
+            AgentStatus::Idle
+        );
         assert_eq!(mech.detect_status(&ctx("❯ ")), AgentStatus::Idle);
     }
 
@@ -1739,7 +1822,10 @@ mod tests {
         // at its static layout — an idle layout carries no message.
         let mech = profile(AgentKind::OpenCode);
         assert_eq!(
-            mech.extract_message(&ctx_screen("", "tab agents · ctrl+p commands", true, true), AgentStatus::Idle),
+            mech.extract_message(
+                &ctx_screen("", "tab agents · ctrl+p commands", true, true),
+                AgentStatus::Idle
+            ),
             None
         );
     }
@@ -1751,7 +1837,12 @@ mod tests {
         let mech = profile(AgentKind::OpenCode);
         let msg = mech
             .extract_message(
-                &ctx_screen("", "△ Permission required\nesc dismiss · enter confirm", true, true),
+                &ctx_screen(
+                    "",
+                    "△ Permission required\nesc dismiss · enter confirm",
+                    true,
+                    true,
+                ),
                 AgentStatus::Blocked,
             )
             .expect("permission message");
@@ -1760,7 +1851,10 @@ mod tests {
         // Line-based agent: the question in the tail surfaces too.
         let mech = profile(AgentKind::Claude);
         let msg = mech
-            .extract_message(&ctx("Do you want to proceed?\n❯ Allow\n  Deny"), AgentStatus::Blocked)
+            .extract_message(
+                &ctx("Do you want to proceed?\n❯ Allow\n  Deny"),
+                AgentStatus::Blocked,
+            )
             .expect("question message");
         assert!(msg.contains("proceed"), "got: {msg}");
     }
@@ -1886,7 +1980,9 @@ mod tests {
             Some(AgentKind::Claude)
         );
         assert_eq!(
-            registry.identify_command("claude --resume ce574888").map(|(k, _)| k),
+            registry
+                .identify_command("claude --resume ce574888")
+                .map(|(k, _)| k),
             Some(AgentKind::Claude)
         );
         assert_eq!(
@@ -1906,7 +2002,10 @@ mod tests {
         // Non-agent commands must not arm detection.
         assert_eq!(registry.identify_command("ls -la"), None);
         assert_eq!(registry.identify_command("vim README.md"), None);
-        assert_eq!(registry.identify_command("bash -c \"claude --version\""), None);
+        assert_eq!(
+            registry.identify_command("bash -c \"claude --version\""),
+            None
+        );
     }
 
     #[test]
@@ -1932,7 +2031,10 @@ mod tests {
         // After the grace, streaming output without a signal falls back to
         // the per-agent default (Running for Claude).
         let snap = d
-            .detect(Some((&mech, "claude".to_string())), 1000 + ARMED_GRACE_MS + 1)
+            .detect(
+                Some((&mech, "claude".to_string())),
+                1000 + ARMED_GRACE_MS + 1,
+            )
             .expect("detected");
         assert_eq!(snap.status, "working");
     }
@@ -1975,7 +2077,8 @@ mod tests {
 
         // t=1000: Pi paints the error frame. (Direct screen feeds bypass
         // `feed_output`, so sync the cached render like it does.)
-        d.screen.feed(b"Error: 404 status code (no body)\r\nModel: minimax", 1000);
+        d.screen
+            .feed(b"Error: 404 status code (no body)\r\nModel: minimax", 1000);
         d.screen_text = d.screen.text();
         d.last_output_ms = 1000;
         let snap = d
@@ -1986,7 +2089,10 @@ mod tests {
         assert!(msg.contains("404"), "got: {msg}");
 
         // t=20000: the agent recovers and paints a response below the error.
-        d.screen.feed(b"\r\n\r\nhi\r\n\r\nHi there! How can I help you?\r\n\r\n~/code/zem (main)", 20_000);
+        d.screen.feed(
+            b"\r\n\r\nhi\r\n\r\nHi there! How can I help you?\r\n\r\n~/code/zem (main)",
+            20_000,
+        );
         d.screen_text = d.screen.text();
         d.last_output_ms = 20_000;
         let snap = d
@@ -2097,7 +2203,12 @@ mod tests {
         // status off idle (the user's "typing must not change the status").
         let mech = profile(AgentKind::Claude);
         assert_eq!(
-            mech.detect_status(&ctx_full("❯ yes, add the test", "⠋ ⚡ claude code", false, false)),
+            mech.detect_status(&ctx_full(
+                "❯ yes, add the test",
+                "⠋ ⚡ claude code",
+                false,
+                false
+            )),
             AgentStatus::Idle
         );
     }
@@ -2126,7 +2237,10 @@ mod tests {
     #[test]
     fn no_title_quiet_prompt_is_idle() {
         let mech = profile(AgentKind::Claude);
-        assert_eq!(mech.detect_status(&ctx_full("❯ ", "", true, true)), AgentStatus::Idle);
+        assert_eq!(
+            mech.detect_status(&ctx_full("❯ ", "", true, true)),
+            AgentStatus::Idle
+        );
     }
 
     #[test]
@@ -2238,12 +2352,17 @@ mod tests {
 
         // Custom markers replace the builtin defaults — a custom waiting
         // marker maps to blocked (the agent is waiting on the user).
-        let codex = registry.mechanism(AgentKind::Codex).expect("codex registered");
+        let codex = registry
+            .mechanism(AgentKind::Codex)
+            .expect("codex registered");
         assert_eq!(
             codex.detect_status(&ctx("custom wait marker")),
             AgentStatus::Blocked
         );
-        assert_eq!(codex.detect_status(&ctx("custom failure")), AgentStatus::Error);
+        assert_eq!(
+            codex.detect_status(&ctx("custom failure")),
+            AgentStatus::Error
+        );
         // The builtin "error:" marker no longer matches — replaced by the
         // custom set.
         assert_eq!(
@@ -2282,7 +2401,11 @@ mod tests {
     fn master_switch_disables_all_detection() {
         let mut registry = AgentRegistry::builtin();
         registry.configure(&serde_json::json!({ "agents.enabled": "false" }));
-        assert_eq!(registry.mechanisms_len(), 0, "master off → no agents registered");
+        assert_eq!(
+            registry.mechanisms_len(),
+            0,
+            "master off → no agents registered"
+        );
         assert!(registry.mechanism(AgentKind::Claude).is_none());
 
         // Re-enabling restores everything, including per-agent toggles.

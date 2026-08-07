@@ -28,6 +28,7 @@ export function GeneralSettings() {
   const noiseAmount = useSettingsStore(s => s.noiseAmount)
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
+  const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
@@ -68,6 +69,21 @@ export function GeneralSettings() {
         <DialogSeparator />
         <DialogRow label="Layout Background" description="Main content area background color">
           <ColorPickerField value={getCssVar('--secondary')} onChange={handleColorChange('--secondary')} themeVar="--secondary" />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Leader Hints" description="How keybinding sequences are shown after the leader key">
+          <Select value={leaderHintMode} onValueChange={(value) => useSettingsStore.getState().setLeaderHintMode(value as typeof leaderHintMode)}>
+            <SelectTrigger className="w-45">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="disabled">Disabled</SelectItem>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="full">Full</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </DialogRow>
       </DialogSection>
       <DialogSection title="BACKGROUND">

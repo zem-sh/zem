@@ -2,6 +2,7 @@ use anyhow::Context;
 use clap::Subcommand;
 use colored::Colorize;
 
+use crate::addon_manager::AddonManager;
 use crate::commands::get_data_dir;
 use crate::db::Database;
 use crate::preset;
@@ -126,6 +127,7 @@ pub enum PresetCommand {
 
 pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
     let data_dir = get_data_dir(None);
+    let addon_manager = AddonManager::from_installed_manifests(&data_dir.join("addon"))?;
 
     match cmd {
         PresetCommand::Save {
@@ -225,7 +227,7 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                 preset::load_preset_file(&data_dir, &source)?
             };
 
-            let workspace_id = preset::load_preset(&db, &loaded_preset).await?;
+            let workspace_id = preset::load_preset(&db, &addon_manager, &loaded_preset).await?;
 
             if json {
                 println!(
@@ -282,7 +284,7 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
         PresetCommand::Import { path } => {
             let loaded = preset::read_preset_file(std::path::Path::new(&path))?;
             let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
-            let workspace_id = preset::load_preset(&db, &loaded).await?;
+            let workspace_id = preset::load_preset(&db, &addon_manager, &loaded).await?;
             if json {
                 println!(
                     "{}",

@@ -326,6 +326,9 @@ pub struct ActionExecuteResponse {
     /// When set, the client opens a new pane of the given kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_pane: Option<String>,
+    /// Optional JSON payload passed to the newly opened pane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Value>,
 }
 
 impl ActionExecuteResponse {
@@ -333,6 +336,15 @@ impl ActionExecuteResponse {
     pub fn open_pane(kind: &str) -> Self {
         Self {
             open_pane: Some(kind.to_string()),
+            params: None,
+        }
+    }
+
+    /// An action response that opens a pane with a JSON-serializable payload.
+    pub fn open_pane_with_params(kind: &str, params: serde_json::Value) -> Self {
+        Self {
+            open_pane: Some(kind.to_string()),
+            params: Some(params),
         }
     }
 }

@@ -9,6 +9,11 @@ import type { Terminal } from '@zem/terminal'
 // we can reliably swallow keys with preventDefault + stopImmediatePropagation.
 
 type VimMode = 'NORMAL' | 'VISUAL' | 'VISUAL_LINE'
+type TerminalMode = 'INSERT' | VimMode
+
+function setGlobalTerminalMode(paneId: number, mode: TerminalMode | null): void {
+  ;(window as any).__zemSetTerminalMode?.(paneId, mode)
+}
 
 function getEngine(): any {
   return (window as any).__zemKeybindingEngine
@@ -218,7 +223,7 @@ const SINGLE_KEYS: Array<{ def: VimKey; action: string }> = [
   { def: { key: 'n' },                   action: 'searchNext' },
   { def: { key: 'n', shift: true },      action: 'searchPrev' },
   { def: { key: 'escape' },              action: 'exitVim' },
-  // G restores the Vim entry position; gg is handled by the two-chord logic below
+  // G goes to the last meaningful terminal row; gg is handled by the two-chord logic below
   { def: { key: 'g', shift: true },      action: 'goBottom' },
 ]
 
@@ -270,6 +275,7 @@ export function useTerminalVimMode({
   const [scrollbackPercent, setScrollbackPercent] = useState(0)
 
   const scrollPercentRafRef = useRef<number | null>(null)
+  const bottomCursorRafRef = useRef<number | null>(null)
   // WASM scrollbar offsets can settle in a later renderer frame than the
   // keydown handler. Keep the logical Vim viewport locally so the status bar
   // updates from the same motion that changes the viewport.
@@ -278,17 +284,18 @@ export function useTerminalVimMode({
   const vimCursorColRef = useRef(0)
   const vimCursorRowRef = useRef(0)
   const visualAnchorColRef = useRef(0)
-  // The line and cursor position where Vim mode was entered. `G` restores
-  // this position instead of jumping all the way back to the live prompt.
-  const vimEntryAbsRowRef = useRef(0)
-  const vimEntryViewportRowRef = useRef(0)
-  const vimEntryColRef = useRef(0)
   const vimModeRef = useRef(vimMode)
   vimModeRef.current = vimMode
   const vimActiveRef = useRef(vimActive)
   vimActiveRef.current = vimActive
   const isFocusedRef = useRef(isFocused)
   isFocusedRef.current = isFocused
+  const publishTerminalMode = useCallback((mode: TerminalMode | null) => {
+    // A delayed operation from an unfocused pane must not overwrite the mode
+    // published by the pane that currently owns the app focus.
+    if (mode !== null && !isFocusedRef.current) return
+    setGlobalTerminalMode(paneId, mode)
+  }, [paneId])
   const triggerProgressRef = useRef(0)
   const triggerLastAtRef = useRef(0)
   const triggerBufferRef = useRef('')
@@ -343,6 +350,7 @@ export function useTerminalVimMode({
     around: boolean | null
     timer: number
   } | null>(null)
+  const vimOperationRef = useRef(0)
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   const getScrollInfo = useCallback(() => {
@@ -369,6 +377,16 @@ export function useTerminalVimMode({
     return lines[idx]
   }, [])
 
+  const getLastMeaningfulViewportRow = useCallback(() => {
+    const info = getScrollInfo()
+    const lines = terminalRef.current?.getViewportText() ?? []
+    const visibleRows = Math.max(1, info.viewportLen || lines.length || getViewportRows())
+    for (let row = Math.min(visibleRows, lines.length) - 1; row >= 0; row--) {
+      if (lines[row].trim().length > 0) return row
+    }
+    return 0
+  }, [getScrollInfo, getViewportRows])
+
   const updateScrollPercent = useCallback(() => {
     const readScrollPercent = () => {
       const info = getScrollInfo()
@@ -376,17 +394,30 @@ export function useTerminalVimMode({
       // offset. `j`/`k` often move within the visible viewport without
       // changing that offset, so using only the offset made the display stay
       // at 0% while the cursor visibly moved.
-      const visibleRows = Math.max(1, info.viewportLen || getViewportRows())
+      const viewportLines = terminalRef.current?.getViewportText() ?? []
+      const visibleRows = Math.max(1, info.viewportLen || viewportLines.length || getViewportRows())
+      // getViewportText preserves the terminal grid, including blank rows
+      // below the last printed line. Exclude only that trailing padding from
+      // the percentage range; internal blank lines remain meaningful.
+      const lastMeaningfulRow = getLastMeaningfulViewportRow()
+      const meaningfulRows = Math.max(1, lastMeaningfulRow + 1)
+      const trailingEmptyRows = Math.max(0, visibleRows - meaningfulRows)
       const logicalOffset = Math.max(0, logicalViewportOffsetRef.current ?? info.viewportOffset)
       // During startup or with older WASM builds, scrollbar metadata can be
       // temporarily zero even though the terminal viewport is usable. Fall
       // back to a locally tracked range instead of forcing the status to 0%.
       // As Vim scrolls farther, the fallback range grows with the viewport.
       const reportedTotalRows = Number.isFinite(info.totalLines) ? info.totalLines : 0
-      const totalRows = Math.max(visibleRows, reportedTotalRows, logicalOffset + visibleRows)
-      const maxOffset = Math.max(0, totalRows - visibleRows)
+      const totalRows = Math.max(
+        meaningfulRows,
+        reportedTotalRows - trailingEmptyRows,
+        logicalOffset + meaningfulRows,
+      )
+      const maxOffset = Math.max(0, totalRows - meaningfulRows)
       const viewportOffset = Math.max(0, Math.min(maxOffset, logicalOffset))
-      const row = Math.max(0, Math.min(visibleRows - 1, vimCursorRowRef.current))
+      // If the synthetic cursor is in blank padding below the output, keep the
+      // percentage anchored to the last meaningful row instead of counting it.
+      const row = Math.max(0, Math.min(meaningfulRows - 1, vimCursorRowRef.current))
       const absoluteRow = viewportOffset + row
       const maxRow = Math.max(0, totalRows - 1)
       if (maxRow <= 0) {
@@ -407,7 +438,7 @@ export function useTerminalVimMode({
       scrollPercentRafRef.current = null
       readScrollPercent()
     })
-  }, [getScrollInfo, getViewportRows])
+  }, [getScrollInfo, getViewportRows, getLastMeaningfulViewportRow])
 
   const scrollViewport = useCallback((delta: number) => {
     if (!Number.isFinite(delta)) return
@@ -473,6 +504,13 @@ export function useTerminalVimMode({
     t.setSelection({ row: startRow, col: startCol }, { row: endRow, col: endCol })
   }, [getScrollInfo])
 
+  const placeCursorAtLastMeaningfulRow = useCallback(() => {
+    vimCursorRowRef.current = getLastMeaningfulViewportRow()
+    if (vimModeRef.current !== 'NORMAL') updateVisualSelection()
+    else updateVimCursorHighlight()
+    updateScrollPercent()
+  }, [getLastMeaningfulViewportRow, updateVisualSelection, updateVimCursorHighlight, updateScrollPercent])
+
   // ── Entry / exit ───────────────────────────────────────────────────────────
   const enterVimMode = useCallback((fromFastTrigger = false) => {
     // The global engine only owns the Ctrl+K entry binding. Plain Vim keys do
@@ -491,8 +529,10 @@ export function useTerminalVimMode({
     // handled by the global keybinding engine before this hook's capture
     // listener gets the same event, and a fast follow-up h/j/k/l must already
     // belong to Vim even before React commits the status-bar render.
+    vimOperationRef.current += 1
     vimActiveRef.current = true
     vimModeRef.current = 'NORMAL'
+    publishTerminalMode('NORMAL')
     setVimActive(true)
     setVimMode('NORMAL')
     const cursor = terminalRef.current?.getCursorPosition()
@@ -507,9 +547,6 @@ export function useTerminalVimMode({
     const col = Math.max(0, Math.floor(cursor?.col ?? 0))
     vimCursorColRef.current = col
     vimCursorRowRef.current = row
-    vimEntryAbsRowRef.current = info.viewportOffset + row
-    vimEntryViewportRowRef.current = row
-    vimEntryColRef.current = col
     // The cursor row is viewport-relative. Keep the anchor absolute so visual
     // mode remains stable while the viewport scrolls.
     visualAnchorAbsRowRef.current = info.viewportOffset + row
@@ -520,17 +557,23 @@ export function useTerminalVimMode({
       : Math.max(0, info.viewportOffset)
     updateScrollPercent()
     updateVimCursorHighlight()
-  }, [getScrollInfo, updateScrollPercent, updateVimCursorHighlight, discardTriggerBuffer, finishTriggerBuffer])
+  }, [getScrollInfo, updateScrollPercent, updateVimCursorHighlight, discardTriggerBuffer, finishTriggerBuffer, paneId, publishTerminalMode])
 
   const exitVimMode = useCallback(() => {
+    vimOperationRef.current += 1
     vimActiveRef.current = false
+    if (bottomCursorRafRef.current !== null) {
+      cancelAnimationFrame(bottomCursorRafRef.current)
+      bottomCursorRafRef.current = null
+    }
     vimModeRef.current = 'NORMAL'
     setVimActive(false)
     setVimMode('NORMAL')
     terminalRef.current?.clearSelection()
     terminalRef.current?.focus()
     logicalViewportOffsetRef.current = null
-  }, [])
+    publishTerminalMode(isFocusedRef.current ? 'INSERT' : null)
+  }, [paneId, publishTerminalMode])
 
   const resolveTextObjectRange = useCallback((object: string, around: boolean) => {
     const line = getLineText(vimCursorRowRef.current)
@@ -555,10 +598,12 @@ export function useTerminalVimMode({
     // wait for the clipboard operation before clearing the selection so this
     // remains safe if the clipboard implementation changes its timing.
     void (async () => {
+      const operation = vimOperationRef.current
       try {
         await t.copySelectionToClipboard()
       } finally {
         t.clearSelection()
+        if (operation !== vimOperationRef.current || !vimActiveRef.current) return
         if (yankExitsVimMode) exitVimMode()
         else updateVimCursorHighlight()
       }
@@ -699,36 +744,40 @@ export function useTerminalVimMode({
         break
       }
       case 'goBottom': {
-        // Despite the historical action name, G restores the Vim entry position.
+        // G goes to the live end of the terminal, then places the synthetic
+        // cursor on the last meaningful row instead of trailing blank padding.
         const info = getScrollInfo()
-        const maxOffset = Math.max(0, info.totalLines - info.viewportLen)
-        // Restore the line that was under the cursor when Vim mode started.
-        // Keep it at the same viewport row when possible, so G returns to the
-        // exact place where the user began navigating.
         const hasUsableScrollbar = info.totalLines > 0 && info.viewportLen > 0
-        const rawTargetOffset = Math.max(0, vimEntryAbsRowRef.current - vimEntryViewportRowRef.current)
-        const targetOffset = hasUsableScrollbar ? Math.min(maxOffset, rawTargetOffset) : rawTargetOffset
+        const maxOffset = Math.max(0, info.totalLines - info.viewportLen)
         const currentOffset = logicalViewportOffsetRef.current ?? info.viewportOffset
+        const targetOffset = hasUsableScrollbar ? maxOffset : currentOffset
         if (currentOffset !== targetOffset) {
           scrollViewport(targetOffset - currentOffset)
         }
-        vimCursorRowRef.current = Math.max(
-          0,
-          Math.min(Math.max(0, getViewportRows() - 1), vimEntryViewportRowRef.current),
-        )
-        vimCursorColRef.current = vimEntryColRef.current
-        if (mode !== 'NORMAL') updateVisualSelection()
-        else updateVimCursorHighlight()
-        updateScrollPercent()
+
+        // The terminal may expose the old viewport until its next render. Do
+        // one immediate placement for responsiveness and one deferred
+        // placement after the scroll has committed, so G never lands on the
+        // previous viewport's last line.
+        placeCursorAtLastMeaningfulRow()
+        if (bottomCursorRafRef.current !== null) {
+          cancelAnimationFrame(bottomCursorRafRef.current)
+        }
+        bottomCursorRafRef.current = requestAnimationFrame(() => {
+          bottomCursorRafRef.current = null
+          if (vimActiveRef.current) placeCursorAtLastMeaningfulRow()
+        })
         break
       }
       case 'enterVisual':
         if (mode === 'VISUAL') {
           vimModeRef.current = 'NORMAL'
+          publishTerminalMode('NORMAL')
           setVimMode('NORMAL')
           t?.clearSelection()
         } else {
           vimModeRef.current = 'VISUAL'
+          publishTerminalMode('VISUAL')
           setVimMode('VISUAL')
           visualAnchorAbsRowRef.current = getCursorAbsRow() + vimCursorRowRef.current
           visualAnchorColRef.current = vimCursorColRef.current
@@ -738,10 +787,12 @@ export function useTerminalVimMode({
       case 'enterVisualLine':
         if (mode === 'VISUAL_LINE') {
           vimModeRef.current = 'NORMAL'
+          publishTerminalMode('NORMAL')
           setVimMode('NORMAL')
           t?.clearSelection()
         } else {
           vimModeRef.current = 'VISUAL_LINE'
+          publishTerminalMode('VISUAL_LINE')
           setVimMode('VISUAL_LINE')
           visualAnchorAbsRowRef.current = getCursorAbsRow() + vimCursorRowRef.current
           visualAnchorColRef.current = 0
@@ -751,10 +802,13 @@ export function useTerminalVimMode({
       case 'yank':
         if (mode !== 'NORMAL' && t) {
           void (async () => {
+            const operation = vimOperationRef.current
             try {
               await t.copySelectionToClipboard()
             } finally {
+              if (operation !== vimOperationRef.current || !vimActiveRef.current) return
               vimModeRef.current = 'NORMAL'
+              publishTerminalMode('NORMAL')
               setVimMode('NORMAL')
               t.clearSelection()
               if (yankExitsVimMode) {
@@ -784,6 +838,7 @@ export function useTerminalVimMode({
       case 'exitVim':
         if (mode !== 'NORMAL') {
           vimModeRef.current = 'NORMAL'
+          publishTerminalMode('NORMAL')
           setVimMode('NORMAL')
           t?.clearSelection()
         } else {
@@ -791,7 +846,7 @@ export function useTerminalVimMode({
         }
         break
     }
-  }, [getScrollInfo, getViewportRows, getCursorAbsRow, getLineText, updateVisualSelection, updateVimCursorHighlight, updateScrollPercent, scrollViewport, exitVimMode, setSearchOpen, yankExitsVimMode])
+  }, [getScrollInfo, getViewportRows, getCursorAbsRow, getLineText, getLastMeaningfulViewportRow, placeCursorAtLastMeaningfulRow, updateVisualSelection, updateVimCursorHighlight, updateScrollPercent, scrollViewport, exitVimMode, setSearchOpen, yankExitsVimMode, paneId, publishTerminalMode])
 
   // ── Direct capture-phase key handler for vim motions ──────────────────────
   const handleVimKey = useCallback((e: KeyboardEvent) => {
@@ -1088,14 +1143,23 @@ export function useTerminalVimMode({
 
   // ── Reset when focus is lost ──────────────────────────────────────────────
   useEffect(() => {
-    if (!isFocused && vimActive) exitVimMode()
-  }, [isFocused])
+    if (!isFocused) {
+      if (vimActiveRef.current) exitVimMode()
+      publishTerminalMode(null)
+      return
+    }
+    publishTerminalMode(vimActiveRef.current ? vimModeRef.current : 'INSERT')
+  }, [isFocused, paneId, exitVimMode, publishTerminalMode])
 
   useEffect(() => () => {
+    publishTerminalMode(null)
     if (scrollPercentRafRef.current !== null) {
       cancelAnimationFrame(scrollPercentRafRef.current)
     }
-  }, [])
+    if (bottomCursorRafRef.current !== null) {
+      cancelAnimationFrame(bottomCursorRafRef.current)
+    }
+  }, [paneId, publishTerminalMode])
 
   return { vimActive, vimMode, scrollbackPercent, exitVimMode }
 }

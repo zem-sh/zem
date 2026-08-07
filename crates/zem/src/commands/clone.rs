@@ -1,9 +1,14 @@
 use anyhow::{Context, Result};
 
+use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::preset;
 
-pub async fn clone_workspace_by_id(db: &Database, workspace_id: i32) -> Result<i32> {
+pub async fn clone_workspace_by_id(
+    db: &Database,
+    addon_manager: &AddonManager,
+    workspace_id: i32,
+) -> Result<i32> {
     let workspace = db
         .get_workspace(workspace_id)
         .await?
@@ -22,22 +27,31 @@ pub async fn clone_workspace_by_id(db: &Database, workspace_id: i32) -> Result<i
 
     for project in &workspace_projects {
         let preset_project = preset::build_preset_project(db, project).await?;
-        preset::create_project_from_preset(db, new_workspace.id, &preset_project).await?;
+        preset::create_project_from_preset(db, addon_manager, new_workspace.id, &preset_project)
+            .await?;
     }
 
     Ok(new_workspace.id)
 }
 
-pub async fn clone_workspace(db: &Database, workspace_name: &str) -> Result<i32> {
+pub async fn clone_workspace(
+    db: &Database,
+    addon_manager: &AddonManager,
+    workspace_name: &str,
+) -> Result<i32> {
     let workspaces = db.list_workspaces().await?;
     let workspace = workspaces
         .iter()
         .find(|s| s.name == *workspace_name)
         .context(format!("workspace '{}' not found", workspace_name))?;
-    clone_workspace_by_id(db, workspace.id).await
+    clone_workspace_by_id(db, addon_manager, workspace.id).await
 }
 
-pub async fn clone_project_by_id(db: &Database, project_id: i32) -> Result<i32> {
+pub async fn clone_project_by_id(
+    db: &Database,
+    addon_manager: &AddonManager,
+    project_id: i32,
+) -> Result<i32> {
     let project = db
         .get_project(project_id)
         .await?
@@ -47,13 +61,16 @@ pub async fn clone_project_by_id(db: &Database, project_id: i32) -> Result<i32> 
     preset_project.name = format!("{} (clone)", preset_project.name);
 
     let workspace_id = project.workspace_id;
-    let new_project = preset::create_project_from_preset(db, workspace_id, &preset_project).await?;
+    let new_project =
+        preset::create_project_from_preset(db, addon_manager, workspace_id, &preset_project)
+            .await?;
 
     Ok(new_project.id)
 }
 
 pub async fn clone_project(
     db: &Database,
+    addon_manager: &AddonManager,
     project_name: &str,
     target_workspace_id: Option<i32>,
 ) -> Result<i32> {
@@ -84,13 +101,17 @@ pub async fn clone_project(
         ws.id
     };
 
-    preset::create_project_from_preset(db, workspace_id, &preset_project).await?;
+    preset::create_project_from_preset(db, addon_manager, workspace_id, &preset_project).await?;
 
     let projects = db.list_projects_by_workspace(workspace_id).await?;
     Ok(projects.first().map(|p| p.id).unwrap_or(0))
 }
 
-pub async fn clone_tab_by_id(db: &Database, tab_id: i32) -> Result<i32> {
+pub async fn clone_tab_by_id(
+    db: &Database,
+    addon_manager: &AddonManager,
+    tab_id: i32,
+) -> Result<i32> {
     let tab = db
         .get_tab(tab_id)
         .await?
@@ -107,7 +128,7 @@ pub async fn clone_tab_by_id(db: &Database, tab_id: i32) -> Result<i32> {
 
     for pane in &panes {
         let preset_pane = preset::build_preset_pane(db, pane).await?;
-        preset::create_pane_from_preset(db, new_tab.id, &preset_pane).await?;
+        preset::create_pane_from_preset(db, addon_manager, new_tab.id, &preset_pane).await?;
     }
 
     Ok(new_tab.id)
@@ -115,6 +136,7 @@ pub async fn clone_tab_by_id(db: &Database, tab_id: i32) -> Result<i32> {
 
 pub async fn clone_tab(
     db: &Database,
+    addon_manager: &AddonManager,
     tab_name: &str,
     target_project_id: Option<i32>,
 ) -> Result<i32> {
@@ -143,17 +165,25 @@ pub async fn clone_tab(
 
     for pane in &panes {
         let preset_pane = preset::build_preset_pane(db, pane).await?;
-        preset::create_pane_from_preset(db, new_tab.id, &preset_pane).await?;
+        preset::create_pane_from_preset(db, addon_manager, new_tab.id, &preset_pane).await?;
     }
 
     Ok(new_tab.id)
 }
 
-pub async fn clone_pane_by_id(db: &Database, pane_id: i32) -> Result<i32> {
+pub async fn clone_pane_by_id(
+    db: &Database,
+    addon_manager: &AddonManager,
+    pane_id: i32,
+) -> Result<i32> {
     let pane = db
         .get_pane(pane_id)
         .await?
         .context(format!("pane '{}' not found", pane_id))?;
+
+    if !addon_manager.has_pane_kind(&pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane kind '{}'", pane.kind));
+    }
 
     let tab_id = pane.tab_id;
     let preset_pane = preset::build_preset_pane(db, &pane).await?;
@@ -198,7 +228,12 @@ pub async fn clone_pane_by_id(db: &Database, pane_id: i32) -> Result<i32> {
     Ok(result.id)
 }
 
-pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i32>) -> Result<i32> {
+pub async fn clone_pane(
+    db: &Database,
+    addon_manager: &AddonManager,
+    pane_name: &str,
+    target_tab_id: Option<i32>,
+) -> Result<i32> {
     let all_projects = db.list_projects().await?;
     let mut all_panes = Vec::new();
     for project in &all_projects {
@@ -210,6 +245,10 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
         .iter()
         .find(|p| p.name == *pane_name)
         .context(format!("pane '{}' not found", pane_name))?;
+
+    if !addon_manager.has_pane_kind(&pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane kind '{}'", pane.kind));
+    }
 
     let tab_id = target_tab_id.unwrap_or(pane.tab_id);
     let preset_pane = preset::build_preset_pane(db, pane).await?;

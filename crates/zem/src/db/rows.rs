@@ -145,6 +145,7 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
     let extra_str = row_optional_text(row, 13)?.unwrap_or_default();
     let extra = parse_json_or_default(&extra_str);
+    let kind = row_text(row, 2)?;
     let name = row_text(row, 3)?;
     let icon = row_optional_text(row, 4)?;
     let temp_name = row_optional_text(row, 18)?;
@@ -152,7 +153,7 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
     Ok(PaneMeta {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
-        kind: row_text(row, 2)?,
+        kind: kind.clone(),
         name: name.clone(),
         icon: icon.clone(),
         description: row_optional_text(row, 5)?,
@@ -171,7 +172,7 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         updated_at: row_text(row, 17)?,
         temp_name: temp_name.clone(),
         temp_icon: temp_icon.clone(),
-        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref()),
+        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref(), &kind),
         resolved_icon: resolve_pane_display_icon(icon.as_deref(), temp_icon.as_deref()),
     })
 }
@@ -181,6 +182,7 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
     let extra_str = row_text(row, 13)?;
     let extra = parse_json_or_default(&extra_str);
+    let kind = row_text(row, 2)?;
     let name = row_text(row, 3)?;
     let icon = row_optional_text(row, 4)?;
     let temp_name = row_optional_text(row, 18)?;
@@ -188,7 +190,7 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     Ok(Pane {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
-        kind: row_text(row, 2)?,
+        kind: kind.clone(),
         name: name.clone(),
         icon: icon.clone(),
         description: row_optional_text(row, 5)?,
@@ -207,7 +209,7 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         updated_at: row_text(row, 17)?,
         temp_name: temp_name.clone(),
         temp_icon: temp_icon.clone(),
-        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref()),
+        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref(), &kind),
         resolved_icon: resolve_pane_display_icon(icon.as_deref(), temp_icon.as_deref()),
     })
 }

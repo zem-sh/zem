@@ -18,7 +18,7 @@ interface TreeNodeProps {
   connectionType: string
   onSelect: (path: string, isDir: boolean) => void
   onNavigate: (path: string) => void
-  onOpenFile?: (path: string) => void
+  onOpenFile?: (path: string, entry: FileEntry) => void
   listDirectory?: (path: string) => Promise<FileEntry[]>
 }
 
@@ -65,7 +65,7 @@ export function TreeNode({
     if (entry.is_dir) {
       onNavigate(entry.path)
     } else if (onOpenFile) {
-      onOpenFile(entry.path)
+      onOpenFile(entry.path, entry)
     }
   }
 

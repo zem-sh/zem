@@ -2,12 +2,12 @@ use std::path::Path;
 
 use crate::local::list_dir_contents;
 use crate::s3::{
-    s3_create_directory, s3_delete_entry, s3_list_directory, s3_read_file, s3_rename_entry,
-    s3_write_file,
+    s3_create_directory, s3_delete_entry, s3_list_directory, s3_read_file, s3_read_file_bytes,
+    s3_rename_entry, s3_write_file,
 };
 use crate::sftp::{
     sftp_create_directory, sftp_delete_entry, sftp_list_directory, sftp_read_file,
-    sftp_rename_entry, sftp_write_file,
+    sftp_read_file_bytes, sftp_rename_entry, sftp_write_file,
 };
 use crate::types::{DirEntry, S3Config, SftpConfig};
 
@@ -78,6 +78,29 @@ pub async fn read_file(params: &serde_json::Value) -> Result<String, String> {
             }
             std::fs::read_to_string(p).map_err(|e| e.to_string())
         }
+    }
+}
+
+pub async fn read_file_bytes(params: &serde_json::Value) -> Result<Vec<u8>, String> {
+    let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    if path.is_empty() {
+        return Err("path is required".to_string());
+    }
+    match route_connection(params)? {
+        Some(conn) => match conn.get("type").and_then(|v| v.as_str()) {
+            Some("s3") => {
+                let config: S3Config =
+                    serde_json::from_value(conn).map_err(|e| format!("s3 config error: {}", e))?;
+                s3_read_file_bytes(&config, path).await
+            }
+            Some("sftp") => {
+                let config: SftpConfig = serde_json::from_value(conn)
+                    .map_err(|e| format!("sftp config error: {}", e))?;
+                sftp_read_file_bytes(&config, path).await
+            }
+            _ => std::fs::read(Path::new(path)).map_err(|e| e.to_string()),
+        },
+        None => std::fs::read(Path::new(path)).map_err(|e| e.to_string()),
     }
 }
 

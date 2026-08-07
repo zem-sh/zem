@@ -118,6 +118,10 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   const saveConnections = useCallback(async (configs: RemoteConnectionConfig[]) => {
     await addonMutation('save_connections', { connections: configs })
     setSavedConnections(configs)
+    // Other explorer panes may already be connected to one of these saved
+    // connections. Notify them after the global list is persisted so the addon
+    // can resolve the new label on their next save_state call.
+    window.dispatchEvent(new CustomEvent('explorer-connections-updated'))
   }, [])
 
   const handleConnectSftp = async () => {

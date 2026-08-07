@@ -69,13 +69,15 @@ function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } 
   return { r: parseInt(m[1]), g: parseInt(m[2]), b: parseInt(m[3]) }
 }
 
-function patchPaneBg(theme: GhosttyTheme, name: string): GhosttyTheme {
-  if (name !== 'Default Style Dark' && name !== 'Default Style Light') return theme
+function patchPaneBg(theme: GhosttyTheme): GhosttyTheme {
   const paneVal = getComputedStyle(document.documentElement).getPropertyValue('--pane').trim()
   if (!paneVal) return theme
   const rgb = resolveCssColorToRgb(paneVal)
-  if (rgb) return { ...theme, colors: { ...theme.colors, background: rgb } }
-  return theme
+  if (!rgb) return theme
+  // Built-in themes are cached, so return a copy instead of mutating the
+  // source theme. This override applies uniformly to every theme while
+  // transparent terminal backgrounds are enabled.
+  return { ...theme, colors: { ...theme.colors, background: rgb } }
 }
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
@@ -183,7 +185,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     },
   )
 
-  const { vimActive, vimMode, scrollbackPercent } = useTerminalVimMode({
+  const { vimActive, scrollbackPercent } = useTerminalVimMode({
     paneId,
     isFocused,
     terminalRef,
@@ -271,7 +273,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
           // When transparent, the pane background shows through, so blend the
           // default themes' internal colors with the pane color; when opaque,
           // show the genuine theme background.
-          r.applyTheme(transparentBackground ? patchPaneBg(theme, activeTheme) : theme, activeTheme)
+          r.applyTheme(transparentBackground ? patchPaneBg(theme) : theme, activeTheme)
         }
       }
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
@@ -335,7 +337,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     const theme = getBuiltinTheme(activeTheme)
     if (!theme) return
     try {
-      r.applyTheme(transparentBackground ? patchPaneBg(theme, activeTheme) : theme, activeTheme)
+      r.applyTheme(transparentBackground ? patchPaneBg(theme) : theme, activeTheme)
     } catch { /* ignore */ }
   }, [activeTheme, transparentBackground])
 
@@ -425,20 +427,12 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   return (
     <div className="relative w-full h-full">
       <div ref={rootRef} className="w-full h-full" />
-      {/* Vim mode status bar */}
       {vimActive && (
-        <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between px-2 py-0.5 text-xs font-mono"
-          style={{
-            background: vimMode === 'NORMAL' ? 'rgba(59,130,246,0.85)' : vimMode === 'VISUAL' ? 'rgba(168,85,247,0.85)' : 'rgba(239,68,68,0.85)',
-            color: '#fff',
-            backdropFilter: 'blur(4px)',
-            borderTop: '1px solid rgba(255,255,255,0.15)',
-          }}
+        <div
+          className="pointer-events-none absolute bottom-0 right-0 z-10 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
+          aria-label={`Terminal position ${scrollbackPercent}%`}
         >
-          <span className="font-semibold tracking-wider uppercase">
-            {vimMode === 'NORMAL' ? '-- NORMAL --' : vimMode === 'VISUAL' ? '-- VISUAL --' : '-- VISUAL LINE --'}
-          </span>
-          <span className="opacity-80 tabular-nums">{scrollbackPercent}%</span>
+          {scrollbackPercent}%
         </div>
       )}
       <TerminalSearchBar

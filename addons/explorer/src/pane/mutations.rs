@@ -6,13 +6,16 @@ use zem_addon_sdk::Pane;
 
 use crate::routes;
 
-/// The connection identity of an explorer state: `type|connectionId`. Used to
-/// detect when the active connection changes so the pane's dynamic name/icon
-/// only update on actual connection switches, not on every navigation.
-fn conn_key(state: &serde_json::Value) -> String {
+/// The effective connection identity used for the pane's dynamic name/icon.
+/// Include the saved label so renaming a connection updates an existing
+/// explorer pane even when its connection ID stays the same.
+fn conn_key(state: &serde_json::Value, label: &str) -> String {
     let t = state.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    let id = state.get("connectionId").and_then(|v| v.as_str()).unwrap_or("");
-    format!("{}|{}", t, id)
+    let id = state
+        .get("connectionId")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    format!("{}|{}|{}", t, id, label)
 }
 
 /// Add all mutation handlers to the pane.
@@ -22,8 +25,11 @@ pub fn register(pane: Pane) -> Pane {
     // connection actually changed, and a fresh addon process backfills the
     // temp name/icon on the first `save_state` for a pane already on a
     // connection (e.g. right after the addon is updated/redeployed).
-    let last_conn: Arc<Mutex<HashMap<i32, String>>> =
-        Arc::new(Mutex::new(HashMap::new()));
+    let last_conn: Arc<Mutex<HashMap<i32, String>>> = Arc::new(Mutex::new(HashMap::new()));
+    // Serialize each complete save_state mutation. This keeps the persisted
+    // explorer state and its dynamic pane identity in the same order, so an
+    // older request cannot finish after a newer one and restore stale data.
+    let save_state_lock = Arc::new(tokio::sync::Mutex::new(()));
     pane.mutation("write_file", move |req, ctx| {
         let ctx = ctx.clone();
         let p = req.payload.clone();
@@ -97,11 +103,15 @@ pub fn register(pane: Pane) -> Pane {
         let p = req.payload.clone();
         let pane_id = req.pane_id;
         let last_conn = last_conn.clone();
+        let save_state_lock = save_state_lock.clone();
         async move {
             if pane_id <= 0 {
                 return Err("pane_id is required".to_string().into());
             }
             let state = p.get("state").cloned().ok_or("state is required")?;
+            // Keep persistence and temp identity updates atomic relative to
+            // other save_state requests handled by this addon process.
+            let _save_state_guard = save_state_lock.lock().await;
 
             // Track the pane's current directory in the `panes.cwd` column (like
             // the terminal addon), but only for local browsing — a remote SFTP/S3
@@ -135,56 +145,73 @@ pub fn register(pane: Pane) -> Pane {
             ctx.set_extra(pane_id, &extra)
                 .await
                 .map_err(|e| e.to_string())?;
+            // The addon's own collection follows the connection field. A
+            // local/disconnected state removes only Explorer membership.
+            let connected = state
+                .get("connectionId")
+                .and_then(|value| value.as_str())
+                .is_some_and(|value| !value.is_empty());
+            ctx.set_pane_collection(pane_id, "Explorer", connected)
+                .await
+                .map_err(|e| e.to_string())?;
 
             // Drive the pane's dynamic display name/icon from the active
             // connection (the user-set manual name/icon always wins on the
-            // host). Update only when the connection key differs from the last
-            // one written in this process, so plain navigation doesn't
-            // broadcast pane updates — while a fresh addon process backfills
-            // the temp name/icon for a pane already on a connection.
-            let key = conn_key(&state);
+            // host). Resolve the label before comparing the key so connection
+            // renames are reflected even when the ID stays the same. Plain
+            // directory navigation keeps the same key and does not broadcast.
+            let remote_type = state
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("local");
+            let connection_id = state
+                .get("connectionId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            // Resolve the connection's display label. Any connection (local or
+            // remote) with a saved ID looks up the user-assigned label from the
+            // connections list. Without a saved connection (fresh pane) local
+            // defaults to "Local", remote falls back to the type name.
+            let label = if !connection_id.is_empty() {
+                ctx.get_global_data("connections")
+                    .await
+                    .ok()
+                    .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
+                    .and_then(|v| v.as_array().cloned())
+                    .and_then(|arr| {
+                        arr.into_iter()
+                            .find(|c| c.get("id").and_then(|i| i.as_str()) == Some(connection_id))
+                    })
+                    .and_then(|c| c.get("label").and_then(|l| l.as_str()).map(String::from))
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or_else(|| remote_type.to_string())
+            } else if remote_type == "local" {
+                "Local".to_string()
+            } else {
+                remote_type.to_string()
+            };
+            let key = conn_key(&state, &label);
+
             let changed = {
-                let mut map = last_conn.lock().unwrap_or_else(|e| e.into_inner());
-                map.insert(pane_id, key.clone()) != Some(key)
+                let map = last_conn.lock().unwrap_or_else(|e| e.into_inner());
+                map.get(&pane_id) != Some(&key)
             };
             if changed {
-                let remote_type = state
-                    .get("type")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("local");
-                let connection_id = state
-                    .get("connectionId")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                if remote_type != "local" && !connection_id.is_empty() {
-                    let label = ctx
-                        .get_global_data("connections")
-                        .await
-                        .ok()
-                        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
-                        .and_then(|v| v.as_array().cloned())
-                        .and_then(|arr| {
-                            arr.into_iter()
-                                .find(|c| c.get("id").and_then(|i| i.as_str()) == Some(connection_id))
-                        })
-                        .and_then(|c| c.get("label").and_then(|l| l.as_str()).map(String::from))
-                        .unwrap_or_else(|| remote_type.to_string());
-                    ctx.set_temp_name(pane_id, &label)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    ctx.set_temp_icon(pane_id, "nerd:server")
-                        .await
-                        .map_err(|e| e.to_string())?;
-                } else {
-                    // Back to local browsing — clear the dynamic name/icon so
-                    // the pane falls back to its own defaults.
-                    ctx.set_temp_name(pane_id, "")
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    ctx.set_temp_icon(pane_id, "")
-                        .await
-                        .map_err(|e| e.to_string())?;
-                }
+                // Every active connection (local or remote) gets a dynamic name
+                // so the pane header shows the connection identity instead of
+                // the generic "Explorer".
+                ctx.set_temp_name(pane_id, &label)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                ctx.set_temp_icon(pane_id, "nerd:server")
+                    .await
+                    .map_err(|e| e.to_string())?;
+                // Only suppress future retries after both dynamic identity
+                // updates completed successfully.
+                last_conn
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(pane_id, key);
             }
 
             Ok(json!({ "success": true }))
@@ -203,10 +230,11 @@ mod tests {
         let sftp_b = json!({ "type": "sftp", "connectionId": "conn-2" });
         let s3 = json!({ "type": "s3", "connectionId": "conn-1" });
 
-        assert_eq!(conn_key(&local), "local|");
-        assert_eq!(conn_key(&sftp_a), "sftp|conn-1");
-        assert_ne!(conn_key(&sftp_a), conn_key(&sftp_b));
-        assert_ne!(conn_key(&sftp_a), conn_key(&s3));
-        assert_ne!(conn_key(&s3), conn_key(&local));
+        assert_eq!(conn_key(&local, "Local"), "local||Local");
+        assert_eq!(conn_key(&sftp_a, "Server A"), "sftp|conn-1|Server A");
+        assert_ne!(conn_key(&sftp_a, "Server A"), conn_key(&sftp_a, "Server B"));
+        assert_ne!(conn_key(&sftp_a, "Server A"), conn_key(&sftp_b, "Server A"));
+        assert_ne!(conn_key(&sftp_a, "Server A"), conn_key(&s3, "Server A"));
+        assert_ne!(conn_key(&s3, "Server A"), conn_key(&local, "Local"));
     }
 }

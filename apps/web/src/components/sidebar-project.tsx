@@ -32,6 +32,8 @@ function paneStatusColor(status: string) {
     case 'working': return 'text-cyan-500'
     // Agent waiting for user input (permission prompt, etc.).
     case 'blocked': return 'text-amber-500'
+    // Completed work that has not been checked yet.
+    case 'done': return 'text-violet-500'
     case 'success': return 'text-blue-500'
     case 'error': return 'text-red-500'
     default: return 'text-muted-foreground/40'
@@ -62,6 +64,7 @@ function paneDotColor(status: string) {
     case 'running': return 'bg-green-500'
     case 'working': return 'bg-cyan-500'
     case 'blocked': return 'bg-amber-500'
+    case 'done': return 'bg-violet-500'
     case 'success': return 'bg-blue-500'
     case 'error': return 'bg-red-500'
     default: return 'bg-muted-foreground/40'
@@ -113,7 +116,7 @@ export function PaneItem({
         data-flash-action="click"
         data-flash-label={title}
         className={cn(
-          'group/pane relative z-10 py-2 pl-4 pr-2 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
+          'group/pane relative z-10 py-2 pl-4 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
           isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
         )}
       >
@@ -121,7 +124,7 @@ export function PaneItem({
           <div className='flex items-center gap-2 min-w-0'>
             <IconPicker
               value={pane.icon}
-              onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
+              onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => { })}
             >
               <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
                 <AgentPaneIcon icon={pane.icon} agent={agent} fallback={Square} className='size-4' />
@@ -141,7 +144,7 @@ export function PaneItem({
           <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
           <span className={cn(
             'text-xs leading-none',
-            isFocused ? paneStatusColor(pane.status) : 'text-muted-foreground/20'
+            paneStatusColor(pane.status)
           )}>{pane.status}</span>
         </div>
         {onOpenSettings && (
@@ -150,7 +153,7 @@ export function PaneItem({
               e.stopPropagation()
               onOpenSettings()
             }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
+            className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
           >
             <X className="size-4" />
           </button>
@@ -224,7 +227,7 @@ function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      const activeTab= project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
+      const activeTab = project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
       const tileCount = activeTab?.columns.length ?? 0
       const tabId = treeWs?.focusedTabId ?? project.tabs[0]?.id ?? 0
       createPane({
@@ -246,7 +249,7 @@ function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      const activeTab= project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
+      const activeTab = project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
       const paneCount = activeTab ? activeTab.panes.filter(pn => pn.columnId === tileId).length : 0
       const tabId = treeWs?.focusedTabId ?? project.tabs[0]?.id ?? 0
       createPane({
@@ -356,7 +359,7 @@ function ProjectItem({
               <div className='flex items-center gap-2 px-2'>
                 <IconPicker
                   value={project.icon}
-                  onSelect={(iconValue) => updateProject(project.id, undefined, undefined, iconValue ?? undefined).catch(() => {})}
+                  onSelect={(iconValue) => updateProject(project.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
                 >
                   <span
                     className='text-muted-foreground hover:bg-secondary rounded size-4 shrink-0 cursor-pointer flex items-center justify-center'
@@ -406,7 +409,7 @@ function ProjectItem({
           onOpenChange={setCollapseOpen}
         >
           {(() => {
-            const focusedTab= project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
+            const focusedTab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
             if (!focusedTab) return null
             return (
               <div

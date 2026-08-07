@@ -88,7 +88,8 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     try {
       const { ERR_ADDON_PROCESS_DEAD } = await import('@/lib/api/types')
       const result = await addonApi.execute(item.addon_id, item.item_id, {})
-      const openPane = (result.data as { open_pane?: string } | null)?.open_pane
+      const actionResult = result.data as { open_pane?: string; params?: Record<string, unknown> } | null
+      const openPane = actionResult?.open_pane
       if (!result.success && result.error) {
         // React to the coded error instead of parsing message text: a dead
         // addon is a host condition, distinct from a handler-level failure.
@@ -98,7 +99,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
           showToast({ title: result.error.message, status: 'error', duration: 5000 })
         }
       } else if (openPane) {
-        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane } }))
+        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane, params: actionResult?.params } }))
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })

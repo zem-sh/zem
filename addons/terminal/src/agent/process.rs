@@ -83,6 +83,10 @@ impl PsSnapshot {
         }
 
         let mut best: Option<(AgentKind, String, u8, u32)> = None;
+        // Process snapshots can contain orphaned descendants whose parent
+        // exited and whose PID was reused. Keep the walk bounded and avoid
+        // repeatedly scanning the full process vector for every node.
+        let by_pid: HashMap<u32, &Process> = self.processes.iter().map(|p| (p.pid, p)).collect();
         let mut stack: Vec<(u32, u32)> = vec![(root, 0)];
         let mut seen: HashSet<u32> = HashSet::new();
 
@@ -90,8 +94,9 @@ impl PsSnapshot {
             if !seen.insert(pid) {
                 continue;
             }
-            if let Some(process) = self.processes.iter().find(|p| p.pid == pid) {
-                if let Some((kind, name, score)) = identify_args(&process.args, aliases, fragments) {
+            if let Some(process) = by_pid.get(&pid) {
+                if let Some((kind, name, score)) = identify_args(&process.args, aliases, fragments)
+                {
                     let better = match &best {
                         Some((_, _, best_score, best_depth)) => {
                             score > *best_score || (score == *best_score && depth < *best_depth)
@@ -194,8 +199,17 @@ fn better(
 fn is_payload_flag(token: &str) -> bool {
     matches!(
         token,
-        "-c" | "-e" | "--eval" | "-p" | "--print" | "-m" | "-lc" | "--command" | "/c"
-            | "/k" | "-enc" | "--"
+        "-c" | "-e"
+            | "--eval"
+            | "-p"
+            | "--print"
+            | "-m"
+            | "-lc"
+            | "--command"
+            | "/c"
+            | "/k"
+            | "-enc"
+            | "--"
     )
 }
 
@@ -246,7 +260,11 @@ mod tests {
     fn fragments() -> Vec<(&'static str, AgentKind)> {
         vec![
             ("@anthropic-ai/claude-code", AgentKind::Claude),
+            ("@earendil-works/pi-coding-agent", AgentKind::Pi),
+            ("@mariozechner/pi-coding-agent", AgentKind::Pi),
             ("pi-coding-agent", AgentKind::Pi),
+            ("@earendil-works/pi-coding-agent", AgentKind::Pi),
+            ("@mariozechner/pi-coding-agent", AgentKind::Pi),
             ("@opencode-ai", AgentKind::OpenCode),
         ]
     }
@@ -255,7 +273,11 @@ mod tests {
     fn direct_agent_first_token_wins() {
         let aliases = alias_map();
         assert_eq!(
-            identify_args("claude --dangerously-skip-permissions", &aliases, &fragments()),
+            identify_args(
+                "claude --dangerously-skip-permissions",
+                &aliases,
+                &fragments()
+            ),
             Some((AgentKind::Claude, "claude".to_string(), 3))
         );
     }
@@ -266,7 +288,11 @@ mod tests {
         let args = "node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --print";
         assert_eq!(
             identify_args(args, &aliases, &fragments()),
-            Some((AgentKind::Claude, "@anthropic-ai/claude-code".to_string(), 2))
+            Some((
+                AgentKind::Claude,
+                "@anthropic-ai/claude-code".to_string(),
+                2
+            ))
         );
     }
 
@@ -283,9 +309,18 @@ mod tests {
     #[test]
     fn shell_payload_does_not_false_positive() {
         let aliases = alias_map();
-        assert_eq!(identify_args("bash -c \"claude --version\"", &aliases, &fragments()), None);
-        assert_eq!(identify_args("python3 -c \"import codex\"", &aliases, &fragments()), None);
-        assert_eq!(identify_args("node -e \"console.log('claude')\"", &aliases, &fragments()), None);
+        assert_eq!(
+            identify_args("bash -c \"claude --version\"", &aliases, &fragments()),
+            None
+        );
+        assert_eq!(
+            identify_args("python3 -c \"import codex\"", &aliases, &fragments()),
+            None
+        );
+        assert_eq!(
+            identify_args("node -e \"console.log('claude')\"", &aliases, &fragments()),
+            None
+        );
     }
 
     #[test]
@@ -301,9 +336,21 @@ mod tests {
     fn find_agent_walks_descendants() {
         let aliases = alias_map();
         let snapshot = PsSnapshot::from_processes(vec![
-            Process { pid: 100, ppid: 0, args: "zsh".to_string() },
-            Process { pid: 101, ppid: 100, args: "claude".to_string() },
-            Process { pid: 102, ppid: 101, args: "git diff".to_string() },
+            Process {
+                pid: 100,
+                ppid: 0,
+                args: "zsh".to_string(),
+            },
+            Process {
+                pid: 101,
+                ppid: 100,
+                args: "claude".to_string(),
+            },
+            Process {
+                pid: 102,
+                ppid: 101,
+                args: "git diff".to_string(),
+            },
         ]);
         let found = snapshot.find_agent(100, &aliases, &fragments());
         assert_eq!(found, Some((AgentKind::Claude, "claude".to_string())));
@@ -313,8 +360,16 @@ mod tests {
     fn find_agent_returns_none_for_plain_shell() {
         let aliases = alias_map();
         let snapshot = PsSnapshot::from_processes(vec![
-            Process { pid: 100, ppid: 0, args: "zsh".to_string() },
-            Process { pid: 101, ppid: 100, args: "vim README.md".to_string() },
+            Process {
+                pid: 100,
+                ppid: 0,
+                args: "zsh".to_string(),
+            },
+            Process {
+                pid: 101,
+                ppid: 100,
+                args: "vim README.md".to_string(),
+            },
         ]);
         assert_eq!(snapshot.find_agent(100, &aliases, &fragments()), None);
     }
@@ -323,9 +378,21 @@ mod tests {
     fn find_agent_prefers_direct_over_wrapped() {
         let aliases = alias_map();
         let snapshot = PsSnapshot::from_processes(vec![
-            Process { pid: 100, ppid: 0, args: "zsh".to_string() },
-            Process { pid: 101, ppid: 100, args: "node /path/claude".to_string() },
-            Process { pid: 102, ppid: 100, args: "codex".to_string() },
+            Process {
+                pid: 100,
+                ppid: 0,
+                args: "zsh".to_string(),
+            },
+            Process {
+                pid: 101,
+                ppid: 100,
+                args: "node /path/claude".to_string(),
+            },
+            Process {
+                pid: 102,
+                ppid: 100,
+                args: "codex".to_string(),
+            },
         ]);
         // Direct `codex` (score 3) beats wrapped claude (score 2).
         assert_eq!(

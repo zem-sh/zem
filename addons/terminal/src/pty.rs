@@ -2,9 +2,10 @@ use std::io::{Read, Write};
 use std::sync::Arc;
 
 use tokio::sync::broadcast;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 
-use crate::agent::AgentDetector;
+use crate::agent::{now_ms, AgentDetector};
+use crate::osc::{Osc1337Event, Osc1337Parser};
 use crate::scrollback::ScrollbackBuffer;
 
 pub struct PtySession {
@@ -162,7 +163,9 @@ impl OscTitleParser {
 /// sequences (command `0` or `2`). Non-title OSCs (7, 9, 1337, ...) yield None.
 fn finish_osc_title(payload: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(payload).ok()?;
-    let rest = text.strip_prefix("0;").or_else(|| text.strip_prefix("2;"))?;
+    let rest = text
+        .strip_prefix("0;")
+        .or_else(|| text.strip_prefix("2;"))?;
     let mut out = String::new();
     for ch in rest.chars() {
         if ch.is_control() {
@@ -189,14 +192,20 @@ pub fn spawn_reader(
     scrollback: Arc<Mutex<ScrollbackBuffer>>,
     cwd: Arc<Mutex<Option<String>>>,
     cwd_tx: tokio::sync::mpsc::Sender<String>,
-    status_tx: tokio::sync::mpsc::Sender<crate::osc::Osc1337Event>,
+    status_tx: tokio::sync::mpsc::UnboundedSender<crate::osc::Osc1337Event>,
     agent: Arc<Mutex<AgentDetector>>,
+    agents: Arc<RwLock<crate::agent::AgentRegistry>>,
 ) {
     std::thread::Builder::new()
         .name(format!("pty-reader-{}", pane_id))
         .spawn(move || {
             let mut buf = [0u8; 8192];
             let mut title_parser = OscTitleParser::new();
+            // OSC markers are message-framed, but PTY reads are not. Keep a
+            // parser across reads so CmdText/CmdStart cannot disappear when a
+            // marker is split at an arbitrary byte boundary.
+            let mut command_parser = Osc1337Parser::new();
+            let mut last_cmd_text = String::new();
             loop {
                 if !reader_running.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
@@ -214,16 +223,34 @@ pub fn spawn_reader(
                             drop(cwd);
                             let _ = cwd_tx.blocking_send(new_cwd);
                         }
-                        for event in crate::osc::detect_osc1337(&data) {
-                            // Command *ends* feed the detector's last_exit (for
-                            // exit-failure detection after the agent is gone).
-                            // Command starts are deliberately ignored — the
-                            // agent launch itself is a foreground command that
-                            // only ends when the agent exits.
-                            if let crate::osc::Osc1337Event::CmdEnd(code) = &event {
-                                agent.blocking_lock().on_cmd_end(*code);
+                        for event in command_parser.feed(&data) {
+                            match &event {
+                                Osc1337Event::CmdText(text) => {
+                                    last_cmd_text = text.clone();
+                                }
+                                Osc1337Event::CmdStart => {
+                                    // Arm synchronously on the reader thread
+                                    // before later PTY chunks can arrive. The
+                                    // async watcher confirms this arm without
+                                    // resetting the freshly captured Pi screen.
+                                    let kind = agents
+                                        .blocking_read()
+                                        .identify_command(&last_cmd_text)
+                                        .map(|(kind, _)| kind);
+                                    if let Some(kind) = kind {
+                                        agent.blocking_lock().pre_arm(kind, now_ms());
+                                    }
+                                }
+                                Osc1337Event::CmdEnd(code) => {
+                                    // Command *ends* feed the detector's
+                                    // last_exit (for failure detection after
+                                    // the agent is gone), and terminate the
+                                    // reader-side command-text generation.
+                                    agent.blocking_lock().on_cmd_end(*code);
+                                    last_cmd_text.clear();
+                                }
                             }
-                            let _ = status_tx.blocking_send(event);
+                            let _ = status_tx.send(event);
                         }
                         {
                             let mut sb = scrollback.blocking_lock();

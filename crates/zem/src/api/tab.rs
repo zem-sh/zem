@@ -189,7 +189,7 @@ pub async fn clone_tab(
         }
     }
 
-    let new_id = crate::commands::clone::clone_tab_by_id(&ctx.db, id)
+    let new_id = crate::commands::clone::clone_tab_by_id(&ctx.db, &ctx.addon_manager, id)
         .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to clone tab: {}", e)))?;
 

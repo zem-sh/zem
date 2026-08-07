@@ -277,6 +277,55 @@ impl Database {
         Ok(())
     }
 
+    /// Atomically mark active work as done only when its workspace is focused
+    /// on another pane. This closes the race between reading focus and writing
+    /// the completion status.
+    pub async fn mark_pane_done_if_unfocused(&self, pane_id: i32) -> Result<bool> {
+        let result = sqlx::query(
+            r#"
+            UPDATE panes SET status = 'done'
+            WHERE panes.id = ?1
+              AND panes.status IN ('running', 'working')
+              AND EXISTS (
+                  SELECT 1
+                  FROM tabs, projects, workspaces
+                  WHERE tabs.id = panes.tab_id
+                    AND tabs.project_id = projects.id
+                    AND projects.workspace_id = workspaces.id
+                    AND (workspaces.focused_pane_id IS NULL
+                         OR workspaces.focused_pane_id != panes.id)
+              )
+            "#,
+        )
+        .bind(pane_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Return active work to idle only if it has not been replaced by a newer
+    /// active transition. This prevents a late completion callback from
+    /// overwriting newly-started work.
+    pub async fn set_pane_idle_if_active(&self, pane_id: i32) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE panes SET status = 'idle' WHERE id = ?1 AND status IN ('running', 'working')",
+        )
+        .bind(pane_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Clear the acknowledgement marker when a user focuses the pane.
+    pub async fn clear_pane_done_status(&self, pane_id: i32) -> Result<bool> {
+        let result =
+            sqlx::query("UPDATE panes SET status = 'idle' WHERE id = ?1 AND status = 'done'")
+                .bind(pane_id)
+                .execute(&self.pool)
+                .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     pub async fn set_pane_pinned(&self, pane_id: i32, pinned: bool) -> Result<()> {
         sqlx::query("UPDATE panes SET pinned = ?1 WHERE id = ?2")
             .bind(pinned)

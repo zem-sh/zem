@@ -72,6 +72,7 @@ pub async fn list_addons(
                 "version": a.version,
                 "description": a.description,
                 "author": a.author,
+                "panes": a.panes,
             })
         })
         .collect();

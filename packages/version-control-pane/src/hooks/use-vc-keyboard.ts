@@ -85,8 +85,8 @@ export function useVCKeyboard({
   const selectAnchorRef = useRef(-1)
   const selectBaseRef = useRef(new Set<string>())
 
-  const setGlobalMode = (mode: SelectMode) => {
-    ;(window as any).__zemSetSelectMode?.(mode)
+  const setGlobalMode = (mode: SelectMode | null) => {
+    ;(window as any).__zemSetSelectMode?.(paneId, mode)
   }
 
   // ── DOM row navigation ─────────────────────────────────────────────────────
@@ -360,7 +360,7 @@ export function useVCKeyboard({
       selectAnchorRef.current = -1
       selectBaseRef.current.clear()
       setVisualSelection([])
-      setGlobalMode('NORMAL')
+      setGlobalMode(null)
     }
   }, [isFocused, paneId])
 

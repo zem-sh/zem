@@ -52,6 +52,10 @@ export function setupConfigSync(): void {
     updates.backgroundColor = a.sidebar_background_color
     updates.paneBackgroundColor = a.pane_background_color
     updates.layoutBackground = a.background
+    const configuredLeaderHintMode = config.general.leaderHintMode
+    updates.leaderHintMode = configuredLeaderHintMode === 'disabled' || configuredLeaderHintMode === 'full'
+      ? configuredLeaderHintMode
+      : 'compact'
 
     useSettingsStore.setState(updates)
     useThemeVariantStore.setState({ variant: config.general.theme_variant || 'default' })

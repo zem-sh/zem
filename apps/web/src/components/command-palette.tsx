@@ -374,7 +374,8 @@ function CommandPaletteContent({
             if (!result.success && result.error) {
               showToast({ title: `${action.title} failed`, description: result.error.message, status: 'error' })
             } else if ((result.data as { open_pane?: string } | null)?.open_pane) {
-              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: (result.data as any).open_pane } }))
+              const actionResult = result.data as { open_pane: string; params?: Record<string, unknown> }
+              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: actionResult.open_pane, params: actionResult.params } }))
             } else {
               showToast({ title: action.title, description: `Completed · ${action.addonName}`, status: 'success', duration: 2500 })
             }

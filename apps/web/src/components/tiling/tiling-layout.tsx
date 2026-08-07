@@ -1,7 +1,7 @@
 import { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/layout-store'
-import { useStatusBarStore } from '@/store/status-bar-store'
+import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
 import { getColumnPanes, computePaneLayout } from '@/types/tiling'
@@ -111,9 +111,13 @@ export default function TilingLayout() {
   // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
     const onNewTile = (e: Event) => {
-      const kind = (e as CustomEvent).detail?.kind
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
+      const kind = detail?.kind
       if (typeof kind !== 'string' || !kind) return
-      if (pendingPaneKindsRef.current.has(kind)) return
+      const isPlainOpen = !detail?.params && !detail?.name
+      if (isPlainOpen && pendingPaneKindsRef.current.has(kind)) return
+      const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
+      const name = typeof detail?.name === 'string' ? detail.name : ''
 
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]
@@ -121,28 +125,37 @@ export default function TilingLayout() {
 
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
-      pendingPaneKindsRef.current.add(kind)
+      if (isPlainOpen) pendingPaneKindsRef.current.add(kind)
       const columns = getActiveColumns(project)
       const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
       createPane({
         tab_id: tabId,
         kind,
-        name: '',
+        name,
         width: newWidth,
         height: 1,
         position: columns.length,
         column_idx: columns.length,
         row_idx: 0,
+        extra: params ? JSON.stringify(params) : undefined,
       }).then(created => {
         useLayoutStore.getState().focusNewPane(project.id, '', 0, created.id)
       }).catch(() => { }).finally(() => {
-        pendingPaneKindsRef.current.delete(kind)
+        if (isPlainOpen) pendingPaneKindsRef.current.delete(kind)
       })
     }
 
+    const onClosePane = (e: Event) => {
+      const paneId = (e as CustomEvent).detail?.paneId
+      if (typeof paneId !== 'number') return
+      import('@/lib/queries').then(({ deletePane }) => deletePane(paneId).catch(() => {}))
+    }
+
     window.addEventListener('pane:new-tile', onNewTile)
+    window.addEventListener('pane:close', onClosePane)
     return () => {
       window.removeEventListener('pane:new-tile', onNewTile)
+      window.removeEventListener('pane:close', onClosePane)
     }
   }, [])
 
@@ -200,7 +213,7 @@ export default function TilingLayout() {
       if (!useConnectionStore.getState().canEdit) return
       const s = useLayoutStore.getState()
       s.setDragState({ wsIdx: s.focusedWs, paneId })
-      useStatusBarStore.getState().setStatus('DRAGGING')
+      useStatusBarStore.getState().setAppMode(AppMode.DRAGGING)
     }
 
     const onDown = (e: PointerEvent) => {
@@ -266,7 +279,7 @@ export default function TilingLayout() {
       const s = useLayoutStore.getState()
       if (!s.dragState) return
       s.dropPane()
-      useStatusBarStore.getState().setStatus('NORMAL')
+      useStatusBarStore.getState().setAppMode(AppMode.NORMAL)
     }
 
     window.addEventListener('pointerdown', onDown, true)

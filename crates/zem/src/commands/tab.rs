@@ -151,7 +151,10 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
         TabCommand::Clone { name } => {
             let data_dir = super::get_data_dir(None);
             let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
-            let new_id = crate::commands::clone::clone_tab(&db, &name, None).await?;
+            let addon_manager = crate::addon_manager::AddonManager::from_installed_manifests(
+                &data_dir.join("addon"),
+            )?;
+            let new_id = crate::commands::clone::clone_tab(&db, &addon_manager, &name, None).await?;
             if json {
                 println!(
                     "{}",

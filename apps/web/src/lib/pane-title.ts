@@ -1,21 +1,27 @@
+import { paneRegistry } from '@zem/pane'
+
 /** Minimal pane shape needed to display its name. */
 export interface ResolvablePane {
   /**
    * The pane's display name, resolved server-side (manual user name →
-   * addon-set temp name) and sent as `resolved_name`. Empty when the server
-   * has nothing to show — the client falls back to the pane kind only.
+   * addon-set temp name) and sent as `resolved_name`.  The server strips
+   * the legacy cross-kind "Terminal" default so that addon-set temp names
+   * always surface correctly.
    */
   title?: string | null
   kind: string
 }
 
 /**
- * The name a pane is displayed with. The server is the single source of
- * truth — it resolves the manual user name against the addon-set temp name
- * (agents, connections, open notes) and sends the result; the client displays
- * it verbatim. There is no further resolution here: no live meta registry, no
- * per-pane resolver, no cwd fallback.
+ * Resolve a pane's visible title.  The server is the single source of truth:
+ * `resolved_name` already reflects the correct priority (manual name → addon
+ * temp name).  When it is absent the client falls back to the registered pane
+ * kind title.
  */
 export function resolvePaneTitle(pane: ResolvablePane): string {
-  return pane.title || pane.kind
+  const title = pane.title?.trim()
+  if (title) return title
+
+  const registeredTitle = paneRegistry.getTitle(pane.kind)
+  return registeredTitle === 'Pane' ? pane.kind : registeredTitle
 }

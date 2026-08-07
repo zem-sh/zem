@@ -28,7 +28,13 @@ export function RootLayout() {
 
   // Initialize keybinding engine once
   useEffect(() => {
-    const { cleanup } = initializeKeybindings()
+    const { cleanup, engine } = initializeKeybindings()
+
+    // Any pointer interaction exits transient ZEM/ZEMX modes. Capture phase
+    // ensures this still works inside dialogs, panes, and controls that stop
+    // propagation. The clicked control continues its normal action afterward.
+    const exitOnPointerDown = () => engine.exitTransientModes()
+    document.addEventListener('pointerdown', exitOnPointerDown, true)
 
     // Listen for toggle keybindings help events
     const handler = () => setKeybindingsOpen(prev => !prev)
@@ -36,6 +42,7 @@ export function RootLayout() {
 
     return () => {
       window.removeEventListener('toggle-keybindings-help', handler)
+      document.removeEventListener('pointerdown', exitOnPointerDown, true)
       cleanup()
     }
   }, [])

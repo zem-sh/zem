@@ -229,10 +229,24 @@ async fn set_workspace_focus(
         }
     }
     if let Some(pane_id) = body.focused_pane_id {
-        if current.focused_pane_id != Some(pane_id) {
+        let focus_changed = current.focused_pane_id != Some(pane_id);
+        if focus_changed {
             ctx.db.set_focused_pane(id, Some(pane_id)).await?;
             let event_payload = serde_json::json!({ "workspace_id": id, "pane_id": pane_id });
             ctx.broadcast_event("pane_focused", &event_payload, Some(id));
+        }
+
+        // Focusing a pane is also the acknowledgement for work completed while
+        // it was out of view. Clear `done` even when the workspace already
+        // points at this pane (for example after a reload restored focus).
+        let pane_tab_id = ctx.db.get_pane(pane_id).await?.map(|pane| pane.tab_id);
+        if ctx.db.clear_pane_done_status(pane_id).await? {
+            let event_payload = serde_json::json!({
+                "pane_id": pane_id,
+                "tab_id": pane_tab_id,
+                "workspace_id": id,
+            });
+            ctx.broadcast_event("pane_updated", &event_payload, Some(id));
         }
     }
     Ok(StatusCode::OK)
@@ -273,9 +287,12 @@ pub async fn clone_workspace(
 ) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
     check_workspace_access(&ctx, id, &auth, &Permission::Manage).await?;
 
-    let new_id = crate::commands::clone::clone_workspace_by_id(&ctx.db, id)
-        .await
-        .map_err(|e| super::helpers::internal_error(format!("Failed to clone workspace: {}", e)))?;
+    let new_id =
+        crate::commands::clone::clone_workspace_by_id(&ctx.db, &ctx.addon_manager, id)
+            .await
+            .map_err(|e| {
+                super::helpers::internal_error(format!("Failed to clone workspace: {}", e))
+            })?;
 
     let new_workspace = ctx
         .db

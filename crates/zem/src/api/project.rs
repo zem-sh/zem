@@ -321,7 +321,7 @@ pub async fn clone_project(
         check_workspace_access(&ctx, project.workspace_id, &auth, &Permission::Write).await?;
     }
 
-    let new_id = crate::commands::clone::clone_project_by_id(&ctx.db, id)
+    let new_id = crate::commands::clone::clone_project_by_id(&ctx.db, &ctx.addon_manager, id)
         .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to clone project: {}", e)))?;
 

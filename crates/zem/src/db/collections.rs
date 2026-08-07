@@ -170,6 +170,11 @@ impl super::Database {
         name: &str,
     ) -> Result<()> {
         let id = format!("{}:{}", addon_id, source_id);
+        let name = if name.trim().is_empty() {
+            source_id
+        } else {
+            name
+        };
         sqlx::query(
             "INSERT INTO collections (id, name, managed_by, addon_id, source_id)
              VALUES (?1, ?2, 'addon', ?3, ?4)
@@ -281,6 +286,40 @@ impl super::Database {
         .fetch_all(&self.pool)
         .await?;
         Ok(rows)
+    }
+
+    pub async fn set_pane_collection_membership(
+        &self,
+        pane_id: i32,
+        collection_id: &str,
+        enabled: bool,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM pane_collections WHERE pane_id = ?1 AND collection_id = ?2")
+            .bind(pane_id)
+            .bind(collection_id)
+            .execute(&mut *tx)
+            .await?;
+        // Clear only a matching legacy static default. Other pane and preset
+        // collection assignments remain untouched.
+        let legacy_source = collection_id
+            .split_once(':')
+            .map(|(_, source)| source)
+            .unwrap_or(collection_id);
+        sqlx::query("UPDATE panes SET collection = NULL WHERE id = ?1 AND collection = ?2")
+            .bind(pane_id)
+            .bind(legacy_source)
+            .execute(&mut *tx)
+            .await?;
+        if enabled {
+            sqlx::query("INSERT INTO pane_collections (pane_id, collection_id) VALUES (?1, ?2)")
+                .bind(pane_id)
+                .bind(collection_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     pub async fn set_pane_collections(&self, pane_id: i32, collections: &[String]) -> Result<()> {

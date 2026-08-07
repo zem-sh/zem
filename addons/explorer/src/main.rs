@@ -15,6 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .version("1.0.0")
         .description("File explorer pane")
         .author("zem")
+        .collection("Explorer", "Explorer")
         .pane(pane::explorer_pane());
 
     init(addon).await

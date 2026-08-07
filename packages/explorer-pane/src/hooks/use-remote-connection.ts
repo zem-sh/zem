@@ -117,17 +117,15 @@ async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
 export function useRemoteConnection() {
   const [remote, setRemote] = useState<RemoteState>(EMPTY_REMOTE)
 
-  const connect = useCallback((config: RemoteConnectionConfig, rootPath: string) => {
-    if (config.type === 'local') {
-      setRemote(EMPTY_REMOTE)
-      return
-    }
-    setRemote({
+  const connect = useCallback((config: RemoteConnectionConfig, rootPath: string): RemoteState => {
+    const next: RemoteState = {
       type: config.type,
       connectionId: config.id,
       config,
       rootPath,
-    })
+    }
+    setRemote(next)
+    return next
   }, [])
 
   const disconnect = useCallback(async () => {
@@ -135,18 +133,18 @@ export function useRemoteConnection() {
   }, [])
 
   const withConnection = useCallback(
-    (params: Record<string, unknown>): Record<string, unknown> => {
-      if (remote.type === 'local' || !remote.config) return params
-      return { ...params, connection: remote.config }
+    (params: Record<string, unknown>, state: RemoteState = remote): Record<string, unknown> => {
+      if (state.type === 'local' || !state.config) return params
+      return { ...params, connection: state.config }
     },
     [remote],
   )
 
   const listDirectory = useCallback(
-    async (path: string) => {
+    async (path: string, state?: RemoteState) => {
       const res = await addonQuery<{ items: import('../types').FileEntry[] }>(
         'list_directory',
-        withConnection({ path, show_hidden: true }),
+        withConnection({ path, show_hidden: true }, state),
       )
       return res.items
     },
@@ -159,7 +157,17 @@ export function useRemoteConnection() {
         'read_file',
         withConnection({ path }),
       )
-      return res.content
+      return { data: res.content, encoding: 'utf8' as const }
+    },
+    [remote, withConnection],
+  )
+
+  const readFileBytes = useCallback(
+    async (path: string) => {
+      return addonQuery<{ data: string; encoding: 'base64' }>(
+        'read_file_bytes',
+        withConnection({ path }),
+      )
     },
     [remote, withConnection],
   )
@@ -202,6 +210,7 @@ export function useRemoteConnection() {
     disconnect,
     listDirectory,
     readFile,
+    readFileBytes,
     writeFile,
     deleteEntry,
     renameEntry,

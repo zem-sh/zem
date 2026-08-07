@@ -15,6 +15,8 @@ export interface ZemConfig {
     keymap_profile?: 'vim' | 'emacs' | 'custom'
     /** Leader key spec string (e.g. "space", "ctrl+l"). Defaults to Space. */
     leaderKey?: string
+    /** Leader-sequence hint overlay: compact, full, or disabled. */
+    leaderHintMode?: 'disabled' | 'compact' | 'full'
   }
   layout: {
     padding: number
@@ -48,7 +50,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'space' },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'space', leaderHintMode: 'compact' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true },
   appearance: {
     noise_amount: 0,

@@ -580,8 +580,14 @@ mod tests {
         // Pi repaints the retry banner every second — the row stays within
         // the recency window, so the error remains current.
         let mut s = Screen::new(1000);
-        s.feed("Internal Server Error [retrying in 1s attempt #4]".as_bytes(), 1000);
-        s.feed("Internal Server Error [retrying in 1s attempt #5]".as_bytes(), 2000);
+        s.feed(
+            "Internal Server Error [retrying in 1s attempt #4]".as_bytes(),
+            1000,
+        );
+        s.feed(
+            "Internal Server Error [retrying in 1s attempt #5]".as_bytes(),
+            2000,
+        );
         assert!(s.has_recent_marker(&markers(&["internal server error"]), 3000));
         // The agent recovers and paints a response below the banner — the
         // error row is superseded and goes stale.
@@ -623,4 +629,3 @@ mod tests {
         assert_eq!(s.text(), "Ybc");
     }
 }
-
