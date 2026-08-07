@@ -112,7 +112,7 @@ export function AppSidebar() {
   }, [collections])
 
   const { collectionPanes, groupsWithItems } = useMemo(() => {
-    const panesMap = new Map<string, Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[] }>>()
+    const panesMap = new Map<string, Array<CollectionPane>>()
     const hasItems = new Set<string>()
     for (const project of projects) {
       for (const tab of project.tabs) {
@@ -121,7 +121,7 @@ export function AppSidebar() {
             for (const cid of pane.collections) {
               hasItems.add(cid)
               const arr = panesMap.get(cid) ?? []
-              arr.push(pane)
+              arr.push({ ...pane, extra: pane.extra })
               panesMap.set(cid, arr)
             }
           }
@@ -251,6 +251,9 @@ export function AppSidebar() {
 
         <div
           className="bg-foreground/5 mx-2 mt-2  justify-between flex rounded-lg items-center text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+          data-flash
+          data-flash-action="click"
+          data-flash-label="Search"
           onClick={toggleCommandPalette}
         >
           <div className='flex items-center gap-2'>
@@ -267,6 +270,9 @@ export function AppSidebar() {
             <button
               type="button"
               onClick={() => setPinnedOpen(open => !open)}
+              data-flash
+              data-flash-action="click"
+              data-flash-label="Pinned"
               className="flex w-full max-h-8 shrink-0 cursor-pointer items-center gap-1 px-3 text-sm text-muted-foreground hover:text-sidebar-foreground"
             >
               <span className="flex min-w-0 flex-1 items-center gap-1 text-left">

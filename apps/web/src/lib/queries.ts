@@ -512,8 +512,12 @@ export function useProjectsTree() {
           panes: panesInTile.map((p: any) => ({
             id: p.id,
             kind: p.kind,
-            title: p.name,
-            icon: p.icon || null,
+            // The server resolves the effective display name/icon (manual
+            // user value → addon-set temp value → kind fallback); the client
+            // only ever sees the resolved result, never the temp fields
+            // themselves, and does no resolution of its own.
+            title: p.resolved_name ?? p.kind,
+            icon: p.resolved_icon ?? p.icon ?? null,
             cwd: p.cwd || null,
             collections: p.collections ?? [],
             pinned: p.pinned ?? false,

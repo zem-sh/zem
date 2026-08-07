@@ -6,7 +6,11 @@ use crate::session::SessionManager;
 
 /// Build the terminal pane with all lifecycle hooks and mutations.
 pub fn terminal_pane(mgr: SessionManager) -> Pane {
-    let pane = Pane::new("terminal").icon("nerd:terminal").collection("agent");
+    // No default collection: plain terminal panes are not Agents members.
+    // The pane joins the Agents collection dynamically while the agent
+    // detector finds a coding agent running in the PTY (host rule on
+    // `extra.agent`).
+    let pane = Pane::new("terminal").icon("nerd:terminal");
 
     let pane = pane
         .on_create({

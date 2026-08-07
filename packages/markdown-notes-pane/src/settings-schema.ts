@@ -14,6 +14,14 @@ function buildGroups(): PaneSettingsGroup[] {
       onChange: (v) => settingsStore.set({ vimMode: v }),
     },
     {
+      type: 'toggle',
+      key: 'autoClose',
+      label: 'Auto Close',
+      description: 'Auto-close markdown delimiters and HTML tags while typing',
+      value: s.autoClose,
+      onChange: (v) => settingsStore.set({ autoClose: v }),
+    },
+    {
       type: 'number',
       key: 'fontSize',
       label: 'Font Size',

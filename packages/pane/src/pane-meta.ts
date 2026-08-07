@@ -1,10 +1,10 @@
 type PaneMeta = Record<string, unknown>
 
 /**
- * Per-pane metadata shared between panes and the host. Panes push live values
- * here (e.g. their resolved title — the current note name, the connected
- * connection label) and the host reads them reactively for headers, sidebars
- * and other pane chrome.
+ * Per-pane metadata shared between panes and the host. Pane display names and
+ * icons are resolved server-side and never pushed here; the registry carries
+ * pane-internal live metadata only (e.g. the terminal pane's current cwd for
+ * its own footer).
  */
 class PaneMetaRegistry {
   private meta = new Map<number, PaneMeta>()

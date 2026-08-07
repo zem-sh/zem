@@ -88,6 +88,9 @@ export function ServerWorkspaceSelector() {
       <>
         <button
           onClick={() => setAddServerOpen(true)}
+          data-flash
+          data-flash-action="click"
+          data-flash-label="Add Server"
           className="mx-2 flex items-center justify-center gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-muted-foreground hover:bg-foreground/10 transition-colors cursor-pointer"
         >
           <Plus className="size-3.5" />
@@ -109,6 +112,9 @@ export function ServerWorkspaceSelector() {
         <PopoverTrigger
           render={
             <button
+              data-flash
+              data-flash-action="click"
+              data-flash-label={`${activeServer?.name ?? 'No server'} · ${activeWorkspace?.workspaceName ?? 'No workspace'}`}
               className="mx-2 flex items-center gap-2 rounded-lg bg-foreground/5 p-2.5 text-xs text-muted-foreground hover:bg-foreground/10 transition-colors cursor-pointer"
             />
           }

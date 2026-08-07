@@ -227,6 +227,14 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     let addon_manager = Arc::new(addon_manager);
 
+    // One-time repair for panes created before temp icons existed: clear
+    // icons that are just the pane kind's default while a temp icon is
+    // active, so the dynamic icon wins the resolved display (a genuinely
+    // user-chosen icon is never touched).
+    if let Err(e) = addon_manager.repair_pane_default_icons(&db).await {
+        tracing::warn!("failed to repair default pane icons: {}", e);
+    }
+
     // Now create addon_db_service with addon_manager
     let addon_db_service = AddonDbServiceImpl::new(
         db.clone(),

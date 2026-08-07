@@ -80,7 +80,7 @@ export function CreateMenu() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="icon-lg" variant="ghost" />}>
+        <DropdownMenuTrigger render={<Button size="icon-lg" variant="ghost" aria-label="New" />}>
           <Plus strokeWidth={2.5} />
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">

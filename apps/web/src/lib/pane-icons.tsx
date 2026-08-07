@@ -3,8 +3,32 @@ import { cn } from '@/lib/utils'
 import { nerdIconMap, nerdIconCategories } from '@/lib/nerd-icons'
 import { devIconMap } from '@/lib/dev-icons'
 
+/**
+ * Agent icons (`agent:<id>`), set dynamically by the terminal addon while a
+ * coding agent is detected in a pane. A few agents get a signature glyph
+ * (Pi's π, Claude's ✳, ...); everything else falls back to a generic robot
+ * (nf-cod-robot, U+EE0D, in the bundled SymbolsNerdFontMono).
+ */
+const AGENT_GLYPHS: Record<string, string> = {
+  pi: 'π',
+  claude: '✳',
+  codex: '⌘',
+  opencode: '◆',
+  gemini: '✦',
+  copilot: '✦',
+}
+
+export function resolveAgentIcon(iconText: string | null): string | null {
+  if (!iconText?.startsWith('agent:')) return null
+  const id = iconText.slice('agent:'.length).trim().toLowerCase()
+  return AGENT_GLYPHS[id] ?? '\uee0d'
+}
+
 export function resolvePaneIcon(iconText: string | null): string | null {
   if (!iconText) return null
+  if (iconText.startsWith('agent:')) {
+    return resolveAgentIcon(iconText)
+  }
   if (iconText.startsWith('dev:')) {
     const key = iconText.slice(4).toLowerCase().trim()
     return devIconMap[key] ?? null

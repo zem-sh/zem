@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePane, paneMetaRegistry, type PaneComponentProps, type PaneLaunchSchema } from '@zem/pane'
+import { usePane, type PaneComponentProps, type PaneLaunchSchema } from '@zem/pane'
 import { toggleCheckbox, useMarkdownEditor } from './editor'
 import { Toolbar } from './components/toolbar'
 import { StatusBar } from './components/status-bar'
@@ -98,15 +98,10 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const showWelcomeRef = useRef(showWelcome)
   showWelcomeRef.current = showWelcome
 
-  // Push the open note's name as the pane's resolved title so the header and
-  // sidebar show the note we're working on. The user-set manual pane name
-  // still wins — it is checked before this meta in the host's resolution.
-  useEffect(() => {
-    paneMetaRegistry.set(paneId, { title: noteId ? noteName : undefined })
-  }, [paneId, noteId, noteName])
-  // Forget the pushed title when the pane unmounts so a remount (or a later
-  // pane) falls back to the persisted note state rather than a stale value.
-  useEffect(() => () => { paneMetaRegistry.delete(paneId) }, [paneId])
+  // The pane's displayed name is driven server-side: the notes addon persists
+  // the open note's name via `set_temp_name`, and the host broadcasts
+  // `pane_updated` so the header/sidebar re-fetch. No client-side title
+  // resolution here.
 
   const { rootRef } = usePane(paneId, isFocused, () => {
     if (showWelcomeRef.current) welcomeRef.current?.focus()
@@ -489,10 +484,6 @@ export function register(): void {
     title: 'Markdown Notes',
     icon: ({ className }: { className?: string }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h5M8 12h8M8 16h6"/></svg>,
     component: MarkdownNotesPane,
-    resolveTitle: (extra?: Record<string, unknown>) => {
-      const notes = extra?.notes as { noteId?: string; noteName?: string } | undefined
-      return notes?.noteId ? notes.noteName : undefined
-    },
     launchSchema: markdownNotesLaunchSchema,
     settingsSchema: notesSettingsSchema,
     contextMenuActions: (paneId: number) => [{ label: 'Save note', shortcut: '⌘S', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'save' } })) }, { label: 'Toggle checkbox', shortcut: '⌘L', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'toggle-checkbox' } })) }, { label: 'New note', shortcut: 'n', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-note' } })) }],

@@ -1,7 +1,7 @@
 import { useLayoutStore, type Pane, getActiveColumns } from '@/store/layout-store'
 import { createPane, deletePane, updatePane } from '@/lib/queries'
-import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { useResolvedPaneTitle } from '@/lib/pane-title'
+import { resolvePaneTitle } from '@/lib/pane-title'
+import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
 import { paneRegistry } from '../pane-views'
 import { GripVertical, X, ChevronDown, Columns, Rows } from 'lucide-react'
@@ -25,9 +25,9 @@ export function PaneHeader({
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
-  // The displayed name: the user-set manual name wins, otherwise the pane
-  // itself resolves it (e.g. notes → current note, explorer → connection).
-  const title = useResolvedPaneTitle(pane)
+  // The displayed name comes fully resolved from the server (resolved_name);
+  // the pane kind is the only fallback.
+  const title = resolvePaneTitle(pane)
   const allPanes = paneRegistry.getAll()
 
   const handleNewPane = (kind: string) => {
@@ -108,7 +108,7 @@ export function PaneHeader({
           }}
         >
           <div className="size-5 flex items-center justify-center hover:bg-secondary rounded cursor-pointer">
-            {renderIconOrEmoji(pane.icon ?? null, null, 'size-3.5')}
+            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} className='size-3.5' />
           </div>
         </IconPicker>
 

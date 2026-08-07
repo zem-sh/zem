@@ -14,6 +14,8 @@ use anyhow::{anyhow, Result};
 use tokio::sync::Mutex;
 use zem_addon_protocol::JsonClient;
 
+use crate::db::Database;
+
 use manifest::AddonManifest;
 use stream_manager::PaneStreamManager;
 
@@ -205,6 +207,37 @@ impl AddonManager {
     /// that don't specify an explicit icon.
     pub fn default_pane_icon(&self, pane_kind: &str) -> Option<String> {
         self.pane_icons.get(pane_kind).cloned()
+    }
+
+    /// Clear the user-facing `icon` on panes where it is just the pane kind's
+    /// declared default (auto-applied at creation) while a dynamic temp icon
+    /// is active — the temp icon must win the resolved display; only a
+    /// genuinely user-chosen icon may override it. Run once at startup so
+    /// panes that predate the temp-icon feature heal without waiting for a
+    /// fresh addon write.
+    pub async fn repair_pane_default_icons(&self, db: &Database) -> Result<u64> {
+        let mut total = 0u64;
+        for (kind, default_icon) in &self.pane_icons {
+            total += db.clear_default_pane_icons(kind, default_icon).await?;
+        }
+        if total > 0 {
+            tracing::info!(
+                cleared = total,
+                "cleared default pane icons superseded by temp icons"
+            );
+        }
+        Ok(total)
+    }
+
+    /// Test-only constructor: an empty manager carrying one kind→default-icon
+    /// entry, for exercising the temp-icon default-resolution rules.
+    #[cfg(test)]
+    pub fn with_default_icon(kind: &str, icon: &str) -> Self {
+        let mut manager = Self::empty();
+        manager
+            .pane_icons
+            .insert(kind.to_string(), icon.to_string());
+        manager
     }
 
     pub fn is_core_addon(id: &str) -> bool {

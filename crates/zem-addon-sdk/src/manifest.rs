@@ -23,7 +23,7 @@ fn serialize_operations(
 }
 
 /// Generate a TOML manifest from an Addon definition.
-pub(crate) fn generate_manifest(addon: &Addon) -> String {
+pub fn generate_manifest(addon: &Addon) -> String {
     let platforms = addon
         .platforms
         .iter()
@@ -54,6 +54,16 @@ pub(crate) fn generate_manifest(addon: &Addon) -> String {
         }
         serialize_operations(&pane.queries, "[[pane.query]]", &mut toml);
         serialize_operations(&pane.mutations, "[[pane.mutation]]", &mut toml);
+    }
+
+    for collection in &addon.collections {
+        toml.push_str(&format!(
+            "\n[[collection]]\nid = \"{}\"\n",
+            toml_string(&collection.id)
+        ));
+        if !collection.name.is_empty() && collection.name != collection.id {
+            toml.push_str(&format!("name = \"{}\"\n", toml_string(&collection.name)));
+        }
     }
 
     for event in &addon.app_events {

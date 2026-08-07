@@ -87,6 +87,21 @@ pub fn register(pane: Pane) -> Pane {
             ctx.set_extra(pane_id, &extra)
                 .await
                 .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+
+            // Drive the pane's dynamic display name from the open note (the
+            // user-set manual name always wins on the host). Cleared when no
+            // note is open (welcome/compose state), so the pane falls back to
+            // its kind name.
+            let note_name = state
+                .get("noteId")
+                .and_then(|v| v.as_str())
+                .filter(|id| !id.is_empty())
+                .and_then(|_| state.get("noteName").and_then(|v| v.as_str()))
+                .unwrap_or("");
+            ctx.set_temp_name(pane_id, note_name)
+                .await
+                .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+
             if let Some(directory) = state
                 .get("directory")
                 .and_then(|v| v.as_str())

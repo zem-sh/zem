@@ -47,6 +47,9 @@ function NotificationItem({ notification, onMarkRead, onAction }: {
 
   return (
     <button
+      data-flash
+      data-flash-action="click"
+      data-flash-label={notification.title}
       className={cn(
         'flex w-full items-start gap-3 rounded-lg p-2.5 text-left transition-colors hover:bg-foreground/5',
         !isRead && 'bg-foreground/[0.03]',
@@ -119,7 +122,7 @@ export function NotificationPopover() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button size="icon-lg" variant="ghost" />}>
+      <PopoverTrigger render={<Button size="icon-lg" variant="ghost" aria-label="Notifications" />}>
         <div className="relative">
           <Bell strokeWidth={2.5} />
           {unreadCount > 0 && (
@@ -141,6 +144,9 @@ export function NotificationPopover() {
           <button
             className="text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:pointer-events-none"
             disabled={unreadCount === 0}
+            data-flash
+            data-flash-action="click"
+            data-flash-label="Mark all read"
             onClick={() => markAllRead.mutate()}
           >
             Mark all read

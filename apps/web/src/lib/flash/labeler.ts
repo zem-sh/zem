@@ -82,7 +82,7 @@ export function collectFlashTargets(root: ParentNode = document): FlashTarget[] 
     targets.push({
       el,
       action: el.dataset.flashAction === 'focus' ? 'focus' : isClickable(el) ? 'click' : 'focus',
-      desc: el.dataset.flashLabel ?? el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '',
+      desc: el.dataset.flashLabel ?? el.getAttribute('aria-label') ?? el.getAttribute('title') ?? el.textContent?.trim() ?? '',
       x: rect.left,
       y: rect.top,
       w: rect.width,

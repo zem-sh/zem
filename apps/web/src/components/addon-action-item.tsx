@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useConnectionStore } from '@/store/connection-store'
+import { useLayoutStore } from '@/store/layout-store'
 import type { EffectiveActionPosition } from '@/lib/api'
 import { addonApi } from '@/lib/api'
 
@@ -11,6 +12,10 @@ interface StatusViewElement {
   type: string
   value: string
   color: string
+  data?: {
+    pane_id?: number
+    title?: string
+  } | null
 }
 
 interface StatusBadge {
@@ -113,6 +118,27 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   }
 
   const renderViewElement = (element: StatusViewElement, index: number) => {
+    // Elements carrying a `pane_id` act on a specific pane (e.g. the terminal
+    // addon's agent list): clicking jumps straight to that pane.
+    if (element.data?.pane_id != null) {
+      const paneId = element.data.pane_id
+      return (
+        <button
+          key={index}
+          type="button"
+          title={element.data.title || undefined}
+          onClick={(e) => {
+            e.stopPropagation()
+            useLayoutStore.getState().focusPaneById(paneId)
+          }}
+          className="rounded px-1 py-px text-[11px] cursor-pointer hover:bg-accent/25 hover:opacity-90 transition-colors"
+          style={{ color: element.color || undefined }}
+        >
+          {element.value}
+        </button>
+      )
+    }
+
     if (element.type === 'icon') {
       return (
         <span key={index} style={{ color: element.color || undefined }} className="inline-flex">

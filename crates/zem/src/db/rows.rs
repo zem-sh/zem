@@ -1,5 +1,8 @@
 use crate::types::Tab;
-use crate::{Pane, PaneMeta, PaneStatus, Project, Task, TaskMeta, Variable};
+use crate::{
+    resolve_pane_display_icon, resolve_pane_display_name, Pane, PaneMeta, PaneStatus, Project,
+    Task, TaskMeta, Variable,
+};
 use anyhow::Result;
 use sqlx::Row;
 
@@ -142,12 +145,16 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
     let extra_str = row_optional_text(row, 13)?.unwrap_or_default();
     let extra = parse_json_or_default(&extra_str);
+    let name = row_text(row, 3)?;
+    let icon = row_optional_text(row, 4)?;
+    let temp_name = row_optional_text(row, 18)?;
+    let temp_icon = row_optional_text(row, 19)?;
     Ok(PaneMeta {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
         kind: row_text(row, 2)?,
-        name: row_text(row, 3)?,
-        icon: row_optional_text(row, 4)?,
+        name: name.clone(),
+        icon: icon.clone(),
         description: row_optional_text(row, 5)?,
         cwd: row_optional_text(row, 6)?,
         status,
@@ -162,6 +169,10 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
         created_at: row_text(row, 16)?,
         updated_at: row_text(row, 17)?,
+        temp_name: temp_name.clone(),
+        temp_icon: temp_icon.clone(),
+        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref()),
+        resolved_icon: resolve_pane_display_icon(icon.as_deref(), temp_icon.as_deref()),
     })
 }
 
@@ -170,12 +181,16 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
     let extra_str = row_text(row, 13)?;
     let extra = parse_json_or_default(&extra_str);
+    let name = row_text(row, 3)?;
+    let icon = row_optional_text(row, 4)?;
+    let temp_name = row_optional_text(row, 18)?;
+    let temp_icon = row_optional_text(row, 19)?;
     Ok(Pane {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
         kind: row_text(row, 2)?,
-        name: row_text(row, 3)?,
-        icon: row_optional_text(row, 4)?,
+        name: name.clone(),
+        icon: icon.clone(),
         description: row_optional_text(row, 5)?,
         cwd: row_optional_text(row, 6)?,
         status,
@@ -190,6 +205,10 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
         created_at: row_text(row, 16)?,
         updated_at: row_text(row, 17)?,
+        temp_name: temp_name.clone(),
+        temp_icon: temp_icon.clone(),
+        resolved_name: resolve_pane_display_name(&name, temp_name.as_deref()),
+        resolved_icon: resolve_pane_display_icon(icon.as_deref(), temp_icon.as_deref()),
     })
 }
 

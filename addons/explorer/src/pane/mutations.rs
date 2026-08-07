@@ -1,10 +1,29 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
 use serde_json::json;
 use zem_addon_sdk::Pane;
 
 use crate::routes;
 
+/// The connection identity of an explorer state: `type|connectionId`. Used to
+/// detect when the active connection changes so the pane's dynamic name/icon
+/// only update on actual connection switches, not on every navigation.
+fn conn_key(state: &serde_json::Value) -> String {
+    let t = state.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    let id = state.get("connectionId").and_then(|v| v.as_str()).unwrap_or("");
+    format!("{}|{}", t, id)
+}
+
 /// Add all mutation handlers to the pane.
 pub fn register(pane: Pane) -> Pane {
+    // Per-process memory of the last connection key written to each pane's
+    // dynamic name/icon (see `save_state`): updates only happen when the
+    // connection actually changed, and a fresh addon process backfills the
+    // temp name/icon on the first `save_state` for a pane already on a
+    // connection (e.g. right after the addon is updated/redeployed).
+    let last_conn: Arc<Mutex<HashMap<i32, String>>> =
+        Arc::new(Mutex::new(HashMap::new()));
     pane.mutation("write_file", move |req, ctx| {
         let ctx = ctx.clone();
         let p = req.payload.clone();
@@ -77,6 +96,7 @@ pub fn register(pane: Pane) -> Pane {
         let ctx = ctx.clone();
         let p = req.payload.clone();
         let pane_id = req.pane_id;
+        let last_conn = last_conn.clone();
         async move {
             if pane_id <= 0 {
                 return Err("pane_id is required".to_string().into());
@@ -116,7 +136,77 @@ pub fn register(pane: Pane) -> Pane {
                 .await
                 .map_err(|e| e.to_string())?;
 
+            // Drive the pane's dynamic display name/icon from the active
+            // connection (the user-set manual name/icon always wins on the
+            // host). Update only when the connection key differs from the last
+            // one written in this process, so plain navigation doesn't
+            // broadcast pane updates — while a fresh addon process backfills
+            // the temp name/icon for a pane already on a connection.
+            let key = conn_key(&state);
+            let changed = {
+                let mut map = last_conn.lock().unwrap_or_else(|e| e.into_inner());
+                map.insert(pane_id, key.clone()) != Some(key)
+            };
+            if changed {
+                let remote_type = state
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("local");
+                let connection_id = state
+                    .get("connectionId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if remote_type != "local" && !connection_id.is_empty() {
+                    let label = ctx
+                        .get_global_data("connections")
+                        .await
+                        .ok()
+                        .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok())
+                        .and_then(|v| v.as_array().cloned())
+                        .and_then(|arr| {
+                            arr.into_iter()
+                                .find(|c| c.get("id").and_then(|i| i.as_str()) == Some(connection_id))
+                        })
+                        .and_then(|c| c.get("label").and_then(|l| l.as_str()).map(String::from))
+                        .unwrap_or_else(|| remote_type.to_string());
+                    ctx.set_temp_name(pane_id, &label)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    ctx.set_temp_icon(pane_id, "nerd:server")
+                        .await
+                        .map_err(|e| e.to_string())?;
+                } else {
+                    // Back to local browsing — clear the dynamic name/icon so
+                    // the pane falls back to its own defaults.
+                    ctx.set_temp_name(pane_id, "")
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    ctx.set_temp_icon(pane_id, "")
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+
             Ok(json!({ "success": true }))
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conn_key_identifies_the_connection() {
+        let local = json!({ "type": "local", "connectionId": null });
+        let sftp_a = json!({ "type": "sftp", "connectionId": "conn-1" });
+        let sftp_b = json!({ "type": "sftp", "connectionId": "conn-2" });
+        let s3 = json!({ "type": "s3", "connectionId": "conn-1" });
+
+        assert_eq!(conn_key(&local), "local|");
+        assert_eq!(conn_key(&sftp_a), "sftp|conn-1");
+        assert_ne!(conn_key(&sftp_a), conn_key(&sftp_b));
+        assert_ne!(conn_key(&sftp_a), conn_key(&s3));
+        assert_ne!(conn_key(&s3), conn_key(&local));
+    }
 }

@@ -181,6 +181,10 @@ pub async fn clone_pane_by_id(db: &Database, pane_id: i32) -> Result<i32> {
         pinned: false,
         created_at: String::new(),
         updated_at: String::new(),
+        temp_name: None,
+        temp_icon: None,
+        resolved_name: None,
+        resolved_icon: None,
     };
 
     let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
@@ -233,6 +237,10 @@ pub async fn clone_pane(db: &Database, pane_name: &str, target_tab_id: Option<i3
         pinned: false,
         created_at: String::new(),
         updated_at: String::new(),
+        temp_name: None,
+        temp_icon: None,
+        resolved_name: None,
+        resolved_icon: None,
     };
 
     let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;

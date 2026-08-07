@@ -40,6 +40,9 @@ pub struct StatusElement {
     pub element_type: String,
     pub value: String,
     pub color: String,
+    /// Optional per-element payload forwarded verbatim to the client (e.g.
+    /// `{"pane_id": 42}` so a status-bar element can act on a specific pane).
+    pub data: Option<serde_json::Value>,
 }
 
 pub struct StatusBadge {

@@ -113,6 +113,36 @@ impl AddonContext {
         Ok(())
     }
 
+    /// Dynamically set the pane's display name based on its state (e.g. the
+    /// explorer addon naming a pane after the active connection). The
+    /// user-set manual name always wins over this; an empty `name` clears it.
+    pub async fn set_temp_name(&self, pane_id: i32, name: &str) -> anyhow::Result<()> {
+        self.send_request(
+            "set_temp_name",
+            serde_json::json!({
+                "pane_id": pane_id,
+                "name": name,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Dynamically set the pane's display icon based on its state (e.g. a
+    /// server icon while the explorer pane is on a remote connection). The
+    /// user-set manual icon always wins over this; an empty `icon` clears it.
+    pub async fn set_temp_icon(&self, pane_id: i32, icon: &str) -> anyhow::Result<()> {
+        self.send_request(
+            "set_temp_icon",
+            serde_json::json!({
+                "pane_id": pane_id,
+                "icon": icon,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Append data to persistent storage (per-pane scope).
     pub async fn append_data(&self, pane_id: i32, key: &str, data: &[u8]) -> anyhow::Result<()> {
         self.append_data_inner(Some(pane_id), key, data).await

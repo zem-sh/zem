@@ -52,6 +52,7 @@ fn build_action_info(
                         element_type: element.element_type.clone(),
                         value: element.value.clone(),
                         color: element.color.clone(),
+                        data: element.data.clone(),
                     })
                     .collect()
             })

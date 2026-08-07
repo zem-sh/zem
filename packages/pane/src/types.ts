@@ -128,15 +128,6 @@ export interface PaneDescriptor {
   title: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
-  /**
-   * Resolve the pane's current name from its persisted params/extra, when the
-   * user hasn't set a manual name. E.g. a notes pane resolves to the open
-   * note's name, an explorer to the connected remote's label. Return
-   * `undefined` when there is nothing to resolve (falls back to `title`).
-   * While the pane is mounted it can also push a live value via
-   * `paneMetaRegistry.set(paneId, { title })`, which wins over this.
-   */
-  resolveTitle?: (extra?: Record<string, unknown>) => string | undefined
   settingsSchema?: PaneSettingsSchema
   launchSchema?: PaneLaunchSchema
   contextMenuActions?: (paneId: number, targetPath?: string) => PaneContextMenuAction[]

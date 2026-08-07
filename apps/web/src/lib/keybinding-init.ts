@@ -135,7 +135,7 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'global:zen-mode',
       scope: 'global',
-      keys: [...leader, { key: 'i' }, { key: 'i' }],
+      keys: L('z'),
       description: 'Toggle zen mode',
       group: 'Global',
       when: overviewClosed,
@@ -144,7 +144,7 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'global:flash-mode',
       scope: 'global',
-      keys: L('z'),
+      keys: L('s'),
       description: 'Flash: label interactive items',
       group: 'Global',
       when: overviewClosed,
@@ -221,7 +221,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:split-down',
       scope: 'workspace',
-      keys: L('s'),
+      keys: L('c'),
       description: 'Split pane down',
       group: 'Layout',
       action: () => {

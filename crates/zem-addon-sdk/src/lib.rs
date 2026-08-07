@@ -13,4 +13,5 @@ pub use builders::{
 };
 pub use context::AddonContext;
 pub use init::init;
+pub use manifest::generate_manifest as manifest_generator;
 pub use zem_addon_protocol::{AddonError, OutputEvent};

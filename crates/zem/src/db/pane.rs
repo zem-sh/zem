@@ -8,7 +8,7 @@ impl Database {
         let extra_str = pane.extra.to_string();
         if pane.id == 0 {
             let row = sqlx::query(
-                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at",
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, temp_name, temp_icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -25,12 +25,14 @@ impl Database {
             .bind(extra_str.as_str())
             .bind(pane.collection.as_deref())
             .bind(pane.pinned)
+            .bind(pane.temp_name.as_deref())
+            .bind(pane.temp_icon.as_deref())
             .fetch_one(&self.pool)
             .await?;
             Ok(pane_from_row(&row)?)
         } else {
             let row = sqlx::query(
-                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14, pinned = ?15 WHERE id = ?16 RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at",
+                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14, pinned = ?15, temp_name = ?16, temp_icon = ?17 WHERE id = ?18 RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -47,6 +49,8 @@ impl Database {
             .bind(extra_str.as_str())
             .bind(pane.collection.as_deref())
             .bind(pane.pinned)
+            .bind(pane.temp_name.as_deref())
+            .bind(pane.temp_icon.as_deref())
             .bind(pane.id)
             .fetch_optional(&self.pool)
             .await?;
@@ -58,7 +62,7 @@ impl Database {
     }
 
     pub async fn get_pane(&self, id: i32) -> Result<Option<Pane>> {
-        let row = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at FROM panes WHERE id = ?1")
+        let row = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -69,7 +73,7 @@ impl Database {
     }
 
     pub async fn list_panes(&self, project_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
             .bind(project_id)
             .fetch_all(&self.pool)
             .await?;
@@ -81,7 +85,7 @@ impl Database {
     }
 
     pub async fn list_panes_by_tab(&self, tab_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
             .bind(tab_id)
             .fetch_all(&self.pool)
             .await?;
@@ -93,7 +97,7 @@ impl Database {
     }
 
     pub async fn list_pane_meta(&self, project_id: i32) -> Result<Vec<PaneMeta>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
             .bind(project_id)
             .fetch_all(&self.pool)
             .await?;
@@ -105,7 +109,7 @@ impl Database {
     }
 
     pub async fn list_pane_meta_by_tab(&self, tab_id: i32) -> Result<Vec<PaneMeta>> {
-        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
             .bind(tab_id)
             .fetch_all(&self.pool)
             .await?;
@@ -289,5 +293,51 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    pub async fn set_pane_temp_name(&self, pane_id: i32, name: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE panes SET temp_name = ?1 WHERE id = ?2")
+            .bind(name)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_pane_temp_icon(&self, pane_id: i32, icon: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE panes SET temp_icon = ?1 WHERE id = ?2")
+            .bind(icon)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Set the pane's user-facing icon column (`None` clears it). Only the
+    /// user's own choice belongs here — the addon-declared default icon is
+    /// applied/removed by the temp-icon machinery instead.
+    pub async fn set_pane_icon(&self, pane_id: i32, icon: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE panes SET icon = ?1 WHERE id = ?2")
+            .bind(icon)
+            .bind(pane_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Clear the user-facing icon where it is just the pane kind's declared
+    /// default (auto-applied at creation) while a dynamic temp icon is active
+    /// — the temp icon must win the resolved display; only a genuinely
+    /// user-set icon may override it. Startup repair for panes that predate
+    /// the temp-icon feature.
+    pub async fn clear_default_pane_icons(&self, kind: &str, default_icon: &str) -> Result<u64> {
+        let result = sqlx::query(
+            "UPDATE panes SET icon = NULL WHERE kind = ?1 AND icon = ?2 AND temp_icon IS NOT NULL AND temp_icon != ''",
+        )
+        .bind(kind)
+        .bind(default_icon)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
     }
 }

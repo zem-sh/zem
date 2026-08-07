@@ -11,6 +11,7 @@ export type CollectionPane = {
   cwd: string | null
   status: string
   collections: string[]
+  extra?: Record<string, unknown>
 }
 
 export function CollectionBody({

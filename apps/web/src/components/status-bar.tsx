@@ -4,6 +4,7 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useConnectionStore } from '@/store/connection-store'
+import { useFlashStore } from '@/store/flash-store'
 import { Button } from './ui/button'
 import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
 import { GitBranch } from '@mynaui/icons-react'
@@ -106,10 +107,13 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const statusColor = status === 'DRAGGING' ? 'text-orange-500' : 'text-foreground'
   const isZemMode = pending !== null && pending.length > 0
   const visualLabel = selectMode === 'VISUAL_LINE' ? 'VISUAL LINE' : selectMode === 'VISUAL' ? 'VISUAL' : null
-  const modeLabel_ = zemxActive ? 'ZEMX' : visualLabel ?? (isZemMode ? 'ZEM' : status)
-  const modeColor = zemxActive
+  const flashActive = useFlashStore(s => s.active)
+  const modeLabel_ = flashActive ? 'FLASH' : zemxActive ? 'ZEMX' : visualLabel ?? (isZemMode ? 'ZEM' : status)
+  const modeColor = flashActive
     ? 'text-primary font-semibold tracking-wider'
-    : isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
+    : zemxActive
+      ? 'text-primary font-semibold tracking-wider'
+      : isZemMode ? 'text-amber-400 font-semibold tracking-wider' : statusColor
 
   return (
     <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>

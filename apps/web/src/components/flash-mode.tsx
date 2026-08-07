@@ -22,6 +22,10 @@ export function FlashMode() {
   useEffect(() => {
     if (!active) return
 
+    // Any mouse press exits flash mode: the overlay is pointer-events-none so
+    // the click also reaches whatever is underneath, then flash stands down.
+    const onMouseDown = () => exitFlash()
+
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
 
@@ -66,7 +70,11 @@ export function FlashMode() {
     }
 
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    window.addEventListener('mousedown', onMouseDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('mousedown', onMouseDown, true)
+    }
   }, [active])
 
   // Keep labels glued to their elements across scroll/resize.

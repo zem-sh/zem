@@ -254,6 +254,8 @@ pub struct StatusElementBody {
     pub element_type: String,
     pub value: String,
     pub color: String,
+    #[serde(default)]
+    pub data: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, ToSchema)]

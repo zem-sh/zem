@@ -123,7 +123,7 @@ pub async fn get_addon_manifest(
                 "location": a.location,
                 "requires_write": a.requires_write,
                 "view": a.view.into_iter().map(|e| serde_json::json!({
-                    "type": e.element_type, "value": e.value, "color": e.color,
+                    "type": e.element_type, "value": e.value, "color": e.color, "data": e.data,
                 })).collect::<Vec<_>>(),
                 "options_json": a.options_json,
                 "badge": badge,
@@ -170,7 +170,7 @@ pub async fn get_addon_actions(
             "id": a.id,
             "requires_write": a.requires_write,
             "view": a.view.into_iter().map(|e| serde_json::json!({
-                "type": e.element_type, "value": e.value, "color": e.color,
+                "type": e.element_type, "value": e.value, "color": e.color, "data": e.data,
             })).collect::<Vec<_>>(),                "options_json": a.options_json,
                 "badge": badge,
                 "executable": a.executable,
@@ -208,7 +208,7 @@ pub async fn get_addon_action(
         "id": action.id,
         "requires_write": action.requires_write,
         "view": action.view.into_iter().map(|e| serde_json::json!({
-            "type": e.element_type, "value": e.value, "color": e.color,
+            "type": e.element_type, "value": e.value, "color": e.color, "data": e.data,
         })).collect::<Vec<_>>(),
         "options_json": action.options_json,
         "badge": badge,
@@ -317,7 +317,7 @@ pub async fn get_all_actions(
                         "id": a.id,
                         "requires_write": a.requires_write,
                         "view": a.view.into_iter().map(|e| serde_json::json!({
-                            "type": e.element_type, "value": e.value, "color": e.color,
+                            "type": e.element_type, "value": e.value, "color": e.color, "data": e.data,
                         })).collect::<Vec<_>>(),
                         "options_json": a.options_json,
                         "badge": badge,
@@ -563,6 +563,7 @@ pub async fn update_action(
             element_type: e.element_type,
             value: e.value,
             color: e.color,
+            data: e.data,
         })
         .collect();
 
@@ -607,6 +608,21 @@ pub async fn update_addon_settings(
     }
 
     ctx.db.set_addon_settings(&addon_id, &body.settings).await?;
+
+    // Notify the addon so settings apply live (no restart needed) — e.g. the
+    // terminal addon re-arms its agent detection registry on this event.
+    // `settings_changed` is broadcast to every addon process; each addon
+    // filters by its own addon_id. Delivery is spawned (the established
+    // pattern from `handle_set_cwd`) so a slow addon never stalls the admin's
+    // save response.
+    let addon_manager = ctx.addon_manager.clone();
+    let payload = serde_json::json!({
+        "addon_id": addon_id,
+        "settings": body.settings,
+    });
+    tokio::spawn(async move {
+        addon_manager.fire_app_event("settings_changed", &payload).await;
+    });
 
     Ok(axum::http::StatusCode::OK)
 }

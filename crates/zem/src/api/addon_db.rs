@@ -135,6 +135,8 @@ async fn handle_request(
         "set_status" => handle_set_status(db, event_tx, &params).await,
         "set_extra" => handle_set_extra(db, event_tx, &params).await,
         "get_extra" => handle_get_extra(db, &params).await,
+        "set_temp_name" => handle_set_temp_name(db, event_tx, &params).await,
+        "set_temp_icon" => handle_set_temp_icon(db, addon_manager, event_tx, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, event_tx, &params).await,
         "notify" => handle_notify(db, event_tx, &params).await,
         "update_action" => {
@@ -287,6 +289,22 @@ async fn handle_append_data(
     Ok(serde_json::Value::Null)
 }
 
+/// Broadcast a `pane_updated` event for a pane an addon just mutated so the
+/// frontend re-fetches the pane's current state.
+async fn broadcast_pane_updated(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    pane_id: i32,
+) {
+    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
+        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
+        let payload = serde_json::json!({
+            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+        });
+        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
+    }
+}
+
 async fn handle_set_status(
     db: &Database,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
@@ -302,14 +320,7 @@ async fn handle_set_status(
         .await
         .map_err(|e| e.to_string())?;
 
-    // Broadcast pane_updated event so frontend knows to re-fetch pane status
-    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
-        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
-        let payload = serde_json::json!({
-            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
-        });
-        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
-    }
+    broadcast_pane_updated(db, event_tx, pane_id).await;
 
     Ok(serde_json::Value::Null)
 }
@@ -326,14 +337,79 @@ async fn handle_set_extra(
         .await
         .map_err(|e| e.to_string())?;
 
-    // Broadcast pane_updated event so frontend knows to re-fetch pane extra
-    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
-        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
-        let payload = serde_json::json!({
-            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
-        });
-        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
+    broadcast_pane_updated(db, event_tx, pane_id).await;
+
+    Ok(serde_json::Value::Null)
+}
+
+async fn handle_set_temp_name(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    // An empty name clears the dynamic name so the pane falls back to its
+    // defaults again.
+    let value = if name.is_empty() { None } else { Some(name) };
+
+    db.set_pane_temp_name(pane_id, value)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    broadcast_pane_updated(db, event_tx, pane_id).await;
+
+    Ok(serde_json::Value::Null)
+}
+
+async fn handle_set_temp_icon(
+    db: &Database,
+    addon_manager: &Arc<AddonManager>,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    let icon = params.get("icon").and_then(|v| v.as_str()).unwrap_or("");
+    // An empty icon clears the dynamic icon so the pane falls back to its
+    // defaults again.
+    let value = if icon.is_empty() { None } else { Some(icon) };
+
+    // Snapshot the pane before the write: the restore-on-clear must know
+    // whether a temp icon was actually active.
+    let prior = db.get_pane(pane_id).await.map_err(|e| e.to_string())?;
+    let had_temp_icon = prior.as_ref().is_some_and(|p| p.temp_icon.is_some());
+
+    db.set_pane_temp_icon(pane_id, value)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // The pane's user-facing `icon` column doubles as the kind's *default*
+    // icon (auto-applied at creation). The dynamic temp icon must win over
+    // that default, but never over a genuinely user-chosen icon:
+    //   * setting a temp icon — clear the manual icon when it is just the
+    //     kind's default, so the temp icon shows;
+    //   * clearing a temp icon — restore the kind's default when the manual
+    //     icon is empty AND a temp icon was actually cleared (an addon calling
+    //     set_temp_icon("") unconditionally must not stamp the default onto a
+    //     pane whose icon the user intentionally removed).
+    if let Some(pane) = prior {
+        let default_icon = addon_manager.default_pane_icon(&pane.kind);
+        match (value, default_icon) {
+            (Some(_), Some(default)) => {
+                if pane.icon.as_deref() == Some(default.as_str()) {
+                    let _ = db.set_pane_icon(pane_id, None).await;
+                }
+            }
+            (None, Some(default)) => {
+                if had_temp_icon && pane.icon.is_none() {
+                    let _ = db.set_pane_icon(pane_id, Some(&default)).await;
+                }
+            }
+            _ => {}
+        }
     }
+
+    broadcast_pane_updated(db, event_tx, pane_id).await;
 
     Ok(serde_json::Value::Null)
 }
@@ -640,6 +716,7 @@ async fn handle_update_action(
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string(),
+                        data: e.get("data").cloned(),
                     })
                 })
                 .collect::<Vec<_>>()
@@ -662,6 +739,7 @@ async fn handle_update_action(
                 "type": e.element_type,
                 "value": e.value,
                 "color": e.color,
+                "data": e.data,
             })
         })
         .collect();
@@ -863,6 +941,187 @@ mod tests {
                 .is_err(),
             "no further events expected when a manual cwd is set"
         );
+
+        remove_db_files(&path);
+    }
+
+    /// The temp name/icon set by an addon lands in the DB, is exposed as the
+    /// pane's resolved display name (the user-set manual name wins when set),
+    /// and clears when an empty value is sent.
+    #[tokio::test]
+    async fn set_temp_name_icon_drives_resolved_display() {
+        let (db, path) = test_db().await;
+        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+
+        // The fixture creates the pane with a manual name ("Terminal"); clear
+        // it so the temp name drives the resolved display name.
+        let mut named = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        named.name = String::new();
+        db.upsert_pane(&named).await.expect("clear manual name");
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager = std::sync::Arc::new(AddonManager::empty());
+
+        handle_set_temp_name(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "name": "prod-server" }),
+        )
+        .await
+        .expect("set_temp_name succeeds");
+        handle_set_temp_icon(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "icon": "nerd:server" }),
+        )
+        .await
+        .expect("set_temp_icon succeeds");
+
+        // Without a manual name/icon, the temp values are the resolved ones.
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.temp_name.as_deref(), Some("prod-server"));
+        assert_eq!(pane.temp_icon.as_deref(), Some("nerd:server"));
+        assert_eq!(pane.resolved_name.as_deref(), Some("prod-server"));
+        assert_eq!(pane.resolved_icon.as_deref(), Some("nerd:server"));
+
+        // Both handlers broadcast pane_updated so clients re-fetch.
+        let mut saw_updates = 0;
+        while let Ok(event) = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            event_rx.recv(),
+        )
+        .await
+        .expect("timed out waiting for pane_updated")
+        {
+            assert_eq!(event.event_type, "pane_updated");
+            saw_updates += 1;
+            if saw_updates >= 2 {
+                break;
+            }
+        }
+        assert_eq!(saw_updates, 2);
+
+        // A user-set manual name wins over the temp name.
+        let mut manual = db.get_pane(pane_id).await.expect("get pane").expect("pane exists");
+        manual.name = "My Pane".to_string();
+        db.upsert_pane(&manual).await.expect("upsert pane");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.resolved_name.as_deref(), Some("My Pane"));
+        assert_eq!(pane.resolved_icon.as_deref(), Some("nerd:server"));
+
+        // An empty value clears the temp name, restoring the fallback chain.
+        handle_set_temp_name(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "name": "" }),
+        )
+        .await
+        .expect("clear temp_name succeeds");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.temp_name, None);
+        assert_eq!(pane.resolved_name.as_deref(), Some("My Pane"));
+
+        remove_db_files(&path);
+    }
+
+    /// A temp icon must beat the kind's *default* icon (auto-applied into the
+    /// manual `icon` column at creation) but never a genuinely user-chosen
+    /// icon; clearing the temp icon restores the default.
+    #[tokio::test]
+    async fn temp_icon_wins_over_kind_default_but_not_user_icon() {
+        let (db, path) = test_db().await;
+        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+
+        // Simulate the auto-applied default: create_pane stores the addon's
+        // declared default icon in the user-facing `icon` column.
+        let mut pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        pane.icon = Some("nerd:terminal".to_string());
+        db.upsert_pane(&pane).await.expect("apply default icon");
+
+        let (event_tx, _event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager =
+            std::sync::Arc::new(AddonManager::with_default_icon("terminal", "nerd:terminal"));
+
+        // Setting a temp icon clears the default-only manual icon so the temp
+        // icon wins the resolved display.
+        handle_set_temp_icon(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "icon": "agent:claude" }),
+        )
+        .await
+        .expect("set_temp_icon succeeds");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.icon, None, "default-only manual icon must be cleared");
+        assert_eq!(pane.resolved_icon.as_deref(), Some("agent:claude"));
+
+        // Clearing the temp icon restores the kind's default icon.
+        handle_set_temp_icon(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "icon": "" }),
+        )
+        .await
+        .expect("clear temp_icon succeeds");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.temp_icon, None);
+        assert_eq!(pane.icon.as_deref(), Some("nerd:terminal"));
+        assert_eq!(pane.resolved_icon.as_deref(), Some("nerd:terminal"));
+
+        // A genuinely user-chosen icon is never touched by the temp icon.
+        let mut pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        pane.icon = Some("emoji:🚀".to_string());
+        db.upsert_pane(&pane).await.expect("set user icon");
+        handle_set_temp_icon(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "icon": "agent:pi" }),
+        )
+        .await
+        .expect("set_temp_icon succeeds");
+        let pane = db
+            .get_pane(pane_id)
+            .await
+            .expect("get pane")
+            .expect("pane exists");
+        assert_eq!(pane.icon.as_deref(), Some("emoji:🚀"));
+        assert_eq!(pane.resolved_icon.as_deref(), Some("emoji:🚀"));
 
         remove_db_files(&path);
     }

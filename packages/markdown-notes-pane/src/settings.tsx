@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export interface NotesSettings {
   vimMode: boolean
+  autoClose: boolean
   fontSize: number
   fontFamily: string
   autoSave: boolean
@@ -9,6 +10,7 @@ export interface NotesSettings {
 
 const defaults: NotesSettings = {
   vimMode: true,
+  autoClose: true,
   fontSize: 13,
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
   autoSave: true,

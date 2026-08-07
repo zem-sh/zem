@@ -396,6 +396,10 @@ pub async fn create_pane_from_preset(
         pinned: false,
         created_at: String::new(),
         updated_at: String::new(),
+        temp_name: None,
+        temp_icon: None,
+        resolved_name: None,
+        resolved_icon: None,
     };
     let created = db.upsert_pane(&pane).await?;
     // Restore the snapshot membership as explicit per-pane assignments so the

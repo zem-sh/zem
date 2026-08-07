@@ -173,7 +173,7 @@ export function PresenceMenu() {
         }
       }}
     >
-      <PopoverTrigger render={<Button size="icon-lg" variant="ghost" className="w-auto px-1.5" />}>
+      <PopoverTrigger render={<Button size="icon-lg" variant="ghost" className="w-auto px-1.5" title="Workspace members" />}>
         {onlineSorted.length > 0 ? (
           <AvatarGroup className="pr-0.5">
             {onlineSorted.slice(0, 3).map(u => (

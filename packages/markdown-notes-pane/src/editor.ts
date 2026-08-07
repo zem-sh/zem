@@ -19,6 +19,7 @@ import { codeBlockPlugin } from './code-block'
 import { calloutPlugin } from './callout'
 import { useNotesSettings } from './settings'
 import { vim } from '@replit/codemirror-vim'
+import { autoCloseInputHandler } from './auto-close'
 
 const externalUpdate = Annotation.define<boolean>()
 
@@ -560,11 +561,13 @@ export function useMarkdownEditor(
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const vimCompartmentRef = useRef(new Compartment())
+  const autoCloseCompartmentRef = useRef(new Compartment())
   onChangeRef.current = onChange
   onSaveRef.current = onSave
 
   const extensions = useMemo(() => [
           vimCompartmentRef.current.of(settings.vimMode ? vim() : []),
+          autoCloseCompartmentRef.current.of(settings.autoClose ? autoCloseInputHandler : []),
           history(),
           keymap.of(historyKeymap),
           drawSelection(),

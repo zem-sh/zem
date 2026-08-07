@@ -14,7 +14,8 @@ import { ScrollFade } from "./scroll-fade"
 import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid } from '@mynaui/icons-react'
 import { useProjectsTree, createProject, deleteProject, createPane, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { resolvePaneTitle, useResolvedPaneTitle } from '@/lib/pane-title'
+import { resolvePaneTitle } from '@/lib/pane-title'
+import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
 import { ProjectSettingsDialog } from '@/components/dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -25,15 +26,42 @@ import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 function paneStatusColor(status: string) {
   switch (status) {
     case 'running': return 'text-green-500'
+    // Coding agents report `working` while actively working — cyan, distinct
+    // from a plain command's `running` green, so the agent's activity reads
+    // apart from a generic process at a glance.
+    case 'working': return 'text-cyan-500'
+    // Agent waiting for user input (permission prompt, etc.).
+    case 'blocked': return 'text-amber-500'
     case 'success': return 'text-blue-500'
     case 'error': return 'text-red-500'
     default: return 'text-muted-foreground/40'
   }
 }
 
+/**
+ * Compact subtext for panes running a coding agent: the agent's last
+ * error/question text only. The agent name is not repeated here — the pane's
+ * own title already carries it (the terminal addon drives the temp name) and
+ * the status text (right side of the row) is the single status display. Empty
+ * when there is no message to surface. Rendered inside the sidebar pane items
+ * (project list + collection groups).
+ */
+export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
+  if (!agent.message) return null
+  return (
+    <div className="mt-0.5 flex min-w-0 items-center pl-6 text-[10px] leading-none">
+      <span className="truncate text-muted-foreground/50" title={agent.message}>
+        {agent.message}
+      </span>
+    </div>
+  )
+}
+
 function paneDotColor(status: string) {
   switch (status) {
     case 'running': return 'bg-green-500'
+    case 'working': return 'bg-cyan-500'
+    case 'blocked': return 'bg-amber-500'
     case 'success': return 'bg-blue-500'
     case 'error': return 'bg-red-500'
     default: return 'bg-muted-foreground/40'
@@ -61,9 +89,10 @@ export function PaneItem({
   onContextMenu?: (e: React.MouseEvent) => void
   onOpenSettings?: () => void
 }) {
-  // Reactive so the sidebar follows live title pushes (e.g. the notes pane
-  // switching notes) instead of waiting for a tree refetch.
-  const title = useResolvedPaneTitle(pane)
+  // The title comes fully resolved from the server (resolved_name); the pane
+  // kind is the only fallback. Live changes arrive via `pane_updated` refetch.
+  const title = resolvePaneTitle(pane)
+  const agent = getPaneAgent(pane.extra)
   return (
     <div
       onMouseEnter={() => onHover(true)}
@@ -80,27 +109,33 @@ export function PaneItem({
       <div
         onClick={onFocusPane}
         onContextMenu={onContextMenu}
+        data-flash
+        data-flash-action="click"
+        data-flash-label={title}
         className={cn(
           'group/pane relative z-10 py-2 pl-4 pr-2 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
           isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
         )}
       >
-        <div className='relative  z-10 flex gap-2 items-center min-w-0 flex-1'>
-          <IconPicker
-            value={pane.icon}
-            onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
-          >
-            <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
-              {renderIconOrEmoji(pane.icon, Square)}
-            </div>
-          </IconPicker>
-          <span className="truncate">{title}</span>
-          {pane.pinned && (
-            <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
-          )}
-          {showProjectName && projectName && (
-            <span className='text-muted-foreground text-xs shrink-0'>({projectName})</span>
-          )}
+        <div className='relative z-10 flex min-w-0 flex-1 flex-col'>
+          <div className='flex items-center gap-2 min-w-0'>
+            <IconPicker
+              value={pane.icon}
+              onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})}
+            >
+              <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
+                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={Square} className='size-4' />
+              </div>
+            </IconPicker>
+            <span className="truncate">{title}</span>
+            {pane.pinned && (
+              <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
+            )}
+            {showProjectName && projectName && (
+              <span className='text-muted-foreground text-xs shrink-0'>({projectName})</span>
+            )}
+          </div>
+          {agent && <AgentStatusLine agent={agent} />}
         </div>
         <div className='relative z-10 flex items-center gap-1.5 px-1 h-full shrink-0 group-hover/pane:opacity-0'>
           <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
@@ -331,6 +366,9 @@ function ProjectItem({
                 </IconPicker>
                 <span
                   className="truncate min-w-0 flex-1 cursor-pointer"
+                  data-flash
+                  data-flash-action="click"
+                  data-flash-label={project.name}
                   onClick={(e) => {
                     e.stopPropagation()
                     onSelectProject(origIdx)
@@ -341,6 +379,9 @@ function ProjectItem({
                     e.stopPropagation()
                     setCollapseOpen(!collapseOpen)
                   }}
+                  data-flash
+                  data-flash-action="click"
+                  data-flash-label={collapseOpen ? `Collapse ${project.name}` : `Expand ${project.name}`}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
                   <ChevronRight

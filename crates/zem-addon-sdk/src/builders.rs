@@ -93,6 +93,24 @@ impl OperationKind {
 // Pane operation
 // ---------------------------------------------------------------------------
 
+/// An addon-declared collection registered on the server. Unlike a pane's
+/// default collection, declaring it here does not make every pane of an addon
+/// a member — membership is driven by rules or explicit assignment.
+#[derive(Debug, Clone)]
+pub struct AddonCollection {
+    pub id: String,
+    pub name: String,
+}
+
+impl AddonCollection {
+    pub fn new(id: &str, name: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            name: name.to_string(),
+        }
+    }
+}
+
 /// A named query or mutation exposed by a pane.
 pub struct PaneOperation {
     pub name: String,
@@ -468,6 +486,7 @@ pub struct Addon {
     pub min_zem_version: String,
     pub platforms: Vec<String>,
     pub panes: Vec<Pane>,
+    pub collections: Vec<AddonCollection>,
     pub app_events: Vec<Event>,
     pub actions: Vec<Action>,
     pub config_fields: Vec<ConfigField>,
@@ -491,6 +510,7 @@ impl Addon {
             min_zem_version: "0.1.0".to_string(),
             platforms: vec!["macos".into(), "linux".into()],
             panes: Vec::new(),
+            collections: Vec::new(),
             app_events: Vec::new(),
             actions: Vec::new(),
             config_fields: Vec::new(),
@@ -530,6 +550,13 @@ impl Addon {
         self.panes.push(pane);
         self
     }
+
+    /// Declare an addon-managed collection. The collection is registered on
+    /// the server under `<addon_id>:<id>` but does NOT default panes into it.
+    pub fn collection(mut self, id: &str, name: &str) -> Self {
+        self.collections.push(AddonCollection::new(id, name));
+        self
+    }
     pub fn event(mut self, event: Event) -> Self {
         self.app_events.push(event);
         self
@@ -540,6 +567,12 @@ impl Addon {
     }
     pub fn config(mut self, field: ConfigField) -> Self {
         self.config_fields.push(field);
+        self
+    }
+
+    /// Declare several config fields at once (e.g. a generated settings set).
+    pub fn configs(mut self, fields: Vec<ConfigField>) -> Self {
+        self.config_fields.extend(fields);
         self
     }
 

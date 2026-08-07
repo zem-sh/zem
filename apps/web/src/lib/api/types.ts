@@ -21,6 +21,10 @@ export interface Pane {
   kind: string
   name: string
   icon: string | null
+  /** Effective display name, resolved server-side (manual name → addon-set temp name). */
+  resolved_name: string | null
+  /** Effective display icon, resolved server-side (manual icon → addon-set temp icon). */
+  resolved_icon: string | null
   description: string | null
   cwd: string | null
   status: string
@@ -43,6 +47,10 @@ export interface PaneMeta {
   kind: string
   name: string
   icon: string | null
+  /** Effective display name, resolved server-side (manual name → addon-set temp name). */
+  resolved_name: string | null
+  /** Effective display icon, resolved server-side (manual icon → addon-set temp icon). */
+  resolved_icon: string | null
   description: string | null
   cwd: string | null
   status: string
@@ -194,7 +202,7 @@ export interface AddonAction {
   location: string
   requires_write: boolean
   executable: boolean
-  view: Array<{ type: string; value: string; color: string }>
+  view: Array<{ type: string; value: string; color: string; data?: { pane_id?: number; title?: string } | null }>
   options_json: string
   badge?: { value: string; color: string }
   ui_action?: { type?: 'click' | 'select'; command?: string; current_value?: string; options?: Array<{ value: string; label: string }> }

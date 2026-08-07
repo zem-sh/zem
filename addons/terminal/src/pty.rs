@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio::sync::Mutex;
 
+use crate::agent::AgentDetector;
 use crate::scrollback::ScrollbackBuffer;
 
 pub struct PtySession {
@@ -14,6 +15,9 @@ pub struct PtySession {
     pub reader_running: Arc<std::sync::atomic::AtomicBool>,
     pub scrollback: Arc<Mutex<ScrollbackBuffer>>,
     pub cwd: Arc<Mutex<Option<String>>>,
+    /// Agent detection state fed by the reader thread (output tail + OSC 133
+    /// command markers) and polled by the session-level watch loop.
+    pub agent: Arc<Mutex<AgentDetector>>,
 }
 
 pub struct PtyParts {
@@ -81,6 +85,102 @@ pub fn open_pty(
     })
 }
 
+/// Parses OSC 0/2 terminal-title sequences (`ESC ] 0;... BEL|ST`) out of the
+/// raw PTY stream, accumulating payloads that span read-chunk boundaries.
+/// Claude/Codex write their working spinner / idle marker into the title, so
+/// this is a primary agent-status signal (see `AgentDetector::on_title`).
+pub struct OscTitleParser {
+    /// Bytes of the in-flight OSC payload (after `ESC ]`), if any.
+    partial: Option<Vec<u8>>,
+}
+
+impl OscTitleParser {
+    pub fn new() -> Self {
+        Self { partial: None }
+    }
+
+    /// Feed one chunk of raw PTY bytes. Returns the title when a complete
+    /// title sequence (OSC 0 or 2) terminated in this chunk.
+    pub fn feed(&mut self, data: &[u8]) -> Option<String> {
+        let mut result = None;
+        let mut i = 0;
+        while i < data.len() {
+            if self.partial.is_none() {
+                // Look for the next OSC start (`ESC ]`).
+                if data[i] == 0x1b && i + 1 < data.len() && data[i + 1] == b']' {
+                    self.partial = Some(Vec::new());
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            let byte = data[i];
+            if byte == 0x07 {
+                // BEL terminates the sequence.
+                let payload = self.partial.take().unwrap_or_default();
+                if let Some(title) = finish_osc_title(&payload) {
+                    result = Some(title);
+                }
+                i += 1;
+            } else if byte == 0x1b {
+                if i + 1 < data.len() && data[i + 1] == b'[' {
+                    // Embedded CSI (e.g. color codes) inside the payload —
+                    // skip it so it doesn't corrupt the title.
+                    i += 2;
+                    while i < data.len() {
+                        let b = data[i];
+                        i += 1;
+                        if (b'@'..=b'~').contains(&b) {
+                            break;
+                        }
+                    }
+                } else if i + 1 < data.len() && data[i + 1] == b'\\' {
+                    // ST (`ESC \`) terminates the sequence.
+                    let payload = self.partial.take().unwrap_or_default();
+                    if let Some(title) = finish_osc_title(&payload) {
+                        result = Some(title);
+                    }
+                    i += 2;
+                } else {
+                    // A lone ESC inside a sequence: treat it as broken, drop it.
+                    self.partial = None;
+                    i += 1;
+                }
+            } else if let Some(buf) = self.partial.as_mut() {
+                if buf.len() < 4096 {
+                    buf.push(byte);
+                }
+                i += 1;
+            }
+        }
+        result
+    }
+}
+
+/// Convert a completed OSC payload into a sanitized title, but only for title
+/// sequences (command `0` or `2`). Non-title OSCs (7, 9, 1337, ...) yield None.
+fn finish_osc_title(payload: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(payload).ok()?;
+    let rest = text.strip_prefix("0;").or_else(|| text.strip_prefix("2;"))?;
+    let mut out = String::new();
+    for ch in rest.chars() {
+        if ch.is_control() {
+            continue;
+        }
+        out.push(ch);
+        if out.chars().count() >= 256 {
+            break;
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
 pub fn spawn_reader(
     pane_id: i32,
     mut reader: Box<dyn Read + Send>,
@@ -90,11 +190,13 @@ pub fn spawn_reader(
     cwd: Arc<Mutex<Option<String>>>,
     cwd_tx: tokio::sync::mpsc::Sender<String>,
     status_tx: tokio::sync::mpsc::Sender<crate::osc::Osc1337Event>,
+    agent: Arc<Mutex<AgentDetector>>,
 ) {
     std::thread::Builder::new()
         .name(format!("pty-reader-{}", pane_id))
         .spawn(move || {
             let mut buf = [0u8; 8192];
+            let mut title_parser = OscTitleParser::new();
             loop {
                 if !reader_running.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
@@ -103,6 +205,9 @@ pub fn spawn_reader(
                     Ok(0) => break,
                     Ok(n) => {
                         let data = buf[..n].to_vec();
+                        if let Some(title) = title_parser.feed(&data) {
+                            agent.blocking_lock().on_title(title);
+                        }
                         if let Some(new_cwd) = crate::osc::detect_osc7_cwd(&data) {
                             let mut cwd = cwd.blocking_lock();
                             *cwd = Some(new_cwd.clone());
@@ -110,11 +215,22 @@ pub fn spawn_reader(
                             let _ = cwd_tx.blocking_send(new_cwd);
                         }
                         for event in crate::osc::detect_osc1337(&data) {
+                            // Command *ends* feed the detector's last_exit (for
+                            // exit-failure detection after the agent is gone).
+                            // Command starts are deliberately ignored — the
+                            // agent launch itself is a foreground command that
+                            // only ends when the agent exits.
+                            if let crate::osc::Osc1337Event::CmdEnd(code) = &event {
+                                agent.blocking_lock().on_cmd_end(*code);
+                            }
                             let _ = status_tx.blocking_send(event);
                         }
                         {
                             let mut sb = scrollback.blocking_lock();
                             sb.write(&data);
+                        }
+                        {
+                            agent.blocking_lock().feed_output(&data);
                         }
                         let _ = output_tx.send(zem_addon_sdk::OutputEvent {
                             data,
@@ -135,12 +251,80 @@ pub fn spawn_reader(
         .expect("failed to spawn reader thread");
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn osc_title_osc0_bel_terminated() {
+        let mut p = OscTitleParser::new();
+        assert_eq!(
+            p.feed("\x1b]0;⠋ ⚡ claude code\x07".as_bytes()),
+            Some("⠋ ⚡ claude code".to_string())
+        );
+    }
+
+    #[test]
+    fn osc_title_osc2_st_terminated() {
+        let mut p = OscTitleParser::new();
+        assert_eq!(
+            p.feed("\x1b]2;✳ Claude Code\x1b\\".as_bytes()),
+            Some("✳ Claude Code".to_string())
+        );
+    }
+
+    #[test]
+    fn osc_title_spans_chunk_boundary() {
+        let mut p = OscTitleParser::new();
+        // First chunk ends mid-sequence.
+        assert_eq!(p.feed("prefix \x1b]0;⠋ ⚡ c".as_bytes()), None);
+        // Second chunk completes it.
+        assert_eq!(
+            p.feed("laude code\x07 rest".as_bytes()),
+            Some("⠋ ⚡ claude code".to_string())
+        );
+        // The trailing " rest" is ordinary text — no lingering state.
+        assert_eq!(p.feed(" more".as_bytes()), None);
+    }
+
+    #[test]
+    fn non_title_osc_is_ignored() {
+        let mut p = OscTitleParser::new();
+        // OSC 7 (cwd), OSC 9 (progress), OSC 1337 (zem commands) — none are titles.
+        assert_eq!(p.feed("\x1b]7;file:///tmp\x07".as_bytes()), None);
+        assert_eq!(p.feed("\x1b]9;4;1;0\x07".as_bytes()), None);
+        assert_eq!(p.feed("\x1b]1337;CmdStart\x07".as_bytes()), None);
+        // A real title after them is still captured.
+        assert_eq!(
+            p.feed("\x1b]0;claude code\x07".as_bytes()),
+            Some("claude code".to_string())
+        );
+    }
+
+    #[test]
+    fn empty_title_yields_none() {
+        let mut p = OscTitleParser::new();
+        assert_eq!(p.feed("\x1b]0;\x07".as_bytes()), None);
+        assert_eq!(p.feed("\x1b]2;   \x1b\\".as_bytes()), None);
+    }
+
+    #[test]
+    fn control_chars_are_stripped_from_title() {
+        let mut p = OscTitleParser::new();
+        assert_eq!(
+            p.feed("\x1b]0;⠋ \u{1b}[31mred\u{1b}[0m\x07".as_bytes()),
+            Some("⠋ red".to_string())
+        );
+    }
+}
+
 impl PtySession {
     pub fn new(_pane_id: i32, initial_cwd: &str, parts: PtyParts, scrollback_size: usize) -> Self {
         let (output_tx, _) = broadcast::channel::<zem_addon_sdk::OutputEvent>(1024);
         let reader_running = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let scrollback = Arc::new(Mutex::new(ScrollbackBuffer::new(scrollback_size)));
         let cwd = Arc::new(Mutex::new(Some(initial_cwd.to_string())));
+        let agent = Arc::new(Mutex::new(AgentDetector::new()));
 
         Self {
             writer: parts.writer,
@@ -150,6 +334,7 @@ impl PtySession {
             reader_running,
             scrollback,
             cwd,
+            agent,
         }
     }
 

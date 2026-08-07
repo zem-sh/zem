@@ -25,6 +25,24 @@ pub struct PaneMeta {
     pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
+    /// Dynamically-set display name (e.g. from an addon based on pane state).
+    /// Internal — never exposed to clients; the server resolves and exposes
+    /// `resolved_name` instead.
+    #[serde(skip_serializing, default)]
+    pub temp_name: Option<String>,
+    /// Dynamically-set display icon (e.g. from an addon based on pane state).
+    /// Internal — never exposed to clients; the server resolves and exposes
+    /// `resolved_icon` instead.
+    #[serde(skip_serializing, default)]
+    pub temp_icon: Option<String>,
+    /// The effective display name, resolved server-side (manual `name` →
+    /// `temp_name`). Computed for API responses; not persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub resolved_name: Option<String>,
+    /// The effective display icon, resolved server-side (manual `icon` →
+    /// `temp_icon`). Computed for API responses; not persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub resolved_icon: Option<String>,
 }
 
 impl From<Pane> for PaneMeta {
@@ -49,8 +67,32 @@ impl From<Pane> for PaneMeta {
             pinned: p.pinned,
             created_at: p.created_at,
             updated_at: p.updated_at,
+            temp_name: p.temp_name,
+            temp_icon: p.temp_icon,
+            resolved_name: p.resolved_name,
+            resolved_icon: p.resolved_icon,
         }
     }
+}
+
+/// Resolve the effective display name for a pane: the user-set manual `name`
+/// wins; otherwise the dynamically-set `temp_name` (e.g. what an addon last
+/// recorded) is used. This is the single source of truth — clients never
+/// resolve it themselves.
+pub fn resolve_pane_display_name(manual: &str, temp: Option<&str>) -> Option<String> {
+    if !manual.is_empty() {
+        return Some(manual.to_string());
+    }
+    temp.filter(|t| !t.is_empty()).map(|t| t.to_string())
+}
+
+/// Resolve the effective display icon for a pane: the user-set manual `icon`
+/// wins; otherwise the dynamically-set `temp_icon` is used.
+pub fn resolve_pane_display_icon(manual: Option<&str>, temp: Option<&str>) -> Option<String> {
+    if let Some(icon) = manual.filter(|i| !i.is_empty()) {
+        return Some(icon.to_string());
+    }
+    temp.filter(|t| !t.is_empty()).map(|t| t.to_string())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -76,6 +118,24 @@ pub struct Pane {
     pub pinned: bool,
     pub created_at: String,
     pub updated_at: String,
+    /// Dynamically-set display name (e.g. from an addon based on pane state).
+    /// Internal — never exposed to clients; the server resolves and exposes
+    /// `resolved_name` instead.
+    #[serde(skip_serializing, default)]
+    pub temp_name: Option<String>,
+    /// Dynamically-set display icon (e.g. from an addon based on pane state).
+    /// Internal — never exposed to clients; the server resolves and exposes
+    /// `resolved_icon` instead.
+    #[serde(skip_serializing, default)]
+    pub temp_icon: Option<String>,
+    /// The effective display name, resolved server-side (manual `name` →
+    /// `temp_name`). Computed for API responses; not persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub resolved_name: Option<String>,
+    /// The effective display icon, resolved server-side (manual `icon` →
+    /// `temp_icon`). Computed for API responses; not persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub resolved_icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
@@ -83,6 +143,11 @@ pub struct Pane {
 pub enum PaneStatus {
     Idle,
     Running,
+    /// A coding agent is actively working (the terminal addon drives this, so
+    /// an agent is distinguishable from a generic command's `Running`).
+    Working,
+    /// A coding agent is waiting for the user (permission prompt, etc.).
+    Blocked,
     Error,
     Success,
 }
@@ -92,6 +157,8 @@ impl std::fmt::Display for PaneStatus {
         match self {
             PaneStatus::Idle => write!(f, "idle"),
             PaneStatus::Running => write!(f, "running"),
+            PaneStatus::Working => write!(f, "working"),
+            PaneStatus::Blocked => write!(f, "blocked"),
             PaneStatus::Error => write!(f, "error"),
             PaneStatus::Success => write!(f, "success"),
         }
@@ -104,6 +171,8 @@ impl std::str::FromStr for PaneStatus {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "running" => Ok(PaneStatus::Running),
+            "working" => Ok(PaneStatus::Working),
+            "blocked" => Ok(PaneStatus::Blocked),
             "error" => Ok(PaneStatus::Error),
             "success" => Ok(PaneStatus::Success),
             _ => Ok(PaneStatus::Idle),
@@ -134,6 +203,59 @@ impl Pane {
             pinned: false,
             created_at: now.clone(),
             updated_at: now,
+            temp_name: None,
+            temp_icon: None,
+            resolved_name: None,
+            resolved_icon: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_name_wins_over_temp_name() {
+        assert_eq!(
+            resolve_pane_display_name("Manual", Some("temp")).as_deref(),
+            Some("Manual")
+        );
+    }
+
+    #[test]
+    fn empty_manual_name_falls_back_to_temp_name() {
+        assert_eq!(
+            resolve_pane_display_name("", Some("temp")).as_deref(),
+            Some("temp")
+        );
+    }
+
+    #[test]
+    fn empty_temp_name_is_ignored() {
+        assert_eq!(resolve_pane_display_name("", Some("")), None);
+        assert_eq!(resolve_pane_display_name("", None), None);
+    }
+
+    #[test]
+    fn manual_icon_wins_over_temp_icon() {
+        assert_eq!(
+            resolve_pane_display_icon(Some("nerd:terminal"), Some("nerd:server")).as_deref(),
+            Some("nerd:terminal")
+        );
+    }
+
+    #[test]
+    fn missing_manual_icon_uses_temp_icon() {
+        assert_eq!(
+            resolve_pane_display_icon(None, Some("nerd:server")).as_deref(),
+            Some("nerd:server")
+        );
+    }
+
+    #[test]
+    fn empty_icons_fall_through() {
+        assert_eq!(resolve_pane_display_icon(Some(""), Some("")), None);
+        assert_eq!(resolve_pane_display_icon(None, None), None);
     }
 }
