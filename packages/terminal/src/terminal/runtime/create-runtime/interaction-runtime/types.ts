@@ -98,6 +98,7 @@ export type RuntimeInteraction = {
   positionToPixel: (event: { clientX: number; clientY: number }) => { x: number; y: number };
   selectWordAtClientPoint: (clientX: number, clientY: number) => boolean;
   clearSelection: () => void;
+  scrollViewportByLines: (lines: number) => void;
   updateImePosition: (
     cursor: { row: number; col: number } | null | undefined,
     cellW: number,

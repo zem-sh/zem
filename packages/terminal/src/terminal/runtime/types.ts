@@ -386,6 +386,8 @@ export type TerminalApp = {
   setMouseMode: (value: MouseMode) => void;
   /** Return current mouse reporting status. */
   getMouseStatus: () => ReturnType<InputHandler["getMouseStatus"]>;
+  /** Return the active terminal cursor in zero-based viewport coordinates. */
+  getCursorPosition: () => { row: number; col: number } | null;
   /** Copy the current text selection to the clipboard. */
   copySelectionToClipboard: () => Promise<boolean>;
   /** Paste clipboard contents into the terminal. */
@@ -420,4 +422,16 @@ export type TerminalApp = {
   getShaderStages: () => TerminalShaderStage[];
   /** Extract all scrollback text from the terminal. */
   getScrollbackText: () => string;
+  /** Scroll the terminal viewport by N lines (positive = scroll back/up). */
+  scrollViewport: (lines: number) => void;
+  /** Get scrollback buffer info: total lines, viewport offset, visible line count. */
+  getScrollbackInfo: () => { totalLines: number; viewportOffset: number; viewportLen: number };
+  /** Programmatically set the terminal text selection. */
+  setSelection: (anchor: { row: number; col: number }, focus: { row: number; col: number }) => void;
+  /** Clear the current text selection. */
+  clearSelection: () => void;
+  /** Get the current selection text (without copying to clipboard). */
+  getSelectedText: () => string;
+  /** Get visible viewport lines as trimmed text strings (one per row). */
+  getViewportText: () => string[];
 };

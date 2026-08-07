@@ -361,6 +361,7 @@ export function createRuntimeInteraction(
     positionToPixel,
     selectWordAtClientPoint,
     clearSelection,
+    scrollViewportByLines: scrollbarRuntime.scrollViewportByLines,
     updateImePosition,
     syncScrollbar: scrollbarRuntime.syncScrollbar,
     bindCanvasEvents,

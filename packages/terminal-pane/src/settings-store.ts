@@ -19,6 +19,10 @@ interface TerminalSettingsState {
   themeNames: string[]
   mouseMode: 'auto' | 'on' | 'off'
   transparentBackground: boolean
+  vimModeEnabled: boolean
+  jkTriggerMs: number
+  vimTriggerSequence: string
+  yankExitsVimMode: boolean
   activeShaders: ShaderPreset[]
   demoKind: DemoKind
   fontHint: string
@@ -35,6 +39,10 @@ interface TerminalSettingsState {
   setThemeNames: (v: string[]) => void
   setMouseMode: (v: 'auto' | 'on' | 'off') => void
   setTransparentBackground: (v: boolean) => void
+  setVimModeEnabled: (v: boolean) => void
+  setJkTriggerMs: (v: number) => void
+  setVimTriggerSequence: (v: string) => void
+  setYankExitsVimMode: (v: boolean) => void
   toggleShader: (v: ShaderPreset) => void
   setDemoKind: (v: DemoKind) => void
   setFontHint: (v: string) => void
@@ -72,6 +80,10 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   themeNames: defaultThemeNames,
   mouseMode: 'auto',
   transparentBackground: true,
+  vimModeEnabled: true,
+  jkTriggerMs: 350,
+  vimTriggerSequence: 'jk',
+  yankExitsVimMode: true,
   activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
@@ -88,6 +100,14 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   setThemeNames: (v) => set({ themeNames: v }),
   setMouseMode: (v) => { saveToConfig('mouse_mode', v); set({ mouseMode: v }) },
   setTransparentBackground: (v) => { saveToConfig('transparent_background', v); set({ transparentBackground: v }) },
+  setVimModeEnabled: (v) => { saveToConfig('vim_mode_enabled', v); set({ vimModeEnabled: v }) },
+  setJkTriggerMs: (v) => { saveToConfig('jk_trigger_ms', v); set({ jkTriggerMs: v }) },
+  setVimTriggerSequence: (v) => {
+    const normalized = v.trim().toLowerCase()
+    saveToConfig('vim_trigger_sequence', normalized)
+    set({ vimTriggerSequence: normalized })
+  },
+  setYankExitsVimMode: (v) => { saveToConfig('yank_exits_vim_mode', v); set({ yankExitsVimMode: v }) },
   toggleShader: (v) => set(s => {
     const newShaders = s.activeShaders.includes(v)
       ? s.activeShaders.filter(p => p !== v)

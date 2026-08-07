@@ -299,6 +299,10 @@ export class Terminal implements TerminalPaneApi {
     return this.app.getMouseStatus();
   }
 
+  getCursorPosition(): { row: number; col: number } | null {
+    return this.app.getCursorPosition();
+  }
+
   copySelectionToClipboard(): Promise<boolean> {
     return this.app.copySelectionToClipboard();
   }
@@ -357,6 +361,30 @@ export class Terminal implements TerminalPaneApi {
 
   getScrollbackText(): string {
     return this.app.getScrollbackText();
+  }
+
+  scrollViewport(lines: number): void {
+    this.app.scrollViewport(lines);
+  }
+
+  getScrollbackInfo(): { totalLines: number; viewportOffset: number; viewportLen: number } {
+    return this.app.getScrollbackInfo();
+  }
+
+  setSelection(anchor: { row: number; col: number }, focus: { row: number; col: number }): void {
+    this.app.setSelection(anchor, focus);
+  }
+
+  clearSelection(): void {
+    this.app.clearSelection();
+  }
+
+  getSelectedText(): string {
+    return this.app.getSelectedText();
+  }
+
+  getViewportText(): string[] {
+    return this.app.getViewportText();
   }
 
   setShaderStages(stages: TerminalShaderStage[]): void {

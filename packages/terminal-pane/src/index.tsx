@@ -38,6 +38,7 @@ import { terminalLaunchSchema } from './launch-schema'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
 import { usePane, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
 import { createGrpcPtyTransport } from './ws-pty-transport'
+import { useTerminalVimMode } from './use-terminal-vim-mode'
 
 // Access the shared paneRegistry via the global bridge so CDN-loaded
 // bundles and the host app all use the same singleton.
@@ -163,6 +164,10 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   const activeTheme = useTerminalSettings(s => s.activeTheme)
   const mouseMode = useTerminalSettings(s => s.mouseMode)
   const transparentBackground = useTerminalSettings(s => s.transparentBackground)
+  const vimModeEnabled = useTerminalSettings(s => s.vimModeEnabled)
+  const jkTriggerMs = useTerminalSettings(s => s.jkTriggerMs)
+  const vimTriggerSequence = useTerminalSettings(s => s.vimTriggerSequence)
+  const yankExitsVimMode = useTerminalSettings(s => s.yankExitsVimMode)
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const { rootRef } = usePane(
@@ -177,6 +182,17 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       else if (action === 'paste') app.pasteFromClipboard()
     },
   )
+
+  const { vimActive, vimMode, scrollbackPercent } = useTerminalVimMode({
+    paneId,
+    isFocused,
+    terminalRef,
+    setSearchOpen,
+    vimModeEnabled,
+    jkTriggerMs,
+    vimTriggerSequence,
+    yankExitsVimMode,
+  })
 
   const queueResize = useCallback(() => {
     if (resizeRafRef.current) return
@@ -348,6 +364,8 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     const handler = (e: KeyboardEvent) => {
       if (e.repeat) return
       if (!isFocused) return
+      // Don't open search bar when vim mode is active (vim mode handles / key)
+      if (vimActive) return
       const isMac = navigator.platform.toLowerCase().includes('mac')
       const mod = isMac ? e.metaKey : e.ctrlKey
       if (mod && !e.altKey && e.key === '/') {
@@ -358,7 +376,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     }
     window.addEventListener('keydown', handler, { capture: true })
     return () => window.removeEventListener('keydown', handler, { capture: true })
-  }, [isFocused])
+  }, [isFocused, vimActive])
 
   const handleSearchQueryChange = useCallback((query: string) => {
     setSearchQuery(query)
@@ -407,6 +425,22 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   return (
     <div className="relative w-full h-full">
       <div ref={rootRef} className="w-full h-full" />
+      {/* Vim mode status bar */}
+      {vimActive && (
+        <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between px-2 py-0.5 text-xs font-mono"
+          style={{
+            background: vimMode === 'NORMAL' ? 'rgba(59,130,246,0.85)' : vimMode === 'VISUAL' ? 'rgba(168,85,247,0.85)' : 'rgba(239,68,68,0.85)',
+            color: '#fff',
+            backdropFilter: 'blur(4px)',
+            borderTop: '1px solid rgba(255,255,255,0.15)',
+          }}
+        >
+          <span className="font-semibold tracking-wider uppercase">
+            {vimMode === 'NORMAL' ? '-- NORMAL --' : vimMode === 'VISUAL' ? '-- VISUAL --' : '-- VISUAL LINE --'}
+          </span>
+          <span className="opacity-80 tabular-nums">{scrollbackPercent}%</span>
+        </div>
+      )}
       <TerminalSearchBar
         open={searchOpen}
         query={searchQuery}
@@ -490,6 +524,10 @@ export function register(): void {
       if (terminal.active_theme !== undefined) s.setActiveTheme(terminal.active_theme as string)
       if (terminal.mouse_mode !== undefined) s.setMouseMode(terminal.mouse_mode as 'auto' | 'on' | 'off')
       if (terminal.transparent_background !== undefined) s.setTransparentBackground(terminal.transparent_background as boolean)
+      if (terminal.vim_mode_enabled !== undefined) s.setVimModeEnabled(terminal.vim_mode_enabled as boolean)
+      if (terminal.jk_trigger_ms !== undefined) s.setJkTriggerMs(terminal.jk_trigger_ms as number)
+      if (terminal.vim_trigger_sequence !== undefined) s.setVimTriggerSequence(terminal.vim_trigger_sequence as string)
+      if (terminal.yank_exits_vim_mode !== undefined) s.setYankExitsVimMode(terminal.yank_exits_vim_mode as boolean)
       if (Array.isArray(terminal.active_shaders)) {
         const target = terminal.active_shaders as ShaderPreset[]
         const current = s.activeShaders

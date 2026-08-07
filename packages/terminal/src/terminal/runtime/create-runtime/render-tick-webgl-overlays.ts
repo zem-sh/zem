@@ -234,13 +234,13 @@ export function populateWebGLOverlays(ctx: WebGLTickContext) {
     }
   }
 
-  if (wasmExports && wasmHandle && wasmExports.terminal_scrollbar_total) {
-    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
-    const offset = wasmExports.terminal_scrollbar_offset
-      ? wasmExports.terminal_scrollbar_offset(wasmHandle)
+  if (wasmExports && wasmHandle && wasmExports.restty_scrollbar_total) {
+    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
+    const offset = wasmExports.restty_scrollbar_offset
+      ? wasmExports.restty_scrollbar_offset(wasmHandle)
       : 0;
-    const len = wasmExports.terminal_scrollbar_len
-      ? wasmExports.terminal_scrollbar_len(wasmHandle)
+    const len = wasmExports.restty_scrollbar_len
+      ? wasmExports.restty_scrollbar_len(wasmHandle)
       : rows;
     if (
       total !== scrollbarState.lastTotal ||

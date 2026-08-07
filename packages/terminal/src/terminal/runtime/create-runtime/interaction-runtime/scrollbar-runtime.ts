@@ -71,8 +71,8 @@ export function createScrollbarRuntime(options: CreateScrollbarRuntimeOptions): 
   const getViewportScrollOffset = () => {
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!wasmHandle || !wasmExports?.terminal_scrollbar_offset) return 0;
-    return wasmExports.terminal_scrollbar_offset(wasmHandle) || 0;
+    if (!wasmHandle || !wasmExports?.restty_scrollbar_offset) return 0;
+    return wasmExports.restty_scrollbar_offset(wasmHandle) || 0;
   };
 
   const shiftSelectionByRows = (deltaRows: number) => {
@@ -100,8 +100,7 @@ export function createScrollbarRuntime(options: CreateScrollbarRuntimeOptions): 
   const scrollViewportByLines = (lines: number) => {
     const wasm = getWasm();
     const wasmHandle = getWasmHandle();
-    const { cellH } = getGridState();
-    if (!getWasmReady() || !wasm || !wasmHandle || !cellH) return;
+    if (!getWasmReady() || !wasm || !wasmHandle) return;
     scrollRemainder += lines;
     const delta = Math.trunc(scrollRemainder);
     scrollRemainder -= delta;
@@ -156,11 +155,11 @@ export function createScrollbarRuntime(options: CreateScrollbarRuntimeOptions): 
     const wasm = getWasm();
     const wasmHandle = getWasmHandle();
     const wasmExports = getWasmExports();
-    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.terminal_scrollbar_total) return;
-    const total = wasmExports.terminal_scrollbar_total(wasmHandle) || 0;
-    const len = wasmExports.terminal_scrollbar_len ? wasmExports.terminal_scrollbar_len(wasmHandle) : 0;
-    const current = wasmExports.terminal_scrollbar_offset
-      ? wasmExports.terminal_scrollbar_offset(wasmHandle)
+    if (!getWasmReady() || !wasm || !wasmHandle || !wasmExports?.restty_scrollbar_total) return;
+    const total = wasmExports.restty_scrollbar_total(wasmHandle) || 0;
+    const len = wasmExports.restty_scrollbar_len ? wasmExports.restty_scrollbar_len(wasmHandle) : 0;
+    const current = wasmExports.restty_scrollbar_offset
+      ? wasmExports.restty_scrollbar_offset(wasmHandle)
       : 0;
     const maxOffset = Math.max(0, total - len);
     const clamped = clamp(Math.round(nextOffset), 0, maxOffset);

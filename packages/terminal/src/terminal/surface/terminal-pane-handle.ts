@@ -39,6 +39,7 @@ export type TerminalPaneApi = {
   isPtyConnected: () => boolean;
   setMouseMode: (value: MouseMode) => void;
   getMouseStatus: () => ReturnType<InputHandler["getMouseStatus"]>;
+  getCursorPosition: () => { row: number; col: number } | null;
   copySelectionToClipboard: () => Promise<boolean>;
   pasteFromClipboard: () => Promise<boolean>;
   selectWordAtClientPoint: (clientX: number, clientY: number) => boolean;
@@ -57,6 +58,12 @@ export type TerminalPaneApi = {
   getShaderStages: () => TerminalShaderStage[];
   getRawPane: () => TerminalSurface;
   getScrollbackText: () => string;
+  scrollViewport: (lines: number) => void;
+  getScrollbackInfo: () => { totalLines: number; viewportOffset: number; viewportLen: number };
+  setSelection: (anchor: { row: number; col: number }, focus: { row: number; col: number }) => void;
+  clearSelection: () => void;
+  getSelectedText: () => string;
+  getViewportText: () => string[];
 };
 
 /**
@@ -150,6 +157,10 @@ export class TerminalPaneHandle implements TerminalPaneApi {
     return this.resolveSurface().app.getMouseStatus();
   }
 
+  getCursorPosition(): { row: number; col: number } | null {
+    return this.resolveSurface().app.getCursorPosition();
+  }
+
   copySelectionToClipboard(): Promise<boolean> {
     return this.resolveSurface().app.copySelectionToClipboard();
   }
@@ -220,5 +231,29 @@ export class TerminalPaneHandle implements TerminalPaneApi {
 
   getScrollbackText(): string {
     return this.resolveSurface().app.getScrollbackText();
+  }
+
+  scrollViewport(lines: number): void {
+    this.resolveSurface().app.scrollViewport(lines);
+  }
+
+  getScrollbackInfo(): { totalLines: number; viewportOffset: number; viewportLen: number } {
+    return this.resolveSurface().app.getScrollbackInfo();
+  }
+
+  setSelection(anchor: { row: number; col: number }, focus: { row: number; col: number }): void {
+    this.resolveSurface().app.setSelection(anchor, focus);
+  }
+
+  clearSelection(): void {
+    this.resolveSurface().app.clearSelection();
+  }
+
+  getSelectedText(): string {
+    return this.resolveSurface().app.getSelectedText();
+  }
+
+  getViewportText(): string[] {
+    return this.resolveSurface().app.getViewportText();
   }
 }

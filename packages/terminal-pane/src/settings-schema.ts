@@ -186,6 +186,47 @@ function buildGroups(): PaneSettingsGroup[] {
     },
   ]
 
+  const vimFields: PaneSettingsField[] = [
+    {
+      type: 'toggle',
+      key: 'vimModeEnabled',
+      label: 'Vim Scrollback Mode',
+      description: 'Enable Ctrl+K / jk to navigate scrollback with vim keys',
+      value: s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setVimModeEnabled(v),
+    },
+    {
+      type: 'text',
+      key: 'vimTriggerSequence',
+      label: 'Vim Trigger Keys',
+      description: 'Fast key sequence to enter Vim mode',
+      value: s.vimTriggerSequence,
+      placeholder: 'jk',
+      disabled: !s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setVimTriggerSequence(v),
+    },
+    {
+      type: 'number',
+      key: 'jkTriggerMs',
+      label: 'Trigger Interval (ms)',
+      description: 'Max time between trigger keys (100–800 ms)',
+      value: s.jkTriggerMs,
+      min: 100,
+      max: 800,
+      disabled: !s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setJkTriggerMs(v),
+    },
+    {
+      type: 'toggle',
+      key: 'yankExitsVimMode',
+      label: 'Exit After Yank',
+      description: 'Leave Vim mode after copying a visual selection',
+      value: s.yankExitsVimMode,
+      disabled: !s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setYankExitsVimMode(v),
+    },
+  ]
+
   const shaderFields: PaneSettingsField[] = SHADER_PRESETS.map(([key, label, desc]) => ({
     type: 'toggle',
     key,
@@ -197,6 +238,7 @@ function buildGroups(): PaneSettingsGroup[] {
 
   return [
     { title: 'TERMINAL', fields: terminalFields },
+    { title: 'VIM MODE', fields: vimFields },
     { title: 'SHADERS', fields: shaderFields },
   ]
 }

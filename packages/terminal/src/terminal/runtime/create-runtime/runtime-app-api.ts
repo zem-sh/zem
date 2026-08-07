@@ -736,7 +736,6 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     const wasm = shared.wasm;
     const handle = shared.wasmHandle;
     const ex = wasm.exports;
-
     const totalLines = ex.restty_scrollbar_total?.(handle) ?? 0;
     const visibleLines = ex.restty_scrollbar_len?.(handle) ?? 0;
     const savedOffset = ex.restty_scrollbar_offset?.(handle) ?? 0;
@@ -744,8 +743,8 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
 
     if (!totalLines && !visibleLines) return "";
 
-    // Scroll to top
-    wasm.scrollViewport(handle, totalLines + visibleLines);
+    // Scroll to the top (Ghostty deltas are negative toward scrollback).
+    wasm.scrollViewport(handle, -savedOffset);
     wasm.renderUpdate(handle);
 
     const lines: string[] = [];
@@ -773,15 +772,91 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       remaining -= viewRows;
       if (remaining <= 0) break;
 
-      wasm.scrollViewport(handle, -viewRows);
+      wasm.scrollViewport(handle, viewRows);
       wasm.renderUpdate(handle);
     }
 
-    // Restore scroll position
-    wasm.scrollViewport(handle, -(totalLines + visibleLines - savedOffset));
+    // Restore the viewport's original offset from the top.
+    wasm.scrollViewport(handle, savedOffset);
     wasm.renderUpdate(handle);
 
     return lines.join("\n");
+  }
+
+  function scrollViewport(lines: number) {
+    if (!Number.isFinite(lines)) return;
+    // Reuse the interaction path so programmatic scrolling updates selection,
+    // search, link hover, scrollbar activity, and rendering consistently with
+    // wheel/native-scrollbar input.
+    interaction.scrollViewportByLines(Math.trunc(lines));
+  }
+
+  function getCursorPosition(): { row: number; col: number } | null {
+    const shared = readState();
+    if (!shared.wasm || !shared.wasmHandle || !shared.wasmExports) return null;
+    // Read the live active-screen cursor. The renderer intentionally caches a
+    // position while blinking, so its cached value can lag behind the actual
+    // terminal cursor used when Vim mode is entered.
+    const getCol = shared.wasmExports.terminal_active_cursor_x ?? shared.wasmExports.restty_active_cursor_x;
+    const getRow = shared.wasmExports.terminal_active_cursor_y ?? shared.wasmExports.restty_active_cursor_y;
+    if (!getCol || !getRow) return null;
+    const col = getCol(shared.wasmHandle);
+    const row = getRow(shared.wasmHandle);
+    if (Number.isFinite(col) && Number.isFinite(row)) return { row, col };
+
+    // Some older WASM builds expose both names but only implement the restty
+    // exports. Retry those explicitly if the preferred alias returned junk.
+    const fallbackCol = shared.wasmExports.restty_active_cursor_x?.(shared.wasmHandle);
+    const fallbackRow = shared.wasmExports.restty_active_cursor_y?.(shared.wasmHandle);
+    if (fallbackCol === undefined || fallbackRow === undefined) return null;
+    if (!Number.isFinite(fallbackCol) || !Number.isFinite(fallbackRow)) return null;
+    return { row: fallbackRow, col: fallbackCol };
+  }
+
+  function getScrollbackInfo() {
+    const shared = readState();
+    if (!shared.wasm || !shared.wasmHandle || !shared.wasmExports) {
+      return { totalLines: 0, viewportOffset: 0, viewportLen: 0 };
+    }
+    const ex = shared.wasmExports;
+    return {
+      totalLines: ex.restty_scrollbar_total?.(shared.wasmHandle) ?? 0,
+      viewportOffset: ex.restty_scrollbar_offset?.(shared.wasmHandle) ?? 0,
+      viewportLen: ex.restty_scrollbar_len?.(shared.wasmHandle) ?? 0,
+    };
+  }
+
+  function setSelection(anchor: { row: number; col: number }, focus: { row: number; col: number }) {
+    interaction.selectionState.active = true;
+    interaction.selectionState.dragging = false;
+    interaction.selectionState.anchor = anchor;
+    interaction.selectionState.focus = focus;
+    interaction.updateCanvasCursor();
+    writeState({ needsRender: true });
+  }
+
+  function clearTermSelection() {
+    interaction.clearSelection();
+  }
+
+  function getViewportText(): string[] {
+    const shared = readState();
+    if (!shared.wasm || !shared.wasmHandle) return [];
+    const rs = shared.wasm.getRenderState(shared.wasmHandle);
+    if (!rs || !rs.codepoints || !rs.rows || !rs.cols) return [];
+    const lines: string[] = [];
+    for (let r = 0; r < rs.rows; r++) {
+      let line = '';
+      for (let c = 0; c < rs.cols; c++) {
+        const cp = rs.codepoints[r * rs.cols + c];
+        // Preserve the terminal grid width. Vim horizontal motion must be
+        // able to traverse empty cells after the last printed character.
+        if (cp === 0 || cp < 0x20 || cp === 0x7f) line += ' ';
+        else line += String.fromCodePoint(cp);
+      }
+      lines.push(line);
+    }
+    return lines;
   }
 
   function createPublicApi(publicApiOptions: RuntimePublicApiOptions): TerminalApp {
@@ -810,6 +885,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       isPtyConnected: () => ptyTransport.isConnected(),
       setMouseMode,
       getMouseStatus,
+      getCursorPosition,
       copySelectionToClipboard,
       pasteFromClipboard,
       selectWordAtClientPoint: interaction.selectWordAtClientPoint,
@@ -827,6 +903,12 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       setShaderStages: publicApiOptions.setShaderStages,
       getShaderStages: publicApiOptions.getShaderStages,
       getScrollbackText,
+      scrollViewport,
+      getScrollbackInfo,
+      setSelection,
+      clearSelection: clearTermSelection,
+      getSelectedText: options.getSelectionText,
+      getViewportText,
     };
   }
 
