@@ -27,9 +27,12 @@ export function createTerminalAppSession(): TerminalAppSession {
       }
       return wasmPromise;
     },
-    getWebGPUCore: (canvas: HTMLCanvasElement) => {
+    getWebGPUCore: (canvas: HTMLCanvasElement, transparentBackground?: boolean) => {
       if (!webgpuCorePromise) {
-        webgpuCorePromise = initWebGPUCore(canvas);
+        webgpuCorePromise = initWebGPUCore(
+          canvas,
+          transparentBackground ? "premultiplied" : "opaque",
+        );
       }
       return webgpuCorePromise;
     },

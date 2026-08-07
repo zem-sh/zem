@@ -49,7 +49,10 @@ export type TerminalAppSession = {
   /** Lazily initialize and return the WASM module. */
   getWasm: () => Promise<TerminalWasm>;
   /** Lazily initialize and return the WebGPU renderer core for a canvas. */
-  getWebGPUCore: (canvas: HTMLCanvasElement) => Promise<WebGPUCoreState | null>;
+  getWebGPUCore: (
+    canvas: HTMLCanvasElement,
+    transparentBackground?: boolean,
+  ) => Promise<WebGPUCoreState | null>;
   /** Return the shared font resource store for this session/tab. */
   getFontResourceStore?: () => TerminalFontResourceStore;
   /** Subscribe to WASM log output. */
@@ -270,6 +273,12 @@ export type TerminalAppOptions = {
    * - linear-corrected: linear-space with gamma correction
    */
   alphaBlending?: "native" | "linear" | "linear-corrected";
+  /**
+   * Render the terminal with a transparent background so the pane's own
+   * background shows through. Empty/default-background cells become
+   * see-through; cells with explicit backgrounds stay opaque. Default false.
+   */
+  transparentBackground?: boolean;
   /** Built-in font preset to load. */
   fontPreset?: TerminalFontPreset;
   /** Custom font sources to load. */
@@ -341,6 +350,8 @@ export type TerminalApp = {
   destroy: () => void;
   /** Switch the renderer backend at runtime. */
   setRenderer: (value: "auto" | "webgpu" | "webgl2") => void;
+  /** Toggle transparent background at runtime (live for WebGPU, re-init for WebGL2). */
+  setTransparentBackground: (value: boolean) => void;
   /** Pause or resume rendering. */
   setPaused: (value: boolean) => void;
   /** Toggle the rendering pause state. */

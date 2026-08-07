@@ -68,12 +68,13 @@ function resolveCssColorToRgb(raw: string): { r: number; g: number; b: number } 
   return { r: parseInt(m[1]), g: parseInt(m[2]), b: parseInt(m[3]) }
 }
 
-function patchCardBg(theme: GhosttyTheme, name: string) {
-  if (name !== 'Default Style Dark' && name !== 'Default Style Light') return
-  const cardVal = getComputedStyle(document.documentElement).getPropertyValue('--card').trim()
-  if (!cardVal) return
-  const rgb = resolveCssColorToRgb(cardVal)
-  if (rgb) theme.colors.background = rgb
+function patchPaneBg(theme: GhosttyTheme, name: string): GhosttyTheme {
+  if (name !== 'Default Style Dark' && name !== 'Default Style Light') return theme
+  const paneVal = getComputedStyle(document.documentElement).getPropertyValue('--pane').trim()
+  if (!paneVal) return theme
+  const rgb = resolveCssColorToRgb(paneVal)
+  if (rgb) return { ...theme, colors: { ...theme.colors, background: rgb } }
+  return theme
 }
 
 type FontPresetKey = 'fira-code' | 'jetbrains'
@@ -161,6 +162,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   const selectedLocalFont = useTerminalSettings(s => s.selectedLocalFont)
   const activeTheme = useTerminalSettings(s => s.activeTheme)
   const mouseMode = useTerminalSettings(s => s.mouseMode)
+  const transparentBackground = useTerminalSettings(s => s.transparentBackground)
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const { rootRef } = usePane(
@@ -225,6 +227,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
         fontHintTarget,
         fontSizeMode: 'em' as const,
         alphaBlending: 'native' as const,
+        transparentBackground,
         fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
         ptyTransport: getAdaptivePtyTransport(),
         beforeRenderOutput,
@@ -249,8 +252,10 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       if (activeTheme) {
         const theme = getBuiltinTheme(activeTheme)
         if (theme) {
-          patchCardBg(theme, activeTheme)
-          r.applyTheme(theme, activeTheme)
+          // When transparent, the pane background shows through, so blend the
+          // default themes' internal colors with the pane color; when opaque,
+          // show the genuine theme background.
+          r.applyTheme(transparentBackground ? patchPaneBg(theme, activeTheme) : theme, activeTheme)
         }
       }
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
@@ -314,14 +319,19 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     const theme = getBuiltinTheme(activeTheme)
     if (!theme) return
     try {
-      patchCardBg(theme, activeTheme)
-      r.applyTheme(theme, activeTheme)
+      r.applyTheme(transparentBackground ? patchPaneBg(theme, activeTheme) : theme, activeTheme)
     } catch { /* ignore */ }
-  }, [activeTheme])
+  }, [activeTheme, transparentBackground])
 
   useEffect(() => {
     terminalRef.current?.setMouseMode(mouseMode)
   }, [mouseMode])
+
+  useEffect(() => {
+    // Live toggle — re-configures the canvas alpha mode without recreating the
+    // terminal or touching the PTY/shell.
+    terminalRef.current?.setTransparentBackground(transparentBackground)
+  }, [transparentBackground])
 
   useEffect(() => {
     const r = terminalRef.current
@@ -479,6 +489,7 @@ export function register(): void {
       if (terminal.selected_local_font !== undefined) s.setSelectedLocalFont(terminal.selected_local_font as string)
       if (terminal.active_theme !== undefined) s.setActiveTheme(terminal.active_theme as string)
       if (terminal.mouse_mode !== undefined) s.setMouseMode(terminal.mouse_mode as 'auto' | 'on' | 'off')
+      if (terminal.transparent_background !== undefined) s.setTransparentBackground(terminal.transparent_background as boolean)
       if (Array.isArray(terminal.active_shaders)) {
         const target = terminal.active_shaders as ShaderPreset[]
         const current = s.activeShaders

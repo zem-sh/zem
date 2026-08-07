@@ -21,11 +21,11 @@ export function ensureInstanceBuffer(
 }
 
 /** Re-configure the WebGPU canvas context with the current device and format. */
-export function configureContext(state: WebGPUState): void {
+export function configureContext(state: WebGPUState, alphaMode: "opaque" | "premultiplied" = "opaque"): void {
   state.context.configure({
     device: state.device,
     format: state.format,
-    alphaMode: "opaque",
+    alphaMode,
   });
 }
 

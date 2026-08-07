@@ -216,6 +216,7 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     ? Number(options.nerdIconScale)
     : 1.0;
   const alphaBlending: AlphaBlendingMode = options.alphaBlending ?? "linear-corrected";
+  let transparentBackground = options.transparentBackground ?? false;
   const cleanupFns: Array<() => void> = [];
   const cleanupCanvasFns: Array<() => void> = [];
 
@@ -1012,6 +1013,9 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     fontState,
     resolveBlendFlags,
     alphaBlending,
+    get transparentBackground() {
+      return transparentBackground;
+    },
     srgbToLinearColor,
     get defaultBg() {
       return defaultBg;
@@ -1267,6 +1271,11 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
       searchRuntime.handleWasmReset();
     },
     getSelectionText,
+    getTransparentBackground: () => transparentBackground,
+    setTransparentBackgroundValue: (value: boolean) => {
+      transparentBackground = value;
+      needsRender = true;
+    },
     initialPreferredRenderer: options.renderer ?? "auto",
     maxScrollbackBytes: options.maxScrollbackBytes,
     maxScrollback: options.maxScrollback,

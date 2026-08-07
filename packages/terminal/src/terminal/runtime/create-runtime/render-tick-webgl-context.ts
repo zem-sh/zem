@@ -18,6 +18,7 @@ export function buildWebGLTickContext(
     ensureWebGLStageTargets,
     canvas,
     defaultBg,
+    transparentBackground,
     fontError,
     termDebug,
     reportDebugText,
@@ -68,7 +69,8 @@ export function buildWebGLTickContext(
     gl.FRAMEBUFFER,
     hasShaderStages && stageTargets ? stageTargets.sceneFramebuffer : null,
   );
-  gl.clearColor(defaultBg[0], defaultBg[1], defaultBg[2], defaultBg[3]);
+  const clear = transparentBackground ? ([0, 0, 0, 0] as Color) : defaultBg;
+  gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
   gl.clear(gl.COLOR_BUFFER_BIT);
 
   if (fontError) {

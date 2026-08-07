@@ -66,6 +66,14 @@ function buildGroups(): PaneSettingsGroup[] {
       onChange: (v) => useTerminalSettings.getState().setActiveTheme(v),
     },
     {
+      type: 'toggle',
+      key: 'transparentBackground',
+      label: 'Transparent Background',
+      description: 'Show the pane background instead of the theme color',
+      value: s.transparentBackground,
+      onChange: (v) => useTerminalSettings.getState().setTransparentBackground(v),
+    },
+    {
       type: 'select',
       key: 'renderer',
       label: 'Renderer',

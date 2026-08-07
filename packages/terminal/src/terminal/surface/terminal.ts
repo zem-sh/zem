@@ -226,6 +226,10 @@ export class Terminal implements TerminalPaneApi {
     this.app.setRenderer(value);
   }
 
+  setTransparentBackground(value: boolean): void {
+    this.app.setTransparentBackground(value);
+  }
+
   setPaused(value: boolean): void {
     this.app.setPaused(value);
   }

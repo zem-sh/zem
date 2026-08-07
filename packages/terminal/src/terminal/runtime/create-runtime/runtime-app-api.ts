@@ -98,6 +98,8 @@ type CreateRuntimeAppApiOptions = {
   runBeforeRenderOutputHook: (text: string, source: string) => string | null;
   getSelectionText: () => string;
   initialPreferredRenderer: PreferredRenderer;
+  getTransparentBackground: () => boolean;
+  setTransparentBackgroundValue: (value: boolean) => void;
   maxScrollbackBytes?: number;
   maxScrollback?: number;
   CURSOR_BLINK_MS: number;
@@ -167,6 +169,8 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     updateSize,
     log,
     replaceCanvas,
+    getTransparentBackground,
+    setTransparentBackgroundValue,
     rebuildWebGPUShaderStages,
     rebuildWebGLShaderStages,
     setShaderStagesDirty,
@@ -540,23 +544,28 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     }
   }
 
-  async function init() {
-    cancelAnimationFrame(internalState.rafId);
-    updateSize();
-
-    log("initializing...");
-    await ensureFont();
-    updateGrid();
-    const wasmPromise = initWasmHarness();
-
+  /**
+   * (Re-)create the renderer backend context. Unlike init(), this never
+   * touches the wasm terminal handle or the PTY, so re-invoking it (e.g. for
+   * a transparent-background toggle on WebGL2, where alpha is baked at
+   * getContext time) preserves the screen and the running shell. The render
+   * loop guards on wasm readiness, so it can start before the wasm promise
+   * settles.
+   */
+  async function initBackend(): Promise<boolean> {
     const shared = readState();
     if (internalState.preferredRenderer !== "webgl2") {
       if (shared.currentContextType === "webgl2") {
         replaceCanvas();
       }
       const canvas = getCanvas();
-      const gpuCore = await session.getWebGPUCore(canvas);
-      const gpuState = gpuCore ? await initWebGPU(canvas, { core: gpuCore }) : null;
+      const gpuCore = await session.getWebGPUCore(canvas, getTransparentBackground());
+      const gpuState = gpuCore
+        ? await initWebGPU(canvas, {
+            core: gpuCore,
+            alphaMode: getTransparentBackground() ? "premultiplied" : "opaque",
+          })
+        : null;
       if (gpuState) {
         internalState.backend = "webgpu";
         writeState({
@@ -572,14 +581,13 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
         gpuState.context.configure({
           device: gpuState.device,
           format: gpuState.format,
-          alphaMode: "opaque",
+          alphaMode: getTransparentBackground() ? "premultiplied" : "opaque",
         });
         rebuildWebGPUShaderStages(gpuState);
         setShaderStagesDirty(false);
         updateGrid();
-        await wasmPromise;
         internalState.rafId = requestAnimationFrame(() => loop(gpuState));
-        return;
+        return true;
       }
     }
 
@@ -589,7 +597,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
         replaceCanvas();
       }
       const canvas = getCanvas();
-      const glState = initWebGL(canvas);
+      const glState = initWebGL(canvas, getTransparentBackground());
       if (glState) {
         internalState.backend = "webgl2";
         writeState({
@@ -605,17 +613,31 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
         rebuildWebGLShaderStages(glState);
         setShaderStagesDirty(false);
         updateGrid();
-        await wasmPromise;
         internalState.rafId = requestAnimationFrame(() => loop(glState));
-        return;
+        return true;
       }
     }
 
-    internalState.backend = "none";
-    if (backendEl) backendEl.textContent = "none";
-    callbacks?.onBackend?.("none");
-    log("no GPU backend available");
-    writeState({ activeState: null });
+    return false;
+  }
+
+  async function init() {
+    cancelAnimationFrame(internalState.rafId);
+    updateSize();
+
+    log("initializing...");
+    await ensureFont();
+    updateGrid();
+    const wasmPromise = initWasmHarness();
+
+    const started = await initBackend();
+    if (!started) {
+      internalState.backend = "none";
+      if (backendEl) backendEl.textContent = "none";
+      callbacks?.onBackend?.("none");
+      log("no GPU backend available");
+      writeState({ activeState: null });
+    }
     await wasmPromise;
   }
 
@@ -654,6 +676,40 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     if (value !== "auto" && value !== "webgpu" && value !== "webgl2") return;
     internalState.preferredRenderer = value;
     void init();
+  }
+
+  function setTransparentBackground(value: boolean) {
+    const next = Boolean(value);
+    const shared = readState();
+    if (!shared.activeState) {
+      // Terminal is still initializing. The in-flight init() reads the current
+      // value via the getter when it creates the context, so just record it;
+      // re-initing here would race init() and spawn a second render loop.
+      setTransparentBackgroundValue(next);
+      return;
+    }
+    if (next === getTransparentBackground()) return;
+    setTransparentBackgroundValue(next);
+    // WebGPU canvas alpha mode is re-configurable live; WebGL2 needs a fresh
+    // canvas/context (alpha is baked at getContext time), so swap the canvas
+    // and re-create only the renderer backend. Either way the PTY/shell and
+    // the screen stay intact.
+    if ("device" in shared.activeState) {
+      shared.activeState.context.configure({
+        device: shared.activeState.device,
+        format: shared.activeState.format,
+        alphaMode: next ? "premultiplied" : "opaque",
+      });
+      writeState({ needsRender: true });
+      return;
+    }
+    replaceCanvas();
+    void (async () => {
+      // If even the fresh context can't be created, fall back to the full init
+      // path (which ends with the "no backend" state) instead of leaving the
+      // stale state pointing at the detached canvas.
+      if (!(await initBackend())) void init();
+    })();
   }
 
   function setPaused(value: boolean) {
@@ -736,6 +792,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       init,
       destroy,
       setRenderer,
+      setTransparentBackground,
       setPaused,
       togglePause,
       setFontSize: publicApiOptions.setFontSize,

@@ -187,6 +187,7 @@ export type SharedTickDeps = {
   wasm: TerminalWasm | null;
   collectKittyDrawPlan: (placements: KittyPlacement[], cellW: number, cellH: number) => KittyDrawPlan;
   resolveKittyWebGPUBindGroup: (state: WebGPUState, slice: KittyDrawSlice, nearest?: boolean) => GPUBindGroup | null;
+  transparentBackground: boolean;
   isAppleSymbolsFont: (entry: FontEntry) => boolean;
   DEFAULT_APPLE_SYMBOLS_CONSTRAINT: NerdConstraint;
   DEFAULT_SYMBOL_CONSTRAINT: NerdConstraint;

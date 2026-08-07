@@ -18,6 +18,7 @@ interface TerminalSettingsState {
   activeTheme: string
   themeNames: string[]
   mouseMode: 'auto' | 'on' | 'off'
+  transparentBackground: boolean
   activeShaders: ShaderPreset[]
   demoKind: DemoKind
   fontHint: string
@@ -33,6 +34,7 @@ interface TerminalSettingsState {
   setActiveTheme: (v: string) => void
   setThemeNames: (v: string[]) => void
   setMouseMode: (v: 'auto' | 'on' | 'off') => void
+  setTransparentBackground: (v: boolean) => void
   toggleShader: (v: ShaderPreset) => void
   setDemoKind: (v: DemoKind) => void
   setFontHint: (v: string) => void
@@ -69,6 +71,7 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   activeTheme: initialTheme,
   themeNames: defaultThemeNames,
   mouseMode: 'auto',
+  transparentBackground: true,
   activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
@@ -84,6 +87,7 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   setActiveTheme: (v) => { saveToConfig('active_theme', v); set({ activeTheme: v }) },
   setThemeNames: (v) => set({ themeNames: v }),
   setMouseMode: (v) => { saveToConfig('mouse_mode', v); set({ mouseMode: v }) },
+  setTransparentBackground: (v) => { saveToConfig('transparent_background', v); set({ transparentBackground: v }) },
   toggleShader: (v) => set(s => {
     const newShaders = s.activeShaders.includes(v)
       ? s.activeShaders.filter(p => p !== v)

@@ -9,10 +9,10 @@ function getPreferredAndSrgbFormats(): { preferredFormat: GPUTextureFormat; srgb
   return { preferredFormat, srgbFormat };
 }
 
-function configureContextFormat(context: GPUCanvasContext, device: GPUDevice, preferredFormat: GPUTextureFormat, srgbFormat: GPUTextureFormat): { format: GPUTextureFormat; srgbSwapchain: boolean } {
+function configureContextFormat(context: GPUCanvasContext, device: GPUDevice, preferredFormat: GPUTextureFormat, srgbFormat: GPUTextureFormat, alphaMode: "opaque" | "premultiplied" = "opaque"): { format: GPUTextureFormat; srgbSwapchain: boolean } {
   let format = preferredFormat;
-  try { context.configure({ device, format: srgbFormat, alphaMode: "opaque" }); format = srgbFormat; }
-  catch { context.configure({ device, format: preferredFormat, alphaMode: "opaque" }); }
+  try { context.configure({ device, format: srgbFormat, alphaMode }); format = srgbFormat; }
+  catch { context.configure({ device, format: preferredFormat, alphaMode }); }
   return { format, srgbSwapchain: format.endsWith("-srgb") };
 }
 
@@ -98,7 +98,7 @@ function createWebGPUCoreState(device: GPUDevice, format: GPUTextureFormat, srgb
   return { device, format, srgbSwapchain, rectPipeline, glyphPipeline, glyphPipelineNearest, vertexBuffer };
 }
 
-export async function initWebGPUCore(canvas: HTMLCanvasElement): Promise<WebGPUCoreState | null> {
+export async function initWebGPUCore(canvas: HTMLCanvasElement, alphaMode: "opaque" | "premultiplied" = "opaque"): Promise<WebGPUCoreState | null> {
   if (!navigator.gpu) return null;
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return null;
@@ -106,16 +106,17 @@ export async function initWebGPUCore(canvas: HTMLCanvasElement): Promise<WebGPUC
   const context = canvas.getContext("webgpu");
   if (!context) return null;
   const { preferredFormat, srgbFormat } = getPreferredAndSrgbFormats();
-  const { format, srgbSwapchain } = configureContextFormat(context, device, preferredFormat, srgbFormat);
+  const { format, srgbSwapchain } = configureContextFormat(context, device, preferredFormat, srgbFormat, alphaMode);
   return createWebGPUCoreState(device, format, srgbSwapchain);
 }
 
-export async function initWebGPU(canvas: HTMLCanvasElement, options: { core?: WebGPUCoreState | null } = {}): Promise<WebGPUState | null> {
-  const core = options.core ?? (await initWebGPUCore(canvas));
+export async function initWebGPU(canvas: HTMLCanvasElement, options: { core?: WebGPUCoreState | null; alphaMode?: "opaque" | "premultiplied" } = {}): Promise<WebGPUState | null> {
+  const { alphaMode = "opaque" } = options;
+  const core = options.core ?? (await initWebGPUCore(canvas, alphaMode));
   if (!core) return null;
   const context = canvas.getContext("webgpu");
   if (!context) return null;
-  try { context.configure({ device: core.device, format: core.format, alphaMode: "opaque" }); }
+  try { context.configure({ device: core.device, format: core.format, alphaMode }); }
   catch { return null; }
 
   const uniformBuffer = core.device.createBuffer({ size: 8 * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });

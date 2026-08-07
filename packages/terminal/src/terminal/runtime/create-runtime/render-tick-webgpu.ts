@@ -1,4 +1,4 @@
-import type { WebGPUState } from "../../renderer";
+import type { Color, WebGPUState } from "../../renderer";
 import { collectWebGPUCellPass } from "./render-tick-webgpu-cell-pass";
 import { drawWebGPUFrame } from "./render-tick-webgpu-draw-pass";
 import { augmentWebGPUFrameWithOverlaysAndAtlas } from "./render-tick-webgpu-overlays-atlas";
@@ -9,12 +9,13 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
     isShaderStagesDirty, rebuildWebGPUShaderStages, setShaderStagesDirty,
     getCompiledWebGPUShaderStages, ensureWebGPUStageTargets,
     fontError, termDebug, reportDebugText, updateGrid, getRenderState,
-    fontState, resolveBlendFlags, alphaBlending, srgbToLinearColor,
+    fontState, resolveBlendFlags, alphaBlending, transparentBackground, srgbToLinearColor,
     defaultBg, reportTermSize, resolveCursorPosition, reportCursor,
     FORCE_CURSOR_BLINK, CURSOR_BLINK_MS, imeInput, resolveCursorStyle,
     isFocused, imeState, resolveImeAnchor, dbgEl, wasmExports, wasmHandle,
     gridState, canvas, fontHeightUnits, updateImePosition,
   } = deps;
+  const TRANSPARENT_CLEAR: Color = [0, 0, 0, 0];
 
   const { device, context } = state;
   if (isShaderStagesDirty()) { rebuildWebGPUShaderStages(state); setShaderStagesDirty(false); }
@@ -35,7 +36,7 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
   if (!render || !fontState.font) {
     if (deps.lastRenderState) return;
     const { useLinearBlending } = resolveBlendFlags(alphaBlending, "webgpu", state);
-    const clearColor = useLinearBlending ? srgbToLinearColor(defaultBg) : defaultBg;
+    const clearColor = transparentBackground ? TRANSPARENT_CLEAR : useLinearBlending ? srgbToLinearColor(defaultBg) : defaultBg;
     const encoder = device.createCommandEncoder();
     const presentView = context.getCurrentTexture().createView();
     const pass = encoder.beginRenderPass({
@@ -51,7 +52,7 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
   if (!codepoints || !fgBytes) return;
 
   const { useLinearBlending, useLinearCorrection } = resolveBlendFlags(alphaBlending, "webgpu", state);
-  const clearColor = useLinearBlending ? srgbToLinearColor(defaultBg) : defaultBg;
+  const clearColor = transparentBackground ? TRANSPARENT_CLEAR : useLinearBlending ? srgbToLinearColor(defaultBg) : defaultBg;
 
   reportTermSize(cols, rows);
   const cursorPos = cursor ? resolveCursorPosition(cursor) : null;
