@@ -6,3 +6,4 @@ content/docs/openapi/**/*.mdx
 
 public/r
 public/registry
+.originkit/

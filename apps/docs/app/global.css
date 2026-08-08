@@ -19,6 +19,11 @@
 
   --color-landing-foreground: #59592a;
   --color-landing-foreground-200: #a8a866;
+
+
+  --color-nav-pill: hsl(0, 4%, 95%);
+  --color-logo-muted: hsl(0, 4%, 85%);
+  --color-logo-brand: hsl(0, 4%, 35%);
 }
 
 .dark {
@@ -33,7 +38,7 @@
 
   --color-nav-pill: hsl(0, 0%, 9%);
   --color-logo-muted: hsl(0, 0%, 22%);
-  --color-logo-brand: #a5a5a5;
+  --color-logo-brand: #dcdcdc;
 }
 
 @theme inline {

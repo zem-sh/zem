@@ -19,15 +19,8 @@ import OpenAPIImg from './openapi.png';
 import NotebookImg from './notebook.png';
 import { cva } from 'class-variance-authority';
 import HeroImage from './hero-preview.jpeg';
-import { useTheme } from 'next-themes';
+import { HeroBackground } from '@/app/(home)/hero';
 import dynamic from 'next/dynamic';
-
-const GrainGradient = dynamic(
-  () => import('@paper-design/shaders-react').then((mod) => mod.GrainGradient),
-  {
-    ssr: false,
-  },
-);
 
 const Dithering = dynamic(
   () => import('@paper-design/shaders-react').then((mod) => mod.Dithering),
@@ -37,55 +30,12 @@ const Dithering = dynamic(
 );
 
 export function Hero() {
-  const { resolvedTheme } = useTheme();
   const ref = useRef<HTMLImageElement | null>(null);
-  const visible = useIsVisible(ref);
-  const [showShaders, setShowShaders] = useState(false);
   const [imageReady, setImageReady] = useState(false);
-
-  useEffect(() => {
-    // apply some delay, otherwise on slower devices, it errors with uniform images not being fully loaded.
-    setTimeout(() => {
-      setShowShaders(true);
-    }, 400);
-  }, []);
 
   return (
     <>
-      {showShaders && (
-        <GrainGradient
-          className="absolute inset-0 animate-fd-fade-in duration-800"
-          colors={
-            resolvedTheme === 'dark'
-              ? ['#39BE1C', '#9c2f05', '#7A2A0000']
-              : ['#fcfc51', '#ffa057', '#7A2A0020']
-          }
-          colorBack="#00000000"
-          softness={1}
-          intensity={0.9}
-          noise={0.5}
-          speed={visible ? 1 : 0}
-          shape="corners"
-          minPixelRatio={1}
-          maxPixelCount={1920 * 1080}
-        />
-      )}
-      {showShaders && (
-        <Dithering
-          width={720}
-          height={720}
-          colorBack="#00000000"
-          colorFront={resolvedTheme === 'dark' ? '#DF3F00' : '#fa8023'}
-          shape="sphere"
-          type="4x4"
-          scale={0.5}
-          size={3}
-          speed={0}
-          frame={5000 * 120}
-          className="absolute animate-fd-fade-in duration-400 max-lg:bottom-[-50%] max-lg:left-[-200px] lg:top-[-5%] lg:right-0"
-          minPixelRatio={1}
-        />
-      )}
+      <HeroBackground />
       <Image
         ref={ref}
         src={HeroImage}
