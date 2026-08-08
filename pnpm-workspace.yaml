@@ -4,3 +4,6 @@ packages:
 allowBuilds:
   esbuild: true
   msw: true
+minimumReleaseAgeExclude:
+  - fumadocs-core@16.14.2
+  - fumadocs-ui@16.14.2
