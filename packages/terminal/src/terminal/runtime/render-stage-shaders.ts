@@ -1,5 +1,44 @@
 export const STAGE_UNIFORM_BUFFER_FLOATS = 12;
 
+// Module-level prev-cursor state for the cursor-trail shader.
+// Stored as [x, y, w, h] in [0,1] UV space (Y-down).
+const cursorTrailPrev = new Float32Array(4);
+
+/**
+ * Inject live terminal cursor position into the cursor-trail shader stage's
+ * params array. Call once per frame before the stage uniform upload.
+ */
+export function injectCursorTrailUniforms(
+  stages: ReadonlyArray<{ stage: { id: string }; params: Float32Array }>,
+  cursorPos: { col: number; row: number } | null,
+  cellW: number,
+  cellH: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): void {
+  for (let i = 0; i < stages.length; i += 1) {
+    const compiled = stages[i]!;
+    if (compiled.stage.id !== 'playground/cursor-trail') continue;
+    const curX = cursorPos ? (cursorPos.col * cellW) / canvasWidth : 0;
+    const curY = cursorPos ? (cursorPos.row * cellH) / canvasHeight : 0;
+    const curW = cellW / canvasWidth;
+    const curH = cellH / canvasHeight;
+    compiled.params[0] = curX;
+    compiled.params[1] = curY;
+    compiled.params[2] = curW;
+    compiled.params[3] = curH;
+    compiled.params[4] = cursorTrailPrev[0]!;
+    compiled.params[5] = cursorTrailPrev[1]!;
+    compiled.params[6] = cursorTrailPrev[2]!;
+    compiled.params[7] = cursorTrailPrev[3]!;
+    cursorTrailPrev[0] = curX;
+    cursorTrailPrev[1] = curY;
+    cursorTrailPrev[2] = curW;
+    cursorTrailPrev[3] = curH;
+    break;
+  }
+}
+
 export const FULLSCREEN_STAGE_VERTEX_SHADER_GL = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_quad;
@@ -56,6 +95,7 @@ fn vsMain(@location(0) quad: vec2f) -> VSOut {
   return out;
 }
 `;
+
 
 export const FULLSCREEN_STAGE_SHADER_WGSL_SUFFIX = `
 @fragment

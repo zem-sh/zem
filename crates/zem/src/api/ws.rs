@@ -11,6 +11,13 @@ use super::context::AppContext;
 use super::middleware::AuthUser;
 use super::token::WsToken;
 
+/// Outbound message for the pane WebSocket. Binary carries raw terminal output;
+/// Text carries JSON control messages (error, exit).
+enum WsSend {
+    Binary(Vec<u8>),
+    Text(String),
+}
+
 pub fn router() -> Router<()> {
     Router::new()
         .route("/events", get(ws_events))
@@ -173,7 +180,7 @@ async fn ws_pane_stream(
 
 async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext>) {
     let (mut sender, mut receiver) = socket.split();
-    let (tx, mut rx) = mpsc::channel::<String>(128);
+    let (tx, mut rx) = mpsc::channel::<WsSend>(256);
 
     // Wait for init message
     let init_msg = match receiver.next().await {
@@ -240,15 +247,34 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         )
     };
 
+    // Parse the init payload to extract cwd and initial terminal grid size.
+    let init_payload =
+        serde_json::from_slice::<serde_json::Value>(&init.data).unwrap_or_default();
+
     // Resolve the working directory from the project (pane → tab → project),
     // falling back to the frontend-supplied CWD for legacy panes.
     let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id)
         .await
         .or_else(|| {
-            serde_json::from_slice::<serde_json::Value>(&init.data)
-                .ok()
-                .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(|s| s.to_string()))
+            init_payload
+                .get("cwd")
+                .and_then(|c| c.as_str())
+                .map(|s| s.to_string())
         });
+
+    // Inject the initial terminal grid size into the pane extra so the
+    // terminal addon creates the PTY at the correct size before the child
+    // process starts. Prevents TUI apps from seeing a stale 80x24 size.
+    let mut extra_obj: serde_json::Value =
+        serde_json::from_str(&extra).unwrap_or(serde_json::json!({}));
+    if let Some(cols) = init_payload.get("cols").and_then(|v| v.as_u64()) {
+        extra_obj["init_cols"] = serde_json::json!(cols);
+    }
+    if let Some(rows) = init_payload.get("rows").and_then(|v| v.as_u64()) {
+        extra_obj["init_rows"] = serde_json::json!(rows);
+    }
+    let extra = extra_obj.to_string();
+
     tracing::info!(
         "pane {} reconnect: using cwd={:?}, extra={}",
         pane_id,
@@ -308,15 +334,11 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         while let Some(output_event) = output_rx.recv().await {
             match output_event {
                 crate::PaneOutputEvent::Data(data) => {
-                    let msg = super::api_types::WsPaneOutput {
-                        pane_id,
-                        data,
-                        kind: "output".to_string(),
-                    };
-                    if let Ok(json) = serde_json::to_string(&msg) {
-                        if tx_clone.send(json).await.is_err() {
-                            break;
-                        }
+                    // Send raw terminal output as binary WebSocket frame —
+                    // avoids the 3-5x JSON-array serialization overhead that
+                    // was the primary cause of PTY latency.
+                    if tx_clone.send(WsSend::Binary(data)).await.is_err() {
+                        break;
                     }
                 }
                 crate::PaneOutputEvent::Exit(data) => {
@@ -326,7 +348,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                         kind: "exit".to_string(),
                     };
                     if let Ok(json) = serde_json::to_string(&msg) {
-                        let _ = tx_clone.send(json).await;
+                        let _ = tx_clone.send(WsSend::Text(json)).await;
                     }
                     break;
                 }
@@ -403,8 +425,12 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
 
     // Forward messages from tx channel to WebSocket
     let ws_sender = tokio::spawn(async move {
-        while let Some(data) = rx.recv().await {
-            if sender.send(Message::Text(data.into())).await.is_err() {
+        while let Some(msg) = rx.recv().await {
+            let result = match msg {
+                WsSend::Binary(data) => sender.send(Message::Binary(data.into())).await,
+                WsSend::Text(data) => sender.send(Message::Text(data.into())).await,
+            };
+            if result.is_err() {
                 break;
             }
         }

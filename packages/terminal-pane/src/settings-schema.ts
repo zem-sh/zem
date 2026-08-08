@@ -8,10 +8,12 @@ import {
 } from './settings-store'
 
 const SHADER_PRESETS: ReadonlyArray<readonly [ShaderPreset, string, string]> = [
+  ['passthrough', 'Passthrough', 'No-op: returns source unchanged (pipeline test)'],
   ['scanline', 'Scanline', 'CRT scanline effect'],
   ['aurora', 'Aurora', 'Aurora borealis effect'],
   ['crt-lite', 'CRT Lite', 'CRT vignette + mask'],
   ['mono-green', 'Mono Green', 'Monochrome green tint'],
+  ['cursor-trail', 'Cursor Trail', 'Cursor movement trail'],
 ]
 
 function detectLocalFonts(): void {

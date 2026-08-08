@@ -20,7 +20,23 @@ export function setTokenProvider(provider: (kind: string, resourceId?: number) =
   _tokenProvider = provider
 }
 
-// ─── Self-contained WsConnection ──────────────────────────────────────────
+// ─── Control message types (JSON text frames) ──────────────────────────────
+
+interface PaneControlMessage {
+  pane_id: number
+  data: number[]
+  kind: string
+}
+
+interface PaneInput {
+  pane_id: number
+  data: number[]
+  kind: string
+}
+
+// ─── Self-contained WsConnection (binary-capable) ──────────────────────────
+
+type WsMessageHandler = (data: string | ArrayBuffer) => void
 
 class WsConnection {
   private ws: WebSocket | null = null
@@ -38,14 +54,16 @@ class WsConnection {
 
   connect(
     token: string,
-    onMessage: (data: string) => void,
+    onMessage: WsMessageHandler,
     onOpen?: () => void,
     onClose?: () => void,
     onError?: (e: Event) => void,
   ) {
     const url = this.getUrl(token)
     this.ws = new WebSocket(url)
-    this.ws.onmessage = (e) => onMessage(e.data as string)
+    // Binary frames carry raw terminal output; text frames are JSON control.
+    this.ws.binaryType = 'arraybuffer'
+    this.ws.onmessage = (e) => onMessage(e.data as string | ArrayBuffer)
     this.ws.onopen = () => onOpen?.()
     this.ws.onclose = () => onClose?.()
     this.ws.onerror = (e) => onError?.(e)
@@ -65,20 +83,6 @@ class WsConnection {
   get connected(): boolean {
     return this.ws?.readyState === WebSocket.OPEN
   }
-}
-
-// ─── Pane types ─────────────────────────────────────────────────────────────
-
-interface PaneOutput {
-  pane_id: number
-  data: number[]
-  kind: string
-}
-
-interface PaneInput {
-  pane_id: number
-  data: number[]
-  kind: string
 }
 
 // State for WebSocket PTY connection
@@ -105,7 +109,11 @@ if (typeof window !== 'undefined') {
 
 // ─── Create PTY transport ──────────────────────────────────────────────────
 
-// Create a PtyTransport backed by WebSocket bidirectional streaming
+/**
+ * Create a PtyTransport backed by WebSocket bidirectional streaming.
+ * Binary WebSocket frames carry raw terminal output (no JSON overhead);
+ * text frames carry JSON control messages (exit, error).
+ */
 export function createGrpcPtyTransport(
   fixedPaneId?: number,
   state: WsPtyState = { paneId: null, connected: false, ws: null }
@@ -115,6 +123,8 @@ export function createGrpcPtyTransport(
   let onErrorCallback: ((message: string) => void) | null = null
   let onConnectCallback: (() => void) | null = null
   let onDisconnectCallback: (() => void) | null = null
+
+  const textEncoder = new TextEncoder()
 
   // Pending input queue for messages before stream is ready
   let inputQueue: Array<{ kind: string; data: Uint8Array }> = []
@@ -167,20 +177,40 @@ export function createGrpcPtyTransport(
           state.paneId = paneId
           activeTransports.set(paneId, state)
 
+          // Create a fresh decoder per connection — TextDecoder with
+          // { stream: true } maintains internal state and must not be
+          // shared across panes.
+          const decoder = new TextDecoder()
+
           ws.connect(
             token,
-            // onMessage
+            // onMessage — handles both binary (output) and text (control) frames
             (data) => {
-              const msg = JSON.parse(data) as PaneOutput
+              // Binary frame: raw terminal output — no JSON overhead
+              if (data instanceof ArrayBuffer) {
+                const text = decoder.decode(new Uint8Array(data), { stream: true })
+                if (text) onDataCallback?.(text)
+                return
+              }
+
+              // Text frame: JSON control message
+              let msg: PaneControlMessage
+              try {
+                msg = JSON.parse(data as string) as PaneControlMessage
+              } catch {
+                return
+              }
               if (!msg) return
 
               switch (msg.kind) {
                 case 'output':
-                  onDataCallback?.(new TextDecoder().decode(new Uint8Array(msg.data)))
+                  // Legacy: some scrollback replays may still arrive as text.
+                  // Decode and feed to the terminal.
+                  onDataCallback?.(decoder.decode(new Uint8Array(msg.data)))
                   break
                 case 'exit': {
                   try {
-                    const exitData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                    const exitData = JSON.parse(decoder.decode(new Uint8Array(msg.data)))
                     onExitCallback?.(exitData.code ?? 0)
                   } catch {
                     onExitCallback?.(0)
@@ -189,7 +219,7 @@ export function createGrpcPtyTransport(
                 }
                 case 'error': {
                   try {
-                    const errData = JSON.parse(new TextDecoder().decode(new Uint8Array(msg.data)))
+                    const errData = JSON.parse(decoder.decode(new Uint8Array(msg.data)))
                     attemptError = errData.message ?? 'unknown error'
                   } catch {
                     attemptError = 'unknown error'
@@ -207,8 +237,12 @@ export function createGrpcPtyTransport(
             () => {
               state.connected = true
 
-              // Send init message BEFORE any callbacks that might trigger resize
-              const initData = new TextEncoder().encode(JSON.stringify({ cwd }))
+              // Send init message with initial grid size so the PTY is created
+              // at the correct dimensions before the child process starts.
+              const initPayload: Record<string, unknown> = { cwd }
+              if (options.cols) initPayload.cols = options.cols
+              if (options.rows) initPayload.rows = options.rows
+              const initData = textEncoder.encode(JSON.stringify(initPayload))
               const initMsg: PaneInput = { pane_id: paneId, data: Array.from(initData), kind: 'init' }
               ws.send(JSON.stringify(initMsg))
 
@@ -280,16 +314,16 @@ export function createGrpcPtyTransport(
 
     sendInput: (data: string) => {
       if (state.paneId === null || !state.connected || !state.ws) {
-        inputQueue.push({ kind: 'input', data: new TextEncoder().encode(data) })
+        inputQueue.push({ kind: 'input', data: textEncoder.encode(data) })
         return true
       }
-      const msg: PaneInput = { pane_id: state.paneId, data: Array.from(new TextEncoder().encode(data)), kind: 'input' }
+      const msg: PaneInput = { pane_id: state.paneId, data: Array.from(textEncoder.encode(data)), kind: 'input' }
       state.ws.send(JSON.stringify(msg))
       return true
     },
 
     resize: (cols: number, rows: number, meta?: Record<string, unknown>) => {
-      const resizeData = new TextEncoder().encode(JSON.stringify({
+      const resizeData = textEncoder.encode(JSON.stringify({
         cols,
         rows,
         width_px: (meta as any)?.widthPx ?? cols * 8,

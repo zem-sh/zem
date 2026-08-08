@@ -1,5 +1,6 @@
 import { emitWebGPUQueuedGlyphs } from "./render-tick-webgpu-emit-glyphs";
 import type { DrawWebGPUFrameParams } from "./render-tick-webgpu.types";
+import { injectCursorTrailUniforms } from "../render-stage-shaders";
 
 export function drawWebGPUFrame(params: DrawWebGPUFrameParams) {
   const { deps, state, frame, cursor, cursorPos, cursorStyle, rows, cols, cellW, cellH, yPad, baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale, useLinearBlending, useLinearCorrection, clearColor, hasShaderStages, stageTargets, compiledWebGPUStages } = params;
@@ -186,6 +187,7 @@ export function drawWebGPUFrame(params: DrawWebGPUFrameParams) {
   pass.end();
 
   if (hasShaderStages && stageTargets) {
+    injectCursorTrailUniforms(compiledWebGPUStages, cursorPos, cellW, cellH, canvas.width, canvas.height);
     let source = "scene";
     const nowSec = performance.now() * 0.001;
     for (let i = 0; i < compiledWebGPUStages.length; i += 1) {

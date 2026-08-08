@@ -218,7 +218,15 @@ impl SessionManager {
             }
             None => (None, explicit_args),
         };
-        let mut parts = pty::open_pty(pane_id, cwd, command, &args)?;
+        let init_cols = extra
+            .get("init_cols")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(80) as u16;
+        let init_rows = extra
+            .get("init_rows")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(24) as u16;
+        let mut parts = pty::open_pty(pane_id, cwd, command, &args, init_cols, init_rows)?;
         let reader = std::mem::replace(&mut parts.reader, Box::new(std::io::empty()));
         let session = PtySession::new(pane_id, cwd, parts, scrollback_size);
         let launch_agent_kind = self.launch_agent_kind(extra).await;

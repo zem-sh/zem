@@ -329,11 +329,15 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     writeToWasm(shared.wasmHandle, normalized);
     flushWasmOutputToPty();
     markSearchDirty();
+    // Synchronized output: WASM terminal batches internally.
+    // Always call renderUpdate — the WASM terminal decides whether to
+    // render or wait for the sync-end. The auto-reset is a safety net
+    // in case an app enables sync then crashes without disabling it.
     if (source === "pty" && inputHandler.isSynchronizedOutput?.()) {
       ptyInputRuntime.scheduleSyncOutputReset();
-      return;
+    } else {
+      ptyInputRuntime.cancelSyncOutputReset();
     }
-    ptyInputRuntime.cancelSyncOutputReset();
     shared.wasm.renderUpdate(shared.wasmHandle);
     if (
       source === "key" &&

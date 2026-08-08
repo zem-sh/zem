@@ -1,5 +1,6 @@
 import type { GlyphQueueItem } from "./render-tick-webgpu.types";
 import type { WebGLTickContext } from "./render-tick-webgl.types";
+import { injectCursorTrailUniforms } from "../render-stage-shaders";
 
 export function renderWebGLGlyphPipeline(ctx: WebGLTickContext) {
   const {
@@ -30,6 +31,7 @@ export function renderWebGLGlyphPipeline(ctx: WebGLTickContext) {
     getGlyphData,
     useLinearBlending,
     useLinearCorrection,
+    cursorPos,
     compiledWebGLStages,
     stageTargets,
     hasShaderStages,
@@ -475,6 +477,7 @@ export function renderWebGLGlyphPipeline(ctx: WebGLTickContext) {
   }
 
   if (hasShaderStages && stageTargets) {
+    injectCursorTrailUniforms(compiledWebGLStages, cursorPos, cellW, cellH, canvas.width, canvas.height);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(stageTargets.quadVao);
     const nowSec = performance.now() * 0.001;

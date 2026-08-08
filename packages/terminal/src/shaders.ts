@@ -1,6 +1,6 @@
 import type { TerminalShaderStage } from './terminal/runtime/types'
 
-export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green'
+export type ShaderPreset = 'none' | 'scanline' | 'aurora' | 'crt-lite' | 'mono-green' | 'cursor-trail' | 'passthrough'
 
 export function shaderStagesForPreset(preset: ShaderPreset): TerminalShaderStage[] {
   if (preset === 'scanline') {
@@ -154,6 +154,57 @@ vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) 
   float gain = clamp(params0.x, 0.25, 2.0);
   float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   return vec4(luma * 0.12 * gain, luma * 0.95 * gain, luma * 0.35 * gain, color.a);
+}
+`,
+        },
+      },
+    ]
+  }
+
+  if (preset === 'passthrough') {
+    return [
+      {
+        id: 'playground/passthrough',
+        mode: 'after-main',
+        uniforms: [],
+        shader: {
+          wgsl: `
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+  return color;
+}
+`,
+          glsl: `
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+  return color;
+}
+`,
+        },
+      },
+    ]
+  }
+
+  if (preset === 'cursor-trail') {
+    return [
+      {
+        id: 'playground/cursor-trail',
+        mode: 'after-main',
+        uniforms: [],
+        shader: {
+          wgsl: `
+fn terminalStage(color: vec4f, uv: vec2f, time: f32, params0: vec4f, params1: vec4f) -> vec4f {
+  // Minimal test: draw a soft glow at the cursor position
+  let cc = params0.xy + params0.zw * 0.5;
+  let dist = distance(uv, cc);
+  let glow = 1.0 - smoothstep(0.0, 0.04, dist);
+  return mix(color, vec4f(0.2, 0.6, 1.0, 1.0), glow * 0.4);
+}
+`,
+          glsl: `
+vec4 terminalStage(vec4 color, vec2 uv, float time, vec4 params0, vec4 params1) {
+  vec2 cc = params0.xy + params0.zw * 0.5;
+  float dist = distance(uv, cc);
+  float glow = 1.0 - smoothstep(0.0, 0.04, dist);
+  return mix(color, vec4(0.2, 0.6, 1.0, 1.0), glow * 0.4);
 }
 `,
         },

@@ -33,6 +33,8 @@ pub fn open_pty(
     initial_cwd: &str,
     command: Option<&str>,
     args: &[String],
+    initial_cols: u16,
+    initial_rows: u16,
 ) -> Result<PtyParts, String> {
     let default_shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     let program = command.unwrap_or(&default_shell);
@@ -40,8 +42,8 @@ pub fn open_pty(
     let pty_system = portable_pty::native_pty_system();
     let pair = pty_system
         .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 80,
+            rows: initial_rows,
+            cols: initial_cols,
             pixel_width: 0,
             pixel_height: 0,
         })
@@ -199,7 +201,7 @@ pub fn spawn_reader(
     std::thread::Builder::new()
         .name(format!("pty-reader-{}", pane_id))
         .spawn(move || {
-            let mut buf = [0u8; 8192];
+            let mut buf = [0u8; 32768];
             let mut title_parser = OscTitleParser::new();
             // OSC markers are message-framed, but PTY reads are not. Keep a
             // parser across reads so CmdText/CmdStart cannot disappear when a
@@ -229,10 +231,6 @@ pub fn spawn_reader(
                                     last_cmd_text = text.clone();
                                 }
                                 Osc1337Event::CmdStart => {
-                                    // Arm synchronously on the reader thread
-                                    // before later PTY chunks can arrive. The
-                                    // async watcher confirms this arm without
-                                    // resetting the freshly captured Pi screen.
                                     let kind = agents
                                         .blocking_read()
                                         .identify_command(&last_cmd_text)
@@ -242,20 +240,13 @@ pub fn spawn_reader(
                                     }
                                 }
                                 Osc1337Event::CmdEnd(code) => {
-                                    // Command *ends* feed the detector's
-                                    // last_exit (for failure detection after
-                                    // the agent is gone), and terminate the
-                                    // reader-side command-text generation.
                                     agent.blocking_lock().on_cmd_end(*code);
                                     last_cmd_text.clear();
                                 }
                             }
                             let _ = status_tx.send(event);
                         }
-                        {
-                            let mut sb = scrollback.blocking_lock();
-                            sb.write(&data);
-                        }
+                        scrollback.blocking_lock().write(&data);
                         {
                             agent.blocking_lock().feed_output(&data);
                         }
