@@ -2,14 +2,16 @@
 
 import type { SVGProps } from 'react';
 
-const BRAND = 'hsl(226, 84%, 53%)';
-const MUTED = 'hsl(0, 0%, 9%)';
+const BRAND = 'var(--color-logo-brand, var(--color-brand))';
+const MUTED = 'var(--color-logo-muted, hsl(0, 0%, 22%))';
 
 const GRID = 4;
 const GAP = 0.25;
 const CELL = 1;
-const TOTAL = GRID * CELL + (GRID - 1) * GAP;
-const OFFSET = (4 - TOTAL) / 2;
+const PADDING = 0.5;
+const GRID_SIZE = GRID * CELL + (GRID - 1) * GAP;
+const VIEWBOX = GRID_SIZE + PADDING * 2;
+const OFFSET = PADDING;
 
 // Z pattern: top row, bottom row, and diagonal from top-right to bottom-left
 function isZ(row: number, col: number): boolean {
@@ -23,7 +25,7 @@ export function ZemIcon(props: SVGProps<SVGSVGElement>) {
     <svg
       width="24"
       height="24"
-      viewBox="0 0 4 4"
+      viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       {...props}

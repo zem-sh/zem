@@ -35,7 +35,7 @@ export const linkItems: LinkItemType[] = [
   },
 ];
 
-export const logo = <ZemIcon className="size-5" />;
+export const logo = <ZemIcon className="size-6" />;
 
 export function baseOptions(): BaseLayoutProps {
   return {
@@ -43,7 +43,6 @@ export function baseOptions(): BaseLayoutProps {
       title: (
         <>
           {logo}
-          <span className="font-medium in-[.uwu]:hidden">Fumadocs</span>
         </>
       ),
     },

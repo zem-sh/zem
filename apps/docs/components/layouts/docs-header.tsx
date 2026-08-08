@@ -10,7 +10,7 @@ export const DocsHeader: FC<ComponentProps<"header">> = (props) => {
       {...props}
       className={cn(
         "[&_a:not([aria-label])]:rounded-full [&_a:not([aria-label])]:px-3.5",
-        "dark:[&_a:not([aria-label])]:bg-[hsl(0,0%,9%)]",
+        "dark:[&_a:not([aria-label])]:bg-[var(--color-nav-pill)]",
         props.className,
       )}
     />

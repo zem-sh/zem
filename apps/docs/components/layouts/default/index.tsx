@@ -24,7 +24,7 @@ export function DefaultLayout({ children }: LayoutProps<'/docs'>) {
       }}
       containerProps={{
         className:
-          '[&_[data-search-full]]:rounded-full [&_[data-search-full]]:border-0 [&_[data-search-full]]:px-4 dark:[&_[data-search-full]]:bg-[hsl(0,0%,9%)] [&_[data-theme-toggle]]:border-0 dark:[&_[data-theme-toggle]]:bg-[hsl(0,0%,9%)] dark:[&_[data-theme-toggle]_.bg-fd-accent]:!bg-[hsl(0,0%,5%)]',
+          '[&_[data-search-full]]:rounded-full [&_[data-search-full]]:border-0 [&_[data-search-full]]:px-4 dark:[&_[data-search-full]]:bg-[var(--color-nav-pill)] [&_[data-theme-toggle]]:border-0 dark:[&_[data-theme-toggle]]:bg-[var(--color-nav-pill)] dark:[&_[data-theme-toggle]_.bg-fd-accent]:!bg-[var(--color-fd-background)]',
       }}
       nav={{
         ...base.nav,

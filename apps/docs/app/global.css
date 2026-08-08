@@ -30,6 +30,10 @@
   --color-brand-secondary-foreground: #521700;
   --color-brand-foreground: black;
   --color-brand-200: hsl(226, 84%, 70%);
+
+  --color-nav-pill: hsl(0, 0%, 9%);
+  --color-logo-muted: hsl(0, 0%, 22%);
+  --color-logo-brand: #a5a5a5;
 }
 
 @theme inline {
