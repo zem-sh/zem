@@ -570,10 +570,17 @@ export function useTerminalVimMode({
     setVimActive(false)
     setVimMode('NORMAL')
     terminalRef.current?.clearSelection()
+    // Scroll back to the live cursor position. Compute the exact distance
+    // from the current scrollback offset to the live end rather than passing
+    // a huge delta that could overflow the WASM's 32-bit integer parameter.
+    const info = getScrollInfo()
+    const maxOffset = Math.max(0, (info.totalLines || 0) - (info.viewportLen || 0))
+    const delta = maxOffset - info.viewportOffset
+    if (delta > 0) terminalRef.current?.scrollViewport(delta)
     terminalRef.current?.focus()
     logicalViewportOffsetRef.current = null
     publishTerminalMode(isFocusedRef.current ? 'INSERT' : null)
-  }, [paneId, publishTerminalMode])
+  }, [paneId, publishTerminalMode, getScrollInfo])
 
   const resolveTextObjectRange = useCallback((object: string, around: boolean) => {
     const line = getLineText(vimCursorRowRef.current)
