@@ -16,7 +16,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { paneRegistry } from '@zem/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { createProject, createPane, useCreateTab } from '@/lib/queries'
+import { createProject, useCreateTab } from '@/lib/queries'
 import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
 import { File, FilePlus, Plus, Layout } from '@mynaui/icons-react'
 
@@ -30,7 +30,6 @@ export function CreateMenu() {
 
   const project = projects[focusedWs]
   const activeTab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
-  const tileCount = activeTab?.columns.length ?? 0
   const defaultProjectName = `Untitled ${projects.length + 1}`
   const allPanes = paneRegistry.getAll()
 
@@ -44,36 +43,15 @@ export function CreateMenu() {
     useLayoutStore.getState().selectTab(tab.id)
   }, [project, createTab])
 
-  const handleNewPane = useCallback(async (kind: string) => {
-    if (!activeTab || !project) return
-    const created = await createPane({
-      tab_id: activeTab.id,
-      kind,
-      name: '',
-      width: 0.5,
-      height: 1,
-      position: tileCount,
-      column_idx: tileCount,
-      row_idx: 0,
-    })
-    useLayoutStore.getState().focusNewPane(project.id, String(tileCount), 0, created.id)
-  }, [activeTab, project, tileCount])
+  const handleNewPane = useCallback((kind: string) => {
+    window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind } }))
+  }, [])
 
-  const handleNewPaneWithPreset = useCallback(async (preset: LaunchPreset) => {
-    if (!activeTab || !project) return
-    const created = await createPane({
-      tab_id: activeTab.id,
-      kind: preset.kind,
-      name: preset.name,
-      width: 0.5,
-      height: 1,
-      position: tileCount,
-      column_idx: tileCount,
-      row_idx: 0,
-      extra: JSON.stringify({ launch: preset.params }),
-    })
-    useLayoutStore.getState().focusNewPane(project.id, String(tileCount), 0, created.id)
-  }, [activeTab, project, tileCount])
+  const handleNewPaneWithPreset = useCallback((preset: LaunchPreset) => {
+    window.dispatchEvent(new CustomEvent('pane:new-tile', {
+      detail: { kind: preset.kind, params: { launch: preset.params }, name: preset.name },
+    }))
+  }, [])
 
   const presetIcon = (kind: string) => paneRegistry.getIcon(kind)
 

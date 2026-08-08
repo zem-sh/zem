@@ -2,7 +2,7 @@ import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type Key
 import { paneRegistry } from '@zem/pane'
 import type { PaneBinding } from '@zem/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns } from '@/store/layout-store'
-import { createPane, deletePane, deleteProject, createProject } from '@/lib/queries'
+import { deletePane, deleteProject, createProject } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -225,27 +225,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       description: 'Split pane down',
       group: 'Layout',
       action: () => {
-        const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        if (!project) return
-        const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
-        if (!pane) return
-        const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
-        const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
-        const tabId = project.focusedTabId ?? project.tabs[0]?.id
-        if (!tabId) return
-        createPane({
-          tab_id: tabId,
-          kind: pane.kind,
-          name: '',
-          width: 1,
-          height: 1,
-          position: colPanes.length,
-          column_idx: colIdx,
-          row_idx: colPanes.length,
-        }).then(created => {
-          useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
-        }).catch(() => {})
+        window.dispatchEvent(new CustomEvent('pane:split-down', { detail: {} }))
       },
     },
     {
@@ -589,15 +569,19 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
 // ─── ZEMX (sticky focus mode) ─────────────────────────────────────────────────
 
 /**
- * ZEMX is a persistent focus mode entered with `<leader> a`. While it is active
- * the `zemx` scope (highest priority) is pushed onto the engine, so single keys
- * fire repeatedly — `l l l l` moves focus right four times — and the mode only
- * ends on Escape (or a re-entry toggle). Bindings live in the `zemx` scope and
- * are single-chord, in the spirit of vim normal-mode motions.
+ * ZEMX is ZEM mode without the leader prefix — entered with `<leader> a`,
+ * exited with Escape. While active the `zemx` scope (highest priority) is
+ * pushed onto the engine so single keys fire repeatedly (`l l l l` moves
+ * focus right four times).
+ *
+ * Bindings are derived automatically from the layout (and pane) bindings
+ * by stripping the leader prefix. Only single-chord-after-leader bindings
+ * qualify — multi-chord bindings like `g 1` for project switching don't
+ * make sense in sticky mode.
  */
 function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Binding[] {
-  const enter = (): Binding => ({      id: 'zemx:enter',
-
+  const enter: Binding = {
+    id: 'zemx:enter',
     scope: 'global',
     keys: [...leader, { key: 'a' }],
     description: 'Enter ZEMX mode',
@@ -606,115 +590,33 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
     action: () => {
       if (!engine.isScopeActive('zemx')) engine.pushScope('zemx')
     },
-  })
-
-  const key = (k: string): Binding['keys'] => [{ key: k }]
-
-  const focus = (dir: 'prev-col' | 'next-col' | 'prev-pane' | 'next-pane'): Binding['action'] => () => {
-    const s = useLayoutStore.getState()
-    const w = s.projects[s.focusedWs]
-    if (!w || !s.focusedPaneId) return
-    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-    if (!pane) return
-    if (dir === 'prev-col' || dir === 'next-col') {
-      const cols = getActiveColumns(w)
-      const ci = cols.findIndex(c => c.id === pane.columnId)
-      const target = dir === 'prev-col' ? ci - 1 : ci + 1
-      if (target >= 0 && target < cols.length) {
-        const panes = getActivePanes(w).filter(p => p.columnId === cols[target]!.id).sort((a, b) => a.rowIndex - b.rowIndex)
-        if (panes.length > 0) s.focusPaneById(panes[0]!.id)
-      }
-    } else {
-      const colPanes = getActivePanes(w).filter(p => p.columnId === pane.columnId).sort((a, b) => a.rowIndex - b.rowIndex)
-      const ri = colPanes.findIndex(p => p.id === s.focusedPaneId)
-      const target = dir === 'prev-pane' ? ri - 1 : ri + 1
-      if (target >= 0 && target < colPanes.length) {
-        s.focusPaneById(colPanes[target]!.id)
-      }
-    }
   }
 
-  const splitDown: Binding['action'] = () => {
-    const s = useLayoutStore.getState()
-    const project = s.projects[s.focusedWs]
-    if (!project) return
-    const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
-    if (!pane) return
-    const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
-    const colIdx = getActiveColumns(project).findIndex(c => c.id === pane.columnId)
-    const tabId = project.focusedTabId ?? project.tabs[0]?.id
-    if (!tabId) return
-    createPane({
-      tab_id: tabId,
-      kind: pane.kind,
-      name: '',
-      width: 1,
-      height: 1,
-      position: colPanes.length,
-      column_idx: colIdx,
-      row_idx: colPanes.length,
-    }).then(created => {
-      useLayoutStore.getState().focusNewPane(project.id, pane.columnId, colPanes.length, created.id)
-    }).catch(() => {})
-  }
+  // Mirror every layout binding by stripping the leader prefix. Only
+  // single-chord-after-leader bindings are promoted (multi-chord bindings
+  // like `<leader> g 1` for project switching are excluded).
+  const layoutBindings = createLayoutBindings(leader)
+  const derivedLayout = layoutBindings
+    .filter(b => b.keys.length === leader.length + 1)
+    .map(b => ({
+      ...b,
+      id: `zemx:${b.id}`,
+      scope: 'zemx' as const,
+      keys: [b.keys[b.keys.length - 1]!],
+    }))
 
-  const closePane: Binding['action'] = () => {
-    const s = useLayoutStore.getState()
-    const w = s.projects[s.focusedWs]
-    if (w && s.focusedPaneId) deletePane(s.focusedPaneId).catch(() => {})
-  }
+  // Mirror pane-kind bindings the same way.
+  const paneBindings = createPaneKindBindings(leader)
+  const derivedPanes = paneBindings
+    .filter(b => b.keys.length === leader.length + 1)
+    .map(b => ({
+      ...b,
+      id: `zemx:${b.id}`,
+      scope: 'zemx' as const,
+      keys: [b.keys[b.keys.length - 1]!],
+    }))
 
-  const resizeCol = (delta: number): Binding['action'] => () => {
-    const s = useLayoutStore.getState()
-    const w = s.projects[s.focusedWs]
-    if (!w || !s.focusedPaneId) return
-    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-    if (!pane) return
-    const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-    if (col) s.setColumnWidth(s.focusedWs, col.id, Math.min(1, Math.max(0.05, col.width + delta)))
-  }
-
-  const toggleFullWidth: Binding['action'] = () => {
-    const s = useLayoutStore.getState()
-    const w = s.projects[s.focusedWs]
-    if (!w || !s.focusedPaneId) return
-    const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-    if (!pane) return
-    const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-    if (!col) return
-    const saved = savedWidths[col.id]
-    if (saved !== undefined) {
-      s.setColumnWidth(s.focusedWs, col.id, saved)
-      delete savedWidths[col.id]
-    } else {
-      savedWidths[col.id] = col.width
-      s.setColumnWidth(s.focusedWs, col.id, 1)
-    }
-  }
-
-  const guard: Binding['when'] = () => canEdit() && overviewClosed()
-  const mk = (id: string, k: string, description: string, action: Binding['action']): Binding => ({
-    id: `zemx:${id}`,
-    scope: 'zemx',
-    keys: key(k),
-    description,
-    group: 'ZEMX',
-    when: guard,
-    action,
-  })
-
-  return [
-    enter(),
-    mk('focus-prev-col', 'h', 'Focus previous column', focus('prev-col')),
-    mk('focus-next-col', 'l', 'Focus next column', focus('next-col')),
-    mk('focus-prev-pane', 'k', 'Focus previous pane', focus('prev-pane')),
-    mk('focus-next-pane', 'j', 'Focus next pane', focus('next-pane')),
-    mk('split-down', 's', 'Split pane down', splitDown),
-    mk('close-pane', 'd', 'Delete focused pane', closePane),
-    mk('decrease-col-width', '[', 'Decrease column width', resizeCol(-0.1)),
-    mk('increase-col-width', ']', 'Increase column width', resizeCol(0.1)),
-    mk('toggle-full-width', 'f', 'Toggle full width', toggleFullWidth),
-  ]
+  return [enter, ...derivedLayout, ...derivedPanes]
 }
 
 // ─── Initialize all bindings ──────────────────────────────────────────────────
@@ -741,8 +643,21 @@ function registerBuiltins(engine: KeybindingEngine, leader: KeyChord[]) {
 
 function registerPaneBindings(engine: KeybindingEngine, leader: KeyChord[]) {
   engine.registry.unregisterByPrefix('pane:')
+  engine.registry.unregisterByPrefix('zemx:pane:')
   for (const binding of createPaneKindBindings(leader)) {
     engine.registry.register(binding)
+  }
+  // Re-derive ZEMX pane bindings so they stay in sync when panes install/uninstall
+  const paneBindings = createPaneKindBindings(leader)
+  for (const b of paneBindings) {
+    if (b.keys.length === leader.length + 1) {
+      engine.registry.register({
+        ...b,
+        id: `zemx:${b.id}`,
+        scope: 'zemx' as const,
+        keys: [b.keys[b.keys.length - 1]!],
+      })
+    }
   }
 }
 

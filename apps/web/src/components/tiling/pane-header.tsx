@@ -1,5 +1,5 @@
-import { useLayoutStore, type Pane, getActiveColumns } from '@/store/layout-store'
-import { createPane, deletePane, updatePane } from '@/lib/queries'
+import { useLayoutStore, type Pane } from '@/store/layout-store'
+import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
@@ -32,51 +32,12 @@ export function PaneHeader({
 
   const handleNewPane = (kind: string) => {
     if (viewer) return
-    const s = useLayoutStore.getState()
-    const project = s.projects[s.focusedWs]
-    if (!project) return
-    const tab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
-    if (!tab) return
-    const columns = getActiveColumns(project)
-    const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
-    createPane({
-      tab_id: tab.id,
-      kind,
-      name: '',
-      width: newWidth,
-      height: 1,
-      position: columns.length,
-      column_idx: columns.length,
-      row_idx: 0,
-    }).then(created => {
-      useLayoutStore.getState().focusNewPane(project.id, Math.random().toString(36).slice(2, 10), 0, created.id)
-    }).catch(() => { })
+    window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind } }))
   }
 
   const handleSplitDown = (kind: string) => {
     if (viewer) return
-    const s = useLayoutStore.getState()
-    const project = s.projects[s.focusedWs]
-    if (!project) return
-    const tab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
-    if (!tab) return
-    const colId = pane.columnId
-    const colPanes = tab.panes.filter(p => p.columnId === colId)
-    const totalPanesInColumn = colPanes.length
-    const colIdx = tab.columns.findIndex(c => c.id === colId)
-    const col = tab.columns[colIdx]
-    createPane({
-      tab_id: tab.id,
-      kind,
-      name: '',
-      width: col?.width ?? 1,
-      height: 1,
-      position: totalPanesInColumn,
-      column_idx: colIdx,
-      row_idx: totalPanesInColumn,
-    }).then(created => {
-      useLayoutStore.getState().focusNewPane(project.id, colId, totalPanesInColumn, created.id)
-    }).catch(() => { })
+    window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind } }))
   }
 
   return (

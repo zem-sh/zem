@@ -12,7 +12,7 @@ import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid } from '@mynaui/icons-react'
-import { useProjectsTree, createProject, deleteProject, createPane, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned } from '@/lib/queries'
+import { useProjectsTree, createProject, deleteProject, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
@@ -227,21 +227,7 @@ function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      const activeTab = project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
-      const tileCount = activeTab?.columns.length ?? 0
-      const tabId = treeWs?.focusedTabId ?? project.tabs[0]?.id ?? 0
-      createPane({
-        tab_id: tabId,
-        kind: p.kind,
-        name: "",
-        width: 0.5,
-        height: 1,
-        position: tileCount,
-        column_idx: tileCount,
-        row_idx: 0,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, String(tileCount), 0, created.id)
-      }).catch(() => { })
+      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
     },
   }))
 
@@ -249,21 +235,8 @@ function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      const activeTab = project.tabs.find(t => t.id === (treeWs?.focusedTabId ?? project.tabs[0]?.id)) ?? project.tabs[0]
-      const paneCount = activeTab ? activeTab.panes.filter(pn => pn.columnId === tileId).length : 0
-      const tabId = treeWs?.focusedTabId ?? project.tabs[0]?.id ?? 0
-      createPane({
-        tab_id: tabId,
-        kind: p.kind,
-        name: "",
-        width: 1,
-        height: 1,
-        position: paneCount,
-        column_idx: 0,
-        row_idx: paneCount,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, tileId, paneCount, created.id)
-      }).catch(() => { })
+      useLayoutStore.getState().focusPaneById(paneId)
+      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
     },
   }))
 

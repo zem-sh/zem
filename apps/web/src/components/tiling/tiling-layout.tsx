@@ -127,7 +127,7 @@ export default function TilingLayout() {
       if (!tabId) return
       if (isPlainOpen) pendingPaneKindsRef.current.add(kind)
       const columns = getActiveColumns(project)
-      const newWidth = columns.length > 0 ? 1 / (columns.length + 1) : 0.5
+      const newWidth = useSettingsStore.getState().defaultPaneWidth
       createPane({
         tab_id: tabId,
         kind,
@@ -145,6 +145,37 @@ export default function TilingLayout() {
       })
     }
 
+    const onSplitDown = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { kind?: unknown } | undefined
+      const kind = typeof detail?.kind === 'string' && detail.kind ? detail.kind : 'terminal'
+
+      const state = useLayoutStore.getState()
+      const project = state.projects[state.focusedWs]
+      if (!project || !state.focusedPaneId) return
+      const focusedPane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
+      if (!focusedPane) return
+
+      const tabId = project.focusedTabId ?? project.tabs[0]?.id
+      if (!tabId) return
+      const colId = focusedPane.columnId
+      const colPanes = getActivePanes(project).filter(p => p.columnId === colId)
+      const colIdx = getActiveColumns(project).findIndex(c => c.id === colId)
+      const col = getActiveColumns(project)[colIdx]
+
+      createPane({
+        tab_id: tabId,
+        kind,
+        name: '',
+        width: col?.width ?? 1,
+        height: 1,
+        position: colPanes.length,
+        column_idx: colIdx,
+        row_idx: colPanes.length,
+      }).then(created => {
+        useLayoutStore.getState().focusNewPane(project.id, colId, colPanes.length, created.id)
+      }).catch(() => {})
+    }
+
     const onClosePane = (e: Event) => {
       const paneId = (e as CustomEvent).detail?.paneId
       if (typeof paneId !== 'number') return
@@ -152,9 +183,11 @@ export default function TilingLayout() {
     }
 
     window.addEventListener('pane:new-tile', onNewTile)
+    window.addEventListener('pane:split-down', onSplitDown)
     window.addEventListener('pane:close', onClosePane)
     return () => {
       window.removeEventListener('pane:new-tile', onNewTile)
+      window.removeEventListener('pane:split-down', onSplitDown)
       window.removeEventListener('pane:close', onClosePane)
     }
   }, [])

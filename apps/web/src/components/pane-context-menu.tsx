@@ -2,7 +2,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { paneRegistry } from '@zem/pane'
 import { paneApi } from '@/lib/api'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { createPane, deletePane, clonePane, savePreset, togglePanePinned } from '@/lib/queries'
+import { deletePane, clonePane, savePreset, togglePanePinned } from '@/lib/queries'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
@@ -23,16 +23,6 @@ export function showPaneContextMenu(
   const focusedTab= project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
   if (!focusedTab) return
 
-  const columnId = (() => {
-    const found = focusedTab.panes.find(p => p.id === pane.id)
-    if (found) return found.columnId
-    return focusedTab.panes[0]?.columnId
-  })()
-
-  const colPanes = focusedTab.panes.filter(p => p.columnId === columnId)
-  const totalPanesInColumn = colPanes.length
-  const colIdx = focusedTab.columns.findIndex(c => c.id === columnId)
-
   const paneDescriptor = paneRegistry.get(pane.kind)
   const paneActions = paneDescriptor?.contextMenuActions?.(pane.id, extra?.targetPath) ?? []
   const allPanes = paneRegistry.getAll()
@@ -41,19 +31,7 @@ export function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      const newColId = Math.random().toString(36).slice(2, 10)
-      createPane({
-        tab_id: focusedTab.id,
-        kind: p.kind,
-        name: "",
-        width: 0.5,
-        height: 1,
-        position: focusedTab.columns.length,
-        column_idx: focusedTab.columns.length,
-        row_idx: 0,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, newColId, 0, created.id)
-      }).catch(() => {})
+      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
     },
   }))
 
@@ -61,18 +39,9 @@ export function showPaneContextMenu(
     type: 'item' as const,
     label: p.title,
     onClick: () => {
-      createPane({
-        tab_id: focusedTab.id,
-        kind: p.kind,
-        name: "",
-        width: 1,
-        height: 1,
-        position: totalPanesInColumn,
-        column_idx: colIdx,
-        row_idx: totalPanesInColumn,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, columnId!, totalPanesInColumn, created.id)
-      }).catch(() => {})
+      // Focus the pane whose context menu we're on, then split down.
+      useLayoutStore.getState().focusPaneById(pane.id)
+      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
     },
   }))
 

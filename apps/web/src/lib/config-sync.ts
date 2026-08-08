@@ -43,6 +43,7 @@ export function setupConfigSync(): void {
 
     updates.borderSize = config.layout.border_size
     updates.showPaneHeaders = config.layout.show_pane_headers
+    updates.defaultPaneWidth = config.layout.default_pane_width
     updates.backgroundTransparency = a.sidebar_background_transparency
     updates.noiseAmount = a.noise_amount
     updates.activePaneOpacity = a.active_pane_opacity

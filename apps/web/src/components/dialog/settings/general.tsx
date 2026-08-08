@@ -29,6 +29,7 @@ export function GeneralSettings() {
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
   const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
+  const defaultPaneWidth = useSettingsStore(s => s.defaultPaneWidth)
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
@@ -142,6 +143,18 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Default Pane Width" description="Width for new panes (0.1 – 1.0)">
+          <div className="flex items-center gap-3 w-45">
+            <RangeSlider
+              value={Math.round(defaultPaneWidth * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setDefaultPaneWidth(v / 100)}
+              min={10}
+              max={100}
+              step={5}
+            />
+          </div>
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Active Border Color" description="Border color of focused pane">

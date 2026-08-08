@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLayoutStore } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import {
   projectApi,
   paneApi,
@@ -321,6 +321,42 @@ export async function createPane(args: CreatePaneArgs) {
 
 export async function deletePane(id: number) {
   await paneApi.delete(id)
+
+  // Shift focus to the nearest pane when the focused pane was deleted.
+  const state = useLayoutStore.getState()
+  if (state.focusedPaneId === id) {
+    const wsIdx = state.focusedWs
+    const project = state.projects[wsIdx]
+    if (project) {
+      const deletedPane = getActivePanes(project).find(p => p.id === id)
+      if (deletedPane) {
+        const allPanes = getActivePanes(project)
+        // Prefer a pane in the same column at the same or previous row.
+        const colPanes = allPanes
+          .filter(p => p.columnId === deletedPane.columnId && p.id !== id)
+          .sort((a, b) => a.rowIndex - b.rowIndex)
+        if (colPanes.length > 0) {
+          const idx = Math.min(deletedPane.rowIndex, colPanes.length - 1)
+          useLayoutStore.getState().focusPaneById(colPanes[idx]!.id)
+        } else {
+          // No other panes in this column — try adjacent columns.
+          const columns = getActiveColumns(project)
+          const colIdx = columns.findIndex(c => c.id === deletedPane.columnId)
+          // Try left column (last pane), then right column (first pane).
+          const leftPane = colIdx > 0
+            ? getActivePanes(project).filter(p => p.columnId === columns[colIdx - 1]!.id).sort((a, b) => a.rowIndex - b.rowIndex).at(-1)
+            : undefined
+          const rightPane = colIdx >= 0 && colIdx < columns.length - 1
+            ? getActivePanes(project).filter(p => p.columnId === columns[colIdx + 1]!.id).sort((a, b) => a.rowIndex - b.rowIndex)[0]
+            : undefined
+          const fallback = leftPane ?? rightPane ?? allPanes.filter(p => p.id !== id)[0]
+          if (fallback) useLayoutStore.getState().focusPaneById(fallback.id)
+        }
+      }
+    }
+  }
+
+  invalidateQueries({ queryKey: ['panes'] })
 }
 
 export type PresetKind = 'workspace' | 'project' | 'tab' | 'pane'

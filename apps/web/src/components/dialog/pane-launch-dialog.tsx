@@ -6,8 +6,6 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { paneRegistry, type PaneLaunchField } from '@zem/pane'
-import { useLayoutStore } from '@/store/layout-store'
-import { createPane } from '@/lib/queries'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { DialogSeparator } from './shared'
 
@@ -115,7 +113,6 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
 
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [presetName, setPresetName] = useState('')
-  const [opening, setOpening] = useState(false)
 
   const kindPresets = useMemo(() => presets.filter(p => p.kind === kind), [presets, kind])
   const hasLoadedOptions = useRef(new Set<string>())
@@ -159,33 +156,13 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
     return params
   }
 
-  const handleOpen = async () => {
+  const handleOpen = () => {
     if (!descriptor || !fields.length) return
-    setOpening(true)
-    try {
-      const activeTab = useLayoutStore.getState().projects[useLayoutStore.getState().focusedWs]
-      const project = activeTab
-      const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
-      if (!project || !tab) return
-      const colCount = project.tabs.find(t => t.id === tab.id)?.columns.length ?? 0
-      const params = collectParams()
-      const created = await createPane({
-        tab_id: tab.id,
-        kind: descriptor.kind,
-        name: '',
-        width: 0.5,
-        height: 1,
-        position: colCount,
-        column_idx: colCount,
-        row_idx: 0,
-        extra: JSON.stringify({ launch: params }),
-      })
-      useLayoutStore.getState().focusNewPane(project.id, String(colCount), 0, created.id)
-      onOpenChange(false)
-    } catch {
-    } finally {
-      setOpening(false)
-    }
+    const params = collectParams()
+    window.dispatchEvent(new CustomEvent('pane:new-tile', {
+      detail: { kind: descriptor.kind, params: { launch: params } },
+    }))
+    onOpenChange(false)
   }
 
   const handleSavePreset = () => {
@@ -269,11 +246,11 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
         )}
 
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={opening}>
+          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button className="flex-1" onClick={handleOpen} disabled={opening || !descriptor || fields.length === 0}>
-            {opening ? 'Opening...' : 'Open pane'}
+          <Button className="flex-1" onClick={handleOpen} disabled={!descriptor || fields.length === 0}>
+            Open pane
           </Button>
         </DialogFooter>
       </DialogContent>

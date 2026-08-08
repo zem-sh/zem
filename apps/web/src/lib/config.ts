@@ -22,6 +22,8 @@ export interface ZemConfig {
     padding: number
     border_size: number
     show_pane_headers: boolean
+    /** Fractional width (0–1) for a newly-created pane's column. */
+    default_pane_width: number
   }
   appearance: {
     noise_amount: number
@@ -51,7 +53,7 @@ export interface ZemConfig {
 
 const defaultConfig: ZemConfig = {
   general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'space', leaderHintMode: 'compact' },
-  layout: { padding: 2, border_size: 1, show_pane_headers: true },
+  layout: { padding: 2, border_size: 1, show_pane_headers: true, default_pane_width: 0.5 },
   appearance: {
     noise_amount: 0,
     active_pane_opacity: 100,
