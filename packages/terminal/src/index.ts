@@ -59,7 +59,15 @@ export {
   FONT_URL_NOTO_CJK_SC,
 } from "./fonts/font-urls"
 
-export { GHOSTTY_VERSION } from "./terminal/wasm/embedded"
+export {
+  GHOSTTY_VERSION,
+  GHOSTTY_COMMIT,
+  GHOSTTY_PATCH_SHA256,
+  ZIG_VERSION,
+  TERMINAL_WASM_OPTIMIZE,
+  TERMINAL_WASM_SIZE,
+  TERMINAL_WASM_SHA256,
+} from "./terminal/wasm/embedded"
 
 // Theme APIs
 export type { ThemeColor, ThemeTerminalColor, GhosttyTheme } from "./theme/ghostty"

@@ -74,6 +74,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'general',
     title: 'Empty',
+    description: 'Blank placeholder pane',
     icon: ({ className }: { className?: string }) => (
       <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="2" />

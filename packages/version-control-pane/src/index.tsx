@@ -444,6 +444,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'version-control',
     title: 'Version Control',
+    description: 'Git status, diffs, staging and commits — plus GitHub',
     icon: ({ className }: { className?: string }) => (
       <GitBranch className={className} />
     ),

@@ -3,6 +3,8 @@ import { create } from 'zustand'
 export interface ContextMenuItem {
   type: 'item'
   label: string
+  /** Optional second line shown under the label (e.g. pane descriptions). */
+  description?: string
   shortcut?: string
   icon?: React.ReactNode
   danger?: boolean

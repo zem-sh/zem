@@ -95,18 +95,24 @@ export function PaneHeader({
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <ChevronDown className="size-3" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={2}>
+            <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <DropdownMenuItem
                   key={p.kind}
+                  className="py-2"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (viewer) return
                     handleNewPane(p.kind)
                   }}
                 >
-                  <p.icon className="size-3.5" />
-                  <span>{p.title}</span>
+                  <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{p.title}</span>
+                    {p.description && (
+                      <span className="truncate text-xs text-muted-foreground">{p.description}</span>
+                    )}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -131,18 +137,24 @@ export function PaneHeader({
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <ChevronDown className="size-2.5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" sideOffset={2}>
+            <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <DropdownMenuItem
                   key={p.kind}
+                  className="py-2"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (viewer) return
                     handleSplitDown(p.kind)
                   }}
                 >
-                  <p.icon className="size-3.5" />
-                  <span>{p.title}</span>
+                  <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{p.title}</span>
+                    {p.description && (
+                      <span className="truncate text-xs text-muted-foreground">{p.description}</span>
+                    )}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

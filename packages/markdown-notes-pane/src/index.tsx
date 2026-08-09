@@ -529,6 +529,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'notes',
     title: 'Markdown Notes',
+    description: 'Write and organize Markdown notes with vim-style navigation',
     icon: ({ className }: { className?: string }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h5M8 12h8M8 16h6"/></svg>,
     component: MarkdownNotesPane,
     launchSchema: markdownNotesLaunchSchema,

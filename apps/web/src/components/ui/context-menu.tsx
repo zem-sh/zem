@@ -34,7 +34,7 @@ function ContextMenuSubmenu({ item, hoveredLabel, onHover }: { item: ContextMenu
         </button>
       </div>
       {open && item.children && item.children.length > 0 && (
-        <div className="absolute left-full top-0 min-w-32 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 z-50">
+        <div className="absolute left-full top-0 min-w-56 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 z-50">
           {item.children.map((child, i) => (
             <ContextMenuItemComponent key={i} item={child} onClose={close} hoveredLabel={hoveredLabel} onHover={onHover} />
           ))}
@@ -70,9 +70,21 @@ function ContextMenuItemComponent({ item, onClose, hoveredLabel, onHover }: { it
         )}
         onClick={() => { item.onClick?.(); onClose() }}
       >
-        {item.icon && <span className="size-3.5 shrink-0">{item.icon}</span>}
-        <span className="flex-1">{item.label}</span>
-        {item.shortcut && <span className="ml-auto text-muted-foreground text-[10px]">{item.shortcut}</span>}
+        {item.icon && <span className="size-3.5 shrink-0 self-start mt-0.5">{item.icon}</span>}
+        {item.description ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-center gap-2">
+              <span className="flex-1 truncate">{item.label}</span>
+              {item.shortcut && <span className="ml-auto text-muted-foreground text-[10px]">{item.shortcut}</span>}
+            </span>
+            <span className="truncate text-muted-foreground/80 text-[10px]">{item.description}</span>
+          </span>
+        ) : (
+          <>
+            <span className="flex-1">{item.label}</span>
+            {item.shortcut && <span className="ml-auto text-muted-foreground text-[10px]">{item.shortcut}</span>}
+          </>
+        )}
       </button>
     </div>
   )

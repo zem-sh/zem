@@ -1,6 +1,15 @@
 import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem/pane'
 import type { ShaderPreset } from '@zem/terminal'
 import {
+  GHOSTTY_VERSION,
+  GHOSTTY_COMMIT,
+  GHOSTTY_PATCH_SHA256,
+  ZIG_VERSION,
+  TERMINAL_WASM_OPTIMIZE,
+  TERMINAL_WASM_SIZE,
+  TERMINAL_WASM_SHA256,
+} from '@zem/terminal'
+import {
   useTerminalSettings,
   type RendererChoice,
   type FontPresetKey,
@@ -40,6 +49,12 @@ function detectLocalFonts(): void {
       useTerminalSettings.getState().setFontHint('Local font access denied or unavailable.')
     }
   })()
+}
+
+function formatBytes(n: number): string {
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${n} B`
 }
 
 function buildGroups(): PaneSettingsGroup[] {
@@ -267,10 +282,70 @@ function buildGroups(): PaneSettingsGroup[] {
     onChange: () => useTerminalSettings.getState().toggleShader(key),
   }))
 
+  const aboutFields: PaneSettingsField[] = [
+    {
+      type: 'info',
+      key: 'ghosttyVersion',
+      label: 'Ghostty version',
+      value: GHOSTTY_VERSION,
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'zigVersion',
+      label: 'Zig version',
+      value: ZIG_VERSION,
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'optimizeMode',
+      label: 'Optimize mode',
+      value: TERMINAL_WASM_OPTIMIZE,
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'wasmSize',
+      label: 'WASM size',
+      value: formatBytes(TERMINAL_WASM_SIZE),
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'wasmTarget',
+      label: 'Build target',
+      value: 'wasm32-freestanding',
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'ghosttyCommit',
+      label: 'Ghostty commit',
+      value: GHOSTTY_COMMIT.slice(0, 12),
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'ghosttyPatch',
+      label: 'Ghostty patch',
+      value: GHOSTTY_PATCH_SHA256.slice(0, 12),
+      mono: true,
+    },
+    {
+      type: 'info',
+      key: 'wasmSha256',
+      label: 'WASM sha256',
+      value: TERMINAL_WASM_SHA256.slice(0, 16),
+      mono: true,
+    },
+  ]
+
   return [
     { title: 'TERMINAL', fields: terminalFields },
     { title: 'VIM MODE', fields: vimFields },
     { title: 'SHADERS', fields: shaderFields },
+    { title: 'ABOUT', fields: aboutFields },
   ]
 }
 

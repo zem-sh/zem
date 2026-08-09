@@ -217,6 +217,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'viewer',
     title: 'Viewer',
+    description: 'View images and file contents in a clean full-window viewer',
     icon: ({ className }: { className?: string }) => <ImageIcon className={className} />,
     component: ViewerPane,
     launchSchema: viewerLaunchSchema,

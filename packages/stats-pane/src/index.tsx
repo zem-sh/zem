@@ -185,6 +185,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'stats',
     title: 'Stats',
+    description: 'Live system and process statistics',
     icon: StatsIcon,
     component: StatsPane,
     contextMenuActions: (paneId: number) => [

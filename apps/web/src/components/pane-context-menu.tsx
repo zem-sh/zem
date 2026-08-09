@@ -30,6 +30,7 @@ export function showPaneContextMenu(
   const newPaneChildren = allPanes.map(p => ({
     type: 'item' as const,
     label: p.title,
+    description: p.description,
     onClick: () => {
       window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
     },
@@ -38,6 +39,7 @@ export function showPaneContextMenu(
   const splitDownChildren = allPanes.map(p => ({
     type: 'item' as const,
     label: p.title,
+    description: p.description,
     onClick: () => {
       // Focus the pane whose context menu we're on, then split down.
       useLayoutStore.getState().focusPaneById(pane.id)

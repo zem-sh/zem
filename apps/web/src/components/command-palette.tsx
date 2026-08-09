@@ -436,9 +436,9 @@ function CommandPaletteContent({
     const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
       kind: "action",
       value: `new-${p.kind}-tile`,
-      searchTerms: [`new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
+      searchTerms: [`new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`, p.description ?? ''],
       title: `New ${p.title} tile`,
-      description: `Add a ${p.title.toLowerCase()} tile`,
+      description: p.description ?? `Add a ${p.title.toLowerCase()} tile`,
       icon: <p.icon className="size-4 text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
@@ -498,9 +498,9 @@ function CommandPaletteContent({
       ...paneRegistry.getAll().filter(p => p.launchSchema).map(p => ({
         kind: "action" as const,
         value: `new-${p.kind}-with-params`,
-        searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
+        searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase(), p.description ?? ''],
         title: `New ${p.title} with parameters`,
-        description: `Open a ${p.title.toLowerCase()} with saved launch parameters`,
+        description: p.description ? `${p.description} — with saved parameters` : `Open a ${p.title.toLowerCase()} with saved launch parameters`,
         icon: <Play className="size-4 text-muted-foreground/80" />,
         run: () => {
           setOpen(false)

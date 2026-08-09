@@ -521,6 +521,7 @@ export function register(): void {
   paneRegistry.register({
     kind: 'terminal',
     title: 'Terminal',
+    description: 'Full terminal emulator on the Ghostty core — ligatures, images, themes and GPU rendering',
     icon: TerminalIcon,
     component: TerminalPane,
     settingsSchema: terminalSettingsSchema,
@@ -615,4 +616,4 @@ export { setTokenProvider, setServerUrl } from './ws-pty-transport'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
 export { paneMetaRegistry as paneMeta } from '@zem/pane'
 export type { ShaderPreset, DemoKind } from '@zem/terminal'
-export { GHOSTTY_VERSION } from '@zem/terminal'
+export { GHOSTTY_VERSION, GHOSTTY_COMMIT, GHOSTTY_PATCH_SHA256, ZIG_VERSION, TERMINAL_WASM_OPTIMIZE, TERMINAL_WASM_SIZE, TERMINAL_WASM_SHA256 } from '@zem/terminal'

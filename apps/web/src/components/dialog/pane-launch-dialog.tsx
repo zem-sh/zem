@@ -80,6 +80,8 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
       )
     case 'action':
       return null
+    case 'info':
+      return <span className="text-xs text-muted-foreground">{field.value}</span>
   }
 }
 

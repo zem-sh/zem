@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DialogSection, DialogSeparator } from '../shared'
 import { PanePresetsSection } from './pane-presets'
+import { cn } from '@/lib/utils'
 
 function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'number' }> }) {
   return (
@@ -82,6 +83,12 @@ function FieldControl({ field }: { field: PaneSettingsField }) {
         <Button variant="outline" size="sm" onClick={field.onAction} disabled={field.disabled}>
           {field.label}
         </Button>
+      )
+    case 'info':
+      return (
+        <span className={cn('text-xs text-muted-foreground', field.mono && 'font-mono tabular-nums')}>
+          {field.value}
+        </span>
       )
   }
 }

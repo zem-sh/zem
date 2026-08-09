@@ -99,12 +99,23 @@ export interface PaneSettingsActionField {
   onAction: () => void
 }
 
+/** Read-only information row (e.g. version numbers in an "About" group). */
+export interface PaneSettingsInfoField {
+  type: 'info'
+  key: string
+  label: string
+  value: string
+  /** Render the value in a monospace font (version strings, hashes, sizes). */
+  mono?: boolean
+}
+
 export type PaneSettingsField =
   | PaneSettingsSelectField
   | PaneSettingsToggleField
   | PaneSettingsNumberField
   | PaneSettingsTextField
   | PaneSettingsActionField
+  | PaneSettingsInfoField
 
 export interface PaneSettingsGroup {
   title: string
@@ -126,6 +137,8 @@ export interface PaneLaunchSchema {
 export interface PaneDescriptor {
   kind: string
   title: string
+  /** Short human-readable summary shown in new-pane menus and the palette. */
+  description?: string
   icon: ComponentType<{ className?: string }>
   component: ComponentType<PaneComponentProps>
   settingsSchema?: PaneSettingsSchema
