@@ -796,8 +796,19 @@ export function useCreateTab() {
   return useMutation({
     mutationFn: (params: { projectId: number; name: string; icon?: string }) =>
       tabApi.create(params.projectId, params.name, params.icon),
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
       qc.invalidateQueries({ queryKey: queryKeys.tabs(variables.projectId) })
+      // Set focusedTabId directly on the store's project so that when
+      // ProjectsProvider syncs the new tree data it preserves the focus.
+      // selectTab() runs synchronously before the store has the new tab,
+      // so it would silently no-op.
+      useLayoutStore.setState(s => ({
+        projects: s.projects.map((w, wi) =>
+          wi === s.focusedWs && w.id === variables.projectId
+            ? { ...w, focusedTabId: data.id }
+            : w
+        ),
+      }))
     },
   })
 }

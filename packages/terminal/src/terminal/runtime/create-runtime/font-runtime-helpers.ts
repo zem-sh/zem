@@ -69,6 +69,7 @@ export function createRuntimeFontRuntimeHelpers(options: CreateRuntimeFontRuntim
     setNeedsRender,
     markSearchDirty,
     shapeClusterWithFont: textHelpers.shapeClusterWithFont,
+    getLineHeightMultiplier: options.getLineHeightMultiplier,
   });
 
   const { ensureAtlasForFont } = createRuntimeWebGPUAtlasHelpers({

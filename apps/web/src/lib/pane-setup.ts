@@ -1,3 +1,4 @@
+import { syncRegisteredPaneConfigs } from './config'
 import { register, setAddonApi as setTerminalAddonApi, setTokenProvider as setTerminalTokenProvider, setServerUrl as setTerminalServerUrl } from '@zem/terminal-pane'
 import { register as registerExplorer, setServerUrl as setExplorerServerUrl, setWorkspaceId as setExplorerWorkspaceId } from '@zem/explorer-pane'
 import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
@@ -111,5 +112,11 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   }
   applyWorkspaceId()
   cleanupWorkspaceSubscription = useConnectionStore.subscribe(applyWorkspaceId)
+
+  // Re-sync the persisted config to all newly-registered panes. The initial
+  // syncStores during initConfig() fires before any panes register, so pane
+  // settings (e.g. `onConfigChange`) would never receive the loaded config.
+  syncRegisteredPaneConfigs()
+
   return true
 }

@@ -301,6 +301,8 @@ export type DrawWebGPUFrameParams = {
   underlineOffsetPx: number;
   underlineThicknessPx: number;
   primaryScale: number;
+  /** Natural font line height without cell-height adjustment (px). */
+  textHeight: number;
   useLinearBlending: boolean;
   useLinearCorrection: boolean;
   clearColor: Color;

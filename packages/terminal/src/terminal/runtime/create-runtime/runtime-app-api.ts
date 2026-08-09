@@ -44,6 +44,7 @@ type RuntimeSendInput = (text: string, source?: string, options?: { skipHooks?: 
 
 type RuntimePublicApiOptions = {
   setFontSize: TerminalApp["setFontSize"];
+  setLineHeight: TerminalApp["setLineHeight"];
   setLigatures: TerminalApp["setLigatures"];
   setFontHinting: TerminalApp["setFontHinting"];
   setFontHintTarget: TerminalApp["setFontHintTarget"];
@@ -875,6 +876,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
       setPaused,
       togglePause,
       setFontSize: publicApiOptions.setFontSize,
+      setLineHeight: publicApiOptions.setLineHeight,
       setLigatures: publicApiOptions.setLigatures,
       setFontHinting: publicApiOptions.setFontHinting,
       setFontHintTarget: publicApiOptions.setFontHintTarget,

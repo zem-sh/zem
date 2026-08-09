@@ -187,20 +187,29 @@ pub async fn clone_pane_by_id(
 
     let tab_id = pane.tab_id;
     let preset_pane = preset::build_preset_pane(db, &pane).await?;
+    let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
+
+    // Place the clone in a new rightmost column (new tile), not as a split-down.
+    let max_column_idx = all_panes_in_tab
+        .iter()
+        .map(|p| p.column_idx)
+        .max()
+        .unwrap_or(0);
+
     let mut new_pane = crate::Pane {
         id: 0,
         tab_id,
         kind: preset_pane.kind.clone(),
-        name: format!("{} (clone)", preset_pane.name),
+        name: preset_pane.name.clone(),
         icon: preset_pane.icon.clone(),
         description: preset_pane.description.clone(),
         cwd: preset_pane.cwd.clone(),
         status: crate::PaneStatus::Idle,
         width: preset_pane.width,
         height: preset_pane.height,
-        position: preset_pane.position,
-        column_idx: preset_pane.column_idx,
-        row_idx: preset_pane.row_idx,
+        position: all_panes_in_tab.len() as u32,
+        column_idx: max_column_idx + 1,
+        row_idx: 0,
         extra: preset_pane
             .extra
             .as_deref()
@@ -216,9 +225,6 @@ pub async fn clone_pane_by_id(
         resolved_name: None,
         resolved_icon: None,
     };
-
-    let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
-    new_pane.position = all_panes_in_tab.len() as u32;
 
     let result = db.upsert_pane(&new_pane).await?;
     if !preset_pane.collections.is_empty() {
@@ -252,20 +258,29 @@ pub async fn clone_pane(
 
     let tab_id = target_tab_id.unwrap_or(pane.tab_id);
     let preset_pane = preset::build_preset_pane(db, pane).await?;
+    let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
+
+    // Place the clone in a new rightmost column (new tile), not as a split-down.
+    let max_column_idx = all_panes_in_tab
+        .iter()
+        .map(|p| p.column_idx)
+        .max()
+        .unwrap_or(0);
+
     let mut new_pane = crate::Pane {
         id: 0,
         tab_id,
         kind: preset_pane.kind.clone(),
-        name: format!("{} (clone)", preset_pane.name),
+        name: preset_pane.name.clone(),
         icon: preset_pane.icon.clone(),
         description: preset_pane.description.clone(),
         cwd: preset_pane.cwd.clone(),
         status: crate::PaneStatus::Idle,
         width: preset_pane.width,
         height: preset_pane.height,
-        position: preset_pane.position,
-        column_idx: preset_pane.column_idx,
-        row_idx: preset_pane.row_idx,
+        position: all_panes_in_tab.len() as u32,
+        column_idx: max_column_idx + 1,
+        row_idx: 0,
         extra: preset_pane
             .extra
             .as_deref()
@@ -281,9 +296,6 @@ pub async fn clone_pane(
         resolved_name: None,
         resolved_icon: None,
     };
-
-    let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
-    new_pane.position = all_panes_in_tab.len() as u32;
 
     let result = db.upsert_pane(&new_pane).await?;
     if !preset_pane.collections.is_empty() {

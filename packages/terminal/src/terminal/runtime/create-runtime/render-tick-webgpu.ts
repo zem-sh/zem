@@ -95,6 +95,7 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
   const fontSizePx = gridState.fontSizePx || Math.max(1, Math.round(cellH));
   const primaryScale = gridState.scale || fontState.font.scaleForSize(fontSizePx, fontState.sizeMode);
   const lineHeight = gridState.lineHeight || fontHeightUnits(fontState.font) * primaryScale;
+  const textHeight = fontHeightUnits(fontState.font) * primaryScale;
   const baselineOffset = gridState.baselineOffset || fontState.font.ascender * primaryScale;
   const yPad = gridState.yPad ?? (cellH - lineHeight) / 2;
   const post = fontState.font.post;
@@ -119,7 +120,7 @@ export function tickWebGPU(deps: RuntimeTickDeps, state: WebGPUState) {
 
   drawWebGPUFrame({
     deps, state, frame, cursor, cursorPos, cursorStyle, rows, cols, cellW, cellH, yPad,
-    baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale,
+    baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale, textHeight,
     useLinearBlending, useLinearCorrection, clearColor,
     hasShaderStages, stageTargets, compiledWebGPUStages,
   });

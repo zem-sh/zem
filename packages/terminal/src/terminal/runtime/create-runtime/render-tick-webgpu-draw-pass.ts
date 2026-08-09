@@ -3,7 +3,7 @@ import type { DrawWebGPUFrameParams } from "./render-tick-webgpu.types";
 import { injectCursorTrailUniforms } from "../render-stage-shaders";
 
 export function drawWebGPUFrame(params: DrawWebGPUFrameParams) {
-  const { deps, state, frame, cursor, cursorPos, cursorStyle, rows, cols, cellW, cellH, yPad, baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale, useLinearBlending, useLinearCorrection, clearColor, hasShaderStages, stageTargets, compiledWebGPUStages } = params;
+  const { deps, state, frame, cursor, cursorPos, cursorStyle, rows, cols, cellW, cellH, yPad, baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale, textHeight, useLinearBlending, useLinearCorrection, clearColor, hasShaderStages, stageTargets, compiledWebGPUStages } = params;
   const { device, context } = state;
   const { wasmHandle, wasmExports, canvas, decodePackedRGBA, cursorFallback, clamp, scrollbarState, syncScrollbar, webgpuUniforms, ensureInstanceBuffer, GLYPH_INSTANCE_FLOATS, wasm, collectKittyDrawPlan, resolveKittyWebGPUBindGroup } = deps;
 
@@ -21,7 +21,8 @@ export function drawWebGPUFrame(params: DrawWebGPUFrameParams) {
       const cursorColor = cursor?.color ? decodePackedRGBA(cursor.color) : cursorFallback;
       const ct = underlineThicknessPx;
       if (cursorStyle === 0) {
-        deps.pushRect(frame.fgRectData, x, y, cursorWidth, cellH, cursorColor);
+        const cursorPadY = Math.max(0, (cellH - textHeight) / 2);
+        deps.pushRect(frame.fgRectData, x, y + cursorPadY, cursorWidth, textHeight, cursorColor);
       } else if (cursorStyle === 1) {
         const offset = Math.floor((ct + 1) / 2);
         deps.pushRect(frame.cursorData, x - offset, y, ct, cellH, cursorColor);

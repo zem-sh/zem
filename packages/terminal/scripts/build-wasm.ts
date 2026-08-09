@@ -8,7 +8,7 @@ const root = resolve(here, "..");
 const wasmDir = resolve(root, "wasm");
 const ghosttyDir = resolve(root, "reference/ghostty");
 const builtWasmPath = resolve(wasmDir, "zig-out/bin/terminal.wasm");
-const embeddedWasmPath = resolve(root, "src/wasm/embedded.ts");
+const embeddedWasmPath = resolve(root, "src/terminal/wasm/embedded.ts");
 const wasmOptimizeMode = process.env.TERMINAL_WASM_OPTIMIZE?.trim() || "ReleaseSafe";
 
 function runCommand(command: string[], cwd: string): void {
@@ -24,7 +24,7 @@ runCommand(
   wasmDir,
 );
 
-console.log("Regenerating src/wasm/embedded.ts...");
+console.log("Regenerating src/terminal/wasm/embedded.ts...");
 
 const ghosttyZon = await readFile(resolve(ghosttyDir, "build.zig.zon"), "utf-8");
 const ghosttyVersion = ghosttyZon.match(/\.version\s*=\s*"([^"]+)"/)?.[1] ?? "unknown";

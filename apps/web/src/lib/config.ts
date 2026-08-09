@@ -48,7 +48,11 @@ export interface ZemConfig {
     active_theme: string
     mouse_mode: string
     active_shaders: string[]
+    line_height: number
   }
+  /** Per-pane-kind settings, keyed by pane kind (e.g. "notes", "version-control").
+   *  Each kind stores an opaque record persisted across sessions. */
+  pane_settings: Record<string, Record<string, unknown>>
 }
 
 const defaultConfig: ZemConfig = {
@@ -77,7 +81,9 @@ const defaultConfig: ZemConfig = {
     active_theme: 'Aizen Dark',
     mouse_mode: 'auto',
     active_shaders: [],
+    line_height: 0,
   },
+  pane_settings: {},
 }
 
 let currentConfig: ZemConfig = structuredClone(defaultConfig)
@@ -215,4 +221,33 @@ export async function saveConfig(): Promise<void> {
   } catch (e) {
     console.error('Failed to save config:', e)
   }
+}
+
+/** Save a single setting for a pane kind. Persisted under pane_settings.<kind>.<key>. */
+export function savePaneSetting(kind: string, key: string, value: unknown): void {
+  const settings = { ...(currentConfig.pane_settings[kind] ?? {}) }
+  ;(settings as Record<string, unknown>)[key] = value
+  updateConfig('pane_settings', kind, settings)
+}
+
+/** Get all persisted settings for a pane kind. */
+export function getPaneSettings(kind: string): Record<string, unknown> {
+  return currentConfig.pane_settings[kind] ?? {}
+}
+
+/** Re-run the store sync callback so all currently-registered panes
+ *  receive their onConfigChange with the latest config. Call this after
+ *  registerPanes() completes — the initial syncStores during initConfig()
+ *  fires before any panes are registered. */
+export function syncRegisteredPaneConfigs(): void {
+  if (syncStores) {
+    syncingFromConfig = true
+    syncStores(currentConfig)
+    syncingFromConfig = false
+  }
+}
+
+// Expose on window so panes loaded as independent packages can persist settings.
+if (typeof window !== 'undefined') {
+  ;(window as any).__zemPaneConfig = { savePaneSetting, getPaneSettings }
 }

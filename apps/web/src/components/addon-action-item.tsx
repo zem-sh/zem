@@ -132,7 +132,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
             e.stopPropagation()
             useLayoutStore.getState().focusPaneById(paneId)
           }}
-          className="rounded px-1 py-px text-[11px] cursor-pointer hover:bg-accent/25 hover:opacity-90 transition-colors"
+          className="rounded px-1 py-px text-[11px] bg-transparent cursor-pointer hover:bg-accent/25 hover:opacity-90 transition-colors"
           style={{ color: element.color || undefined }}
         >
           {element.value}
@@ -179,7 +179,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
         value={statusData.action.current_value || ''}
         onValueChange={(val) => handleSelect(String(val))}
       >
-        <SelectTrigger size="sm" className="py-0 px-0 border-none bg-transparent hover:bg-accent/20 min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0 }}>
+        <SelectTrigger size="sm" className="py-0 px-0 border-none  min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0, background: 'transparent' }}>
           <div className="flex items-center gap-1">
             {statusData.view.map((element, i) => renderViewElement(element, i))}
           </div>

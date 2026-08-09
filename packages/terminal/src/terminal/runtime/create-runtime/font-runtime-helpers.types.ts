@@ -127,6 +127,7 @@ export type CreateRuntimeFontRuntimeHelpersOptions = {
   symbolAtlasMaxSize: number;
   glyphShapeCacheLimit: number;
   fontPickCacheLimit: number;
+  getLineHeightMultiplier?: () => number;
   UnicodeBuffer: UnicodeBufferCtor;
   shape: ShapeFn;
   glyphBufferToShapedGlyphs: GlyphBufferToShapedGlyphsFn;

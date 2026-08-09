@@ -19,10 +19,12 @@ const defaults: NotesSettings = {
 }
 
 type Listener = () => void
+type ChangeListener = (key: string, value: unknown) => void
 
 class NotesSettingsStore {
   private settings: NotesSettings = { ...defaults }
   private listeners = new Set<Listener>()
+  private changeListeners = new Set<ChangeListener>()
 
   get(): NotesSettings {
     return this.settings
@@ -33,9 +35,35 @@ class NotesSettingsStore {
     for (const fn of this.listeners) fn()
   }
 
+  /** Called when any setting changes — provides key/value for persistence. */
+  onChange(fn: ChangeListener): () => void {
+    this.changeListeners.add(fn)
+    return () => { this.changeListeners.delete(fn) }
+  }
+
+  /** Update a single key and notify both UI + persistence listeners. */
+  setKey<K extends keyof NotesSettings>(key: K, value: NotesSettings[K]): void {
+    if (this.settings[key] === value) return
+    this.settings = { ...this.settings, [key]: value }
+    for (const fn of this.listeners) fn()
+    for (const fn of this.changeListeners) fn(key as string, value)
+  }
+
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn)
     return () => { this.listeners.delete(fn) }
+  }
+
+  /** Bulk-load settings from persisted config (does NOT trigger change listeners). */
+  loadPersisted(data: Record<string, unknown>): void {
+    const partial: Partial<NotesSettings> = {}
+    for (const key of Object.keys(defaults) as Array<keyof NotesSettings>) {
+      if (key in data && typeof data[key] === typeof defaults[key]) {
+        (partial as Record<string, unknown>)[key] = data[key]
+      }
+    }
+    this.settings = { ...this.settings, ...partial }
+    for (const fn of this.listeners) fn()
   }
 }
 

@@ -184,6 +184,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   const vimDisabledInAltScreen = useTerminalSettings(s => s.vimDisabledInAltScreen)
   const vimDisabledApps = useTerminalSettings(s => s.vimDisabledApps)
   const activeShaders = useTerminalSettings(s => s.activeShaders)
+  const lineHeight = useTerminalSettings(s => s.lineHeight)
 
   const { rootRef } = usePane(
     paneId,
@@ -287,6 +288,7 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
         alphaBlending: 'native' as const,
         transparentBackground,
         fontSources: buildFontSourcesForSelection(fontFamily, selectedLocalFont),
+        lineHeight,
         ptyTransport: getAdaptivePtyTransport(),
         beforeRenderOutput,
         callbacks: {
@@ -396,6 +398,10 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     if (!r) return
     r.setShaderStages(shaderStagesForPresets(activeShaders))
   }, [activeShaders])
+
+  useEffect(() => {
+    terminalRef.current?.setLineHeight(lineHeight)
+  }, [lineHeight])
 
   useEffect(() => {
     window.addEventListener('resize', queueResize)
@@ -582,6 +588,7 @@ export function register(): void {
       if (terminal.yank_exits_vim_mode !== undefined) s.setYankExitsVimMode(terminal.yank_exits_vim_mode as boolean)
       if (terminal.vim_disabled_in_alt_screen !== undefined) s.setVimDisabledInAltScreen(terminal.vim_disabled_in_alt_screen as boolean)
       if (terminal.vim_disabled_apps !== undefined) s.setVimDisabledApps(terminal.vim_disabled_apps as string)
+      if (terminal.line_height !== undefined) s.setLineHeight(terminal.line_height as number)
       if (Array.isArray(terminal.active_shaders)) {
         const target = terminal.active_shaders as ShaderPreset[]
         const current = s.activeShaders

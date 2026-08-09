@@ -213,6 +213,9 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   let ligatures = options.ligatures ?? true;
   let fontHinting = options.fontHinting ?? false;
   let fontHintTarget = resolveFontHintTarget(options.fontHintTarget);
+  let lineHeightMultiplier = Number.isFinite(options.lineHeight)
+    ? clamp(1.0 + options.lineHeight! / 100.0, 0.5, 3.0)
+    : 1.0;
   const nerdIconScale = Number.isFinite(options.nerdIconScale)
     ? Number(options.nerdIconScale)
     : 1.0;
@@ -694,6 +697,7 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     UnicodeBuffer,
     shape,
     glyphBufferToShapedGlyphs,
+    getLineHeightMultiplier: () => lineHeightMultiplier,
   });
 
   const { dumpAtlasForCodepoint, setupDebugExpose } = createRuntimeDebugTools({
@@ -930,6 +934,17 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
       invalidateFontAtlasesForHinting();
     }
     appendLog(`[ui] font hint target ${next}`);
+  }
+
+  function setLineHeight(value: number) {
+    if (!Number.isFinite(value)) return;
+    const next = clamp(1.0 + value / 100.0, 0.5, 3.0);
+    if (lineHeightMultiplier === next) return;
+    lineHeightMultiplier = next;
+    updateGrid();
+    wasm?.renderUpdate?.(wasmHandle);
+    needsRender = true;
+    appendLog(`[ui] line height ${next.toFixed(2)}`);
   }
 
   async function ensureFont() {
@@ -1284,6 +1299,7 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   });
   return runtimeAppApi.createPublicApi({
     setFontSize: applyFontSize,
+    setLineHeight,
     setLigatures,
     setFontHinting,
     setFontHintTarget,

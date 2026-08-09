@@ -95,6 +95,52 @@ interface CommandGroupData {
 
 const normalizeSearch = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ")
 
+/** Extract searchable text from a pane's extra data so named state (e.g. saved
+ *  notes, connections, directories) is discoverable in the command palette. */
+function extractPaneExtraSearchTerms(extra?: Record<string, unknown> | null): string[] {
+  if (!extra || typeof extra !== 'object') return []
+  const terms: string[] = []
+
+  // Notes pane: saved note name and directory
+  const notes = extra.notes as Record<string, unknown> | undefined
+  if (notes && typeof notes === 'object') {
+    if (typeof notes.noteName === 'string' && notes.noteName.trim()) {
+      terms.push(notes.noteName.trim())
+    }
+    if (typeof notes.directory === 'string' && notes.directory.trim()) {
+      const last = notes.directory.split('/').pop() ?? ''
+      if (last) terms.push(last)
+      terms.push(notes.directory)
+    }
+  }
+
+  // Explorer pane: connection label and current path
+  const explorer = extra.explorer as Record<string, unknown> | undefined
+  if (explorer && typeof explorer === 'object') {
+    if (typeof explorer.path === 'string' && explorer.path.trim()) {
+      const last = explorer.path.split('/').pop() ?? ''
+      if (last) terms.push(last)
+    }
+  }
+
+  // Generic: any string values from extra (up to reasonable depth)
+  const walk = (obj: unknown, depth: number) => {
+    if (depth > 2 || !obj || typeof obj !== 'object') return
+    for (const value of Object.values(obj)) {
+      if (typeof value === 'string' && value.length > 1 && value.length < 120) {
+        const trimmed = value.trim()
+        if (trimmed && !terms.includes(trimmed)) terms.push(trimmed)
+      } else if (typeof value === 'object' && value !== null) {
+        walk(value, depth + 1)
+      }
+    }
+  }
+  walk(extra, 0)
+
+  // Deduplicate and normalize
+  return [...new Set(terms.map(t => normalizeSearch(t)).filter(Boolean))]
+}
+
 function filterGroups(groups: CommandGroupData[], query: string): CommandGroupData[] {
   const actionsOnly = query.trimStart().startsWith('>')
   const normalized = normalizeSearch(actionsOnly ? query.trimStart().slice(1) : query)
@@ -782,6 +828,7 @@ function CommandPaletteContent({
         const isFocused = pane.id === focusedPaneId
         const colIdx = getActiveColumns(currentWs).findIndex(c => c.id === pane.columnId) + 1
         const paneTitle = resolvePaneTitle(pane)
+        const extraTerms = extractPaneExtraSearchTerms(pane.extra)
         return {
           kind: "action",
           value: `pane:${pane.id}`,
@@ -790,6 +837,7 @@ function CommandPaletteContent({
             pane.kind,
             `pane ${pane.id}`,
             currentWs.name,
+            ...extraTerms,
             ...(isFocused ? ["focused", "active"] : []),
           ],
           title: (

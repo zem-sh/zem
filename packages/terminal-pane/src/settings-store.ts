@@ -28,6 +28,7 @@ interface TerminalSettingsState {
   activeShaders: ShaderPreset[]
   demoKind: DemoKind
   fontHint: string
+  lineHeight: number
 
   setRenderer: (v: RendererChoice) => void
   setFontSize: (v: number) => void
@@ -50,6 +51,7 @@ interface TerminalSettingsState {
   toggleShader: (v: ShaderPreset) => void
   setDemoKind: (v: DemoKind) => void
   setFontHint: (v: string) => void
+  setLineHeight: (v: number) => void
 }
 
 const DEFAULT_THEME_NAME = 'Aizen Dark'
@@ -93,6 +95,7 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
+  lineHeight: 0,
 
   setRenderer: (v) => { saveToConfig('renderer', v); set({ renderer: v }) },
   setFontSize: (v) => { saveToConfig('font_size', v); set({ fontSize: v }) },
@@ -129,4 +132,5 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   }),
   setDemoKind: (v) => set({ demoKind: v }),
   setFontHint: (v) => set({ fontHint: v }),
+  setLineHeight: (v) => { saveToConfig('line_height', v); set({ lineHeight: v }) },
 }))

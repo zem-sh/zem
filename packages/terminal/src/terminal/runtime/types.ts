@@ -249,6 +249,8 @@ export type TerminalAppOptions = {
   renderer?: "auto" | "webgpu" | "webgl2";
   /** Font size in CSS pixels. */
   fontSize?: number;
+  /** Line height multiplier (1.0 = default, >1.0 = taller, <1.0 = tighter). */
+  lineHeight?: number;
   /** Enable programming ligature shaping across adjacent operator cells (default true). */
   ligatures?: boolean;
   /** Enable TrueType hinting during atlas rasterization (default false). */
@@ -358,6 +360,8 @@ export type TerminalApp = {
   togglePause: () => void;
   /** Update the terminal font size in CSS pixels. */
   setFontSize: (value: number) => void;
+  /** Update the line height multiplier (1.0 = default). */
+  setLineHeight: (value: number) => void;
   /** Enable or disable programming ligature shaping. */
   setLigatures: (value: boolean) => void;
   /** Enable or disable TrueType hinting for atlas glyph rasterization. */

@@ -23,6 +23,7 @@ type CreateFontRuntimeGridHelpersOptions = {
   setNeedsRender: () => void;
   markSearchDirty?: () => void;
   shapeClusterWithFont: (entry: FontEntry, text: string) => { advance: number };
+  getLineHeightMultiplier?: () => number;
 };
 
 export function createFontRuntimeGridHelpers(options: CreateFontRuntimeGridHelpersOptions) {
@@ -59,7 +60,7 @@ export function createFontRuntimeGridHelpers(options: CreateFontRuntimeGridHelpe
         ? primary.font.advanceWidth(glyphId)
         : shapeClusterWithFont(primary, "M").advance;
     const cellW = Math.max(1, Math.round(advanceUnits * scale));
-    const lineHeight = fontHeightUnits(primary.font) * scale;
+    const lineHeight = fontHeightUnits(primary.font) * scale * (options.getLineHeightMultiplier?.() ?? 1.0);
     const cellH = Math.max(1, Math.round(lineHeight));
     const baselineOffset = primary.font.ascender * scale;
     const yPad = Math.max(0, (cellH - lineHeight) * 0.5);

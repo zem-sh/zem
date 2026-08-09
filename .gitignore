@@ -28,7 +28,6 @@ dist-ssr
 
 .mimocode
 # packages/terminal build artifacts
-packages/terminal/src/wasm/
 packages/terminal/wasm/
 packages/terminal/zig-cache/
 packages/terminal/.zig-cache/

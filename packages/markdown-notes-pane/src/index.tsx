@@ -6,7 +6,7 @@ import { StatusBar } from './components/status-bar'
 import { WelcomeScreen, type ComposeOptions } from './components/welcome-screen'
 import type { NoteScope, NoteSummary, ScopeFilter, StorageKind } from './types'
 import { useNotesKeyboard } from './use-notes-keyboard'
-import { NotesSettingsProvider, useNotesSettings } from './settings'
+import { NotesSettingsProvider, useNotesSettings, settingsStore } from './settings'
 import { notesSettingsSchema } from './settings-schema'
 import styles from './styles.css?inline'
 
@@ -47,6 +47,23 @@ function operation<T>(method: 'query' | 'mutation', name: string, payload: Recor
 
 export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComponentProps) {
   const settings = useNotesSettings()
+
+  // ── Settings persistence ──────────────────────────────────────────────────
+  useEffect(() => {
+    const paneConfig = (window as any).__zemPaneConfig as
+      { savePaneSetting?: (kind: string, key: string, value: unknown) => void; getPaneSettings?: (kind: string) => Record<string, unknown> } | undefined
+    // Restore persisted settings on mount.
+    const persisted = paneConfig?.getPaneSettings?.('notes') ?? {}
+    if (Object.keys(persisted).length > 0) {
+      settingsStore.loadPersisted(persisted)
+    }
+    // Persist every subsequent change.
+    const unsub = settingsStore.onChange((key, value) => {
+      paneConfig?.savePaneSetting?.('notes', key, value)
+    })
+    return unsub
+  }, [])
+
   const saved = parseState(params)
   const [storage, setStorage] = useState<StorageKind>(saved.storage === 'disk' ? 'disk' : 'database')
   const [directory, setDirectory] = useState(saved.directory || '')
@@ -516,6 +533,13 @@ export function register(): void {
     component: MarkdownNotesPane,
     launchSchema: markdownNotesLaunchSchema,
     settingsSchema: notesSettingsSchema,
+    onConfigChange(config: Record<string, unknown>) {
+      const paneSettings = config.pane_settings as Record<string, Record<string, unknown>> | undefined
+      const notes = paneSettings?.notes
+      if (notes && typeof notes === 'object' && Object.keys(notes).length > 0) {
+        settingsStore.loadPersisted(notes)
+      }
+    },
     contextMenuActions: (paneId: number) => [{ label: 'Save note', shortcut: '⌘S', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'save' } })) }, { label: 'Toggle checkbox', shortcut: '⌘L', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'toggle-checkbox' } })) }, { label: 'New note', shortcut: 'n', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-note' } })) }],
     registerBindings() { return [{ id: 'new-notes', keys: [{ key: 'n', meta: true, shift: true }], description: 'New Markdown Notes pane', action: () => window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'notes' } })) }] },
   })

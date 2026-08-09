@@ -99,6 +99,16 @@ function buildGroups(): PaneSettingsGroup[] {
       onChange: (v) => useTerminalSettings.getState().setFontSize(v),
     },
     {
+      type: 'number',
+      key: 'lineHeight',
+      label: 'Adjust Cell Height',
+      description: 'Extra cell height as % of the font height (-50 to 100)',
+      value: s.lineHeight,
+      min: -50,
+      max: 100,
+      onChange: (v) => useTerminalSettings.getState().setLineHeight(v),
+    },
+    {
       type: 'select',
       key: 'fontFamily',
       label: 'Font Family',

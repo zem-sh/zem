@@ -11,7 +11,7 @@ function buildGroups(): PaneSettingsGroup[] {
       label: 'Vim Mode',
       description: 'Vim keybindings for editing',
       value: s.vimMode,
-      onChange: (v) => settingsStore.set({ vimMode: v }),
+      onChange: (v) => settingsStore.setKey('vimMode', v),
     },
     {
       type: 'toggle',
@@ -19,7 +19,7 @@ function buildGroups(): PaneSettingsGroup[] {
       label: 'Auto Close',
       description: 'Auto-close markdown delimiters and HTML tags while typing',
       value: s.autoClose,
-      onChange: (v) => settingsStore.set({ autoClose: v }),
+      onChange: (v) => settingsStore.setKey('autoClose', v),
     },
     {
       type: 'number',
@@ -29,7 +29,7 @@ function buildGroups(): PaneSettingsGroup[] {
       value: s.fontSize,
       min: 10,
       max: 24,
-      onChange: (v) => settingsStore.set({ fontSize: v }),
+      onChange: (v) => settingsStore.setKey('fontSize', v),
     },
     {
       type: 'select',
@@ -44,7 +44,7 @@ function buildGroups(): PaneSettingsGroup[] {
         { value: '"SF Mono", SFMono-Regular, ui-monospace, monospace', label: 'SF Mono' },
         { value: 'Menlo, ui-monospace, monospace', label: 'Menlo' },
       ],
-      onChange: (v) => settingsStore.set({ fontFamily: v }),
+      onChange: (v) => settingsStore.setKey('fontFamily', v),
     },
     {
       type: 'toggle',
@@ -52,7 +52,7 @@ function buildGroups(): PaneSettingsGroup[] {
       label: 'Auto Save',
       description: 'Save the note automatically while typing',
       value: s.autoSave,
-      onChange: (v) => settingsStore.set({ autoSave: v }),
+      onChange: (v) => settingsStore.setKey('autoSave', v),
     },
     {
       type: 'toggle',
@@ -60,7 +60,7 @@ function buildGroups(): PaneSettingsGroup[] {
       label: 'Vim Yank',
       description: 'Use y to copy the selected note name to clipboard in the list',
       value: s.yankEnabled,
-      onChange: (v) => settingsStore.set({ yankEnabled: v }),
+      onChange: (v) => settingsStore.setKey('yankEnabled', v),
     },
   ]
 

@@ -242,6 +242,10 @@ export class Terminal implements TerminalPaneApi {
     this.app.setFontSize(value);
   }
 
+  setLineHeight(value: number): void {
+    this.app.setLineHeight(value);
+  }
+
   setLigatures(value: boolean): void {
     this.app.setLigatures(value);
   }

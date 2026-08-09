@@ -25,6 +25,7 @@ export type TerminalPaneApi = {
   setPaused: (value: boolean) => void;
   togglePause: () => void;
   setFontSize: (value: number) => void;
+  setLineHeight: (value: number) => void;
   setLigatures: (value: boolean) => void;
   setFontHinting: (value: boolean) => void;
   setFontHintTarget: (value: TerminalFontHintTarget) => void;
@@ -99,6 +100,10 @@ export class TerminalPaneHandle implements TerminalPaneApi {
 
   setFontSize(value: number): void {
     this.resolveSurface().app.setFontSize(value);
+  }
+
+  setLineHeight(value: number): void {
+    this.resolveSurface().app.setLineHeight(value);
   }
 
   setLigatures(value: boolean): void {
