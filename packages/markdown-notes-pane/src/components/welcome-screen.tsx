@@ -307,7 +307,7 @@ export function WelcomeScreen({
   ref,
 }: WelcomeScreenProps) {
   return (
-    <div ref={ref} tabIndex={-1} className={cn('h-full overflow-y-auto', className)}>
+    <div ref={ref} tabIndex={-1} className={cn('h-full overflow-y-auto outline-none', className)}>
       {composing ? (
         <ComposeForm
           storage={storage}

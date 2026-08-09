@@ -21,6 +21,21 @@ export function WelcomeScreen({ onConnect }: WelcomeScreenProps) {
   const [editing, setEditing] = useState<RemoteConnectionConfig | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Esc goes back from the connection form to the connections list.
+  useEffect(() => {
+    if (!tab) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const target = e.target as HTMLElement | null
+      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return
+      setTab(null)
+      setEditing(null)
+      setError(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [tab])
   const [homeDir, setHomeDir] = useState<string>('')
   const [localLabel, setLocalLabel] = useState('')
   const [localPath, setLocalPath] = useState('')

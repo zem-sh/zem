@@ -54,6 +54,14 @@ function buildGroups(): PaneSettingsGroup[] {
       value: s.autoSave,
       onChange: (v) => settingsStore.set({ autoSave: v }),
     },
+    {
+      type: 'toggle',
+      key: 'yankEnabled',
+      label: 'Vim Yank',
+      description: 'Use y to copy the selected note name to clipboard in the list',
+      value: s.yankEnabled,
+      onChange: (v) => settingsStore.set({ yankEnabled: v }),
+    },
   ]
 
   return [{ title: 'EDITOR', fields: editorFields }]

@@ -15,6 +15,8 @@ interface UseNotesKeyboardOptions {
   onNew: () => void
   onEdit: (note: NoteSummary) => void
   onDelete: (note: NoteSummary) => void
+  onCancelCompose: () => void
+  yankEnabled: boolean
   showNotif: (msg: string) => void
 }
 
@@ -47,6 +49,7 @@ const BINDINGS: LocalBinding[] = [
   { name: 'newEntry',   keys: [{ key: 'n' }],                  description: 'New note' },
   { name: 'editEntry',  keys: [{ key: 'e' }],                  description: 'Edit note' },
   { name: 'deleteEntry',keys: [{ key: 'd' }],                  description: 'Delete note' },
+  { name: 'yankEntry',  keys: [{ key: 'y' }],                  description: 'Yank note name to clipboard' },
   { name: 'escape',     keys: [{ key: 'escape' }],             description: 'Cancel compose / deselect' },
   { name: 'halfDown',   keys: [{ key: 'd', ctrl: true }],      description: 'Half page down' },
   { name: 'halfUp',     keys: [{ key: 'u', ctrl: true }],      description: 'Half page up' },
@@ -66,6 +69,8 @@ export function useNotesKeyboard({
   onNew,
   onEdit,
   onDelete,
+  onCancelCompose,
+  yankEnabled,
   showNotif,
 }: UseNotesKeyboardOptions) {
   const notesRef = useRef(notes)
@@ -132,8 +137,12 @@ export function useNotesKeyboard({
       const note = resolveNote()
       if (note) onDelete(note)
     },
+    yankEntry: () => {
+      const note = resolveNote()
+      if (note) { navigator.clipboard.writeText(note.name); showNotif(`Yanked "${note.name}"`) }
+    },
     escape: () => {
-      if (composingRef.current) return // let the compose form handle it
+      if (composingRef.current) { onCancelCompose(); return }
       setSelectedId(null)
     },
     halfDown: () => {
@@ -179,6 +188,8 @@ export function useNotesKeyboard({
           if (composingRef.current) {
             return b.name === 'escape' && !editable
           }
+          // yankEntry only active when yankEnabled setting is on.
+          if (b.name === 'yankEntry' && !yankEnabled) return false
           return !editable
         },
         action: () => actionsRef.current[b.name]?.(),
@@ -206,6 +217,7 @@ interface Actions {
   newEntry: () => void
   editEntry: () => void
   deleteEntry: () => void
+  yankEntry: () => void
   escape: () => void
   halfDown: () => void
   halfUp: () => void

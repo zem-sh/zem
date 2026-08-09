@@ -94,10 +94,13 @@ export function PaneItem({
         }}
       >
         <div
-          className="w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane border-border"
+          className={cn(
+            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane',
+            pane.kind !== 'notes' && 'border-border',
+          )}
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
-            borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            borderWidth: pane.kind === 'notes' ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
           }}
         >

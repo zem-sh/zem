@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Annotation, Compartment, EditorState } from '@codemirror/state'
 import { defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
@@ -8,15 +8,46 @@ import { EditorView, keymap } from '@codemirror/view'
 
 const externalUpdate = Annotation.define<boolean>()
 
-const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.typeName], color: 'var(--primary)', fontWeight: '600' },
-  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--accent)' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--muted-foreground)', fontStyle: 'italic' },
-  { tag: [t.number, t.bool, t.atom, t.null], color: 'var(--secondary)' },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--primary)' },
-  { tag: [t.variableName, t.propertyName], color: 'var(--foreground)' },
-  { tag: [t.operator, t.punctuation, t.bracket], color: 'var(--muted-foreground)' },
+const highlightDark = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.typeName], color: '#c792ea', fontWeight: '600' },
+  { tag: [t.string, t.special(t.string), t.regexp], color: '#c3e88d' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: '#546e7a', fontStyle: 'italic' },
+  { tag: [t.number, t.bool, t.atom, t.null], color: '#f78c6c' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#82aaff' },
+  { tag: [t.variableName, t.propertyName], color: '#eeffff' },
+  { tag: [t.operator, t.punctuation, t.bracket], color: '#89ddff' },
+  { tag: [t.className, t.namespace], color: '#ffcb6b' },
+  { tag: [t.meta, t.processingInstruction], color: '#ff5370' },
 ])
+
+const highlightLight = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.typeName], color: '#7c4dff', fontWeight: '600' },
+  { tag: [t.string, t.special(t.string), t.regexp], color: '#2e7d32' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: '#90a4ae', fontStyle: 'italic' },
+  { tag: [t.number, t.bool, t.atom, t.null], color: '#e64a19' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: '#1565c0' },
+  { tag: [t.variableName, t.propertyName], color: '#212121' },
+  { tag: [t.operator, t.punctuation, t.bracket], color: '#546e7a' },
+  { tag: [t.className, t.namespace], color: '#c62828' },
+  { tag: [t.meta, t.processingInstruction], color: '#d81b60' },
+])
+
+function isDarkMode(): boolean {
+  return document.documentElement.classList.contains('dark')
+}
+
+function useThemeMode(): 'dark' | 'light' {
+  const [mode, setMode] = useState<'dark' | 'light'>(() => isDarkMode() ? 'dark' : 'light')
+  useEffect(() => {
+    const el = document.documentElement
+    const observer = new MutationObserver(() => {
+      setMode(isDarkMode() ? 'dark' : 'light')
+    })
+    observer.observe(el, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [])
+  return mode
+}
 
 function languageDescription(language: string) {
   const normalized = language.toLowerCase()
@@ -34,13 +65,17 @@ export function useCodeEditor(
 ) {
   const viewRef = useRef<EditorView | null>(null)
   const languageCompartmentRef = useRef(new Compartment())
+  const highlightCompartmentRef = useRef(new Compartment())
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const themeMode = useThemeMode()
+
+  const highlightStyle = themeMode === 'dark' ? highlightDark : highlightLight
 
   const extensions = useMemo(() => [
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
-    syntaxHighlighting(highlight),
+    highlightCompartmentRef.current.of(syntaxHighlighting(highlightStyle)),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     EditorView.lineWrapping,
     EditorView.editable.of(editable),
@@ -58,6 +93,8 @@ export function useCodeEditor(
       '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--muted-foreground)', border: '0' },
       '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--primary) 7%, transparent)' },
       '.cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--primary) 42%, transparent)' },
+      '.cm-matchingBracket': { backgroundColor: 'color-mix(in srgb, var(--foreground) 8%, transparent)', outline: '1px solid var(--muted-foreground)' },
+      '.cm-cursor': { borderLeftColor: 'var(--foreground)' },
     }),
   ], [editable])
 
@@ -71,6 +108,15 @@ export function useCodeEditor(
       viewRef.current = null
     }
   }, [parentRef, extensions])
+
+  // Reconfigure highlight compartment when theme changes (without recreating editor)
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({
+      effects: highlightCompartmentRef.current.reconfigure(syntaxHighlighting(highlightStyle)),
+    })
+  }, [highlightStyle])
 
   useEffect(() => {
     const view = viewRef.current

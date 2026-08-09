@@ -6,6 +6,7 @@ export interface NotesSettings {
   fontSize: number
   fontFamily: string
   autoSave: boolean
+  yankEnabled: boolean
 }
 
 const defaults: NotesSettings = {
@@ -14,6 +15,7 @@ const defaults: NotesSettings = {
   fontSize: 13,
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
   autoSave: true,
+  yankEnabled: true,
 }
 
 type Listener = () => void

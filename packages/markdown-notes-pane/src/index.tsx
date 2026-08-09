@@ -167,6 +167,8 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
     onNew: () => { startCompose().catch(() => {}) },
     onEdit: (note) => { startEdit(note).catch(() => {}) },
     onDelete: (note) => { deleteNote(note).catch(() => {}) },
+    onCancelCompose: () => { setComposing(false); setEditingNote(null) },
+    yankEnabled: settings.yankEnabled,
     showNotif: (msg) => setStatus(msg),
   })
 
