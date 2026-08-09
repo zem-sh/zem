@@ -50,7 +50,11 @@ export function encodeDefaultKeyEvent(event: KeyboardEvent): string {
   }
 
   const direct = SIMPLE_KEY_SEQUENCES[key];
-  if (direct) return direct;
+  if (direct) {
+    if (event.ctrlKey && key === "Backspace") return "\x08";
+    if (event.altKey) return `\x1b${direct}`;
+    return direct;
+  }
 
   if (key.startsWith("F")) {
     const fn = Number(key.slice(1));

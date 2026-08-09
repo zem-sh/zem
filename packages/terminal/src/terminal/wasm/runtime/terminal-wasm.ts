@@ -22,13 +22,13 @@ const SEARCH_VIEWPORT_MATCH_BYTES = 8;
 
 const requiredWasmExports = [
   "memory",
-  "restty_create",
-  "restty_destroy",
-  "restty_write",
-  "restty_resize",
-  "restty_render_update",
-  "restty_alloc",
-  "restty_free",
+  "zemterm_create",
+  "zemterm_destroy",
+  "zemterm_write",
+  "zemterm_resize",
+  "zemterm_render_update",
+  "zemterm_alloc",
+  "zemterm_free",
 ];
 
 /** WASM terminal core runtime with memory management and typed array caching. */
@@ -82,13 +82,13 @@ export class TerminalWasm {
 
   /** Create a new terminal instance and return its handle. */
   create(cols: number, rows: number, maxScrollback: number): number {
-    return this.exports.restty_create(cols, rows, maxScrollback);
+    return this.exports.zemterm_create(cols, rows, maxScrollback);
   }
 
   /** Destroy a terminal instance and free its resources. */
   destroy(handle: number): void {
     this.renderViewCaches.delete(handle);
-    this.exports.restty_destroy(handle);
+    this.exports.zemterm_destroy(handle);
   }
 
   private getRenderViewCache(handle: number): RenderViewCache {
@@ -102,91 +102,91 @@ export class TerminalWasm {
 
   /** Resize the terminal grid. */
   resize(handle: number, cols: number, rows: number): void {
-    this.exports.restty_resize(handle, cols, rows);
+    this.exports.zemterm_resize(handle, cols, rows);
   }
 
   /** Set pixel dimensions for Kitty graphics protocol. */
   setPixelSize(handle: number, widthPx: number, heightPx: number): void {
-    if (!this.exports.restty_set_pixel_size) return;
-    this.exports.restty_set_pixel_size(handle, widthPx, heightPx);
+    if (!this.exports.zemterm_set_pixel_size) return;
+    this.exports.zemterm_set_pixel_size(handle, widthPx, heightPx);
   }
 
   /** Update internal render buffers after state changes. */
   renderUpdate(handle: number): void {
-    this.exports.restty_render_update(handle);
+    this.exports.zemterm_render_update(handle);
   }
 
   /** Scroll the viewport by delta rows. */
   scrollViewport(handle: number, delta: number): void {
-    if (!this.exports.restty_scroll_viewport) return;
-    this.exports.restty_scroll_viewport(handle, delta);
+    if (!this.exports.zemterm_scroll_viewport) return;
+    this.exports.zemterm_scroll_viewport(handle, delta);
   }
 
   /** Read and clear pending output replies from terminal. */
   drainOutput(handle: number): string {
-    if (!this.exports.restty_output_ptr || !this.exports.restty_output_len) return "";
-    const len = this.exports.restty_output_len(handle);
+    if (!this.exports.zemterm_output_ptr || !this.exports.zemterm_output_len) return "";
+    const len = this.exports.zemterm_output_len(handle);
     if (!len) return "";
-    const ptr = this.exports.restty_output_ptr(handle);
+    const ptr = this.exports.zemterm_output_ptr(handle);
     if (!ptr) return "";
     const bytes = new Uint8Array(this.memory.buffer, ptr, len);
     const copy = new Uint8Array(len);
     copy.set(bytes);
-    if (this.exports.restty_output_consume) {
-      this.exports.restty_output_consume(handle, len);
+    if (this.exports.zemterm_output_consume) {
+      this.exports.zemterm_output_consume(handle, len);
     }
     return textDecoder.decode(copy);
   }
 
   /** Get active Kitty keyboard protocol flags. */
   getKittyKeyboardFlags(handle: number): number {
-    if (!this.exports.restty_kitty_keyboard_flags) return 0;
-    return this.exports.restty_kitty_keyboard_flags(handle) >>> 0;
+    if (!this.exports.zemterm_kitty_keyboard_flags) return 0;
+    return this.exports.zemterm_kitty_keyboard_flags(handle) >>> 0;
   }
 
   /** Set the active terminal search query. */
   setSearchQuery(handle: number, query: string): void {
-    if (!this.exports.restty_search_set_query) return;
+    if (!this.exports.zemterm_search_set_query) return;
     const bytes = textEncoder.encode(query);
     if (!bytes.length) {
       this.clearSearch(handle);
       return;
     }
-    const ptr = this.exports.restty_alloc(bytes.length);
+    const ptr = this.exports.zemterm_alloc(bytes.length);
     if (!ptr) return;
     const view = new Uint8Array(this.memory.buffer, ptr, bytes.length);
     view.set(bytes);
-    this.exports.restty_search_set_query(handle, ptr, bytes.length);
-    this.exports.restty_free(ptr, bytes.length);
+    this.exports.zemterm_search_set_query(handle, ptr, bytes.length);
+    this.exports.zemterm_free(ptr, bytes.length);
   }
 
   /** Clear the active terminal search query and results. */
   clearSearch(handle: number): void {
-    if (!this.exports.restty_search_clear) return;
-    this.exports.restty_search_clear(handle);
+    if (!this.exports.zemterm_search_clear) return;
+    this.exports.zemterm_search_clear(handle);
   }
 
   /** Advance terminal search work by a bounded budget. */
   stepSearch(handle: number, budget: number): void {
-    if (!this.exports.restty_search_step) return;
-    this.exports.restty_search_step(handle, Math.max(0, Math.floor(budget)));
+    if (!this.exports.zemterm_search_step) return;
+    this.exports.zemterm_search_step(handle, Math.max(0, Math.floor(budget)));
   }
 
   /** Select the next search match. */
   searchNext(handle: number): void {
-    if (!this.exports.restty_search_select_next) return;
-    this.exports.restty_search_select_next(handle);
+    if (!this.exports.zemterm_search_select_next) return;
+    this.exports.zemterm_search_select_next(handle);
   }
 
   /** Select the previous search match. */
   searchPrevious(handle: number): void {
-    if (!this.exports.restty_search_select_prev) return;
-    this.exports.restty_search_select_prev(handle);
+    if (!this.exports.zemterm_search_select_prev) return;
+    this.exports.zemterm_search_select_prev(handle);
   }
 
   /** Get the current terminal search status. */
   getSearchStatus(handle: number): SearchStatus {
-    const ptr = this.exports.restty_search_status_ptr?.(handle) ?? 0;
+    const ptr = this.exports.zemterm_search_status_ptr?.(handle) ?? 0;
     if (!ptr) {
       return {
         active: false,
@@ -211,8 +211,8 @@ export class TerminalWasm {
 
   /** Get visible search-highlight spans for the current viewport. */
   getSearchViewportMatches(handle: number): SearchViewportMatch[] {
-    const count = this.exports.restty_search_viewport_match_count?.(handle) ?? 0;
-    const ptr = this.exports.restty_search_viewport_matches_ptr?.(handle) ?? 0;
+    const count = this.exports.zemterm_search_viewport_match_count?.(handle) ?? 0;
+    const ptr = this.exports.zemterm_search_viewport_matches_ptr?.(handle) ?? 0;
     if (!count || !ptr) return [];
     const view = new DataView(this.memory.buffer, ptr, count * SEARCH_VIEWPORT_MATCH_BYTES);
     const matches: SearchViewportMatch[] = [];
@@ -237,37 +237,37 @@ export class TerminalWasm {
   write(handle: number, text: string): void {
     if (!text) return;
     const bytes = textEncoder.encode(text);
-    const ptr = this.exports.restty_alloc(bytes.length);
+    const ptr = this.exports.zemterm_alloc(bytes.length);
     if (!ptr) return;
     const view = new Uint8Array(this.memory.buffer, ptr, bytes.length);
     view.set(bytes);
-    this.exports.restty_write(handle, ptr, bytes.length);
-    this.exports.restty_free(ptr, bytes.length);
+    this.exports.zemterm_write(handle, ptr, bytes.length);
+    this.exports.zemterm_free(ptr, bytes.length);
   }
 
   /** Set default colors for terminal (RGB packed as 0xRRGGBB). */
   setDefaultColors(handle: number, fg: number, bg: number, cursor: number): void {
-    if (!this.exports.restty_set_default_colors) return;
-    this.exports.restty_set_default_colors(handle, fg, bg, cursor);
+    if (!this.exports.zemterm_set_default_colors) return;
+    this.exports.zemterm_set_default_colors(handle, fg, bg, cursor);
   }
 
   /** Set terminal color palette (RGB triples). */
   setPalette(handle: number, colors: Uint8Array, count: number): void {
-    if (!this.exports.restty_set_palette) return;
+    if (!this.exports.zemterm_set_palette) return;
     if (count <= 0 || colors.length < count * 3) return;
     const byteLen = count * 3;
-    const ptr = this.exports.restty_alloc(byteLen);
+    const ptr = this.exports.zemterm_alloc(byteLen);
     if (!ptr) return;
     const view = new Uint8Array(this.memory.buffer, ptr, byteLen);
     view.set(colors.subarray(0, byteLen));
-    this.exports.restty_set_palette(handle, ptr, count);
-    this.exports.restty_free(ptr, byteLen);
+    this.exports.zemterm_set_palette(handle, ptr, count);
+    this.exports.zemterm_free(ptr, byteLen);
   }
 
   /** Reset terminal palette to defaults. */
   resetPalette(handle: number): void {
-    if (!this.exports.restty_reset_palette) return;
-    this.exports.restty_reset_palette(handle);
+    if (!this.exports.zemterm_reset_palette) return;
+    this.exports.zemterm_reset_palette(handle);
   }
 
   /** Get current render state with cached typed array views. */

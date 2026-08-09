@@ -8,15 +8,15 @@ export function readKittyPlacements(
   memory: WebAssembly.Memory,
   handle: number,
 ): KittyPlacement[] {
-  if (!exports.restty_kitty_placement_count || !exports.restty_kitty_placements_ptr) {
+  if (!exports.zemterm_kitty_placement_count || !exports.zemterm_kitty_placements_ptr) {
     return [];
   }
-  const count = exports.restty_kitty_placement_count(handle) >>> 0;
+  const count = exports.zemterm_kitty_placement_count(handle) >>> 0;
   if (!count) return [];
-  const ptr = exports.restty_kitty_placements_ptr(handle) >>> 0;
+  const ptr = exports.zemterm_kitty_placements_ptr(handle) >>> 0;
   if (!ptr) return [];
-  const stride = exports.restty_kitty_placement_stride
-    ? exports.restty_kitty_placement_stride() >>> 0
+  const stride = exports.zemterm_kitty_placement_stride
+    ? exports.zemterm_kitty_placement_stride() >>> 0
     : KITTY_PLACEMENT_STRIDE_V1;
   if (!stride) return [];
 

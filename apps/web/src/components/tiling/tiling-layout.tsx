@@ -111,7 +111,7 @@ export default function TilingLayout() {
   // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
     const onNewTile = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown; focusExisting?: boolean } | undefined
       const kind = detail?.kind
       if (typeof kind !== 'string' || !kind) return
       const isPlainOpen = !detail?.params && !detail?.name
@@ -122,6 +122,28 @@ export default function TilingLayout() {
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]
       if (!project) return
+
+      // Status bar action clicks (git changes, etc.) set `focusExisting` so
+      // they jump to the existing pane instead of creating a duplicate. Other
+      // triggers (sidebar, command palette, context menu) always create new.
+      if (detail?.focusExisting) {
+        const sameKindPanes = getActivePanes(project).filter(p => p.kind === kind)
+        if (sameKindPanes.length > 0) {
+          let target = sameKindPanes[0]
+          if (params && sameKindPanes.length > 1) {
+            const match = sameKindPanes.find(p => {
+              const a = p.extra ?? {}
+              const aKeys = Object.keys(a)
+              const bKeys = Object.keys(params)
+              if (aKeys.length !== bKeys.length) return false
+              return aKeys.every(k => a[k] === params[k])
+            })
+            if (match) target = match
+          }
+          state.focusPaneById(target!.id)
+          return
+        }
+      }
 
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return

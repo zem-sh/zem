@@ -402,6 +402,24 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     return () => window.removeEventListener('resize', queueResize)
   }, [queueResize])
 
+  // Listen for file-path clicks from the terminal and open the explorer pane
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { path?: string } | undefined
+      const path = detail?.path
+      if (!path) return
+      window.dispatchEvent(new CustomEvent('pane:new-tile', {
+        detail: {
+          kind: 'explorer',
+          name: path.split('/').pop() || path,
+          params: { launch: { path } },
+        },
+      }))
+    }
+    window.addEventListener('terminal-open-file', handler)
+    return () => window.removeEventListener('terminal-open-file', handler)
+  }, [])
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.repeat) return

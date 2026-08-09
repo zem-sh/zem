@@ -1,12 +1,23 @@
 export function openLink(uri: string): void {
   if (!uri || typeof window === "undefined") return;
+  const trimmed = uri.trim();
+  if (!trimmed) return;
+
+  // File paths: absolute, home-relative, or explicit relative
+  if (/^(?:\/|~\/|\.\.?\/)/.test(trimmed)) {
+    window.dispatchEvent(new CustomEvent("terminal-open-file", { detail: { path: trimmed } }));
+    return;
+  }
+
   try {
-    const url = new URL(uri, window.location.href);
-    if (!["http:", "https:", "mailto:"].includes(url.protocol)) return;
-    const win = window.open(url.toString(), "_blank", "noopener,noreferrer");
-    if (win) win.opener = null;
+    const url = new URL(trimmed, window.location.href);
+    if (["http:", "https:", "mailto:"].includes(url.protocol)) {
+      const win = window.open(url.toString(), "_blank", "noopener,noreferrer");
+      if (win) win.opener = null;
+      return;
+    }
   } catch {
-    // ignore invalid URLs
+    // Not a valid URL — ignore
   }
 }
 

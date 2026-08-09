@@ -2,6 +2,7 @@ import {
   isNerdSymbolCodepoint,
   isSymbolFont,
   isColorEmojiFont,
+  isEmojiFont,
   isNerdSymbolFont,
   type Font,
   type FontEntry,
@@ -63,7 +64,7 @@ export function createFontRuntimeTextHelpers(options: CreateFontRuntimeTextHelpe
     text: string,
     shaped: { glyphs: Array<{ glyphId: number }> },
   ): void {
-    if (!isColorEmojiFont(entry) || shaped.glyphs.length !== 1) return;
+    if (!isColorEmojiFont(entry) || !shaped.glyphs.length) return;
     const glyphId = shaped.glyphs[0]?.glyphId;
     if (!glyphId) return;
     if (!entry.colorGlyphTexts) entry.colorGlyphTexts = new Map();
@@ -164,7 +165,7 @@ export function createFontRuntimeTextHelpers(options: CreateFontRuntimeTextHelpe
     }
 
     if (presentation === "emoji") {
-      const emojiIndex = pickFirstMatch((entry) => isColorEmojiFont(entry), true);
+      const emojiIndex = pickFirstMatch((entry) => isEmojiFont(entry), true);
       const result = tryIndex(emojiIndex);
       if (result !== null) return result;
     } else if (presentation === "text") {

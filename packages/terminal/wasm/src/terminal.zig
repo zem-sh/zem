@@ -936,7 +936,7 @@ fn collectKittyPlacements(h: *Terminal) !void {
     );
 }
 
-pub export fn restty_create(cols: u16, rows: u16, max_scrollback: u32) ?*Terminal {
+pub export fn zemterm_create(cols: u16, rows: u16, max_scrollback: u32) ?*Terminal {
     if (cols == 0 or rows == 0) return null;
     const alloc = std.heap.wasm_allocator;
 
@@ -976,7 +976,7 @@ pub export fn restty_create(cols: u16, rows: u16, max_scrollback: u32) ?*Termina
     return handle;
 }
 
-pub export fn restty_destroy(handle: ?*Terminal) void {
+pub export fn zemterm_destroy(handle: ?*Terminal) void {
     const h = handle orelse return;
     h.stream.deinit();
     h.render_state.deinit(h.alloc);
@@ -992,7 +992,7 @@ pub export fn restty_destroy(handle: ?*Terminal) void {
     h.alloc.destroy(h);
 }
 
-pub export fn restty_write(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
+pub export fn zemterm_write(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (len == 0) return @intFromEnum(ErrorCode.ok);
     const slice = ptr[0..len];
@@ -1005,7 +1005,7 @@ pub export fn restty_write(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_scroll_viewport(handle: ?*Terminal, delta: i32) u32 {
+pub export fn zemterm_scroll_viewport(handle: ?*Terminal, delta: i32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     h.term.scrollViewport(.{ .delta = delta });
     if (h.search.isActive()) {
@@ -1014,7 +1014,7 @@ pub export fn restty_scroll_viewport(handle: ?*Terminal, delta: i32) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_search_set_query(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
+pub export fn zemterm_search_set_query(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     const query = ptr[0..len];
     if (len == 0) {
@@ -1028,13 +1028,13 @@ pub export fn restty_search_set_query(handle: ?*Terminal, ptr: [*]const u8, len:
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_search_clear(handle: ?*Terminal) u32 {
+pub export fn zemterm_search_clear(handle: ?*Terminal) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     clearSearch(h);
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_search_step(handle: ?*Terminal, budget: u32) u32 {
+pub export fn zemterm_search_step(handle: ?*Terminal, budget: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     stepSearch(h, budget) catch |err| return switch (err) {
         error.OutOfMemory => @intFromEnum(ErrorCode.out_of_memory),
@@ -1042,22 +1042,22 @@ pub export fn restty_search_step(handle: ?*Terminal, budget: u32) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_search_status_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_search_status_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(&h.search.status);
 }
 
-pub export fn restty_search_viewport_match_count(handle: ?*Terminal) u32 {
+pub export fn zemterm_search_viewport_match_count(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.search.viewport_matches.items.len);
 }
 
-pub export fn restty_search_viewport_matches_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_search_viewport_matches_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.search.viewport_matches.items.len == 0) 0 else @intFromPtr(h.search.viewport_matches.items.ptr);
 }
 
-pub export fn restty_search_select_next(handle: ?*Terminal) u32 {
+pub export fn zemterm_search_select_next(handle: ?*Terminal) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     const screen_search = if (h.search.screen_search) |*s| s else return @intFromEnum(ErrorCode.ok);
     _ = screen_search.select(.next) catch |err| return switch (err) {
@@ -1072,7 +1072,7 @@ pub export fn restty_search_select_next(handle: ?*Terminal) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_search_select_prev(handle: ?*Terminal) u32 {
+pub export fn zemterm_search_select_prev(handle: ?*Terminal) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     const screen_search = if (h.search.screen_search) |*s| s else return @intFromEnum(ErrorCode.ok);
     _ = screen_search.select(.prev) catch |err| return switch (err) {
@@ -1087,35 +1087,35 @@ pub export fn restty_search_select_prev(handle: ?*Terminal) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_scrollbar_total(handle: ?*Terminal) u32 {
+pub export fn zemterm_scrollbar_total(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     const sb = h.term.screens.active.pages.scrollbar();
     return @intCast(sb.total);
 }
 
-pub export fn restty_scrollbar_offset(handle: ?*Terminal) u32 {
+pub export fn zemterm_scrollbar_offset(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     const sb = h.term.screens.active.pages.scrollbar();
     return @intCast(sb.offset);
 }
 
-pub export fn restty_scrollbar_len(handle: ?*Terminal) u32 {
+pub export fn zemterm_scrollbar_len(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     const sb = h.term.screens.active.pages.scrollbar();
     return @intCast(sb.len);
 }
 
-pub export fn restty_output_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_output_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.output.items.len == 0) 0 else @intFromPtr(h.output.items.ptr);
 }
 
-pub export fn restty_output_len(handle: ?*Terminal) u32 {
+pub export fn zemterm_output_len(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.output.items.len);
 }
 
-pub export fn restty_output_consume(handle: ?*Terminal, len: u32) u32 {
+pub export fn zemterm_output_consume(handle: ?*Terminal, len: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (len == 0 or h.output.items.len == 0) return @intFromEnum(ErrorCode.ok);
 
@@ -1131,12 +1131,12 @@ pub export fn restty_output_consume(handle: ?*Terminal, len: u32) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_kitty_keyboard_flags(handle: ?*Terminal) u32 {
+pub export fn zemterm_kitty_keyboard_flags(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.term.screens.active.kitty_keyboard.current().int();
 }
 
-pub export fn restty_set_default_colors(handle: ?*Terminal, fg: u32, bg: u32, cursor: u32) u32 {
+pub export fn zemterm_set_default_colors(handle: ?*Terminal, fg: u32, bg: u32, cursor: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (fg != 0xFFFF_FFFF) {
         const rgb = rgbFromU32(fg);
@@ -1157,7 +1157,7 @@ pub export fn restty_set_default_colors(handle: ?*Terminal, fg: u32, bg: u32, cu
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_set_palette(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
+pub export fn zemterm_set_palette(handle: ?*Terminal, ptr: [*]const u8, len: usize) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (len == 0) return @intFromEnum(ErrorCode.ok);
     const count: usize = if (len > 256) 256 else len;
@@ -1175,14 +1175,14 @@ pub export fn restty_set_palette(handle: ?*Terminal, ptr: [*]const u8, len: usiz
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_reset_palette(handle: ?*Terminal) u32 {
+pub export fn zemterm_reset_palette(handle: ?*Terminal) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     h.term.colors.palette.resetAll();
     h.term.flags.dirty.palette = true;
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_resize(handle: ?*Terminal, cols: u16, rows: u16) u32 {
+pub export fn zemterm_resize(handle: ?*Terminal, cols: u16, rows: u16) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (cols == 0 or rows == 0) return @intFromEnum(ErrorCode.invalid_arg);
     h.term.resize(h.alloc, cols, rows) catch return @intFromEnum(ErrorCode.internal);
@@ -1194,7 +1194,7 @@ pub export fn restty_resize(handle: ?*Terminal, cols: u16, rows: u16) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_set_pixel_size(handle: ?*Terminal, width_px: u32, height_px: u32) u32 {
+pub export fn zemterm_set_pixel_size(handle: ?*Terminal, width_px: u32, height_px: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (width_px == 0 or height_px == 0) return @intFromEnum(ErrorCode.invalid_arg);
     h.term.width_px = width_px;
@@ -1202,7 +1202,7 @@ pub export fn restty_set_pixel_size(handle: ?*Terminal, width_px: u32, height_px
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_render_update(handle: ?*Terminal) u32 {
+pub export fn zemterm_render_update(handle: ?*Terminal) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     collectKittyPlacements(h) catch return @intFromEnum(ErrorCode.out_of_memory);
     h.render_state.update(h.alloc, &h.term) catch return @intFromEnum(ErrorCode.internal);
@@ -1357,197 +1357,197 @@ pub export fn restty_render_update(handle: ?*Terminal) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
-pub export fn restty_cells_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cells_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.codepoints.ptr);
 }
 
-pub export fn restty_cells_len(handle: ?*Terminal) u32 {
+pub export fn zemterm_cells_len(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.buffers.codepoints.len);
 }
 
-pub export fn restty_cell_codepoints_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_codepoints_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.codepoints.ptr);
 }
 
-pub export fn restty_cell_content_tags_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_content_tags_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.content_tags.ptr);
 }
 
-pub export fn restty_cell_wide_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_wide_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.wide.ptr);
 }
 
-pub export fn restty_cell_flags_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_flags_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.flags.ptr);
 }
 
-pub export fn restty_cell_style_flags_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_style_flags_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.style_flags.ptr);
 }
 
-pub export fn restty_cell_underline_styles_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_underline_styles_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.underline_styles.ptr);
 }
 
-pub export fn restty_cell_link_ids_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_link_ids_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.link_ids.ptr);
 }
 
-pub export fn restty_cell_fg_rgba_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_fg_rgba_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.fg_rgba.ptr);
 }
 
-pub export fn restty_cell_bg_rgba_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_bg_rgba_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.bg_rgba.ptr);
 }
 
-pub export fn restty_cell_ul_rgba_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_ul_rgba_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.ul_rgba.ptr);
 }
 
-pub export fn restty_link_offsets_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_link_offsets_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.link_offsets.items.len == 0) 0 else @intFromPtr(h.link_offsets.items.ptr);
 }
 
-pub export fn restty_link_lengths_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_link_lengths_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.link_lengths.items.len == 0) 0 else @intFromPtr(h.link_lengths.items.ptr);
 }
 
-pub export fn restty_link_buffer_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_link_buffer_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.link_buffer.items.len == 0) 0 else @intFromPtr(h.link_buffer.items.ptr);
 }
 
-pub export fn restty_link_count(handle: ?*Terminal) u32 {
+pub export fn zemterm_link_count(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.link_offsets.items.len);
 }
 
-pub export fn restty_link_buffer_len(handle: ?*Terminal) u32 {
+pub export fn zemterm_link_buffer_len(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.link_buffer.items.len);
 }
 
-pub export fn restty_cell_grapheme_offsets_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_grapheme_offsets_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.grapheme_offsets.ptr);
 }
 
-pub export fn restty_cell_grapheme_lengths_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cell_grapheme_lengths_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.grapheme_lengths.ptr);
 }
 
-pub export fn restty_grapheme_buffer_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_grapheme_buffer_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.graphemes.items.len == 0) 0 else @intFromPtr(h.graphemes.items.ptr);
 }
 
-pub export fn restty_grapheme_buffer_len(handle: ?*Terminal) u32 {
+pub export fn zemterm_grapheme_buffer_len(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.graphemes.items.len);
 }
 
-pub export fn restty_row_selection_start_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_row_selection_start_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.row_selection_start.ptr);
 }
 
-pub export fn restty_row_selection_end_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_row_selection_end_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(h.buffers.row_selection_end.ptr);
 }
 
-pub export fn restty_cursor_info_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_cursor_info_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return @intFromPtr(&h.cursor);
 }
 
-pub export fn restty_rows(handle: ?*Terminal) u32 {
+pub export fn zemterm_rows(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.rows;
 }
 
-pub export fn restty_cols(handle: ?*Terminal) u32 {
+pub export fn zemterm_cols(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.cols;
 }
 
-pub export fn restty_active_cursor_x(handle: ?*Terminal) u32 {
+pub export fn zemterm_active_cursor_x(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.term.screens.active.cursor.x);
 }
 
-pub export fn restty_active_cursor_y(handle: ?*Terminal) u32 {
+pub export fn zemterm_active_cursor_y(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.term.screens.active.cursor.y);
 }
 
-pub export fn restty_debug_scroll_left(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_scroll_left(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.term.scrolling_region.left);
 }
 
-pub export fn restty_debug_scroll_right(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_scroll_right(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.term.scrolling_region.right);
 }
 
-pub export fn restty_debug_term_cols(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_term_cols(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.term.cols;
 }
 
-pub export fn restty_debug_term_rows(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_term_rows(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.term.rows;
 }
 
-pub export fn restty_debug_page_cols(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_page_cols(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.term.screens.active.pages.cols;
 }
 
-pub export fn restty_debug_page_rows(handle: ?*Terminal) u32 {
+pub export fn zemterm_debug_page_rows(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return h.term.screens.active.pages.rows;
 }
 
-pub export fn restty_kitty_placement_stride() u32 {
+pub export fn zemterm_kitty_placement_stride() u32 {
     return @sizeOf(KittyPlacementAbi);
 }
 
-pub export fn restty_kitty_placement_count(handle: ?*Terminal) u32 {
+pub export fn zemterm_kitty_placement_count(handle: ?*Terminal) u32 {
     const h = handle orelse return 0;
     return @intCast(h.kitty_placements.items.len);
 }
 
-pub export fn restty_kitty_placements_ptr(handle: ?*Terminal) usize {
+pub export fn zemterm_kitty_placements_ptr(handle: ?*Terminal) usize {
     const h = handle orelse return 0;
     return if (h.kitty_placements.items.len == 0) 0 else @intFromPtr(h.kitty_placements.items.ptr);
 }
 
-pub export fn restty_alloc(len: usize) usize {
+pub export fn zemterm_alloc(len: usize) usize {
     if (len == 0) return 0;
     const buf = std.heap.wasm_allocator.alloc(u8, len) catch return 0;
     return @intFromPtr(buf.ptr);
 }
 
-pub export fn restty_free(ptr: usize, len: usize) void {
+pub export fn zemterm_free(ptr: usize, len: usize) void {
     if (ptr == 0 or len == 0) return;
     const buf = @as([*]u8, @ptrFromInt(ptr));
     std.heap.wasm_allocator.free(buf[0..len]);

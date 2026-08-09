@@ -1,13 +1,13 @@
 import type { CursorInfo, RenderPtrs, TerminalWasmExports, WasmAbi } from "./types";
 
 export function resolveWasmAbi(exports: TerminalWasmExports): WasmAbi | null {
-  if (exports.restty_render_info) {
+  if (exports.zemterm_render_info) {
     return { kind: "info" };
   }
-  if (exports.restty_render_codepoints_ptr) {
+  if (exports.zemterm_render_codepoints_ptr) {
     return { kind: "render" };
   }
-  if (exports.restty_cell_codepoints_ptr) {
+  if (exports.zemterm_cell_codepoints_ptr) {
     return { kind: "cells" };
   }
   return null;
@@ -36,8 +36,8 @@ export function unpackCursor(buffer: ArrayBufferLike, ptr: number): CursorInfo |
 }
 
 export function readRenderInfo(exports: TerminalWasmExports, handle: number): RenderPtrs | null {
-  if (!exports.restty_render_info) return null;
-  const base = exports.restty_render_info(handle);
+  if (!exports.zemterm_render_info) return null;
+  const base = exports.zemterm_render_info(handle);
   if (!base) return null;
   const mem = exports.memory;
   const view = new DataView(mem.buffer, base, 64);
@@ -85,64 +85,64 @@ export function readRenderInfo(exports: TerminalWasmExports, handle: number): Re
 }
 
 export function readRenderPtrs(exports: TerminalWasmExports, handle: number): RenderPtrs {
-  const rows = exports.restty_render_rows
-    ? exports.restty_render_rows(handle)
-    : exports.restty_rows!(handle);
-  const cols = exports.restty_render_cols
-    ? exports.restty_render_cols(handle)
-    : exports.restty_cols!(handle);
+  const rows = exports.zemterm_render_rows
+    ? exports.zemterm_render_rows(handle)
+    : exports.zemterm_rows!(handle);
+  const cols = exports.zemterm_render_cols
+    ? exports.zemterm_render_cols(handle)
+    : exports.zemterm_cols!(handle);
   return {
     rows,
     cols,
-    codepointsPtr: exports.restty_render_codepoints_ptr!(handle),
+    codepointsPtr: exports.zemterm_render_codepoints_ptr!(handle),
     contentTagsPtr: 0,
     widePtr: 0,
     flagsPtr: 0,
     styleFlagsPtr: 0,
     linkIdsPtr: 0,
-    fgPtr: exports.restty_render_fg_rgba_ptr!(handle),
-    bgPtr: exports.restty_render_bg_rgba_ptr!(handle),
-    ulPtr: exports.restty_render_ul_rgba_ptr!(handle),
-    ulStylePtr: exports.restty_render_ul_style_ptr!(handle),
-    graphemeOffsetPtr: exports.restty_render_grapheme_offset_ptr!(handle),
-    graphemeLenPtr: exports.restty_render_grapheme_len_ptr!(handle),
-    graphemeBufferPtr: exports.restty_render_grapheme_buffer_ptr!(handle),
-    graphemeBufferLen: exports.restty_render_grapheme_buffer_len
-      ? exports.restty_render_grapheme_buffer_len(handle)
+    fgPtr: exports.zemterm_render_fg_rgba_ptr!(handle),
+    bgPtr: exports.zemterm_render_bg_rgba_ptr!(handle),
+    ulPtr: exports.zemterm_render_ul_rgba_ptr!(handle),
+    ulStylePtr: exports.zemterm_render_ul_style_ptr!(handle),
+    graphemeOffsetPtr: exports.zemterm_render_grapheme_offset_ptr!(handle),
+    graphemeLenPtr: exports.zemterm_render_grapheme_len_ptr!(handle),
+    graphemeBufferPtr: exports.zemterm_render_grapheme_buffer_ptr!(handle),
+    graphemeBufferLen: exports.zemterm_render_grapheme_buffer_len
+      ? exports.zemterm_render_grapheme_buffer_len(handle)
       : 0,
-    selectionStartPtr: exports.restty_render_selection_start_ptr!(handle),
-    selectionEndPtr: exports.restty_render_selection_end_ptr!(handle),
-    cursorPtr: exports.restty_render_cursor_ptr!(handle),
+    selectionStartPtr: exports.zemterm_render_selection_start_ptr!(handle),
+    selectionEndPtr: exports.zemterm_render_selection_end_ptr!(handle),
+    cursorPtr: exports.zemterm_render_cursor_ptr!(handle),
   };
 }
 
 export function readCellPtrs(exports: TerminalWasmExports, handle: number): RenderPtrs {
-  const rows = exports.restty_rows!(handle);
-  const cols = exports.restty_cols!(handle);
+  const rows = exports.zemterm_rows!(handle);
+  const cols = exports.zemterm_cols!(handle);
   return {
     rows,
     cols,
-    codepointsPtr: exports.restty_cell_codepoints_ptr!(handle),
-    contentTagsPtr: exports.restty_cell_content_tags_ptr
-      ? exports.restty_cell_content_tags_ptr(handle)
+    codepointsPtr: exports.zemterm_cell_codepoints_ptr!(handle),
+    contentTagsPtr: exports.zemterm_cell_content_tags_ptr
+      ? exports.zemterm_cell_content_tags_ptr(handle)
       : 0,
-    widePtr: exports.restty_cell_wide_ptr ? exports.restty_cell_wide_ptr(handle) : 0,
-    flagsPtr: exports.restty_cell_flags_ptr ? exports.restty_cell_flags_ptr(handle) : 0,
-    styleFlagsPtr: exports.restty_cell_style_flags_ptr
-      ? exports.restty_cell_style_flags_ptr(handle)
+    widePtr: exports.zemterm_cell_wide_ptr ? exports.zemterm_cell_wide_ptr(handle) : 0,
+    flagsPtr: exports.zemterm_cell_flags_ptr ? exports.zemterm_cell_flags_ptr(handle) : 0,
+    styleFlagsPtr: exports.zemterm_cell_style_flags_ptr
+      ? exports.zemterm_cell_style_flags_ptr(handle)
       : 0,
-    linkIdsPtr: exports.restty_cell_link_ids_ptr ? exports.restty_cell_link_ids_ptr(handle) : 0,
-    fgPtr: exports.restty_cell_fg_rgba_ptr!(handle),
-    bgPtr: exports.restty_cell_bg_rgba_ptr!(handle),
-    ulPtr: exports.restty_cell_ul_rgba_ptr!(handle),
-    ulStylePtr: exports.restty_cell_underline_styles_ptr!(handle),
-    graphemeOffsetPtr: exports.restty_cell_grapheme_offsets_ptr!(handle),
-    graphemeLenPtr: exports.restty_cell_grapheme_lengths_ptr!(handle),
-    graphemeBufferPtr: exports.restty_grapheme_buffer_ptr!(handle),
-    graphemeBufferLen: exports.restty_grapheme_buffer_len!(handle),
-    selectionStartPtr: exports.restty_row_selection_start_ptr!(handle),
-    selectionEndPtr: exports.restty_row_selection_end_ptr!(handle),
-    cursorPtr: exports.restty_cursor_info_ptr!(handle),
+    linkIdsPtr: exports.zemterm_cell_link_ids_ptr ? exports.zemterm_cell_link_ids_ptr(handle) : 0,
+    fgPtr: exports.zemterm_cell_fg_rgba_ptr!(handle),
+    bgPtr: exports.zemterm_cell_bg_rgba_ptr!(handle),
+    ulPtr: exports.zemterm_cell_ul_rgba_ptr!(handle),
+    ulStylePtr: exports.zemterm_cell_underline_styles_ptr!(handle),
+    graphemeOffsetPtr: exports.zemterm_cell_grapheme_offsets_ptr!(handle),
+    graphemeLenPtr: exports.zemterm_cell_grapheme_lengths_ptr!(handle),
+    graphemeBufferPtr: exports.zemterm_grapheme_buffer_ptr!(handle),
+    graphemeBufferLen: exports.zemterm_grapheme_buffer_len!(handle),
+    selectionStartPtr: exports.zemterm_row_selection_start_ptr!(handle),
+    selectionEndPtr: exports.zemterm_row_selection_end_ptr!(handle),
+    cursorPtr: exports.zemterm_cursor_info_ptr!(handle),
   };
 }
 

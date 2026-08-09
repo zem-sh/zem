@@ -51,11 +51,14 @@ export function emitWebGPUQueuedGlyphs(params: EmitWebGPUQueuedGlyphsParams) {
       const scaleFactor = scale > 0 ? itemScale / scale : 1;
       const widthKey = item.constraintWidth ?? 0;
       const widthMap = atlas.glyphsByWidth?.get(widthKey);
+      let penX = 0;
+      let emittedColorGlyph = false;
 
       for (const glyph of item.shaped.glyphs) {
         const colorGlyph = !!colorGlyphs?.has(glyph.glyphId);
+        if (emittedColorGlyph) { penX += glyph.xAdvance; continue; }
         const metrics = widthMap?.get(glyph.glyphId) ?? atlas.glyphs.get(glyph.glyphId);
-        if (!metrics) continue;
+        if (!metrics) { penX += glyph.xAdvance; continue; }
 
         const applySymbolLayout = symbolLike && (fontIndex > 0 || symbolConstraint || colorGlyph);
         let bitmapScale = scaleFactor;
@@ -84,7 +87,7 @@ export function emitWebGPUQueuedGlyphs(params: EmitWebGPUQueuedGlyphsParams) {
           gh = Math.max(1, Math.round(gh));
         }
 
-        let x = item.x + item.xPad + (glyph.xOffset) * itemScale + metrics.bearingX * bitmapScale;
+        let x = item.x + item.xPad + (penX + glyph.xOffset) * itemScale + metrics.bearingX * bitmapScale;
         if (fontIndex > 0 && item.shaped.glyphs.length === 1 && !symbolLike && maxWidth <= cellW * 1.05) {
           x = item.x + (maxWidth - gw) * 0.5;
         }
@@ -151,6 +154,8 @@ export function emitWebGPUQueuedGlyphs(params: EmitWebGPUQueuedGlyphsParams) {
           if (bx === px) pushGlyph(px);
           else pushGlyph(bx);
         }
+        if (colorGlyph) emittedColorGlyph = true;
+        penX += glyph.xAdvance;
       }
     }
   }

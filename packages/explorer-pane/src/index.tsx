@@ -694,7 +694,15 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
               />
               <ColumnHeader colWidths={colWidths} onResize={startResize} />
               {displayEntries.length === 0 ? (
-                <div className="p-4 text-muted-foreground text-center">Empty folder</div>
+                <div className="p-6 text-muted-foreground text-center space-y-3">
+                  <p className="text-sm font-medium">Empty folder</p>
+                  <div className="text-[10px] space-y-1 leading-relaxed">
+                    <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">n</kbd> New file or folder (trailing <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">/</kbd> for directory)</p>
+                    <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">.</kbd> Toggle hidden files</p>
+                    <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">h</kbd> Go to parent &nbsp; <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">~</kbd> Go home</p>
+                    <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">j</kbd> / <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">k</kbd> Navigate &nbsp; <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">r</kbd> Refresh</p>
+                  </div>
+                </div>
               ) : (
                 displayEntries.map((entry) => (
                   <TreeNode

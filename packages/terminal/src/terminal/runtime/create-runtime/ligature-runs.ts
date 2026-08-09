@@ -164,22 +164,21 @@ export function shouldUseLigatureShape(
   if (!combined.glyphs.length || singles.length < 2) return false;
 
   const flatSingles: ShapedGlyphLike[] = [];
-  let singlesAdvance = 0;
   for (const shaped of singles) {
-    singlesAdvance += shaped.advance;
     for (const glyph of shaped.glyphs) flatSingles.push(glyph);
   }
 
+  // Only treat as a ligature when there is an actual glyph substitution —
+  // a different number of glyphs or different glyph IDs. Contextual kerning
+  // (changed xAdvance / xOffset) is not a ligature and must be ignored so
+  // that each character stays in its own cell with correct per-cell layout.
   if (combined.glyphs.length !== flatSingles.length) return true;
-  if (Math.abs(combined.advance - singlesAdvance) > 0.001) return true;
 
   for (let i = 0; i < combined.glyphs.length; i += 1) {
     const left = combined.glyphs[i];
     const right = flatSingles[i];
     if (!left || !right) return true;
     if (left.glyphId !== right.glyphId) return true;
-    if (Math.abs(left.xAdvance - right.xAdvance) > 0.001) return true;
-    if (Math.abs(left.xOffset - right.xOffset) > 0.001) return true;
   }
 
   return false;

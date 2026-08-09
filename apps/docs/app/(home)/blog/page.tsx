@@ -4,6 +4,8 @@ import { PathUtils } from 'fumadocs-core/source';
 import BannerImage from './banner.png';
 import Image from 'next/image';
 
+const ali = "سلام"
+const ali2 = "https://google.com"
 function getName(path: string) {
   return PathUtils.basename(path, PathUtils.extname(path));
 }
@@ -14,7 +16,6 @@ export default function Page() {
       new Date(b.data.date ?? getName(b.path)).getTime() -
       new Date(a.data.date ?? getName(a.path)).getTime(),
   );
-
   return (
     <main className="mx-auto w-full max-w-page px-4 pb-12 md:py-12">
       <div className="relative dark mb-4 aspect-[3.2] p-8 z-2 md:p-12">
@@ -24,6 +25,7 @@ export default function Page() {
           alt="banner"
           className="absolute inset-0 size-full -z-1 object-cover"
         />
+        <div></div>
         <h1 className="mb-4 text-3xl text-landing-foreground font-mono font-medium">
           Fumadocs Blog
         </h1>

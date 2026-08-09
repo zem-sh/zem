@@ -70,6 +70,8 @@ interface WelcomeScreenProps {
   directory: string
   inProject: boolean
   scopeFilter: ScopeFilter
+  /** Currently keyboard-selected note id (cursor position). */
+  selectedId: string | null
   onScopeFilterChange: (filter: ScopeFilter) => void
   onStartCompose: () => void
   onCancelCompose: () => void
@@ -293,6 +295,7 @@ export function WelcomeScreen({
   directory,
   inProject,
   scopeFilter,
+  selectedId,
   onScopeFilterChange,
   onStartCompose,
   onCancelCompose,
@@ -336,7 +339,11 @@ export function WelcomeScreen({
                 {notes.map((note) => (
                   <div
                     key={note.id}
-                    className="flex items-center gap-2 py-2 rounded hover:bg-accent/20 group"
+                    data-note-id={note.id}
+                    className={cn(
+                      'flex items-center gap-2 py-2 rounded hover:bg-accent/20 group',
+                      selectedId === note.id && 'bg-accent/20',
+                    )}
                   >
                     <button
                       onClick={() => onSelect(note.id)}
@@ -374,9 +381,13 @@ export function WelcomeScreen({
               </div>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground text-center py-8">
-              {loading ? 'Loading notes…' : 'No notes yet. Click New Note to create one.'}
-            </p>
+            <div className="text-xs text-muted-foreground text-center py-6 space-y-3">
+              <p>{loading ? 'Loading notes…' : 'No notes yet.'}</p>
+              <div className="text-[10px] space-y-1 leading-relaxed">
+                <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">n</kbd> New note</p>
+                <p><kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">j</kbd> / <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">k</kbd> Navigate &nbsp; <kbd className="px-1 py-0.5 rounded bg-muted/70 text-[9px] font-mono">r</kbd> Refresh</p>
+              </div>
+            </div>
           )}
           </div>
         </div>

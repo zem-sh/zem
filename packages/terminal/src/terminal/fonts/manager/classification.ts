@@ -8,6 +8,17 @@ const COLOR_EMOJI_FONT_HINTS = [
   /segoe ui emoji/i,
   /twemoji/i,
 ];
+
+// Broader emoji font set for text selection; includes outline emoji fonts
+// that the text-shaper can actually produce glyphs from (unlike sbix/CBDT
+// bitmap color fonts whose glyphs require a different rendering path).
+const EMOJI_FONT_HINTS = [
+  ...COLOR_EMOJI_FONT_HINTS,
+  /openmoji/i,
+  /noto emoji/i,
+  /emoji one/i,
+  /joypixels/i,
+];
 const WIDE_FONT_HINTS = [
   /cjk/i,
   /emoji/i,
@@ -39,11 +50,21 @@ export function isNerdSymbolFont(entry: FontEntry | null | undefined): boolean {
   return NERD_SYMBOL_FONT_HINTS.some((rule) => rule.test(label));
 }
 
-/** Check whether a font entry is a color emoji font. */
+/** Check whether a font entry is a color bitmap emoji font (sbix/CBDT). */
 export function isColorEmojiFont(entry: FontEntry | null | undefined): boolean {
   if (!entry?.label) return false;
   const label = String(entry.label).toLowerCase();
   return COLOR_EMOJI_FONT_HINTS.some((rule) => rule.test(label));
+}
+
+/** Check whether a font entry is any kind of emoji font (color bitmap or
+ *  outline). Used for font selection in `pickFontIndexForText` so that
+ *  outline emoji fonts like OpenMoji — which the text-shaper can produce
+ *  real glyphs from — are preferred over fallback symbol/monospace fonts. */
+export function isEmojiFont(entry: FontEntry | null | undefined): boolean {
+  if (!entry?.label) return false;
+  const label = String(entry.label).toLowerCase();
+  return EMOJI_FONT_HINTS.some((rule) => rule.test(label));
 }
 
 /** Return the maximum cell span for a font (2 for CJK/emoji, 1 otherwise). */

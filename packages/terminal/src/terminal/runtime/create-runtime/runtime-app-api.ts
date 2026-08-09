@@ -740,10 +740,10 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     const wasm = shared.wasm;
     const handle = shared.wasmHandle;
     const ex = wasm.exports;
-    const totalLines = ex.restty_scrollbar_total?.(handle) ?? 0;
-    const visibleLines = ex.restty_scrollbar_len?.(handle) ?? 0;
-    const savedOffset = ex.restty_scrollbar_offset?.(handle) ?? 0;
-    const cols = ex.restty_render_cols?.(handle) ?? ex.restty_cols?.(handle) ?? 80;
+    const totalLines = ex.zemterm_scrollbar_total?.(handle) ?? 0;
+    const visibleLines = ex.zemterm_scrollbar_len?.(handle) ?? 0;
+    const savedOffset = ex.zemterm_scrollbar_offset?.(handle) ?? 0;
+    const cols = ex.zemterm_render_cols?.(handle) ?? ex.zemterm_cols?.(handle) ?? 80;
 
     if (!totalLines && !visibleLines) return "";
 
@@ -801,17 +801,17 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     // Read the live active-screen cursor. The renderer intentionally caches a
     // position while blinking, so its cached value can lag behind the actual
     // terminal cursor used when Vim mode is entered.
-    const getCol = shared.wasmExports.terminal_active_cursor_x ?? shared.wasmExports.restty_active_cursor_x;
-    const getRow = shared.wasmExports.terminal_active_cursor_y ?? shared.wasmExports.restty_active_cursor_y;
+    const getCol = shared.wasmExports.terminal_active_cursor_x ?? shared.wasmExports.zemterm_active_cursor_x;
+    const getRow = shared.wasmExports.terminal_active_cursor_y ?? shared.wasmExports.zemterm_active_cursor_y;
     if (!getCol || !getRow) return null;
     const col = getCol(shared.wasmHandle);
     const row = getRow(shared.wasmHandle);
     if (Number.isFinite(col) && Number.isFinite(row)) return { row, col };
 
-    // Some older WASM builds expose both names but only implement the restty
+    // Some older WASM builds expose both names but only implement the zemterm
     // exports. Retry those explicitly if the preferred alias returned junk.
-    const fallbackCol = shared.wasmExports.restty_active_cursor_x?.(shared.wasmHandle);
-    const fallbackRow = shared.wasmExports.restty_active_cursor_y?.(shared.wasmHandle);
+    const fallbackCol = shared.wasmExports.zemterm_active_cursor_x?.(shared.wasmHandle);
+    const fallbackRow = shared.wasmExports.zemterm_active_cursor_y?.(shared.wasmHandle);
     if (fallbackCol === undefined || fallbackRow === undefined) return null;
     if (!Number.isFinite(fallbackCol) || !Number.isFinite(fallbackRow)) return null;
     return { row: fallbackRow, col: fallbackCol };
@@ -824,9 +824,9 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     }
     const ex = shared.wasmExports;
     return {
-      totalLines: ex.restty_scrollbar_total?.(shared.wasmHandle) ?? 0,
-      viewportOffset: ex.restty_scrollbar_offset?.(shared.wasmHandle) ?? 0,
-      viewportLen: ex.restty_scrollbar_len?.(shared.wasmHandle) ?? 0,
+      totalLines: ex.zemterm_scrollbar_total?.(shared.wasmHandle) ?? 0,
+      viewportOffset: ex.zemterm_scrollbar_offset?.(shared.wasmHandle) ?? 0,
+      viewportLen: ex.zemterm_scrollbar_len?.(shared.wasmHandle) ?? 0,
     };
   }
 

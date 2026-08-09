@@ -99,7 +99,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
           showToast({ title: result.error.message, status: 'error', duration: 5000 })
         }
       } else if (openPane) {
-        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane, params: actionResult?.params } }))
+        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane, params: actionResult?.params, focusExisting: true } }))
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })

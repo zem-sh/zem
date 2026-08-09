@@ -51,6 +51,7 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
     isSymbolFont,
     isAppleSymbolsFont,
     isColorEmojiFont,
+    isEmojiFont,
     fontAdvanceUnits,
     shapeClusterWithFont,
     fontMaxCellSpan,
@@ -276,6 +277,8 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
   const searchMatches = getSearchViewportMatches();
   let searchMatchIndex = 0;
   const isRegionalIndicator = (value: number) => value >= 0x1f1e6 && value <= 0x1f1ff;
+
+
   const readCellCluster = (cellIndex: number): { cp: number; text: string; span: number } | null => {
     const flag = wide ? (wide[cellIndex] ?? 0) : 0;
     if (flag === 2 || flag === 3) return null;
@@ -453,20 +456,68 @@ export function collectWebGPUCellPass(params: CollectWebGPUCellPassParams) {
         }
       }
 
-      const fontIndex = pickFontIndexForText(text, baseSpan, stylePreferenceFromFlags(bold, italic));
-      const fontEntry = fontState.fonts[fontIndex] ?? fontState.fonts[0];
-      const shaped = shapeClusterWithFont(fontEntry, text);
+      let fontIndex = pickFontIndexForText(text, baseSpan, stylePreferenceFromFlags(bold, italic));
+      let fontEntry = fontState.fonts[fontIndex] ?? fontState.fonts[0];
+      let shaped = shapeClusterWithFont(fontEntry, text);
+      // Exhaustive fallback: try every font when the primary pick produces
+      // no glyphs, then try direct glyph lookup bypassing the shaper.
+      if (!shaped.glyphs.length) {
+        for (let fi = 0; fi < fontState.fonts.length; fi += 1) {
+          if (fi === fontIndex) continue;
+          const fe = fontState.fonts[fi];
+          if (!fe?.font) continue;
+          const fallback = shapeClusterWithFont(fe, text);
+          if (fallback.glyphs.length) {
+            fontEntry = fe;
+            fontIndex = fi;
+            shaped = fallback;
+            break;
+          }
+        }
+      }
+      // Last resort: bypass the shaper and use the font's glyph table
+      // directly. The text-shaper may not support certain font formats
+      // (sbix/CBDT color bitmaps), but the font still has valid glyph IDs.
+      if (!shaped.glyphs.length) {
+        for (let fi = 0; fi < fontState.fonts.length; fi += 1) {
+          const fe = fontState.fonts[fi];
+          if (!fe?.font) continue;
+          // Try combined text first (for flag ligatures etc.), then fall
+          // back to just the first codepoint.
+          let directId = fe.font.glyphIdForChar(text);
+          if (!directId || directId === 0) {
+            const firstCh = String.fromCodePoint(cp);
+            directId = fe.font.glyphIdForChar(firstCh);
+          }
+          if (directId && directId !== 0) {
+            const adv = fe.font.advanceWidth(directId);
+            if (adv && Number.isFinite(adv) && adv > 0) {
+              fontEntry = fe;
+              fontIndex = fi;
+              shaped = {
+                glyphs: [{ glyphId: directId, xAdvance: adv, xOffset: 0, yOffset: 0 }],
+                advance: adv,
+              };
+              break;
+            }
+          }
+        }
+      }
       if (!shaped.glyphs.length) continue;
       noteColorGlyphText(fontEntry, text, shaped);
       const glyphSet = getGlyphSet(fontIndex);
       for (const glyph of shaped.glyphs) glyphSet.add(glyph.glyphId);
 
       const fontScale = scaleByFont[fontIndex] ?? primaryScale;
-      let cellSpan = baseSpan;
+      // Color emoji drawn via Canvas have natural sizing; cap the cell
+      // span to avoid empty columns from RI merging (flags span 4 cells
+      // but the bitmap is only ~2 cells wide).
+      const colorEmoji = isColorEmojiFont(fontEntry);
+      let cellSpan = colorEmoji ? Math.min(baseSpan, 2) : baseSpan;
       const nerdConstraint = resolveSymbolConstraint(cp);
       const symbolLike = isRenderSymbolLike(cp) || !!nerdConstraint;
       const symbolConstraint = !!nerdConstraint;
-      let constraintWidth = baseSpan;
+      let constraintWidth = colorEmoji ? Math.min(baseSpan, 2) : baseSpan;
       let forceFit = false;
       let glyphWidthPx = 0;
       if (symbolLike) {

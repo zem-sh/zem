@@ -5,6 +5,7 @@ import { Toolbar } from './components/toolbar'
 import { StatusBar } from './components/status-bar'
 import { WelcomeScreen, type ComposeOptions } from './components/welcome-screen'
 import type { NoteScope, NoteSummary, ScopeFilter, StorageKind } from './types'
+import { useNotesKeyboard } from './use-notes-keyboard'
 import { NotesSettingsProvider, useNotesSettings } from './settings'
 import { notesSettingsSchema } from './settings-schema'
 import styles from './styles.css?inline'
@@ -62,6 +63,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const [showDirectory, setShowDirectory] = useState(false)
   const [composing, setComposing] = useState(false)
   const [editingNote, setEditingNote] = useState<NoteSummary | null>(null)
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
   // Database notes are scoped to the whole workspace or the current project;
   // the host injects the project id into pane operations so the pane only
   // needs to know whether it sits inside a project (for the compose form).
@@ -97,11 +99,6 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const showWelcome = composing || (!noteId && !content)
   const showWelcomeRef = useRef(showWelcome)
   showWelcomeRef.current = showWelcome
-
-  // The pane's displayed name is driven server-side: the notes addon persists
-  // the open note's name via `set_temp_name`, and the host broadcasts
-  // `pane_updated` so the header/sidebar re-fetch. No client-side title
-  // resolution here.
 
   const { rootRef } = usePane(paneId, isFocused, () => {
     if (showWelcomeRef.current) welcomeRef.current?.focus()
@@ -147,6 +144,31 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
     if (scopeFilter === 'all' || storage !== 'database') return notes
     return notes.filter(note => note.scope === scopeFilter)
   }, [notes, scopeFilter, storage])
+
+  // Auto-select the first note when the list loads or filter changes.
+  useEffect(() => {
+    if (!showWelcome || composing || loading) return
+    if (filteredNotes.length === 0) { setSelectedNoteId(null); return }
+    const current = filteredNotes.find(n => n.id === selectedNoteId)
+    if (!current) setSelectedNoteId(filteredNotes[0].id)
+  }, [filteredNotes, showWelcome, composing, loading])
+
+  // Wire vim-like keyboard navigation for the welcome list.
+  const { setOnRefresh } = useNotesKeyboard({
+    paneId,
+    isFocused: isFocused && showWelcome,
+    welcomeRef,
+    notes: filteredNotes,
+    loading,
+    composing,
+    selectedId: selectedNoteId,
+    setSelectedId: setSelectedNoteId,
+    onOpen: (id) => selectNote(id),
+    onNew: () => { startCompose().catch(() => {}) },
+    onEdit: (note) => { startEdit(note).catch(() => {}) },
+    onDelete: (note) => { deleteNote(note).catch(() => {}) },
+    showNotif: (msg) => setStatus(msg),
+  })
 
   const setScopeFilter = (filter: ScopeFilter) => {
     setScopeFilterState(filter)
@@ -390,6 +412,11 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
     requestAnimationFrame(() => welcomeRef.current?.focus())
   }, [dirty, persistState, loadNotes])
 
+  // Wire the refresh callback for the keyboard hook.
+  useEffect(() => {
+    setOnRefresh(() => { loadNotes().catch(() => {}) })
+  }, [setOnRefresh, loadNotes])
+
   return (
     <NotesSettingsProvider>
     <div
@@ -411,6 +438,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
           directory={directory}
           inProject={projectId > 0}
           scopeFilter={scopeFilter}
+          selectedId={selectedNoteId}
           onScopeFilterChange={setScopeFilter}
           onStartCompose={() => { setEditingNote(null); startCompose().catch(() => {}) }}
           onCancelCompose={() => { setComposing(false); setEditingNote(null) }}
