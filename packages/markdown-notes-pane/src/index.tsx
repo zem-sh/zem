@@ -120,10 +120,34 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const { rootRef } = usePane(paneId, isFocused, () => {
     if (showWelcomeRef.current) welcomeRef.current?.focus()
     else editorHostRef.current?.focus()
-  }, (action) => {
+  }, (action, _path, params) => {
     if (action === 'save') saveRef.current().catch(() => {})
     if (action === 'toggle-checkbox') toggleCheckbox(editorViewRef.current)
     if (action === 'new-note') startCompose()
+    // Focused existing pane received launch state (e.g. the command palette
+    // picked a saved note from the addon's list action): apply it here so the
+    // pane switches to the requested note instead of staying put.
+    if (action === 'params' && params?.notes && typeof params.notes === 'object') {
+      const noteState = params.notes as { storage?: string; directory?: string; noteId?: string; noteName?: string }
+      if (noteState.noteId) {
+        const kind = noteState.storage === 'disk' ? 'disk' : 'database'
+        if (storageRef.current !== kind) {
+          setStorage(kind)
+          storageRef.current = kind
+        }
+        const dir = noteState.directory || directoryRef.current
+        setDirectory(dir)
+        directoryRef.current = dir
+        // Switching an open editor to another note must never lose unsaved
+        // edits — flush first, mirroring closeNote/startCompose.
+        void (async () => {
+          if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+            await saveRef.current().catch(() => {})
+          }
+          loadNote(noteState.noteId!, noteState.noteName).catch(() => {})
+        })()
+      }
+    }
   })
 
   const persistState = useCallback(async (next: Partial<NotesState> = {}) => {

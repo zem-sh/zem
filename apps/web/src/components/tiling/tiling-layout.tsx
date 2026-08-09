@@ -123,9 +123,10 @@ export default function TilingLayout() {
       const project = state.projects[state.focusedWs]
       if (!project) return
 
-      // Status bar action clicks (git changes, etc.) set `focusExisting` so
-      // they jump to the existing pane instead of creating a duplicate. Other
-      // triggers (sidebar, command palette, context menu) always create new.
+      // Action clicks (status bar, command palette) set `focusExisting` so
+      // they jump to the existing pane instead of creating a duplicate. When
+      // the action carries params (e.g. a selected note), hand them to the
+      // focused pane so it can apply them instead of silently doing nothing.
       if (detail?.focusExisting) {
         const sameKindPanes = getActivePanes(project).filter(p => p.kind === kind)
         if (sameKindPanes.length > 0) {
@@ -141,6 +142,9 @@ export default function TilingLayout() {
             if (match) target = match
           }
           state.focusPaneById(target!.id)
+          if (params) {
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: target!.id, action: 'params', params } }))
+          }
           return
         }
       }

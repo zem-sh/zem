@@ -59,6 +59,15 @@ fn workspace_key(payload: &Value) -> String {
         .to_string()
 }
 
+/// The numeric workspace id from a request payload (the host injects it into
+/// pane operations). 0 when absent.
+pub fn workspace_id(payload: &Value) -> i32 {
+    payload
+        .get("workspace_id")
+        .and_then(Value::as_i64)
+        .unwrap_or(0) as i32
+}
+
 fn project_id(payload: &Value) -> i64 {
     payload
         .get("project_id")
@@ -318,6 +327,28 @@ pub async fn list_db(ctx: &AddonContext, payload: &Value) -> Result<Vec<NoteSumm
         .unwrap_or_default()
         .into_iter()
         .filter(|note| note_visible(note, current_project))
+        .map(|note| NoteSummary {
+            id: note.id,
+            name: note.name,
+            updated_at: note.updated_at,
+            path: None,
+            scope: Some(note.scope.clone()),
+        })
+        .collect())
+}
+
+/// Every database note in a workspace, regardless of project scope. Used to
+/// build the `open_note` action's option list so the command palette can
+/// surface all saved notes (project-scoped notes stay openable from the
+/// project that owns them).
+pub async fn list_all_workspace(ctx: &AddonContext, workspace_id: i32) -> Result<Vec<NoteSummary>, String> {
+    let store = load_db(ctx).await?;
+    Ok(store
+        .workspaces
+        .get(&workspace_id.to_string())
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
         .map(|note| NoteSummary {
             id: note.id,
             name: note.name,

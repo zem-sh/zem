@@ -153,7 +153,7 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'global:command-palette-next',
       scope: 'global',
-      keys: [{ key: 'j', ctrl: true }],
+      keys: [{ key: 'n', ctrl: true }],
       description: 'Next command palette item',
       group: 'Command Palette',
       when: () => useCommandPaletteStore.getState().open,
@@ -162,7 +162,7 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'global:command-palette-previous',
       scope: 'global',
-      keys: [{ key: 'k', ctrl: true }],
+      keys: [{ key: 'p', ctrl: true }],
       description: 'Previous command palette item',
       group: 'Command Palette',
       when: () => useCommandPaletteStore.getState().open,

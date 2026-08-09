@@ -18,9 +18,11 @@ pub fn register(pane: Pane) -> Pane {
                     .await
                     .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
             } else {
-                storage::save_db(&ctx, &payload)
+                let result = storage::save_db(&ctx, &payload)
                     .await
-                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
+                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+                crate::actions::refresh_list(&ctx, storage::workspace_id(&payload)).await;
+                Ok(result)
             }
         }
     })
@@ -38,9 +40,11 @@ pub fn register(pane: Pane) -> Pane {
                     .await
                     .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
             } else {
-                storage::delete_db(&ctx, &payload)
+                let result = storage::delete_db(&ctx, &payload)
                     .await
-                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
+                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+                crate::actions::refresh_list(&ctx, storage::workspace_id(&payload)).await;
+                Ok(result)
             }
         }
     })
@@ -58,9 +62,11 @@ pub fn register(pane: Pane) -> Pane {
                     .await
                     .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
             } else {
-                storage::rename_db(&ctx, &payload)
+                let result = storage::rename_db(&ctx, &payload)
                     .await
-                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))
+                    .map_err(|e| zem_addon_sdk::AddonError::internal(e.to_string()))?;
+                crate::actions::refresh_list(&ctx, storage::workspace_id(&payload)).await;
+                Ok(result)
             }
         }
     })

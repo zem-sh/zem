@@ -5,7 +5,7 @@ export function usePane(
   paneId: number,
   isFocused: boolean,
   onFocus?: () => void,
-  onPaneAction?: (action: string, path?: string) => void,
+  onPaneAction?: (action: string, path?: string, params?: Record<string, unknown>) => void,
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
   const { focusPaneById } = usePaneContext()
@@ -36,7 +36,7 @@ export function usePane(
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
       if (detail.paneId !== paneId) return
-      onPaneActionRef.current?.(detail.action, detail.path)
+      onPaneActionRef.current?.(detail.action, detail.path, detail.params)
     }
     window.addEventListener('pane-action', handler)
     return () => window.removeEventListener('pane-action', handler)

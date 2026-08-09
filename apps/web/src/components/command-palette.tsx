@@ -80,7 +80,7 @@ interface PaletteAddonAction {
   description: string
   icon: string
   requiresWrite: boolean
-  uiAction?: { type?: string; command?: string }
+  uiAction?: { type?: 'click' | 'select'; command?: string; current_value?: string; options?: Array<{ value: string; label: string }> }
   location?: string
   executable?: boolean
 }
@@ -402,43 +402,76 @@ function CommandPaletteContent({
       },
     }))
 
-    const actionItems: CommandItemData[] = addonActions
+    // Addon actions render two ways: plain click actions appear once, while
+    // list-select actions (e.g. the notes addon's saved-note list) expand into
+    // one item per option so every list member is directly launchable from the
+    // palette.
+    const runAddonAction = async (action: PaletteAddonAction, params: Record<string, unknown>) => {
+      try {
+        const state = useLayoutStore.getState()
+        const result = await addonApi.execute(action.addonId, action.id, params, state.focusedPaneId ?? undefined)
+        if (!result.success && result.error) {
+          showToast({ title: `${action.title} failed`, description: result.error.message, status: 'error' })
+        } else if ((result.data as { open_pane?: string } | null)?.open_pane) {
+          const actionResult = result.data as { open_pane: string; params?: Record<string, unknown> }
+          window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: actionResult.open_pane, params: actionResult.params, focusExisting: true } }))
+        } else {
+          showToast({ title: action.title, description: `Completed · ${action.addonName}`, status: 'success', duration: 2500 })
+        }
+      } catch (error) {
+        showToast({ title: `${action.title} failed`, description: String(error), status: 'error' })
+      }
+    }
 
-      .filter(action => action.executable)
-      .map(action => ({
-        kind: 'action',
+    const actionItems: CommandItemData[] = addonActions.flatMap(action => {
+      const icon = action.icon
+        ? <span className="size-4 shrink-0">{renderIconOrEmoji(action.icon, <Zap className="size-4" />)}</span>
+        : <Zap className="size-4 text-muted-foreground/80" />
+      const isSelect = action.uiAction?.type === 'select'
+      const options = isSelect ? (action.uiAction?.options ?? []) : []
+
+      if (isSelect && options.length > 0) {
+        // List-select action: one palette item per option.
+        return options.map(option => ({
+          kind: 'action' as const,
+          value: `addon-action-select:${action.addonId}:${action.id}:${option.value}`,
+          searchTerms: [option.label, action.title, action.description, action.id, action.addonId, 'addon', 'action', 'open', 'list'],
+          title: option.label,
+          description: `${action.title} · ${action.addonName}`,
+          icon,
+          badge: 'Open',
+          run: () => {
+            runAddonAction(action, { format: option.value, name: option.label })
+            setOpen(false)
+          },
+        }))
+      }
+
+      // A select with no options yet (e.g. before the addon has refreshed its
+      // list) is not actionable; plain click actions render as-is.
+      if (!action.executable || isSelect) return []
+      return [{
+        kind: 'action' as const,
         value: `addon-action:${action.addonId}:${action.id}`,
         searchTerms: [action.title, action.description, action.id, action.addonId, 'addon', 'action', action.requiresWrite ? 'write' : 'read'],
         title: action.title,
         description: `${action.description || 'Addon action'} · ${action.addonName}${action.location ? ` · ${action.location}` : ''}`,
-        icon: action.icon ? <span className="size-4 shrink-0">{renderIconOrEmoji(action.icon, <Zap className="size-4" />)}</span> : <Zap className="size-4 text-muted-foreground/80" />,
+        icon,
         badge: action.requiresWrite ? 'Write' : 'Read',
-        run: async () => {
-          try {
-            const state = useLayoutStore.getState()
-            const result = await addonApi.execute(action.addonId, action.id, {}, state.focusedPaneId ?? undefined)
-            if (!result.success && result.error) {
-              showToast({ title: `${action.title} failed`, description: result.error.message, status: 'error' })
-            } else if ((result.data as { open_pane?: string } | null)?.open_pane) {
-              const actionResult = result.data as { open_pane: string; params?: Record<string, unknown> }
-              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: actionResult.open_pane, params: actionResult.params } }))
-            } else {
-              showToast({ title: action.title, description: `Completed · ${action.addonName}`, status: 'success', duration: 2500 })
-            }
-          } catch (error) {
-            showToast({ title: `${action.title} failed`, description: String(error), status: 'error' })
-          }
+        run: () => {
+          runAddonAction(action, {})
           setOpen(false)
         },
-      }))
+      }]
+    })
 
     // ── Actions group ────────────────────────────────────────────────────
     const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
       kind: "action",
-      value: `new-${p.kind}-tile`,
-      searchTerms: [`new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`, p.description ?? ''],
-      title: `New ${p.title} tile`,
-      description: p.description ?? `Add a ${p.title.toLowerCase()} tile`,
+      value: `new-${p.kind}-pane`,
+      searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`, p.description ?? ''],
+      title: `New ${p.title} pane`,
+      description: p.description ?? `Add a ${p.title.toLowerCase()} pane`,
       icon: <p.icon className="size-4 text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
@@ -985,7 +1018,7 @@ function CommandPaletteContent({
           </CommandList>
           <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
             <span><kbd className="rounded bg-muted px-1">↑</kbd> <kbd className="rounded bg-muted px-1">↓</kbd> navigate · <kbd className="rounded bg-muted px-1">Enter</kbd> run</span>
-            <span><kbd className="rounded bg-muted px-1">Ctrl J</kbd>/<kbd className="rounded bg-muted px-1">Ctrl K</kbd> next/previous · <kbd className="rounded bg-muted px-1">Esc</kbd> close</span>
+            <span><kbd className="rounded bg-muted px-1">Ctrl N</kbd>/<kbd className="rounded bg-muted px-1">Ctrl P</kbd> next/previous · <kbd className="rounded bg-muted px-1">Esc</kbd> close</span>
           </div>
         </CommandPanel>
       </Command>

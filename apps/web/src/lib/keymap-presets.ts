@@ -9,14 +9,10 @@ export interface KeymapPreset {
 
 /**
  * Vim is the native ZEM map: bindings declared by the app already use the
- * leader-prefixed Vim layout, so it needs no overrides.
+ * leader-prefixed Vim layout, so it needs no overrides. Palette navigation is
+ * Ctrl+n / Ctrl+p (native defaults), matching every other profile.
  */
-export const VIM_KEYMAP: Record<string, string> = {
-  // The palette keeps the native arrow-key navigation and adds Vim-friendly
-  // Ctrl+j / Ctrl+k movement while it is open.
-  'global:command-palette-next': 'ctrl+j',
-  'global:command-palette-previous': 'ctrl+k',
-}
+export const VIM_KEYMAP: Record<string, string> = {}
 
 /**
  * Emacs keeps the same commands but uses Ctrl-oriented sequences. The map is
