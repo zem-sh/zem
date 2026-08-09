@@ -7,3 +7,5 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - fumadocs-core@16.14.2
   - fumadocs-ui@16.14.2
+overrides:
+  "@types/estree": "^1.0.9"

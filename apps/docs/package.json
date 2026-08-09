@@ -3,8 +3,7 @@
   "version": "0.1.19",
   "private": true,
   "scripts": {
-    "build": "pnpm build:pre && next build && pnpm build:post",
-    "build:pre": "node ./scripts/pre-build.ts",
+    "build": "next build && pnpm build:post",
     "build:post": "node ./scripts/post-build.ts",
     "types:check": "next typegen && tsc --noEmit",
     "clean": "rimraf .next",
