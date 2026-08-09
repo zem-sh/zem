@@ -23,6 +23,8 @@ interface TerminalSettingsState {
   jkTriggerMs: number
   vimTriggerSequence: string
   yankExitsVimMode: boolean
+  vimDisabledInAltScreen: boolean
+  vimDisabledApps: string
   activeShaders: ShaderPreset[]
   demoKind: DemoKind
   fontHint: string
@@ -43,6 +45,8 @@ interface TerminalSettingsState {
   setJkTriggerMs: (v: number) => void
   setVimTriggerSequence: (v: string) => void
   setYankExitsVimMode: (v: boolean) => void
+  setVimDisabledInAltScreen: (v: boolean) => void
+  setVimDisabledApps: (v: string) => void
   toggleShader: (v: ShaderPreset) => void
   setDemoKind: (v: DemoKind) => void
   setFontHint: (v: string) => void
@@ -84,6 +88,8 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   jkTriggerMs: 350,
   vimTriggerSequence: 'jk',
   yankExitsVimMode: true,
+  vimDisabledInAltScreen: true,
+  vimDisabledApps: 'vim,nvim,neovim,nano,emacs,less,more,top,htop,man',
   activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
@@ -108,6 +114,12 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
     set({ vimTriggerSequence: normalized })
   },
   setYankExitsVimMode: (v) => { saveToConfig('yank_exits_vim_mode', v); set({ yankExitsVimMode: v }) },
+  setVimDisabledInAltScreen: (v) => { saveToConfig('vim_disabled_in_alt_screen', v); set({ vimDisabledInAltScreen: v }) },
+  setVimDisabledApps: (v) => {
+    const normalized = v.trim().toLowerCase()
+    saveToConfig('vim_disabled_apps', normalized)
+    set({ vimDisabledApps: normalized })
+  },
   toggleShader: (v) => set(s => {
     const newShaders = s.activeShaders.includes(v)
       ? s.activeShaders.filter(p => p !== v)

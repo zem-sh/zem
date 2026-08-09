@@ -134,9 +134,20 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   return sources
 }
 
+// OSC 0/2 title regex: ESC ] 0 ; title ST  or  ESC ] 2 ; title ST
+const OSC_TITLE_RE = /\x1b\](?:0|2);([^\x1b\x07]+)(?:\x1b\\|\x07)/g
+
+// Alt-screen enter/exit CSI sequences (no /g — only need one match per call)
+const ALT_SCREEN_ENTER = '\x1b[?1049h'
+const ALT_SCREEN_EXIT = '\x1b[?1049l'
+
 function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneComponentProps) {
   const terminalRef = useRef<Terminal | null>(null)
   const [ptyError, setPtyError] = useState<string | null>(null)
+  const altScreenActiveRef = useRef(false)
+  const [altScreenActive, setAltScreenActive] = useState(false)
+  const currentTitleAppRef = useRef('')
+  const [currentTitleApp, setCurrentTitleApp] = useState('')
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -170,6 +181,8 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
   const jkTriggerMs = useTerminalSettings(s => s.jkTriggerMs)
   const vimTriggerSequence = useTerminalSettings(s => s.vimTriggerSequence)
   const yankExitsVimMode = useTerminalSettings(s => s.yankExitsVimMode)
+  const vimDisabledInAltScreen = useTerminalSettings(s => s.vimDisabledInAltScreen)
+  const vimDisabledApps = useTerminalSettings(s => s.vimDisabledApps)
   const activeShaders = useTerminalSettings(s => s.activeShaders)
 
   const { rootRef } = usePane(
@@ -194,6 +207,10 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
     jkTriggerMs,
     vimTriggerSequence,
     yankExitsVimMode,
+    vimDisabledInAltScreen,
+    vimDisabledApps,
+    altScreenActive,
+    currentTitleApp,
   })
 
   const queueResize = useCallback(() => {
@@ -219,7 +236,8 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
 
     const meta = paneMetaRegistry.get(paneId) as { cwd?: string } | undefined
 
-    // Hook into PTY output to detect OSC 7 PWD changes
+    // Hook into PTY output to detect OSC 7 PWD changes, alt-screen state,
+    // and OSC title changes (for app detection).
     const beforeRenderOutput = (payload: { text: string; source: string }): string | null | void => {
       const text = payload.text
       if (text.includes('\x1b]7;')) {
@@ -229,6 +247,28 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
           const cwd = decodeURIComponent(match[1])
           paneMetaRegistry.set(paneId, { cwd })
           window.dispatchEvent(new CustomEvent('pane-cwd', { detail: { paneId, cwd } }))
+        }
+      }
+      // Detect alt-screen enter/exit
+      if (text.includes(ALT_SCREEN_ENTER)) {
+        altScreenActiveRef.current = true
+        setAltScreenActive(true)
+      } else if (text.includes(ALT_SCREEN_EXIT)) {
+        altScreenActiveRef.current = false
+        setAltScreenActive(false)
+      }
+      // Detect OSC title changes (OSC 0 or OSC 2)
+      if (text.includes('\x1b]0;') || text.includes('\x1b]2;')) {
+        OSC_TITLE_RE.lastIndex = 0
+        const match = OSC_TITLE_RE.exec(text)
+        if (match?.[1]) {
+          // Strip user@host: prefix common in shell titles
+          const title = match[1]
+          // Extract likely app name: titles like "vim file.txt" or "nvim"
+          // or ":q" -style prefixes
+          const appName = title.replace(/^[\w.-]+@[\w.-]+:\s*/, '').split(/\s+/)[0] || ''
+          currentTitleAppRef.current = appName
+          setCurrentTitleApp(appName)
         }
       }
       return undefined // don't modify the output
@@ -522,6 +562,8 @@ export function register(): void {
       if (terminal.jk_trigger_ms !== undefined) s.setJkTriggerMs(terminal.jk_trigger_ms as number)
       if (terminal.vim_trigger_sequence !== undefined) s.setVimTriggerSequence(terminal.vim_trigger_sequence as string)
       if (terminal.yank_exits_vim_mode !== undefined) s.setYankExitsVimMode(terminal.yank_exits_vim_mode as boolean)
+      if (terminal.vim_disabled_in_alt_screen !== undefined) s.setVimDisabledInAltScreen(terminal.vim_disabled_in_alt_screen as boolean)
+      if (terminal.vim_disabled_apps !== undefined) s.setVimDisabledApps(terminal.vim_disabled_apps as string)
       if (Array.isArray(terminal.active_shaders)) {
         const target = terminal.active_shaders as ShaderPreset[]
         const current = s.activeShaders

@@ -227,6 +227,25 @@ function buildGroups(): PaneSettingsGroup[] {
       disabled: !s.vimModeEnabled,
       onChange: (v) => useTerminalSettings.getState().setYankExitsVimMode(v),
     },
+    {
+      type: 'toggle',
+      key: 'vimDisabledInAltScreen',
+      label: 'Disable in Alt Screen',
+      description: 'Auto-disable Vim mode when a full-screen app (vim, less, etc.) uses the alternate screen',
+      value: s.vimDisabledInAltScreen,
+      disabled: !s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setVimDisabledInAltScreen(v),
+    },
+    {
+      type: 'text',
+      key: 'vimDisabledApps',
+      label: 'Disabled App Names',
+      description: 'Comma-separated process names whose title matches disable Vim mode (e.g. vim,nvim,less)',
+      value: s.vimDisabledApps,
+      placeholder: 'vim,nvim,less,man',
+      disabled: !s.vimModeEnabled,
+      onChange: (v) => useTerminalSettings.getState().setVimDisabledApps(v),
+    },
   ]
 
   const shaderFields: PaneSettingsField[] = SHADER_PRESETS.map(([key, label, desc]) => ({

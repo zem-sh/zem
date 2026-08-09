@@ -258,6 +258,18 @@ export interface UseTerminalVimModeOptions {
   jkTriggerMs: number
   vimTriggerSequence: string
   yankExitsVimMode: boolean
+  vimDisabledInAltScreen: boolean
+  vimDisabledApps: string
+  altScreenActive: boolean
+  currentTitleApp: string
+}
+
+function matchesDisabledApp(title: string, disabledApps: string): boolean {
+  if (!disabledApps.trim() || !title) return false
+  const apps = disabledApps.split(',').map(a => a.trim()).filter(Boolean)
+  if (!apps.length) return false
+  const lowerTitle = title.toLowerCase()
+  return apps.some(app => lowerTitle.includes(app))
 }
 
 export function useTerminalVimMode({
@@ -269,6 +281,10 @@ export function useTerminalVimMode({
   jkTriggerMs,
   vimTriggerSequence,
   yankExitsVimMode,
+  vimDisabledInAltScreen,
+  vimDisabledApps,
+  altScreenActive,
+  currentTitleApp,
 }: UseTerminalVimModeOptions) {
   const [vimMode, setVimMode] = useState<VimMode>('NORMAL')
   const [vimActive, setVimActive] = useState(false)
@@ -512,7 +528,15 @@ export function useTerminalVimMode({
   }, [getLastMeaningfulViewportRow, updateVisualSelection, updateVimCursorHighlight, updateScrollPercent])
 
   // ── Entry / exit ───────────────────────────────────────────────────────────
+  const isVimDisabled = useCallback(() => {
+    if (!vimModeEnabled) return true
+    if (vimDisabledInAltScreen && altScreenActive) return true
+    if (matchesDisabledApp(currentTitleApp, vimDisabledApps)) return true
+    return false
+  }, [vimModeEnabled, vimDisabledInAltScreen, altScreenActive, currentTitleApp, vimDisabledApps])
+
   const enterVimMode = useCallback((fromFastTrigger = false) => {
+    if (isVimDisabled()) return
     // The global engine only owns the Ctrl+K entry binding. Plain Vim keys do
     // not match its leader-prefixed bindings, so leave its suspension state
     // untouched; other UI code may be using that shared engine too.
@@ -557,7 +581,7 @@ export function useTerminalVimMode({
       : Math.max(0, info.viewportOffset)
     updateScrollPercent()
     updateVimCursorHighlight()
-  }, [getScrollInfo, updateScrollPercent, updateVimCursorHighlight, discardTriggerBuffer, finishTriggerBuffer, paneId, publishTerminalMode])
+  }, [getScrollInfo, updateScrollPercent, updateVimCursorHighlight, discardTriggerBuffer, finishTriggerBuffer, paneId, publishTerminalMode, isVimDisabled])
 
   const exitVimMode = useCallback(() => {
     vimOperationRef.current += 1
@@ -581,6 +605,13 @@ export function useTerminalVimMode({
     logicalViewportOffsetRef.current = null
     publishTerminalMode(isFocusedRef.current ? 'INSERT' : null)
   }, [paneId, publishTerminalMode, getScrollInfo])
+
+  // ── Auto-exit when vim mode becomes disabled (e.g. alt screen entered) ────
+  useEffect(() => {
+    if (vimActiveRef.current && isVimDisabled()) {
+      exitVimMode()
+    }
+  }, [altScreenActive, currentTitleApp, vimDisabledInAltScreen, vimDisabledApps, vimModeEnabled, exitVimMode, isVimDisabled])
 
   const resolveTextObjectRange = useCallback((object: string, around: boolean) => {
     const line = getLineText(vimCursorRowRef.current)
@@ -1019,6 +1050,7 @@ export function useTerminalVimMode({
     if (!isFocusedRef.current || vimActiveRef.current) return
     if (!vimModeEnabled) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+    if (isVimDisabled()) return
 
     const trigger = vimTriggerSequence.trim().toLowerCase()
     if (trigger.length < 2) {
@@ -1076,7 +1108,7 @@ export function useTerminalVimMode({
       triggerLastAtRef.current = now
       armTriggerTimeout()
     }
-  }, [enterVimMode, vimModeEnabled, jkTriggerMs, vimTriggerSequence, replayTriggerBuffer, armTriggerTimeout])
+  }, [enterVimMode, vimModeEnabled, jkTriggerMs, vimTriggerSequence, replayTriggerBuffer, armTriggerTimeout, isVimDisabled])
 
   const handleTriggerKeyUp = useCallback((e: KeyboardEvent) => {
     if (!isFocusedRef.current) return
@@ -1139,14 +1171,17 @@ export function useTerminalVimMode({
       keys: [{ key: 'k', ctrl: true }],
       description: 'Enter vim scrollback mode',
       group: 'Terminal',
-      action: () => { if (!vimActiveRef.current) enterVimMode() },
+      action: () => {
+        if (vimActiveRef.current || isVimDisabled()) return
+        enterVimMode()
+      },
     })
     return () => {
       engine.registry.unregister(TRIGGER_BINDING_ID)
       engine.popScope('local')
       engine.resetBuffer()
     }
-  }, [isFocused, paneId, enterVimMode, vimModeEnabled])
+  }, [isFocused, paneId, enterVimMode, vimModeEnabled, isVimDisabled])
 
   // ── Reset when focus is lost ──────────────────────────────────────────────
   useEffect(() => {

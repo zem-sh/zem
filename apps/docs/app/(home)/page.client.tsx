@@ -23,6 +23,7 @@ import { HeroBackground } from '@/app/(home)/hero';
 import dynamic from 'next/dynamic';
 import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
+import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 
 const Dithering = dynamic(
   () => import('@paper-design/shaders-react').then((mod) => mod.Dithering),
@@ -36,16 +37,16 @@ export function Hero() {
   const [imageReady, setImageReady] = useState(false);
 
   return (
-    <div className="relative isolate  space-y-6 rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
-      <div className="flex flex-col z-200 px-3 size-full">
+    <div className="relative isolate  space-y-6 md:rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
+      <div className="flex flex-col z-200 px-4  md:px-8 size-full">
         <p className="mt-6 text-xs text-fd-muted-foreground px-2 font-medium rounded-full  w-fit">
           all in one labratory for nerds.          </p>
-        <h1 className="text-4xl mb-4  mt-1 leading-tighter font-medium xl:text-5xl">
+        <h1 className="text-3xl mb-4  mt-1 leading-tighter font-medium xl:text-5xl">
           Customize your workspace
           <br />
           Connect to it <span className="text-brand">everywhere</span>.
         </h1>
-        <div className="flex flex-row items-center mx-0 justify-center gap-4 flex-wrap w-fit">
+        <div className="flex flex-row items-center  md:my-4 justify-center gap-4 flex-wrap w-fit">
           <Link href="/docs" className={cn(buttonVariants(), 'max-sm:text-sm')}>Downloads</Link>
           <a
             href="https://stackblitz.com/github/fuma-nama/fumadocs/tree/main/examples/stackblitz"
@@ -57,7 +58,7 @@ export function Hero() {
         </div>
       </div>
       <div className={cn('rounded-xl mx-2 mb-2 border-2 overflow-hidden',
-        imageReady ? "animate-in fade-in duration-2000 " : "invisible"
+        imageReady ? "animate-in fade-in duration-150" : "invisible"
       )}
       >
         <Image

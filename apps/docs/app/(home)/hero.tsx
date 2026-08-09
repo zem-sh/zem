@@ -2,7 +2,7 @@
 
 import { useTheme } from 'next-themes';
 import { AsciiEffect } from '@/components/ui/ascii-effect';
-import AsciiBg from './ascii-bg.avif';
+import AsciiBg from './hero-portrait.jpg';
 
 export function HeroBackground() {
   const { resolvedTheme } = useTheme();

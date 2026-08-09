@@ -25,7 +25,7 @@ import ShadcnImage from './shadcn.png';
 import ContributorCounter from '@/components/contributor-count';
 import { owner, repo } from '@/lib/github';
 import StoryImage from './story.png';
-import CLIImage from './cli.png';
+import CLIImage from './ascii-landscape.png';
 import Bg2Image from './bg-2.png';
 import { story } from '@/content/docs/(framework)/integrations/story/client.story';
 
@@ -69,7 +69,7 @@ export default function Page() {
   return (
     <main className="text-landing-foreground pb-6 dark:text-landing-foreground-dark md:pb-12">
       <Hero />
-      <div className="grid grid-cols-1  mx-auto w-full max-w-[1400px]  lg:grid-cols-2">
+      <div className="grid grid-cols-1 p-2 md:p-0  mx-auto w-full max-w-[1400px]  lg:grid-cols-2">
         <p className="text-lg tracking-tight m-4 leading-snug font-light col-span-full md:text-3xl xl:text-2xl">
           Zem is a <span className="text-brand font-medium">remote</span> workspace managment system
           for <span className="text-brand font-medium">Developers</span>, nerds and anyone who wants to
@@ -84,7 +84,7 @@ export default function Page() {
           <div className="mx-auto w-full max-w-[800px] p-2 bg-fd-card text-fd-card-foreground border rounded-2xl shadow-lg">
             <div className="flex flex-row gap-2">
               <ServerCodeBlock
-                code="pnpm create fumadocs-app"
+                code="curl -fsSL https://zem.sh/install.sh | sh"
                 lang="bash"
                 codeblock={{
                   className: 'bg-fd-secondary flex-1',

@@ -17,8 +17,8 @@
   --color-brand-secondary-foreground: #97890c;
   --color-brand-200: hsl(226, 84%, 65%);
 
-  --color-landing-foreground: #59592a;
-  --color-landing-foreground-200: #a8a866;
+  --color-landing-foreground: #606060;
+  --color-landing-foreground-200: #303030;
 
 
   --color-nav-pill: hsl(0, 4%, 95%);
@@ -27,8 +27,8 @@
 }
 
 .dark {
-  --color-landing-foreground: #e4e2d0;
-  --color-landing-foreground-200: #b7af7e;
+  --color-landing-foreground: #a6a6a6;
+  --color-landing-foreground-200: #a1a1a1;
 
   --color-brand: white;
   --color-brand-secondary: #fc7744;
