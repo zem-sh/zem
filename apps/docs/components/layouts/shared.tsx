@@ -10,14 +10,14 @@ export const linkItems: LinkItemType[] = [
     active: 'nested-url',
   },
   {
-    text: 'Showcase',
-    url: '/showcase',
+    text: 'Gallery',
+    url: '/gallery',
     icon: <LayoutTemplate />,
     active: 'url',
   },
   {
-    text: 'Sponsors',
-    url: 'https://fuma-nama.dev/sponsors',
+    text: 'Api',
+    url: 'https://fuma-nama.dev/api',
     external: true,
     icon: <Heart />,
   },

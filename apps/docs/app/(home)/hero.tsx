@@ -9,7 +9,7 @@ export function HeroBackground() {
   const isDark = resolvedTheme === 'dark';
 
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    <div className="absolute -z-1 inset-0 overflow-hidden">
       <AsciiEffect
         variant="flow"
         imageSrc={AsciiBg.src}
@@ -20,10 +20,8 @@ export function HeroBackground() {
         threshold={0.03}
         flowSpeed={0.22}
         flowStrength={12}
-        mouseRadius={150}
-        mouseStrength={22}
-        colors={isDark ? ['#a5a5a533', '#dcdcdc33'] : ['#00000033', '#55555533']}
-        backgroundColor={isDark ? '#0a0a0a' : '#ffffff'}
+        colors={isDark ? ['#a5a5a533', '#dcdcdc33'] : ['#000000', '#55555583']}
+        backgroundColor={isDark ? '#0a0a0a' : '#eee'}
       />
     </div>
   );

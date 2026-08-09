@@ -7,24 +7,24 @@ export function createMetadata(override: Metadata): Metadata {
     openGraph: {
       title: override.title ?? undefined,
       description: override.description ?? undefined,
-      url: 'https://fumadocs.dev',
+      url: 'https://zem.sh',
       images: '/banner.png',
-      siteName: 'Fumadocs',
+      siteName: 'Zem',
       ...override.openGraph,
     },
-    twitter: {
-      card: 'summary_large_image',
-      creator: '@fuma_nama',
-      title: override.title ?? undefined,
-      description: override.description ?? undefined,
-      images: '/banner.png',
-      ...override.twitter,
-    },
+    // twitter: {
+    //   card: 'summary_large_image',
+    //   creator: '@',
+    //   title: override.title ?? undefined,
+    //   description: override.description ?? undefined,
+    //   images: '/banner.png',
+    //   ...override.twitter,
+    // },
     alternates: {
       types: {
         'application/rss+xml': [
           {
-            title: 'Fumadocs Blog',
+            title: 'Zem Blog',
             url: 'https://fumadocs.dev/blog/rss.xml',
           },
         ],

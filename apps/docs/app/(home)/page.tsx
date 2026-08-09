@@ -39,7 +39,7 @@ const headingVariants = cva('font-medium tracking-tight', {
 });
 
 const buttonVariants = cva(
-  'inline-flex justify-center px-4 py-2 rounded-2xl font-medium tracking-tight transition-colors',
+  'inline-flex justify-center px-6 py-1.5 rounded-2xl  tracking-tight transition-colors',
   {
     variants: {
       variant: {
@@ -68,40 +68,12 @@ const cardVariants = cva('rounded-2xl text-sm p-6 bg-origin-border shadow-lg', {
 export default function Page() {
   return (
     <main className="text-landing-foreground pb-6 dark:text-landing-foreground-dark md:pb-12">
-      <div className="relative flex min-h-[600px] h-[70vh] max-h-[900px] rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
-        <Hero />
-        <div className="flex flex-col z-2 px-4 size-full md:p-0  mx-auto max-w-[1200px] max-md:items-center max-md:text-center">
-          <p className="mt-12 text-xs text-fd-muted-foreground font-medium rounded-full px-2 w-fit">
-            the React.js docs framework you love.
-          </p>
-          <h1 className="text-4xl mt-4 mb-8 leading-tighter font-medium xl:text-5xl xl:mb-12">
-            Build excellent
-            <br className="md:hidden" /> documentation,
-            <br />
-            your <span className="text-brand">style</span>.
-          </h1>
-          <div className="flex flex-row items-center justify-center gap-4 flex-wrap w-fit">
-            <Link href="/docs" className={cn(buttonVariants(), 'max-sm:text-sm')}>
-              Getting Started
-            </Link>
-            <a
-              href="https://stackblitz.com/github/fuma-nama/fumadocs/tree/main/examples/stackblitz"
-              target="_blank"
-              rel="noreferrer noopener"
-              className={cn(buttonVariants({ variant: 'secondary' }), 'max-sm:text-sm')}
-            >
-              Open StackBlitz
-            </a>
-          </div>
-        </div>
-      </div>
-      <div className="grid grid-cols-1 gap-10 mt-12 px-6 mx-auto w-full max-w-[1400px] md:px-12 lg:grid-cols-2 lg:mt-20">
+      <Hero />
+      <div className="grid grid-cols-1 gap-10 mt-8 px-6 mx-auto w-full max-w-[1400px] md:px-12 lg:grid-cols-2 lg:mt-8">
         <p className="text-2xl tracking-tight leading-snug font-light col-span-full md:text-3xl xl:text-4xl">
-          Fumadocs is a <span className="text-brand font-medium">React.js</span> documentation
-          framework for <span className="text-brand font-medium">Developers</span>, beautifully
-          designed by <span className="text-brand font-medium">Fuma Nama</span>. Bringing powerful
-          features for your docs workflows, with high customizability to fit your preferences, works
-          seamlessly with any React.js framework, CMS — anything.
+          Zem is a <span className="text-brand font-medium">remote</span> workspace managment system
+          for <span className="text-brand font-medium">Developers</span>, nerds and anyone who wants to
+          have a configurable, extendable place to work.
         </p>
         <div className="relative p-4 rounded-2xl col-span-full z-2 overflow-hidden md:p-8">
           <Image
@@ -134,14 +106,12 @@ export default function Page() {
             </div>
           </div>
         </div>
-        <Feedback />
-        <Aesthetics />
 
         <AnybodyCanWrite />
 
         <ForEngineers />
         <ForNonEnginners />
-        <OpenSource />
+        <Footer />
       </div>
     </main>
   );
@@ -258,35 +228,6 @@ function Story() {
   );
 }
 
-function Aesthetics() {
-  return (
-    <>
-      <div
-        className={cn(
-          cardVariants({
-            variant: 'secondary',
-            className: 'flex items-center justify-center p-0',
-          }),
-        )}
-      >
-        <PreviewImages />
-      </div>
-      <div className={cn(cardVariants(), 'flex flex-col')}>
-        <h3 className={cn(headingVariants({ variant: 'h3', className: 'mb-6' }))}>
-          Minimal aesthetics, Maximum customizability.
-        </h3>
-        <p className="mb-4">
-          Fumadocs offer well-designed themes, with a headless mode to plug your own UI.
-        </p>
-        <p className="mb-4">Pro designer? Customize the theme using Fumadocs CLI.</p>
-        <ServerCodeBlock
-          code={`pnpm dlx @fumadocs/cli customize\n\n> Choose a layout to customize...`}
-          lang="bash"
-        />
-      </div>
-    </>
-  );
-}
 
 function AnybodyCanWrite() {
   return (
@@ -417,90 +358,6 @@ export async function DataView() {
   );
 }
 
-const feedback = [
-  {
-    avatar: 'https://avatars.githubusercontent.com/u/124599',
-    user: 'shadcn',
-    role: 'Creator of Shadcn UI',
-    message: `You know how you end up rebuilding a full docs site every time you start a new project?
-
-Fumadocs fixes this by giving you all the right blocks that you compose together.
-
-Like headless docs to build exactly what you need.`,
-  },
-  {
-    avatar: 'https://avatars.githubusercontent.com/u/35677084',
-    user: 'Anthony Shew',
-    role: 'Turbo DX at Vercel',
-    message: `Major shoutout to @fuma_nama for making fumadocs, a gorgeous documentation framework that composes beautifully into the App Router.`,
-  },
-  {
-    user: 'Aiden Bai',
-    avatar: 'https://avatars.githubusercontent.com/u/38025074',
-    role: 'Creator of Million.js',
-    message: 'fumadocs is the best Next.js docs framework',
-  },
-  {
-    avatar: 'https://avatars.githubusercontent.com/u/10645823',
-    user: 'David Blass',
-    role: 'Creator of Arktype',
-    message: `I'd have no shot building @arktypeio docs that looked half this good without it 😍`,
-  },
-];
-
-function Feedback() {
-  return (
-    <>
-      <div className={cn(cardVariants())}>
-        <h3 className={cn(headingVariants({ variant: 'h3', className: 'mb-6' }))}>
-          A framework people love.
-        </h3>
-        <p className="mb-6">
-          Loved by teams and developers from startups like Unkey, Vercel, Orama — evolving everyday
-          to be your favourite docs framework.
-        </p>
-        <Link href="/showcase" className={cn(buttonVariants())}>
-          Showcase
-        </Link>
-      </div>
-      <div
-        className={cn(
-          cardVariants({
-            variant: 'secondary',
-            className: 'relative p-0',
-          }),
-        )}
-      >
-        <div className="absolute inset-0 z-2 inset-shadow-[0_10px_60px] inset-shadow-brand-secondary rounded-2xl" />
-        <Marquee className="p-8">
-          {feedback.map((item) => (
-            <div
-              key={item.user}
-              className="flex flex-col rounded-xl border bg-fd-card text-landing-foreground p-4 shadow-lg w-[320px]"
-            >
-              <p className="text-sm whitespace-pre-wrap">{item.message}</p>
-
-              <div className="mt-auto flex flex-row items-center gap-2 pt-4">
-                <Image
-                  src={item.avatar}
-                  alt="avatar"
-                  width="32"
-                  height="32"
-                  unoptimized
-                  className="size-8 rounded-full"
-                />
-                <div>
-                  <p className="text-sm font-medium">{item.user}</p>
-                  <p className="text-xs text-fd-muted-foreground">{item.role}</p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </Marquee>
-      </div>
-    </>
-  );
-}
 
 function ForEngineers() {
   return (
@@ -513,7 +370,7 @@ function ForEngineers() {
           }),
         )}
       >
-        Docs for Engineers.
+        features
       </h2>
       <Story />
 
@@ -782,122 +639,19 @@ function Search() {
   );
 }
 
-function OpenSource() {
+function Footer() {
   return (
     <>
       <h2
         className={cn(
           headingVariants({
             variant: 'h2',
-            className: 'mt-8 text-brand text-center mb-4 col-span-full',
+            className: 'mt-8 text-brand text-end mb-4 col-span-full',
           }),
         )}
       >
-        Open Source Forever.
+        By <a target='_blank' className="bg-blue-800 text-white dark:text-black" href='https://github.com/rendinjast'>Rend.</a>
       </h2>
-
-      <div className={cn(cardVariants({ className: 'flex flex-col' }))}>
-        <Heart fill="currentColor" className="text-pink-500 mb-4" />
-        <h3
-          className={cn(
-            headingVariants({
-              variant: 'h3',
-              className: 'mb-6',
-            }),
-          )}
-        >
-          Made Possible by You.
-        </h3>
-        <p className="mb-8">Fumadocs is 100% powered by passion and open source community.</p>
-        <div className="mb-8 flex flex-row items-center gap-2">
-          <a
-            href="https://fuma-nama.dev/sponsors"
-            rel="noreferrer noopener"
-            className={cn(buttonVariants({ variant: 'primary' }))}
-          >
-            Sponsors
-          </a>
-          <a
-            href="https://github.com/fuma-nama/fumadocs/graphs/contributors"
-            rel="noreferrer noopener"
-            className={cn(buttonVariants({ variant: 'secondary' }))}
-          >
-            Contributors
-          </a>
-        </div>
-        <ContributorCounter repoOwner={owner} repoName={repo} />
-      </div>
-      <div
-        className={cn(
-          cardVariants({
-            className: 'flex flex-col p-0 pt-8',
-          }),
-        )}
-      >
-        <h2 className="text-3xl text-center font-extrabold font-mono uppercase mb-4 lg:text-4xl">
-          Build Your Docs
-        </h2>
-        <p className="text-center font-mono text-xs opacity-50 mb-8">
-          light and gorgeous, just like the moon.
-        </p>
-        <div className="h-[200px] mt-auto overflow-hidden p-8 bg-gradient-to-b from-brand-secondary/10">
-          <div className="mx-auto bg-radial-[circle_at_0%_100%] from-60% from-transparent to-brand-secondary size-[500px] rounded-full" />
-        </div>
-      </div>
-
-      <ul
-        className={cn(
-          cardVariants({
-            className: 'flex flex-col gap-6 col-span-full',
-          }),
-        )}
-      >
-        <li>
-          <span className="flex flex-row items-center gap-2 font-medium">
-            <BatteryChargingIcon className="size-5" />
-            Battery guaranteed.
-          </span>
-          <span className="mt-2 text-sm text-fd-muted-foreground">
-            Actively maintained, open for contributions.
-          </span>
-        </li>
-        <li>
-          <span className="flex flex-row items-center gap-2 font-medium">
-            <svg viewBox="0 0 24 24" className="size-5" fill="currentColor">
-              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-            </svg>
-            Fully open-source.
-          </span>
-          <span className="mt-2 text-sm text-fd-muted-foreground">
-            Open source, available on Github.
-          </span>
-        </li>
-        <li>
-          <span className="flex flex-row items-center gap-2 font-medium">
-            <TimerIcon className="size-5" />
-            Within seconds.
-          </span>
-          <span className="mt-2 text-sm text-fd-muted-foreground">
-            Initialize a new project instantly with CLI.
-          </span>
-        </li>
-        <li className="flex flex-row flex-wrap gap-2 mt-auto">
-          <Link href="/docs" className={cn(buttonVariants())}>
-            Read docs
-          </Link>
-          <a
-            href="https://github.com/fuma-nama/fumadocs"
-            rel="noreferrer noopener"
-            className={cn(
-              buttonVariants({
-                variant: 'secondary',
-              }),
-            )}
-          >
-            Open GitHub
-          </a>
-        </li>
-      </ul>
     </>
   );
 }

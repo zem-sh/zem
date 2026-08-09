@@ -21,6 +21,8 @@ import { cva } from 'class-variance-authority';
 import HeroImage from './hero-preview.jpeg';
 import { HeroBackground } from '@/app/(home)/hero';
 import dynamic from 'next/dynamic';
+import { buttonVariants } from '@/components/ui/button';
+import Link from 'next/link';
 
 const Dithering = dynamic(
   () => import('@paper-design/shaders-react').then((mod) => mod.Dithering),
@@ -34,20 +36,42 @@ export function Hero() {
   const [imageReady, setImageReady] = useState(false);
 
   return (
-    <>
+    <div className="relative space-y-8 rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
+      <div className="flex flex-col z-200 px-4 size-full md:p-0  mx-auto max-w-[1200px] max-md:items-center max-md:text-center">
+        <p className="mt-12 text-xs text-fd-muted-foreground font-medium rounded-full px-2 w-fit">
+          all in one labratory for nerds.          </p>
+        <h1 className="text-4xl mt-4 mb-8 leading-tighter font-medium xl:text-5xl xl:mb-12">
+          Customize your workspace
+          <br />
+          connect to it <span className="text-brand">everywhere</span>.
+        </h1>
+        <div className="flex flex-row items-center justify-center gap-4 flex-wrap w-fit">
+          <Link href="/docs" className={cn(buttonVariants(), 'max-sm:text-sm')}>Downloads</Link>
+          <a
+            href="https://stackblitz.com/github/fuma-nama/fumadocs/tree/main/examples/stackblitz"
+            target="_blank"
+            rel="noreferrer noopener"
+            className={cn(buttonVariants({ variant: 'secondary' }), 'max-sm:text-sm')}
+          >Documents
+          </a>
+        </div>
+      </div>
+      <div className='rounded-xl m-2 border-2 overflow-hidden'
+      >
+        <Image
+          ref={ref}
+          src={HeroImage}
+          alt="hero-image"
+          className={cn(
+            imageReady ? 'animate-in fade-in duration-400' : 'invisible',
+          )}
+          onLoad={() => setImageReady(true)}
+          priority
+        />
+
+      </div>
       <HeroBackground />
-      <Image
-        ref={ref}
-        src={HeroImage}
-        alt="hero-image"
-        className={cn(
-          'absolute top-[460px] left-1/2 -translate-x-1/2 max-w-[1200px] rounded-xl border-2 lg:top-[400px]',
-          imageReady ? 'animate-in fade-in duration-400' : 'invisible',
-        )}
-        onLoad={() => setImageReady(true)}
-        priority
-      />
-    </>
+    </div>
   );
 }
 
