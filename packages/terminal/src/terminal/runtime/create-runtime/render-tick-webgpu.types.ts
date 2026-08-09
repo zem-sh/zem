@@ -123,7 +123,6 @@ export type SharedTickDeps = {
   selectionForRow: (row: number, cols: number) => { start: number; end: number } | null;
   getSearchViewportMatches: () => readonly SearchViewportMatch[];
   pushRect: (target: number[], x: number, y: number, width: number, height: number, color: Color) => void;
-  pushRectBox: (target: number[], x: number, y: number, width: number, height: number, color: Color) => void;
   selectionBackgroundColor: RuntimeTerminalColor;
   selectionForegroundColor: RuntimeTerminalColor | null;
   searchMatchBackgroundColor: RuntimeTerminalColor;
@@ -172,9 +171,6 @@ export type SharedTickDeps = {
   PREEDIT_ACTIVE_BG: Color;
   PREEDIT_CARET: Color;
   PREEDIT_FG: Color;
-  resizeState: { lastAt: number; cols: number; rows: number };
-  RESIZE_OVERLAY_HOLD_MS: number;
-  RESIZE_OVERLAY_FADE_MS: number;
   ensureAtlasForFont: (device: GPUDevice, state: WebGPUState, entry: FontEntry, neededGlyphIds: Set<number>, fontSizePx: number, fontIndex: number, atlasScale: number, glyphMeta?: Map<number, GlyphConstraintMeta>, constraintContext?: { cellW: number; cellH: number; yPad: number; baselineOffset: number; baselineAdjust: number; fontScale: number; nerdMetrics: NerdMetrics; fontEntry: FontEntry } | null) => boolean;
   defaultBg: Color;
   decodePackedRGBA: (packed: number) => Color;

@@ -21,7 +21,11 @@ export function drawWebGPUFrame(params: DrawWebGPUFrameParams) {
       const cursorColor = cursor?.color ? decodePackedRGBA(cursor.color) : cursorFallback;
       const ct = underlineThicknessPx;
       if (cursorStyle === 0) {
-        const cursorPadY = Math.max(0, (cellH - textHeight) / 2);
+        // Align the block cursor with the text block: glyphs are anchored at
+        // `yPad` (their baseline is yPad + baselineOffset), so centering the
+        // cursor on the full cell would push it below the text whenever the
+        // cell height is increased (line-height setting).
+        const cursorPadY = Math.max(0, yPad);
         deps.pushRect(frame.fgRectData, x, y + cursorPadY, cursorWidth, textHeight, cursorColor);
       } else if (cursorStyle === 1) {
         const offset = Math.floor((ct + 1) / 2);

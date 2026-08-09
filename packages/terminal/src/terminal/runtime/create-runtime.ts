@@ -26,7 +26,6 @@ import {
   drawPowerline,
   constrainGlyphBox,
   pushRect,
-  pushRectBox,
   isBlockElement,
   isBoxDrawing,
   isBraille,
@@ -303,8 +302,6 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   let wasmHandle = 0;
   let wasmReady = false;
   let activeState: WebGPUState | WebGLState | null = null;
-  const RESIZE_OVERLAY_HOLD_MS = 500;
-  const RESIZE_OVERLAY_FADE_MS = 400;
   const RESIZE_ACTIVE_MS = 180;
   const resizeState = {
     active: false,
@@ -1139,10 +1136,6 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     PREEDIT_ACTIVE_BG,
     PREEDIT_CARET,
     PREEDIT_FG,
-    resizeState,
-    RESIZE_OVERLAY_HOLD_MS,
-    RESIZE_OVERLAY_FADE_MS,
-    pushRectBox,
     ensureAtlasForFont,
     isAppleSymbolsFont,
     DEFAULT_APPLE_SYMBOLS_CONSTRAINT,

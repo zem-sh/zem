@@ -1,12 +1,11 @@
-import type { Color } from "../../renderer";
 import type { AugmentWebGPUFrameParams } from "./render-tick-webgpu.types";
 
 export function augmentWebGPUFrameWithOverlaysAndAtlas(params: AugmentWebGPUFrameParams) {
-  const { deps, state, frame, cursor, cursorImeAnchor, cursorCell, cols, cellW, cellH, yPad, baselineOffset, underlineOffsetPx, underlineThicknessPx, lineHeight, primaryScale, fontSizePx } = params;
+  const { deps, state, frame, cursor, cursorImeAnchor, cursorCell, cols, cellW, cellH, yPad, baselineOffset, underlineOffsetPx, underlineThicknessPx, primaryScale, fontSizePx } = params;
   const {
     fontState, imeState, pickFontIndexForText, shapeClusterWithFont, noteColorGlyphText,
     fitTextTailToWidth, PREEDIT_BG, PREEDIT_UL, PREEDIT_ACTIVE_BG, PREEDIT_CARET, PREEDIT_FG,
-    resizeState, RESIZE_OVERLAY_HOLD_MS, RESIZE_OVERLAY_FADE_MS, clamp, pushRect, pushRectBox, ensureAtlasForFont,
+    clamp, pushRect, ensureAtlasForFont,
   } = deps;
 
   if (cursor && imeState.preedit) {
@@ -58,38 +57,6 @@ export function augmentWebGPUFrameWithOverlaysAndAtlas(params: AugmentWebGPUFram
     }
   }
 
-  const resizeAge = performance.now() - resizeState.lastAt;
-  if (resizeState.cols > 0 && resizeState.rows > 0 && resizeAge >= 0 && resizeAge < RESIZE_OVERLAY_HOLD_MS + RESIZE_OVERLAY_FADE_MS) {
-    const fade = resizeAge <= RESIZE_OVERLAY_HOLD_MS ? 1 : 1 - (resizeAge - RESIZE_OVERLAY_HOLD_MS) / RESIZE_OVERLAY_FADE_MS;
-    const alpha = clamp(fade, 0, 1);
-    if (alpha > 0.01) {
-      const overlayText = `${resizeState.cols}x${resizeState.rows}`;
-      const overlayEntry = fontState.fonts[0];
-      if (overlayEntry?.font) {
-        const shaped = shapeClusterWithFont(overlayEntry, overlayText);
-        const glyphSet = frame.getGlyphSet(0);
-        for (const glyph of shaped.glyphs) glyphSet.add(glyph.glyphId);
-        const textWidth = shaped.advance * primaryScale;
-        const padX = Math.max(8, cellW * 0.6);
-        const padY = Math.max(6, cellH * 0.4);
-        const boxW = textWidth + padX * 2;
-        const boxH = lineHeight + padY * 2;
-        const boxX = (deps.canvas.width - boxW) * 0.5;
-        const boxY = (deps.canvas.height - boxH) * 0.5;
-        const overlayBg: Color = [0, 0, 0, 0.6 * alpha];
-        pushRectBox(frame.overlayData, boxX, boxY, boxW, boxH, overlayBg);
-        const topBorder: Color = [1, 1, 1, 0.12 * alpha];
-        pushRectBox(frame.overlayData, boxX, boxY, boxW, 1, topBorder);
-        const textRowY = boxY + (boxH - lineHeight) * 0.5;
-        const baseY = textRowY + yPad + baselineOffset;
-        const overlayFg: Color = [1, 1, 1, alpha];
-        frame.getOverlayGlyphQueue(0).push({
-          x: boxX + padX, baseY, xPad: 0, fg: overlayFg, bg: overlayBg,
-          shaped, fontIndex: 0, scale: primaryScale, cellWidth: textWidth, symbolLike: false,
-        });
-      }
-    }
-  }
 
   for (const [fontIndex, neededSet] of frame.neededGlyphIdsByFont.entries()) {
     const entry = fontState.fonts[fontIndex];
