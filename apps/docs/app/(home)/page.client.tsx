@@ -36,16 +36,16 @@ export function Hero() {
   const [imageReady, setImageReady] = useState(false);
 
   return (
-    <div className="relative space-y-8 rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
-      <div className="flex flex-col z-200 px-4 size-full md:p-0  mx-auto max-w-[1200px] max-md:items-center max-md:text-center">
-        <p className="mt-12 text-xs text-fd-muted-foreground font-medium rounded-full px-2 w-fit">
+    <div className="relative isolate  space-y-6 rounded-2xl overflow-hidden mx-auto w-full max-w-[1400px] bg-origin-border">
+      <div className="flex flex-col z-200 px-3 size-full">
+        <p className="mt-6 text-xs text-fd-muted-foreground px-2 font-medium rounded-full  w-fit">
           all in one labratory for nerds.          </p>
-        <h1 className="text-4xl mt-4 mb-8 leading-tighter font-medium xl:text-5xl xl:mb-12">
+        <h1 className="text-4xl mb-4  mt-1 leading-tighter font-medium xl:text-5xl">
           Customize your workspace
           <br />
-          connect to it <span className="text-brand">everywhere</span>.
+          Connect to it <span className="text-brand">everywhere</span>.
         </h1>
-        <div className="flex flex-row items-center justify-center gap-4 flex-wrap w-fit">
+        <div className="flex flex-row items-center mx-0 justify-center gap-4 flex-wrap w-fit">
           <Link href="/docs" className={cn(buttonVariants(), 'max-sm:text-sm')}>Downloads</Link>
           <a
             href="https://stackblitz.com/github/fuma-nama/fumadocs/tree/main/examples/stackblitz"
@@ -56,15 +56,14 @@ export function Hero() {
           </a>
         </div>
       </div>
-      <div className='rounded-xl m-2 border-2 overflow-hidden'
+      <div className={cn('rounded-xl mx-2 mb-2 border-2 overflow-hidden',
+        imageReady ? "animate-in fade-in duration-2000 " : "invisible"
+      )}
       >
         <Image
           ref={ref}
           src={HeroImage}
           alt="hero-image"
-          className={cn(
-            imageReady ? 'animate-in fade-in duration-400' : 'invisible',
-          )}
           onLoad={() => setImageReady(true)}
           priority
         />

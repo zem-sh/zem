@@ -69,13 +69,13 @@ export default function Page() {
   return (
     <main className="text-landing-foreground pb-6 dark:text-landing-foreground-dark md:pb-12">
       <Hero />
-      <div className="grid grid-cols-1 gap-10 mt-8 px-6 mx-auto w-full max-w-[1400px] md:px-12 lg:grid-cols-2 lg:mt-8">
-        <p className="text-2xl tracking-tight leading-snug font-light col-span-full md:text-3xl xl:text-4xl">
+      <div className="grid grid-cols-1  mx-auto w-full max-w-[1400px]  lg:grid-cols-2">
+        <p className="text-lg tracking-tight m-4 leading-snug font-light col-span-full md:text-3xl xl:text-2xl">
           Zem is a <span className="text-brand font-medium">remote</span> workspace managment system
           for <span className="text-brand font-medium">Developers</span>, nerds and anyone who wants to
           have a configurable, extendable place to work.
         </p>
-        <div className="relative p-4 rounded-2xl col-span-full z-2 overflow-hidden md:p-8">
+        <div className="relative p-4 rounded-2xl col-span-full z-2 overflow-hidden md:px-8">
           <Image
             src={CLIImage}
             alt=""
@@ -83,9 +83,6 @@ export default function Page() {
           />
           <div className="mx-auto w-full max-w-[800px] p-2 bg-fd-card text-fd-card-foreground border rounded-2xl shadow-lg">
             <div className="flex flex-row gap-2">
-              <h2 className="text-brand content-center font-mono font-bold uppercase border-2 border-brand/50 px-2 rounded-xl">
-                Try it out
-              </h2>
               <ServerCodeBlock
                 code="pnpm create fumadocs-app"
                 lang="bash"
@@ -94,14 +91,7 @@ export default function Page() {
                 }}
               />
             </div>
-
-            <div className="relative bg-fd-secondary rounded-xl mt-2 border shadow-md">
-              <div className="flex flex-row items-center gap-2 border-b p-2 text-fd-muted-foreground">
-                <TerminalIcon className="size-4" />
-                <span className="text-xs font-medium">Terminal</span>
-                <div className="ms-auto me-2 size-2 rounded-full bg-red-400" />
-              </div>
-
+            <div className="relative">
               <CreateAppAnimation className="p-2 text-fd-secondary-foreground/80" />
             </div>
           </div>
