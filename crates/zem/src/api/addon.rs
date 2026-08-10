@@ -291,19 +291,49 @@ pub async fn execute_addon_action(
 
     match result {
         Ok(mut data) => {
-            // When an action returns open_pane, check whether an existing pane
-            // of the same kind in the same tab already has the same note open.
-            // If so, return focus_pane_id so the client focuses it instead of
-            // creating a duplicate.
             if let Some(open_kind) = data.get("open_pane").and_then(|v| v.as_str()) {
-                if let Some(params) = data.get("params") {
-                    if let Some(existing) = find_existing_pane_for_params(
-                        &ctx.db, pane_id, open_kind, params,
-                    ).await {
-                        data = serde_json::json!({
-                            "focus_pane_id": existing,
-                            "params": params,
-                        });
+                let behavior = data
+                    .get("pane_behavior")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let params = data.get("params");
+
+                match behavior {
+                    // focus_existing: always focus the first pane of this kind,
+                    // falling back to creating a new one.
+                    "focus_existing" => {
+                        if let Some(existing) =
+                            find_any_pane_of_kind(&ctx.db, pane_id, open_kind).await
+                        {
+                            let mut resp = serde_json::json!({
+                                "focus_pane_id": existing,
+                            });
+                            if let Some(p) = params {
+                                resp["params"] = p.clone();
+                            }
+                            data = resp;
+                        }
+                        // else: no pane of this kind → fall through to open_pane
+                    }
+                    // force_create: never reuse. Strip pane_behavior so the
+                    // client just creates a new pane.
+                    "force_create" => {
+                        if let Some(obj) = data.as_object_mut() {
+                            obj.remove("pane_behavior");
+                        }
+                    }
+                    // Default: match existing pane by params (e.g. noteId).
+                    _ => {
+                        if let Some(p) = params {
+                            if let Some(existing) = find_existing_pane_for_params(
+                                &ctx.db, pane_id, open_kind, p,
+                            ).await {
+                                data = serde_json::json!({
+                                    "focus_pane_id": existing,
+                                    "params": p,
+                                });
+                            }
+                        }
                     }
                 }
             }
@@ -540,6 +570,18 @@ fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
     let object = value.as_object_mut()?;
     object.insert("project_id".to_string(), serde_json::json!(project_id));
     Some(value.to_string())
+}
+
+/// Find any pane of `kind` in the same tab as `pane_id`. Used by
+/// `focus_existing` behavior — just grab the first one, no params matching.
+async fn find_any_pane_of_kind(
+    db: &crate::db::Database,
+    pane_id: i32,
+    kind: &str,
+) -> Option<i32> {
+    let pane = db.get_pane(pane_id).await.ok().flatten()?;
+    let panes = db.list_panes_by_tab(pane.tab_id).await.ok()?;
+    panes.iter().find(|p| p.kind.as_str() == kind).map(|p| p.id)
 }
 
 /// Look for an existing pane of `kind` in the same tab as `pane_id` whose

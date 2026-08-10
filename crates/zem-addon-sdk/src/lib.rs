@@ -9,7 +9,7 @@ mod server;
 // Public API
 pub use builders::{
     Action, ActionExecuteResponse, ActionRequest, Addon, ConfigField, ConfigFieldChoice, Event,
-    OperationKind, OperationRequest, Pane, PaneOperation,
+    OperationKind, OperationRequest, Pane, PaneOperation, PaneBehavior,
 };
 pub use context::AddonContext;
 pub use init::init;

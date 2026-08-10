@@ -316,6 +316,19 @@ impl Pane {
 // Action
 // ---------------------------------------------------------------------------
 
+/// How the host resolves an `open_pane` action: focus an existing pane of the
+/// same kind, always create a new one, or (the default) match by params.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaneBehavior {
+    /// Focus the first existing pane of this kind. If none exists, open a new
+    /// one. Use for actions like version-control that should reuse their pane.
+    FocusExisting,
+    /// Always create a new pane — never reuse an existing one, even if params
+    /// match. Use for actions like "open note" where each note gets its own pane.
+    ForceCreate,
+}
+
 /// The strictly typed response of an [`Action::on_execute`] handler.
 ///
 /// Actions do not return arbitrary data — the response surface is fixed so the
@@ -329,6 +342,9 @@ pub struct ActionExecuteResponse {
     /// Optional JSON payload passed to the newly opened pane.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<serde_json::Value>,
+    /// How the host should handle an existing pane of this kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pane_behavior: Option<PaneBehavior>,
 }
 
 impl ActionExecuteResponse {
@@ -337,6 +353,7 @@ impl ActionExecuteResponse {
         Self {
             open_pane: Some(kind.to_string()),
             params: None,
+            pane_behavior: None,
         }
     }
 
@@ -345,7 +362,20 @@ impl ActionExecuteResponse {
         Self {
             open_pane: Some(kind.to_string()),
             params: Some(params),
+            pane_behavior: None,
         }
+    }
+
+    /// Reuse the first existing pane of this kind; create only if none exists.
+    pub fn focus_existing(mut self) -> Self {
+        self.pane_behavior = Some(PaneBehavior::FocusExisting);
+        self
+    }
+
+    /// Always create a new pane, never reuse an existing one.
+    pub fn force_create(mut self) -> Self {
+        self.pane_behavior = Some(PaneBehavior::ForceCreate);
+        self
     }
 }
 

@@ -31,7 +31,7 @@ pub fn git_changes() -> Action {
         .on_execute(|_, _| async {
             Ok(zem_addon_sdk::ActionExecuteResponse::open_pane(
                 "version-control",
-            ))
+            ).focus_existing())
         })
 }
 

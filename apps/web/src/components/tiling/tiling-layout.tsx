@@ -112,7 +112,7 @@ export default function TilingLayout() {
   // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
     const onNewTile = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown; focusExisting?: boolean } | undefined
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
       const kind = detail?.kind
       if (typeof kind !== 'string' || !kind) return
       const isPlainOpen = !detail?.params && !detail?.name
@@ -123,32 +123,6 @@ export default function TilingLayout() {
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]
       if (!project) return
-
-      // Action clicks (status bar, command palette) set `focusExisting` so
-      // they jump to the existing pane instead of creating a duplicate. When
-      // the action carries params (e.g. a selected note), hand them to the
-      // focused pane so it can apply them instead of silently doing nothing.
-      if (detail?.focusExisting) {
-        const sameKindPanes = getActivePanes(project).filter(p => p.kind === kind)
-        if (sameKindPanes.length > 0) {
-          let target = sameKindPanes[0]
-          if (params && sameKindPanes.length > 1) {
-            const match = sameKindPanes.find(p => {
-              const a = p.extra ?? {}
-              const aKeys = Object.keys(a)
-              const bKeys = Object.keys(params)
-              if (aKeys.length !== bKeys.length) return false
-              return aKeys.every(k => a[k] === params[k])
-            })
-            if (match) target = match
-          }
-          state.focusPaneById(target!.id)
-          if (params) {
-            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: target!.id, action: 'params', params } }))
-          }
-          return
-        }
-      }
 
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
