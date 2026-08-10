@@ -35,9 +35,11 @@ function SelectTrigger({
   className,
   size = "default",
   children,
+  chevron = true,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default"
+  chevron?: boolean
 }) {
   return (
     <SelectPrimitive.Trigger
@@ -50,9 +52,12 @@ function SelectTrigger({
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon data-slot="select-icon">
-        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
-      </SelectPrimitive.Icon>
+      {
+        chevron &&
+        <SelectPrimitive.Icon data-slot="select-icon">
+          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+        </SelectPrimitive.Icon>
+      }
     </SelectPrimitive.Trigger>
   )
 }

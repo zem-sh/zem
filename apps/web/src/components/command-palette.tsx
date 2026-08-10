@@ -13,6 +13,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
+import { useDialogStore } from "@/store/dialog-store"
 import { useLayoutStore, getActiveColumns, getActivePanes } from "@/store/layout-store"
 import { paneRegistry } from "@zem/pane"
 import { resolvePaneTitle } from "@/lib/pane-title"
@@ -24,11 +25,14 @@ import { useLaunchPresetStore, type LaunchPreset } from "@/store/launch-preset-s
 import { useConnectionStore } from "@/store/connection-store"
 import { addonApi, actionApi, presetApi, queryApi, mutationApi } from "@/lib/api"
 import { useToast } from "@/components/toast-provider"
+import { useQuery } from '@tanstack/react-query'
+import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { useRegistrySnapshot, formatChord } from "@zem/keybinding"
-import { createProject, updateProject, deleteProject, createPane, deletePane } from "@/lib/queries"
+import { createProject, updateProject, deleteProject, createPane, deletePane, updatePane, updateTab } from "@/lib/queries"
 import { ProjectToolsDialog } from "@/components/dialog"
 import { ProjectSettingsDialog } from "@/components/dialog"
+import { AdminDialog } from "@/components/dialog/admin-dialog"
 import { PaneLaunchDialog } from "@/components/dialog/pane-launch-dialog"
 import {
   ArrowUpFromLine,
@@ -189,6 +193,7 @@ export function CommandPalette() {
     wsId: 0, wsName: '',
   })
   const [launchKind, setLaunchKind] = useState<string | null>(null)
+  const [adminOpen, setAdminOpen] = useState(false)
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
@@ -201,12 +206,22 @@ export function CommandPalette() {
             setWsSettingsData({ wsId, wsName })
             setWsSettingsOpen(true)
           }}
+          onOpenAdmin={() => {
+            setOpen(false)
+            setAdminOpen(true)
+          }}
           onOpenLaunch={(kind) => {
             setOpen(false)
             setLaunchKind(kind)
           }}
         />
       </CommandDialog>
+      <AdminDialog
+        open={adminOpen}
+        onOpenChange={setAdminOpen}
+        serverAddress={useConnectionStore.getState().getActiveServer()?.address ?? ''}
+        serverUuid={useConnectionStore.getState().getActiveServer()?.uuid ?? ''}
+      />
       <ProjectToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
       <ProjectSettingsDialog
         open={wsSettingsOpen}
@@ -226,10 +241,12 @@ export function CommandPalette() {
 function CommandPaletteDialog({
   onOpenTools,
   onOpenWsSettings,
+  onOpenAdmin,
   onOpenLaunch,
 }: {
   onOpenTools: (tab: 'tasks' | 'env') => void
   onOpenWsSettings: (wsId: number, wsName: string) => void
+  onOpenAdmin: () => void
   onOpenLaunch: (kind: string) => void
 }) {
   const open = useCommandPaletteStore((s) => s.open)
@@ -243,16 +260,18 @@ function CommandPaletteDialog({
 
   if (!open) return null
 
-  return <CommandPaletteContent onOpenTools={onOpenTools} onOpenWsSettings={onOpenWsSettings} onOpenLaunch={onOpenLaunch} />
+  return <CommandPaletteContent onOpenTools={onOpenTools} onOpenWsSettings={onOpenWsSettings} onOpenAdmin={onOpenAdmin} onOpenLaunch={onOpenLaunch} />
 }
 
 function CommandPaletteContent({
   onOpenTools,
   onOpenWsSettings,
+  onOpenAdmin,
   onOpenLaunch,
 }: {
   onOpenTools: (tab: 'tasks' | 'env') => void
   onOpenWsSettings: (wsId: number, wsName: string) => void
+  onOpenAdmin: () => void
   onOpenLaunch: (kind: string) => void
 }) {
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
@@ -269,6 +288,18 @@ function CommandPaletteContent({
   const setThemeVariant = useThemeVariantStore(s => s.setVariant)
   const launchPresets = useLaunchPresetStore((s) => s.presets)
   const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
+
+  // Whether the current user has server-admin role — gates the "Admin settings" item.
+  const { data: currentUser } = useQuery({
+    queryKey: ['current-user'],
+    queryFn: async () => {
+      const res = await apiFetch<{ data: { role: string } }>('/api/user/info')
+      return res.data
+    },
+    enabled: !!workspaceId,
+    staleTime: 300_000,
+  })
+  const isAdmin = currentUser?.role === 'admin'
   const [addonOperations, setAddonOperations] = useState<Array<{ name: string; title?: string; kind: 'query' | 'mutation'; description: string; pane: string; addonId: string }>>([])
   const [addonActions, setAddonActions] = useState<PaletteAddonAction[]>([])
   const [serverPresets, setServerPresets] = useState<string[]>([])
@@ -539,12 +570,74 @@ function CommandPaletteContent({
         run: () => {
           const project = projects[focusedWs]
           if (project) {
-            const name = prompt("New project name:", project.name)
-            if (name && name !== project.name) {
-              updateProject(project.id, name).catch(() => { })
-            }
+            setOpen(false)
+            useDialogStore.getState().showTextEdit({
+              title: 'Rename project',
+              defaultValue: project.name,
+              confirmLabel: 'Rename',
+            }).then((name) => {
+              if (name && name !== project.name) {
+                updateProject(project.id, name).catch(() => { })
+              }
+            })
+          } else {
+            setOpen(false)
           }
-          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "rename-pane",
+        searchTerms: ["rename pane", "change pane name", "rename focused pane"],
+        title: "Rename pane",
+        description: "Rename the focused pane",
+        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const state = useLayoutStore.getState()
+          const project = state.projects[state.focusedWs]
+          const pane = project ? getActivePanes(project).find(p => p.id === state.focusedPaneId) : undefined
+          if (pane) {
+            const currentName = resolvePaneTitle(pane)
+            setOpen(false)
+            useDialogStore.getState().showTextEdit({
+              title: 'Rename pane',
+              defaultValue: currentName,
+              confirmLabel: 'Rename',
+            }).then((name) => {
+              if (name && name !== currentName) {
+                updatePane(pane.id, { name }).catch(() => { })
+              }
+            })
+          } else {
+            setOpen(false)
+          }
+        },
+      },
+      {
+        kind: "action",
+        value: "rename-tab",
+        searchTerms: ["rename tab", "change tab name", "rename current tab"],
+        title: "Rename tab",
+        description: "Rename the current tab",
+        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const state = useLayoutStore.getState()
+          const project = state.projects[state.focusedWs]
+          const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
+          if (tab) {
+            setOpen(false)
+            useDialogStore.getState().showTextEdit({
+              title: 'Rename tab',
+              defaultValue: tab.name,
+              confirmLabel: 'Rename',
+            }).then((name) => {
+              if (name && name !== tab.name) {
+                updateTab(tab.id, name).catch(() => { })
+              }
+            })
+          } else {
+            setOpen(false)
+          }
         },
       },
       {
@@ -556,10 +649,17 @@ function CommandPaletteContent({
         icon: <Trash2 className="size-4 text-muted-foreground/80" />,
         run: () => {
           const project = projects[focusedWs]
-          if (project && confirm(`Delete project "${project.name}"?`)) {
-            deleteProject(project.id).catch(() => { })
+          if (project) {
+            setOpen(false)
+            useDialogStore.getState().showConfirm({
+              title: 'Delete project',
+              message: `Delete project "${project.name}"? This cannot be undone.`,
+            }).then((ok) => {
+              if (ok) deleteProject(project.id).catch(() => { })
+            })
+          } else {
+            setOpen(false)
           }
-          setOpen(false)
         },
       },
       // Pane commands
@@ -1031,6 +1131,17 @@ function CommandPaletteContent({
           setOpen(false)
         },
       },
+      ...(isAdmin ? [{
+        kind: "action" as const,
+        value: "admin-settings",
+        searchTerms: ["admin settings", "admin", "server settings", "server admin", "server configuration"],
+        title: "Admin Settings",
+        description: "Server administration: users, add-ons, workspaces, presets",
+        icon: <Settings className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          onOpenAdmin()
+        },
+      }] : []),
     ]
 
     result.push({ value: "navigation", label: "Navigation", items: nav })
@@ -1111,6 +1222,7 @@ function CommandPaletteContent({
     showToast,
     onOpenTools,
     onOpenWsSettings,
+    onOpenAdmin,
     onOpenLaunch,
     setOpen,
     setSettingsOpen,
@@ -1121,6 +1233,7 @@ function CommandPaletteContent({
     setThemeVariant,
     bindings,
     keybindingEngine,
+    isAdmin,
   ])
 
   // ── Filter ────────────────────────────────────────────────────────────────

@@ -202,7 +202,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
         value={statusData.action.current_value || ''}
         onValueChange={(val) => handleSelect(String(val))}
       >
-        <SelectTrigger size="sm" className="py-0 px-0 border-none  min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0, background: 'transparent' }}>
+        <SelectTrigger chevron={false} size="sm" className="py-0 px-0 border-none  min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0, background: 'transparent' }}>
           <div className="flex items-center gap-1">
             {statusData.view.map((element, i) => renderViewElement(element, i))}
           </div>

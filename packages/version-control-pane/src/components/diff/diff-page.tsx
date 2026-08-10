@@ -26,6 +26,15 @@ const DEFAULT_SETTINGS: DiffSettingsType = {
   indicatorStyle: 'bars',
 }
 
+/** Confirm via the host app's custom dialog when bridged, else native confirm(). */
+async function confirmDialog(opts: { title?: string; message: string }): Promise<boolean> {
+  const bridge = (window as any).__zemConfirmDialog as
+    | ((opts: { title?: string; message: string }) => Promise<boolean>)
+    | undefined
+  if (bridge) return bridge(opts)
+  return window.confirm(opts.message)
+}
+
 /** Map our settings to the PatchDiff `options` prop (BaseDiffOptions). */
 function buildDiffOptions(settings: DiffSettingsType) {
   return {
@@ -95,7 +104,11 @@ export function DiffPage({
 
   const handleDiscard = useCallback(async () => {
     if (!diff || !onDiscard) return
-    if (confirm(`Discard all changes to ${diff.filePath}?`)) {
+    const ok = await confirmDialog({
+      title: 'Discard changes',
+      message: `Discard all changes to ${diff.filePath}?`,
+    })
+    if (ok) {
       onDiscard(diff.filePath)
     }
   }, [diff, onDiscard])

@@ -64,10 +64,15 @@ export function showPaneContextMenu(
       type: 'item' as const, label: 'Rename', onClick: () => {
         const current = focusedTab.panes.find(p => p.id === pane.id)
         const currentName = current ? resolvePaneTitle(current) : ''
-        const newName = window.prompt('Rename pane:', currentName)
-        if (newName !== null && newName !== currentName) {
-          paneApi.update(pane.id, { name: newName }).catch(console.error)
-        }
+        useDialogStore.getState().showTextEdit({
+          title: 'Rename pane',
+          defaultValue: currentName,
+          confirmLabel: 'Rename',
+        }).then((newName) => {
+          if (newName !== null && newName !== currentName) {
+            paneApi.update(pane.id, { name: newName }).catch(console.error)
+          }
+        })
       },
     },
     ...(collectionsEntry ? [collectionsEntry] : []),

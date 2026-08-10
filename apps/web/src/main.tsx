@@ -13,6 +13,7 @@ import { installPaneCssGuard } from './lib/pane-css-guard'
 import { setupConfigSync } from './lib/config-sync'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
 import { useLayoutStore } from './store/layout-store'
+import { useDialogStore } from './store/dialog-store'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -41,6 +42,17 @@ if (!(window as any).__zemReactRoot) {
     const focusedPaneId = useLayoutStore.getState().focusedPaneId
     if (mode !== null && focusedPaneId !== paneId) return
     useStatusBarStore.getState().setTerminalMode(paneId, mode)
+  }
+
+  // Global bridge so standalone pane packages (built without a dependency on
+  // the app stores) can show the custom confirm dialog instead of native
+  // `confirm()`. Resolves true/false; fall back to `window.confirm` when the
+  // bridge is absent (e.g. pane running in isolation).
+  ;(window as any).__zemConfirmDialog = (opts: { title?: string; message: string }): Promise<boolean> => {
+    return useDialogStore.getState().showConfirm(opts)
+  }
+  ;(window as any).__zemTextEditDialog = (opts: { title?: string; label?: string; defaultValue: string; confirmLabel?: string }): Promise<string | null> => {
+    return useDialogStore.getState().showTextEdit(opts)
   }
 
   // Wire config sync/fallbacks BEFORE initConfig so the persisted config is
