@@ -53,6 +53,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
   const [viewerOnly, setViewerOnly] = useState(isViewerOnlyLaunch)
   const [previewPayload, setPreviewPayload] = useState<NormalizedViewerPayload | null>(null)
   const [previewContent, setPreviewContent] = useState('')
+  const previewContentRef = useRef(previewContent)
+  previewContentRef.current = previewContent
 
   const entriesContainerRef = useRef<HTMLDivElement>(null)
   const indicatorRef = useRef<HTMLDivElement>(null)
@@ -273,7 +275,7 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
         filename: entry.name,
         title: entry.name,
         source: path,
-        editable: false,
+        editable: true,
         path: entry.path,
       }
       const normalized = normalizeViewerPayload(raw)
@@ -751,6 +753,8 @@ export function ExplorerPane({ paneId, isFocused, params }: PaneComponentProps) 
             setPreviewPayload(null)
             setPreviewContent('')
           }}
+          onContentChange={(val) => setPreviewContent(val)}
+          onSave={() => {}}
           onToggleExpand={() => setViewerOnly(true)}
           onOpenInNotes={previewPayload.filename.endsWith('.md') ? () => {
             const path = previewPayload.path || previewPayload.source

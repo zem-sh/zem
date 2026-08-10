@@ -4,8 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { paneRegistry } from '@zem/pane'
-import { usePaneStore } from '@/store/pane-store'
-import { installPane, uninstallPane, getInstalledPanes } from '@/lib/pane-loader'
+import { installPane, uninstallPane, getInstalledPanes, getPersistedPanes, type PersistedPane } from '@/lib/pane-loader'
 import { useToast } from '@/components/toast-provider'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { DialogSection } from '@/components/dialog/shared'
@@ -38,7 +37,7 @@ const BUILT_IN_KINDS: Set<string> = new Set(BUILT_IN_PANES.map(p => p.kind))
 
 export function PaneMarketplace() {
   const { showToast } = useToast()
-  const { installedPanes, addInstalledPane, removeInstalledPane } = usePaneStore()
+  const [persistedPanes, setPersistedPanes] = useState<PersistedPane[]>(getPersistedPanes)
   const [installOpen, setInstallOpen] = useState(false)
   const [packageName, setPackageName] = useState('')
   const [version, setVersion] = useState('latest')
@@ -58,7 +57,7 @@ export function PaneMarketplace() {
     setInstalling(true)
     try {
       await installPane(packageName.trim(), version)
-      addInstalledPane({ packageName: packageName.trim(), version })
+      setPersistedPanes(getPersistedPanes())
       showToast({
         title: 'Pane installed',
         description: `${packageName} has been installed`,
@@ -83,7 +82,7 @@ export function PaneMarketplace() {
     setUninstalling(true)
     try {
       await uninstallPane(uninstallTarget)
-      removeInstalledPane(uninstallTarget)
+      setPersistedPanes(getPersistedPanes())
       showToast({
         title: 'Pane uninstalled',
         description: `${uninstallTarget} has been removed`,
@@ -196,9 +195,9 @@ export function PaneMarketplace() {
           <DialogSection title="INSTALLED" className="p-1">
             {extraPanes.map((desc) => {
               const Icon = desc.icon
-              const userInstalled = installedPanes.find(
-                p => loadedPaneNames.has(p.packageName) || p.packageName === desc.kind,
-              )
+          const userInstalled = persistedPanes.find(
+            p => loadedPaneNames.has(p.packageName) || p.packageName === desc.kind,
+          )
               return (
                 <div
                   key={desc.kind}
@@ -229,9 +228,9 @@ export function PaneMarketplace() {
         )}
 
         {/* User-installed packages list */}
-        {installedPanes.length > 0 && (
+        {persistedPanes.length > 0 && (
           <DialogSection title="PACKAGES" className="p-1">
-            {installedPanes.map((pane) => {
+            {persistedPanes.map((pane) => {
               const isLoaded = loadedPaneNames.has(pane.packageName)
               return (
                 <div

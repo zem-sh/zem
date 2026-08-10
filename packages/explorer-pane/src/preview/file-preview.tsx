@@ -1,5 +1,5 @@
-import { useEffect, useRef, useMemo } from 'react'
-import { Copy, Download, X, Maximize, Minimize, Music2, PanelRight, ChevronLeft, FileCode2, HardDrive, CircleDot, FileText } from 'lucide-react'
+import { useEffect, useRef, useMemo, useState, useCallback } from 'react'
+import { Copy, Download, X, Maximize, Minimize, Music2, PanelRight, ChevronLeft, FileCode2, HardDrive, CircleDot, FileText, Save } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { useCodeEditor } from './editor'
 import { inlineUrl, type NormalizedViewerPayload } from './types'
@@ -16,29 +16,48 @@ interface FilePreviewProps {
   onOpenInNewPane?: () => void
   onOpenInNotes?: () => void
   onBack?: () => void
+  onContentChange?: (content: string) => void
+  onSave?: () => void
 }
 
-export function FilePreview({ payload, content, expanded, viewerOnly, onCopy, onDownload, onClose, onToggleExpand, onOpenInNewPane, onOpenInNotes, onBack }: FilePreviewProps) {
+export function FilePreview({ payload, content, expanded, viewerOnly, onCopy, onDownload, onClose, onToggleExpand, onOpenInNewPane, onOpenInNotes, onBack, onContentChange, onSave }: FilePreviewProps) {
   const editorHostRef = useRef<HTMLDivElement>(null)
+  const [editedContent, setEditedContent] = useState(content)
+  const isDirty = editedContent !== content
+
+  // Sync when opening a new file
+  useEffect(() => { setEditedContent(content) }, [content])
+
+  const handleContentChange = useCallback((value: string) => {
+    setEditedContent(value)
+    onContentChange?.(value)
+  }, [onContentChange])
 
   useCodeEditor(
     payload.kind === 'code' ? editorHostRef : { current: null },
-    content,
+    editedContent,
     payload.language,
-    payload.editable,
-    () => {},
+    true, // always editable
+    handleContentChange,
+    onSave,
+    onClose,
   )
 
+  // Escape closes non-code previews. Code previews handle Escape inside
+  // the editor (respects vim mode — insert→normal before closing).
   useEffect(() => {
     if (viewerOnly) return
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      if (editorHostRef.current?.contains(document.activeElement)) return
+      e.stopPropagation()
+      onClose()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [onClose, viewerOnly])
 
-  const byteLength = useMemo(() => new TextEncoder().encode(content).length, [content])
+  const byteLength = useMemo(() => new TextEncoder().encode(editedContent).length, [editedContent])
 
   const renderBody = () => {
     if (payload.kind === 'image') {
@@ -91,8 +110,14 @@ export function FilePreview({ payload, content, expanded, viewerOnly, onCopy, on
         <div className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs p-2 rounded-lg border border-border dark:bg-input/20">
           <FileCode2 className="size-3.5 inline-block mr-1.5 text-primary align-text-bottom" />
           {payload.title}
+          {isDirty && <span className="ml-1.5 text-amber-400">●</span>}
         </div>
-        <Button onClick={onCopy} variant="outline" size="icon-lg" title="Copy content">
+        {onSave && isDirty && (
+          <Button onClick={onSave} variant="outline" size="icon-lg" title="Save (⌘S)">
+            <Save className="size-4" />
+          </Button>
+        )}
+        <Button onClick={() => { navigator.clipboard.writeText(editedContent).then(() => onCopy()) }} variant="outline" size="icon-lg" title="Copy content">
           <Copy className="size-4" />
         </Button>
         <Button onClick={onDownload} variant="outline" size="icon-lg" title="Download">

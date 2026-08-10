@@ -11,7 +11,6 @@ import {
   getActiveTab,
   getColumnPanes,
   findTabForPane,
-  nearestPane,
 } from './layout-helpers'
 import { layoutApi } from '@/lib/api'
 import type { LayoutSnapshot } from '@/lib/api'
@@ -62,19 +61,9 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
       if (snapFocus != null && snap.panes.some(p => p.id === snapFocus)) {
         focusedPaneId = snapFocus
       } else if (focusedPaneId != null && !activeTab.panes.some(p => p.id === focusedPaneId)) {
-        // The focused pane was removed (closed) and the server carried no
-        // focus here (e.g. the workspace focus raced ahead): fall back to the
-        // pane spatially nearest to where the closed pane was — not the
-        // top-left of the tab.
-        const prevTab = s.projects[s.focusedWs] ? getActiveTab(s.projects[s.focusedWs]!) : undefined
-        const prevPane = prevTab?.panes.find(p => p.id === focusedPaneId)
-        if (prevPane) {
-          const prevColIdx = prevTab!.columns.findIndex(c => c.id === prevPane.columnId)
-          const srcColIdx = prevColIdx < 0 ? activeTab.columns.length : prevColIdx
-          focusedPaneId = nearestPane(activeTab, srcColIdx, prevPane.rowIndex)
-        } else {
-          focusedPaneId = activeTab.panes[0]?.id ?? null
-        }
+        // The focused pane was removed — the server is the authority on
+        // focus, pick the first remaining pane as fallback.
+        focusedPaneId = activeTab.panes[0]?.id ?? null
       }
       // Server-driven focus also updates the per-column row memory.
       const focusedPane = activeTab.panes.find(p => p.id === focusedPaneId)

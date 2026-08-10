@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useConnectionStore, loadWorkspace, loadWorkspaceIntoStore, setupAutoSave } from '@/store/connection-store'
 import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
-import { useLoaderStore } from '@/store/loader-store'
+import { useSettingsStore } from '@/store/settings-store'
 
 interface WorkspaceLoaderProps {
   children: React.ReactNode
@@ -79,7 +79,7 @@ export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProp
       if (!cancelled) {
         cleanup = setupAutoSave()
         setReady(true)
-        setTimeout(() => useLoaderStore.getState().hide(), 500)
+        setTimeout(() => useSettingsStore.getState().hideLoader(), 500)
       }
     })()
     return () => {
@@ -94,7 +94,7 @@ export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProp
     const minDisplay = 500
     requestAnimationFrame(() => {
       const remaining = Math.max(0, minDisplay - (performance.now() - startTime))
-      setTimeout(() => useLoaderStore.getState().hide(), remaining)
+      setTimeout(() => useSettingsStore.getState().hideLoader(), remaining)
     })
   }, [ready])
 

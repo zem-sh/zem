@@ -587,6 +587,20 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
  * qualify — multi-chord bindings like `g 1` for project switching don't
  * make sense in sticky mode.
  */
+/** Strip the leader prefix from single-chord-after-leader bindings to produce
+ *  ZEMX (sticky focus mode) equivalents. Only bindings that are exactly
+ *  `leader + 1 chord` qualify; multi-chord bindings are excluded. */
+function deriveZemxBindings(bindings: Binding[], leader: KeyChord[]): Binding[] {
+  return bindings
+    .filter(b => b.keys.length === leader.length + 1)
+    .map(b => ({
+      ...b,
+      id: `zemx:${b.id}`,
+      scope: 'zemx' as const,
+      keys: [b.keys[b.keys.length - 1]!],
+    }))
+}
+
 function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Binding[] {
   const enter: Binding = {
     id: 'zemx:enter',
@@ -600,31 +614,11 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
     },
   }
 
-  // Mirror every layout binding by stripping the leader prefix. Only
-  // single-chord-after-leader bindings are promoted (multi-chord bindings
-  // like `<leader> g 1` for project switching are excluded).
-  const layoutBindings = createLayoutBindings(leader)
-  const derivedLayout = layoutBindings
-    .filter(b => b.keys.length === leader.length + 1)
-    .map(b => ({
-      ...b,
-      id: `zemx:${b.id}`,
-      scope: 'zemx' as const,
-      keys: [b.keys[b.keys.length - 1]!],
-    }))
-
-  // Mirror pane-kind bindings the same way.
-  const paneBindings = createPaneKindBindings(leader)
-  const derivedPanes = paneBindings
-    .filter(b => b.keys.length === leader.length + 1)
-    .map(b => ({
-      ...b,
-      id: `zemx:${b.id}`,
-      scope: 'zemx' as const,
-      keys: [b.keys[b.keys.length - 1]!],
-    }))
-
-  return [enter, ...derivedLayout, ...derivedPanes]
+  return [
+    enter,
+    ...deriveZemxBindings(createLayoutBindings(leader), leader),
+    ...deriveZemxBindings(createPaneKindBindings(leader), leader),
+  ]
 }
 
 // ─── Initialize all bindings ──────────────────────────────────────────────────
@@ -652,20 +646,12 @@ function registerBuiltins(engine: KeybindingEngine, leader: KeyChord[]) {
 function registerPaneBindings(engine: KeybindingEngine, leader: KeyChord[]) {
   engine.registry.unregisterByPrefix('pane:')
   engine.registry.unregisterByPrefix('zemx:pane:')
-  for (const binding of createPaneKindBindings(leader)) {
+  const paneBindings = createPaneKindBindings(leader)
+  for (const binding of paneBindings) {
     engine.registry.register(binding)
   }
-  // Re-derive ZEMX pane bindings so they stay in sync when panes install/uninstall
-  const paneBindings = createPaneKindBindings(leader)
-  for (const b of paneBindings) {
-    if (b.keys.length === leader.length + 1) {
-      engine.registry.register({
-        ...b,
-        id: `zemx:${b.id}`,
-        scope: 'zemx' as const,
-        keys: [b.keys[b.keys.length - 1]!],
-      })
-    }
+  for (const binding of deriveZemxBindings(paneBindings, leader)) {
+    engine.registry.register(binding)
   }
 }
 

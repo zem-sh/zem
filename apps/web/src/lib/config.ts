@@ -134,8 +134,6 @@ function parseConfig(text: string): ZemConfig {
     ? (parsed as Record<string, unknown>).general
     : undefined
   const hasProfile = parsedGeneral && typeof parsedGeneral === 'object' && 'keymap_profile' in parsedGeneral
-  // Configs written before profiles existed are Vim by default, unless they
-  // already contain overrides—in that case preserve the user's map as Custom.
   if (!hasProfile) {
     config.general.keymap_profile = Object.keys(config.general.keymap).length > 0 ? 'custom' : 'vim'
   }
@@ -177,30 +175,12 @@ export function getConfig(): ZemConfig {
   return currentConfig
 }
 
-let syncingFromExternal = false
-let reloadTimeout: ReturnType<typeof setTimeout> | null = null
-
 export function updateConfig(section: string, key: string, value: unknown) {
-  if (syncingFromExternal || syncingFromConfig) return
+  if (syncingFromConfig) return
   const oldValue = (currentConfig as unknown as Record<string, Record<string, unknown>>)[section]![key]
   if (oldValue === value) return
   ;(currentConfig as unknown as Record<string, Record<string, unknown>>)[section]![key] = value
   scheduleSave()
-}
-
-export function reloadConfig(): void {
-  if (reloadTimeout) clearTimeout(reloadTimeout)
-  reloadTimeout = setTimeout(async () => {
-    try {
-      const raw = await platformReadConfig()
-      if (raw) {
-        currentConfig = parseConfig(raw)
-        syncingFromExternal = true
-        syncStores?.(currentConfig)
-        syncingFromExternal = false
-      }
-    } catch { }
-  }, 100)
 }
 
 function scheduleSave() {
@@ -223,18 +203,6 @@ export async function saveConfig(): Promise<void> {
   }
 }
 
-/** Save a single setting for a pane kind. Persisted under pane_settings.<kind>.<key>. */
-export function savePaneSetting(kind: string, key: string, value: unknown): void {
-  const settings = { ...(currentConfig.pane_settings[kind] ?? {}) }
-  ;(settings as Record<string, unknown>)[key] = value
-  updateConfig('pane_settings', kind, settings)
-}
-
-/** Get all persisted settings for a pane kind. */
-export function getPaneSettings(kind: string): Record<string, unknown> {
-  return currentConfig.pane_settings[kind] ?? {}
-}
-
 /** Re-run the store sync callback so all currently-registered panes
  *  receive their onConfigChange with the latest config. Call this after
  *  registerPanes() completes — the initial syncStores during initConfig()
@@ -245,9 +213,4 @@ export function syncRegisteredPaneConfigs(): void {
     syncStores(currentConfig)
     syncingFromConfig = false
   }
-}
-
-// Expose on window so panes loaded as independent packages can persist settings.
-if (typeof window !== 'undefined') {
-  ;(window as any).__zemPaneConfig = { savePaneSetting, getPaneSettings }
 }

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useLoaderStore } from '@/store/loader-store'
+import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
 
 const MAX_RETRIES = 3
 
 export function LoadingOverlay() {
-  const visible = useLoaderStore((s) => s.visible)
+  const visible = useSettingsStore((s) => s.loaderVisible)
   const reconnecting = useConnectionStore(s => s.reconnecting)
   const retryCount = useConnectionStore(s => s.retryCount)
   const [fading, setFading] = useState(false)

@@ -1,16 +1,19 @@
-import { useEffect } from 'react'
-import { usePaneStore } from '@/store/pane-store'
-import { installPane, isPaneInstalled } from '@/lib/pane-loader'
+import { useEffect, useRef } from 'react'
+import { installPane, isPaneInstalled, getPersistedPanes } from '@/lib/pane-loader'
 
 /**
  * On mount (when the workspace is ready), load all persisted panes
- * from the store by installing them via the pane-loader.
+ * by installing them via the pane-loader.
  */
 export function useAutoInstallPanes() {
-  const installedPanes = usePaneStore((s) => s.installedPanes)
+  const ranRef = useRef(false)
 
   useEffect(() => {
-    for (const pane of installedPanes) {
+    if (ranRef.current) return
+    ranRef.current = true
+
+    const persisted = getPersistedPanes()
+    for (const pane of persisted) {
       if (!isPaneInstalled(pane.packageName)) {
         installPane(pane.packageName, pane.version).catch((err) =>
           console.warn(
@@ -20,5 +23,5 @@ export function useAutoInstallPanes() {
         )
       }
     }
-  }, [installedPanes])
+  }, [])
 }

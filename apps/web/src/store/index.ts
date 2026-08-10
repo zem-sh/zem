@@ -24,9 +24,6 @@ export { useDialogStore } from './dialog-store'
 // ─── Status Bar Store ────────────────────────────────────────────────────────
 export { useStatusBarStore } from './status-bar-store'
 
-// ─── Loader Store ────────────────────────────────────────────────────────────
-export { useLoaderStore } from './loader-store'
-
 // ─── Addon UI Store ──────────────────────────────────────────────────────────
 export { useActionStore } from './action-store'
 

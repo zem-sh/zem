@@ -128,9 +128,10 @@ export function useExplorerKeyboard({
     const cur = getCurIndex(rows)
     if (!rows.length || cur < 0) return
     selectAnchorRef.current = cur
-    // Visual mode owns the current contiguous range. Start with the cursor,
-    // rather than retaining a stale range from a previous visual session.
-    selectBaseRef.current = new Set()
+    // Preserve the existing selection from a previous visual session so the
+    // user can move the cursor elsewhere, re-enter visual mode, and extend
+    // the selection without losing the previously selected items.
+    selectBaseRef.current = new Set(selectedPathsRef.current)
     const curPath = rows[cur]?.dataset.path
     if (curPath) selectBaseRef.current.add(curPath)
     setSelectMode(mode)
@@ -253,8 +254,16 @@ export function useExplorerKeyboard({
         selectAnchorRef.current = cur
         moveCursor(rows, anchor)
       } else {
-        // Normal mode: expand / collapse folder
-        rows[cur]!.querySelector<HTMLElement>('[data-chevron]')?.click()
+        // Normal mode: expand / collapse folder, or open file preview
+        const row = rows[cur]!
+        const isDir = row.dataset.isDir === 'true'
+        if (isDir) {
+          // Folder: click the chevron to expand/collapse
+          row.querySelector<HTMLElement>('[data-chevron]')?.click()
+        } else {
+          // File: click the row to open preview
+          row.click()
+        }
       }
     },
     goTop: () => moveCursor(getRows(), 0),

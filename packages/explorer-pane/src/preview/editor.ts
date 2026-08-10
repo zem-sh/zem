@@ -5,6 +5,8 @@ import { languages } from '@codemirror/language-data'
 import { tags as t } from '@lezer/highlight'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { EditorView, keymap } from '@codemirror/view'
+import { vim, Vim } from '@replit/codemirror-vim'
+import { autoCloseInputHandler } from './auto-close'
 
 const externalUpdate = Annotation.define<boolean>()
 
@@ -62,17 +64,27 @@ export function useCodeEditor(
   language: string,
   editable: boolean,
   onChange: (value: string) => void,
+  onSave?: () => void,
+  onClose?: () => void,
 ) {
   const viewRef = useRef<EditorView | null>(null)
   const languageCompartmentRef = useRef(new Compartment())
   const highlightCompartmentRef = useRef(new Compartment())
+  const vimCompartmentRef = useRef(new Compartment())
+  const autoCloseCompartmentRef = useRef(new Compartment())
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const onSaveRef = useRef(onSave)
+  onSaveRef.current = onSave
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const themeMode = useThemeMode()
 
   const highlightStyle = themeMode === 'dark' ? highlightDark : highlightLight
 
   const extensions = useMemo(() => [
+    vimCompartmentRef.current.of(editable ? vim() : []),
+    autoCloseCompartmentRef.current.of(editable ? autoCloseInputHandler : []),
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
     highlightCompartmentRef.current.of(syntaxHighlighting(highlightStyle)),
@@ -80,6 +92,34 @@ export function useCodeEditor(
     EditorView.lineWrapping,
     EditorView.editable.of(editable),
     languageCompartmentRef.current.of([]),
+    EditorView.domEventHandlers({
+      keydown: (event, view) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault()
+          onSaveRef.current?.()
+          return true
+        }
+        // Escape in vim normal mode closes the preview.
+        // In insert/visual mode, vim handles Escape itself (don't close).
+        if (event.key === 'Escape') {
+          try {
+            const gs = (Vim as any).getVimGlobalState_?.()
+            const mode = gs?.mode
+            if (!mode || mode === 'normal') {
+              event.preventDefault()
+              onCloseRef.current?.()
+              return true
+            }
+          } catch {
+            // vim not loaded — close on Escape
+            event.preventDefault()
+            onCloseRef.current?.()
+            return true
+          }
+        }
+        return false
+      },
+    }),
     EditorView.updateListener.of(update => {
       if (update.docChanged && !update.transactions.some(transaction => transaction.annotation(externalUpdate))) {
         onChangeRef.current(update.state.doc.toString())
@@ -103,6 +143,15 @@ export function useCodeEditor(
     if (!parent) return
     const view = new EditorView({ state: EditorState.create({ doc: value, extensions }), parent })
     viewRef.current = view
+    // Auto-focus the editor so keyboard input works immediately.
+    requestAnimationFrame(() => view.focus())
+    // Alias yank / delete / paste to the + register for system clipboard sync.
+    if (editable) {
+      for (const ctx of ['normal', 'visual'] as const) {
+        for (const op of ['y', 'd']) Vim.noremap(op, `"+${op}`, ctx)
+      }
+      for (const op of ['p', 'P']) Vim.noremap(op, `"+${op}`, 'normal')
+    }
     return () => {
       view.destroy()
       viewRef.current = null

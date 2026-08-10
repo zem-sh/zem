@@ -46,6 +46,10 @@ interface SettingsState {
   toggleTabBarMode: () => void
   setStatusBarMode: (mode: 'normal' | 'floating') => void
   toggleStatusBarMode: () => void
+
+  loaderVisible: boolean
+  showLoader: () => void
+  hideLoader: () => void
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -91,4 +95,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   toggleTabBarMode: () => set(s => ({ tabBarMode: s.tabBarMode === 'normal' ? 'floating' : 'normal' })),
   setStatusBarMode: (mode) => set({ statusBarMode: mode }),
   toggleStatusBarMode: () => set(s => ({ statusBarMode: s.statusBarMode === 'normal' ? 'floating' : 'normal' })),
+
+  loaderVisible: true,
+  showLoader: () => set({ loaderVisible: true }),
+  hideLoader: () => set({ loaderVisible: false }),
 }))

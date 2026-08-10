@@ -13,7 +13,6 @@ import { AdminDialog } from './dialog/admin-dialog'
 import { NewWorkspaceDialog } from './dialog/new-workspace-dialog'
 import { useWorkspaces, useCreateWorkspace, useDeleteWorkspace } from '@/lib/queries'
 import { timeAgo } from '@/lib/api'
-import { useLoaderStore } from '@/store/loader-store'
 import { LayersOne, LayersThree } from '@mynaui/icons-react'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 
@@ -179,7 +178,7 @@ export function WelcomeScreen() {
 
       if (!getBaseUrl()) return
 
-      useLoaderStore.getState().show()
+      useSettingsStore.getState().showLoader()
       resetWorkspaceLoaded()
 
       setActiveWorkspace({
