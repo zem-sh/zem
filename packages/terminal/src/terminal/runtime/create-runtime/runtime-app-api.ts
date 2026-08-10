@@ -391,6 +391,7 @@ export function createRuntimeAppApi(options: CreateRuntimeAppApiOptions): Runtim
     const ensureImeInputFocus = () => {
       if (!imeInput || typeof document === "undefined") return;
       if (document.activeElement === imeInput) return;
+      imeInput.readOnly = false;
       imeInput.focus({ preventScroll: true });
     };
 

@@ -182,6 +182,7 @@ export function createLifecycleCanvasHandlers(deps: LifecycleThemeSizeDeps) {
   function blur() {
     const canvas = deps.getCanvas();
     if (deps.imeInput && document.activeElement === deps.imeInput) {
+      deps.imeInput.readOnly = true;
       deps.imeInput.blur();
     }
     if (document.activeElement === canvas) {
