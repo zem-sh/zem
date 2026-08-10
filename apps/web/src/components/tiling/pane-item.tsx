@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { type Pane } from '@/store/layout-store'
+import { useSettingsStore } from '@/store/settings-store'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem/pane'
 import { cn } from '@/lib/utils'
@@ -31,7 +32,7 @@ export function PaneItem({
   drag: DragInfo
   showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
-  onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: string) => void
+  onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
@@ -56,7 +57,7 @@ export function PaneItem({
         top: `${pos.top}%`,
         width: `${pos.width}%`,
         height: `${pos.height}%`,
-        transition: isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        transition: !useSettingsStore.getState().layoutAnimations || isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
     >
       {/* Drop zone indicators */}
@@ -95,8 +96,7 @@ export function PaneItem({
       >
         <div
           className={cn(
-            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane',
-            pane.kind !== 'notes' && 'border-border',
+            'w-full h-full rounded-lg flex flex-col border-border overflow-hidden bg-pane'
           )}
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,

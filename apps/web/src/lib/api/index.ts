@@ -13,6 +13,7 @@ export { collectionApi } from './collection'
 export { presetApi } from './preset'
 export { notificationApi } from './notification'
 export { adminApi } from './admin'
+export { layoutApi } from './layout'
 export { queryApi, mutationApi } from './operation'
 export { workspaceApi } from './workspace'
 

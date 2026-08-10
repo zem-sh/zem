@@ -34,12 +34,14 @@ interface SettingsState {
   borderSize: number
   showPaneHeaders: boolean
   defaultPaneWidth: number
+  layoutAnimations: boolean
   tabBarMode: 'normal' | 'floating'
   statusBarMode: 'normal' | 'floating'
 
   setBorderSize: (v: number) => void
   setShowPaneHeaders: (v: boolean) => void
   setDefaultPaneWidth: (v: number) => void
+  setLayoutAnimations: (v: boolean) => void
   setTabBarMode: (mode: 'normal' | 'floating') => void
   toggleTabBarMode: () => void
   setStatusBarMode: (mode: 'normal' | 'floating') => void
@@ -77,12 +79,14 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   borderSize: 1,
   showPaneHeaders: true,
   defaultPaneWidth: 0.5,
+  layoutAnimations: true,
   tabBarMode: 'normal',
   statusBarMode: 'normal',
 
   setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
   setShowPaneHeaders: (v) => { updateConfig('layout', 'show_pane_headers', v); set({ showPaneHeaders: v }) },
   setDefaultPaneWidth: (v) => { updateConfig('layout', 'default_pane_width', v); set({ defaultPaneWidth: v }) },
+  setLayoutAnimations: (v) => { updateConfig('layout', 'layout_animations', v); set({ layoutAnimations: v }) },
   setTabBarMode: (mode) => set({ tabBarMode: mode }),
   toggleTabBarMode: () => set(s => ({ tabBarMode: s.tabBarMode === 'normal' ? 'floating' : 'normal' })),
   setStatusBarMode: (mode) => set({ statusBarMode: mode }),

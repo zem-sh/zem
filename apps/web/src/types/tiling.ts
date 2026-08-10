@@ -18,14 +18,14 @@ export type DragInfo = {
   columnResizeDrag: ReturnType<typeof useLayoutStore.getState>['columnResizeDrag']
 }
 
-export function getColumnPanes(panes: Pane[], columnId: string): Pane[] {
+export function getColumnPanes(panes: Pane[], columnId: number): Pane[] {
   return panes
     .filter(p => p.columnId === columnId)
     .sort((a, b) => a.rowIndex - b.rowIndex)
 }
 
 export function computePaneLayout(
-  columns: { id: string; width: number }[],
+  columns: { id: number; width: number }[],
   panes: Pane[],
 ): Map<number, PaneRect> {
   const layout = new Map<number, PaneRect>()

@@ -124,7 +124,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 
   return (
     <div
-      className="flex pr-2.5 py-2  items-center gap-0.5">
+      className="flex pr-2.5 pt-2  items-center gap-0.5">
       {showTrafficLights && (
         <div className='mx-2'>
           <TrafficLights />
@@ -265,7 +265,7 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform bg-secondary mx-0.5 duration-200 ease-out px-1.5"
+        className="transition-transform bg-secondary mx-0.5  pb-2 duration-200 ease-out px-1.5"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

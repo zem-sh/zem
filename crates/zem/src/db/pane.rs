@@ -8,7 +8,7 @@ impl Database {
         let extra_str = pane.extra.to_string();
         if pane.id == 0 {
             let row = sqlx::query(
-                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, temp_name, temp_icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_id, row_idx, extra, collection, pinned, temp_name, temp_icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -20,7 +20,7 @@ impl Database {
             .bind(pane.width)
             .bind(pane.height)
             .bind(pane.position as i32)
-            .bind(pane.column_idx as i32)
+            .bind(pane.column_id)
             .bind(pane.row_idx as i32)
             .bind(extra_str.as_str())
             .bind(pane.collection.as_deref())
@@ -32,7 +32,7 @@ impl Database {
             Ok(pane_from_row(&row)?)
         } else {
             let row = sqlx::query(
-                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_idx = ?11, row_idx = ?12, extra = ?13, collection = ?14, pinned = ?15, temp_name = ?16, temp_icon = ?17 WHERE id = ?18 RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
+                "UPDATE panes SET tab_id = ?1, kind = ?2, name = ?3, icon = ?4, description = ?5, cwd = ?6, status = ?7, width = ?8, height = ?9, position = ?10, column_id = ?11, row_idx = ?12, extra = ?13, collection = ?14, pinned = ?15, temp_name = ?16, temp_icon = ?17 WHERE id = ?18 RETURNING id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -44,7 +44,7 @@ impl Database {
             .bind(pane.width)
             .bind(pane.height)
             .bind(pane.position as i32)
-            .bind(pane.column_idx as i32)
+            .bind(pane.column_id)
             .bind(pane.row_idx as i32)
             .bind(extra_str.as_str())
             .bind(pane.collection.as_deref())
@@ -62,7 +62,7 @@ impl Database {
     }
 
     pub async fn get_pane(&self, id: i32) -> Result<Option<Pane>> {
-        let row = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE id = ?1")
+        let row = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -73,7 +73,7 @@ impl Database {
     }
 
     pub async fn list_panes(&self, project_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
             .bind(project_id)
             .fetch_all(&self.pool)
             .await?;
@@ -85,7 +85,7 @@ impl Database {
     }
 
     pub async fn list_panes_by_tab(&self, tab_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = panes.column_id), 999999), row_idx")
             .bind(tab_id)
             .fetch_all(&self.pool)
             .await?;
@@ -97,7 +97,7 @@ impl Database {
     }
 
     pub async fn list_pane_meta(&self, project_id: i32) -> Result<Vec<PaneMeta>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.column_idx, p.row_idx, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY p.column_idx, p.row_idx")
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
             .bind(project_id)
             .fetch_all(&self.pool)
             .await?;
@@ -109,7 +109,7 @@ impl Database {
     }
 
     pub async fn list_pane_meta_by_tab(&self, tab_id: i32) -> Result<Vec<PaneMeta>> {
-        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY column_idx, row_idx")
+        let rows = sqlx::query("SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE tab_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = panes.column_id), 999999), row_idx")
             .bind(tab_id)
             .fetch_all(&self.pool)
             .await?;

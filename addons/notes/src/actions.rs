@@ -46,8 +46,8 @@ pub fn open_note() -> Action {
 
 /// Push the workspace's saved-note list into the `open_note` select action.
 /// Called on focus/cwd changes and after every mutation that alters the list.
-pub async fn refresh_list(ctx: &AddonContext, workspace_id: i32) {
-    let notes = match crate::storage::list_all_workspace(ctx, workspace_id).await {
+pub async fn refresh_list(ctx: &AddonContext, workspace_id: i32, project_id: i64) {
+    let notes = match crate::storage::list_all_workspace(ctx, workspace_id, project_id).await {
         Ok(notes) => notes,
         Err(_) => return,
     };

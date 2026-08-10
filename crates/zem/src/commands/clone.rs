@@ -190,13 +190,22 @@ pub async fn clone_pane_by_id(
     let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
 
     // Place the clone in a new rightmost column (new tile), not as a split-down.
-    let max_column_idx = all_panes_in_tab
+    let max_col_position = db
+        .list_columns(tab_id)
+        .await?
         .iter()
-        .map(|p| p.column_idx)
+        .map(|c| c.position)
         .max()
         .unwrap_or(0);
+    let column = db
+        .ensure_column_for_position(
+            tab_id,
+            max_col_position + 1,
+            preset_pane.width.unwrap_or(0.5),
+        )
+        .await?;
 
-    let mut new_pane = crate::Pane {
+    let new_pane = crate::Pane {
         id: 0,
         tab_id,
         kind: preset_pane.kind.clone(),
@@ -208,7 +217,7 @@ pub async fn clone_pane_by_id(
         width: preset_pane.width,
         height: preset_pane.height,
         position: all_panes_in_tab.len() as u32,
-        column_idx: max_column_idx + 1,
+        column_id: Some(column.id),
         row_idx: 0,
         extra: preset_pane
             .extra
@@ -261,13 +270,22 @@ pub async fn clone_pane(
     let all_panes_in_tab = db.list_panes_by_tab(tab_id).await?;
 
     // Place the clone in a new rightmost column (new tile), not as a split-down.
-    let max_column_idx = all_panes_in_tab
+    let max_col_position = db
+        .list_columns(tab_id)
+        .await?
         .iter()
-        .map(|p| p.column_idx)
+        .map(|c| c.position)
         .max()
         .unwrap_or(0);
+    let column = db
+        .ensure_column_for_position(
+            tab_id,
+            max_col_position + 1,
+            preset_pane.width.unwrap_or(0.5),
+        )
+        .await?;
 
-    let mut new_pane = crate::Pane {
+    let new_pane = crate::Pane {
         id: 0,
         tab_id,
         kind: preset_pane.kind.clone(),
@@ -279,7 +297,7 @@ pub async fn clone_pane(
         width: preset_pane.width,
         height: preset_pane.height,
         position: all_panes_in_tab.len() as u32,
-        column_idx: max_column_idx + 1,
+        column_id: Some(column.id),
         row_idx: 0,
         extra: preset_pane
             .extra

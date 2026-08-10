@@ -98,34 +98,12 @@ pub struct UpdateTabBody {
 // ─── Pane ──────────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]
-pub struct CreatePaneBody {
-    pub tab_id: i32,
-    pub kind: String,
-    pub name: String,
-    pub icon: Option<String>,
-    pub description: Option<String>,
-    pub cwd: Option<String>,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
-    pub position: Option<u32>,
-    pub column_idx: Option<u32>,
-    pub row_idx: Option<u32>,
-    pub extra: Option<String>,
-    pub collection: Option<String>,
-}
-
-#[derive(Deserialize, ToSchema)]
 pub struct UpdatePaneBody {
     pub name: Option<String>,
     pub icon: Option<String>,
     pub description: Option<String>,
     pub cwd: Option<String>,
     pub status: Option<String>,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
-    pub position: Option<u32>,
-    pub column_idx: Option<u32>,
-    pub row_idx: Option<u32>,
     pub extra: Option<String>,
     pub collection: Option<String>,
     pub pinned: Option<bool>,
@@ -322,6 +300,47 @@ pub struct WsLogField {
 #[derive(Deserialize, ToSchema)]
 pub struct SetLogLevelBody {
     pub level: String,
+}
+
+// ─── Layout ──────────────────────────────────────────────────────────────
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutCreatePaneBody {
+    pub kind: String,
+    pub name: Option<String>,
+    /// Column width for the new pane's column (defaults to 0.5).
+    pub width: Option<f64>,
+    pub extra: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutSplitPaneBody {
+    pub kind: String,
+    pub name: Option<String>,
+    pub extra: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutResizePaneBody {
+    pub height: f64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutResizeColumnBody {
+    pub width: f64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutDropBody {
+    pub pane_id: i32,
+    pub column_id: i32,
+    pub row: u32,
+    pub zone: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutFocusBody {
+    pub pane_id: i32,
 }
 
 // ─── Pane Collections ─────────────────────────────────────────────────────

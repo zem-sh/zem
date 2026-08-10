@@ -206,6 +206,7 @@ async fn set_workspace_focus(
                         "pane_id": 0,
                         "cwd": cwd,
                         "workspace_id": id,
+                        "project_id": project_id,
                     }),
                 )
                 .await;

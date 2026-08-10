@@ -1,21 +1,26 @@
 // ─── Layout Store Types ───────────────────────────────────────────────────────
 // Centralized type definitions for the layout domain.
+//
+// Column ids are server-assigned integers (from the `columns` table); panes
+// reference their column via `columnId`. The layout is server-authoritative:
+// every mutation goes through the layout API and returns a fresh snapshot.
 
 export type PaneKind = string
 
 export interface Column {
-  id: string
+  id: number
   width: number
 }
 
 export interface Pane {
   id: number
+  tabId: number
   title: string
   kind: PaneKind
   icon?: string | null
   cwd?: string
   extra?: Record<string, unknown>
-  columnId: string
+  columnId: number
   rowIndex: number
   height: number
 }
@@ -41,7 +46,7 @@ export type DropZone = 'top' | 'bottom' | 'left' | 'right'
 
 export interface PaneDragTarget {
   wsIdx: number
-  columnId: string
+  columnId: number
   rowIdx: number
   zone: DropZone
 }
@@ -54,20 +59,20 @@ export interface DragState {
 export interface PaneResizeDrag {
   wsIdx: number
   paneId: number
-  columnId: string
+  columnId: number
   startY: number
   startHeights: number[]
 }
 
 export interface ColumnResizeDrag {
   wsIdx: number
-  columnId: string
+  columnId: number
   startX: number
   startWidth: number
 }
 
 export interface OverviewSelection {
   wsIdx: number
-  columnId: string
+  columnId: number
   rowIdx: number
 }

@@ -15,7 +15,10 @@ pub struct PaneMeta {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub position: u32,
-    pub column_idx: u32,
+    /// The pane's owning column (`None` for engines that don't tile into
+    /// columns, e.g. a future floating layout).
+    #[serde(default)]
+    pub column_id: Option<i32>,
     pub row_idx: u32,
     pub extra: serde_json::Value,
     pub collection: Option<String>,
@@ -59,7 +62,7 @@ impl From<Pane> for PaneMeta {
             width: p.width,
             height: p.height,
             position: p.position,
-            column_idx: p.column_idx,
+            column_id: p.column_id,
             row_idx: p.row_idx,
             extra: p.extra,
             collection: p.collection,
@@ -112,7 +115,10 @@ pub struct Pane {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub position: u32,
-    pub column_idx: u32,
+    /// The pane's owning column (`None` for engines that don't tile into
+    /// columns, e.g. a future floating layout).
+    #[serde(default)]
+    pub column_id: Option<i32>,
     pub row_idx: u32,
     pub extra: serde_json::Value,
     pub collection: Option<String>,
@@ -203,7 +209,7 @@ impl Pane {
             width: None,
             height: None,
             position: 0,
-            column_idx: 0,
+            column_id: None,
             row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
             collection: None,

@@ -85,8 +85,10 @@ pub struct PresetPane {
     pub height: Option<f64>,
     #[serde(default)]
     pub position: u32,
-    #[serde(default)]
-    pub column_idx: u32,
+    /// The pane's column position. `column_idx` is still accepted when
+    /// reading presets saved before the column_idx column was dropped.
+    #[serde(default, alias = "column_idx")]
+    pub column_position: u32,
     #[serde(default)]
     pub row_idx: u32,
     #[serde(default)]

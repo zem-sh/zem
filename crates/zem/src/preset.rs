@@ -182,6 +182,12 @@ pub async fn build_preset_pane(db: &Database, pane: &crate::Pane) -> Result<Pres
     // Snapshot the pane's full collection membership (default + rules + explicit)
     // so loading the preset into another workspace restores it.
     let collections = db.resolve_pane_collections_for_pane(pane).await?;
+    // The pane's column position is read from its real column (the legacy
+    // per-pane column_idx is gone).
+    let column_position = match pane.column_id {
+        Some(cid) => db.get_column(cid).await?.map(|c| c.position).unwrap_or(0),
+        None => 0,
+    };
     Ok(PresetPane {
         kind: pane.kind.clone(),
         name: pane.name.clone(),
@@ -191,7 +197,7 @@ pub async fn build_preset_pane(db: &Database, pane: &crate::Pane) -> Result<Pres
         width: pane.width,
         height: pane.height,
         position: pane.position,
-        column_idx: pane.column_idx,
+        column_position,
         row_idx: pane.row_idx,
         extra: extra_str,
         collection: pane.collection.clone(),
@@ -424,6 +430,15 @@ pub async fn create_pane_from_preset(
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
+    // Recreate the pane's column at its saved position.
+    let column = db
+        .ensure_column_for_position(
+            tab_id,
+            preset_pane.column_position,
+            preset_pane.width.unwrap_or(0.5),
+        )
+        .await?;
+
     let pane = crate::Pane {
         id: 0,
         tab_id,
@@ -436,7 +451,7 @@ pub async fn create_pane_from_preset(
         width: preset_pane.width,
         height: preset_pane.height,
         position: preset_pane.position,
-        column_idx: preset_pane.column_idx,
+        column_id: Some(column.id),
         row_idx: preset_pane.row_idx,
         extra,
         collection: preset_pane.collection.clone(),

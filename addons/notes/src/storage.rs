@@ -68,7 +68,7 @@ pub fn workspace_id(payload: &Value) -> i32 {
         .unwrap_or(0) as i32
 }
 
-fn project_id(payload: &Value) -> i64 {
+pub fn project_id(payload: &Value) -> i64 {
     payload
         .get("project_id")
         .and_then(Value::as_i64)
@@ -337,11 +337,11 @@ pub async fn list_db(ctx: &AddonContext, payload: &Value) -> Result<Vec<NoteSumm
         .collect())
 }
 
-/// Every database note in a workspace, regardless of project scope. Used to
-/// build the `open_note` action's option list so the command palette can
-/// surface all saved notes (project-scoped notes stay openable from the
-/// project that owns them).
-pub async fn list_all_workspace(ctx: &AddonContext, workspace_id: i32) -> Result<Vec<NoteSummary>, String> {
+/// Every database note in a workspace, filtered to the notes visible to the
+/// current project (workspace-scoped + project-scoped belonging to this project).
+/// Used to build the `open_note` action's option list so the command palette
+/// only surfaces notes the user can actually open.
+pub async fn list_all_workspace(ctx: &AddonContext, workspace_id: i32, project_id: i64) -> Result<Vec<NoteSummary>, String> {
     let store = load_db(ctx).await?;
     Ok(store
         .workspaces
@@ -349,6 +349,7 @@ pub async fn list_all_workspace(ctx: &AddonContext, workspace_id: i32) -> Result
         .cloned()
         .unwrap_or_default()
         .into_iter()
+        .filter(|note| note_visible(note, project_id))
         .map(|note| NoteSummary {
             id: note.id,
             name: note.name,

@@ -135,8 +135,9 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
         icon: row_optional_text(row, 3)?,
         position: row_uint(row, 4)?,
         pinned: row.try_get::<Option<bool>, _>(5)?.unwrap_or(false),
-        created_at: row_text(row, 6)?,
-        updated_at: row_text(row, 7)?,
+        layout_type: row_text(row, 6)?,
+        created_at: row_text(row, 7)?,
+        updated_at: row_text(row, 8)?,
     })
 }
 
@@ -162,8 +163,8 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         width: row.try_get::<Option<f64>, _>(8)?,
         height: row.try_get::<Option<f64>, _>(9)?,
         position: row_uint(row, 10)?,
-        column_idx: row_uint(row, 11)?,
-        row_idx: row_uint(row, 12)?,
+        row_idx: row_uint(row, 11)?,
+        column_id: row_optional_int(row, 12)?,
         extra,
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),
@@ -199,8 +200,8 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         width: row.try_get::<Option<f64>, _>(8)?,
         height: row.try_get::<Option<f64>, _>(9)?,
         position: row_uint(row, 10)?,
-        column_idx: row_uint(row, 11)?,
-        row_idx: row_uint(row, 12)?,
+        row_idx: row_uint(row, 11)?,
+        column_id: row_optional_int(row, 12)?,
         extra,
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),

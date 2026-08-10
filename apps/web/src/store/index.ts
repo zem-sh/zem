@@ -1,5 +1,5 @@
 // ─── Layout Store ─────────────────────────────────────────────────────────────
-export { useLayoutStore, getActiveColumns, getActivePanes, newColumnId, makePane } from './layout-store'
+export { useLayoutStore, getActiveColumns, getActivePanes } from './layout-store'
 export type { PaneKind, Column, Pane, Tab, Project, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag, OverviewSelection } from './layout-store'
 
 // ─── Connection Store ────────────────────────────────────────────────────────

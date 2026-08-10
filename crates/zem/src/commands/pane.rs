@@ -75,24 +75,44 @@ pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
         }
 
         PaneCommand::Create { tab_id, kind, name } => {
+            // The layout engine owns pane creation: it places the pane in a
+            // fresh column and returns the tab's layout snapshot with the new
+            // pane focused.
             let resp = client
-                .post(format!("{}/api/pane", url))
-                .json(&serde_json::json!({ "tab_id": tab_id, "kind": kind, "name": name }))
+                .post(format!("{}/api/layout/{}/pane", url, tab_id))
+                .json(&serde_json::json!({ "kind": kind, "name": name }))
                 .send()
                 .await?;
+            if !resp.status().is_success() {
+                let status = resp.status();
+                let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                anyhow::bail!(
+                    "failed to create pane: {} {}",
+                    status,
+                    body["error"].as_str().unwrap_or("")
+                );
+            }
             let body: serde_json::Value = resp.json().await?;
+            let snapshot = &body["data"];
 
             if json {
-                println!("{}", serde_json::to_string(&body["data"])?);
+                println!("{}", serde_json::to_string(snapshot)?);
                 return Ok(());
             }
 
-            let pane = &body["data"];
+            let new_id = snapshot["focused_pane_id"].as_i64().unwrap_or(0);
+            let pane = snapshot["panes"]
+                .as_array()
+                .and_then(|panes| panes.iter().find(|p| p["id"].as_i64() == Some(new_id)));
+            let pane_name = pane
+                .and_then(|p| p["resolved_name"].as_str())
+                .or_else(|| pane.and_then(|p| p["name"].as_str()))
+                .unwrap_or("");
             println!(
                 "{} Pane '{}' created (id: {})",
                 "✓".green().bold(),
-                pane["name"].as_str().unwrap_or("").cyan(),
-                pane["id"].to_string().dimmed()
+                pane_name.cyan(),
+                new_id.to_string().dimmed()
             );
         }
 

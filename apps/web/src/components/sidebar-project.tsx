@@ -212,7 +212,7 @@ function showPaneContextMenu(
   paneId: number,
   paneKind: string,
   treeWs: TreeProject | undefined,
-  tileId: string,
+  _tileId: number,
 ) {
   e.preventDefault()
   e.stopPropagation()
@@ -315,7 +315,7 @@ function ProjectItem({
   onSelectProject: (i: number) => void
   onFocusPane: (paneId: number) => void
   onProjectContextMenu: (e: React.MouseEvent, wsIdx: number) => void
-  onPaneContextMenu: (e: React.MouseEvent, wsIdx: number, paneId: number, paneKind: string, tileId: string) => void
+  onPaneContextMenu: (e: React.MouseEvent, wsIdx: number, paneId: number, paneKind: string, tileId: number) => void
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const [collapseOpen, setCollapseOpen] = useState(isFocused)

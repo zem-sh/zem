@@ -25,7 +25,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         .get("workspace_id")
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32;
-                    actions::refresh_list(&ctx, workspace_id).await;
+                    let project_id = payload.get("project_id").and_then(|v| v.as_i64()).unwrap_or(0);
+                    actions::refresh_list(&ctx, workspace_id, project_id).await;
                     Ok(())
                 }
             },
@@ -39,7 +40,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         .get("workspace_id")
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32;
-                    actions::refresh_list(&ctx, workspace_id).await;
+                    let project_id = payload.get("project_id").and_then(|v| v.as_i64()).unwrap_or(0);
+                    actions::refresh_list(&ctx, workspace_id, project_id).await;
                     Ok(())
                 }
             },

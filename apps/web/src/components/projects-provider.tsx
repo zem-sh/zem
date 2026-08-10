@@ -61,6 +61,7 @@ function treeToStore(
           const existing = prevPanes.find(ep => ep.id === p.id)
           panes.push({
             id: p.id,
+            tabId: treeTab.id,
             title: p.title,
             kind: p.kind,
             icon: p.icon,

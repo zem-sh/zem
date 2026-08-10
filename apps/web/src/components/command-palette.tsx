@@ -54,9 +54,22 @@ import {
   Database,
   Layers,
   Focus,
+  Check,
+  ToggleLeft,
+  ToggleRight,
+  Monitor,
+  Sun,
+  Moon,
+  Palette,
+  AlignLeft,
+  GripHorizontal,
+  RectangleHorizontal,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { renderIconOrEmoji } from "@/lib/pane-icons"
+import { useTheme } from './theme-provider'
+import { useThemeVariantStore } from '@/store/theme-store'
+import { themeVariants } from '@/lib/theme'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -149,14 +162,19 @@ function filterGroups(groups: CommandGroupData[], query: string): CommandGroupDa
     : groups
   if (!normalized) return source
 
-  return source
-    .map((g) => ({
-      ...g,
-      items: g.items.filter((item) =>
-        item.searchTerms.some((t) => normalizeSearch(t).includes(normalized)),
+  // Split the query into words; every word must match at least one search
+  // term. E.g. "theme light" matches an item with terms ["theme", "light"].
+  const queryWords = normalized.split(/\s+/).filter(Boolean)
+  const matched = source
+    .flatMap(g => g.items)
+    .filter(item =>
+      queryWords.every(word =>
+        item.searchTerms.some(t => normalizeSearch(t).includes(word)),
       ),
-    }))
-    .filter((g) => g.items.length > 0)
+    )
+  return matched.length > 0
+    ? [{ value: 'results', label: 'Results', items: matched }]
+    : []
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -246,6 +264,9 @@ function CommandPaletteContent({
   const { showToast } = useToast()
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore((s) => s.setSettingsTab)
+  const { theme, setTheme } = useTheme()
+  const themeVariant = useThemeVariantStore(s => s.variant)
+  const setThemeVariant = useThemeVariantStore(s => s.setVariant)
   const launchPresets = useLaunchPresetStore((s) => s.presets)
   const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
   const [addonOperations, setAddonOperations] = useState<Array<{ name: string; title?: string; kind: 'query' | 'mutation'; description: string; pane: string; addonId: string }>>([])
@@ -370,19 +391,14 @@ function CommandPaletteContent({
       const project = state.projects[state.focusedWs]
       const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
       if (!project || !tab) return
-      const columns = getActiveColumns(project)
       const created = await createPane({
         tab_id: tab.id,
         kind,
         name,
         width: 0.5,
-        height: 1,
-        position: columns.length,
-        column_idx: columns.length,
-        row_idx: 0,
         extra: JSON.stringify({ launch: params }),
       })
-      useLayoutStore.getState().focusNewPane(project.id, String(columns.length), 0, created.id)
+      useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
     }
 
     const presetItems: CommandItemData[] = launchPresets.map((preset: LaunchPreset) => ({
@@ -412,9 +428,16 @@ function CommandPaletteContent({
         const result = await addonApi.execute(action.addonId, action.id, params, state.focusedPaneId ?? undefined)
         if (!result.success && result.error) {
           showToast({ title: `${action.title} failed`, description: result.error.message, status: 'error' })
+        } else if ((result.data as { focus_pane_id?: number } | null)?.focus_pane_id) {
+          const data = result.data as { focus_pane_id: number; params?: Record<string, unknown> }
+          useLayoutStore.getState().focusPaneById(data.focus_pane_id)
+          if (data.params) {
+            window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId: data.focus_pane_id, action: 'params', params: data.params } }))
+          }
         } else if ((result.data as { open_pane?: string } | null)?.open_pane) {
           const actionResult = result.data as { open_pane: string; params?: Record<string, unknown> }
-          window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: actionResult.open_pane, params: actionResult.params, focusExisting: true } }))
+          // Server already checked for a matching pane — create new.
+          window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: actionResult.open_pane, params: actionResult.params } }))
         } else {
           showToast({ title: action.title, description: `Completed · ${action.addonName}`, status: 'success', duration: 2500 })
         }
@@ -469,12 +492,25 @@ function CommandPaletteContent({
     const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
       kind: "action",
       value: `new-${p.kind}-pane`,
-      searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`, p.description ?? ''],
+      searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
       title: `New ${p.title} pane`,
       description: p.description ?? `Add a ${p.title.toLowerCase()} pane`,
       icon: <p.icon className="size-4 text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
+        setOpen(false)
+      },
+    }))
+
+    const paneSplitDownActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+      kind: "action",
+      value: `split-${p.kind}-down`,
+      searchTerms: [`split ${p.title.toLowerCase()} down`, `new ${p.title.toLowerCase()} split`, p.title.toLowerCase(), `split down`],
+      title: `New ${p.title} pane (split down)`,
+      description: `Split focused pane down with ${p.title.toLowerCase()}`,
+      icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+      run: () => {
+        window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
         setOpen(false)
       },
     }))
@@ -528,10 +564,11 @@ function CommandPaletteContent({
       },
       // Pane commands
       ...paneActions,
+      ...paneSplitDownActions,
       ...paneRegistry.getAll().filter(p => p.launchSchema).map(p => ({
         kind: "action" as const,
         value: `new-${p.kind}-with-params`,
-        searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase(), p.description ?? ''],
+        searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
         title: `New ${p.title} with parameters`,
         description: p.description ? `${p.description} — with saved parameters` : `Open a ${p.title.toLowerCase()} with saved launch parameters`,
         icon: <Play className="size-4 text-muted-foreground/80" />,
@@ -685,6 +722,168 @@ function CommandPaletteContent({
     ]
 
     result.push({ value: "actions", label: "Actions", items: actions })
+
+    // ── Settings group ───────────────────────────────────────────────────
+    const settingsItems: CommandItemData[] = [
+      // ── Toggles ──────────────────────────────────────────────────────
+      {
+        kind: "action",
+        value: "setting-toggle-pane-headers",
+        searchTerms: ["pane headers", "show headers", "toggle headers", "header bar"],
+        title: "Pane Headers",
+        description: "Show header bar on each pane",
+        icon: <RectangleHorizontal className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().showPaneHeaders ? 'On' : 'Off',
+        run: () => {
+          const s = useSettingsStore.getState()
+          s.setShowPaneHeaders(!s.showPaneHeaders)
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "setting-toggle-tab-bar",
+        searchTerms: ["tab bar", "tab bar mode", "floating tabs", "toggle tab bar"],
+        title: "Tab Bar",
+        description: `Tab bar display mode`,
+        icon: <AlignLeft className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().tabBarMode === 'floating' ? 'Floating' : 'Normal',
+        run: () => {
+          useSettingsStore.getState().toggleTabBarMode()
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "setting-toggle-status-bar",
+        searchTerms: ["status bar", "status bar mode", "floating status", "toggle status bar"],
+        title: "Status Bar",
+        description: `Status bar display mode`,
+        icon: <GripHorizontal className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().statusBarMode === 'floating' ? 'Floating' : 'Normal',
+        run: () => {
+          useSettingsStore.getState().toggleStatusBarMode()
+          setOpen(false)
+        },
+      },
+      {
+        kind: "action",
+        value: "setting-toggle-layout-animations",
+        searchTerms: ["layout animations", "animations", "disable animations", "toggle animations", "transition"],
+        title: "Layout Animations",
+        description: "Animate pane resize, split, and move transitions",
+        icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().layoutAnimations ? 'On' : 'Off',
+        run: () => {
+          const s = useSettingsStore.getState()
+          s.setLayoutAnimations(!s.layoutAnimations)
+          setOpen(false)
+        },
+      },
+      // ── Theme Mode ───────────────────────────────────────────────────
+      {
+        kind: "action",
+        value: "setting-theme-light",
+        searchTerms: ["theme", "light", "light mode", "appearance"],
+        title: "Theme: Light",
+        description: "Switch to light appearance",
+        icon: <Sun className="size-4 text-muted-foreground/80" />,
+        badge: theme === 'light' ? 'Active' : undefined,
+        run: () => { setTheme('light'); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-theme-dark",
+        searchTerms: ["theme", "dark", "dark mode", "appearance"],
+        title: "Theme: Dark",
+        description: "Switch to dark appearance",
+        icon: <Moon className="size-4 text-muted-foreground/80" />,
+        badge: theme === 'dark' ? 'Active' : undefined,
+        run: () => { setTheme('dark'); setOpen(false) },
+      },
+      // ── Theme Variant ────────────────────────────────────────────────
+      ...themeVariants.map(v => ({
+        kind: "action" as const,
+        value: `setting-variant-${v.id}`,
+        searchTerms: ["variant", "theme variant", "color scheme", v.name.toLowerCase()],
+        title: `Theme: ${v.name}`,
+        description: `Use the ${v.name} color preset`,
+        icon: <Palette className="size-4 text-muted-foreground/80" />,
+        badge: themeVariant === v.id ? 'Active' : undefined,
+        run: () => { setThemeVariant(v.id); setOpen(false) },
+      })),
+      // ── Leader Hints ─────────────────────────────────────────────────
+      {
+        kind: "action",
+        value: "setting-leader-disabled",
+        searchTerms: ["leader hints", "leader disabled", "hints off", "keybinding hints"],
+        title: "Leader Hints: Off",
+        description: "Hide keybinding sequence hints",
+        icon: <ToggleLeft className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().leaderHintMode === 'disabled' ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setLeaderHintMode('disabled'); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-leader-compact",
+        searchTerms: ["leader hints", "leader compact", "hints compact", "keybinding hints"],
+        title: "Leader Hints: Compact",
+        description: "Show compact keybinding hints",
+        icon: <Monitor className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().leaderHintMode === 'compact' ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setLeaderHintMode('compact'); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-leader-full",
+        searchTerms: ["leader hints", "leader full", "hints full", "keybinding hints"],
+        title: "Leader Hints: Full",
+        description: "Show detailed keybinding hints",
+        icon: <ToggleRight className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().leaderHintMode === 'full' ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setLeaderHintMode('full'); setOpen(false) },
+      },
+      // ── Border Size ──────────────────────────────────────────────────
+      {
+        kind: "action",
+        value: "setting-border-none",
+        searchTerms: ["border", "border size", "border none", "no border"],
+        title: "Border Size: None",
+        description: "No pane borders",
+        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80 opacity-50" />,
+        badge: useSettingsStore.getState().borderSize === 0 ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setBorderSize(0); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-border-thin",
+        searchTerms: ["border", "border size", "border thin", "thin border"],
+        title: "Border Size: Thin",
+        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().borderSize === 1 ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setBorderSize(1); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-border-normal",
+        searchTerms: ["border", "border size", "border normal", "normal border"],
+        title: "Border Size: Normal",
+        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().borderSize === 2 ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setBorderSize(2); setOpen(false) },
+      },
+      {
+        kind: "action",
+        value: "setting-border-thick",
+        searchTerms: ["border", "border size", "border thick", "thick border"],
+        title: "Border Size: Thick",
+        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        badge: useSettingsStore.getState().borderSize === 3 ? 'Active' : undefined,
+        run: () => { useSettingsStore.getState().setBorderSize(3); setOpen(false) },
+      },
+    ]
+    result.push({ value: "settings", label: "Settings", items: settingsItems })
+
     if (presetItems.length > 0) result.push({ value: 'launch-presets', label: 'Launch Presets', items: presetItems })
     if (actionItems.length > 0) result.push({ value: 'addon-actions', label: 'Addon Actions', items: actionItems })
 
@@ -916,6 +1115,10 @@ function CommandPaletteContent({
     setOpen,
     setSettingsOpen,
     setSettingsTab,
+    theme,
+    setTheme,
+    themeVariant,
+    setThemeVariant,
     bindings,
     keybindingEngine,
   ])

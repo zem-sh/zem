@@ -9,6 +9,8 @@ pub struct Tab {
     pub icon: Option<String>,
     pub position: u32,
     pub pinned: bool,
+    /// The layout engine that arranges this tab's panes (e.g. `tiling`).
+    pub layout_type: String,
     pub created_at: String,
     pub updated_at: String,
 }

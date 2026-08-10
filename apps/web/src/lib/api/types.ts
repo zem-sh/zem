@@ -9,11 +9,8 @@ export interface CreatePaneArgs {
   cwd?: string
   icon?: string
   description?: string
-  width: number
-  height: number
-  position: number
-  column_idx: number
-  row_idx: number
+  /** The new pane's column width (defaults to 0.5 server-side). */
+  width?: number
 }
 
 export interface Pane {
@@ -32,7 +29,8 @@ export interface Pane {
   width: number | null
   height: number | null
   position: number
-  column_idx: number
+  /** The pane's column (null = not placed in a column, e.g. future floating panes). */
+  column_id: number | null
   row_idx: number
   extra: any
   collection: string | null
@@ -58,7 +56,8 @@ export interface PaneMeta {
   width: number | null
   height: number | null
   position: number
-  column_idx: number
+  /** The pane's column (null = not placed in a column, e.g. future floating panes). */
+  column_id: number | null
   row_idx: number
   extra: any
   collection: string | null
@@ -91,9 +90,32 @@ export interface Tab {
   icon: string | null
   position: number
   pinned: boolean
+  layout_type: string
   created_at: string
   updated_at: string
 }
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+/** A column in a tab's layout (server-side, from the `columns` table). */
+export interface LayoutColumn {
+  id: number
+  tab_id: number
+  position: number
+  width: number
+  created_at: string
+  updated_at: string
+}
+
+/** A tab's complete layout state as returned by the layout API. */
+export interface LayoutSnapshot {
+  tab_id: number
+  layout_type: string
+  columns: LayoutColumn[]
+  panes: PaneMeta[]
+  focused_pane_id: number | null
+}
+
 
 export interface Task {
   name: string

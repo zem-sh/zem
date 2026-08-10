@@ -3,6 +3,7 @@ use zem_addon_sdk::Action;
 /// Branch selector — clicking opens a branch picker.
 pub fn git_branch() -> Action {
     Action::new("git_branch")
+        .location("statusbar-right")
         .title("Git Branch")
         .icon("nerd:code-branch")
         .description("Current git branch name")
@@ -22,6 +23,7 @@ pub fn git_branch() -> Action {
 /// Change counter — clicking opens the version-control pane.
 pub fn git_changes() -> Action {
     Action::new("git_changes")
+        .location("statusbar-right")
         .read_only()
         .title("Git Changes")
         .icon("nerd:pencil")
@@ -36,6 +38,7 @@ pub fn git_changes() -> Action {
 /// Ahead/behind indicator — read-only, no handler needed.
 pub fn git_remote_status() -> Action {
     Action::new("git_remote_status")
+        .location("statusbar-right")
         .title("Remote Status")
         .icon("nerd:cloud-upload-alt")
         .description("Ahead/behind vs upstream branch")

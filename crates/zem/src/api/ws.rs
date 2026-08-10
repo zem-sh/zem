@@ -102,6 +102,7 @@ async fn handle_events(
                             "pane_id": 0,
                             "cwd": cwd,
                             "workspace_id": ws_id,
+                            "project_id": project_id,
                         }),
                     )
                     .await;

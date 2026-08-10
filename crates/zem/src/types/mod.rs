@@ -1,3 +1,4 @@
+mod column;
 mod event;
 mod pane;
 pub mod preset;
@@ -8,6 +9,7 @@ mod user;
 mod variable;
 mod workspace;
 
+pub use column::*;
 pub use event::*;
 pub use pane::*;
 pub use preset::*;

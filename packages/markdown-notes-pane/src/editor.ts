@@ -18,7 +18,7 @@ import { history, historyKeymap } from '@codemirror/commands'
 import { codeBlockPlugin } from './code-block'
 import { calloutPlugin } from './callout'
 import { useNotesSettings } from './settings'
-import { vim } from '@replit/codemirror-vim'
+import { vim, Vim } from '@replit/codemirror-vim'
 import { autoCloseInputHandler } from './auto-close'
 
 const externalUpdate = Annotation.define<boolean>()
@@ -618,6 +618,13 @@ export function useMarkdownEditor(
     })
     viewRef.current = view
     view.focus()
+    // Alias yank / delete / paste to the + register so they sync with
+    // the system clipboard (the library already does the clipboard I/O
+    // for "+y / "+p — we just make bare y/p use it automatically).
+    for (const ctx of ['normal', 'visual'] as const) {
+      for (const op of ['y', 'd']) Vim.noremap(op, `"+${op}`, ctx)
+    }
+    for (const op of ['p', 'P']) Vim.noremap(op, `"+${op}`, 'normal')
     return () => {
       view.destroy()
       viewRef.current = null

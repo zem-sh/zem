@@ -7,6 +7,7 @@ pub(crate) mod context;
 mod environment;
 pub mod guard;
 pub mod helpers;
+mod layout;
 pub(crate) mod log_layer;
 pub mod middleware;
 mod notification;
@@ -63,11 +64,19 @@ pub use context::AppContext;
         tab::delete_tab,
         tab::clone_tab,
         pane::list_panes,
-        pane::create_pane,
         pane::get_pane,
         pane::update_pane,
         pane::delete_pane,
         pane::clone_pane,
+        layout::get_layout,
+        layout::create_pane,
+        layout::split_pane,
+        layout::close_pane,
+        layout::move_pane,
+        layout::resize_pane,
+        layout::resize_column,
+        layout::drop_pane,
+        layout::focus_pane,
         environment::list_environments,
         environment::create_environment,
         environment::delete_environment,
@@ -152,6 +161,7 @@ pub async fn serve(
         .nest("/api/addon", addon::router())
         .nest("/api/collection", collection::router())
         .nest("/api/preset", preset::router())
+        .nest("/api/layout", layout::router())
         .nest("/api/admin", admin::router())
         .nest("/api/auth", token::router())
         .nest("/ws", ws::router())

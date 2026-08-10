@@ -83,13 +83,33 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     return () => window.removeEventListener('addon_action_updated', handler)
   }, [item.addon_id, item.item_id, workspaceId, loadAddonAction])
 
+  const handleActionResponse = (data: unknown) => {
+    const response = data as { open_pane?: string; params?: Record<string, unknown>; focus_pane_id?: number; error?: string } | null
+    if (response?.focus_pane_id) {
+      useLayoutStore.getState().focusPaneById(response.focus_pane_id)
+      if (response.params) {
+        window.dispatchEvent(new CustomEvent('pane-action', {
+          detail: { paneId: response.focus_pane_id, action: 'params', params: response.params },
+        }))
+      }
+      return true
+    }
+    if (response?.open_pane) {
+      // Server already checked for an existing matching pane (by noteId, etc.)
+      // and decided none exists — create a new one, don't recycle.
+      window.dispatchEvent(new CustomEvent('pane:new-tile', {
+        detail: { kind: response.open_pane, params: response.params },
+      }))
+      return true
+    }
+    return false
+  }
+
   const handleClick = async () => {
     if (!statusData?.action || statusData.action.type !== 'click') return
     try {
       const { ERR_ADDON_PROCESS_DEAD } = await import('@/lib/api/types')
-      const result = await addonApi.execute(item.addon_id, item.item_id, {})
-      const actionResult = result.data as { open_pane?: string; params?: Record<string, unknown> } | null
-      const openPane = actionResult?.open_pane
+      const result = await addonApi.execute(item.addon_id, item.item_id, {}, useLayoutStore.getState().focusedPaneId ?? undefined)
       if (!result.success && result.error) {
         // React to the coded error instead of parsing message text: a dead
         // addon is a host condition, distinct from a handler-level failure.
@@ -98,8 +118,8 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
         } else {
           showToast({ title: result.error.message, status: 'error', duration: 5000 })
         }
-      } else if (openPane) {
-        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: openPane, params: actionResult?.params, focusExisting: true } }))
+      } else {
+        handleActionResponse(result.data)
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })
@@ -109,9 +129,12 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   const handleSelect = async (value: string) => {
     if (!statusData?.action || statusData.action.type !== 'select') return
     try {
-      const result = await addonApi.execute(item.addon_id, item.item_id, { format: value })
+      const result = await addonApi.execute(item.addon_id, item.item_id, { format: value }, useLayoutStore.getState().focusedPaneId ?? undefined)
       if (!result.success && result.error) {
-        showToast({ title: 'Checkout Branch Error', description: result.error.message, status: 'error', duration: 5000 })
+        showToast({ title: 'Action Error', description: result.error.message, status: 'error', duration: 5000 })
+      } else if (!handleActionResponse(result.data)) {
+        // The select handler also passes the chosen value as the `name` so the
+        // pane that gets opened knows which note was picked.
       }
     } catch (e) {
       showToast({ title: String(e), status: 'error', duration: 5000 })

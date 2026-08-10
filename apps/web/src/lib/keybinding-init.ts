@@ -1,7 +1,7 @@
 import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type KeyChord, type KeySeq } from '@zem/keybinding'
 import { paneRegistry } from '@zem/pane'
 import type { PaneBinding } from '@zem/pane'
-import { useLayoutStore, getActivePanes, getActiveColumns } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
 import { deletePane, deleteProject, createProject } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
@@ -285,8 +285,12 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
         if (ci > 0) {
           const prevCol = getActiveColumns(w)[ci - 1]!
-          const prevPanes = getActivePanes(w).filter(p => p.columnId === prevCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
-          if (prevPanes.length > 0) s.focusPaneById(prevPanes[0]!.id)
+          // Return to the row last focused in this column (clamped to its
+          // height); fall back to the focused pane's row on first visit.
+          const remembered = s.columnRows[prevCol.id]
+          const row = remembered !== undefined ? remembered : pane.rowIndex
+          const target = paneAtSameRow(getActivePanes(w), prevCol.id, row)
+          if (target) s.focusPaneById(target.id)
         }
       },
     },
@@ -305,8 +309,12 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
         if (ci < getActiveColumns(w).length - 1) {
           const nextCol = getActiveColumns(w)[ci + 1]!
-          const nextPanes = getActivePanes(w).filter(p => p.columnId === nextCol.id).sort((a, b) => a.rowIndex - b.rowIndex)
-          if (nextPanes.length > 0) s.focusPaneById(nextPanes[0]!.id)
+          // Return to the row last focused in this column (clamped to its
+          // height); fall back to the focused pane's row on first visit.
+          const remembered = s.columnRows[nextCol.id]
+          const row = remembered !== undefined ? remembered : pane.rowIndex
+          const target = paneAtSameRow(getActivePanes(w), nextCol.id, row)
+          if (target) s.focusPaneById(target.id)
         }
       },
     },

@@ -279,6 +279,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
                                     "pane_id": 0,
                                     "cwd": cwd,
                                     "workspace_id": ws.id,
+                                    "project_id": project_id,
                                 }),
                             )
                             .await;

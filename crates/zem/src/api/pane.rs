@@ -6,15 +6,11 @@ use serde::Deserialize;
 use std::sync::Arc;
 use utoipa::IntoParams;
 
-use super::api_types::{
-    ApiResponse, CreatePaneBody, ListResponse, UpdatePaneBody, UpdatePaneCollectionsBody,
-};
+use super::api_types::{ApiResponse, ListResponse, UpdatePaneBody, UpdatePaneCollectionsBody};
 use super::collection::CollectionResolver;
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{
-    bad_request, get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result,
-};
+use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::constant::strings::PANE_KIND_TERMINAL;
@@ -22,7 +18,7 @@ use crate::types::{Pane, PaneMeta, PaneStatus};
 
 pub fn router() -> Router<()> {
     Router::new()
-        .route("/", get(list_panes).post(create_pane))
+        .route("/", get(list_panes))
         .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
         .route("/{id}/extra", get(get_pane_extra))
         .route("/{id}/status", get(get_pane_status))
@@ -116,101 +112,6 @@ pub async fn get_pane_status(
     }))
 }
 
-#[utoipa::path(post, path = "/api/pane", tag = "panes",
-    request_body = CreatePaneBody,
-    responses((status = 201, body = ApiResponse<Pane>))
-)]
-pub async fn create_pane(
-    Extension(ctx): Extension<Arc<AppContext>>,
-    auth: AuthUser,
-    Json(body): Json<CreatePaneBody>,
-) -> Result<(StatusCode, Json<ApiResponse<Pane>>)> {
-    let ws_id = get_workspace_id_for_tab(&ctx.db, body.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
-    if !ctx.addon_manager.has_pane_kind(&body.kind) {
-        return Err(bad_request(format!("unknown pane kind '{}'", body.kind)));
-    }
-
-    let kind = body.kind.clone();
-    let mut pane = Pane::new(body.tab_id, kind, body.name);
-    // An explicit (non-empty) icon wins; otherwise the addon's declared
-    // default for this pane kind is applied so new panes always carry a
-    // relevant icon.
-    pane.icon = body
-        .icon
-        .filter(|icon| !icon.is_empty())
-        .or_else(|| ctx.addon_manager.default_pane_icon(&body.kind));
-    pane.description = body.description;
-    // The working directory is resolved server-side: use the explicit cwd when
-    // given, otherwise fall back to the project's resolved working directory
-    // (manual cwd → temp_cwd → base_directory → workspace base).
-    pane.cwd = if body.cwd.as_deref().map(|c| !c.is_empty()).unwrap_or(false) {
-        body.cwd.clone()
-    } else {
-        let project_id = ctx
-            .db
-            .get_tab(body.tab_id)
-            .await
-            .ok()
-            .flatten()
-            .map(|t| t.project_id);
-        match project_id {
-            Some(pid) => super::helpers::resolve_project_cwd(&ctx.db, pid).await,
-            None => None,
-        }
-    };
-    pane.width = body.width;
-    pane.height = body.height;
-    pane.column_idx = body.column_idx.unwrap_or(0);
-    pane.row_idx = body.row_idx.unwrap_or(0);
-    pane.position = body.position.unwrap_or(0);
-    pane.collection = body.collection;
-    if let Some(extra_str) = &body.extra {
-        if let Ok(extra_val) = serde_json::from_str(extra_str) {
-            pane.extra = extra_val;
-        }
-    }
-
-    let mut pane = ctx.db.upsert_pane(&pane).await?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-
-    let resolver = CollectionResolver::load(&ctx).await?;
-    pane.collections = resolver.resolve(
-        &ctx,
-        pane.id,
-        &pane.kind,
-        pane.cwd.as_deref(),
-        &pane.name,
-        &pane.status.to_string(),
-        &pane.extra,
-        pane.collection.as_deref(),
-        ws_id,
-    );
-
-    let event_payload = serde_json::json!({
-        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
-    });
-    ctx.addon_manager
-        .fire_app_event("pane_created", &event_payload)
-        .await;
-    ctx.broadcast_event("pane_created", &event_payload, ws_id);
-
-    tracing::info!(
-        pane_id = pane.id,
-        tab_id = pane.tab_id,
-        kind = %pane.kind,
-        name = %pane.name,
-        user = %auth.username,
-        "pane created"
-    );
-
-    Ok((StatusCode::CREATED, Json(ApiResponse { data: pane })))
-}
-
 #[utoipa::path(get, path = "/api/pane/{id}", tag = "panes",
     responses((status = 200, body = ApiResponse<Pane>), (status = 404))
 )]
@@ -285,21 +186,6 @@ pub async fn update_pane(
     if let Some(status) = body.status {
         pane.status = status.parse().unwrap_or(PaneStatus::Idle);
     }
-    if let Some(w) = body.width {
-        pane.width = Some(w);
-    }
-    if let Some(h) = body.height {
-        pane.height = Some(h);
-    }
-    if let Some(p) = body.position {
-        pane.position = p;
-    }
-    if let Some(c) = body.column_idx {
-        pane.column_idx = c;
-    }
-    if let Some(r) = body.row_idx {
-        pane.row_idx = r;
-    }
     if let Some(extra_str) = body.extra {
         if let Ok(extra) = serde_json::from_str(&extra_str) {
             pane.extra = extra;
@@ -368,6 +254,9 @@ pub async fn delete_pane(
 
     let _ = ctx.addon_manager.on_destroy(&pane_kind, id, "user").await;
     ctx.db.delete_pane(id).await?;
+
+    // The layout engine keeps no empty columns around.
+    let _ = ctx.db.delete_empty_columns(tab_id).await;
 
     let event_payload =
         serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });

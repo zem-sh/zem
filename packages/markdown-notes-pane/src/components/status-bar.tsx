@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { BookOpen, Check, Circle, Database, HardDrive, LoaderCircle, Type } from 'lucide-react'
+import { AlertCircle, Database, HardDrive, LoaderCircle, PenLine } from 'lucide-react'
 import { cn } from '../utils'
 import type { StorageKind } from '../types'
 
@@ -56,10 +56,23 @@ export function StatusBar({ storage, status, error, dirty, saving, noteCount, co
         </div>
       </div>
 
-      <div className={cn(pillClass, 'gap-2 shrink-0')}>
-        {storage === 'database' ? <Database className="size-3.5" /> : <HardDrive className="size-3.5" />}
-        <span className="text-foreground/50">·</span>
-        <span><span className="text-primary">{noteCount}</span> note{noteCount === 1 ? '' : 's'}</span>
+      <div className='flex items-center gap-2 shrink-0 min-w-0'>
+        {error ? (
+          <span className="shrink-0 text-red-400 flex items-center gap-1" title={error}>
+            <AlertCircle className="size-3.5" />
+            <span className="notes-status-message max-w-[12rem]">{error}</span>
+          </span>
+        ) : saving ? (
+          <span className="shrink-0 flex items-center gap-1.5">
+            <LoaderCircle className="size-3.5 animate-spin" />
+          </span>
+        ) : <></>}
+
+        <div className={cn(pillClass, 'gap-2')}>
+          {storage === 'database' ? <Database className="size-3.5" /> : <HardDrive className="size-3.5" />}
+          <span className="text-foreground/50">·</span>
+          <span><span className="text-primary">{noteCount}</span> note{noteCount === 1 ? '' : 's'}</span>
+        </div>
       </div>
     </div>
   )

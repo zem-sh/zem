@@ -30,7 +30,7 @@ export function Index() {
           onHoverChange={setHoveredTabBar}
         />
       )}
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 mt-2">
         <TilingLayout />
       </div>
       {!zen && (

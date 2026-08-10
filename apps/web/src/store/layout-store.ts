@@ -3,55 +3,131 @@ import { create } from 'zustand'
 // ─── Re-export types & helpers for backward compatibility ─────────────────────
 export type { PaneKind, Column, Pane, Tab, Project, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag } from './layout-types'
 export type { OverviewSelection } from './layout-types'
-export { getActiveColumns, getActivePanes, newColumnId, makePane } from './layout-helpers'
+export { getActiveColumns, getActivePanes, paneAtSameRow } from './layout-helpers'
 
 // ─── Internal imports ────────────────────────────────────────────────────────
 import type { Column, Pane, Tab, Project, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag, OverviewSelection } from './layout-types'
 import {
   getActiveTab,
   getColumnPanes,
-  newColumnId,
+  findTabForPane,
+  nearestPane,
 } from './layout-helpers'
+import { layoutApi } from '@/lib/api'
+import type { LayoutSnapshot } from '@/lib/api'
 
-// ─── Persist helpers (private to this module) ────────────────────────────────
-import { paneApi } from '@/lib/api'
-import { invalidateQueries } from '@/lib/queries'
+// ─── Snapshot application ────────────────────────────────────────────────────
+//
+// The layout is server-authoritative. Every mutation returns a fresh
+// `LayoutSnapshot`; applying it locally gives zero-latency convergence
+// without a refetch, and `layout_changed` events from other clients apply
+// the same path.
 
-async function persistTabPanes(tabId: number, paneIds: number[]) {
-  const s = useLayoutStore.getState()
-  const project = s.projects[s.focusedWs]
-  if (!project) return
-  const tab = getActiveTab(project)
-  if (!tab || tab.id !== tabId) return
-  const updates: Promise<unknown>[] = []
-  for (const pid of paneIds) {
-    const pane = tab.panes.find(p => p.id === pid)
-    if (!pane) continue
-    const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
-    if (colIdx === -1) continue
-    const col = tab.columns[colIdx]
-    updates.push(paneApi.update(pane.id, {
-      columnIdx: colIdx,
-      rowIdx: pane.rowIndex,
-      height: pane.height,
-      width: col?.width,
+/** Map a server layout snapshot onto the store's project tree. */
+export function applyLayoutSnapshot(snap: LayoutSnapshot) {
+  const columns: Column[] = snap.columns.map(c => ({ id: c.id, width: c.width }))
+  const panes: Pane[] = snap.panes.map(p => ({
+    id: p.id,
+    tabId: p.tab_id,
+    title: p.resolved_name ?? p.name ?? '',
+    kind: p.kind,
+    icon: p.icon,
+    cwd: p.cwd ?? undefined,
+    extra: p.extra && typeof p.extra === 'object' ? (p.extra as Record<string, unknown>) : undefined,
+    columnId: p.column_id ?? 0,
+    rowIndex: p.row_idx,
+    height: p.height ?? 1,
+  }))
+
+  useLayoutStore.setState(s => {
+    let tabExists = false
+    const projects = s.projects.map(w => ({
+      ...w,
+      tabs: w.tabs.map(t => {
+        if (t.id !== snap.tab_id) return t
+        tabExists = true
+        return { ...t, columns, panes }
+      }),
     }))
-  }
-  await Promise.allSettled(updates)
-  invalidateQueries({ queryKey: ['panes', tabId] })
+    if (!tabExists) return s
+
+    // Follow server focus only when it points at the focused project's active
+    // tab (the workspace focus may reference another tab).
+    const focusedProject = projects[s.focusedWs]
+    const activeTab = focusedProject ? getActiveTab(focusedProject) : undefined
+    let focusedPaneId = s.focusedPaneId
+    let columnRows = s.columnRows
+    if (activeTab && activeTab.id === snap.tab_id) {
+      const snapFocus = snap.focused_pane_id
+      if (snapFocus != null && snap.panes.some(p => p.id === snapFocus)) {
+        focusedPaneId = snapFocus
+      } else if (focusedPaneId != null && !activeTab.panes.some(p => p.id === focusedPaneId)) {
+        // The focused pane was removed (closed) and the server carried no
+        // focus here (e.g. the workspace focus raced ahead): fall back to the
+        // pane spatially nearest to where the closed pane was — not the
+        // top-left of the tab.
+        const prevTab = s.projects[s.focusedWs] ? getActiveTab(s.projects[s.focusedWs]!) : undefined
+        const prevPane = prevTab?.panes.find(p => p.id === focusedPaneId)
+        if (prevPane) {
+          const prevColIdx = prevTab!.columns.findIndex(c => c.id === prevPane.columnId)
+          const srcColIdx = prevColIdx < 0 ? activeTab.columns.length : prevColIdx
+          focusedPaneId = nearestPane(activeTab, srcColIdx, prevPane.rowIndex)
+        } else {
+          focusedPaneId = activeTab.panes[0]?.id ?? null
+        }
+      }
+      // Server-driven focus also updates the per-column row memory.
+      const focusedPane = activeTab.panes.find(p => p.id === focusedPaneId)
+      if (focusedPane?.columnId) {
+        columnRows = { ...columnRows, [focusedPane.columnId]: focusedPane.rowIndex }
+      }
+    }
+    return { projects, focusedPaneId, columnRows }
+  })
 }
 
-async function persistColumnWidth(tabId: number, columnId: string) {
+/** Locate the tab + project a pane belongs to in the current store state. */
+function findPaneTab(paneId: number): { wsIdx: number; tab: Tab } | null {
   const s = useLayoutStore.getState()
-  const project = s.projects[s.focusedWs]
-  if (!project) return
-  const tab = getActiveTab(project)
-  if (!tab || tab.id !== tabId) return
-  const col = tab.columns.find(c => c.id === columnId)
-  if (!col) return
-  const colPaneIds = tab.panes.filter(p => p.columnId === columnId).map(p => p.id)
-  await Promise.allSettled(colPaneIds.map(pid => paneApi.update(pid, { width: col.width })))
-  invalidateQueries({ queryKey: ['panes', tabId] })
+  for (let wi = 0; wi < s.projects.length; wi++) {
+    const project = s.projects[wi]
+    if (!project) continue
+    const tab = findTabForPane(project, paneId)
+    if (tab) return { wsIdx: wi, tab }
+  }
+  return null
+}
+
+function dispatchMove(wsIdx: number, paneId: number, direction: 'left' | 'right' | 'up' | 'down') {
+  const project = useLayoutStore.getState().projects[wsIdx]
+  const tab = project ? findTabForPane(project, paneId) : undefined
+  if (!tab) return
+  layoutApi.movePane(tab.id, paneId, direction)
+    .then(applyLayoutSnapshot)
+    .catch(err => {
+      console.error(`[layout] move ${direction} failed:`, err)
+      refreshTabLayout(tab.id)
+    })
+}
+
+function dispatchResizePane(wsIdx: number, paneId: number, height: number) {
+  const project = useLayoutStore.getState().projects[wsIdx]
+  const tab = project ? findTabForPane(project, paneId) : undefined
+  if (!tab) return
+  layoutApi.resizePane(tab.id, paneId, height)
+    .then(applyLayoutSnapshot)
+    .catch(err => {
+      // Revert the local resize preview to the authoritative server state.
+      console.error('[layout] resize pane failed:', err)
+      refreshTabLayout(tab.id)
+    })
+}
+
+/** Refetch a tab's authoritative layout and apply it (reverts local previews). */
+function refreshTabLayout(tabId: number) {
+  layoutApi.get(tabId)
+    .then(applyLayoutSnapshot)
+    .catch(() => {})
 }
 
 // ─── Store interface ──────────────────────────────────────────────────────────
@@ -60,6 +136,8 @@ interface LayoutState {
   projects: Project[]
   focusedWs: number
   focusedPaneId: number | null
+  /** Per-column remembered focus row: columnId → last focused row index. */
+  columnRows: Record<number, number>
 
   // Drag state
   dragState: DragState | null
@@ -76,15 +154,15 @@ interface LayoutState {
 
   // ── Pane actions
   focusPaneById: (paneId: number) => void
-  focusNewPane: (projectId: number, columnId: string, rowIndex: number, paneId: number) => void
+  focusNewPane: (projectId: number, columnId: number, rowIndex: number, paneId: number) => void
 
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
   setColumnResizeDrag: (drag: ColumnResizeDrag | null) => void
   applyPaneResize: (wsIdx: number, paneId: number, newHeight: number) => void
-  applyColumnResize: (wsIdx: number, columnId: string, newWidth: number) => void
+  applyColumnResize: (wsIdx: number, columnId: number, newWidth: number) => void
   commitResize: () => void
-  setColumnWidth: (wsIdx: number, columnId: string, newWidth: number) => void
+  setColumnWidth: (wsIdx: number, columnId: number, newWidth: number) => void
   adjustPaneHeight: (wsIdx: number, paneId: number, delta: number) => void
 
   // ── Pane reorder actions
@@ -95,7 +173,7 @@ interface LayoutState {
 
   // ── Drag reorder actions
   reorderProjects: (fromIndex: number, toIndex: number) => void
-  reorderInColumn: (wsIdx: number, columnId: string, fromRow: number, toRow: number) => void
+  reorderInColumn: (wsIdx: number, columnId: number, fromRow: number, toRow: number) => void
 
   // ── Drag & drop
   setDragState: (drag: DragState | null) => void
@@ -121,6 +199,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     projects: [],
     focusedWs: 0,
     focusedPaneId: null,
+    columnRows: {},
     dragState: null,
     dragTarget: null,
     paneResizeDrag: null,
@@ -159,18 +238,25 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
     // ── Pane ────────────────────────────────────────────────────────────────
 
-    focusPaneById: (paneId) =>
+    focusPaneById: (paneId) => {
+      let changed = false
       set(s => {
         if (s.focusedPaneId === paneId) return s
         for (let wi = 0; wi < s.projects.length; wi++) {
           const w = s.projects[wi]
           if (!w) continue
           for (const tab of w.tabs) {
-            const pi = tab.panes.findIndex(p => p.id === paneId)
-            if (pi !== -1) {
+            const pane = tab.panes.find(p => p.id === paneId)
+            if (pane) {
+              changed = true
               return {
                 focusedWs: wi,
                 focusedPaneId: paneId,
+                // Remember this column's focus row so returning to it later
+                // lands back here instead of the first pane.
+                columnRows: pane.columnId
+                  ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
+                  : s.columnRows,
                 projects: s.projects.map((ww, wii) =>
                   wii === wi ? { ...ww, focusedTabId: tab.id } : ww
                 ),
@@ -179,7 +265,14 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           }
         }
         return s
-      }),
+      })
+      // Mirror focus to the server so remote clients follow (fire-and-forget).
+      if (!changed) return
+      const located = findPaneTab(paneId)
+      if (located) {
+        layoutApi.focus(located.tab.id, paneId).catch(() => {})
+      }
+    },
 
     focusNewPane: (projectId, _columnId, _rowIndex, paneId) =>
       set(s => {
@@ -208,40 +301,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     },
     setColumnResizeDrag: (drag) => set({ columnResizeDrag: drag }),
 
-    commitResize: () => {
-      const { resizingPaneIds, paneResizeDrag, columnResizeDrag } = get()
-
-      if (resizingPaneIds.size > 0) {
-        const drag = paneResizeDrag || columnResizeDrag
-        if (drag) {
-          const project = get().projects[drag.wsIdx]
-          if (project) {
-            const tab = getActiveTab(project)
-            if (tab) {
-              for (const pid of resizingPaneIds) {
-                persistTabPanes(tab.id, [pid])
-              }
-              if (columnResizeDrag) {
-                persistColumnWidth(tab.id, columnResizeDrag.columnId)
-              }
-            }
-          }
-        }
-        set({ resizingPaneIds: new Set() })
-        return
-      }
-
-      if (!paneResizeDrag && columnResizeDrag) {
-        const project = get().projects[columnResizeDrag.wsIdx]
-        if (project) {
-          const tab = getActiveTab(project)
-          if (tab) {
-            persistColumnWidth(tab.id, columnResizeDrag.columnId)
-          }
-        }
-      }
-    },
-
+    /** Live preview — local only. The authoritative commit happens in `commitResize`. */
     applyPaneResize: (wsIdx, paneId, newHeight) => {
       set(s => ({
         projects: s.projects.map((w, wi) => {
@@ -258,6 +318,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }))
     },
 
+    /** Live preview — local only. */
     applyColumnResize: (wsIdx, columnId, newWidth) => {
       set(s => ({
         projects: s.projects.map((w, wi) => {
@@ -274,40 +335,81 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }))
     },
 
+    /** Commit a finished resize: one atomic server call replacing the old N per-pane PUTs. */
+    commitResize: () => {
+      const { paneResizeDrag, columnResizeDrag, resizingPaneIds } = get()
+      const s = get()
+
+      if (paneResizeDrag) {
+        const { wsIdx, paneId } = paneResizeDrag
+        const project = s.projects[wsIdx]
+        const tab = project ? getActiveTab(project) : undefined
+        const pane = tab?.panes.find(p => p.id === paneId)
+        if (tab && pane) {
+          dispatchResizePane(wsIdx, paneId, pane.height)
+        }
+      } else if (columnResizeDrag) {
+        const { wsIdx, columnId } = columnResizeDrag
+        const project = s.projects[wsIdx]
+        const tab = project ? getActiveTab(project) : undefined
+        const col = tab?.columns.find(c => c.id === columnId)
+        if (tab && col) {
+          layoutApi.resizeColumn(tab.id, columnId, col.width)
+            .then(applyLayoutSnapshot)
+            .catch(err => {
+              console.error('[layout] resize column failed:', err)
+              refreshTabLayout(tab.id)
+            })
+        }
+      }
+
+      set({ resizingPaneIds: new Set(), paneResizeDrag: null, columnResizeDrag: null })
+    },
+
     setColumnWidth: (wsIdx, columnId, newWidth) => {
       get().applyColumnResize(wsIdx, columnId, newWidth)
       const project = get().projects[wsIdx]
       const tab = project ? getActiveTab(project) : undefined
-      if (tab) persistColumnWidth(tab.id, columnId)
+      if (tab) {
+        layoutApi.resizeColumn(tab.id, columnId, newWidth)
+          .then(applyLayoutSnapshot)
+          .catch(err => {
+            console.error('[layout] set column width failed:', err)
+            refreshTabLayout(tab.id)
+          })
+      }
     },
 
-    adjustPaneHeight: (wsIdx, paneId, delta) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        if (pi === -1) return s
-        const pane = tab.panes[pi]!
-        const colPanes = getColumnPanes(tab.panes, pane.columnId)
-        if (colPanes.length < 2) return s
-        const rowIdx = colPanes.findIndex(p => p.id === paneId)
-        const adjPane = rowIdx < colPanes.length - 1 ? colPanes[rowIdx + 1] : colPanes[rowIdx - 1]
-        if (!adjPane) return s
-        const newVal = pane.height + delta
-        const total = colPanes.reduce((s, p) => s + p.height, 0)
-        const min = total * 0.1
-        if (newVal < min || adjPane.height - delta < min) return s
+    adjustPaneHeight: (wsIdx, paneId, delta) => {
+      const s = get()
+      const project = s.projects[wsIdx]
+      const tab = project ? getActiveTab(project) : undefined
+      if (!tab) return
+      const pane = tab.panes.find(p => p.id === paneId)
+      if (!pane) return
+      const colPanes = getColumnPanes(tab.panes, pane.columnId)
+      if (colPanes.length < 2) return
+      const rowIdx = colPanes.findIndex(p => p.id === paneId)
+      const adjPane = rowIdx < colPanes.length - 1 ? colPanes[rowIdx + 1] : colPanes[rowIdx - 1]
+      if (!adjPane) return
+      const newVal = pane.height + delta
+      const total = colPanes.reduce((s, p) => s + p.height, 0)
+      const min = total * 0.1
+      if (newVal < min || adjPane.height - delta < min) return
+
+      set(state => {
         const panes = [...tab.panes]
+        const pi = panes.findIndex(p => p.id === paneId)
         const pi2 = panes.findIndex(p => p.id === adjPane.id)
         panes[pi] = { ...pane, height: newVal }
         panes[pi2] = { ...adjPane, height: adjPane.height - delta }
         const newTab = { ...tab, panes }
         const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        setTimeout(() => persistTabPanes(tab.id, [paneId, adjPane.id]), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs) }
-      }),
+        return { projects: state.projects.map((w, wi) => wi !== wsIdx ? w : newWs) }
+      })
+
+      dispatchResizePane(wsIdx, paneId, newVal)
+    },
 
     // ── Drag & drop ─────────────────────────────────────────────────────────
 
@@ -315,314 +417,32 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     setDragTarget: (target) => set({ dragTarget: target }),
 
     dropPane: () => {
-      const { dragState, dragTarget, projects } = get()
+      const { dragState, dragTarget } = get()
       if (!dragState || !dragTarget) {
         set({ dragState: null, dragTarget: null })
         return
       }
+      const { wsIdx, paneId } = dragState
+      const { columnId, rowIdx, zone } = dragTarget
+      set({ dragState: null, dragTarget: null })
 
-      const { wsIdx: sWs, paneId } = dragState
-      const { wsIdx: tWs, columnId: tCol, rowIdx: tRow, zone } = dragTarget
-
-      if (sWs !== tWs) {
-        set({ dragState: null, dragTarget: null })
-        return
-      }
-
-      const project = projects[sWs]
-      if (!project) { set({ dragState: null, dragTarget: null }); return }
-      const tab = getActiveTab(project)
-      if (!tab) { set({ dragState: null, dragTarget: null }); return }
-
-      const srcPi = tab.panes.findIndex(p => p.id === paneId)
-      if (srcPi === -1) { set({ dragState: null, dragTarget: null }); return }
-
-      const srcPane = tab.panes[srcPi]!
-      const srcCol = srcPane.columnId
-
-      if (srcCol === tCol) {
-        if (zone === 'left' || zone === 'right') {
-          const newColId = newColumnId()
-          const srcColIdx = tab.columns.findIndex(c => c.id === srcCol)
-          const insertIdx = zone === 'left' ? srcColIdx : srcColIdx + 1
-          const newCol: Column = { id: newColId, width: 0.5 }
-
-          const panes = [...tab.panes]
-          const srcIdx = panes.findIndex(p => p.id === paneId)
-          panes[srcIdx] = { ...panes[srcIdx]!, columnId: newColId, rowIndex: 0, height: 1 }
-
-          const remaining = getColumnPanes(panes, srcCol).filter(p => p.id !== paneId)
-          for (let i = 0; i < remaining.length; i++) {
-            const idx = panes.findIndex(p => p.id === remaining[i]!.id)
-            const existing = tab.panes.find(p => p.id === remaining[i]!.id)
-            panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
-          }
-
-          const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
-          const newTab = { ...tab, columns: newColumns, panes }
-          const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-          const affectedIds = [paneId, ...remaining.map(p => p.id)]
-          set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
-          persistTabPanes(tab.id, affectedIds)
-          return
-        }
-
-        const srcRow = srcPane.rowIndex
-        if (srcRow === tRow && zone === 'top') {
-          set({ dragState: null, dragTarget: null })
-          return
-        }
-
-        const panes = [...tab.panes]
-        const srcIdx = panes.findIndex(p => p.id === paneId)
-        panes[srcIdx] = { ...panes[srcIdx]!, rowIndex: tRow + (zone === 'bottom' ? 1 : 0) }
-
-        const colPanes = getColumnPanes(panes, tCol)
-        for (const cp of colPanes) {
-          if (cp.id === paneId) continue
-          const idx = panes.findIndex(p => p.id === cp.id)
-          let newRi = cp.rowIndex
-          if (zone === 'top' && cp.rowIndex >= tRow && cp.id !== paneId) newRi++
-          else if (zone === 'bottom' && cp.rowIndex > tRow && cp.id !== paneId) newRi++
-          if (newRi !== cp.rowIndex) panes[idx] = { ...cp, rowIndex: newRi }
-        }
-
-        const reindexed = getColumnPanes(panes, tCol)
-        const affectedIds: number[] = []
-        for (let i = 0; i < reindexed.length; i++) {
-          const idx = panes.findIndex(p => p.id === reindexed[i]!.id)
-          const existing = tab.panes.find(p => p.id === reindexed[i]!.id)
-          panes[idx] = { ...panes[idx]!, rowIndex: i, height: existing?.height ?? 1 }
-          affectedIds.push(reindexed[i]!.id)
-        }
-
-        const newTab = { ...tab, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
-        persistTabPanes(tab.id, affectedIds)
-        return
-      }
-
-      const panes = [...tab.panes]
-      const srcIdx = panes.findIndex(p => p.id === paneId)
-
-      if (zone === 'left' || zone === 'right') {
-        const newColId = newColumnId()
-        const targetColIdx = tab.columns.findIndex(c => c.id === tCol)
-        const insertIdx = zone === 'left' ? targetColIdx : targetColIdx + 1
-        const newCol: Column = { id: newColId, width: 0.5 }
-
-        panes[srcIdx] = { ...panes[srcIdx]!, columnId: newColId, rowIndex: 0, height: 1 }
-
-        const remaining = getColumnPanes(panes, srcCol).filter(p => p.id !== paneId)
-        for (let i = 0; i < remaining.length; i++) {
-          const idx = panes.findIndex(p => p.id === remaining[i]!.id)
-          const existing = tab.panes.find(p => p.id === remaining[i]!.id)
-          panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
-        }
-
-        let newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
-        if (remaining.length === 0 && tab.columns.length > 1) {
-          newColumns = newColumns.filter(c => c.id !== srcCol)
-        }
-
-        const newTab = { ...tab, columns: newColumns, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [paneId, ...remaining.map(p => p.id)]
-        set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
-        persistTabPanes(tab.id, affectedIds)
-        return
-      }
-
-      const targetColPanes = getColumnPanes(panes, tCol)
-      const insertRow = zone === 'top' ? tRow : tRow + 1
-
-      panes[srcIdx] = { ...panes[srcIdx]!, columnId: tCol, rowIndex: insertRow }
-
-      for (const tp of targetColPanes) {
-        const idx = panes.findIndex(p => p.id === tp.id)
-        if (tp.rowIndex >= insertRow && tp.id !== paneId) {
-          panes[idx] = { ...tp, rowIndex: tp.rowIndex + 1 }
-        }
-      }
-
-      const newColPanes = getColumnPanes(panes, tCol)
-      const affectedIds: number[] = []
-      for (let i = 0; i < newColPanes.length; i++) {
-        const idx = panes.findIndex(p => p.id === newColPanes[i]!.id)
-        const existing = tab.panes.find(p => p.id === newColPanes[i]!.id)
-        panes[idx] = { ...panes[idx]!, rowIndex: i, height: existing?.height ?? 1 }
-        affectedIds.push(newColPanes[i]!.id)
-      }
-
-      const srcColPanes = panes.filter(p => p.columnId === srcCol && p.id !== paneId)
-      for (const cp of srcColPanes) {
-        const idx = panes.findIndex(p => p.id === cp.id)
-        if (idx !== -1) {
-          const existing = tab.panes.find(p => p.id === cp.id)
-          panes[idx] = { ...panes[idx]!, height: existing?.height ?? 1 }
-        }
-      }
-      let newColumns = tab.columns
-      if (srcColPanes.length === 0 && tab.columns.length > 1) {
-        newColumns = tab.columns.filter(c => c.id !== srcCol)
-      }
-
-      const newTab = { ...tab, columns: newColumns, panes }
-      const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-      set({ projects: [...projects.slice(0, sWs), newWs, ...projects.slice(sWs + 1)], focusedPaneId: paneId, dragState: null, dragTarget: null })
-      persistTabPanes(tab.id, affectedIds)
+      const project = get().projects[wsIdx]
+      const tab = project ? findTabForPane(project, paneId) : undefined
+      if (!tab) return
+      layoutApi.drop(tab.id, { pane_id: paneId, column_id: columnId, row: rowIdx, zone })
+        .then(applyLayoutSnapshot)
+        .catch(err => {
+          console.error('[layout] drop failed:', err)
+          refreshTabLayout(tab.id)
+        })
     },
 
     // ── Pane reorder ────────────────────────────────────────────────────────
 
-    movePaneUp: (wsIdx, paneId) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        if (pi === -1) return s
-        const pane = tab.panes[pi]!
-        const colPanes = getColumnPanes(tab.panes, pane.columnId)
-        const rowIdx = colPanes.findIndex(p => p.id === paneId)
-        if (rowIdx <= 0) return s
-        const above = colPanes[rowIdx - 1]!
-        const panes = [...tab.panes]
-        panes[pi] = { ...pane, rowIndex: rowIdx - 1 }
-        const ai = panes.findIndex(p => p.id === above.id)
-        panes[ai] = { ...above, rowIndex: rowIdx }
-        const newTab = { ...tab, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [paneId, above.id]
-        setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-      }),
-
-    movePaneDown: (wsIdx, paneId) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        if (pi === -1) return s
-        const pane = tab.panes[pi]!
-        const colPanes = getColumnPanes(tab.panes, pane.columnId)
-        const rowIdx = colPanes.findIndex(p => p.id === paneId)
-        if (rowIdx >= colPanes.length - 1) return s
-        const below = colPanes[rowIdx + 1]!
-        const panes = [...tab.panes]
-        panes[pi] = { ...pane, rowIndex: rowIdx + 1 }
-        const bi = panes.findIndex(p => p.id === below.id)
-        panes[bi] = { ...below, rowIndex: rowIdx }
-        const newTab = { ...tab, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [paneId, below.id]
-        setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-      }),
-
-    movePaneLeft: (wsIdx, paneId) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        if (pi === -1) return s
-        const pane = tab.panes[pi]!
-        const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
-        const srcColPanes = getColumnPanes(tab.panes, pane.columnId)
-        const panes = [...tab.panes]
-        if (srcColPanes.length > 1) {
-          const newColId = newColumnId()
-          const newCol: Column = { id: newColId, width: 0.5 }
-          const insertIdx = colIdx
-          const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
-          panes[pi] = { ...pane, columnId: newColId, rowIndex: 0, height: 1 }
-          const remaining = getColumnPanes(panes, pane.columnId)
-          for (let i = 0; i < remaining.length; i++) {
-            const idx = panes.findIndex(p => p.id === remaining[i]!.id)
-            const existing = tab.panes.find(p => p.id === remaining[i]!.id)
-            panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
-          }
-          const newTab = { ...tab, columns: newColumns, panes }
-          const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-          const affectedIds = [paneId, ...remaining.map(p => p.id)]
-          setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-          return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-        }
-        if (colIdx <= 0) return s
-        const targetCol = tab.columns[colIdx - 1]!
-        const targetColPanes = getColumnPanes(panes, targetCol.id)
-        const newRow = targetColPanes.length
-        panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
-        for (const cp of [...targetColPanes, { ...pane, columnId: targetCol.id, rowIndex: newRow }]) {
-          const idx = panes.findIndex(p => p.id === cp.id)
-          if (idx !== -1) {
-            const existing = tab.panes.find(p => p.id === cp.id)
-            panes[idx] = { ...panes[idx]!, height: existing?.height ?? 1 }
-          }
-        }
-        const columns = tab.columns.filter(c => c.id !== pane.columnId)
-        const newTab = { ...tab, columns, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
-        setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-      }),
-
-    movePaneRight: (wsIdx, paneId) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        if (pi === -1) return s
-        const pane = tab.panes[pi]!
-        const colIdx = tab.columns.findIndex(c => c.id === pane.columnId)
-        const srcColPanes = getColumnPanes(tab.panes, pane.columnId)
-        const panes = [...tab.panes]
-        if (srcColPanes.length > 1) {
-          const newColId = newColumnId()
-          const newCol: Column = { id: newColId, width: 0.5 }
-          const insertIdx = colIdx + 1
-          const newColumns = [...tab.columns.slice(0, insertIdx), newCol, ...tab.columns.slice(insertIdx)]
-          panes[pi] = { ...pane, columnId: newColId, rowIndex: 0, height: 1 }
-          const remaining = getColumnPanes(panes, pane.columnId)
-          for (let i = 0; i < remaining.length; i++) {
-            const idx = panes.findIndex(p => p.id === remaining[i]!.id)
-            const existing = tab.panes.find(p => p.id === remaining[i]!.id)
-            panes[idx] = { ...remaining[i]!, rowIndex: i, height: existing?.height ?? 1 }
-          }
-          const newTab = { ...tab, columns: newColumns, panes }
-          const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-          const affectedIds = [paneId, ...remaining.map(p => p.id)]
-          setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-          return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-        }
-        if (colIdx >= tab.columns.length - 1) return s
-        const targetCol = tab.columns[colIdx + 1]!
-        const targetColPanes = getColumnPanes(panes, targetCol.id)
-        const newRow = targetColPanes.length
-        panes[pi] = { ...pane, columnId: targetCol.id, rowIndex: newRow }
-        for (const cp of [...targetColPanes, { ...pane, columnId: targetCol.id, rowIndex: newRow }]) {
-          const idx = panes.findIndex(p => p.id === cp.id)
-          if (idx !== -1) {
-            const existing = tab.panes.find(p => p.id === cp.id)
-            panes[idx] = { ...panes[idx]!, height: existing?.height ?? 1 }
-          }
-        }
-        const columns = tab.columns.filter(c => c.id !== pane.columnId)
-        const newTab = { ...tab, columns, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [paneId, ...targetColPanes.map(p => p.id)]
-        setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs), focusedPaneId: paneId }
-      }),
+    movePaneUp: (wsIdx, paneId) => dispatchMove(wsIdx, paneId, 'up'),
+    movePaneDown: (wsIdx, paneId) => dispatchMove(wsIdx, paneId, 'down'),
+    movePaneLeft: (wsIdx, paneId) => dispatchMove(wsIdx, paneId, 'left'),
+    movePaneRight: (wsIdx, paneId) => dispatchMove(wsIdx, paneId, 'right'),
 
     // ── Drag reorder ────────────────────────────────────────────────────────
 
@@ -641,33 +461,21 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         return { projects, focusedWs }
       }),
 
-    reorderInColumn: (wsIdx, columnId, fromRow, toRow) =>
-      set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        if (!tab) return s
-        const panes = [...tab.panes]
-        const colPanes = getColumnPanes(panes, columnId)
-        if (fromRow < 0 || fromRow >= colPanes.length || toRow < 0 || toRow >= colPanes.length) return s
-        const movedPane = colPanes[fromRow]!
-        const displacedPane = colPanes[toRow]!
-        const movedIdx = panes.findIndex(p => p.id === movedPane.id)
-        const displacedIdx = panes.findIndex(p => p.id === displacedPane.id)
-        panes[movedIdx] = { ...movedPane, rowIndex: toRow }
-        panes[displacedIdx] = { ...displacedPane, rowIndex: fromRow }
-        const reordered = getColumnPanes(panes, columnId)
-        for (let i = 0; i < reordered.length; i++) {
-          const idx = panes.findIndex(p => p.id === reordered[i]!.id)
-          const existing = tab.panes.find(p => p.id === reordered[i]!.id)
-          panes[idx] = { ...panes[idx]!, rowIndex: i, height: existing?.height ?? 1 }
-        }
-        const newTab = { ...tab, panes }
-        const newWs = { ...project, tabs: project.tabs.map(t => t.id === tab.id ? newTab : t) }
-        const affectedIds = [movedPane.id, displacedPane.id]
-        setTimeout(() => persistTabPanes(tab.id, affectedIds), 0)
-        return { projects: s.projects.map((w, wi) => wi !== wsIdx ? w : newWs) }
-      }),
+    reorderInColumn: (wsIdx, columnId, fromRow, toRow) => {
+      const project = get().projects[wsIdx]
+      const tab = project ? getActiveTab(project) : undefined
+      if (!tab) return
+      const colPanes = getColumnPanes(tab.panes, columnId)
+      const moved = colPanes[fromRow]
+      if (!moved) return
+      const zone = toRow < fromRow ? 'top' : 'bottom'
+      layoutApi.drop(tab.id, { pane_id: moved.id, column_id: columnId, row: toRow, zone })
+        .then(applyLayoutSnapshot)
+        .catch(err => {
+          console.error('[layout] reorder failed:', err)
+          refreshTabLayout(tab.id)
+        })
+    },
 
     // ── Overview ────────────────────────────────────────────────────────────
 
@@ -678,7 +486,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         const project = s.projects[s.focusedWs]!
         const tab = getActiveTab(project)
         const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
-        const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
+        const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? 0
         const rowIdx = focusedPane?.rowIndex ?? 0
         return { overviewOpen: true, overviewSelection: { wsIdx: s.focusedWs, columnId, rowIdx } }
       }),
@@ -689,7 +497,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         const project = s.projects[s.focusedWs]!
         const tab = getActiveTab(project)
         const focusedPane = tab?.panes.find(p => p.id === s.focusedPaneId)
-        const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? ''
+        const columnId = focusedPane?.columnId ?? tab?.columns[0]?.id ?? 0
         const rowIdx = focusedPane?.rowIndex ?? 0
         return { overviewOpen: true, overviewSelection: { wsIdx: s.focusedWs, columnId, rowIdx } }
       }),
@@ -706,7 +514,15 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           set({ overviewOpen: false, overviewSelection: null })
           return
         }
-        set({ focusedWs: wsIdx, focusedPaneId: pane.id, overviewOpen: false, overviewSelection: null })
+        set(s => ({
+          focusedWs: wsIdx,
+          focusedPaneId: pane.id,
+          columnRows: pane.columnId
+            ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
+            : s.columnRows,
+          overviewOpen: false,
+          overviewSelection: null,
+        }))
       } else {
         set({ overviewOpen: false, overviewSelection: null })
       }
@@ -729,14 +545,19 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           const newWs = s.projects[next]!
           const newTab = getActiveTab(newWs)
           sel.wsIdx = next
-          sel.columnId = newTab?.columns[0]?.id ?? ''
+          sel.columnId = newTab?.columns[0]?.id ?? 0
           sel.rowIdx = 0
         } else if (axis === 'column') {
           const ci = tab.columns.findIndex(c => c.id === sel.columnId)
           const nextCi = ci + dir
           if (nextCi < 0 || nextCi >= tab.columns.length) return s
           sel.columnId = tab.columns[nextCi]!.id
-          sel.rowIdx = 0
+          // Keep the same row across columns (clamped to the target column's
+          // height) instead of always starting at the first pane.
+          const targetColPanes = getColumnPanes(tab.panes, sel.columnId)
+          sel.rowIdx = targetColPanes.length > 0
+            ? Math.min(sel.rowIdx, targetColPanes.length - 1)
+            : 0
         } else {
           const colPanes = getColumnPanes(tab.panes, sel.columnId)
           const next = sel.rowIdx + dir

@@ -4,6 +4,7 @@ pub mod commands;
 pub mod constant;
 pub mod db;
 pub mod file_watcher;
+pub mod layout;
 pub mod pane_addon;
 pub mod preset;
 pub mod registry;

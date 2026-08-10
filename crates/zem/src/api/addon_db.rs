@@ -635,6 +635,7 @@ async fn handle_set_cwd(
         "pane_id": pane_id,
         "cwd": resolved_cwd,
         "workspace_id": ws_id,
+        "project_id": project_id,
     });
     tokio::spawn(async move {
         addon_manager.fire_app_event("cwd_changed", &payload).await;

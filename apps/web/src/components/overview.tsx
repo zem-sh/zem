@@ -52,7 +52,7 @@ export function Overview() {
       const firstColId = getActiveColumns(project)[0]?.id
       useLayoutStore.getState().setOverviewSelection({
         wsIdx: newWsIdx,
-        columnId: firstColId ?? '',
+        columnId: firstColId ?? 0,
         rowIdx: 0,
       })
     }
@@ -100,7 +100,7 @@ export function Overview() {
         if (next < 0 || next >= visibleWsIndices.length) return
         const targetWs = visibleWsIndices[next]!
         const project = projects[targetWs]
-        const firstColId = getActiveColumns(project)[0]?.id ?? ''
+        const firstColId = getActiveColumns(project)[0]?.id ?? 0
         s.setOverviewSelection({ wsIdx: targetWs, columnId: firstColId, rowIdx: 0 })
         return
       }
@@ -117,7 +117,7 @@ export function Overview() {
         const first = visibleWsIndices[0]
         if (first !== undefined) {
           const project = projects[first]
-          const firstColId = getActiveColumns(project)[0]?.id ?? ''
+          const firstColId = getActiveColumns(project)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: first, columnId: firstColId, rowIdx: 0 })
         }
         return
@@ -127,7 +127,7 @@ export function Overview() {
         const last = visibleWsIndices[visibleWsIndices.length - 1]
         if (last !== undefined) {
           const project = projects[last]
-          const firstColId = getActiveColumns(project)[0]?.id ?? ''
+          const firstColId = getActiveColumns(project)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: last, columnId: firstColId, rowIdx: 0 })
         }
         return
@@ -140,7 +140,7 @@ export function Overview() {
         const target = visibleWsIndices[num - 1]
         if (target !== undefined) {
           const project = projects[target]
-          const firstColId = getActiveColumns(project)[0]?.id ?? ''
+          const firstColId = getActiveColumns(project)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: target, columnId: firstColId, rowIdx: 0 })
           s.closeOverview(true)
         }
@@ -247,8 +247,8 @@ function ProjectColumn({
 }: {
   wsIdx: number
   isFocused: boolean
-  selection: { wsIdx: number; columnId: string; rowIdx: number } | null
-  onSelectPane: (columnId: string, rowIdx: number) => void
+  selection: { wsIdx: number; columnId: number; rowIdx: number } | null
+  onSelectPane: (columnId: number, rowIdx: number) => void
   onCommit: () => void
 }) {
   const project = useLayoutStore(s => s.projects[wsIdx])

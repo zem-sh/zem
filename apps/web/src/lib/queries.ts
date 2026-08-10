@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLayoutStore, getActivePanes, getActiveColumns } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, getActiveColumns, applyLayoutSnapshot } from '@/store/layout-store'
 import {
   projectApi,
   paneApi,
@@ -8,11 +8,13 @@ import {
   workspaceApi,
   presetApi,
   notificationApi,
+  layoutApi,
   WsConnection,
   requestWsToken,
   decodeJson,
   type CreatePaneArgs,
   type Event,
+  type LayoutSnapshot,
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { resolvePaneTitle } from './pane-title'
@@ -138,6 +140,19 @@ export function useEventsWatcher() {
                 return
               }
 
+              // Server-authoritative layout changes (any mutation) — apply the
+              // snapshot directly so every client converges without a refetch.
+              if (eventType === 'layout_changed') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  if (payload.tab_id) {
+                    applyLayoutSnapshot(payload as LayoutSnapshot)
+                    qc.invalidateQueries({ queryKey: queryKeys.layout(payload.tab_id) })
+                  }
+                } catch { /* ignore malformed payload */ }
+                return
+              }
+
               if (eventType.startsWith('project')) {
                 qc.invalidateQueries({ queryKey: ['projects'] })
               }
@@ -149,9 +164,11 @@ export function useEventsWatcher() {
                   const payload = JSON.parse(event.payload)
                   if (payload.tab_id) {
                     qc.invalidateQueries({ queryKey: ['panes', payload.tab_id] })
+                    qc.invalidateQueries({ queryKey: queryKeys.layout(payload.tab_id) })
                   }
                 } catch {
                   qc.invalidateQueries({ queryKey: ['panes'] })
+                  qc.invalidateQueries({ queryKey: ['layout'] })
                 }
               }
 
@@ -280,82 +297,78 @@ export async function updateTab(id: number, name?: string, icon?: string, positi
   return result
 }
 
-export async function updatePane(id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; column_idx?: number; row_idx?: number; position?: number; collection?: string; pinned?: boolean }) {
+export async function updatePane(id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; pinned?: boolean }) {
   const result = await paneApi.update(id, args ? {
     name: args.name,
     cwd: args.cwd,
     icon: args.icon,
     status: args.status,
-    width: args.width,
-    height: args.height,
-    columnIdx: args.column_idx,
-    rowIdx: args.row_idx,
-    position: args.position,
     pinned: args.pinned,
   } : undefined)
   invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
+/** The pane a create/split just produced: the server focuses new panes. */
+function snapshotCreatedPaneId(snap: LayoutSnapshot): number {
+  if (snap.focused_pane_id != null) return snap.focused_pane_id
+  // Fallback: the pane that didn't exist before this mutation.
+  const known = new Set<number>()
+  const state = useLayoutStore.getState()
+  for (const project of state.projects) {
+    for (const tab of project.tabs) {
+      for (const p of tab.panes) known.add(p.id)
+    }
+  }
+  const created = snap.panes.find(p => !known.has(p.id))
+  return created?.id ?? snap.panes[snap.panes.length - 1]?.id ?? 0
+}
+
 export async function createPane(args: CreatePaneArgs) {
-  // The server resolves the working directory when no explicit cwd is given
-  // (manual project cwd → auto temp cwd → base directories), so the web app
-  // never needs to know about working-directory mechanics.
-  const result = await paneApi.create({
-    tabId: args.tab_id,
+  // The server owns layout semantics: a new pane goes into a fresh column at
+  // the right of the tab, and the returned snapshot is applied directly.
+  const snapshot = await layoutApi.createPane(args.tab_id, {
     kind: args.kind,
     name: args.name,
-    cwd: args.cwd,
-    icon: args.icon,
-    description: args.description,
     width: args.width,
-    height: args.height,
-    position: args.position,
-    columnIdx: args.column_idx,
-    rowIdx: args.row_idx,
     extra: args.extra,
   })
-  invalidateQueries({ queryKey: queryKeys.panes(args.tab_id) })
-  return result
+  applyLayoutSnapshot(snapshot)
+  return { id: snapshotCreatedPaneId(snapshot) }
+}
+
+/** Split the given pane's column: append a new pane below it. */
+export async function splitPane(tabId: number, paneId: number, kind: string, name?: string, extra?: string) {
+  const snapshot = await layoutApi.splitPane(tabId, paneId, { kind, name, extra })
+  applyLayoutSnapshot(snapshot)
+  return { id: snapshotCreatedPaneId(snapshot) }
 }
 
 export async function deletePane(id: number) {
-  await paneApi.delete(id)
-
-  // Shift focus to the nearest pane when the focused pane was deleted.
+  // Locate the tab the pane lives in from the store's hydrated layout.
   const state = useLayoutStore.getState()
-  if (state.focusedPaneId === id) {
-    const wsIdx = state.focusedWs
-    const project = state.projects[wsIdx]
-    if (project) {
-      const deletedPane = getActivePanes(project).find(p => p.id === id)
-      if (deletedPane) {
-        const allPanes = getActivePanes(project)
-        // Prefer a pane in the same column at the same or previous row.
-        const colPanes = allPanes
-          .filter(p => p.columnId === deletedPane.columnId && p.id !== id)
-          .sort((a, b) => a.rowIndex - b.rowIndex)
-        if (colPanes.length > 0) {
-          const idx = Math.min(deletedPane.rowIndex, colPanes.length - 1)
-          useLayoutStore.getState().focusPaneById(colPanes[idx]!.id)
-        } else {
-          // No other panes in this column — try adjacent columns.
-          const columns = getActiveColumns(project)
-          const colIdx = columns.findIndex(c => c.id === deletedPane.columnId)
-          // Try left column (last pane), then right column (first pane).
-          const leftPane = colIdx > 0
-            ? getActivePanes(project).filter(p => p.columnId === columns[colIdx - 1]!.id).sort((a, b) => a.rowIndex - b.rowIndex).at(-1)
-            : undefined
-          const rightPane = colIdx >= 0 && colIdx < columns.length - 1
-            ? getActivePanes(project).filter(p => p.columnId === columns[colIdx + 1]!.id).sort((a, b) => a.rowIndex - b.rowIndex)[0]
-            : undefined
-          const fallback = leftPane ?? rightPane ?? allPanes.filter(p => p.id !== id)[0]
-          if (fallback) useLayoutStore.getState().focusPaneById(fallback.id)
-        }
+  let tabId: number | null = null
+  outer: for (const project of state.projects) {
+    for (const tab of project.tabs) {
+      if (tab.panes.some(p => p.id === id)) {
+        tabId = tab.id
+        break outer
       }
     }
   }
 
+  if (tabId == null) {
+    // Pane not hydrated yet — fall back to the legacy endpoint and refresh
+    // every layout so any orphaned column the engine would have collapsed is
+    // corrected by the refetch.
+    await paneApi.delete(id)
+    invalidateQueries({ queryKey: ['panes'] })
+    invalidateQueries({ queryKey: ['layout'] })
+    return
+  }
+
+  const snapshot = await layoutApi.closePane(tabId, id)
+  applyLayoutSnapshot(snapshot)
   invalidateQueries({ queryKey: ['panes'] })
 }
 
@@ -410,6 +423,7 @@ export const queryKeys = {
   projects: ['projects'] as const,
   tabs: (projectId: number) => ['tabs', projectId] as const,
   panes: (tabId: number) => ['panes', tabId] as const,
+  layout: (tabId: number) => ['layout', tabId] as const,
   env: (projectId: number) => ['env', projectId] as const,
   tasks: (projectId: number) => ['tasks', projectId] as const,
   notifications: ['notifications'] as const,
@@ -448,7 +462,8 @@ export interface TreePane {
 }
 
 export interface TreeTile {
-  id: string
+  /** The real server-side column id. */
+  id: number
   panes: TreePane[]
   focusedPane: number
   paneHeights: number[]
@@ -500,11 +515,14 @@ export function useProjectsTree() {
 
   const allTabs = Array.from(tabsByWs.values()).flat()
 
-  const paneQueryConfigs = useMemo(() => {
+  // The layout snapshot is the authoritative source for a tab's columns and
+  // panes (it supersedes the pane list: it carries column widths, positions,
+  // heights, status, collections and resolved names).
+  const layoutQueryConfigs = useMemo(() => {
     if (focusedTabId == null) return []
     return [{
-      queryKey: queryKeys.panes(focusedTabId),
-      queryFn: () => paneApi.listByTab(focusedTabId),
+      queryKey: queryKeys.layout(focusedTabId),
+      queryFn: () => layoutApi.get(focusedTabId),
       enabled: !!getBaseUrl(),
       staleTime: 30_000,
       refetchOnMount: false,
@@ -513,64 +531,81 @@ export function useProjectsTree() {
     }]
   }, [focusedTabId])
 
-  const paneQueries = useQueries({ queries: paneQueryConfigs })
-  const panesCacheRef = useRef(new Map<number, any[]>())
+  const layoutQueries = useQueries({ queries: layoutQueryConfigs })
+  const snapshotsCacheRef = useRef(new Map<number, LayoutSnapshot>())
 
-  if (focusedTabId != null && paneQueries[0]?.data) {
-    panesCacheRef.current.set(focusedTabId, paneQueries[0].data)
+  if (focusedTabId != null && layoutQueries[0]?.data) {
+    snapshotsCacheRef.current.set(focusedTabId, layoutQueries[0].data)
   }
 
-  const panesByTab = panesCacheRef.current
+  const snapshotByTab = snapshotsCacheRef.current
 
   const isReady = !projectsLoading
     && tabQueries.every(q => !q.isLoading)
-    && paneQueries.every(q => !q.isLoading)
+    && layoutQueries.every(q => !q.isLoading)
 
   const treeProjects = (allProjects ?? []).map((project: any) => {
     const wsTabs = tabsByWs.get(project.id) ?? []
 
     const treeTabs: TreeTab[] = (wsTabs as any[]).map(tab => {
-      const tabPanes = panesByTab.get(tab.id) ?? []
+      const snap = snapshotByTab.get(tab.id)
+      const tabPanes = snap?.panes ?? []
+      const columns = snap?.columns ?? []
 
-      const tileMap = new Map<number, any[]>()
+      // Group panes by their real column id; unplaced panes (future floating
+      // engine) fall back to a synthetic tile keyed off the negative pane id.
+      const paneGroups = new Map<number, any[]>()
       for (const p of tabPanes) {
-        const colIdx = p.column_idx ?? p.columnIdx ?? 0
-        const list = tileMap.get(colIdx) ?? []
+        const key = p.column_id ?? -p.id
+        const list = paneGroups.get(key) ?? []
         list.push(p)
-        tileMap.set(colIdx, list)
+        paneGroups.set(key, list)
+      }
+      for (const list of paneGroups.values()) {
+        list.sort((a: any, b: any) => (a.row_idx ?? 0) - (b.row_idx ?? 0))
       }
 
-      const sortedTileIndices = Array.from(tileMap.keys()).sort((a, b) => a - b)
-      const tiles: TreeTile[] = sortedTileIndices.map(tileIdx => {
-        const panesInTile = tileMap.get(tileIdx)!
-        panesInTile.sort((a: any, b: any) => (a.row_idx ?? a.rowIdx ?? 0) - (b.row_idx ?? b.rowIdx ?? 0))
-        return {
-          id: `${tab.id}-${tileIdx}`,
-          panes: panesInTile.map((p: any) => ({
-            id: p.id,
-            kind: p.kind,
-            // The server resolves the effective display name/icon (manual
-            // user value → addon-set temp value → kind fallback); the client
-            // only ever sees the resolved result, never the temp fields
-            // themselves, and does no resolution of its own.
-            title: resolvePaneTitle({ title: p.resolved_name, kind: p.kind }),
-            icon: p.resolved_icon ?? p.icon ?? null,
-            cwd: p.cwd || null,
-            collections: p.collections ?? [],
-            pinned: p.pinned ?? false,
-            status: p.status || 'unknown',
-            extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
-            updated_at: p.updated_at || p.updatedAt || '',
-          })),
-          focusedPane: 0,
-          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
-        }
+      const toTreePane = (p: any): TreePane => ({
+        id: p.id,
+        kind: p.kind,
+        // The server resolves the effective display name/icon (manual
+        // user value → addon-set temp value → kind fallback); the client
+        // only ever sees the resolved result, never the temp fields
+        // themselves, and does no resolution of its own.
+        title: resolvePaneTitle({ title: p.resolved_name, kind: p.kind }),
+        icon: p.resolved_icon ?? p.icon ?? null,
+        cwd: p.cwd || null,
+        collections: p.collections ?? [],
+        pinned: p.pinned ?? false,
+        status: p.status || 'unknown',
+        extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
+        updated_at: p.updated_at || p.updatedAt || '',
       })
 
-      const tileWidths = sortedTileIndices.map(tileIdx => {
-        const panesInTile = tileMap.get(tileIdx)!
-        return panesInTile[0]?.width ?? 0.5
-      })
+      const tiles: TreeTile[] = []
+      const tileWidths: number[] = []
+      const columnIds = new Set(columns.map(c => c.id))
+      for (const col of columns) {
+        const panesInTile = paneGroups.get(col.id) ?? []
+        tiles.push({
+          id: col.id,
+          panes: panesInTile.map(toTreePane),
+          focusedPane: 0,
+          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
+        })
+        tileWidths.push(col.width)
+      }
+      // Unplaced panes (no column yet) get a synthetic trailing tile.
+      for (const [key, panesInTile] of paneGroups) {
+        if (columnIds.has(key)) continue
+        tiles.push({
+          id: key,
+          panes: panesInTile.map(toTreePane),
+          focusedPane: 0,
+          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
+        })
+        tileWidths.push(panesInTile[0]?.width ?? 0.5)
+      }
 
       return {
         id: tab.id,
@@ -642,42 +677,6 @@ export function usePanes(tabId: number | undefined) {
   })
 }
 
-export function useCreatePane() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (params: {
-      tab_id: number
-      kind: string
-      name: string
-      cwd?: string
-      icon?: string
-      description?: string
-      width: number
-      height: number
-      position: number
-      column_idx: number
-      row_idx: number
-      extra?: string
-    }) => paneApi.create({
-      tabId: params.tab_id,
-      kind: params.kind,
-      name: params.name,
-      cwd: params.cwd,
-      icon: params.icon,
-      description: params.description,
-      width: params.width,
-      height: params.height,
-      position: params.position,
-      columnIdx: params.column_idx,
-      rowIdx: params.row_idx,
-      extra: params.extra,
-    }),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.panes(variables.tab_id) })
-    },
-  })
-}
-
 export function useUpdatePane() {
   const qc = useQueryClient()
   return useMutation({
@@ -687,21 +686,11 @@ export function useUpdatePane() {
       cwd?: string
       icon?: string
       status?: string
-      width?: number
-      height?: number
-      column_idx?: number
-      row_idx?: number
-      position?: number
     }) => paneApi.update(params.id, {
       name: params.name,
       cwd: params.cwd,
       icon: params.icon,
       status: params.status,
-      width: params.width,
-      height: params.height,
-      columnIdx: params.column_idx,
-      rowIdx: params.row_idx,
-      position: params.position,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['panes'] })
@@ -712,7 +701,9 @@ export function useUpdatePane() {
 export function useDeletePane() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => paneApi.delete(id),
+    mutationFn: async (id: number) => {
+      await deletePane(id)
+    },
     onSuccess: () => {},
   })
 }

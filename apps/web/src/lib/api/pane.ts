@@ -36,30 +36,14 @@ export const paneApi = {
     await apiPut(`/api/pane/${id}/collections`, { collections })
   },
 
-  create: async (args: {
-    tabId: number; kind: string; name: string; cwd?: string; icon?: string;
-    description?: string; width: number; height: number; position: number;
-    columnIdx: number; rowIdx: number; extra?: string;
-  }) => {
-    const res = await apiPost<{ data: Pane }>('/api/pane', {
-      tab_id: args.tabId, kind: args.kind, name: args.name, cwd: args.cwd,
-      icon: args.icon, description: args.description, width: args.width,
-      height: args.height, position: args.position, column_idx: args.columnIdx,
-      row_idx: args.rowIdx, extra: args.extra,
-    })
-    return res.data
-  },
-
   clone: async (id: number) => {
     const res = await apiPost<{ data: { id: number } }>(`/api/pane/${id}/clone`, {})
     return res.data.id
   },
 
-  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; width?: number; height?: number; columnIdx?: number; rowIdx?: number; position?: number; pinned?: boolean }) => {
+  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; pinned?: boolean }) => {
     const res = await apiPut<{ data: Pane }>(`/api/pane/${id}`, {
-      name: args?.name, cwd: args?.cwd, icon: args?.icon, status: args?.status, width: args?.width,
-      height: args?.height, column_idx: args?.columnIdx, row_idx: args?.rowIdx,
-      position: args?.position, pinned: args?.pinned,
+      name: args?.name, cwd: args?.cwd, icon: args?.icon, status: args?.status, pinned: args?.pinned,
     })
     return res.data
   },

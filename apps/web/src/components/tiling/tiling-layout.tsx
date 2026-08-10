@@ -2,7 +2,7 @@ import { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
-import { createPane } from '@/lib/queries'
+import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
 import { getColumnPanes, computePaneLayout } from '@/types/tiling'
 import { PaneItem } from './pane-item'
@@ -28,6 +28,7 @@ export default function TilingLayout() {
     activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
+    layoutAnimations,
   } = useSettingsStore()
   const { resolvedTheme } = useTheme()
   const themeVariant = useThemeVariantStore(s => s.variant)
@@ -152,20 +153,15 @@ export default function TilingLayout() {
       const tabId = project.focusedTabId ?? project.tabs[0]?.id
       if (!tabId) return
       if (isPlainOpen) pendingPaneKindsRef.current.add(kind)
-      const columns = getActiveColumns(project)
       const newWidth = useSettingsStore.getState().defaultPaneWidth
       createPane({
         tab_id: tabId,
         kind,
         name,
         width: newWidth,
-        height: 1,
-        position: columns.length,
-        column_idx: columns.length,
-        row_idx: 0,
         extra: params ? JSON.stringify(params) : undefined,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, '', 0, created.id)
+        useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
       }).catch(() => { }).finally(() => {
         if (isPlainOpen) pendingPaneKindsRef.current.delete(kind)
       })
@@ -185,27 +181,16 @@ export default function TilingLayout() {
       if (!tabId) return
       const colId = focusedPane.columnId
       const colPanes = getActivePanes(project).filter(p => p.columnId === colId)
-      const colIdx = getActiveColumns(project).findIndex(c => c.id === colId)
-      const col = getActiveColumns(project)[colIdx]
 
-      createPane({
-        tab_id: tabId,
-        kind,
-        name: '',
-        width: col?.width ?? 1,
-        height: 1,
-        position: colPanes.length,
-        column_idx: colIdx,
-        row_idx: colPanes.length,
-      }).then(created => {
+      splitPane(tabId, focusedPane.id, kind).then(created => {
         useLayoutStore.getState().focusNewPane(project.id, colId, colPanes.length, created.id)
-      }).catch(() => {})
+      }).catch(() => { })
     }
 
     const onClosePane = (e: Event) => {
       const paneId = (e as CustomEvent).detail?.paneId
       if (typeof paneId !== 'number') return
-      import('@/lib/queries').then(({ deletePane }) => deletePane(paneId).catch(() => {}))
+      import('@/lib/queries').then(({ deletePane }) => deletePane(paneId).catch(() => { }))
     }
 
     window.addEventListener('pane:new-tile', onNewTile)
@@ -356,7 +341,7 @@ export default function TilingLayout() {
   const handlePaneResizeStart = useCallback((
     e: React.MouseEvent,
     paneId: number,
-    columnId: string,
+    columnId: number,
   ) => {
     if (viewer) return
     const state = useLayoutStore.getState()
@@ -375,7 +360,7 @@ export default function TilingLayout() {
   const handleColumnResizeStart = useCallback((
     e: React.MouseEvent,
     wsIdx: number,
-    columnId: string,
+    columnId: number,
     startWidth: number,
   ) => {
     if (viewer) return
@@ -405,7 +390,8 @@ export default function TilingLayout() {
             key={w.id}
             data-p-idx={wsIdx}
             className={cn(
-              'w-full h-full transition-all duration-200 relative',
+              'w-full h-full relative',
+              layoutAnimations && 'transition-all duration-200',
               !isActive && 'pointer-events-none hidden',
             )}
           >
@@ -456,7 +442,10 @@ export default function TilingLayout() {
                   <div
                     key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
                     className={cn(
-                      'absolute top-0 bottom-0 z-30 pointer-events-none transition-all duration-100 bg-primary/5',
+                      cn(
+                        'absolute top-0 bottom-0 z-30 pointer-events-none bg-primary/5',
+                        layoutAnimations && 'transition-all duration-100',
+                      ),
                       dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
                     )}
                     style={{

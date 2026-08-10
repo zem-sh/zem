@@ -112,6 +112,9 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   scopeFilterRef.current = scopeFilter
   savingRef.current = saving
 
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+
   // The welcome screen also hosts the "New Note" compose form (no editor).
   const showWelcome = composing || (!noteId && !content)
   const showWelcomeRef = useRef(showWelcome)
@@ -141,7 +144,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
         // Switching an open editor to another note must never lose unsaved
         // edits — flush first, mirroring closeNote/startCompose.
         void (async () => {
-          if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+          if (settingsRef.current.autoSave && dirty && !savingRef.current && noteNameRef.current.trim()) {
             await saveRef.current().catch(() => {})
           }
           loadNote(noteState.noteId!, noteState.noteName).catch(() => {})
@@ -309,11 +312,15 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   }, [paneId])
 
   useEffect(() => {
-    if (!dirty || !settings.autoSave) return
+    // Read directly from the store singleton — never stale.
+    if (!dirty || !settingsStore.get().autoSave) return
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = setTimeout(() => { saveRef.current().catch(() => {}) }, 900)
+    saveTimerRef.current = setTimeout(() => {
+      if (!settingsStore.get().autoSave) return
+      saveRef.current().catch(() => {})
+    }, 900)
     return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current) }
-  }, [content, dirty, settings.autoSave])
+  }, [content, dirty])
 
   // Open the compose form. Flushes the current note first so its unsaved
   // changes are never lost; the previous note stays open underneath, so
@@ -321,7 +328,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const startCompose = async () => {
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     saveGenerationRef.current += 1
-    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+    if (settingsRef.current.autoSave && dirty && !savingRef.current && noteNameRef.current.trim()) {
       await saveRef.current().catch(() => {})
     }
     setEditingNote(null)
@@ -382,6 +389,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
       if (note.id === noteIdRef.current) {
         setNoteId(result.id || note.id)
         setNoteName(result.name || trimmedName)
+        setBacklinks(result.backlinks ?? backlinks)
         if (result.scope) { setScope(result.scope); scopeRef.current = result.scope }
         await persistState({ noteId: result.id || note.id, noteName: result.name || trimmedName, scope: result.scope ?? nextScope })
       }
@@ -413,7 +421,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   const startEdit = async (note: NoteSummary) => {
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     saveGenerationRef.current += 1
-    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+    if (settingsRef.current.autoSave && dirty && !savingRef.current && noteNameRef.current.trim()) {
       await saveRef.current().catch(() => {})
     }
     setEditingNote(note)
@@ -425,7 +433,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
     // Flush the current note before switching storage so changes aren't lost.
     if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null }
     saveGenerationRef.current += 1
-    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+    if (settingsRef.current.autoSave && dirty && !savingRef.current && noteNameRef.current.trim()) {
       await saveRef.current().catch(() => {})
     }
     setStorage(kind); storageRef.current = kind; setNoteId(''); setNoteName('Untitled'); setContent(''); setBacklinks(0); setDirty(false)
@@ -446,7 +454,7 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
     // Only flush when nothing is mid-save: a save already in flight has the
     // latest snapshot queued, and calling save() again while saving would set
     // saveRequestedRef and trigger a spurious re-save after we've reset.
-    if (dirty && !savingRef.current && noteNameRef.current.trim()) {
+    if (settingsRef.current.autoSave && dirty && !savingRef.current && noteNameRef.current.trim()) {
       await saveRef.current().catch(() => {})
     }
     setNoteId(''); setNoteName('Untitled'); setContent(''); setBacklinks(0); setDirty(false); setError(null); setStatus('Closed')
@@ -558,13 +566,7 @@ export function register(): void {
     component: MarkdownNotesPane,
     launchSchema: markdownNotesLaunchSchema,
     settingsSchema: notesSettingsSchema,
-    onConfigChange(config: Record<string, unknown>) {
-      const paneSettings = config.pane_settings as Record<string, Record<string, unknown>> | undefined
-      const notes = paneSettings?.notes
-      if (notes && typeof notes === 'object' && Object.keys(notes).length > 0) {
-        settingsStore.loadPersisted(notes)
-      }
-    },
+
     contextMenuActions: (paneId: number) => [{ label: 'Save note', shortcut: '⌘S', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'save' } })) }, { label: 'Toggle checkbox', shortcut: '⌘L', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'toggle-checkbox' } })) }, { label: 'New note', shortcut: 'n', action: () => window.dispatchEvent(new CustomEvent('pane-action', { detail: { paneId, action: 'new-note' } })) }],
     registerBindings() { return [{ id: 'new-notes', keys: [{ key: 'n', meta: true, shift: true }], description: 'New Markdown Notes pane', action: () => window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: 'notes' } })) }] },
   })

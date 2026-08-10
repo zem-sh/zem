@@ -125,6 +125,13 @@ export function GeneralSettings() {
           />
         </DialogRow>
         <DialogSeparator />
+        <DialogRow label="Layout Animations" description="Animate pane resize, split, and move transitions">
+          <Switch
+            checked={useSettingsStore.getState().layoutAnimations}
+            onCheckedChange={v => useSettingsStore.getState().setLayoutAnimations(v)}
+          />
+        </DialogRow>
+        <DialogSeparator />
         <DialogRow label="Pane Background Color" description="Custom pane background color override">
           <ColorPickerField value={getCssVar('--pane')} onChange={handleColorChange('--pane')} themeVar="--pane" />
         </DialogRow>

@@ -290,7 +290,25 @@ pub async fn execute_addon_action(
         .await;
 
     match result {
-        Ok(data) => Ok(Json(ApiResponse { data })),
+        Ok(mut data) => {
+            // When an action returns open_pane, check whether an existing pane
+            // of the same kind in the same tab already has the same note open.
+            // If so, return focus_pane_id so the client focuses it instead of
+            // creating a duplicate.
+            if let Some(open_kind) = data.get("open_pane").and_then(|v| v.as_str()) {
+                if let Some(params) = data.get("params") {
+                    if let Some(existing) = find_existing_pane_for_params(
+                        &ctx.db, pane_id, open_kind, params,
+                    ).await {
+                        data = serde_json::json!({
+                            "focus_pane_id": existing,
+                            "params": params,
+                        });
+                    }
+                }
+            }
+            Ok(Json(ApiResponse { data }))
+        }
         Err(error) => Ok(Json(ApiResponse {
             data: serde_json::json!({ "error": error }),
         })),
@@ -522,6 +540,39 @@ fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
     let object = value.as_object_mut()?;
     object.insert("project_id".to_string(), serde_json::json!(project_id));
     Some(value.to_string())
+}
+
+/// Look for an existing pane of `kind` in the same tab as `pane_id` whose
+/// `extra` data already matches `params` (by comparing noteId for notes panes).
+/// Returns the pane id if a match is found, `None` otherwise.
+async fn find_existing_pane_for_params(
+    db: &crate::db::Database,
+    pane_id: i32,
+    kind: &str,
+    params: &serde_json::Value,
+) -> Option<i32> {
+    // Resolve the tab for the requesting pane.
+    let pane = db.get_pane(pane_id).await.ok().flatten()?;
+    let panes = db.list_panes_by_tab(pane.tab_id).await.ok()?;
+
+    // The note id lives at params.notes.noteId (the standard shape for notes
+    // pane launch state).  Only compare when both sides have this key — a
+    // pane with no extra yet (newly created, no note loaded) should not match.
+    let target_note_id = params.get("notes")?.get("noteId")?.as_str()?;
+    if target_note_id.is_empty() {
+        return None;
+    }
+
+    for p in &panes {
+        if p.kind.as_str() != kind {
+            continue;
+        }
+        let existing_note_id = p.extra.get("notes")?.get("noteId")?.as_str()?;
+        if existing_note_id == target_note_id {
+            return Some(p.id);
+        }
+    }
+    None
 }
 
 /// Extract a coded addon error from the SDK response envelope. An empty string

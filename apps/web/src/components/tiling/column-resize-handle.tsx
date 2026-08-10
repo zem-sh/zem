@@ -7,9 +7,9 @@ export function ColumnResizeHandle({
 }: {
   leftPct: number
   wsIdx: number
-  columnId: string
+  columnId: number
   startWidth: number
-  onResizeStart: (e: React.MouseEvent, wsIdx: number, columnId: string, startWidth: number) => void
+  onResizeStart: (e: React.MouseEvent, wsIdx: number, columnId: number, startWidth: number) => void
 }) {
   return (
     <div

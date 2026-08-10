@@ -125,8 +125,8 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   })
 }
 
-export async function apiDelete(path: string): Promise<void> {
-  await apiFetch(path, { method: 'DELETE' })
+export async function apiDelete<T = void>(path: string): Promise<T> {
+  return apiFetch<T>(path, { method: 'DELETE' })
 }
 
 export function decodeJson<T>(data: string): T {

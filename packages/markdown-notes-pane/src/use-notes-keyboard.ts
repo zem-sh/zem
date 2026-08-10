@@ -79,6 +79,8 @@ export function useNotesKeyboard({
   selectedIdRef.current = selectedId
   const composingRef = useRef(composing)
   composingRef.current = composing
+  const yankEnabledRef = useRef(yankEnabled)
+  yankEnabledRef.current = yankEnabled
   const onRefreshRef = useRef<(() => void) | null>(null)
 
   const getNoteRows = (): HTMLElement[] => {
@@ -159,7 +161,6 @@ export function useNotesKeyboard({
   }
 
   useEffect(() => {
-    if (!isFocused) return
     if (loading) return // don't register bindings while loading
     const engine = getEngine()
     if (!engine) {
@@ -189,7 +190,7 @@ export function useNotesKeyboard({
             return b.name === 'escape' && !editable
           }
           // yankEntry only active when yankEnabled setting is on.
-          if (b.name === 'yankEntry' && !yankEnabled) return false
+          if (b.name === 'yankEntry' && !yankEnabledRef.current) return false
           return !editable
         },
         action: () => actionsRef.current[b.name]?.(),
@@ -200,7 +201,7 @@ export function useNotesKeyboard({
       for (const id of ids) engine.registry.unregister(id)
       engine.resetBuffer()
     }
-  }, [isFocused, paneId, loading])
+  }, [paneId, loading])
 
   return {
     /** Call this to wire up the onRefresh callback (stable ref pattern). */
