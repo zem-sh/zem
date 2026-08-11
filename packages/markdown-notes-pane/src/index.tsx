@@ -121,8 +121,11 @@ export function MarkdownNotesPane({ paneId, isFocused, params, theme }: PaneComp
   showWelcomeRef.current = showWelcome
 
   const { rootRef } = usePane(paneId, isFocused, () => {
+    // Focusing the host div is a no-op (it has no tabindex). Route pane focus
+    // into the CodeMirror editor so keybinding-driven pane focus lands in the
+    // document, matching the terminal/explorer panes.
     if (showWelcomeRef.current) welcomeRef.current?.focus()
-    else editorHostRef.current?.focus()
+    else editorViewRef.current?.focus()
   }, (action, _path, params) => {
     if (action === 'save') saveRef.current().catch(() => {})
     if (action === 'toggle-checkbox') toggleCheckbox(editorViewRef.current)

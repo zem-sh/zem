@@ -11,7 +11,9 @@ use tracing_subscriber::EnvFilter;
 use crate::addon_manager::AddonManager;
 use crate::api;
 use crate::api::addon_db::{self, AddonDbServiceImpl};
-use crate::api::context::LogRecord;
+use crate::api::context::{LogRecord, PresenceRegistry, MAX_CONCURRENT_TASKS};
+use crate::api::AppContext;
+use crate::task_runner::TaskRunner;
 use crate::api::log_layer::BroadcastLayer;
 use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
 use crate::db::open_database;
@@ -235,6 +237,27 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         tracing::warn!("failed to repair default pane icons: {}", e);
     }
 
+    // Initialize registry
+    let registry = Arc::new(Registry::new(addon_dir));
+
+    // Build the shared app context once, up front: the addon DB service and
+    // the REST API operate on the same state. In particular the addon
+    // `close_pane` RPC (a terminal pane closing itself when its shell exits)
+    // runs the exact same layout engine as the HTTP layout API.
+    let ctx = Arc::new(AppContext {
+        db: db.clone(),
+        addon_manager: addon_manager.clone(),
+        registry: registry.clone(),
+        task_runner: Arc::new(TaskRunner::new()),
+        event_tx: event_tx.clone(),
+        log_tx: log_tx.clone(),
+        log_buffer: log_buffer.clone(),
+        log_level_handle: log_level_handle.clone(),
+        task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
+        presence: PresenceRegistry::new(),
+        file_watcher: crate::file_watcher::FileWatcher::new(event_tx.clone(), addon_manager.clone()),
+    });
+
     // Now create addon_db_service with addon_manager
     let addon_db_service = AddonDbServiceImpl::new(
         db.clone(),
@@ -243,6 +266,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         data_dir.to_path_buf(),
         log_tx.clone(),
         log_buffer.clone(),
+        ctx.clone(),
     );
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
@@ -255,9 +279,6 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     // Give the socket a moment to be ready
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-
-    // Initialize registry
-    let registry = Arc::new(Registry::new(addon_dir));
 
     // Fire server_started event to all addons
     addon_manager
@@ -292,18 +313,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    let serve_result = api::serve(
-        db,
-        addon_manager.clone(),
-        registry,
-        &addr,
-        data_dir,
-        event_tx,
-        log_tx,
-        log_buffer,
-        log_level_handle,
-    )
-    .await;
+    let serve_result = api::serve(ctx.clone(), &addr).await;
 
     // ── Cleanup (always run, even if serve errored) ────────────────────
 

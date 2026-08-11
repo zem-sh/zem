@@ -124,6 +124,23 @@ impl AddonContext {
         Ok(())
     }
 
+    /// Ask the host to close a pane (e.g. the terminal addon closing a pane
+    /// whose shell process exited after the user typed `exit`). The host runs
+    /// the same close path as the HTTP layout API: the pane is removed from
+    /// the layout, its addon session is torn down, and clients are notified.
+    /// The host only permits closing panes of this addon's own kind.
+    pub async fn close_pane(&self, pane_id: i32) -> anyhow::Result<()> {
+        self.send_request(
+            "close_pane",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "pane_id": pane_id,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Set the working directory for a pane.
     pub async fn set_cwd(&self, pane_id: i32, cwd: &str) -> anyhow::Result<()> {
         self.send_request(

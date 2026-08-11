@@ -199,6 +199,86 @@ impl super::Database {
         Ok(rows)
     }
 
+    /// Delete an addon's managed collections within a caller-owned transaction.
+    ///
+    /// `collection_rules`, `collection_overrides` and `pane_collections` rows
+    /// cascade away with their FK `ON DELETE CASCADE`. The legacy
+    /// `panes.collection` source-id reference is also cleared for the removed
+    /// sources — unless another addon declares the same source id, in which
+    /// case those panes keep their reference.
+    pub(crate) async fn delete_addon_collections_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::sqlite::Sqlite>,
+        addon_id: &str,
+    ) -> Result<()> {
+        let source_ids: Vec<String> = sqlx::query_scalar(
+            "SELECT source_id FROM collections WHERE managed_by = 'addon' AND addon_id = ?1 AND source_id IS NOT NULL",
+        )
+        .bind(addon_id)
+        .fetch_all(&mut **tx)
+        .await?;
+
+        for source in &source_ids {
+            sqlx::query(
+                "UPDATE panes SET collection = NULL WHERE collection = ?1 AND NOT EXISTS (
+                    SELECT 1 FROM collections c
+                    WHERE c.managed_by = 'addon' AND c.source_id = ?1 AND c.addon_id != ?2
+                )",
+            )
+            .bind(source)
+            .bind(addon_id)
+            .execute(&mut **tx)
+            .await?;
+        }
+
+        sqlx::query("DELETE FROM collections WHERE managed_by = 'addon' AND addon_id = ?1")
+            .bind(addon_id)
+            .execute(&mut **tx)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Remove addon-managed collections whose addon is no longer present — e.g.
+    /// the addon folder was deleted directly from disk, bypassing the uninstall
+    /// flow. `active_addon_ids` is the set of addons currently loaded by the
+    /// addon manager; every addon-managed collection row owned by an id outside
+    /// that set is deleted (cascading rules/overrides/pane memberships, plus
+    /// the legacy `panes.collection` cleanup).
+    ///
+    /// Core addon ids (`com.zem.*`) are never pruned: they cannot be
+    /// uninstalled, so a missing id here means a transient load failure — and
+    /// their migration-seeded collections (e.g. the terminal "Agents" row and
+    /// its rule) must not be destroyed by a flaky boot.
+    /// Returns the number of addon ids whose collections were removed.
+    pub async fn prune_stale_addon_collections(
+        &self,
+        active_addon_ids: &std::collections::HashSet<String>,
+    ) -> Result<u64> {
+        let stale: Vec<String> = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT addon_id FROM collections WHERE managed_by = 'addon' AND addon_id IS NOT NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .filter(|addon_id| {
+            !active_addon_ids.contains(addon_id)
+                && !crate::addon_manager::AddonManager::is_core_addon(addon_id)
+        })
+        .collect();
+
+        if stale.is_empty() {
+            return Ok(0);
+        }
+
+        let mut tx = self.pool.begin().await?;
+        for addon_id in &stale {
+            Self::delete_addon_collections_in_tx(&mut tx, addon_id).await?;
+        }
+        tx.commit().await?;
+
+        Ok(stale.len() as u64)
+    }
+
     // ── Rules ──────────────────────────────────────────────────────────────
 
     pub async fn list_collection_rules(&self, collection_id: &str) -> Result<Vec<CollectionRule>> {

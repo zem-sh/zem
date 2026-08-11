@@ -7,7 +7,7 @@ pub(crate) mod context;
 mod environment;
 pub mod guard;
 pub mod helpers;
-mod layout;
+pub(crate) mod layout;
 pub(crate) mod log_layer;
 pub mod middleware;
 mod notification;
@@ -28,19 +28,10 @@ use axum::http::{header, HeaderValue};
 use axum::middleware as axum_middleware;
 use axum::routing::get;
 use axum::{Extension, Router};
-use tokio::sync::broadcast;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa::OpenApi;
-
-use crate::addon_manager::AddonManager;
-use crate::db::Database;
-use crate::registry::Registry;
-use crate::task_runner::TaskRunner;
-use crate::types::Event;
-
-use context::MAX_CONCURRENT_TASKS;
 
 pub use context::AppContext;
 
@@ -115,31 +106,10 @@ pub use context::AppContext;
 )]
 struct ApiDoc;
 
-pub async fn serve(
-    db: Arc<Database>,
-    addon_manager: Arc<AddonManager>,
-    registry: Arc<Registry>,
-    addr: &str,
-    _data_dir: &std::path::Path,
-    event_tx: broadcast::Sender<Event>,
-    log_tx: broadcast::Sender<context::LogRecord>,
-    log_buffer: context::LogBuffer,
-    log_level_handle: context::ReloadHandle,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn serve(ctx: Arc<AppContext>, addr: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr: std::net::SocketAddr = addr.parse()?;
-    let ctx = Arc::new(AppContext {
-        db,
-        addon_manager: addon_manager.clone(),
-        registry,
-        task_runner: Arc::new(TaskRunner::new()),
-        event_tx: event_tx.clone(),
-        log_tx,
-        log_buffer,
-        log_level_handle,
-        task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
-        presence: context::PresenceRegistry::new(),
-        file_watcher: crate::file_watcher::FileWatcher::new(event_tx, addon_manager),
-    });
+    // The context is shared with the addon DB service (see start.rs) so addon
+    // RPCs like `close_pane` run against the same state as the HTTP API.
 
     let cors = CorsLayer::new()
         .allow_origin(Any)

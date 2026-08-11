@@ -108,7 +108,8 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   // subscription when the active server/workspace is bootstrapped again.
   cleanupWorkspaceSubscription?.()
   const applyWorkspaceId = () => {
-    setExplorerWorkspaceId(useConnectionStore.getState().activeWorkspace?.workspaceId ?? null)
+    const ws = useConnectionStore.getState().activeWorkspace
+    setExplorerWorkspaceId(ws?.workspaceId ?? null)
   }
   applyWorkspaceId()
   cleanupWorkspaceSubscription = useConnectionStore.subscribe(applyWorkspaceId)

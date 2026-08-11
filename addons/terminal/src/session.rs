@@ -278,7 +278,15 @@ impl SessionManager {
             SessionManager::watch_status(&mgr_status, ctx_status, pane_id_status, status_rx).await;
         });
 
-        // Spawn reader thread
+        // Spawn reader thread. When a shell pane's process ends (EOF — e.g.
+        // the user typed `exit` or hit Ctrl+D at an empty prompt) it signals
+        // `exit_tx`, and the watcher below closes the pane through the host so
+        // the layout updates instead of leaving a dead shell behind. Closing
+        // an already-closed pane is a host no-op. Launch-mode panes (a direct
+        // command, no shell) are excluded: their process ending is not an
+        // "exit" — Ctrl+C on a dev server or a finished `ls` must not tear
+        // the pane down.
+        let (exit_tx, mut exit_rx) = mpsc::unbounded_channel::<i32>();
         pty::spawn_reader(
             pane_id,
             reader,
@@ -290,7 +298,23 @@ impl SessionManager {
             _status_tx,
             session.agent.clone(),
             self.agents.clone(),
+            command.is_none(), // close on exit only for interactive shells
+            exit_tx,
         );
+        // Use a fresh context (its own socket connection) for the close
+        // request. The shared context must NOT be used here: while
+        // `close_pane` awaits the host's response, the host calls `on_destroy`
+        // back into this addon (session teardown, which itself performs host
+        // RPCs over the shared connection) — awaiting a response on the same
+        // serialized connection would deadlock.
+        let exit_ctx = zem_addon_sdk::AddonContext::from_env();
+        tokio::spawn(async move {
+            while let Some(pid) = exit_rx.recv().await {
+                if let Err(e) = exit_ctx.close_pane(pid).await {
+                    tracing::warn!("failed to close pane {} after process exit: {}", pid, e);
+                }
+            }
+        });
 
         // Spawn periodic scrollback saver
         let save_interval = self.get_autosave_interval().await;

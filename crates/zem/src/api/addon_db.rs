@@ -8,7 +8,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixListener;
 
 use crate::addon_manager::AddonManager;
-use crate::api::context::{LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
+use crate::api::context::{AppContext, LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
 use crate::api::helpers::{build_event, get_workspace_id_for_tab, resolve_project_cwd};
 use crate::db::Database;
 use crate::types::UserRole;
@@ -22,6 +22,10 @@ pub struct AddonDbServiceImpl {
     pub data_dir: std::path::PathBuf,
     pub log_tx: tokio::sync::broadcast::Sender<LogRecord>,
     pub log_buffer: LogBuffer,
+    /// Full app context shared with the REST API — used by the `close_pane`
+    /// RPC so addon-initiated pane closes run through the same engine as the
+    /// HTTP layout API.
+    pub ctx: std::sync::Arc<AppContext>,
 }
 
 impl AddonDbServiceImpl {
@@ -32,6 +36,7 @@ impl AddonDbServiceImpl {
         data_dir: std::path::PathBuf,
         log_tx: tokio::sync::broadcast::Sender<LogRecord>,
         log_buffer: LogBuffer,
+        ctx: std::sync::Arc<AppContext>,
     ) -> Self {
         Self {
             db,
@@ -40,6 +45,7 @@ impl AddonDbServiceImpl {
             data_dir,
             log_tx,
             log_buffer,
+            ctx,
         }
     }
 }
@@ -60,6 +66,7 @@ pub async fn serve_addon_db(
         let data_dir = service.data_dir.clone();
         let log_tx = service.log_tx.clone();
         let log_buffer = service.log_buffer.clone();
+        let ctx = service.ctx.clone();
         let throttle = last_broadcast.clone();
 
         tokio::spawn(async move {
@@ -88,6 +95,7 @@ pub async fn serve_addon_db(
                             &throttle,
                             &log_tx,
                             &log_buffer,
+                            &ctx,
                             msg,
                         )
                         .await;
@@ -112,6 +120,7 @@ async fn handle_request(
     last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>,
     log_tx: &tokio::sync::broadcast::Sender<LogRecord>,
     log_buffer: &LogBuffer,
+    ctx: &std::sync::Arc<AppContext>,
     msg: JsonMessage,
 ) -> JsonMessage {
     let method = match &msg.method {
@@ -142,6 +151,7 @@ async fn handle_request(
         "set_temp_icon" => handle_set_temp_icon(db, addon_manager, event_tx, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, event_tx, &params).await,
         "notify" => handle_notify(db, event_tx, &params).await,
+        "close_pane" => handle_close_pane(ctx, &params).await,
         "update_action" => {
             handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
         }
@@ -703,6 +713,57 @@ async fn handle_set_addon_data(
     }
     tx.commit().await.map_err(|e| e.to_string())?;
 
+    Ok(serde_json::Value::Null)
+}
+
+/// Close a pane on behalf of an addon (e.g. a terminal pane closing itself
+/// when its shell exits). Runs the same close engine as the HTTP layout API:
+/// the pane is removed from the layout, its addon session is torn down, and
+/// clients receive the new layout snapshot. No-op when the pane is already
+/// gone (a concurrent user close won the race).
+async fn handle_close_pane(
+    ctx: &std::sync::Arc<AppContext>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let pane_id = params
+        .get("pane_id")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0) as i32;
+    if pane_id <= 0 || addon_id.is_empty() {
+        return Err("addon_id and pane_id are required".to_string());
+    }
+
+    let Some(pane) = ctx.db.get_pane(pane_id).await.map_err(|e| e.to_string())?
+    else {
+        // Already closed — nothing left to do.
+        return Ok(serde_json::Value::Null);
+    };
+
+    // Only the addon that owns the pane's kind may close it (e.g. the
+    // terminal addon closing its own panes). Mirrors the ownership check in
+    // `set_pane_collection`.
+    let entry = ctx
+        .addon_manager
+        .entry_for_id(addon_id)
+        .map_err(|e| e.to_string())?;
+    let pane_entry = ctx
+        .addon_manager
+        .entry_for_pane(&pane.kind)
+        .map_err(|e| e.to_string())?;
+    if pane_entry.manifest.id != entry.manifest.id {
+        return Err(format!(
+            "addon '{}' cannot close pane {} of kind '{}'",
+            addon_id, pane_id, pane.kind
+        ));
+    }
+
+    crate::api::layout::close_pane_engine(ctx, pane_id, "shell-exit")
+        .await
+        .map_err(|e| e.error.to_string())?;
     Ok(serde_json::Value::Null)
 }
 

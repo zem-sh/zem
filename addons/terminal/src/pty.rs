@@ -197,6 +197,13 @@ pub fn spawn_reader(
     status_tx: tokio::sync::mpsc::UnboundedSender<crate::osc::Osc1337Event>,
     agent: Arc<Mutex<AgentDetector>>,
     agents: Arc<RwLock<crate::agent::AgentRegistry>>,
+    // Whether the pane runs an interactive shell (no launch command) — only
+    // such panes close themselves when the process exits. Launch-mode panes
+    // keep the pane so the user can still read the command's output.
+    close_on_exit: bool,
+    // Receives the pane id once the PTY process ends — the session manager
+    // closes the pane through the host (e.g. the user typed `exit`).
+    exit_tx: tokio::sync::mpsc::UnboundedSender<i32>,
 ) {
     std::thread::Builder::new()
         .name(format!("pty-reader-{}", pane_id))
@@ -265,6 +272,17 @@ pub fn spawn_reader(
                 data: Vec::new(),
                 exited: true,
             });
+            // The PTY process is gone (EOF or read error) — e.g. the user
+            // typed `exit` or hit Ctrl+D at an empty prompt. For shell panes
+            // the session manager closes the pane through the host: there is
+            // no live shell left to keep it open. Only fire when the loop
+            // ended naturally (EOF/error): when it was stopped by session
+            // teardown (`stop()` — the user already closed the pane), the
+            // host is closing it itself and a redundant request would race
+            // that close.
+            if close_on_exit && reader_running.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = exit_tx.send(pane_id);
+            }
         })
         .expect("failed to spawn reader thread");
 }

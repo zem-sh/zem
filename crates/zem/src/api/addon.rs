@@ -840,6 +840,9 @@ pub async fn uninstall_addon(
         }),
         None,
     );
+    // Uninstall removes the addon's managed collections, so clients with the
+    // sidebar open must drop them from the grouping immediately.
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
 
     tracing::info!(
         addon_id = %addon_id,

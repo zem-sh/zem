@@ -26,14 +26,50 @@ pub struct WorkspaceQuery {
     pub workspace_id: Option<i32>,
 }
 
-/// Auto-register addon-managed collections from loaded manifests.
+/// Auto-register addon-managed collections from loaded manifests and drop the
+/// ones whose addon no longer exists.
 ///
-/// For each addon, its `[[collection]]` manifest entries are upserted (with a
-/// `[[pane]] collection` fallback that names the collection after its id).
-/// Rows are keyed by `<addon_id>:<source_id>` so different addons can declare
-/// the same collection id without colliding.
+/// For each loaded addon, its `[[collection]]` manifest entries are upserted
+/// (with a `[[pane]] collection` fallback that names the collection after its
+/// id). Rows are keyed by `<addon_id>:<source_id>` so different addons can
+/// declare the same collection id without colliding.
+///
+/// Two removal paths are covered here:
+///   * addons uninstalled via the API stay loaded in the in-memory manager
+///     until the server restarts — they are skipped so the collections removed
+///     during uninstall are not resurrected on the next sync;
+///   * an addon whose folder was deleted directly from the addons directory
+///     (bypassing uninstall) is absent from the manager, so its leftover
+///     collection rows are pruned below.
+///
+/// Core addons (`com.zem.*`) are never uninstallable and are not tracked in
+/// the install registry, so they always sync.
 async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
+    let installed: std::collections::HashSet<String> = ctx
+        .db
+        .get_installed_addons()
+        .await?
+        .into_iter()
+        .map(|a| a.id)
+        .collect();
+
+    // Every addon currently loaded by the manager. Collections owned by ids
+    // outside this set (folder deleted directly, or the whole addon process
+    // vanished) are stale and get pruned after the upserts below.
+    let active_addon_ids: std::collections::HashSet<String> = ctx
+        .addon_manager
+        .addons
+        .values()
+        .map(|entry| entry.manifest.id.clone())
+        .collect();
+
     for entry in ctx.addon_manager.addons.values() {
+        let addon_id = &entry.manifest.id;
+        if !crate::addon_manager::AddonManager::is_core_addon(addon_id)
+            && !installed.contains(addon_id)
+        {
+            continue;
+        }
         let mut seen = std::collections::HashSet::new();
         let mut items: Vec<(String, String)> = Vec::new();
         for c in &entry.manifest.collection {
@@ -59,6 +95,15 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
                 .await?;
         }
     }
+
+    // Reconcile: collections for addons that are gone (folder deleted directly
+    // from the addons dir) would otherwise linger forever. Only prune after
+    // the upserts so a still-loaded addon's rows are never touched.
+    let pruned = ctx.db.prune_stale_addon_collections(&active_addon_ids).await?;
+    if pruned > 0 {
+        tracing::info!(pruned, "pruned collections of addons no longer present");
+    }
+
     Ok(())
 }
 

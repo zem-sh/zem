@@ -329,16 +329,19 @@ pub async fn split_pane(
     .await
 }
 
-/// Close a pane, collapsing its column when empty.
-#[utoipa::path(delete, path = "/api/layout/{tab_id}/pane/{pane_id}", tag = "layout",
-    responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
-)]
-pub async fn close_pane(
-    Extension(ctx): Extension<Arc<AppContext>>,
-    Path((tab_id, pane_id)): Path<(i32, i32)>,
-    auth: AuthUser,
-) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
-    let ws_id = require_workspace_access(&ctx, &auth, tab_id, Permission::Write).await?;
+/// Run the pane-close engine end-to-end: notify the pane's addon, mutate the
+/// layout, persist, refocus, fire addon events, and broadcast the new
+/// snapshot. Shared by the HTTP handler and the addon `close_pane` RPC (e.g.
+/// a terminal pane closing itself when its shell exits).
+///
+/// The caller is responsible for authorization — the HTTP handler checks
+/// workspace write access first; the addon RPC path is trusted server-side
+/// and additionally verifies addon ownership of the pane kind.
+pub(crate) async fn close_pane_engine(
+    ctx: &AppContext,
+    pane_id: i32,
+    reason: &str,
+) -> Result<LayoutSnapshot> {
     let pane = ctx
         .db
         .get_pane(pane_id)
@@ -346,7 +349,7 @@ pub async fn close_pane(
         .ok_or_else(|| not_found("pane not found"))?;
     let tab = ctx
         .db
-        .get_tab(tab_id)
+        .get_tab(pane.tab_id)
         .await?
         .ok_or_else(|| not_found("tab not found"))?;
     if !crate::layout::is_supported(&tab.layout_type) {
@@ -355,6 +358,7 @@ pub async fn close_pane(
             tab.layout_type
         )));
     }
+    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
     let was_focused = match ws_id {
         Some(ws) => ctx
             .db
@@ -364,9 +368,13 @@ pub async fn close_pane(
             .unwrap_or(false),
         None => false,
     };
-    let _ = ctx.addon_manager.on_destroy(&pane.kind, pane_id, "user").await;
+    let _ = ctx.addon_manager.on_destroy(&pane.kind, pane_id, reason).await;
 
-    let mut layout = ctx.db.load_tab_layout(tab_id).await.map_err(internal_error)?;
+    let mut layout = ctx
+        .db
+        .load_tab_layout(pane.tab_id)
+        .await
+        .map_err(internal_error)?;
     // Where the closed pane sat — used to pick its nearest focus successor.
     let closed_col_pos = pane.column_id.and_then(|cid| layout.column_position(cid));
     let diff = tiling::close(&mut layout, pane_id).map_err(|e: LayoutError| bad_request(e.0))?;
@@ -399,9 +407,31 @@ pub async fn close_pane(
         }
     }
 
-    emit_addon_events(&ctx, &layout, &diff, &pane_map, tab_id, ws_id).await;
-    let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
-    broadcast_layout(&ctx, &snapshot, ws_id);
+    emit_addon_events(ctx, &layout, &diff, &pane_map, pane.tab_id, ws_id).await;
+    let snapshot = snapshot_from_layout(ctx, &layout, ws_id).await?;
+    broadcast_layout(ctx, &snapshot, ws_id);
+    Ok(snapshot)
+}
+
+/// Close a pane, collapsing its column when empty.
+#[utoipa::path(delete, path = "/api/layout/{tab_id}/pane/{pane_id}", tag = "layout",
+    responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
+)]
+pub async fn close_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((_tab_id, pane_id)): Path<(i32, i32)>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+    // Permission gate first — the shared engine does not re-check it (the
+    // addon RPC path is trusted and skips this).
+    let pane = ctx
+        .db
+        .get_pane(pane_id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let _ = require_workspace_access(&ctx, &auth, pane.tab_id, Permission::Write).await?;
+
+    let snapshot = close_pane_engine(&ctx, pane_id, "user").await?;
     Ok(Json(ApiResponse { data: snapshot }))
 }
 
