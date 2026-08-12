@@ -1,4 +1,5 @@
 import { useConnectionStore } from '@/store/connection-store'
+import { setPaneUserUuid } from './pane-runtime'
 
 let _baseUrl: string = ''
 let _currentUserUuid: string = ''
@@ -29,9 +30,9 @@ export function getBaseUrl(): string {
 
 export function setCurrentUserUuid(uuid: string) {
   _currentUserUuid = uuid
-  import('@zem/explorer-pane').then(m => {
-    if ('setUserUuid' in m) (m as any).setUserUuid(uuid)
-  }).catch(() => {})
+  // Relay to loaded pane modules (e.g. the explorer pane) and to modules that
+  // load later.
+  setPaneUserUuid(uuid)
 }
 
 export function getCurrentUserUuid(): string {

@@ -3,6 +3,7 @@ pub mod api;
 pub mod commands;
 pub mod constant;
 pub mod db;
+pub mod extensions;
 pub mod file_watcher;
 pub mod layout;
 pub mod pane_addon;

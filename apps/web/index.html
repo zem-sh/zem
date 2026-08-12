@@ -6,6 +6,24 @@
   <link rel="icon" type="image/svg+xml" href="/vite.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zem</title>
+  <!--
+    Shared runtime instances. Pane extensions are ES modules with bare imports
+    of react / react-dom / react/jsx-runtime / @zem/pane; the import map keeps
+    every module on the page (host app + panes) on the same React and the same
+    paneRegistry. In dev these are inert — the Vite dev server rewrites bare
+    imports itself and loads pane sources through /@fs.
+  -->
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "/vendor/react.js",
+        "react-dom": "/vendor/react.js",
+        "react-dom/client": "/vendor/react.js",
+        "react/jsx-runtime": "/vendor/react.js",
+        "@zem/pane": "/vendor/zem-pane.js"
+      }
+    }
+  </script>
 </head>
 
 <body>

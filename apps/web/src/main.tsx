@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import ReactDOM from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import './index.css'
 import './components/dotmatrix-loader.css'
 
@@ -26,7 +26,7 @@ if (!(window as any).__zemReactRoot) {
   // stylesheets are injected (must run before registerPanes).
   installPaneCssGuard()
 
-  const root = ReactDOM.createRoot(rootElement)
+  const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
 
   // Global bridge so panes (separate packages) can toggle select mode

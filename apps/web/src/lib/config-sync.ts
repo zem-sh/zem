@@ -5,7 +5,7 @@ import { useLeaderStore } from '@/store/leader-store'
 import { useThemeVariantStore } from '@/store/theme-store'
 import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
 import { getThemeColors } from './theme'
-import { setConfigHelpers } from '@zem/terminal-pane'
+import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 
@@ -25,7 +25,8 @@ function resolveThemeMode(config: ZemConfig): 'dark' | 'light' {
  * Call once at app boot, after `initConfig()`.
  */
 export function setupConfigSync(): void {
-  setConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
+  // Forwarded to pane modules (notably the terminal pane) when they load.
+  setPaneConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
 
   // ── Theme-derived config fallbacks ──────────────────────────────────────────
   registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) => {

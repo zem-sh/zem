@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { applyTheme, themeVariantToTerminalTheme } from "@/lib/theme"
-import { useTerminalSettings } from "@zem/terminal-pane"
+import { setTerminalActiveTheme } from "@/lib/pane-runtime"
 import { updateConfig, getConfig } from "@/lib/config"
 import { useThemeVariantStore } from "@/store/theme-store"
 
@@ -54,7 +54,7 @@ export function ThemeProvider({
 
     const terminalTheme = themeVariantToTerminalTheme[variant]?.[resolved]
     if (terminalTheme !== undefined) {
-      useTerminalSettings.getState().setActiveTheme(terminalTheme)
+      setTerminalActiveTheme(terminalTheme)
     }
   }, [theme, variant])
 
@@ -73,7 +73,7 @@ export function ThemeProvider({
 
       const terminalTheme = themeVariantToTerminalTheme[v.variant]?.[resolved]
       if (terminalTheme !== undefined) {
-        useTerminalSettings.getState().setActiveTheme(terminalTheme)
+        setTerminalActiveTheme(terminalTheme)
       }
     }
     mq.addEventListener("change", handler)

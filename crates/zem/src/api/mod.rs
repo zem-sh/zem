@@ -5,6 +5,7 @@ pub mod api_types;
 pub(crate) mod collection;
 pub(crate) mod context;
 mod environment;
+pub(crate) mod extension;
 pub mod guard;
 pub mod helpers;
 pub(crate) mod layout;
@@ -132,6 +133,7 @@ pub async fn serve(ctx: Arc<AppContext>, addr: &str) -> Result<(), Box<dyn std::
         .nest("/api/collection", collection::router())
         .nest("/api/preset", preset::router())
         .nest("/api/layout", layout::router())
+        .nest("/api/extension", extension::router())
         .nest("/api/admin", admin::router())
         .nest("/api/auth", token::router())
         .nest("/ws", ws::router())

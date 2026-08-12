@@ -11,7 +11,10 @@ export default defineConfig({
       fileName: () => 'index.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@zem/pane', '@zem/terminal', '@zem/lib/connect-client'],
+      // Only runtime-shared packages stay external (resolved via the app's
+      // import map). @zem/terminal and everything else is bundled into the
+      // extension so the pane is self-contained.
+      external: ['react', 'react-dom', '@zem/pane'],
       output: {
         assetFileNames: (assetInfo) => {
           if (assetInfo.name?.endsWith('.css')) return 'styles.css'

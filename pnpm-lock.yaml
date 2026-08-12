@@ -327,36 +327,18 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.5.4
-      '@zem/empty-pane':
-        specifier: workspace:*
-        version: link:../../packages/empty-pane
-      '@zem/explorer-pane':
-        specifier: workspace:*
-        version: link:../../packages/explorer-pane
       '@zem/keybinding':
         specifier: workspace:*
         version: link:../../packages/keybinding
       '@zem/keyboard':
         specifier: workspace:*
         version: link:../../packages/keyboard
-      '@zem/markdown-notes-pane':
-        specifier: workspace:*
-        version: link:../../packages/markdown-notes-pane
       '@zem/pane':
         specifier: workspace:*
         version: link:../../packages/pane
-      '@zem/stats-pane':
-        specifier: workspace:*
-        version: link:../../packages/stats-pane
       '@zem/terminal':
         specifier: workspace:*
         version: link:../../packages/terminal
-      '@zem/terminal-pane':
-        specifier: workspace:*
-        version: link:../../packages/terminal-pane
-      '@zem/version-control-pane':
-        specifier: workspace:*
-        version: link:../../packages/version-control-pane
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -424,6 +406,22 @@ importers:
       vite:
         specifier: ^7.0.4
         version: 7.3.3(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.3)(yaml@2.9.0)
+
+  packages/base-app:
+    dependencies:
+      '@zem/pane':
+        specifier: workspace:*
+        version: link:../pane
+      react:
+        specifier: ^19.1.0
+        version: 19.2.8
+    devDependencies:
+      '@types/react':
+        specifier: ^19.1.8
+        version: 19.2.18
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   packages/empty-pane:
     dependencies:

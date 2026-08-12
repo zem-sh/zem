@@ -13,6 +13,7 @@ use crate::api;
 use crate::api::addon_db::{self, AddonDbServiceImpl};
 use crate::api::context::{LogRecord, PresenceRegistry, MAX_CONCURRENT_TASKS};
 use crate::api::AppContext;
+use crate::extensions::ExtensionManager;
 use crate::task_runner::TaskRunner;
 use crate::api::log_layer::BroadcastLayer;
 use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
@@ -212,6 +213,12 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     // Shared event broadcast channel for real-time updates
     let (event_tx, _) = tokio::sync::broadcast::channel::<crate::types::Event>(256);
 
+    // Initialize the extension manager (client pane packages)
+    let extensions_dir = data_dir.join("extensions");
+    std::fs::create_dir_all(&extensions_dir).context("failed to create extensions directory")?;
+    let extension_manager = Arc::new(ExtensionManager::new(extensions_dir));
+    tracing::info!("Extension manager ready, {} extensions installed", extension_manager.list().len());
+
     // Load addons from directory
     let addon_dir = data_dir.join("addon");
     tracing::info!("Loading addons from {}", addon_dir.display());
@@ -248,6 +255,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         db: db.clone(),
         addon_manager: addon_manager.clone(),
         registry: registry.clone(),
+        extension_manager: extension_manager.clone(),
         task_runner: Arc::new(TaskRunner::new()),
         event_tx: event_tx.clone(),
         log_tx: log_tx.clone(),

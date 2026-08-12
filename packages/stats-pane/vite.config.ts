@@ -17,7 +17,9 @@ export default defineConfig({
       fileName: () => 'index.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@zem/pane', '@tauri-apps/api/core'],
+      // Only runtime-shared packages stay external (resolved via the app's
+      // import map).
+      external: ['react', 'react-dom', '@zem/pane'],
       output: {
         assetFileNames: (assetInfo) => {
           if (assetInfo.name?.endsWith('.css')) return 'styles.css'

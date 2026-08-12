@@ -1,19 +1,23 @@
-import { syncRegisteredPaneConfigs } from './config'
-import { register, setAddonApi as setTerminalAddonApi, setTokenProvider as setTerminalTokenProvider, setServerUrl as setTerminalServerUrl } from '@zem/terminal-pane'
-import { register as registerExplorer, setServerUrl as setExplorerServerUrl, setWorkspaceId as setExplorerWorkspaceId } from '@zem/explorer-pane'
-import { register as registerEmpty, setAddonApi as setEmptyAddonApi } from '@zem/empty-pane'
-import { register as registerStats, setAddonApi as setStatsAddonApi } from '@zem/stats-pane'
-import { register as registerVersionControl, setAddonApi as setVersionControlAddonApi } from '@zem/version-control-pane'
-import { register as registerNotes, setAddonApi as setNotesAddonApi } from '@zem/markdown-notes-pane'
+import { syncRegisteredPaneConfigs, updateConfig, getConfig } from './config'
 import { addonApi, queryApi, mutationApi } from './api'
 import { paneRegistry } from '@zem/pane'
-import { requestWsToken, onBaseUrlChange } from './api-client'
+import { requestWsToken, onBaseUrlChange, getCurrentUserUuid } from './api-client'
+import {
+  loadPaneExtensions,
+  setPaneAddonApi,
+  setPaneTokenProvider,
+  setPaneServerUrl,
+  setPaneUserUuid,
+  setPaneWorkspaceId,
+  setPaneConfigHelpers,
+} from './pane-runtime'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
 import type { AddonError } from './api/types'
 
 /**
- * Register all built-in pane types and wire up the addon API.
- * Call once at app boot.
+ * Bootstrap the pane system for the active server. Pane renderers are NOT
+ * imported statically — they are installed as extensions on the server
+ * (~/.zem/extensions) and loaded at runtime through the extension API.
  */
 let cleanupBaseUrlListeners: (() => void) | undefined
 let cleanupWorkspaceSubscription: (() => void) | undefined
@@ -60,48 +64,38 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   if (expectedServer && isCurrentServer(expectedServer)) paneRegistry.setServerKinds([])
   if (!await syncPaneKindsForGeneration(expectedServer, generation)) return false
   if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
-  register()
-  registerExplorer()
-  registerEmpty()
-  registerStats()
-  registerVersionControl()
-  registerNotes()
 
-  // Inject addon API into panes. Queries and mutations are distinct
-  // self-explanatory endpoints (read-only vs mutating), routed by addon ID.
+  // Inject shared runtime deps first; they are applied to each pane module as
+  // it loads (and re-applied on every change below).
   const unwrap = (r: { success: boolean; data: unknown; error?: AddonError }) => {
     if (!r.success) throw new Error(r.error?.message ?? 'Addon operation failed')
     return r.data
   }
-  const addonApiImpl = {
+  setPaneAddonApi({
     runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
       queryApi.run(query, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
     runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
       mutationApi.run(mutation, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
-  }
-  setTerminalAddonApi(addonApiImpl)
-  setEmptyAddonApi(addonApiImpl)
-  setStatsAddonApi(addonApiImpl)
-  setVersionControlAddonApi(addonApiImpl)
-  setNotesAddonApi(addonApiImpl)
+  })
 
-  // Set up token provider for terminal pane WebSocket connections
-  setTerminalTokenProvider(async (kind: string, resourceId?: number) => {
+  // Token provider for pane WebSocket connections (terminal PTY transport).
+  setPaneTokenProvider(async (kind: string, resourceId?: number) => {
     return requestWsToken({ kind: kind as any, resource_id: resourceId })
   })
 
-  // Relay base URL changes to pane packages for WebSocket connections. The
+  setPaneConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
+  setPaneUserUuid(getCurrentUserUuid())
+
+  // Load pane renderers dynamically from the server's extension catalog. Each
+  // extension bundle self-registers into the shared pane registry.
+  await loadPaneExtensions()
+  if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
+
+  // Relay base URL changes to pane modules (WebSocket connections etc.). The
   // listener replays the current URL immediately, which is important because
   // WorkspaceLoader initializes the URL before this server-dependent setup.
-  if (!isCurrentGeneration(generation)) return false
   cleanupBaseUrlListeners?.()
-  cleanupBaseUrlListeners = onBaseUrlChange(url => setTerminalServerUrl(url))
-  const cleanupExplorerBaseUrl = onBaseUrlChange(url => setExplorerServerUrl(url))
-  const previousCleanup = cleanupBaseUrlListeners
-  cleanupBaseUrlListeners = () => {
-    previousCleanup()
-    cleanupExplorerBaseUrl()
-  }
+  cleanupBaseUrlListeners = onBaseUrlChange(url => setPaneServerUrl(url))
 
   // Relay active workspace so panes can send workspace_id with addon commands
   // (the backend rejects commands from workspace viewers). Replace the old
@@ -109,7 +103,7 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   cleanupWorkspaceSubscription?.()
   const applyWorkspaceId = () => {
     const ws = useConnectionStore.getState().activeWorkspace
-    setExplorerWorkspaceId(ws?.workspaceId ?? null)
+    setPaneWorkspaceId(ws?.workspaceId ?? null)
   }
   applyWorkspaceId()
   cleanupWorkspaceSubscription = useConnectionStore.subscribe(applyWorkspaceId)

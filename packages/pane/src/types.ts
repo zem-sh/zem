@@ -140,7 +140,10 @@ export interface PaneDescriptor {
   /** Short human-readable summary shown in new-pane menus and the palette. */
   description?: string
   icon: ComponentType<{ className?: string }>
-  component: ComponentType<PaneComponentProps>
+  /** Direct component reference (for built-in panes) or undefined when using lazy loading. */
+  component?: ComponentType<PaneComponentProps>
+  /** Lazy-loaded component from a renderer package (for installed extensions). */
+  lazyComponent?: () => Promise<{ default: ComponentType<PaneComponentProps> }>
   settingsSchema?: PaneSettingsSchema
   launchSchema?: PaneLaunchSchema
   contextMenuActions?: (paneId: number, targetPath?: string) => PaneContextMenuAction[]

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node ../../scripts/build-vendor.mjs && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -29,16 +29,10 @@
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
-    "@zem/empty-pane": "workspace:*",
-    "@zem/explorer-pane": "workspace:*",
     "@zem/keybinding": "workspace:*",
     "@zem/keyboard": "workspace:*",
-    "@zem/markdown-notes-pane": "workspace:*",
     "@zem/pane": "workspace:*",
-    "@zem/stats-pane": "workspace:*",
     "@zem/terminal": "workspace:*",
-    "@zem/terminal-pane": "workspace:*",
-    "@zem/version-control-pane": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",

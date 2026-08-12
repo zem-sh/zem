@@ -1,4 +1,4 @@
-import { GHOSTTY_VERSION } from '@zem/terminal-pane'
+import { GHOSTTY_VERSION } from '@zem/terminal'
 
 export function AboutSettings() {
   return (

@@ -13,13 +13,9 @@ export default defineConfig({
       fileName: 'index',
     },
     rollupOptions: {
-      external: ['react', 'react-dom', '@zem/pane', '@tauri-apps/api', 'zustand'],
-      output: {
-        globals: {
-          react: 'React',
-          'react-dom': 'ReactDOM',
-        },
-      },
+      // Only runtime-shared packages stay external (resolved via the app's
+      // import map); zustand/tauri are bundled into the extension.
+      external: ['react', 'react-dom', '@zem/pane'],
     },
     cssCodeSplit: false,
     target: 'es2020',

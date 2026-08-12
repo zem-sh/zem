@@ -4,7 +4,7 @@ use std::path::Path;
 use super::types::{AddonSource, GitHubRelease};
 
 pub struct RegistryClient {
-    http_client: reqwest::Client,
+    pub(crate) http_client: reqwest::Client,
 }
 
 impl RegistryClient {

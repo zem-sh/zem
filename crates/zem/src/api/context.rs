@@ -7,6 +7,7 @@ use tracing_subscriber::reload::Handle;
 
 use crate::addon_manager::AddonManager;
 use crate::db::Database;
+use crate::extensions::ExtensionManager;
 use crate::file_watcher::FileWatcher;
 use crate::registry::Registry;
 use crate::task_runner::TaskRunner;
@@ -140,6 +141,7 @@ pub struct AppContext {
     pub db: Arc<Database>,
     pub addon_manager: Arc<AddonManager>,
     pub registry: Arc<Registry>,
+    pub extension_manager: Arc<ExtensionManager>,
     pub task_runner: Arc<TaskRunner>,
     pub event_tx: broadcast::Sender<Event>,
     pub log_tx: broadcast::Sender<LogRecord>,
