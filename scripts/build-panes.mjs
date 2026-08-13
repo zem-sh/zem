@@ -5,17 +5,21 @@
  *
  *   ~/.zem/extensions/<id>/
  *   ├── pane-manifest.toml   # declarative pane catalog (read by the server)
- *   ├── index.js             # ES module bundle (react/@zem/pane are external)
+ *   ├── index.js             # single-file ES module bundle (shared runtime external)
  *   ├── styles.css           # pane styles (optional)
- *   ├── assets/              # fonts / other emitted assets
- *   └── .dev.json            # dev-only: absolute path to the workspace source
+ *   └── assets/              # fonts / other emitted assets
  *
  * The app never imports pane packages directly — it discovers them through the
  * server's /api/extension catalog and loads the bundles at runtime.
  *
- * Usage: pnpm build:panes
+ * Shared runtime packages (react, codemirror, zustand, … — see
+ * shared-runtime.json) stay external and are provided by the host app.
+ *
+ * Usage:
+ *   pnpm build:panes          # build all panes in parallel
+ *   pnpm build:panes --watch  # rebuild each pane into ~/.zem/extensions on change
  */
-import { execSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import {
   copyFileSync,
   cpSync,
@@ -29,9 +33,12 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { SHARED_SPECS } from './shared-runtime.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const EXT_DIR = path.join(homedir(), '.zem', 'extensions')
+const WATCH = process.argv.includes('--watch')
+const CONCURRENCY = 3
 
 /** Built-in pane packages. `id` is the extension directory name under
  *  ~/.zem/extensions (also the manifest id the server keys on). */
@@ -120,7 +127,7 @@ function tomlString(value) {
   return `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 }
 
-function manifestToml(entry) {
+function writeManifest(entry, extDir) {
   const pkgJson = JSON.parse(readFileSync(path.join(ROOT, entry.pkg, 'package.json'), 'utf8'))
   const lines = [
     `id          = ${tomlString(entry.id)}`,
@@ -138,20 +145,22 @@ function manifestToml(entry) {
     lines.push(`entry       = ${tomlString('./index.js')}`)
     // Panes inject their own CSS at runtime (?inline), so a stylesheet file is
     // only declared when the build actually emits one.
-    if (entry.style) lines.push(`style       = ${tomlString(entry.style)}`)
+    if (existsSync(path.join(extDir, 'styles.css'))) lines.push(`style = ${tomlString('./styles.css')}`)
     lines.push('')
   }
-  return lines.join('\n')
+  writeFileSync(path.join(extDir, 'pane-manifest.toml'), lines.join('\n'))
 }
 
 function copyBuildOutput(tmpDir, extDir) {
+  // Remove stale output (e.g. code-split chunks from older builds) so the
+  // extension dir contains exactly the current bundle.
+  rmSync(extDir, { recursive: true, force: true })
   mkdirSync(extDir, { recursive: true })
   for (const name of readdirSync(tmpDir)) {
     const src = path.join(tmpDir, name)
     const dest = path.join(extDir, name)
     const stat = statSync(src)
     if (stat.isDirectory()) {
-      rmSync(dest, { recursive: true, force: true })
       cpSync(src, dest, { recursive: true })
     } else {
       copyFileSync(src, dest)
@@ -159,7 +168,41 @@ function copyBuildOutput(tmpDir, extDir) {
   }
 }
 
-function buildPane(entry) {
+/** Bare specifiers the host always provides regardless of shared-runtime.json. */
+const HOST_ALWAYS = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime']
+
+/** Every bare import in a bundle must be provided by the host (shared contract
+ *  + react family) — otherwise production silently 404s on the import map. */
+function assertCoveredByHost(entry, id) {
+  const bundle = readFileSync(entry, 'utf8')
+  const specShape = /^@?[a-zA-Z][\w.-]*(?:\/[\w.-]+)*$/
+  const bare = [...bundle.matchAll(/(?:from|import)\s*"([^"]*)"/g)]
+    .map((m) => m[1])
+    .filter((spec) => !spec.startsWith('.') && specShape.test(spec))
+  const missing = [...new Set(bare)].filter(
+    (spec) =>
+      !HOST_ALWAYS.includes(spec) &&
+      !SHARED_SPECS.some((s) => spec === s || spec.startsWith(`${s}/`)),
+  )
+  if (missing.length > 0) {
+    console.error(
+      `[build:panes] ${id}: external imports not covered by the host contract:`,
+      missing.join(', '),
+      '\n  → add them to shared-runtime.json (host) or stop externalizing them.',
+    )
+    process.exitCode = 1
+  }
+}
+
+function run(cmd, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd, stdio: 'inherit' })
+    child.on('error', reject)
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} ${args.join(' ')} exited with ${code}`))))
+  })
+}
+
+async function buildPane(entry) {
   const pkgDir = path.join(ROOT, entry.pkg)
   const srcEntry = path.join(pkgDir, 'src', 'index.tsx')
   if (!existsSync(srcEntry)) {
@@ -171,38 +214,80 @@ function buildPane(entry) {
   rmSync(tmpDir, { recursive: true, force: true })
 
   console.log(`[build:panes] Building ${entry.pkg} → ~/.zem/extensions/${entry.id}`)
-  execSync(
-    `pnpm exec vite build --config vite.config.ts --outDir ${JSON.stringify(tmpDir)} --emptyOutDir`,
-    { cwd: pkgDir, stdio: 'inherit' },
+  await run(
+    'pnpm',
+    ['exec', 'vite', 'build', '--config', 'vite.config.ts', '--outDir', tmpDir, '--emptyOutDir'],
+    pkgDir,
   )
 
   const extDir = path.join(EXT_DIR, entry.id)
   copyBuildOutput(tmpDir, extDir)
-
-  // Only declare a stylesheet when the build emitted one.
-  const style = existsSync(path.join(extDir, 'styles.css')) ? './styles.css' : undefined
-  const manifestEntry = { ...entry, style }
-
-  // Declarative manifest (strict schema — must match the server's Manifest)
-  writeFileSync(path.join(extDir, 'pane-manifest.toml'), manifestToml(manifestEntry))
-
-  // Dev-only source hint for the Vite dev server loader.
-  writeFileSync(path.join(extDir, '.dev.json'), JSON.stringify({ devEntry: srcEntry }, null, 2))
-
+  writeManifest(entry, extDir)
+  assertCoveredByHost(path.join(extDir, 'index.js'), entry.id)
   rmSync(tmpDir, { recursive: true, force: true })
 }
 
-mkdirSync(EXT_DIR, { recursive: true })
-for (const entry of PANES) {
-  try {
-    buildPane(entry)
-  } catch (err) {
-    console.error(`[build:panes] FAILED to build ${entry.pkg}:`, err.message ?? err)
-    process.exitCode = 1
-  }
+async function watchPane(entry) {
+  const pkgDir = path.join(ROOT, entry.pkg)
+  const srcEntry = path.join(pkgDir, 'src', 'index.tsx')
+  if (!existsSync(srcEntry)) return
+
+  const extDir = path.join(EXT_DIR, entry.id)
+  mkdirSync(extDir, { recursive: true })
+
+  // Initial build into the extension dir, then write the manifest once.
+  console.log(`[build:panes] Watching ${entry.pkg} → ~/.zem/extensions/${entry.id}`)
+  await run(
+    'pnpm',
+    ['exec', 'vite', 'build', '--config', 'vite.config.ts', '--outDir', extDir, '--emptyOutDir'],
+    pkgDir,
+  )
+  writeManifest(entry, extDir)
+
+  const child = spawn(
+    'pnpm',
+    ['exec', 'vite', 'build', '--config', 'vite.config.ts', '--outDir', extDir, '--emptyOutDir', '--watch'],
+    { cwd: pkgDir, stdio: 'inherit' },
+  )
+  child.on('exit', (code) => {
+    if (code) process.exitCode = code
+  })
+  children.push(child)
 }
 
-if (!process.exitCode) {
-  console.log(`\n[build:panes] Installed ${PANES.length} panes into ${EXT_DIR}`)
-  console.log('[build:panes] done')
+const children = []
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    for (const child of children) child.kill(sig)
+    process.exit(0)
+  })
+}
+
+mkdirSync(EXT_DIR, { recursive: true })
+
+if (WATCH) {
+  for (const entry of PANES) watchPane(entry)
+  console.log(`\n[build:panes] watch mode active (${PANES.length} panes). Ctrl+C to stop.`)
+  // Keep the process alive while the vite watchers run.
+  setInterval(() => {}, 1 << 30)
+} else {
+  const failed = new Set()
+  let next = 0
+  const worker = async () => {
+    while (next < PANES.length) {
+      const entry = PANES[next++]
+      try {
+        await buildPane(entry)
+      } catch (err) {
+        console.error(`[build:panes] FAILED to build ${entry.pkg}:`, err.message ?? err)
+        failed.add(entry.pkg)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+
+  const built = PANES.length - failed.size
+  console.log(`\n[build:panes] Installed ${built}/${PANES.length} panes into ${EXT_DIR}`)
+  if (failed.size > 0) process.exitCode = 1
+  else console.log('[build:panes] done')
 }

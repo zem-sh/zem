@@ -142,10 +142,12 @@ export function PaneItem({
         </div>
         <div className='relative z-10 flex items-center gap-1.5 px-1 h-full shrink-0 group-hover/pane:opacity-0'>
           <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
-          <span className={cn(
-            'text-xs leading-none',
-            paneStatusColor(pane.status)
-          )}>{pane.status}</span>
+          {(pane.status === 'working' || pane.status === 'blocked' || pane.status === 'done') &&
+            <span className={cn(
+              'text-xs leading-none',
+              paneStatusColor(pane.status)
+            )}>{pane.status}</span>
+          }
         </div>
         {onOpenSettings && (
           <button

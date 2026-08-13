@@ -345,22 +345,39 @@ async fn handle_set_status(
         // is atomic with the focus check, so a pane focused concurrently with
         // completion cannot be left in `done`.
         let prior = db.get_pane(pane_id).await.map_err(|e| e.to_string())?;
-        if prior
-            .as_ref()
-            .is_some_and(|pane| matches!(&pane.status, crate::PaneStatus::Done))
-        {
-            db.set_pane_status(pane_id, "done")
-                .await
-                .map_err(|e| e.to_string())?;
-        } else if !db
-            .mark_pane_done_if_unfocused(pane_id)
-            .await
-            .map_err(|e| e.to_string())?
-        {
-            let _ = db
-                .set_pane_idle_if_active(pane_id)
-                .await
-                .map_err(|e| e.to_string())?;
+        match prior.as_ref().map(|p| &p.status) {
+            // Keep an existing acknowledgement: a second idle write (e.g.
+            // agent cleanup after the work transition) must not clear it.
+            Some(crate::PaneStatus::Done) => {
+                db.set_pane_status(pane_id, "done")
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            // Active work completing → `done` when another pane is focused
+            // (so the user sees the completion), else `idle`.
+            Some(crate::PaneStatus::Running | crate::PaneStatus::Working) => {
+                if !db
+                    .mark_pane_done_if_unfocused(pane_id)
+                    .await
+                    .map_err(|e| e.to_string())?
+                {
+                    let _ = db
+                        .set_pane_idle_if_active(pane_id)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            // A terminal state (error / blocked / success) — or a pane already
+            // idle — clears straight to idle. An error must not pin the pane:
+            // once the next command finishes, the pane is back at the prompt.
+            // (These states are only written by the owning addon's sequential
+            // status watcher, so the unconditional write can't clobber a newer
+            // running/working transition.)
+            _ => {
+                db.set_pane_status(pane_id, "idle")
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
         }
     } else {
         db.set_pane_status(pane_id, requested)
@@ -1405,6 +1422,32 @@ mod tests {
             .await
             .unwrap();
         db.set_pane_status(pane_id, "working").await.unwrap();
+        handle_set_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "status": "idle" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            db.get_pane(pane_id).await.unwrap().unwrap().status,
+            crate::PaneStatus::Idle
+        );
+
+        remove_db_files(&path);
+    }
+
+    /// A failed command leaves the pane in `error`; the next command's
+    /// success reports `idle`, which must clear the error instead of leaving
+    /// it pinned (the `done` machinery only applies to running/working).
+    #[tokio::test]
+    async fn error_clears_to_idle_on_next_idle_write() {
+        let (db, path) = test_db().await;
+        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+
+        let (event_tx, _event_rx) = tokio::sync::broadcast::channel(16);
+
+        db.set_pane_status(pane_id, "error").await.unwrap();
         handle_set_status(
             &db,
             &event_tx,

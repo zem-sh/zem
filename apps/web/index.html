@@ -8,10 +8,12 @@
   <title>Zem</title>
   <!--
     Shared runtime instances. Pane extensions are ES modules with bare imports
-    of react / react-dom / react/jsx-runtime / @zem/pane; the import map keeps
-    every module on the page (host app + panes) on the same React and the same
-    paneRegistry. In dev these are inert — the Vite dev server rewrites bare
-    imports itself and loads pane sources through /@fs.
+    of the shared-runtime.json packages; the import map keeps every module on
+    the page (host app + panes) on the same React, the same paneRegistry, and
+    one copy of the heavy shared libraries (codemirror, zustand, …). The vendor
+    files are produced by `pnpm build:vendor`. In dev these are inert — the
+    Vite dev server rewrites bare imports itself and serves the shared deps
+    from its own optimizer.
   -->
   <script type="importmap">
     {
@@ -20,7 +22,27 @@
         "react-dom": "/vendor/react.js",
         "react-dom/client": "/vendor/react.js",
         "react/jsx-runtime": "/vendor/react.js",
-        "@zem/pane": "/vendor/zem-pane.js"
+        "@zem/pane": "/vendor/zem-pane.js",
+        "zustand": "/vendor/zustand.js",
+        "lucide-react": "/vendor/lucide-react.js",
+        "motion": "/vendor/motion.js",
+        "motion/react": "/vendor/motion-react.js",
+        "clsx": "/vendor/clsx.js",
+        "tailwind-merge": "/vendor/tailwind-merge.js",
+        "class-variance-authority": "/vendor/class-variance-authority.js",
+        "@base-ui/react": "/vendor/base-ui-react.js",
+        "@base-ui/react/menu": "/vendor/base-ui-react-menu.js",
+        "@base-ui/react/button": "/vendor/base-ui-react-button.js",
+        "@base-ui/react/popover": "/vendor/base-ui-react-popover.js",
+        "@codemirror/commands": "/vendor/codemirror-commands.js",
+        "@codemirror/language": "/vendor/codemirror-language.js",
+        "@codemirror/language-data": "/vendor/codemirror-language-data.js",
+        "@codemirror/lang-markdown": "/vendor/codemirror-lang-markdown.js",
+        "@codemirror/merge": "/vendor/codemirror-merge.js",
+        "@codemirror/state": "/vendor/codemirror-state.js",
+        "@codemirror/view": "/vendor/codemirror-view.js",
+        "@lezer/highlight": "/vendor/lezer-highlight.js",
+        "@replit/codemirror-vim": "/vendor/replit-codemirror-vim.js"
       }
     }
   </script>

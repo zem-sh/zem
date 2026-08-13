@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Settings, Plus, Trash2, ChevronRight, Users, UserPlus, Pencil, RefreshCw } from 'lucide-react'
 import { useSettingsStore } from '@/store/settings-store'
-import { useConnectionStore, type ServerConfig, resetWorkspaceLoaded } from '@/store/connection-store'
+import { useConnectionStore, type ServerConfig, resetWorkspaceLoaded, syncConnectionsFromHost } from '@/store/connection-store'
 import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -73,7 +73,7 @@ export function WelcomeScreen() {
       const data = await res.json()
       const wasConnected = serverHealth[server.id] === 'connected'
       setServerHealth(prev => ({ ...prev, [server.id]: 'connected' }))
-      setRetryCount(prev => ({ ...prev, [server.id]: 0 }))
+      setRetryCount(prev => ((prev[server.id] ?? 0) === 0 ? prev : { ...prev, [server.id]: 0 }))
       if (data?.data?.username) {
         setServerUsername(prev => ({ ...prev, [server.id]: data.data.username }))
       }
@@ -82,10 +82,7 @@ export function WelcomeScreen() {
       }
       return true
     } catch {
-      setRetryCount(prev => {
-        const next = (prev[server.id] ?? 0) + 1
-        return { ...prev, [server.id]: next }
-      })
+      setRetryCount(prev => ((prev[server.id] ?? 0) >= 1 ? prev : { ...prev, [server.id]: 1 }))
       setServerHealth(prev => ({ ...prev, [server.id]: 'error' }))
       return false
     }
@@ -109,7 +106,7 @@ export function WelcomeScreen() {
       if (serverHealth[server.id] !== 'connected') {
         setServerHealth(prev => ({ ...prev, [server.id]: 'connected' }))
       }
-      setRetryCount(prev => ({ ...prev, [server.id]: 0 }))
+      setRetryCount(prev => ((prev[server.id] ?? 0) === 0 ? prev : { ...prev, [server.id]: 0 }))
       if (data?.data?.username) {
         setServerUsername(prev => ({ ...prev, [server.id]: data.data.username }))
       }
@@ -117,10 +114,7 @@ export function WelcomeScreen() {
         setServerRole(prev => ({ ...prev, [server.id]: data.data.role }))
       }
     } catch {
-      setRetryCount(prev => {
-        const next = (prev[server.id] ?? 0) + 1
-        return { ...prev, [server.id]: next }
-      })
+      setRetryCount(prev => ((prev[server.id] ?? 0) >= 1 ? prev : { ...prev, [server.id]: 1 }))
       if (serverHealth[server.id] !== 'error') {
         setServerHealth(prev => ({ ...prev, [server.id]: 'error' }))
       }
@@ -138,7 +132,12 @@ export function WelcomeScreen() {
   useEffect(() => {
     // Always check health for all servers, set base URL from first healthy one
     const initServer = async () => {
-      for (const server of servers) {
+      // Pull fresh connections from the host first so the server list is in
+      // sync with connections.json (e.g. when the CLI adds a connection while
+      // this client is open).
+      await syncConnectionsFromHost()
+      const freshServers = useConnectionStore.getState().servers
+      for (const server of freshServers) {
         const healthy = await checkServerHealth(server)
         if (healthy && !getBaseUrl()) {
           setBaseUrl(server.address)
@@ -150,17 +149,28 @@ export function WelcomeScreen() {
     initServer()
   }, [servers, activeServerId])
 
-  // Poll server health every 5s, stop after 1 failure per server
+  // Poll server health every 5s, stop after 1 failure per server. Re-syncs
+  // connections from the host on every tick so connections added/removed in
+  // connections.json (e.g. via the CLI) appear without a reload.
   useEffect(() => {
-    if (servers.length === 0) return
-    const interval = setInterval(() => {
-      servers.forEach(server => {
+    let cancelled = false
+    const poll = async () => {
+      await syncConnectionsFromHost()
+      if (cancelled) return
+      const freshServers = useConnectionStore.getState().servers
+      if (freshServers.length === 0) return
+      freshServers.forEach(server => {
         if ((retryCount[server.id] ?? 0) < 1) {
           checkServerHealthSilent(server)
         }
       })
-    }, 5000)
-    return () => clearInterval(interval)
+    }
+    poll()
+    const interval = setInterval(poll, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [servers, retryCount])
 
   const handleWorkspaceClick = async (workspace: Workspace) => {

@@ -13,9 +13,7 @@ import {
   FONT_URL_NOTO_SYMBOLS,
   FONT_URL_SYMBOLA,
   FONT_URL_NOTO_CANADIAN_ABORIGINAL,
-  FONT_URL_NOTO_COLOR_EMOJI,
   FONT_URL_OPENMOJI,
-  FONT_URL_NOTO_CJK_SC,
 } from '@zem/terminal'
 
 // Self-inject CSS so styles travel with the pane regardless of how it's loaded
@@ -127,10 +125,11 @@ function buildFontSourcesForSelection(value: string, localMatcher: string): Term
   sources.push({ type: 'url', label: 'Symbola', url: FONT_URL_SYMBOLA })
   sources.push({ type: 'local', label: 'Noto Sans Canadian Aboriginal / Euphemia UCAS', matchers: ['noto sans canadian aboriginal', 'notosanscanadianaboriginal', 'euphemia ucas', 'euphemiaucas'] })
   sources.push({ type: 'url', label: 'Noto Sans Canadian Aboriginal', url: FONT_URL_NOTO_CANADIAN_ABORIGINAL })
-  sources.push({ type: 'local', label: 'Apple Color Emoji', matchers: ['apple color emoji', 'applecoloremoji'], required: true })
-  sources.push({ type: 'url', label: 'Noto Color Emoji', url: FONT_URL_NOTO_COLOR_EMOJI })
+  // Emoji + CJK come from system fonts (Local Font Access opt-in); the bundled
+  // 10MB emoji + 16MB CJK fallbacks were removed — OpenMoji covers emoji here.
+  sources.push({ type: 'local', label: 'Color Emoji', matchers: ['apple color emoji', 'applecoloremoji', 'segoe ui emoji', 'noto color emoji'], required: true })
   sources.push({ type: 'url', label: 'OpenMoji', url: FONT_URL_OPENMOJI })
-  sources.push({ type: 'url', label: 'Noto Sans CJK SC', url: FONT_URL_NOTO_CJK_SC })
+  sources.push({ type: 'local', label: 'CJK', matchers: ['pingfang sc', 'pingfang', 'hiragino sans gb', 'microsoft yahei', 'noto sans cjk sc', 'wenquanyi', 'source han sans'], required: true })
   return sources
 }
 

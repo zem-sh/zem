@@ -690,8 +690,18 @@ impl SessionManager {
         // command the agent runs would otherwise flip the status to idle/error
         // between ticks and hide the agent's real state (idle while waiting).
         // `extra` (last_command / running / exit_code) is still recorded.
-        let is_agent_pane = mgr.is_agent_pane(pane_id).await || was_agent;
-        if !is_agent_pane {
+        let is_agent = mgr.is_agent_pane(pane_id).await;
+        let is_agent_pane = is_agent || was_agent;
+        // A *held* agent error (the agent already exited with a failure and the
+        // watch loop is showing the error for the failure window) must not pin
+        // the pane: the next normal command means the user is back at shell
+        // work, so release the stale error and fall through to the command's
+        // own idle/error status.
+        let held_agent_error = !was_agent && is_agent && !mgr.is_agent_armed(pane_id).await;
+        if held_agent_error {
+            mgr.release_held_agent_error(pane_id).await;
+        }
+        if !is_agent_pane || held_agent_error {
             let status = if exit_code == 0 || is_cancel {
                 "idle"
             } else {
@@ -769,6 +779,13 @@ impl SessionManager {
             .unwrap_or(false)
     }
 
+    /// Whether the pane currently has an *active* agent command (armed, not yet
+    /// ended). Distinct from [`is_agent_pane`], which also counts a held error
+    /// snapshot left after an agent already exited with a failure.
+    async fn is_agent_armed(&self, pane_id: i32) -> bool {
+        self.agent_arms.lock().await.contains_key(&pane_id)
+    }
+
     /// If `command` is a supported agent, arm detection for the pane — the
     /// agent command's lifecycle starts now. Returns whether it matched.
     async fn bump_agent_generation(&self, pane_id: i32) -> u64 {
@@ -835,9 +852,10 @@ impl SessionManager {
     /// against the agent registry first. A normal close (exit 0 or Ctrl+C)
     /// terminates immediately — `extra.agent` is removed so the pane leaves
     /// the Agents collection. A non-zero exit keeps the current agent state so
-    /// the watch loop holds a visible error until the failure window expires,
-    /// then clears. Returns whether the pane's agent command ended, so callers
-    /// can suppress the generic command-status handling.
+    /// the watch loop holds a visible error until the failure window expires
+    /// (or the next normal command releases it — see `finalize_status`).
+    /// Returns whether the pane's agent command ended, so callers can suppress
+    /// the generic command-status handling.
     async fn disarm_agent(&self, pane_id: i32, last_cmd: &str, exit_code: i32) -> bool {
         let is_agent_cmd = {
             let registry = self.agents.read().await;
@@ -1231,6 +1249,25 @@ impl SessionManager {
             "agent state persisted"
         );
         true
+    }
+
+    /// Release a held agent error: the agent already exited with a failure and
+    /// the watch loop is displaying the error during the failure window. Called
+    /// when the user runs a normal command — the stale error must not pin the
+    /// pane. Mirrors the watch loop's `None` clear path (generation bump, then
+    /// clear `extra.agent` and reset the detector).
+    async fn release_held_agent_error(&self, pane_id: i32) {
+        let generation = self.bump_agent_generation(pane_id).await;
+        if self.clear_agent(pane_id, Some(generation)).await {
+            if let Some(session) = self.sessions.lock().await.get(&pane_id) {
+                let mut detector = session.agent.lock().await;
+                detector.mark_persisted(None);
+                detector.clear_arm();
+            }
+            // The pane just left the Agents collection — refresh the status-bar
+            // agents view so the stale error entry doesn't linger.
+            self.publish_agents_view().await;
+        }
     }
 
     /// Remove `extra.agent` so the pane leaves the Agents collection.

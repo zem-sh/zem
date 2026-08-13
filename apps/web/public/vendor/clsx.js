@@ -1,0 +1,1 @@
+function e(r){var f,o,t="";if(typeof r=="string"||typeof r=="number")t+=r;else if(typeof r=="object")if(Array.isArray(r)){var n=r.length;for(f=0;f<n;f++)r[f]&&(o=e(r[f]))&&(t&&(t+=" "),t+=o)}else for(o in r)r[o]&&(t&&(t+=" "),t+=o);return t}function a(){for(var r,f,o=0,t="",n=arguments.length;o<n;o++)(r=arguments[o])&&(f=e(r))&&(t&&(t+=" "),t+=f);return t}export{a as clsx};

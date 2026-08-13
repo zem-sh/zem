@@ -7,6 +7,4 @@ export const FONT_URL_NERD_SYMBOLS = new URL("../../fonts/SymbolsNerdFontMono-Re
 export const FONT_URL_NOTO_SYMBOLS = new URL("../../fonts/NotoSansSymbols2-Regular.ttf", import.meta.url).href
 export const FONT_URL_SYMBOLA = new URL("../../fonts/Symbola.ttf", import.meta.url).href
 export const FONT_URL_NOTO_CANADIAN_ABORIGINAL = new URL("../../fonts/NotoSansCanadianAboriginal-Regular.ttf", import.meta.url).href
-export const FONT_URL_NOTO_COLOR_EMOJI = new URL("../../fonts/NotoColorEmoji.ttf", import.meta.url).href
 export const FONT_URL_OPENMOJI = new URL("../../fonts/OpenMoji-black-glyf.ttf", import.meta.url).href
-export const FONT_URL_NOTO_CJK_SC = new URL("../../fonts/NotoSansCJKsc-Regular.otf", import.meta.url).href

@@ -23,12 +23,16 @@
  * wrappers via `export *`. Importing the CJS module as a namespace and
  * re-exporting each key individually produces correct named exports.
  *
+ * The shared-runtime.json contract is built per-specifier (one file per
+ * package/subpath) so the import map can serve exactly what panes import.
+ *
  * Usage: pnpm build:vendor
  */
 import { createRequire } from 'node:module'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SHARED_SPECS } from './shared-runtime.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const WEB_DIR = path.join(ROOT, 'apps', 'web')
@@ -106,6 +110,35 @@ for (const target of TARGETS) {
     format: 'esm',
     outfile: path.join(OUT_DIR, `${target.name}.js`),
     external: target.external,
+    define: { 'process.env.NODE_ENV': '"production"' },
+    jsx: 'automatic',
+    minify: true,
+    logLevel: 'warning',
+  })
+}
+
+// ── Shared runtime: one vendor bundle per specifier ─────────────────────────
+// Every package/subpath in shared-runtime.json (except the dedicated react /
+// @zem/pane bundles above) gets a standalone ESM bundle the import map serves
+// to pane extensions at runtime.
+
+const DEDICATED = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem/pane'])
+const VENDOR_EXTERNAL = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem/pane']
+
+const vendorFileName = (spec) => `${spec.replace(/^@/, '').replace(/\//g, '-')}.js`
+
+for (const spec of SHARED_SPECS) {
+  if (DEDICATED.has(spec)) continue
+  const outfile = path.join(OUT_DIR, vendorFileName(spec))
+  const entry = path.join(TMP_ENTRIES, `vendor-${vendorFileName(spec)}.ts`)
+  writeFileSync(entry, `export * from ${JSON.stringify(spec)}\n`)
+  console.log(`[build:vendor] building ${spec} → public/vendor/${vendorFileName(spec)}`)
+  await build({
+    entryPoints: [entry],
+    bundle: true,
+    format: 'esm',
+    outfile,
+    external: VENDOR_EXTERNAL,
     define: { 'process.env.NODE_ENV': '"production"' },
     jsx: 'automatic',
     minify: true,

@@ -1,10 +1,17 @@
 import { X, Maximize, Minimize, Copy, ChevronRight } from '@mynaui/icons-react'
-import { PatchDiff } from '@pierre/diffs/react'
-import type { FileDiffLoadedFiles } from '@pierre/diffs/react'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import type { DiffInfo, ChangedFile, FileContentsResult } from '../types'
 import { ConflictResolver } from './diff/conflict-resolver'
+import { CodemirrorDiff, type DiffViewSettings } from './diff/codemirror-diff'
 import { DiffPage } from './diff/diff-page'
+
+const INLINE_DIFF_SETTINGS: DiffViewSettings = {
+  layout: 'stacked',
+  showLineNumbers: true,
+  wordWrap: false,
+  showBackground: true,
+  indicatorStyle: 'bars',
+}
 
 interface DiffViewProps {
   diff: DiffInfo | null
@@ -30,6 +37,7 @@ export function DiffView({
   onResolveConflict,
 }: DiffViewProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [contents, setContents] = useState<FileContentsResult | null>(null)
 
   const handleCopyDiff = useCallback(async () => {
     if (diff?.rawPatch) {
@@ -37,25 +45,18 @@ export function DiffView({
     }
   }, [diff?.rawPatch])
 
-  // Provide full file contents so collapsed unchanged context can expand when
-  // the user clicks an unmodified-line separator.
-  const loadDiffFiles = useCallback(async (): Promise<FileDiffLoadedFiles> => {
-    if (!diff) {
-      throw new Error('No diff to hydrate')
+  // Fetch full old/new contents for the CodeMirror diff view.
+  useEffect(() => {
+    let cancelled = false
+    setContents(null)
+    if (!diff || diff.isConflict || !getFileContents) return
+    getFileContents(diff.filePath, diff.staged ?? false).then((res) => {
+      if (!cancelled) setContents(res)
+    })
+    return () => {
+      cancelled = true
     }
-    if (!getFileContents) {
-      throw new Error('File contents loader is not available')
-    }
-    const res = await getFileContents(diff.filePath, diff.staged ?? false)
-    if (res.old == null && res.new == null) {
-      throw new Error('Failed to load file contents for diff expansion')
-    }
-    const name = diff.filePath
-    return {
-      oldFile: res.old != null ? { name, contents: res.old } : null,
-      newFile: { name, contents: res.new ?? '' },
-    } as FileDiffLoadedFiles
-  }, [getFileContents, diff])
+  }, [diff, getFileContents])
 
   if (!diff) return null
 
@@ -163,14 +164,12 @@ export function DiffView({
             onResolved={onClose}
             onClose={onClose}
           />
-        ) : diff.rawPatch ? (
-          <PatchDiff
-            patch={diff.rawPatch}
-            disableWorkerPool
-            options={{
-              collapsed: false,
-              ...(getFileContents ? { loadDiffFiles } : {}),
-            }}
+        ) : contents && (contents.old != null || contents.new != null) ? (
+          <CodemirrorDiff
+            oldContent={contents.old ?? null}
+            newContent={contents.new ?? null}
+            filePath={diff.filePath}
+            settings={INLINE_DIFF_SETTINGS}
           />
         ) : (
           <div className="p-3 text-[10px] text-muted-foreground font-mono whitespace-pre overflow-x-auto">

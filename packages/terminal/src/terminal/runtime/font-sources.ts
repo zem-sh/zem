@@ -8,9 +8,7 @@ import {
   FONT_URL_NOTO_SYMBOLS,
   FONT_URL_SYMBOLA,
   FONT_URL_NOTO_CANADIAN_ABORIGINAL,
-  FONT_URL_NOTO_COLOR_EMOJI,
   FONT_URL_OPENMOJI,
-  FONT_URL_NOTO_CJK_SC,
 } from "../../fonts/font-urls";
 
 /** Local-first default font fallback chain with bundled fallback for JetBrains Mono, Nerd symbols, emoji, and CJK support. */
@@ -122,22 +120,31 @@ export const DEFAULT_FONT_SOURCES: TerminalFontSource[] = [
     url: FONT_URL_NOTO_CANADIAN_ABORIGINAL,
     label: "Noto Sans Canadian Aboriginal",
   },
+  // Emoji and CJK come from the OS — the 16MB CJK + 10MB emoji fonts were
+  // dropped from the bundle (they were pure fallbacks; see font-urls.ts).
+  // Local Font Access (Chromium opt-in) resolves these to system fonts; the
+  // bundled OpenMoji remains as the monochrome emoji fallback.
   {
     type: "local",
-    matchers: ["apple color emoji", "applecoloremoji"],
-    label: "Apple Color Emoji",
-  },
-  {
-    type: "url",
-    url: FONT_URL_NOTO_COLOR_EMOJI,
+    matchers: ["apple color emoji", "applecoloremoji", "segoe ui emoji", "noto color emoji"],
+    label: "Color Emoji",
   },
   {
     type: "url",
     url: FONT_URL_OPENMOJI,
   },
   {
-    type: "url",
-    url: FONT_URL_NOTO_CJK_SC,
+    type: "local",
+    matchers: [
+      "pingfang sc",
+      "pingfang",
+      "hiragino sans gb",
+      "microsoft yahei",
+      "noto sans cjk sc",
+      "wenquanyi",
+      "source han sans",
+    ],
+    label: "CJK",
   },
 ];
 

@@ -1,9 +1,8 @@
 import { useState, useCallback, useEffect } from 'react'
 import { X, Minimize, Copy, Cog, ChevronLeft, Plus } from '@mynaui/icons-react'
-import { PatchDiff } from '@pierre/diffs/react'
-import type { FileDiffLoadedFiles } from '@pierre/diffs/react'
 import type { DiffInfo, ChangedFile, FileContentsResult } from '../../types'
 import { DiffSettings, type DiffSettings as DiffSettingsType } from './diff-settings'
+import { CodemirrorDiff } from './codemirror-diff'
 import { ConflictResolver } from './conflict-resolver'
 
 interface DiffPageProps {
@@ -35,18 +34,6 @@ async function confirmDialog(opts: { title?: string; message: string }): Promise
   return window.confirm(opts.message)
 }
 
-/** Map our settings to the PatchDiff `options` prop (BaseDiffOptions). */
-function buildDiffOptions(settings: DiffSettingsType) {
-  return {
-    collapsed: false,
-    diffStyle: settings.layout === 'split' ? ('split' as const) : ('unified' as const),
-    diffIndicators: settings.indicatorStyle,
-    disableBackground: !settings.showBackground,
-    disableLineNumbers: !settings.showLineNumbers,
-    overflow: settings.wordWrap ? ('wrap' as const) : ('scroll' as const),
-  }
-}
-
 export function DiffPage({
   diff,
   file,
@@ -70,31 +57,25 @@ export function DiffPage({
     return DEFAULT_SETTINGS
   })
   const [showSettings, setShowSettings] = useState(false)
+  const [contents, setContents] = useState<FileContentsResult | null>(null)
 
   // Persist settings
   useEffect(() => {
     localStorage.setItem('diff-view-settings', JSON.stringify(settings))
   }, [settings])
 
-  // Provide full file contents so collapsed unchanged context can expand when
-  // the user clicks an unmodified-line separator.
-  const loadDiffFiles = useCallback(async (): Promise<FileDiffLoadedFiles> => {
-    if (!diff) {
-      throw new Error('No diff to hydrate')
+  // Fetch full old/new contents for the CodeMirror diff view.
+  useEffect(() => {
+    let cancelled = false
+    setContents(null)
+    if (!diff || diff.isConflict || !getFileContents) return
+    getFileContents(diff.filePath, diff.staged ?? false).then((res) => {
+      if (!cancelled) setContents(res)
+    })
+    return () => {
+      cancelled = true
     }
-    if (!getFileContents) {
-      throw new Error('File contents loader is not available')
-    }
-    const res = await getFileContents(diff.filePath, diff.staged ?? false)
-    if (res.old == null && res.new == null) {
-      throw new Error('Failed to load file contents for diff expansion')
-    }
-    const name = diff.filePath
-    return {
-      oldFile: res.old != null ? { name, contents: res.old } : null,
-      newFile: { name, contents: res.new ?? '' },
-    } as FileDiffLoadedFiles
-  }, [getFileContents, diff])
+  }, [diff, getFileContents])
 
   const handleCopyDiff = useCallback(async () => {
     if (diff?.rawPatch) {
@@ -224,14 +205,12 @@ export function DiffPage({
             onResolved={onClose}
             onClose={onClose}
           />
-        ) : diff.rawPatch ? (
-          <PatchDiff
-            patch={diff.rawPatch}
-            disableWorkerPool
-            options={{
-              ...buildDiffOptions(settings),
-              ...(getFileContents ? { loadDiffFiles } : {}),
-            }}
+        ) : contents && (contents.old != null || contents.new != null) ? (
+          <CodemirrorDiff
+            oldContent={contents.old ?? null}
+            newContent={contents.new ?? null}
+            filePath={diff.filePath}
+            settings={settings}
           />
         ) : (
           <div className="p-4 text-xs text-muted-foreground font-mono whitespace-pre overflow-x-auto">

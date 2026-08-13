@@ -14,6 +14,7 @@ pub fn run() {
             config_dir,
             read_config,
             write_config,
+            read_connections,
             home_dir,
             list_directory,
             open_path,
@@ -26,10 +27,22 @@ pub fn run() {
             copy_files_to_directory,
         ])
         .setup(|app| {
+            // Inject connections from ~/.zem/connections.json so the web app
+            // (and CLI) share the same server list. The web app reads
+            // `window.__zemConnections` on mount.
+            let window = app.get_webview_window("main").unwrap();
+            let connections_json = read_connections_json();
+            if !connections_json.is_empty() {
+                let escaped = connections_json.replace('\\', "\\\\").replace('\'', "\\'");
+                let _ = window.eval(&format!(
+                    "window.__zemConnections = JSON.parse('{}');",
+                    escaped
+                ));
+            }
+
             #[cfg(target_os = "macos")]
             {
                 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                let window = app.get_webview_window("main").unwrap();
                 apply_vibrancy(
                     &window,
                     NSVisualEffectMaterial::FullScreenUI,

@@ -1,10 +1,12 @@
 /**
  * Runtime pane loader + shared dependency bridge.
  *
- * Built-in panes are discovered from a local registry (builtin-panes.ts).
- * In dev each pane's workspace source is loaded through Vite's /@fs mount
- * so it shares the app's dev React and gets HMR. In production the built
- * bundles are served from the web app's own static directory.
+ * Built-in panes are discovered from a local registry (builtin-panes.ts). The
+ * loader always consumes the BUILT bundles: in dev they are served through
+ * Vite's /@fs transform (so react / @zem/pane resolve to the app's own
+ * instances and nothing new needs optimizing), in production from the web
+ * app's own static directory. Pane source edits require a rebuild
+ * (`pnpm build:panes`).
  *
  * Pane modules follow a small convention: they export optional dependency
  * setters (`setAddonApi`, `setServerUrl`, `setUserUuid`, `setWorkspaceId`,
@@ -15,7 +17,7 @@
 import { paneRegistry, paneRendererRegistry } from '@zem/pane'
 import type { ComponentType } from 'react'
 import type { PaneComponentProps } from '@zem/pane'
-import { BUILT_IN_PANE_DEFS, type BuiltInPaneDef } from './builtin-panes'
+import { BUILT_IN_PANE_DEFS, paneEntryUrl, type BuiltInPaneDef } from './builtin-panes'
 
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
@@ -113,10 +115,9 @@ function injectDeps(mod: PaneModule): void {
 // ── Extension discovery + loading ───────────────────────────────────────────
 
 /**
- * Load pane renderers from the local built-in registry. In dev each pane's
- * workspace source is loaded through Vite's /@fs mount so it shares the app's
- * dev React and gets HMR. In production the built bundles are fetched from
- * the web app's own static directory.
+ * Load pane renderers from the local built-in registry. The built bundles are
+ * consumed in both dev (via Vite's /@fs transform) and production (static
+ * /extensions dir).
  */
 export async function loadPaneExtensions(): Promise<void> {
   const isDev = import.meta.env.DEV
@@ -126,8 +127,7 @@ export async function loadPaneExtensions(): Promise<void> {
     if (!serverKinds.includes(def.kind)) continue
     if (paneRegistry.get(def.kind) && modulesByKind.has(def.kind)) continue
 
-    const entryUrl = isDev ? `/@fs${def.devPath}` : `/extensions/${def.id}/index.js`
-    await loadPaneModule(def, entryUrl)
+    await loadPaneModule(def, paneEntryUrl(def, isDev))
   }
 }
 
@@ -139,7 +139,8 @@ async function loadPaneModule(
   try {
     mod = (await import(/* @vite-ignore */ entryUrl)) as PaneModule
   } catch (err) {
-    console.warn(`[pane-runtime] failed to import "${entryUrl}":`, err)
+    const hint = import.meta.env.DEV ? ' — run `pnpm build:panes` first' : ''
+    console.warn(`[pane-runtime] failed to import "${entryUrl}"${hint}:`, err)
   }
 
   const register = (mod as { register?: () => void } | undefined)?.register

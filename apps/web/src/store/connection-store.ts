@@ -4,6 +4,7 @@ import { userApi, workspaceApi } from '@/lib/api'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
 import { readConfig } from '@/lib/platform'
+import { getHostConnections, refreshHostConnections } from '@/lib/connections-bridge'
 
 export async function loadAppearanceFromConfig(): Promise<void> {
   try {
@@ -191,6 +192,10 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         if (state) {
           useConnectionStore.setState({ canEdit: roleCanEdit(state.activeWorkspace?.role) })
         }
+        // The host bridge is the source of truth — re-import after
+        // rehydration so injected servers always win over persisted state
+        // (which may be stale/empty from earlier sessions).
+        importHostConnections()
       },
     }
   )
@@ -356,4 +361,58 @@ export function setupAutoSave(): () => void {
       debounceTimer = null
     }
   }
+}
+
+// ── Connections bridge (host-injected, shared with CLI) ─────────────────────
+//
+// The host (Tauri shell or the web server) injects the server list into
+// `window.__zemConnections` before the React app mounts — the same bridge
+// pattern pane extensions use. The bridge is the source of truth: the web
+// client never persists or writes connections itself, it just mirrors
+// whatever the host injected.
+
+function importHostConnections(): void {
+  const imported = getHostConnections()
+  if (!imported) return
+
+  const store = useConnectionStore.getState()
+  // Only update when the list actually changed — avoids re-render loops when
+  // health checks re-sync on an unchanged connections.json.
+  const same =
+    store.servers.length === imported.servers.length &&
+    store.servers.every((s) => {
+      const match = imported.servers.find((m) => m.id === s.id)
+      return match !== undefined && match.address === s.address
+    })
+  if (same) return
+
+  const currentId = store.activeServerId
+  const activeServerId =
+    currentId && imported.servers.some((s) => s.id === currentId)
+      ? currentId
+      : imported.focusedId
+
+  useConnectionStore.setState({ servers: imported.servers, activeServerId })
+  console.info(`[connections] imported ${imported.servers.length} server(s) from host bridge`)
+}
+
+/**
+ * Re-read connections from the host (Tauri command / web endpoint) and mirror
+ * them into the store. Called at boot and by the welcome screen before each
+ * server health check, so the web client stays in sync with connections.json
+ * (e.g. when the CLI adds a connection while the web client is open).
+ */
+export async function syncConnectionsFromHost(): Promise<void> {
+  await refreshHostConnections()
+  importHostConnections()
+}
+
+// Sync from the host bridge at boot. Two calls are needed because zustand v5's
+// persist rehydrates asynchronously (microtask) and its post-hydration
+// callback doesn't fire at all when there's no stored data:
+//   1. module scope — covers the fresh-browser case immediately
+//   2. onRehydrateStorage — covers the case where persisted (possibly stale)
+//      state exists and rehydration would otherwise clobber the import.
+if (typeof window !== 'undefined' && window.__zemConnections) {
+  importHostConnections()
 }

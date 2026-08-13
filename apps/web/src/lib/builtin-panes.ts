@@ -2,12 +2,12 @@
  * Local registry of built-in pane packages. These are the same six panes that
  * `scripts/build-panes.mjs` builds and installs into ~/.zem/extensions.
  *
- * In development the loader uses `devPath` to construct an /@fs URL so Vite's
- * dev server transforms and serves the working source with HMR, sharing the
- * app's React instance. In production it uses a relative URL served from the
- * web app's own static directory.
+ * The loader always consumes the BUILT bundles — the same artifacts production
+ * uses. In dev they are served through Vite's /@fs transform, so their externals
+ * (react, @zem/pane) resolve to the app's own optimized instances; in
+ * production they are served from the web app's static /extensions directory.
  */
-declare const __ZEM_WORKSPACE_ROOT__: string
+declare const __ZEM_EXTENSIONS_DIR__: string
 
 export interface BuiltInPaneDef {
   /** Extension id (matches the ~/.zem/extensions directory name). */
@@ -20,11 +20,7 @@ export interface BuiltInPaneDef {
   icon: string
   /** Short description. */
   description: string
-  /** Absolute filesystem path to the pane's src/index.tsx (for /@fs in dev). */
-  devPath: string
 }
-
-const R = __ZEM_WORKSPACE_ROOT__
 
 export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
   {
@@ -33,7 +29,6 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Terminal',
     icon: 'nerd:terminal',
     description: 'Full terminal emulator on the Ghostty core — ligatures, images, themes and GPU rendering',
-    devPath: `${R}/packages/terminal-pane/src/index.tsx`,
   },
   {
     id: 'zem.explorer-pane',
@@ -41,7 +36,6 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Explorer',
     icon: 'nerd:folder',
     description: 'Browse files and folders with an inline code and image viewer',
-    devPath: `${R}/packages/explorer-pane/src/index.tsx`,
   },
   {
     id: 'zem.empty-pane',
@@ -49,7 +43,6 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Empty',
     icon: 'nerd:square',
     description: 'Empty placeholder pane',
-    devPath: `${R}/packages/empty-pane/src/index.tsx`,
   },
   {
     id: 'zem.stats-pane',
@@ -57,7 +50,6 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Stats',
     icon: 'nerd:chart-line',
     description: 'Live system resource stats',
-    devPath: `${R}/packages/stats-pane/src/index.tsx`,
   },
   {
     id: 'zem.version-control-pane',
@@ -65,7 +57,6 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Version Control',
     icon: 'nerd:git-branch',
     description: 'Git changes, diffs, conflicts and pull requests',
-    devPath: `${R}/packages/version-control-pane/src/index.tsx`,
   },
   {
     id: 'zem.notes-pane',
@@ -73,6 +64,10 @@ export const BUILT_IN_PANE_DEFS: BuiltInPaneDef[] = [
     title: 'Notes',
     icon: 'nerd:note',
     description: 'Markdown notes with callouts and code blocks',
-    devPath: `${R}/packages/markdown-notes-pane/src/index.tsx`,
   },
 ]
+
+/** Runtime URL for a pane's built bundle. */
+export function paneEntryUrl(def: BuiltInPaneDef, isDev: boolean): string {
+  return isDev ? `/@fs${__ZEM_EXTENSIONS_DIR__}/${def.id}/index.js` : `/extensions/${def.id}/index.js`
+}
