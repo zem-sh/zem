@@ -45,7 +45,6 @@ export {
 export type { DemoKind } from "./demos"
 
 export {
-  FONT_URL_FIRA_CODE,
   FONT_URL_JETBRAINS_MONO,
   FONT_URL_JETBRAINS_MONO_BOLD,
   FONT_URL_JETBRAINS_MONO_ITALIC,

@@ -344,6 +344,17 @@ export async function splitPane(tabId: number, paneId: number, kind: string, nam
   return { id: snapshotCreatedPaneId(snapshot) }
 }
 
+export async function movePaneToTab(paneId: number, targetTabId: number) {
+  const res = await layoutApi.movePaneToTab(paneId, targetTabId)
+  // Refetch both affected tabs so the local store converges immediately; the
+  // server also broadcasts `layout_changed` for each tab.
+  for (const tabId of [res.source_tab_id, res.target_tab_id]) {
+    if (tabId) {
+      layoutApi.get(tabId).then(applyLayoutSnapshot).catch(() => {})
+    }
+  }
+}
+
 export async function deletePane(id: number) {
   // Locate the tab the pane lives in from the store's hydrated layout.
   const state = useLayoutStore.getState()

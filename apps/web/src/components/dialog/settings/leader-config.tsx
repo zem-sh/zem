@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import { useLeaderStore } from '@/store/leader-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
-import { eventToChord, isStandaloneModifier, formatChord, type KeyChord } from '@zem/keybinding'
+import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem/keybinding'
 import { Pencil, RotateCcw } from 'lucide-react'
 
-const DEFAULT_LEADER: KeyChord[] = [{ key: ' ' }]
+const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
 function isDefaultLeader(chords: KeyChord[]): boolean {
   if (chords.length !== DEFAULT_LEADER.length) return false
-  return chords.every((c, i) => c.key === DEFAULT_LEADER[i]?.key)
+  return chords.every((c, i) => chordEquals(c, DEFAULT_LEADER[i]!))
 }
 
 export function LeaderConfig() {
@@ -62,7 +62,7 @@ export function LeaderConfig() {
     setLeaderKey(DEFAULT_LEADER)
     showToast({
       title: 'Leader key reset',
-      description: 'Leader restored to Space',
+      description: 'Leader restored to Ctrl+A',
       status: 'success',
     })
   }, [setLeaderKey, showToast])
@@ -98,7 +98,7 @@ export function LeaderConfig() {
             variant="ghost"
             size="icon-sm"
             onClick={handleReset}
-            title="Reset to default (Space)"
+            title="Reset to default (Ctrl+A)"
             className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
           >
             <RotateCcw className="size-3 text-muted-foreground hover:text-foreground" />

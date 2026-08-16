@@ -12,7 +12,7 @@ import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid } from '@mynaui/icons-react'
-import { useProjectsTree, createProject, deleteProject, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned } from '@/lib/queries'
+import { useProjectsTree, createProject, deleteProject, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
@@ -249,6 +249,11 @@ function showPaneContextMenu(
 
   const collectionsEntry = createCollectionsMenuEntry(paneId)
 
+  const currentTab = treeWs?.tabs.find(t =>
+    t.tiles.some(tile => tile.panes.some(p => p.id === paneId))
+  )
+  const otherTabs = (treeWs?.tabs ?? []).filter(t => t.id !== currentTab?.id)
+
   const items: ContextMenuEntry[] = [
     ...(paneActions.length > 0
       ? [
@@ -288,6 +293,17 @@ function showPaneContextMenu(
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+    ...(otherTabs.length > 0
+      ? [{
+          type: 'item' as const,
+          label: 'Move to Tab',
+          children: otherTabs.map(t => ({
+            type: 'item' as const,
+            label: t.name,
+            onClick: () => movePaneToTab(paneId, t.id).catch(() => { }),
+          })),
+        }]
+      : []),
     { type: 'separator' as const },
     { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(paneId).catch(() => { }) },
   ]
@@ -375,6 +391,9 @@ function ProjectItem({
                     e.stopPropagation()
                     onOpenSettings(project.id, project.name)
                   }}
+                  data-flash
+                  data-flash-action="click"
+                  data-flash-label={`Settings: ${project.name}`}
                   className="opacity-0 mt-px scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 p-1 rounded hover:text-foreground text-muted-foreground"
                 >
                   <DotsSolid className="size-7" />

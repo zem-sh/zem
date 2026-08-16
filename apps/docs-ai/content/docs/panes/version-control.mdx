@@ -1,0 +1,75 @@
+---
+title: Version Control
+description: Full git workflow with staging, commits, branches, stashes, conflict resolution and GitHub PRs — all reactive to the file watcher.
+icon: GitBranch
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.version-control` provides the `version-control` pane kind plus live status-bar actions. Everything is driven by the server-side file watcher: any file change or meaningful git state change (commits, stashes, branch switches) re-fetches status automatically.
+
+<PaneImage label="Version control pane" />
+
+## Features
+
+- **Status & diffs** — file status, per-file diffs, diff statistics, and file contents.
+- **Staging workflow** — stage / unstage individual files or everything, discard changes.
+- **Committing & history** — commit with a message, browse the commit log.
+- **Branches** — list, create, checkout, delete; switch branches straight from the status bar.
+- **Stashes** — create, list, pop, drop.
+- **Conflict resolution** — read conflicted files and resolve them inline with an interactive conflict resolver.
+- **GitHub integration** — repo info, pull requests (list/detail/reviews), issues, **create / merge / update PRs**, and **checkout a PR** into a local branch (`pr-<number>`). The token is stored in addon settings with rate-limit awareness.
+
+## Status-bar actions
+
+| Action | Location | Behavior |
+| --- | --- | --- |
+| `git_branch` | `statusbar-right` | Current branch name; clicking opens a branch picker to switch |
+| `git_changes` | `statusbar-right` | Uncommitted-change count; clicking opens the version-control pane (focus existing) |
+| `git_remote_status` | `statusbar-right` | Ahead / behind vs the upstream branch |
+
+## Queries
+
+| Query | Returns |
+| --- | --- |
+| `get_status` | Working-tree status (staged / unstaged / untracked) |
+| `get_log` | Commit history |
+| `get_diff` | Diff for a file (staged or working tree) |
+| `get_diff_stats` | Per-file change statistics |
+| `get_file_contents` | File contents at a revision |
+| `get_conflict_file` | Conflicted file content with conflict markers |
+| `list_branches` | Local branches |
+| `get_stashes` | Stash list |
+| `github_status` | Repository info, user, rate limit |
+| `github_pulls` | Open PRs (state-filterable) |
+| `github_issues` | Issues (state-filterable) |
+| `github_pull_details` | Single PR with reviews |
+
+## Mutations
+
+| Mutation | Effect |
+| --- | --- |
+| `stage_file` / `unstage_file` | Stage / unstage one file |
+| `stage_all` / `unstage_all` | Stage / unstage the whole tree |
+| `discard_file` | Discard working-tree changes to a file |
+| `commit` | Commit staged changes with a message |
+| `resolve_conflict` | Write a resolved file and mark the conflict done |
+| `create_branch` / `checkout_branch` / `delete_branch` | Branch management |
+| `push` / `pull` / `fetch` | Remote synchronization |
+| `create_stash` / `pop_stash` / `drop_stash` | Stash management |
+| `github_create_pr` | Open a PR (title, head, base, body, draft) |
+| `github_update_pr` | Update a PR's state |
+| `github_merge_pr` | Merge a PR (with merge method) |
+| `github_checkout_pr` | Fetch and check out a PR into a local branch |
+| `github_set_token` / `github_clear_token` | Manage the GitHub token in addon settings |
+
+### Example — check the status of a repo
+
+```bash
+curl -X POST http://127.0.0.1:50051/api/addon/com.zem.version-control/queries/get_status \
+  -H "X-User-UUID: <uuid>" \
+  -H "Content-Type: application/json" \
+  -d '{"pane_id": 12}'
+```
+
+The host resolves the pane's working directory and injects `project_id` automatically, so the addon runs `git status` in the right repository.

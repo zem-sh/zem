@@ -3,7 +3,7 @@ import { listBuiltinThemeNames } from '@zem/terminal'
 import type { ShaderPreset, DemoKind } from '@zem/terminal'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'
-export type FontPresetKey = 'fira-code' | 'jetbrains'
+export type FontPresetKey = 'jetbrains' | 'local'
 export type FontHintTarget = 'auto' | 'light' | 'normal'
 
 interface TerminalSettingsState {
@@ -76,7 +76,7 @@ function saveToConfig(key: string, value: unknown) {
 export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   renderer: 'auto',
   fontSize: 18,
-  fontFamily: 'fira-code',
+  fontFamily: 'jetbrains',
   ligatures: true,
   fontHinting: false,
   fontHintTarget: 'auto',
@@ -95,7 +95,7 @@ export const useTerminalSettings = create<TerminalSettingsState>((set) => ({
   activeShaders: [],
   demoKind: 'basic',
   fontHint: '',
-  lineHeight: 0,
+  lineHeight: 30,
 
   setRenderer: (v) => { saveToConfig('renderer', v); set({ renderer: v }) },
   setFontSize: (v) => { saveToConfig('font_size', v); set({ fontSize: v }) },

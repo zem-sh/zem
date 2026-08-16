@@ -4,7 +4,6 @@ import {
   type TerminalFontSource,
   createDemoController,
   shaderStagesForPresets,
-  FONT_URL_FIRA_CODE,
   FONT_URL_JETBRAINS_MONO,
   FONT_URL_JETBRAINS_MONO_BOLD,
   FONT_URL_JETBRAINS_MONO_ITALIC,
@@ -78,41 +77,27 @@ function patchPaneBg(theme: GhosttyTheme): GhosttyTheme {
   return { ...theme, colors: { ...theme.colors, background: rgb } }
 }
 
-type FontPresetKey = 'fira-code' | 'jetbrains'
+type FontPresetKey = 'jetbrains' | 'local'
 
-const FONT_PRESETS: Record<FontPresetKey, { localVariants: Array<{ suffix: string; matchers: string[] }>; bundledFaces?: Array<{ label: string; url: string }> }> = {
-  'fira-code': {
-    localVariants: [
-      { suffix: '', matchers: ['fira code', 'firacode', 'fira code regular'] },
-      { suffix: 'bold', matchers: ['fira code bold', 'firacode bold'] },
-      { suffix: 'italic', matchers: ['fira code italic', 'firacode italic'] },
-      { suffix: 'bold italic', matchers: ['fira code bold italic', 'firacode bold italic', 'fira code retina'] },
-    ],
-    bundledFaces: [{ label: 'Fira Code Regular', url: FONT_URL_FIRA_CODE }],
-  },
-  jetbrains: {
-    localVariants: [
-      { suffix: '', matchers: ['jetbrains mono nl nerd font mono regular', 'jetbrains mono nl nerd font mono', 'jetbrains mono nl', 'jetbrains mono'] },
-      { suffix: 'bold', matchers: ['jetbrains mono nl nerd font mono bold', 'jetbrains mono nl bold', 'jetbrains mono bold', 'jetbrainsmono nerd font mono bold'] },
-      { suffix: 'italic', matchers: ['jetbrains mono nl nerd font mono italic', 'jetbrains mono nl italic', 'jetbrains mono italic', 'jetbrainsmono nerd font mono italic'] },
-      { suffix: 'bold italic', matchers: ['jetbrains mono nl nerd font mono bold italic', 'jetbrains mono nl bold italic', 'jetbrains mono bold italic', 'jetbrains mono nl italic bold', 'jetbrains mono italic bold', 'jetbrainsmono nerd font mono bold italic'] },
-    ],
-  },
-}
+// Locally-installed JetBrains Mono Nerd Font builds are preferred over the
+// bundled faces so users who have the font installed get its full glyph set.
+const JETBRAINS_LOCAL_VARIANTS: Array<{ suffix: string; matchers: string[] }> = [
+  { suffix: '', matchers: ['jetbrains mono nl nerd font mono regular', 'jetbrains mono nl nerd font mono', 'jetbrains mono nl', 'jetbrains mono'] },
+  { suffix: 'bold', matchers: ['jetbrains mono nl nerd font mono bold', 'jetbrains mono nl bold', 'jetbrains mono bold', 'jetbrainsmono nerd font mono bold'] },
+  { suffix: 'italic', matchers: ['jetbrains mono nl nerd font mono italic', 'jetbrains mono nl italic', 'jetbrains mono italic', 'jetbrainsmono nerd font mono italic'] },
+  { suffix: 'bold italic', matchers: ['jetbrains mono nl nerd font mono bold italic', 'jetbrains mono nl bold italic', 'jetbrains mono bold italic', 'jetbrains mono nl italic bold', 'jetbrains mono italic bold', 'jetbrainsmono nerd font mono bold italic'] },
+]
 
-function buildFontSourcesForSelection(value: string, localMatcher: string): TerminalFontSource[] {
+function buildFontSourcesForSelection(value: FontPresetKey, localMatcher: string): TerminalFontSource[] {
   const sources: TerminalFontSource[] = []
-  if (localMatcher) {
+  if (value === 'local' && localMatcher) {
+    // "Local" mode: the chosen system font is the required primary source.
     sources.push({ type: 'local', label: `local:${localMatcher}`, matchers: [localMatcher], required: true })
-  }
-  const preset = FONT_PRESETS[value as FontPresetKey]
-  if (preset) {
-    const baseLabel = value.replace('-', ' ')
-    for (const variant of preset.localVariants) {
-      sources.push({ type: 'local', label: variant.suffix ? `local:${baseLabel} ${variant.suffix}` : `local:${baseLabel}`, matchers: variant.matchers })
-    }
-    for (const face of preset.bundledFaces ?? []) {
-      sources.push({ type: 'url', label: face.label, url: face.url })
+  } else {
+    // Default (JetBrains Mono): prefer a locally-installed Nerd Font build,
+    // falling back to the bundled faces appended below.
+    for (const variant of JETBRAINS_LOCAL_VARIANTS) {
+      sources.push({ type: 'local', label: variant.suffix ? `local:jetbrains ${variant.suffix}` : 'local:jetbrains', matchers: variant.matchers })
     }
   }
   sources.push({ type: 'url', label: 'JetBrains Mono Regular', url: FONT_URL_JETBRAINS_MONO })
@@ -574,7 +559,7 @@ export function register(): void {
       const s = useTerminalSettings.getState()
       if (terminal.renderer !== undefined) s.setRenderer(terminal.renderer as 'auto' | 'webgpu' | 'webgl2')
       if (terminal.font_size !== undefined) s.setFontSize(terminal.font_size as number)
-      if (terminal.font_family !== undefined) s.setFontFamily(terminal.font_family as 'fira-code' | 'jetbrains')
+      if (terminal.font_family !== undefined) s.setFontFamily(terminal.font_family as FontPresetKey)
       if (terminal.ligatures !== undefined) s.setLigatures(terminal.ligatures as boolean)
       if (terminal.font_hinting !== undefined) s.setFontHinting(terminal.font_hinting as boolean)
       if (terminal.font_hint_target !== undefined) s.setFontHintTarget(terminal.font_hint_target as 'auto' | 'light' | 'normal')

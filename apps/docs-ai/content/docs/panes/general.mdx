@@ -1,0 +1,42 @@
+---
+title: General
+description: Health probe plus configurable server time, date and current-directory status bar items.
+icon: Server
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.general` provides the `general` pane kind (a minimal server reachability probe) and three always-on status-bar items.
+
+<PaneImage label="Status bar items" />
+
+## Features
+
+- **Health probe** — the `general` pane's `is_ok` query is a cheap server reachability check used by the empty pane and anything else that needs one.
+- **Status bar items**, all auto-refreshing and configurable:
+  - `current_dir` — the focused project's working directory, path-shortened to fit, scoped per workspace.
+  - `server_time` — server-local time in 12h or 24h format (clickable).
+  - `server_date` — date format selectable right from the status bar (short / ISO / weekday).
+
+<PaneImage label="Current directory item" />
+
+## Config
+
+| Config | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `time_format` | select | `24h` | 12h vs 24h clock |
+| `date_format` | select | long | short / ISO / long date format |
+
+## Pane operations
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| query | `is_ok` | Reachability probe → `{"success": true, "data": {"status": "ok"}}` |
+
+## Actions
+
+| Action | Location | Behavior |
+| --- | --- | --- |
+| `current_dir` | — | Current project working directory (shortened), per workspace |
+| `server_time` | — | Server time, click toggles / configures format |
+| `server_date` | — | Server date with an inline format selector |

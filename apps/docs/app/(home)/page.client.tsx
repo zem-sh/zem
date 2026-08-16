@@ -149,7 +149,7 @@ export function CreateAppAnimation(props: ComponentProps<'div'>) {
       {tick > timeWindowOpen && (
         <LaunchAppWindow className="absolute bottom-5 right-4 z-10 animate-in fade-in slide-in-from-top-10" />
       )}
-      <pre className="font-mono text-sm min-h-[240px]">
+      <pre className="font-mono text-sm min-h-60">
         <code className="grid">{lines}</code>
       </pre>
     </div>

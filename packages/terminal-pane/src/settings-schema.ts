@@ -130,8 +130,8 @@ function buildGroups(): PaneSettingsGroup[] {
       description: 'Base monospace font',
       value: s.fontFamily,
       options: [
-        { value: 'fira-code', label: 'Fira Code' },
-        { value: 'jetbrains', label: 'JetBrains Mono' },
+        { value: 'jetbrains', label: 'JetBrains Mono (default)' },
+        { value: 'local', label: 'Local font' },
       ],
       onChange: (v) => useTerminalSettings.getState().setFontFamily(v as FontPresetKey),
     },
@@ -173,9 +173,9 @@ function buildGroups(): PaneSettingsGroup[] {
       type: 'select',
       key: 'localFont',
       label: 'Local Font',
-      description: 'Override with a system font',
+      description: 'System font used when Font Family is "Local"',
       value: s.selectedLocalFont ? `local:${s.selectedLocalFont}` : 'none',
-      disabled: !supportsLocalFonts,
+      disabled: !supportsLocalFonts || s.fontFamily !== 'local',
       options: localFontOptions,
       onChange: (v) => {
         const st = useTerminalSettings.getState()

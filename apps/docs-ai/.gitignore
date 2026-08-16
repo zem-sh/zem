@@ -1,0 +1,9 @@
+.next
+.source
+out
+content/docs/openapi/**/*.mdx
+!content/docs/openapi/index.mdx
+
+public/r
+public/registry
+.originkit/

@@ -134,6 +134,120 @@ impl Database {
         Ok(())
     }
 
+    /// Move a pane to another tab in the same project. The pane is removed
+    /// from its source layout (its column is compacted and dropped when empty)
+    /// and appended to the target tab's rightmost column, creating a column
+    /// when the tab is empty. Returns `(source_tab_id, target_tab_id)`.
+    pub async fn move_pane_to_tab(
+        &self,
+        pane_id: i32,
+        target_tab_id: i32,
+    ) -> Result<(i32, i32)> {
+        use crate::layout::tiling::{DEFAULT_COLUMN_WIDTH, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
+
+        let mut tx = self.pool.begin().await?;
+
+        let row = sqlx::query(
+            "SELECT id, tab_id, kind, name, icon, description, cwd, status, width, height, position, row_idx, column_id, extra, collection, pinned, created_at, updated_at, temp_name, temp_icon FROM panes WHERE id = ?1",
+        )
+        .bind(pane_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let pane = match row {
+            Some(row) => pane_from_row(&row)?,
+            None => anyhow::bail!("pane not found"),
+        };
+
+        let source_tab_id = pane.tab_id;
+        if source_tab_id == target_tab_id {
+            tx.commit().await?;
+            return Ok((source_tab_id, target_tab_id));
+        }
+
+        // Tabs are siblings within a project — a pane can only move between
+        // tabs of the same project.
+        let source_project: i32 = sqlx::query_scalar("SELECT project_id FROM tabs WHERE id = ?1")
+            .bind(source_tab_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let target_project: Option<i32> =
+            sqlx::query_scalar("SELECT project_id FROM tabs WHERE id = ?1")
+                .bind(target_tab_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let target_project =
+            target_project.ok_or_else(|| anyhow::anyhow!("target tab not found"))?;
+        if target_project != source_project {
+            anyhow::bail!("pane and target tab must belong to the same project");
+        }
+
+        // Place the pane in the target tab's rightmost column, creating one
+        // when the tab has no columns yet.
+        let rightmost: Option<(i32, f64)> = sqlx::query_as(
+            "SELECT id, width FROM columns WHERE tab_id = ?1 ORDER BY position DESC LIMIT 1",
+        )
+        .bind(target_tab_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (target_col_id, target_width) = match rightmost {
+            Some((id, width)) => (id, width),
+            None => {
+                let width = pane
+                    .width
+                    .unwrap_or(DEFAULT_COLUMN_WIDTH)
+                    .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+                let id: i32 = sqlx::query_scalar(
+                    "INSERT INTO columns (tab_id, position, width) VALUES (?1, 0, ?2) RETURNING id",
+                )
+                .bind(target_tab_id)
+                .bind(width)
+                .fetch_one(&mut *tx)
+                .await?;
+                (id, width)
+            }
+        };
+        let target_row: i32 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(row_idx) + 1, 0) FROM panes WHERE tab_id = ?1 AND column_id = ?2",
+        )
+        .bind(target_tab_id)
+        .bind(target_col_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "UPDATE panes SET tab_id = ?1, column_id = ?2, row_idx = ?3, width = ?4, height = ?5 WHERE id = ?6",
+        )
+        .bind(target_tab_id)
+        .bind(target_col_id)
+        .bind(target_row)
+        .bind(target_width)
+        .bind(1.0_f64)
+        .bind(pane_id)
+        .execute(&mut *tx)
+        .await?;
+
+        // Compact the source column and drop it if it is now empty.
+        if let Some(src_col) = pane.column_id {
+            sqlx::query(
+                "UPDATE panes SET row_idx = row_idx - 1 WHERE tab_id = ?1 AND column_id = ?2 AND row_idx > ?3",
+            )
+            .bind(source_tab_id)
+            .bind(src_col)
+            .bind(pane.row_idx as i32)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "DELETE FROM columns WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM panes WHERE panes.column_id = columns.id)",
+            )
+            .bind(src_col)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        tx.commit().await?;
+        Ok((source_tab_id, target_tab_id))
+    }
+
     pub async fn append_addon_data(
         &self,
         addon_id: &str,

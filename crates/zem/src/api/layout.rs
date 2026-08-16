@@ -43,6 +43,7 @@ pub fn router() -> Router<()> {
         .route("/{tab_id}/pane/{pane_id}", delete(close_pane))
         .route("/{tab_id}/pane/{pane_id}", put(resize_pane))
         .route("/{tab_id}/pane/{pane_id}/move/{direction}", post(move_pane))
+        .route("/pane/{pane_id}/move-to-tab/{tab_id}", post(move_pane_to_tab))
         .route("/{tab_id}/column/{column_id}", put(resize_column))
         .route("/{tab_id}/drop", post(drop_pane))
         .route("/{tab_id}/focus", post(focus_pane))
@@ -450,6 +451,95 @@ pub async fn move_pane(
         tiling::move_pane(layout, pane_id, dir).map(|d| (d, None))
     }))
     .await
+}
+
+/// Move a pane to another tab in the same project. The pane leaves the source
+/// tab's layout (column compacted/collapsed) and lands in the target tab's
+/// rightmost column. Both tabs broadcast a new `layout_changed` snapshot.
+#[utoipa::path(post, path = "/api/layout/pane/{pane_id}/move-to-tab/{tab_id}", tag = "layout",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn move_pane_to_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((pane_id, tab_id)): Path<(i32, i32)>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let pane = ctx
+        .db
+        .get_pane(pane_id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let source_tab_id = pane.tab_id;
+    let ws_id = require_workspace_access(&ctx, &auth, source_tab_id, Permission::Write).await?;
+
+    // Capture the moved pane's position for the focus successor, mirroring
+    // the close path.
+    let source_layout = ctx
+        .db
+        .load_tab_layout(source_tab_id)
+        .await
+        .map_err(internal_error)?;
+    let moved_col_pos = pane
+        .column_id
+        .and_then(|cid| source_layout.column_position(cid));
+    let moved_row = pane.row_idx;
+    let was_focused = match ws_id {
+        Some(ws) => ctx
+            .db
+            .get_workspace(ws)
+            .await?
+            .map(|w| w.focused_pane_id == Some(pane_id))
+            .unwrap_or(false),
+        None => false,
+    };
+
+    let (source_tab_id, target_tab_id) = ctx
+        .db
+        .move_pane_to_tab(pane_id, tab_id)
+        .await
+        .map_err(internal_error)?;
+
+    // If the moved pane was focused, refocus the source tab's nearest
+    // remaining pane — or follow the pane to the target tab when the source
+    // is left empty.
+    if was_focused {
+        if let Some(ws) = ws_id {
+            let source_layout = ctx
+                .db
+                .load_tab_layout(source_tab_id)
+                .await
+                .map_err(internal_error)?;
+            let next_id = moved_col_pos
+                .and_then(|col_pos| tiling::nearest_pane(&source_layout, col_pos, moved_row))
+                .or_else(|| source_layout.panes.first().map(|p| p.id))
+                .or(Some(pane_id));
+            if let Some(next_id) = next_id {
+                if let Err(e) = ctx.db.set_focused_pane(ws, Some(next_id)).await {
+                    tracing::warn!("failed to refocus after pane move: {}", e);
+                }
+                ctx.broadcast_event(
+                    "pane_focused",
+                    &serde_json::json!({ "workspace_id": ws, "pane_id": next_id }),
+                    Some(ws),
+                );
+            }
+        }
+    }
+
+    // Broadcast the authoritative layout for both affected tabs.
+    for t in [source_tab_id, target_tab_id] {
+        let layout = ctx
+            .db
+            .load_tab_layout(t)
+            .await
+            .map_err(internal_error)?;
+        let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
+        broadcast_layout(&ctx, &snapshot, ws_id);
+    }
+
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "pane_id": pane_id, "source_tab_id": source_tab_id, "target_tab_id": target_tab_id }),
+    }))
 }
 
 /// Resize a pane (height), shifting the delta onto its neighbor.

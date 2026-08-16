@@ -11,20 +11,23 @@ const URL_REGEX =
 const PATH_REGEX =
   /(?:\/|~\/|\.\.?\/)[\w.\/-]+(?:\.[\w]+)?(?::\d+(?::\d+)?)?/g;
 
-/** Scan row text for a regex pattern and register link IDs for matches. */
+/**
+ * Scan (possibly multi-row) text for a regex pattern and register link IDs for
+ * matching cells. `cellToTextIdx[i]` is the char offset of cell i within
+ * `text`; `cellIndices[i]` is its global buffer index (row * cols + col).
+ */
 function registerMatches(
   pattern: RegExp,
-  rowText: string,
-  rowStart: number,
-  cols: number,
+  text: string,
   cellToTextIdx: number[],
+  cellIndices: number[],
   linkIds: Uint32Array,
   uris: string[],
   nextId: number,
 ): number {
   pattern.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = pattern.exec(rowText)) !== null) {
+  while ((match = pattern.exec(text)) !== null) {
     const uri = match[0];
     const startChar = match.index;
     const endChar = startChar + uri.length;
@@ -32,12 +35,13 @@ function registerMatches(
     const linkId = nextId++;
     uris.push(uri);
 
-    for (let col = 0; col < cols; col++) {
-      const cellCharStart = cellToTextIdx[col];
+    const cellCount = cellToTextIdx.length;
+    for (let i = 0; i < cellCount; i++) {
+      const cellCharStart = cellToTextIdx[i];
       const cellCharEnd =
-        col + 1 < cols ? cellToTextIdx[col + 1] : rowText.length;
+        i + 1 < cellCount ? cellToTextIdx[i + 1] : text.length;
       if (cellCharStart < endChar && cellCharEnd > startChar) {
-        const idx = rowStart + col;
+        const idx = cellIndices[i];
         if (!linkIds[idx]) {
           linkIds[idx] = linkId;
         }
@@ -51,6 +55,7 @@ export function detectClientUrls(
   rows: number,
   cols: number,
   codepoints: Uint32Array,
+  wide: Uint8Array | null,
   existingLinkIds: Uint32Array | null,
   existingOffsets: Uint32Array | null,
   existingLengths: Uint32Array | null,
@@ -85,35 +90,48 @@ export function detectClientUrls(
     }
   }
 
-  // Build row text and scan for URLs
-  for (let row = 0; row < rows; row++) {
-    const rowStart = row * cols;
+  // Build logical lines and scan for URLs. Physical rows that soft-wrap into
+  // the next row (their last cell is occupied, or holds a wide-char spacer
+  // head/tail) are joined with no separator, so a URL that wraps onto the next
+  // line in a narrow pane is detected as a single link instead of being cut at
+  // the wrap boundary.
+  for (let row = 0; row < rows; ) {
+    let endRow = row;
+    while (endRow + 1 < rows) {
+      const lastIdx = endRow * cols + cols - 1;
+      const lastWide = wide?.[lastIdx] ?? 0;
+      // Wide.spacer_tail (2): a wide char fills the last two cells.
+      // Wide.spacer_head (3): a wide char wraps into the next row.
+      const lastOccupied =
+        codepoints[lastIdx] !== 0 || lastWide === 2 || lastWide === 3;
+      if (!lastOccupied) break;
+      endRow += 1;
+    }
+
     let rowText = "";
     const cellToTextIdx: number[] = [];
-    for (let col = 0; col < cols; col++) {
-      const idx = rowStart + col;
-      const cp = codepoints[idx];
-      cellToTextIdx.push(rowText.length);
-      if (cp === 0) {
-        rowText += " ";
-        continue;
-      }
-      // Convert codepoint to string (handle BMP and supplementary planes)
-      if (cp <= 0xffff) {
-        rowText += String.fromCodePoint(cp);
-      } else {
-        rowText += String.fromCodePoint(cp);
+    const cellIndices: number[] = [];
+    for (let r = row; r <= endRow; r++) {
+      const rowStart = r * cols;
+      for (let col = 0; col < cols; col++) {
+        const idx = rowStart + col;
+        cellToTextIdx.push(rowText.length);
+        cellIndices.push(idx);
+        const cp = codepoints[idx];
+        rowText += cp === 0 ? " " : String.fromCodePoint(cp);
       }
     }
 
     // Find URLs (higher priority — run first)
     nextId = registerMatches(
-      URL_REGEX, rowText, rowStart, cols, cellToTextIdx, linkIds, uris, nextId,
+      URL_REGEX, rowText, cellToTextIdx, cellIndices, linkIds, uris, nextId,
     );
     // Find file paths (don't overwrite URL-matched cells)
     nextId = registerMatches(
-      PATH_REGEX, rowText, rowStart, cols, cellToTextIdx, linkIds, uris, nextId,
+      PATH_REGEX, rowText, cellToTextIdx, cellIndices, linkIds, uris, nextId,
     );
+
+    row = endRow + 1;
   }
 
   // Build link buffer from collected URIs
@@ -252,7 +270,7 @@ export function readRenderState(
   const cursor = info.cursorPtr ? unpackCursor(buffer, info.cursorPtr) : null;
 
   // Detect URLs in cell text and merge with OSC 8 links from WASM
-  const clientLinks = detectClientUrls(rows, cols, codepoints, linkIds, linkOffsets, linkLengths, linkBuffer);
+  const clientLinks = detectClientUrls(rows, cols, codepoints, wide, linkIds, linkOffsets, linkLengths, linkBuffer);
 
   return {
     rows,

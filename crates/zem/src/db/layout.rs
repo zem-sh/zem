@@ -273,4 +273,80 @@ mod tests {
         assert!(reloaded.columns.is_empty());
         assert!(reloaded.panes.is_empty());
     }
+
+    /// Seed a project with two tabs and return both tab ids.
+    async fn seed_two_tabs(db: &Database) -> (i32, i32) {
+        let user = db.add_user("layout-test", UserRole::User).await.unwrap();
+        let ws = db
+            .create_workspace("Layout Test", &user.uuid, None)
+            .await
+            .unwrap();
+        let mut project = Project::new("P".to_string(), ws.id);
+        let project = db.upsert_project(&mut project).await.unwrap();
+        let a = db.create_tab(project.id, "A", None).await.unwrap().id;
+        let b = db.create_tab(project.id, "B", None).await.unwrap().id;
+        (a, b)
+    }
+
+    #[tokio::test]
+    async fn move_pane_to_tab_moves_pane_and_compacts_source() {
+        let db = test_db().await;
+        let (tab_a, tab_b) = seed_two_tabs(&db).await;
+
+        // Pane A + B stacked in tab A's single column.
+        let mut layout = TabLayout::new(tab_a);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+        let (diff, tb) =
+            tiling::split(&mut layout, pa, "terminal", "b", serde_json::json!({}))
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pb = *map.get(&tb).unwrap();
+
+        // Move the top pane (row 0) to tab B.
+        let (src, dst) = db.move_pane_to_tab(pa, tab_b).await.unwrap();
+        assert_eq!(src, tab_a);
+        assert_eq!(dst, tab_b);
+
+        // Source keeps the remaining pane, compacted to row 0.
+        let layout_a = db.load_tab_layout(tab_a).await.unwrap();
+        assert_eq!(layout_a.panes.len(), 1);
+        assert_eq!(layout_a.panes[0].id, pb);
+        assert_eq!(layout_a.panes[0].row_idx, 0);
+        assert_eq!(layout_a.columns.len(), 1);
+
+        // Target has the moved pane in its own column.
+        let layout_b = db.load_tab_layout(tab_b).await.unwrap();
+        assert_eq!(layout_b.panes.len(), 1);
+        assert_eq!(layout_b.panes[0].id, pa);
+        assert!(layout_b.panes[0].column_id.is_some());
+        assert_eq!(layout_b.panes[0].row_idx, 0);
+        assert_eq!(layout_b.columns.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn move_last_pane_leaves_source_tab_empty() {
+        let db = test_db().await;
+        let (tab_a, tab_b) = seed_two_tabs(&db).await;
+
+        let mut layout = TabLayout::new(tab_a);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        db.move_pane_to_tab(pa, tab_b).await.unwrap();
+
+        let layout_a = db.load_tab_layout(tab_a).await.unwrap();
+        assert!(layout_a.panes.is_empty());
+        assert!(layout_a.columns.is_empty());
+
+        let layout_b = db.load_tab_layout(tab_b).await.unwrap();
+        assert_eq!(layout_b.panes.len(), 1);
+        assert_eq!(layout_b.panes[0].id, pa);
+    }
 }

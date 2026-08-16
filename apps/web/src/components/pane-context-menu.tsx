@@ -2,7 +2,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { paneRegistry } from '@zem/pane'
 import { paneApi } from '@/lib/api'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { deletePane, clonePane, savePreset, togglePanePinned } from '@/lib/queries'
+import { deletePane, clonePane, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
@@ -49,6 +49,14 @@ export function showPaneContextMenu(
 
   const collectionsEntry = createCollectionsMenuEntry(pane.id)
 
+  // Other tabs in the focused project (the current one is omitted).
+  const otherTabs = project.tabs.filter(t => t.id !== focusedTab.id)
+  const moveToTabChildren = otherTabs.map(t => ({
+    type: 'item' as const,
+    label: t.name,
+    onClick: () => movePaneToTab(pane.id, t.id).catch(() => {}),
+  }))
+
   const items = [
     ...(paneActions.length > 0
       ? [
@@ -90,6 +98,9 @@ export function showPaneContextMenu(
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+    ...(otherTabs.length > 0
+      ? [{ type: 'item' as const, label: 'Move to Tab', children: moveToTabChildren }]
+      : []),
     { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
     { type: 'separator' as const },
     { type: 'item' as const, label: 'Move Up', onClick: () => s.movePaneUp(wsIdx, pane.id) },

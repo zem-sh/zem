@@ -2,7 +2,7 @@ import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type Key
 import { paneRegistry } from '@zem/pane'
 import type { PaneBinding } from '@zem/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
-import { deletePane, deleteProject, createProject } from '@/lib/queries'
+import { deletePane, deleteProject, createProject, movePaneToTab } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -10,6 +10,7 @@ import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { toggleFlash } from '@/lib/flash'
+import { findScrollableAncestors, animateScrollLeft } from '@/lib/scroll-element-into-view'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -29,7 +30,7 @@ declare global {
  * "<leader> s" override expands to the same sequence the engine buffers.
  * This is a mutable reference that gets updated when the leader changes.
  */
-export let LEADER: KeyChord[] = [{ key: ' ' }]
+export let LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
 export function updateLeader(chords: KeyChord[]) {
   LEADER = chords
@@ -63,6 +64,43 @@ const canEdit = () => useConnectionStore.getState().canEdit
 // While the overview is open it owns the keyboard: the previous dispatcher
 // returned early for every global shortcut except ⌘O (toggle overview itself).
 const overviewClosed = () => !useLayoutStore.getState().overviewOpen
+
+// Column widths are not normalized, so resizing or full-widthing a column can
+// push it beyond the tiling container's right edge. Keep the focused column in
+// view by scrolling the container so its right edge is visible. The target is
+// computed from store data (not DOM rects), which stays correct even while the
+// layout transition is running.
+function scrollFocusedColumnIntoView() {
+  const s = useLayoutStore.getState()
+  const w = s.projects[s.focusedWs]
+  if (!w || s.focusedPaneId == null) return
+  const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+  if (!pane) return
+  const cols = getActiveColumns(w)
+  const ci = cols.findIndex(c => c.id === pane.columnId)
+  if (ci < 0) return
+  const colLeftPct = cols.slice(0, ci).reduce((sum, c) => sum + c.width, 0) * 100
+  const rightEdgePct = colLeftPct + cols[ci]!.width * 100
+
+  const el = document.querySelector<HTMLElement>(`[data-pane-id="${s.focusedPaneId}"]`)
+  if (!el) return
+  const scroller = findScrollableAncestors(el)[0]
+  if (!scroller) return
+
+  // Defer one frame so React has committed the new layout before reading
+  // scrollWidth/clientWidth.
+  requestAnimationFrame(() => {
+    const overflowPx = ((rightEdgePct - 100) / 100) * scroller.clientWidth
+    const maxScroll = scroller.scrollWidth - scroller.clientWidth
+    const target = Math.min(Math.max(overflowPx, 0), Math.max(maxScroll, 0))
+    if (target <= 0) return
+    if (useSettingsStore.getState().layoutAnimations) {
+      animateScrollLeft(scroller, target)
+    } else {
+      scroller.scrollLeft = target
+    }
+  })
+}
 
 // ─── Binding definitions ──────────────────────────────────────────────────────
 
@@ -216,6 +254,23 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const project = s.projects[s.focusedWs]
         const tab = project?.tabs[i]
         if (tab) s.selectTab(tab.id)
+      },
+    })),
+    // Move the focused pane to another tab: <leader> shift+1 … shift+9. The
+    // server owns the move; the client just points it at the target tab.
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `layout:move-pane-to-tab-${i + 1}`,
+      scope: 'workspace' as const,
+      keys: L(String(i + 1), true),
+      description: `Move pane to tab ${i + 1}`,
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const project = s.projects[s.focusedWs]
+        const tab = project?.tabs[i]
+        if (tab && s.focusedPaneId != null) {
+          movePaneToTab(s.focusedPaneId, tab.id).catch(() => {})
+        }
       },
     })),
     {
@@ -419,7 +474,10 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-        if (col) s.setColumnWidth(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
+        if (col) {
+          s.setColumnWidth(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
+          scrollFocusedColumnIntoView()
+        }
       },
     },
     {
@@ -435,7 +493,10 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-        if (col) s.setColumnWidth(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
+        if (col) {
+          s.setColumnWidth(s.focusedWs, col.id, Math.min(1, col.width + 0.1))
+          scrollFocusedColumnIntoView()
+        }
       },
     },
     {
@@ -482,6 +543,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
           savedWidths[col.id] = col.width
           s.setColumnWidth(s.focusedWs, col.id, 1)
         }
+        scrollFocusedColumnIntoView()
       },
     },
     {
@@ -501,6 +563,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const presets = [0.33, 0.5, 0.66]
         const next = presets.find(p => p > col.width + 0.01) ?? presets[0]
         s.setColumnWidth(s.focusedWs, col.id, next)
+        scrollFocusedColumnIntoView()
       },
     },
   ]

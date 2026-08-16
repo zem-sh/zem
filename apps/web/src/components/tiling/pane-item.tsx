@@ -42,6 +42,8 @@ export function PaneItem({
     }
   }, [pane.id, pane.cwd])
 
+  const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+
   const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
   const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
   const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
@@ -57,7 +59,7 @@ export function PaneItem({
         top: `${pos.top}%`,
         width: `${pos.width}%`,
         height: `${pos.height}%`,
-        transition: !useSettingsStore.getState().layoutAnimations || isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        transition: !layoutAnimations || isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
     >
       {/* Drop zone indicators */}

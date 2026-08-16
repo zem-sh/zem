@@ -1,7 +1,7 @@
 import type { KeyChord, LeaderConfig } from "./types"
 import { chordKey } from "./keystroke"
 
-export const DEFAULT_LEADER: KeyChord = { key: " " } // Space, like tmux/zem style
+export const DEFAULT_LEADER: KeyChord = { key: "a", ctrl: true } // Ctrl+A, like tmux/emacs style
 
 export function resolveLeaderConfig(cfg?: Partial<LeaderConfig>): LeaderConfig {
   return {

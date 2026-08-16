@@ -65,6 +65,7 @@ pub use context::AppContext;
         layout::split_pane,
         layout::close_pane,
         layout::move_pane,
+        layout::move_pane_to_tab,
         layout::resize_pane,
         layout::resize_column,
         layout::drop_pane,

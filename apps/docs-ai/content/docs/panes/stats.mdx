@@ -1,0 +1,33 @@
+---
+title: Stats
+description: Live system resource monitoring and process management straight from the server.
+icon: Gauge
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.stats` provides the `stats` pane kind: live system resource monitoring computed on the server, with process inspection and process management.
+
+<PaneImage label="Stats pane" />
+
+## Features
+
+- **Live system stats** — CPU, memory and load sampled server-side and streamed to the pane.
+- **Process list** — running processes with resource usage.
+- **Process details** — per-process breakdown.
+- **Process management** — kill a process (graceful or forced) from the pane.
+
+## Queries
+
+| Query | Returns |
+| --- | --- |
+| `get_stats` | Current system statistics |
+| `get_processes` | Running processes with usage |
+| `process_details` | Detail for one PID (`payload.pid`) |
+| `status` | Health probe (`{"status": "ok"}`) |
+
+## Mutations
+
+| Mutation | Effect |
+| --- | --- |
+| `kill_process` | Kill a process (`payload.pid`, optional `force`) |

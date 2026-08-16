@@ -1,0 +1,100 @@
+---
+title: Terminal
+description: The full PTY terminal pane — persistent scrollback, shell integration, launch mode and headless coding-agent detection.
+icon: Terminal
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.terminal` provides the `terminal` pane kind: a full pseudo-terminal (PTY) whose sessions run on the server, stream to any client, and keep their state across reconnects and restarts.
+
+<PaneImage label="Terminal pane" />
+
+## Features
+
+- **Real PTY sessions** with configurable scrollback (default 10 MB), persisted to the database and autosaved on an interval — a pane keeps its history across reconnects, page refreshes and server restarts.
+- **Shell integration** (zsh, bash, fish — injected automatically) using OSC 7 + OSC 133:
+  - Live working-directory tracking (OSC 7) with the pane title following the current directory or the running program.
+  - Command start/end detection (OSC 133) with exit codes, and `running` / `idle` / `error` pane status.
+- **Command completion notifications** — configurable minimum duration; failures always notify, successes opt-in.
+- **Launch mode** — a pane can run a command directly (`launch.command` with optional `args`), skipping the interactive shell; the running program becomes the pane title and its process lifecycle is tracked headlessly.
+- **Reconnect replay** — the last command is re-typed into the PTY after a reconnect, and saved scrollback is replayed into the buffer.
+- **Low-latency streaming** — terminal output is relayed to clients as raw binary WebSocket frames, avoiding JSON serialization overhead.
+
+## Headless coding-agent detection
+
+The terminal pane watches every session and **detects coding agents running inside it** — no wrapper, no plugin, no changes to how you launch the agent.
+
+- **21 agents supported out of the box**: Pi, Claude Code, Codex, Gemini CLI, Cursor, Devin, Antigravity, Cline, OMP, Mastra Code, OpenCode, GitHub Copilot, Kimi Code, Kiro, Droid, Amp, Grok, Hermes, Kilo Code, Qoder and Maki.
+- Detection combines the **process tree** (executable aliases plus path fragments for `npx`/node-wrapped installs) with the **command line** the user typed.
+- The agent's **live state** is read from three signal sources:
+  - the output tail (line-based agents like Claude),
+  - the reconstructed on-screen TUI content (full-screen agents like Pi and OpenCode),
+  - the terminal title (braille spinners while working, static markers while idle).
+- States surface as the pane's own status: **working** / **idle** / **blocked** (waiting on a permission prompt, y/n or select) / **error**, with **done** (finished while unfocused, awaiting review) cleared on focus.
+- Detected agents join the **Agents collection** automatically, and the **`agents` status-bar action** lists every running agent (agent name · colored status, clickable to jump to the pane).
+- Per-agent toggles and **custom status markers** are configurable and applied live; agent failures surface as notifications with the captured message.
+
+<PaneImage label="Agent detection" />
+
+## Settings
+
+All settings apply live via `settings_changed` — no restart needed.
+
+| Config | Type | Default | Purpose |
+| --- | --- | --- | --- |
+| `max_scrollback_size` | number (MB) | `10` | Scrollback buffer size |
+| `autosave_interval_seconds` | number | `10` | How often scrollback is persisted |
+| `temp_cwd` | boolean | `false` | Show the git repo name instead of the folder name in idle pane titles |
+| `notify_duration_seconds` | number | `30` | Minimum command duration before a completion notification |
+| `notify_success` | boolean | `false` | Notify for long successful commands (failures always notify) |
+| `agents.enabled` | boolean | `true` | Master switch for agent detection |
+| `agents.<id>.enabled` | boolean | `true` | Per-agent toggle (e.g. `agents.claude.enabled`) |
+| `agents.<id>.blocked` | string | — | Custom "waiting for input" markers |
+| `agents.<id>.error` | string | — | Custom "failed" markers |
+
+## Pane operations
+
+The terminal pane is lifecycle-driven (PTY), so most interaction happens over the pane WebSocket rather than through query/mutation RPCs:
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| lifecycle | `on_create` | Spawn the PTY with cwd + `extra` (`launch`, `init_cols`, `init_rows`, `last_command`) |
+| lifecycle | `on_destroy` | Kill the session, persist scrollback |
+| lifecycle | `on_resize` | Resize the PTY (cols, rows, pixel size) |
+| lifecycle | `subscribe_output` | Stream scrollback + live output to the host |
+| lifecycle | `on_input` | Forward raw bytes to the PTY |
+| mutation | `kill` | Kill a session (`id` optional, defaults to the pane) |
+
+### Pane stream protocol (`/ws/panes/{id}/stream`)
+
+The stream is the pane's realtime channel. First message must be an `init`:
+
+```json
+{
+  "kind": "init",
+  "data": "{\"cwd\": \"/project\", \"cols\": 120, \"rows\": 34}"
+}
+```
+
+The server resolves the pane's real working directory (pane → tab → project → workspace base) and injects the initial grid size into the PTY before the shell starts, so TUIs never see a stale 80×24.
+
+Output frames — raw terminal bytes as **binary** WebSocket frames, with a JSON `exit` control message when the process ends:
+
+```json
+{ "pane_id": 3, "kind": "exit", "data": "..." }
+```
+
+Input frames (JSON text):
+
+| Kind | Payload | Purpose |
+| --- | --- | --- |
+| `input` | raw bytes | Write to the PTY |
+| `resize` | `{"cols":120,"rows":34,"width_px":640,"height_px":384}` | Resize the PTY |
+| `close` | — | Destroy the session and detach |
+
+## Actions
+
+| Action | Location | Behavior |
+| --- | --- | --- |
+| `agents` | `statusbar-left` | Live view of every pane running a coding agent (agent name · status, colored, clickable to focus). Hides itself when no agents are running. |

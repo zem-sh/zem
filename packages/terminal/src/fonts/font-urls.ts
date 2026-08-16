@@ -1,4 +1,3 @@
-export const FONT_URL_FIRA_CODE = new URL("../../fonts/FiraCode-Regular.ttf", import.meta.url).href
 export const FONT_URL_JETBRAINS_MONO = new URL("../../fonts/JetBrainsMonoNLNerdFontMono-Regular.ttf", import.meta.url).href
 export const FONT_URL_JETBRAINS_MONO_BOLD = new URL("../../fonts/JetBrainsMonoNLNerdFontMono-Bold.ttf", import.meta.url).href
 export const FONT_URL_JETBRAINS_MONO_ITALIC = new URL("../../fonts/JetBrainsMonoNLNerdFontMono-Italic.ttf", import.meta.url).href

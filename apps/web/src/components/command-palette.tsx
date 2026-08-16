@@ -29,7 +29,8 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { useRegistrySnapshot, formatChord } from "@zem/keybinding"
-import { createProject, updateProject, deleteProject, createPane, deletePane, updatePane, updateTab } from "@/lib/queries"
+import { createProject, updateProject, deleteProject, createPane, deletePane, updatePane, updateTab, movePaneToTab, useDeleteTab } from "@/lib/queries"
+import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { ProjectToolsDialog } from "@/components/dialog"
 import { ProjectSettingsDialog } from "@/components/dialog"
 import { AdminDialog } from "@/components/dialog/admin-dialog"
@@ -288,6 +289,7 @@ function CommandPaletteContent({
   const setThemeVariant = useThemeVariantStore(s => s.setVariant)
   const launchPresets = useLaunchPresetStore((s) => s.presets)
   const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
+  const deleteTab = useDeleteTab()
 
   // Whether the current user has server-admin role — gates the "Admin settings" item.
   const { data: currentUser } = useQuery({
@@ -546,6 +548,28 @@ function CommandPaletteContent({
       },
     }))
 
+    // Move-focused-pane-to-tab: one item per other tab in the focused project.
+    const moveToTabActions: CommandItemData[] = (() => {
+      const project = projects[focusedWs]
+      if (!project || !focusedPaneId) return []
+      const sourceTabId = project.tabs.find(t => t.panes.some(p => p.id === focusedPaneId))?.id
+      return project.tabs
+        .filter(t => t.id !== sourceTabId)
+        .map(t => ({
+          kind: 'action' as const,
+          value: `move-pane-to-tab:${t.id}`,
+          searchTerms: ['move pane to tab', `move to ${t.name}`, t.name, 'move pane', 'reassign pane', 'relocate pane'],
+          title: `Move pane to ${t.name}`,
+          description: `Move focused pane to the "${t.name}" tab`,
+          icon: <FolderTree className="size-4 text-muted-foreground/80" />,
+          run: () => {
+            const s = useLayoutStore.getState()
+            if (s.focusedPaneId) movePaneToTab(s.focusedPaneId, t.id).catch(() => { })
+            setOpen(false)
+          },
+        }))
+    })()
+
     const actions: CommandItemData[] = [
       // Project commands
       {
@@ -642,6 +666,40 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
+        value: "delete-tab",
+        searchTerms: ["delete tab", "remove tab", "close tab", "close current tab"],
+        title: "Delete tab",
+        description: "Delete the current tab and all its panes",
+        icon: <Trash2 className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          const state = useLayoutStore.getState()
+          const project = state.projects[state.focusedWs]
+          const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
+          if (!tab) {
+            setOpen(false)
+            return
+          }
+          setOpen(false)
+          useDialogStore.getState().showConfirm({
+            title: 'Delete tab',
+            message: `Delete tab "${tab.name}" and all its panes?`,
+          }).then((confirmed) => {
+            if (!confirmed) return
+            if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+              useDialogStore.getState().showConfirm({
+                title: 'Delete Project',
+                message: `This will delete the project "${project.name}" and all its contents. Continue?`
+              }).then((ok) => {
+                if (ok) deleteTab.mutate(tab.id)
+              })
+            } else {
+              deleteTab.mutate(tab.id)
+            }
+          })
+        },
+      },
+      {
+        kind: "action",
         value: "delete-project",
         searchTerms: ["delete project", "remove project", "close project"],
         title: "Delete project",
@@ -706,10 +764,10 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
-        value: "close-tile",
-        searchTerms: ["close tile", "remove tile", "delete tile", "close project tab"],
-        title: "Close tile",
-        description: "Close the focused tile and all its panes",
+        value: "close-column",
+        searchTerms: ["close column", "remove column", "delete column", "close project tab"],
+        title: "Delete column",
+        description: "Delete the focused column and all its panes",
         icon: <ArrowUpFromLine className="size-4 text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:close-column'),
         run: () => {
@@ -782,6 +840,7 @@ function CommandPaletteContent({
           setOpen(false)
         },
       },
+      ...moveToTabActions,
       {
         kind: "action",
         value: "toggle-sidebar",
@@ -1233,6 +1292,7 @@ function CommandPaletteContent({
     setThemeVariant,
     bindings,
     keybindingEngine,
+    deleteTab,
     isAdmin,
   ])
 

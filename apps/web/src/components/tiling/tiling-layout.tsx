@@ -15,6 +15,7 @@ import type { PaneAppTheme } from '@zem/pane'
 import { useTheme } from '../theme-provider'
 import { useThemeVariantStore } from '@/store/theme-store'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
+import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 
 export default function TilingLayout() {
   const {
@@ -181,9 +182,10 @@ export default function TilingLayout() {
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
+    const animate = useSettingsStore.getState().layoutAnimations
     const el = document.querySelector<HTMLElement>(selector)
     if (el) {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+      scrollElementIntoView(el, animate)
       return
     }
     const container = containerRef.current
@@ -194,7 +196,7 @@ export default function TilingLayout() {
       const found = container.querySelector<HTMLElement>(selector)
       if (found) {
         observer.disconnect()
-        found.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+        scrollElementIntoView(found, animate)
       }
     })
     observer.observe(container, { childList: true, subtree: true })

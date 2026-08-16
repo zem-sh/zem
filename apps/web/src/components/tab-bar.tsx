@@ -207,6 +207,9 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                         deleteTab.mutate(tab.id)
                       }
                     }}
+                    data-flash
+                    data-flash-action="click"
+                    data-flash-label={`Close ${tab.name}`}
                     className="absolute right-1 top-1/2  -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
                   >
                     <X className='size-4' />

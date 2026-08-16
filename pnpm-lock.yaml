@@ -265,6 +265,250 @@ importers:
         specifier: ^0.3.1
         version: 0.3.1
 
+  apps/docs-ai:
+    dependencies:
+      '@ai-sdk/openai-compatible':
+        specifier: ^3.0.22
+        version: 3.0.25(zod@4.4.3)
+      '@ai-sdk/react':
+        specifier: ^4.0.54
+        version: 4.0.59(react@19.2.8)(zod@4.4.3)
+      '@base-ui/react':
+        specifier: ^1.7.0
+        version: 1.7.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@floating-ui/react-dom':
+        specifier: ^2.1.9
+        version: 2.1.9(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@fumadocs/asyncapi':
+        specifier: ^0.2.2
+        version: 0.2.2(0a4b91c79f43fab75f3f8bf8b77e0536)
+      '@fumadocs/graphql':
+        specifier: ^0.1.2
+        version: 0.1.2(0139ac6bbec26b4dd1735b382043f654)
+      '@fumadocs/satteri':
+        specifier: ^0.3.1
+        version: 0.3.1(60eb8bb6d342c64829d042479c45be46)
+      '@fumadocs/story':
+        specifier: ^1.2.0
+        version: 1.2.0(e162d83a03064edc617323022824a002)
+      '@fumari/sponsors':
+        specifier: 0.1.1
+        version: 0.1.1(react@19.2.8)
+      '@llmgateway/ai-sdk-provider':
+        specifier: ^3.8.1
+        version: 3.8.1(ai@7.0.56(zod@4.4.3))(zod@4.4.3)
+      '@mixedbread/sdk':
+        specifier: ^0.77.0
+        version: 0.77.0
+      '@openrouter/ai-sdk-provider':
+        specifier: ^3.0.0
+        version: 3.0.0(ai@7.0.56(zod@4.4.3))(zod@4.4.3)
+      '@orama/core':
+        specifier: ^1.2.19
+        version: 1.2.19
+      '@paper-design/shaders-react':
+        specifier: ^0.0.78
+        version: 0.0.78(@types/react@19.2.18)(react@19.2.8)
+      '@shikijs/transformers':
+        specifier: ^4.4.1
+        version: 4.4.1
+      ai:
+        specifier: ^7.0.51
+        version: 7.0.56(zod@4.4.3)
+      class-variance-authority:
+        specifier: ^0.7.1
+        version: 0.7.1
+      cnfast:
+        specifier: ^0.1.0
+        version: 0.1.0
+      d3-force:
+        specifier: ^3.0.0
+        version: 3.0.0
+      estree-util-build-jsx:
+        specifier: ^3.0.1
+        version: 3.0.1
+      estree-util-to-js:
+        specifier: ^2.0.0
+        version: 2.0.0
+      feed:
+        specifier: ^6.0.0
+        version: 6.0.0
+      flexsearch:
+        specifier: ^0.8.212
+        version: 0.8.212
+      fuma-cli:
+        specifier: ^0.1.1
+        version: 0.1.1
+      fumadocs-core:
+        specifier: ^16.14.2
+        version: 16.14.2(@mdx-js/mdx@3.1.1)(@mixedbread/sdk@0.77.0)(@orama/core@1.2.19)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.18)(algoliasearch@5.56.0)(flexsearch@0.8.212)(lucide-react@1.30.0(react@19.2.8))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3)
+      fumadocs-docgen:
+        specifier: ^3.1.0
+        version: 3.1.0(@types/estree@1.0.9)(@types/hast@3.0.5)(@types/mdast@4.0.4)(fumadocs-core@16.14.2(@mdx-js/mdx@3.1.1)(@mixedbread/sdk@0.77.0)(@orama/core@1.2.19)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.18)(algoliasearch@5.56.0)(flexsearch@0.8.212)(lucide-react@1.30.0(react@19.2.8))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3))(mdast-util-mdx@3.0.0)
+      fumadocs-epub:
+        specifier: ^1.2.0
+        version: 1.2.0(fumadocs-core@16.14.2(@mdx-js/mdx@3.1.1)(@mixedbread/sdk@0.77.0)(@orama/core@1.2.19)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.18)(algoliasearch@5.56.0)(flexsearch@0.8.212)(lucide-react@1.30.0(react@19.2.8))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3))
+      fumadocs-mdx:
+        specifier: ^15.2.2
+        version: 15.2.2(@fumadocs/satteri@0.3.1(60eb8bb6d342c64829d042479c45be46))(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.2.18)(fumadocs-core@16.14.2(@mdx-js/mdx@3.1.1)(@mixedbread/sdk@0.77.0)(@orama/core@1.2.19)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.18)(algoliasearch@5.56.0)(flexsearch@0.8.212)(lucide-react@1.30.0(react@19.2.8))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(rolldown@1.2.3)(satteri@0.9.5)
+      fumadocs-openapi:
+        specifier: ^11.2.3
+        version: 11.2.3(0a4b91c79f43fab75f3f8bf8b77e0536)
+      fumadocs-twoslash:
+        specifier: ^3.3.0
+        version: 3.3.0(6fa922b7504887b034dc07ba4963353c)
+      fumadocs-typescript:
+        specifier: ^5.3.0
+        version: 5.3.0(771f5120a356e20d34ebbb8f7e143541)
+      fumadocs-ui:
+        specifier: ^16.14.2
+        version: 16.14.2(@emotion/is-prop-valid@1.4.0)(@types/mdx@2.0.14)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(fumadocs-core@16.14.2(@mdx-js/mdx@3.1.1)(@mixedbread/sdk@0.77.0)(@orama/core@1.2.19)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.2.18)(algoliasearch@5.56.0)(flexsearch@0.8.212)(lucide-react@1.30.0(react@19.2.8))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.4.3))(next@16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(tailwindcss@4.3.3)(takumi-js@2.5.11(csstype@3.2.3)(preact@10.29.8)(react@19.2.8))
+      graphql:
+        specifier: ^17.0.2
+        version: 17.0.2
+      hast-util-to-jsx-runtime:
+        specifier: ^2.3.6
+        version: 2.3.6
+      katex:
+        specifier: 0.18.1
+        version: 0.18.1
+      lucide-react:
+        specifier: ^1.28.0
+        version: 1.30.0(react@19.2.8)
+      mermaid:
+        specifier: ^11.16.1
+        version: 11.16.1
+      motion:
+        specifier: ^12.43.0
+        version: 12.43.0(@emotion/is-prop-valid@1.4.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      next:
+        specifier: 16.3.0
+        version: 16.3.0(@babel/core@7.29.0)(@types/node@26.1.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      next-themes:
+        specifier: ^0.4.6
+        version: 0.4.6(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      octokit:
+        specifier: ^5.0.5
+        version: 5.0.5
+      react:
+        specifier: ^19.2.8
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.2.8
+        version: 19.2.8(react@19.2.8)
+      react-force-graph-2d:
+        specifier: ^1.29.1
+        version: 1.29.1(react@19.2.8)
+      react-remove-scroll:
+        specifier: ^2.7.2
+        version: 2.7.2(@types/react@19.2.18)(react@19.2.8)
+      remark:
+        specifier: ^15.0.1
+        version: 15.0.1
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1
+      remark-rehype:
+        specifier: ^11.1.2
+        version: 11.1.2
+      satteri:
+        specifier: ^0.9.5
+        version: 0.9.5
+      shiki:
+        specifier: ^4.4.1
+        version: 4.4.1
+      takumi-js:
+        specifier: ^2.5.6
+        version: 2.5.11(csstype@3.2.3)(preact@10.29.8)(react@19.2.8)
+      twoslash:
+        specifier: ^0.3.9
+        version: 0.3.9(typescript@6.0.3)
+      unist-util-visit:
+        specifier: ^5.1.0
+        version: 5.1.0
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@fumadocs/cli':
+        specifier: ^1.4.1
+        version: 1.4.1
+      '@modelcontextprotocol/server':
+        specifier: ^2.0.0
+        version: 2.0.0
+      '@next/bundle-analyzer':
+        specifier: 16.3.0
+        version: 16.3.0
+      '@next/env':
+        specifier: 16.3.0
+        version: 16.3.0
+      '@tailwindcss/postcss':
+        specifier: ^4.3.3
+        version: 4.3.3
+      '@types/d3-force':
+        specifier: ^3.0.10
+        version: 3.0.10
+      '@types/estree':
+        specifier: ^1.0.9
+        version: 1.0.9
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/mdast':
+        specifier: ^4.0.4
+        version: 4.0.4
+      '@types/mdx':
+        specifier: ^2.0.14
+        version: 2.0.14
+      '@types/node':
+        specifier: 26.1.2
+        version: 26.1.2
+      '@types/react':
+        specifier: ^19.2.18
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: ^19.2.4
+        version: 19.2.4(@types/react@19.2.18)
+      '@types/three':
+        specifier: ^0.185.3
+        version: 0.185.4
+      algoliasearch:
+        specifier: 5.56.0
+        version: 5.56.0
+      browserslist-config-baseline:
+        specifier: ^0.5.0
+        version: 0.5.0
+      next-validate-link:
+        specifier: ^1.6.7
+        version: 1.6.7(@types/mdast@4.0.4)(@types/unist@3.0.3)
+      postcss:
+        specifier: ^8.5.25
+        version: 8.5.26
+      shadcn:
+        specifier: 4.16.1
+        version: 4.16.1(typescript@6.0.3)
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.3
+      tailwindcss-animate:
+        specifier: ^1.0.7
+        version: 1.0.7(tailwindcss@4.3.3)
+      tinyexec:
+        specifier: ^1.3.0
+        version: 1.3.0
+      tinyglobby:
+        specifier: ^0.2.17
+        version: 0.2.17
+      ts-morph:
+        specifier: ^28.0.0
+        version: 28.0.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      unrun:
+        specifier: ^0.3.1
+        version: 0.3.1
+
   apps/web:
     dependencies:
       '@base-ui/react':
@@ -1753,23 +1997,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@floating-ui/core@1.7.5':
-    resolution: {integrity: sha512-1Ih4WTWyw0+lKyFMcBHGbb5U5FtuHJuujoyyr5zTaWS5EYMeT6Jb2AuDeftsCsEuchO+mM2ij5+q9crhydzLhQ==}
-
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
 
-  '@floating-ui/dom@1.7.6':
-    resolution: {integrity: sha512-9gZSAI5XM36880PPMm//9dfiEngYoC6Am2izES1FF406YFsjvyBMmeJ2g4SAju3xWwtuynNRFL2s9hgxpLI5SQ==}
-
   '@floating-ui/dom@1.8.0':
     resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
-
-  '@floating-ui/react-dom@2.1.8':
-    resolution: {integrity: sha512-cC52bHwM/n/CxS87FH0yWdngEZrjdtLW/qVruo68qg+prK7ZQ4YGdut2GyDVpoGeAYe/h899rVeOVm6Oi40k2A==}
-    peerDependencies:
-      react: '>=16.8.0'
-      react-dom: '>=16.8.0'
 
   '@floating-ui/react-dom@2.1.9':
     resolution: {integrity: sha512-JDjEFGCpImxDCA7JJKviA0M9+RtmJdj0m/NVU5IMgBK+AmZouAQQ7/+2GLH0GXXY0YMw9oXPB8hKdbPYg5QLYg==}
@@ -8513,7 +8745,7 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.29.2
       '@base-ui/utils': 0.2.8(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      '@floating-ui/react-dom': 2.1.8(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@floating-ui/react-dom': 2.1.9(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@floating-ui/utils': 0.2.11
       react: 19.2.6
       react-dom: 19.2.6(react@19.2.6)
@@ -9131,17 +9363,8 @@ snapshots:
   '@esbuild/win32-x64@0.28.1':
     optional: true
 
-  '@floating-ui/core@1.7.5':
-    dependencies:
-      '@floating-ui/utils': 0.2.12
-
   '@floating-ui/core@1.8.0':
     dependencies:
-      '@floating-ui/utils': 0.2.12
-
-  '@floating-ui/dom@1.7.6':
-    dependencies:
-      '@floating-ui/core': 1.7.5
       '@floating-ui/utils': 0.2.12
 
   '@floating-ui/dom@1.8.0':
@@ -9149,9 +9372,9 @@ snapshots:
       '@floating-ui/core': 1.8.0
       '@floating-ui/utils': 0.2.12
 
-  '@floating-ui/react-dom@2.1.8(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
+  '@floating-ui/react-dom@2.1.9(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
-      '@floating-ui/dom': 1.7.6
+      '@floating-ui/dom': 1.8.0
       react: 19.2.6
       react-dom: 19.2.6(react@19.2.6)
 
@@ -10733,7 +10956,7 @@ snapshots:
 
   '@radix-ui/react-popper@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
-      '@floating-ui/react-dom': 2.1.8(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@floating-ui/react-dom': 2.1.9(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@radix-ui/react-arrow': 1.1.10(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@radix-ui/react-compose-refs': 1.1.3(@types/react@19.2.14)(react@19.2.6)
       '@radix-ui/react-context': 1.1.4(@types/react@19.2.14)(react@19.2.6)
@@ -11788,7 +12011,7 @@ snapshots:
     dependencies:
       minimatch: 10.2.5
       path-browserify: 1.0.1
-      tinyglobby: 0.2.16
+      tinyglobby: 0.2.17
 
   '@tweenjs/tween.js@23.1.3': {}
 
@@ -15357,7 +15580,7 @@ snapshots:
       node-fetch: 3.3.2
       open: 11.0.0
       ora: 8.2.0
-      postcss: 8.5.14
+      postcss: 8.5.26
       postcss-selector-parser: 7.1.1
       prompts: 2.4.2
       recast: 0.23.11

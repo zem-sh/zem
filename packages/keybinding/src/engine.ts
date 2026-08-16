@@ -134,9 +134,13 @@ export class KeybindingEngine {
     // When the focus is on an editable element (input, textarea,
     // contenteditable), plain typing keys pass through to the element instead
     // of triggering bindings. Modified chords (Cmd+S), the leader key, escape,
-    // and in-progress leader sequences still dispatch normally.
+    // and in-progress leader sequences still dispatch normally. ZEMX (sticky
+    // focus mode) is the exception: its single-key bindings must swallow keys
+    // even inside inputs, so the editable pass-through is disabled while the
+    // `zemx` scope is active.
     if (
       this.buffer.length === 0 &&
+      !this.activeScopes.includes("zemx") &&
       this.targetIsEditable(e) &&
       !chord.ctrl &&
       !chord.meta &&

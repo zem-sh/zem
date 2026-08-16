@@ -1,0 +1,130 @@
+---
+title: Waku
+description: Setup Fumadocs on Waku.
+---
+
+## Getting Started
+
+Before continuing, make sure to configure:
+
+- Tailwind CSS 4.
+- Fumadocs MDX: follow the [Vite setup guide](/docs/mdx/vite) and create essential files like `lib/source.ts`.
+
+### Installation
+
+```npm
+npm i fumadocs-core fumadocs-ui
+```
+
+### Styles
+
+Add the following to your Tailwind CSS file:
+
+```css title="src/styles/globals.css"
+@import 'tailwindcss';
+/* [!code ++:2] */
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+```
+
+### Create Pages
+
+Create a file for sharing layout props:
+
+```ts title="lib/layout.shared.tsx"
+import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
+
+export const baseOptions: BaseLayoutProps = {
+  nav: {
+    title: 'My App',
+  },
+};
+```
+
+Create the following files:
+
+```tsx tab="components/mdx.tsx"
+import defaultMdxComponents from 'fumadocs-ui/mdx';
+import type { MDXComponents } from 'mdx/types';
+
+export function getMDXComponents(components?: MDXComponents): MDXComponents {
+  return {
+    ...defaultMdxComponents,
+    ...components,
+  };
+}
+```
+
+```tsx tab="pages/docs/_layout.tsx"
+import { DocsLayout } from 'fumadocs-ui/layouts/docs';
+import { source } from '@/lib/source';
+import { baseOptions } from '@/lib/layout.shared';
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <DocsLayout tree={source.getPageTree()} {...baseOptions}>
+      {children}
+    </DocsLayout>
+  );
+}
+```
+
+```tsx tab="pages/docs/[...slugs].tsx"
+import { getMDXComponents } from '@/components/mdx';
+import { source } from '@/lib/source';
+
+export default async function Page({ params }: { params: { slugs: string[] } }) {
+  const page = source.getPage(params.slugs);
+  if (!page) return <div>Not Found</div>;
+
+  const MDX = page.data.body;
+  return <MDX components={getMDXComponents()} />;
+}
+```
+
+```ts tab="pages/_api/api/search.ts"
+import { source } from '@/lib/source';
+import { createFromSource } from 'fumadocs-core/search/server';
+
+export const { GET } = createFromSource(source);
+```
+
+Finally, wrap your entire app under Fumadocs providers:
+
+```tsx tab="components/provider.tsx"
+import { RootProvider } from 'fumadocs-ui/provider/waku';
+import type { ReactNode } from 'react';
+
+export function Provider({ children }: { children: ReactNode }) {
+  return <RootProvider>{children}</RootProvider>;
+}
+```
+
+```tsx tab="pages/_layout.tsx"
+import '@/styles/globals.css';
+import type { ReactNode } from 'react';
+import { Provider } from '@/components/provider';
+
+// [!code ++:3]
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <Provider>{children}</Provider>;
+}
+
+export const getConfig = async () => {
+  return {
+    render: 'static',
+  };
+};
+```
+
+### Done
+
+You can start writing documents at `content/docs`:
+
+```mdx title="content/docs/index.mdx"
+---
+title: Hello World
+---
+
+I love Fumadocs
+```

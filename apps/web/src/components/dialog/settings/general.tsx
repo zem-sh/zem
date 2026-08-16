@@ -30,6 +30,8 @@ export function GeneralSettings() {
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
   const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
   const defaultPaneWidth = useSettingsStore(s => s.defaultPaneWidth)
+  const showPaneHeaders = useSettingsStore(s => s.showPaneHeaders)
+  const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
@@ -120,14 +122,14 @@ export function GeneralSettings() {
       <DialogSection title="PANE">
         <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
           <Switch
-            checked={useSettingsStore.getState().showPaneHeaders}
+            checked={showPaneHeaders}
             onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
           />
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Layout Animations" description="Animate pane resize, split, and move transitions">
           <Switch
-            checked={useSettingsStore.getState().layoutAnimations}
+            checked={layoutAnimations}
             onCheckedChange={v => useSettingsStore.getState().setLayoutAnimations(v)}
           />
         </DialogRow>

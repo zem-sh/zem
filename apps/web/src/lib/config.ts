@@ -13,7 +13,7 @@ export interface ZemConfig {
     keymap: Record<string, string>
     /** Active keybinding profile. Older configs omit this and default to Vim. */
     keymap_profile?: 'vim' | 'emacs' | 'custom'
-    /** Leader key spec string (e.g. "space", "ctrl+l"). Defaults to Space. */
+    /** Leader key spec string (e.g. "ctrl+a", "space"). Defaults to Ctrl+A. */
     leaderKey?: string
     /** Leader-sequence hint overlay: compact, full, or disabled. */
     leaderHintMode?: 'disabled' | 'compact' | 'full'
@@ -56,7 +56,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'space', leaderHintMode: 'compact' },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true, default_pane_width: 0.5 },
   appearance: {
     noise_amount: 0,
@@ -73,7 +73,7 @@ const defaultConfig: ZemConfig = {
   terminal: {
     renderer: 'auto',
     font_size: 18,
-    font_family: 'fira-code',
+    font_family: 'jetbrains',
     ligatures: true,
     font_hinting: false,
     font_hint_target: 'auto',
@@ -81,7 +81,7 @@ const defaultConfig: ZemConfig = {
     active_theme: 'Aizen Dark',
     mouse_mode: 'auto',
     active_shaders: [],
-    line_height: 0,
+    line_height: 30,
   },
   pane_settings: {},
 }

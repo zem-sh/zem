@@ -37,6 +37,15 @@ export const layoutApi = {
     return res.data
   },
 
+  /** Move a pane to another tab in the same project. */
+  movePaneToTab: async (paneId: number, tabId: number): Promise<{ pane_id: number; source_tab_id: number; target_tab_id: number }> => {
+    const res = await apiPost<{ data: { pane_id: number; source_tab_id: number; target_tab_id: number } }>(
+      `/api/layout/pane/${paneId}/move-to-tab/${tabId}`,
+      {},
+    )
+    return res.data
+  },
+
   /** Resize a pane (height), shifting the delta onto its neighbor. */
   resizePane: async (tabId: number, paneId: number, height: number): Promise<LayoutSnapshot> => {
     const res = await apiPut<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/pane/${paneId}`, { height })

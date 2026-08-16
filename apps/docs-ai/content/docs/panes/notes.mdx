@@ -1,0 +1,54 @@
+---
+title: Notes
+description: Minimal Markdown notes stored in the database with Vim editing, an Open-note picker, and per-workspace scoping.
+icon: FileText
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.notes` provides the `notes` pane kind: minimal Markdown notes with **Vim editing**, stored in the database (or on disk), and organized through the `Notes` collection.
+
+<PaneImage label="Notes pane" />
+
+## Features
+
+- **Markdown notes** stored in the database by default (an optional `storage: "disk"` mode writes Markdown files into the project directory).
+- **Vim editing** — the editor is built around Vim keybindings.
+- **Notes collection** — a pane joins the `Notes` collection exactly while a note is open in it.
+- **Dynamic titles** — the pane header shows the open note's name; closing it falls back to the pane kind, while the last meaningful note name is preserved for command-palette discovery.
+- **Open Note picker** — the `open_note` action surfaces every saved note (scoped per workspace/project) in the command palette and as a status-bar dropdown; executing it opens a notes pane focused on that note.
+- **Context-aware** — the `context` query echoes the pane's cwd, workspace and project so the pane always knows its scope.
+
+<PaneImage label="Notes collection" />
+
+## Queries
+
+| Query | Returns |
+| --- | --- |
+| `context` | `cwd`, `pane_id`, `workspace_id`, `project_id` |
+| `list_notes` | Notes for the scope (`database` or `disk` storage) |
+| `read_note` | A single note's content |
+
+## Mutations
+
+| Mutation | Effect |
+| --- | --- |
+| `save_note` | Create / update a note |
+| `delete_note` | Delete a note |
+| `rename_note` | Rename a note |
+| `save_state` | Persist the open note (`noteId` / `noteName`) into `extra`, drive the dynamic title and collection membership |
+
+### Example — save a note
+
+```bash
+curl -X POST http://127.0.0.1:50051/api/addon/com.zem.notes/mutations/save_note \
+  -H "X-User-UUID: <uuid>" \
+  -H "Content-Type: application/json" \
+  -d '{"pane_id": 8, "params": "{\"storage\": \"database\", \"noteId\": \"abc\", \"name\": \"Ideas\", \"content\": \"# Ideas\\n\\n- ship it\"}"}'
+```
+
+## Action
+
+| Action | Location | Behavior |
+| --- | --- | --- |
+| `open_note` | `statusbar-right` | Select from every saved note; opens a notes pane focused on it (reusing an existing pane for the same note) |

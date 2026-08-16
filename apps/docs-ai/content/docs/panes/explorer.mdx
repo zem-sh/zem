@@ -1,0 +1,66 @@
+---
+title: Explorer
+description: Browse local, SFTP and S3 files with inline viewers — plus saved connections and server-side path validation.
+icon: FolderTree
+---
+
+import { PaneImage } from '@/components/pane-image';
+
+`com.zem.explorer` provides the `explorer` pane kind with three protocols: **local** filesystem, **SFTP** (SSH) and **S3** (any S3-compatible bucket, including custom endpoints).
+
+<PaneImage label="Explorer pane" />
+
+## Features
+
+- **Local browsing** — directory listing with sizes and modification times, inline code and image viewers, full read/write, create/rename/delete, and fast directory search.
+- **SFTP** — browse and edit remote files over SSH with password or private-key auth.
+- **S3** — browse buckets, read/write objects, delete, rename and create directories; works with custom endpoints and path-style requests.
+- **Saved connections** — connections persist in addon data; a pane remembers its last connection and folder, and its header shows the connection label (dynamic name/icon) instead of a generic title.
+- **Path validation** — every file operation is validated server-side against allowed roots for the requesting user.
+- **Collection** — panes join the `Explorer` collection while they are on an active connection.
+
+<PaneImage label="SFTP / S3 connections" />
+
+## Queries
+
+| Query | Returns |
+| --- | --- |
+| `list_directory` | Entries for a path (any protocol) |
+| `read_file` | Text file contents + size |
+| `read_file_bytes` | Base64 file contents (binary-safe) |
+| `search_dirs` | Directory-search hits (scoped to home) |
+| `get_home_dir` | The server home directory |
+| `get_saved_connections` | Saved SFTP/S3 connections |
+
+## Mutations
+
+| Mutation | Effect |
+| --- | --- |
+| `write_file` | Write text contents to a path |
+| `create_directory` | Create a directory (local / SFTP / S3 marker) |
+| `delete_entry` | Delete a file or directory (recursive for S3 prefixes) |
+| `rename_entry` | Rename / move an entry |
+| `save_connections` | Persist the connection list (SFTP/S3) |
+| `save_state` | Persist the pane's current connection + folder into `extra`, set the dynamic title and collection membership |
+
+### Example — list a directory
+
+```bash
+curl -X POST http://127.0.0.1:50051/api/addon/com.zem.explorer/queries/list_directory \
+  -H "X-User-UUID: <uuid>" \
+  -H "Content-Type: application/json" \
+  -d '{"pane_id": 5, "params": "{\"path\": \"/project/src\"}"}'
+```
+
+### Connection state shape
+
+`save_state` stores the active connection under the pane's `extra.explorer` so a refreshed page reconnects to the same place:
+
+```json
+{
+  "type": "sftp",
+  "connectionId": "conn-1",
+  "path": "/var/www",
+  "label": "Staging server"
+}
+```

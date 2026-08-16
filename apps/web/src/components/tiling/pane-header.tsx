@@ -167,6 +167,7 @@ export function PaneHeader({
           size="icon-sm"
           className='mx-1'
           disabled={viewer}
+          data-flash-label="Close Pane"
           onClick={(e) => {
             e.stopPropagation()
             if (viewer) return

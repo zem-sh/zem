@@ -7,8 +7,8 @@ interface LeaderStore {
   setLeaderKey: (chords: KeyChord[]) => void
 }
 
-// Default leader is Space
-const DEFAULT_LEADER: KeyChord[] = [{ key: ' ' }]
+// Default leader is Ctrl+A
+const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
 export const useLeaderStore = create<LeaderStore>((set) => ({
   leaderKey: DEFAULT_LEADER,
