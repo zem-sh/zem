@@ -320,8 +320,13 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
     runtimeAppApi?.sendInput(text, source, config);
   }
   const ptyTransport: PtyTransport = options.ptyTransport ?? createWebSocketPtyTransport();
-  const PTY_OUTPUT_IDLE_MS = 10;
-  const PTY_OUTPUT_MAX_MS = 40;
+  // Coalesce PTY output so bursts are batched into a single render, but keep
+  // the ceiling low enough that interactive echo doesn't lag: a chunk idles
+  // 2ms (one silent frame) and a continuous stream flushes every 16ms (~60fps).
+  // 10ms/40ms made every keystroke echo wait ~2 frames and capped continuous
+  // output at ~25fps, which read as "slow and delayed".
+  const PTY_OUTPUT_IDLE_MS = 2;
+  const PTY_OUTPUT_MAX_MS = 16;
   const SYNC_OUTPUT_RESET_MS = 1000;
   const SYNC_OUTPUT_RESET_SEQ = "\x1b[?2026l";
   const ptyOutputBuffer = createPtyOutputBufferController({

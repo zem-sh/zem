@@ -1,0 +1,19 @@
+{
+  "root": true,
+  "title": "Zem Server",
+  "description": "The headless server — getting started, workspaces, projects, layout, panes and more",
+  "icon": "Server",
+  "pages": [
+    "index",
+    "workspaces",
+    "projects",
+    "tabs",
+    "layout",
+    "---Panes & addons---",
+    "panes",
+    "---Work---",
+    "tasks",
+    "collections",
+    "presets"
+  ]
+}

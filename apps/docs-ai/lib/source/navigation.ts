@@ -1,14 +1,14 @@
 export function getSection(path: string | undefined) {
-  if (!path) return 'framework';
+  if (!path) return 'server';
   const [dir] = path.split('/', 1);
-  if (!dir) return 'framework';
+  if (!dir) return 'server';
   return (
     {
-      ui: 'ui',
-      mdx: 'mdx',
+      server: 'server',
       cli: 'cli',
-      headless: 'headless',
-      panes: 'panes',
-    }[dir] ?? 'framework'
+      web: 'web',
+      desktop: 'desktop',
+      api: 'api',
+    }[dir] ?? 'server'
   );
 }

@@ -118,8 +118,12 @@ impl Database {
         if let Some(workspace) = self.list_workspaces().await?.into_iter().next() {
             return Ok(workspace);
         }
-        // No workspaces exist, create a default one
-        self.create_workspace("Default", owner_user_id, None).await
+        // No workspaces exist, create a default one plus a starting project so
+        // the user lands on something to work with on first run.
+        let workspace = self.create_workspace("Default", owner_user_id, None).await?;
+        let project = crate::types::Project::new("untitled".to_string(), workspace.id);
+        self.upsert_project(&project).await?;
+        Ok(workspace)
     }
 
     // ── Focus (moved from user.rs) ────────────────────────────────────────

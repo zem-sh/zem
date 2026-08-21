@@ -31,7 +31,7 @@ impl Database {
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
-            sqlx::query("INSERT INTO tabs (project_id, name, position) VALUES (?1, 'Terminal', 0)")
+            sqlx::query("INSERT INTO tabs (project_id, name, position) VALUES (?1, 'Tab #1', 0)")
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;

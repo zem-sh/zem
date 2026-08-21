@@ -5,11 +5,31 @@ export type { PaneKind, Column, Pane, Tab, Project, DropZone, PaneDragTarget, Dr
 export type { OverviewSelection } from './layout-types'
 export { getActiveColumns, getActivePanes, paneAtSameRow } from './layout-helpers'
 
+/**
+ * Focus the pane one step before/after the focused pane in the active project
+ * (no wrap-around at the ends). This is what Cmd+scroll cycles through and
+ * what the tab bar's `<`/`>` navigation buttons trigger.
+ */
+export function cycleFocusedPane(direction: 1 | -1): boolean {
+  const s = useLayoutStore.getState()
+  const w = s.projects[s.focusedWs]
+  if (!w) return false
+  const ids = getActivePanes(w).map(p => p.id)
+  if (!ids.length) return false
+  const cur = ids.indexOf(s.focusedPaneId ?? -1)
+  if (cur === -1) return false
+  const next = cur + direction
+  if (next < 0 || next >= ids.length) return false
+  s.focusPaneById(ids[next]!)
+  return true
+}
+
 // ─── Internal imports ────────────────────────────────────────────────────────
 import type { Column, Pane, Tab, Project, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag, OverviewSelection } from './layout-types'
 import {
   getActiveTab,
   getColumnPanes,
+  getActivePanes,
   findTabForPane,
 } from './layout-helpers'
 import { layoutApi } from '@/lib/api'

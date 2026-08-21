@@ -1,0 +1,47 @@
+---
+title: Collections
+description: Auto-organizing pane groups with rule-based membership.
+icon: Layers
+---
+
+**Collections** group panes automatically. Membership is resolved **server-side on every read**,
+so groups always reflect current state — no manual bookkeeping.
+
+## How panes get into a collection
+
+Membership comes from three sources:
+
+1. **The addon-declared default** — e.g. the terminal addon declares the `Agents` collection for
+   detected coding agents, the explorer addon declares `Explorer`, notes declare `Notes`.
+2. **User rules** — match a pane by kind, CWD, name, status or `extra`, with priorities and
+   workspace scoping.
+3. **Explicit pinning** — pin a pane into (or out of) a collection per pane.
+
+## Managing collections
+
+```http
+GET    /api/collection                 # list collections
+POST   /api/collection                 # create a collection
+PUT    /api/collection/{id}            # update a collection
+DELETE /api/collection/{id}            # delete a collection
+GET    /api/collection/{id}/rules      # the collection's membership rules
+PUT    /api/collection/{id}/rules      # set membership rules
+PUT    /api/collection/{workspace_id}/overrides  # per-workspace overrides
+```
+
+Rules match pane fields and are evaluated in priority order:
+
+```json
+{
+  "kind": "terminal",
+  "cwd": "/Users/me/code/my-app",
+  "name": "*build*",
+  "status": "running",
+  "extra": { "agent": "claude" }
+}
+```
+
+## See also
+
+- The [panes & addons](/docs/server/panes) section covers addon-declared collections and the
+  `GET /api/pane/{id}/collections` endpoint for per-pane pinning.

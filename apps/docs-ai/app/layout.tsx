@@ -11,10 +11,10 @@ import { NextProvider } from 'fumadocs-core/framework/next';
 
 export const metadata = createMetadata({
   title: {
-    template: '%s | Fumadocs',
-    default: 'Fumadocs',
+    template: '%s | Zem',
+    default: 'Zem',
   },
-  description: 'The React.js documentation framework.',
+  description: 'Zem — remote workspace management system for developers, with terminal, explorer, version control, notes and more in one headless server.',
   metadataBase: baseUrl,
 });
 

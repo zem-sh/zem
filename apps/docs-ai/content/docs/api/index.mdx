@@ -1,0 +1,85 @@
+---
+title: API
+description: REST + WebSocket, auth, events and the OpenAPI reference.
+icon: Braces
+---
+
+Zem exposes everything through a REST + WebSocket API. The complete, interactive reference is
+available at [/docs/api/openapi](/docs/api/openapi) — generated from the same spec every server
+serves at `/api-docs/openapi.json`.
+
+## Base URL
+
+The default server address is `http://127.0.0.1:50051`. All REST routes live under `/api`:
+
+```
+GET  http://127.0.0.1:50051/api/workspace
+WS   ws://127.0.0.1:50051/ws/events
+```
+
+## Authentication
+
+- **REST** — send your user UUID in the `X-User-UUID` header:
+
+  ```bash
+  curl -H "X-User-UUID: <uuid>" http://127.0.0.1:50051/api/workspace
+  ```
+
+- **WebSocket** — request a one-time token, scoped to the resources it can access:
+
+  ```bash
+  curl -X POST -H "X-User-UUID: <uuid>" http://127.0.0.1:50051/api/auth/ws-token
+  ```
+
+  Then stream with it:
+
+  ```bash
+  wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"
+  ```
+
+## Permissions
+
+Server roles: `admin` / `user` / `read_only`. Workspace membership roles: `owner` / `editor` /
+`viewer`. Every endpoint enforces server-side permissions.
+
+## WebSocket endpoints
+
+| Route | Purpose |
+| --- | --- |
+| `WS /ws/events` | Workspace-scoped event stream — mutations, presence, focus, notifications |
+| `WS /ws/panes/{id}/stream` | Per-pane stream — raw binary input/output frames + resize |
+| `WS /ws/tasks/{id}/stream` | Live task output, exit codes and cancellation |
+
+## Resource groups
+
+| Group | Routes | Purpose |
+| --- | --- | --- |
+| workspaces | `/api/workspace*` | Workspaces, base directory, focus, lock, users, clone |
+| projects | `/api/project*` | Projects and their working directories |
+| tabs | `/api/tab*` | Named tab layouts |
+| panes | `/api/pane*` | Pane lifecycle, extra state, collections |
+| layout | `/api/layout*` | The tiling engine — create, split, move, resize, drop, focus |
+| tasks | `/api/task*` | Tasks, runs and output |
+| environments | `/api/environment*` | Per-project environments |
+| variables | `/api/variable*` | Server-side variables and resolution |
+| collections | `/api/collection*` | Pane groups and membership rules |
+| addons | `/api/addon*` | Addon install, settings, queries and mutations |
+| extensions | `/api/extension*` | Client-side pane bundles |
+| presets | `/api/preset*` | TOML presets |
+| notifications | `/api/notifications*` | Server-pushed notifications |
+| user | `/api/user*` | Current user info and focus |
+| admin | `/api/admin*` | Users, log levels |
+| auth | `/api/auth*` | WebSocket tokens |
+
+## Response shape
+
+All REST responses follow the same envelope:
+
+```json
+{
+  "data": { }
+}
+```
+
+Errors carry a status code and an error body. See the [OpenAPI reference](/docs/api/openapi) for
+schemas of every request and response.

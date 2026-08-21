@@ -1,4 +1,4 @@
-import { AlbumIcon, Heart, LayoutTemplate } from 'lucide-react';
+import { AlbumIcon, Code2, LayoutTemplate } from 'lucide-react';
 import type { BaseLayoutProps, LinkItemType } from 'fumadocs-ui/layouts/shared';
 import { ZemIcon } from '@/components/zem-icon';
 
@@ -17,13 +17,12 @@ export const linkItems: LinkItemType[] = [
   },
   {
     text: 'Api',
-    url: 'https://fuma-nama.dev/api',
-    external: true,
-    icon: <Heart />,
+    url: '/docs/api/openapi',
+    icon: <Code2 />,
   },
   {
     type: 'icon',
-    url: 'https://github.com/fuma-nama/fumadocs',
+    url: 'https://github.com/zem-sh/zem',
     label: 'github',
     text: 'Github',
     icon: (

@@ -311,6 +311,9 @@ pub struct LayoutCreatePaneBody {
     /// Column width for the new pane's column (defaults to 0.5).
     pub width: Option<f64>,
     pub extra: Option<String>,
+    /// When set, the new column is inserted immediately to the right of this
+    /// pane's column instead of at the right of the tab.
+    pub after_pane_id: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]

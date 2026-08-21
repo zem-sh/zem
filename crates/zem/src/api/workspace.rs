@@ -65,7 +65,9 @@ async fn create_workspace(
         .create_workspace(&body.name, owner_id, body.base_directory.as_deref())
         .await?;
 
-    let project = crate::types::Project::new("Project".to_string(), workspace.id);
+    // Every new workspace starts with a default project so the user lands on
+    // something to work with; the project's first tab is auto-created server-side.
+    let project = crate::types::Project::new("untitled".to_string(), workspace.id);
     let _ = ctx.db.upsert_project(&project).await?;
 
     tracing::info!(

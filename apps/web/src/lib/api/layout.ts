@@ -13,8 +13,9 @@ export const layoutApi = {
     return res.data
   },
 
-  /** Create a new pane in a fresh column at the right of the tab. */
-  createPane: async (tabId: number, body: { kind: string; name?: string; width?: number; extra?: string }): Promise<LayoutSnapshot> => {
+  /** Create a new pane in a fresh column; with `afterPaneId` the column is
+   *  inserted to the right of that pane's column instead of the tab's right. */
+  createPane: async (tabId: number, body: { kind: string; name?: string; width?: number; extra?: string; afterPaneId?: number }): Promise<LayoutSnapshot> => {
     const res = await apiPost<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/pane`, body)
     return res.data
   },

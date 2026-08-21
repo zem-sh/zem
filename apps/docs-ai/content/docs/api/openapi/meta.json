@@ -1,0 +1,6 @@
+{
+  "title": "OpenAPI Reference",
+  "description": "Interactive reference for the Zem REST + WebSocket API",
+  "icon": "Shapes",
+  "pages": ["index", "...(generated)"]
+}

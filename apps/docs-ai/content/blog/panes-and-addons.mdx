@@ -1,0 +1,48 @@
+---
+title: Every pane is an addon
+description: How the Zem pane system works — built-in panes, server-side addons and client-side extensions all plug in the same way.
+author: Zem Team
+date: 2026-08-10
+---
+
+The workspace UI in Zem is fully data-driven: the host never hard-codes a pane. Each built-in
+addon declares what it contributes — panes, collections, actions, events and config — and
+third-party addons plug in the exact same way.
+
+## The built-ins
+
+- **Terminal** — full PTY with shell integration (zsh / bash / fish), live CWD tracking,
+  dynamic pane titles and command exit codes.
+- **Explorer** — local file browsing with inline code and image viewers, plus SFTP and S3
+  connections.
+- **Version Control** — status, staging, commits, per-file diffs, branches, stashes, and GitHub
+  PRs, issues and reviews.
+- **Notes** — minimal Markdown notes stored in the database, organized into a Notes collection.
+- **Stats** — live system resource monitoring and process management.
+- **Coding-agent detection** — reads live agent state from any terminal pane.
+
+## Server-side addons
+
+Addons install from a local manifest path or GitHub releases, with optional version pinning.
+They declare panes, collections, actions, events and config fields, and react to app events like
+`cwd_changed` and `pane_*` updates. Settings apply live — no restarts:
+
+```bash
+zem addon install owner/repo
+zem addon install ./path/to/manifest.toml
+```
+
+## Client-side extensions
+
+Client-side panes are JavaScript bundles (plus optional CSS) declared in a
+`pane-manifest.toml`, installed from npm (via esm.sh) or GitHub, and served by the server so
+every client gets them without local setup.
+
+## Collections, actions and the status bar
+
+Panes are automatically grouped into collections — agents into Agents, explorer panes into
+Explorer, notes into Notes — with user collections supporting rule-based membership. Addons
+declare actions that land in the command palette and status bar with icons, colors, dropdowns
+and live badges.
+
+Everything is documented in the [panes reference](/docs/server/panes).

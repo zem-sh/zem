@@ -11,13 +11,15 @@ import { useLayoutStore } from "@/store/layout-store"
 import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid } from '@mynaui/icons-react'
+import { Button } from '@/components/ui/button'
+import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid, Plus } from '@mynaui/icons-react'
 import { useProjectsTree, createProject, deleteProject, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
 import { ProjectSettingsDialog } from '@/components/dialog'
+import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
@@ -116,7 +118,7 @@ export function PaneItem({
         data-flash-action="click"
         data-flash-label={title}
         className={cn(
-          'group/pane relative z-10 py-2 pl-4 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
+          'group/pane relative px-2 z-10 py-2 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
           isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
         )}
       >
@@ -244,6 +246,16 @@ function showPaneContextMenu(
     },
   }))
 
+  const newPaneRightChildren = allPanes.map(p => ({
+    type: 'item' as const,
+    label: p.title,
+    description: p.description,
+    onClick: () => {
+      useLayoutStore.getState().focusPaneById(paneId)
+      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+    },
+  }))
+
   const paneDescriptor = paneRegistry.get(paneKind)
   const paneActions = paneDescriptor?.contextMenuActions?.(paneId) ?? []
 
@@ -292,17 +304,18 @@ function showPaneContextMenu(
       },
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
+    { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     ...(otherTabs.length > 0
       ? [{
+        type: 'item' as const,
+        label: 'Move to Tab',
+        children: otherTabs.map(t => ({
           type: 'item' as const,
-          label: 'Move to Tab',
-          children: otherTabs.map(t => ({
-            type: 'item' as const,
-            label: t.name,
-            onClick: () => movePaneToTab(paneId, t.id).catch(() => { }),
-          })),
-        }]
+          label: t.name,
+          onClick: () => movePaneToTab(paneId, t.id).catch(() => { }),
+        })),
+      }]
       : []),
     { type: 'separator' as const },
     { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(paneId).catch(() => { }) },
@@ -454,6 +467,8 @@ export function SidebarProject({
     wsName: string
   }>({ open: false, wsId: 0, wsName: '' })
 
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
+
   const showTextEdit = useDialogStore(s => s.showTextEdit)
 
   useEffect(() => {
@@ -540,7 +555,16 @@ export function SidebarProject({
   return (
     <>
       <SidebarGroup className={cn("min-h-0 p-0 overflow-hidden text-sm t-resize", className)} style={style}>
-        <SidebarGroupLabel items={projects.length}>projects</SidebarGroupLabel>
+        <SidebarGroupLabel items={projects.length || undefined}>projects</SidebarGroupLabel>
+        {projects.length === 0 ? (
+          <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
+            <p className="text-xs text-muted-foreground">No projects yet</p>
+            <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(true)}>
+              <Plus className="size-3.5" />
+              New Project
+            </Button>
+          </div>
+        ) : (
         <ScrollFade>
           <Sortable
             value={wsOrder}
@@ -580,7 +604,13 @@ export function SidebarProject({
             </SortableContent>
           </Sortable>
         </ScrollFade>
+        )}
       </SidebarGroup>
+      <CreateProjectDialog
+        open={createDialogOpen}
+        onOpenChange={setCreateDialogOpen}
+        defaultName={`Untitled ${projects.length + 1}`}
+      />
       <ProjectSettingsDialog
         open={settingsDialog.open}
         onOpenChange={open => setSettingsDialog(prev => ({ ...prev, open }))}

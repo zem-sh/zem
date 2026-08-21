@@ -1,0 +1,67 @@
+---
+title: Layout
+description: The server-side tiling layout engine — columns, rows, focus and drag-and-drop.
+icon: LayoutDashboard
+---
+
+The layout in Zem is a real **server-side** engine with columns and rows. Every mutation goes
+through the server, so layout state is always authoritative — and every change is broadcast live
+to all connected clients.
+
+## The model
+
+A tab's layout is a set of **columns**, each holding an ordered list of panes. A new pane goes
+into a fresh column — at the right of the tab, or immediately to the right of a specific pane's
+column. Splitting a column divides it into rows.
+
+## Operations
+
+```http
+GET   /api/layout/{tab_id}                          # layout snapshot (columns + ordered panes)
+POST  /api/layout/{tab_id}/pane                     # create a pane (fresh column)
+POST  /api/layout/{tab_id}/pane/{id}/split          # split a pane's column
+DELETE /api/layout/{tab_id}/pane/{id}               # close a pane
+POST  /api/layout/{tab_id}/pane/{id}/move/{direction}  # move a pane (up/down/left/right)
+POST  /api/layout/pane/{id}/move-to-tab/{tab_id}    # move a pane to another tab
+PUT   /api/layout/{tab_id}/pane/{id}                # resize a pane
+PUT   /api/layout/{tab_id}/column/{column_id}       # resize a column
+POST  /api/layout/{tab_id}/drop                     # drag-and-drop a pane into a zone
+POST  /api/layout/{tab_id}/focus                    # focus a pane
+```
+
+Create a pane in a fresh column to the right of a specific pane by passing `after_pane_id`:
+
+```http
+POST /api/layout/{tab_id}/pane
+
+{
+  "kind": "terminal",
+  "width": 0.5,
+  "after_pane_id": 12
+}
+```
+
+Without `after_pane_id` the new column is appended at the right of the tab.
+
+## Smart focus
+
+Focus is tracked per workspace and broadcast live:
+
+- focusing a pane clears its "done" state,
+- closing a focused pane refocuses the nearest neighbor,
+- the tab bar's `<` / `>` buttons and Cmd+scroll cycle through the active panes in order.
+
+## Live streaming
+
+Every layout mutation is pushed to all connected clients over the workspace event stream —
+split a pane in the web client and it appears in the desktop app instantly. Pane input, output
+and resize travel over a per-pane WebSocket:
+
+```http
+WS /ws/panes/{id}/stream
+```
+
+## Pane lifecycle
+
+Panes are owned by their addon. See the [panes & addons](/docs/server/panes) section for the full
+lifecycle — `on_create`, `subscribe_output`, `on_resize` / `on_input` and `on_destroy`.

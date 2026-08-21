@@ -28,7 +28,7 @@ export function CollectionBody({
   const { focusedPaneId, focusPaneById } = useLayoutStore()
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col text-sm">
+    <div className="flex min-h-0 flex-1 px-2 flex-col text-sm">
       {isEmpty ? (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">No items in this collection</p>
       ) : (
@@ -45,7 +45,7 @@ export function CollectionBody({
                 pane={pane}
                 isFocused={focusedPaneId === pane.id}
                 isHovered={false}
-                onHover={() => {}}
+                onHover={() => { }}
                 showProjectName
                 projectName={project?.name}
                 onFocusPane={() => focusPaneById(pane.id)}

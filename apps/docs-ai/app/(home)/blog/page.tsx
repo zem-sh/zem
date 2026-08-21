@@ -27,10 +27,10 @@ export default function Page() {
         />
         <div></div>
         <h1 className="mb-4 text-3xl text-landing-foreground font-mono font-medium">
-          Fumadocs Blog
+          Zem Blog
         </h1>
         <p className="text-sm font-mono text-landing-foreground-200">
-          Latest announcements of Fumadocs.
+          Latest announcements and updates.
         </p>
       </div>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-3 xl:grid-cols-4">

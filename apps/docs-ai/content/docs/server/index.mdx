@@ -1,0 +1,79 @@
+---
+title: Zem Server
+description: Install, start and connect to the headless Zem server.
+icon: Server
+---
+
+Zem is a **headless server**. It runs as a single Rust process and exposes everything —
+workspaces, projects, panes, tasks and addons — through a clean REST + WebSocket API. The web
+client, the desktop app and the CLI all talk to the same server.
+
+## Install
+
+The server is a single Rust binary. Install it with the script:
+
+```bash
+curl -fsSL https://zem.sh/install.sh | sh
+```
+
+Alternatively, download a release binary from [GitHub](https://github.com/zem-sh/zem) or build
+from source with `cargo build -p zem`.
+
+## Start the server
+
+```bash
+zem server start
+```
+
+That's it. The server:
+
+- listens on `127.0.0.1:50051` by default (override with `--host` / `--port`),
+- stores its data in `~/.zem` (override with `--dir`),
+- creates a default `local` user (role: admin), a `local` connection, and a default workspace +
+  project on first start.
+
+The default workspace starts with a project whose first tab is created automatically, so you land
+on something to work with immediately.
+
+## Connect
+
+The CLI already knows about the local server. Check it:
+
+```bash
+zem server status
+zem workspace ls
+```
+
+To connect from another machine, add a connection:
+
+```bash
+zem connection add -n prod -a 203.0.113.5:50051 -u <uuid>
+zem connection status
+```
+
+## Open a client
+
+Point any browser at `http://localhost:50051` (or use the desktop app) and connect with the admin
+user's UUID — `zem server user ls` shows all users. The same workspace is available from the web
+client, the desktop app and the CLI.
+
+## Your first workspace
+
+```bash
+# create a workspace with a base directory
+zem workspace create my-app --base-directory ~/code/my-app
+
+# create a project inside it (workspace id from `zem workspace ls`)
+zem project create my-app --workspace <workspace-id>
+
+# run a task
+zem task add --project-id <project-id> --name build --command "cargo build"
+zem task run --project-id <project-id> --name build
+```
+
+## What's next
+
+- [Workspaces](/docs/server/workspaces) — base directories, users and roles
+- [Panes](/docs/server/panes) — the built-in terminal, explorer, version control and notes
+- [Layout](/docs/server/layout) — the tiling layout engine
+- [Zem CLI](/docs/cli) — every command with `--json` output

@@ -548,6 +548,19 @@ function CommandPaletteContent({
       },
     }))
 
+    const paneRightActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+      kind: "action",
+      value: `new-${p.kind}-right`,
+      searchTerms: [`new ${p.title.toLowerCase()} to the right`, `new ${p.title.toLowerCase()} beside`, `${p.title.toLowerCase()} side`, `new column`],
+      title: `New ${p.title} pane (to the right)`,
+      description: `Insert a new column to the right of the focused pane`,
+      icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
+      run: () => {
+        window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+        setOpen(false)
+      },
+    }))
+
     // Move-focused-pane-to-tab: one item per other tab in the focused project.
     const moveToTabActions: CommandItemData[] = (() => {
       const project = projects[focusedWs]
@@ -722,6 +735,7 @@ function CommandPaletteContent({
       },
       // Pane commands
       ...paneActions,
+      ...paneRightActions,
       ...paneSplitDownActions,
       ...paneRegistry.getAll().filter(p => p.launchSchema).map(p => ({
         kind: "action" as const,

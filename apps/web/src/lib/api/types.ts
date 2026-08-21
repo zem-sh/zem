@@ -11,6 +11,8 @@ export interface CreatePaneArgs {
   description?: string
   /** The new pane's column width (defaults to 0.5 server-side). */
   width?: number
+  /** When set, the new column is inserted to the right of this pane's column. */
+  afterPaneId?: number
 }
 
 export interface Pane {

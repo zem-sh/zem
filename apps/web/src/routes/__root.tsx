@@ -15,6 +15,7 @@ import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
 import { initializeKeybindings } from '@/lib/keybinding-init';
+import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 
 export function RootLayout() {
@@ -25,6 +26,11 @@ export function RootLayout() {
   const { data: activeWorkspaceData } = useWorkspace(
     !isEmpty ? activeWorkspace!.workspaceId : undefined
   )
+
+  // Keep browser tab title in sync with the active pane → active project
+  useEffect(() => {
+    return setupTitleSync()
+  }, [])
 
   // Initialize keybinding engine once
   useEffect(() => {

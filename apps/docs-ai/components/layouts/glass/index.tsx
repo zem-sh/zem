@@ -46,7 +46,7 @@ export function Glass({ children }: { children: ReactNode }) {
           title: (
             <>
               {logo}
-              <span className="font-medium in-[.uwu]:hidden max-md:hidden">Fumadocs</span>
+              <span className="font-medium in-[.uwu]:hidden max-md:hidden">Zem</span>
             </>
           ),
         }}

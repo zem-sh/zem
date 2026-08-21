@@ -11,7 +11,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, Mutex};
 
-use crate::framing::{read_message, write_message};
+use crate::framing::{read_message, read_output_event, write_message};
 use crate::{JsonMessage, OutputEvent};
 
 struct Inner {
@@ -133,18 +133,7 @@ impl JsonClient {
 
         let (tx, rx) = mpsc::channel(256);
         tokio::spawn(async move {
-            loop {
-                let msg = match read_message(&mut buf_reader).await {
-                    Ok(Some(m)) => m,
-                    Ok(None) | Err(_) => break,
-                };
-                if msg.method.as_deref() != Some("output_event") {
-                    continue;
-                }
-                let Some(params) = msg.params else { continue };
-                let Ok(event) = serde_json::from_value::<OutputEvent>(params) else {
-                    continue;
-                };
+            while let Some(event) = read_output_event(&mut buf_reader).await.ok().flatten() {
                 if tx.send(event).await.is_err() {
                     break;
                 }

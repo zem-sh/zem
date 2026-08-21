@@ -285,6 +285,26 @@ export async function deleteProject(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
+export async function createTab(projectId: number, name: string, icon?: string) {
+  const result = await tabApi.create(projectId, name, icon)
+  invalidateQueries({ queryKey: ['tabs'] })
+  // Focus the new tab directly on the store so it is selected before the
+  // tree refetch commits (selectTab() would no-op on a tab it doesn't know).
+  useLayoutStore.setState(s => ({
+    projects: s.projects.map((w, wi) =>
+      wi === s.focusedWs && w.id === projectId ? { ...w, focusedTabId: result.id } : w
+    ),
+  }))
+  return result
+}
+
+export async function deleteTab(id: number) {
+  await tabApi.delete(id)
+  invalidateQueries({ queryKey: ['tabs'] })
+  invalidateQueries({ queryKey: ['panes'] })
+  invalidateQueries({ queryKey: ['projects'] })
+}
+
 export async function updateProject(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) {
   const result = await projectApi.update(id, name, cwd, icon, pinned, activeEnvironment)
   invalidateQueries({ queryKey: ['projects'] })
@@ -326,12 +346,14 @@ function snapshotCreatedPaneId(snap: LayoutSnapshot): number {
 
 export async function createPane(args: CreatePaneArgs) {
   // The server owns layout semantics: a new pane goes into a fresh column at
-  // the right of the tab, and the returned snapshot is applied directly.
+  // the right of the tab (or right of `afterPaneId`'s column when set), and
+  // the returned snapshot is applied directly.
   const snapshot = await layoutApi.createPane(args.tab_id, {
     kind: args.kind,
     name: args.name,
     width: args.width,
     extra: args.extra,
+    afterPaneId: args.afterPaneId,
   })
   applyLayoutSnapshot(snapshot)
   return { id: snapshotCreatedPaneId(snapshot) }

@@ -1,0 +1,97 @@
+---
+title: Workspaces
+description: Multi-user shared environments with base directories, roles and lock/unlock.
+icon: Boxes
+---
+
+A **workspace** is the top of the Zem hierarchy. It groups projects, tabs and panes under one
+environment that multiple users can share — everyone sees the same panes, layout and terminal
+output in real time.
+
+## Base directory
+
+Every workspace has a base directory. Projects without their own CWD resolve against it, so a
+workspace pointed at `~/code` gives each project a working directory automatically.
+
+```bash
+# create a workspace with a base directory
+zem workspace create my-app --base-directory ~/code/my-app
+
+# change it later
+zem workspace set-base-directory 1 --directory ~/code
+```
+
+## Users & roles
+
+Workspace members have one of three roles, enforced per endpoint:
+
+| Role | Permissions |
+| --- | --- |
+| `owner` | Full control, including membership management |
+| `editor` | Read + write |
+| `viewer` | Read-only |
+
+```bash
+zem workspace user add 1 <uuid> editor
+zem workspace user ls 1
+zem workspace user rm 1 <uuid>
+```
+
+## Lock / unlock
+
+Lock a workspace to block mutations (useful for demos, migrations or handoffs):
+
+```bash
+zem workspace lock 1
+zem workspace unlock 1
+```
+
+## Focus
+
+The server tracks which project is focused per workspace — the file watcher, addons and
+status-bar items all key off it:
+
+```bash
+zem workspace focus set 1 --project <project-id> --pane <pane-id>
+zem workspace focus get 1
+```
+
+## Clone
+
+Clone an entire workspace — projects, tabs, panes, layout, environments, variables and tasks
+included:
+
+```bash
+zem workspace clone --id 1 --name my-app-copy
+```
+
+## CLI reference
+
+```bash
+zem workspace create <name> [--base-directory <dir>]
+zem workspace ls
+zem workspace get <id>
+zem workspace delete <id>
+zem workspace rename <id> <name>
+zem workspace set-base-directory <id> --directory <dir> [--clear]
+zem workspace lock <id>
+zem workspace unlock <id>
+zem workspace focus get [id]
+zem workspace focus set [id] --project <project-id> [--tab <tab-id>] [--pane <pane-id>]
+zem workspace user ls <id>
+zem workspace user add <id> <user-id> <owner|editor|viewer>
+zem workspace user rm <id> <user-id>
+```
+
+## API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` / `POST` | `/api/workspace` | List / create workspaces |
+| `GET` / `DELETE` | `/api/workspace/{id}` | Get / delete a workspace |
+| `PUT` | `/api/workspace/{id}/rename` | Rename |
+| `PUT` | `/api/workspace/{id}/base-directory` | Set the base directory |
+| `PUT` | `/api/workspace/{id}/focus` | Set the focused project / pane |
+| `POST` | `/api/workspace/{id}/lock` / `unlock` | Lock / unlock |
+| `POST` | `/api/workspace/{id}/clone` | Clone |
+| `POST` / `DELETE` | `/api/workspace/{id}/users/{user_id}` | Add / remove a member |

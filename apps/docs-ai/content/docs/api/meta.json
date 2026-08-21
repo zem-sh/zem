@@ -1,0 +1,7 @@
+{
+  "root": true,
+  "title": "API",
+  "description": "REST + WebSocket, auth, events and the interactive OpenAPI reference",
+  "icon": "Braces",
+  "pages": ["index", "openapi"]
+}

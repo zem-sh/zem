@@ -25,7 +25,7 @@ export function createMetadata(override: Metadata): Metadata {
         'application/rss+xml': [
           {
             title: 'Zem Blog',
-            url: 'https://fumadocs.dev/blog/rss.xml',
+            url: 'https://zem.sh/blog/rss.xml',
           },
         ],
       },

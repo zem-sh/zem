@@ -181,7 +181,16 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
       else if (action === 'copy') app.copySelectionToClipboard()
       else if (action === 'paste') app.pasteFromClipboard()
     },
+    // A focused terminal must keep DOM focus while it is the active pane;
+    // once it loses focus, release the canvas so a stale terminal can't
+    // swallow keystrokes meant for the pane the app now considers focused.
+    () => terminalRef.current?.blur(),
   )
+
+  // Latest focus state so async init completion and the vim hook can decide
+  // whether claiming DOM focus is still appropriate when they resolve.
+  const focusedRef = useRef(isFocused)
+  focusedRef.current = isFocused
 
   const { vimActive, scrollbackPercent } = useTerminalVimMode({
     paneId,
@@ -314,7 +323,11 @@ function TerminalPaneInner({ paneId, isFocused, sessionId = 'default' }: PaneCom
         cwd: cwd || undefined,
       })).catch(() => { })
 
-      r.focus()
+      // Only claim DOM focus when this pane is still the focused pane — async
+      // init can complete long after the user moved focus elsewhere (or the
+      // pane simply started unfocused), and guessing wrong would steal keys
+      // from whichever pane actually has focus.
+      if (focusedRef.current) r.focus()
     })()
 
     return () => {

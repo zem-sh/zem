@@ -1,0 +1,16 @@
+{
+  "title": "Built-in panes & addons",
+  "description": "Every pane and addon that ships with Zem, their features and APIs",
+  "icon": "LayoutGrid",
+  "pages": [
+    "---Addon system---",
+    "index",
+    "---Panes---",
+    "terminal",
+    "version-control",
+    "explorer",
+    "notes",
+    "stats",
+    "general"
+  ]
+}

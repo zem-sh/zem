@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     },
     {
-      url: url('/showcase'),
+      url: url('/gallery'),
       changeFrequency: 'monthly',
       priority: 0.8,
     },

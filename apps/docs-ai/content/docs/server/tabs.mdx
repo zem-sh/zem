@@ -1,0 +1,37 @@
+---
+title: Tabs
+description: Named, pinned layouts within a project.
+icon: PanelTop
+---
+
+A **tab** is a named layout within a project. Each tab owns its own layout engine — the panes,
+columns and focus inside one tab are independent from every other tab in the project.
+
+## Creating tabs
+
+```bash
+# the server auto-creates the first tab of a new project
+zem tab create -p <project> -n "dev"
+zem tab ls -p <project>
+
+# rename / delete
+zem tab update <tab-id> -n "main" --pinned true
+zem tab delete <tab-id>
+```
+
+## What a tab owns
+
+- **Layout** — the tiling engine state: columns, ordered panes, focus. See the
+  [layout](/docs/server/layout) section.
+- **Panes** — every pane in the tab, with its kind and `extra` state.
+- **Pin state** — tabs can be pinned so they survive layout churn and appear first in the tab
+  bar.
+
+## API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` / `POST` | `/api/tab` | List (per project) / create |
+| `PUT` / `DELETE` | `/api/tab/{id}` | Update / delete |
+| `POST` | `/api/tab/{id}/clone` | Clone |
+| `GET` | `/api/layout/{tab_id}` | The tab's layout snapshot |

@@ -9,7 +9,7 @@ import {
 import Link from 'fumadocs-core/link';
 import Image from 'next/image';
 import Preview from '@/public/banner.png';
-import { Book, ComponentIcon, LayoutGrid, Pencil, PlusIcon, Server } from 'lucide-react';
+import { Braces, Globe, LayoutGrid, Monitor, Server, Terminal } from 'lucide-react';
 import { Header } from '@/components/header';
 
 export default function Layout({ children }: LayoutProps<'/'>) {
@@ -22,9 +22,9 @@ export default function Layout({ children }: LayoutProps<'/'>) {
       }}
       links={[
         {
-          type: 'custom',
-          on: 'nav',
-          children: <Link href="/docs/panes">Panes</Link>,
+          text: 'Panes',
+          url: '/panes',
+          icon: <LayoutGrid />,
         },
         {
           type: 'menu',
@@ -32,19 +32,29 @@ export default function Layout({ children }: LayoutProps<'/'>) {
           text: 'Documentation',
           items: [
             {
-              text: 'Getting Started',
-              url: '/docs',
-              icon: <Book />,
+              text: 'Zem Server',
+              url: '/docs/server',
+              icon: <Server />,
             },
             {
-              text: 'Built-in Panes & Addons',
-              url: '/docs/panes',
-              icon: <LayoutGrid />,
+              text: 'Zem CLI',
+              url: '/docs/cli',
+              icon: <Terminal />,
             },
             {
-              text: 'Components',
-              url: '/docs/ui/components',
-              icon: <ComponentIcon />,
+              text: 'Zem Web',
+              url: '/docs/web',
+              icon: <Globe />,
+            },
+            {
+              text: 'Zem Desktop',
+              url: '/docs/desktop',
+              icon: <Monitor />,
+            },
+            {
+              text: 'API & Reference',
+              url: '/docs/api',
+              icon: <Braces />,
             },
           ],
         },
@@ -70,42 +80,42 @@ export default function Layout({ children }: LayoutProps<'/'>) {
                   </div>
                   <p className="font-medium">Getting Started</p>
                   <p className="text-fd-muted-foreground text-sm">
-                    Learn to use Fumadocs on your docs site.
+                    Set up your server and connect your first workspace.
                   </p>
                 </NavbarMenuLink>
 
-                <NavbarMenuLink href="/docs/ui/components" className="lg:col-start-2">
-                  <ComponentIcon className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
-                  <p className="font-medium">Components</p>
+                <NavbarMenuLink href="/docs/server/panes" className="lg:col-start-2">
+                  <LayoutGrid className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
+                  <p className="font-medium">Panes &amp; Addons</p>
                   <p className="text-fd-muted-foreground text-sm">
-                    Add interactive experience to your docs.
+                    Terminal, explorer, version control, notes and stats.
                   </p>
                 </NavbarMenuLink>
 
-                <NavbarMenuLink href="/docs/openapi" className="lg:col-start-2">
-                  <Server className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
-                  <p className="font-medium">OpenAPI</p>
+                <NavbarMenuLink href="/docs/api/openapi" className="lg:col-start-2">
+                  <Braces className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
+                  <p className="font-medium">API Reference</p>
                   <p className="text-fd-muted-foreground text-sm">
-                    Generate interactive playgrounds and docs for your OpenAPI schema.
+                    Interactive reference for the Zem REST + WebSocket API.
                   </p>
                 </NavbarMenuLink>
 
-                <NavbarMenuLink href="/docs/markdown" className="lg:col-start-3 lg:row-start-1">
-                  <Pencil className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
-                  <p className="font-medium">Markdown</p>
+                <NavbarMenuLink href="/docs/web" className="lg:col-start-3 lg:row-start-1">
+                  <Globe className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
+                  <p className="font-medium">Zem Web &amp; Desktop</p>
                   <p className="text-fd-muted-foreground text-sm">
-                    Learn the writing format/syntax of Fumadocs.
+                    The browser and desktop clients, built on the same server.
                   </p>
                 </NavbarMenuLink>
 
                 <NavbarMenuLink
-                  href="/docs/manual-installation"
+                  href="/docs/cli"
                   className="lg:col-start-3 lg:row-start-2"
                 >
-                  <PlusIcon className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
-                  <p className="font-medium">Manual Installation</p>
+                  <Terminal className="bg-fd-primary text-fd-primary-foreground p-1 mb-2 rounded-md" />
+                  <p className="font-medium">CLI</p>
                   <p className="text-fd-muted-foreground text-sm">
-                    Setup Fumadocs for your existing React.js app.
+                    Every command with --json output for scripting.
                   </p>
                 </NavbarMenuLink>
               </NavbarMenuContent>

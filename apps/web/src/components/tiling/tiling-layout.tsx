@@ -1,6 +1,6 @@
 import { useRef, useEffect, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
-import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns } from '@/store/layout-store'
+import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns, cycleFocusedPane } from '@/store/layout-store'
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
@@ -142,6 +142,34 @@ export default function TilingLayout() {
       })
     }
 
+    // Create a pane in a new column immediately to the right of the focused
+    // pane's column (server inserts the column beside it).
+    const onNewTileRight = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
+      const kind = typeof detail?.kind === 'string' && detail.kind ? detail.kind : ''
+      if (!kind) return
+      const state = useLayoutStore.getState()
+      const project = state.projects[state.focusedWs]
+      if (!project || !state.focusedPaneId) return
+      const focusedPane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
+      if (!focusedPane) return
+      const tabId = project.focusedTabId ?? project.tabs[0]?.id
+      if (!tabId) return
+      const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
+      const name = typeof detail?.name === 'string' ? detail.name : ''
+      const newWidth = useSettingsStore.getState().defaultPaneWidth
+      createPane({
+        tab_id: tabId,
+        kind,
+        name,
+        width: newWidth,
+        extra: params ? JSON.stringify(params) : undefined,
+        afterPaneId: focusedPane.id,
+      }).then(created => {
+        useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
+      }).catch(() => { })
+    }
+
     const onSplitDown = (e: Event) => {
       const detail = (e as CustomEvent).detail as { kind?: unknown } | undefined
       const kind = typeof detail?.kind === 'string' && detail.kind ? detail.kind : 'terminal'
@@ -169,10 +197,12 @@ export default function TilingLayout() {
     }
 
     window.addEventListener('pane:new-tile', onNewTile)
+    window.addEventListener('pane:new-tile-right', onNewTileRight)
     window.addEventListener('pane:split-down', onSplitDown)
     window.addEventListener('pane:close', onClosePane)
     return () => {
       window.removeEventListener('pane:new-tile', onNewTile)
+      window.removeEventListener('pane:new-tile-right', onNewTileRight)
       window.removeEventListener('pane:split-down', onSplitDown)
       window.removeEventListener('pane:close', onClosePane)
     }
@@ -209,17 +239,7 @@ export default function TilingLayout() {
       if (!e.metaKey) return
       if (!useConnectionStore.getState().canEdit) return
       e.preventDefault()
-      const direction = e.deltaY > 0 ? 1 : -1
-      const s = useLayoutStore.getState()
-      const w = s.projects[s.focusedWs]
-      if (!w) return
-      const ids = getActivePanes(w).map(p => p.id)
-      if (!ids.length) return
-      const cur = ids.indexOf(s.focusedPaneId ?? -1)
-      if (cur === -1) return
-      const next = cur + direction
-      if (next < 0 || next >= ids.length) return
-      s.focusPaneById(ids[next]!)
+      cycleFocusedPane(e.deltaY > 0 ? 1 : -1)
     }
     const container = containerRef.current
     if (!container) return

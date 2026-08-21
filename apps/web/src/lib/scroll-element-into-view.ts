@@ -37,39 +37,8 @@ export function findScrollableAncestors(el: HTMLElement): HTMLElement[] {
   return scrollers
 }
 
-/** Animate an element's scrollLeft over a short duration (ease-out cubic). */
-export function animateScrollLeft(el: HTMLElement, targetLeft: number, durationMs = 180) {
-  const start = el.scrollLeft
-  const delta = targetLeft - start
-  if (Math.abs(delta) < 0.5) {
-    el.scrollLeft = targetLeft
-    return
-  }
-  const t0 = performance.now()
-  const step = (now: number) => {
-    const t = Math.min(1, (now - t0) / durationMs)
-    // ease-out cubic: fast start, gentle settle
-    el.scrollLeft = start + delta * (1 - Math.pow(1 - t, 3))
-    if (t < 1) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
-}
-
-/**
- * Scroll the element into view. Native `behavior: 'smooth'` is browser-paced
- * and feels sluggish, so when animations are enabled we animate the scrollable
- * ancestors ourselves over a short duration; when disabled we jump instantly.
- */
-export function scrollElementIntoView(el: HTMLElement, animate: boolean) {
-  if (!animate) {
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-    return
-  }
-
-  const scrollers = findScrollableAncestors(el)
-  if (scrollers.length === 0) return
-
-  // Compute the target deltas using current geometry (nearest-alignment).
+/** One-shot ease-out scroll of the scrollable ancestors, nearest-alignment. */
+function scrollNearest(el: HTMLElement, scrollers: HTMLElement[]) {
   const starts = scrollers.map(s => ({ top: s.scrollTop, left: s.scrollLeft }))
   const deltas = scrollers.map(s => {
     const e = el.getBoundingClientRect()
@@ -96,4 +65,45 @@ export function scrollElementIntoView(el: HTMLElement, animate: boolean) {
     if (t < 1) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)
+}
+
+/**
+ * Scroll the element into view. Native `behavior: 'smooth'` is browser-paced
+ * and feels sluggish, so when animations are enabled we animate the scrollable
+ * ancestors ourselves over a short duration; when disabled we jump instantly.
+ *
+ * When animations are on, the element's rect is checked for a few frames
+ * first: after a pane close/split/move the remaining panes slide into place
+ * via a CSS transition, so a delta measured mid-transition would scroll to the
+ * wrong spot. Once the rect is stable (or after a hard cap) the one-shot
+ * scroll runs against the final geometry. A stationary pane settles in a
+ * frame or two, so plain focus scrolling is not delayed.
+ */
+export function scrollElementIntoView(el: HTMLElement, animate: boolean) {
+  if (!animate) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    return
+  }
+
+  const scrollers = findScrollableAncestors(el)
+  if (scrollers.length === 0) return
+
+  let last = el.getBoundingClientRect()
+  let stableFrames = 0
+  const t0 = performance.now()
+  const check = () => {
+    const cur = el.getBoundingClientRect()
+    if (Math.abs(cur.left - last.left) < 0.5 && Math.abs(cur.top - last.top) < 0.5) {
+      stableFrames += 1
+    } else {
+      stableFrames = 0
+    }
+    last = cur
+    if (stableFrames >= 2 || performance.now() - t0 > 500) {
+      scrollNearest(el, scrollers)
+      return
+    }
+    requestAnimationFrame(check)
+  }
+  requestAnimationFrame(check)
 }

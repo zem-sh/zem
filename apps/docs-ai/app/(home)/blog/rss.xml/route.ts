@@ -4,18 +4,18 @@ import { NextResponse } from 'next/server';
 
 export const revalidate = false;
 
-const baseUrl = 'https://fumadocs.dev';
+const baseUrl = 'https://zem.sh';
 
 export function GET() {
   const feed = new Feed({
-    title: 'Fumadocs Blog',
+    title: 'Zem Blog',
     id: `${baseUrl}/blog`,
     link: `${baseUrl}/blog`,
     language: 'en',
 
     image: `${baseUrl}/banner.png`,
     favicon: `${baseUrl}/icon.png`,
-    copyright: 'All rights reserved 2025, Fuma Nama',
+    copyright: 'All rights reserved 2025, Zem',
   });
 
   for (const page of blogLoader.getPages().sort((a, b) => {

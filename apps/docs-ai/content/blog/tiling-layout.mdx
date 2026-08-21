@@ -1,0 +1,34 @@
+---
+title: A tiling layout engine, on the server
+description: Columns, rows, focus and drag-and-drop — the layout is real server-side state, broadcast live to every connected client.
+author: Zem Team
+date: 2026-08-17
+---
+
+The layout in Zem isn't a client-side illusion — it's a real server-side layout engine with
+columns and rows, owned by the same Rust code that owns everything else.
+
+## What the engine does
+
+- **Create panes, split columns, resize panes and columns** — every mutation goes through the
+  server, so state is always authoritative.
+- **Insert panes beside any column** — create a new pane in a fresh column to the right of the
+  focused pane, or split any column down the middle.
+- **Move panes in any direction** or drag-and-drop them between drop zones.
+- **Smart focus** — focusing a pane clears its "done" state; closing a focused pane refocuses
+  the nearest neighbor.
+
+## Live everywhere
+
+Every mutation is broadcast live to all connected clients. Open the same workspace in the web
+client and the desktop app, split a pane in one, and it appears in the other — no refresh, no
+re-sync. Presence shows who else is looking, and focus is tracked server-side per workspace.
+
+## The tab bar
+
+Each tab has its own layout. Cycle between panes with the tab bar's navigation buttons, or
+Cmd+scroll anywhere in the tiling area — both walk the same ordered list of active panes.
+
+Because the layout is server state, it's also API state. Create, split, move and focus panes
+over REST — `POST /api/layout/{tab_id}/pane`, `POST /api/layout/{tab_id}/pane/{pane_id}/split`,
+`POST /api/layout/{tab_id}/focus` — and every client sees the result.

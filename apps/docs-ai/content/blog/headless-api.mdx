@@ -1,0 +1,52 @@
+---
+title: Headless by design — the Zem API
+description: Every Zem feature is exposed through a REST + WebSocket API, documented with OpenAPI and served at /api-docs/openapi.json.
+author: Zem Team
+date: 2026-08-05
+---
+
+Zem is a real server, not a wrapper. All state and logic lives server-side in Rust —
+workspaces, projects, panes, tasks, environments, addons — exposed through a clean API that any
+client can connect to.
+
+## REST API
+
+Every resource is a clean JSON API: workspaces, projects, tabs, panes, layout, tasks,
+environments, variables, addons, collections, presets, notifications and admin. Authenticate
+with the `X-User-UUID` header, and every endpoint enforces server-side permissions.
+
+```bash
+curl -H "X-User-UUID: <uuid>" \
+  http://127.0.0.1:50051/api/workspace
+```
+
+## WebSocket event stream
+
+Every mutation — panes, focus, layout, collections, notifications — is pushed live to connected
+clients, workspace-scoped. Presence shows who is online. PTY output travels as raw binary
+WebSocket frames, so terminal input stays low-latency without JSON serialization overhead.
+
+```bash
+wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"
+```
+
+Streaming endpoints use one-time WebSocket tokens scoped to the resources they access.
+
+## OpenAPI reference
+
+The server serves the complete spec at `/api-docs/openapi.json`, generated straight from the
+Rust codebase — the docs never drift from the implementation. The interactive
+[API reference](/docs/api/openapi) on this site is built from that same spec.
+
+## The same feature set in your terminal
+
+The CLI exposes everything without a UI — workspaces, projects, addons, tasks and more, with
+`--json` output for scripting:
+
+```bash
+zem workspace create my-app
+zem addon install owner/repo
+zem workspace ls --json
+```
+
+One server, any client — desktop app, web client, CLI, or your own custom client over the API.

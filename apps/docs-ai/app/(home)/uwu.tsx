@@ -22,7 +22,7 @@ export function UwuHero() {
           Getting Started
         </Link>
         <a
-          href="https://stackblitz.com/github/fuma-nama/fumadocs/tree/main/examples/stackblitz"
+          href="https://stackblitz.com/github/zem-sh/zem/tree/main/examples/stackblitz"
           className={cn(
             buttonVariants({
               size: 'lg',

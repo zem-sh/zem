@@ -1,0 +1,34 @@
+---
+title: Zem Desktop
+description: The native Tauri desktop app for macOS, Windows and Linux.
+icon: Monitor
+---
+
+**Zem Desktop** is the native client, built with Tauri. It's the same client as
+[Zem Web](/docs/web) — the same workspace, panes, layout and command palette — packaged as a
+native app with its own window.
+
+## Getting the app
+
+Download the latest release for your platform from the
+[GitHub releases page](https://github.com/zem-sh/zem/releases). The app talks to a server over
+the same API as everything else, so it works against a local server, a server on your LAN, or a
+remote one you've added as a connection.
+
+## The same headless server
+
+The desktop app doesn't bundle the server — it connects to one. Run `zem server start` on your
+machine (or a remote box) and point the app at it. Because all state lives server-side, you can
+switch between the desktop app, the browser and the CLI without losing anything.
+
+## Native window, same workspace
+
+The app provides its own window with the full workspace UI:
+
+- the tiled layout with terminal, explorer, version control, notes and stats panes,
+- the command palette and status bar,
+- collections, presets and addon management,
+- live multi-user presence and focus tracking.
+
+Everything you can do in the web client, you can do here — and any change shows up in every
+connected client instantly.

@@ -213,7 +213,7 @@ mod tests {
         // Create pane A in a new rightmost column.
         let mut layout = TabLayout::new(tab_id);
         let (diff, ta) =
-            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pa = *map.get(&ta).unwrap();
@@ -260,7 +260,7 @@ mod tests {
 
         let mut layout = TabLayout::new(tab_id);
         let (diff, ta) =
-            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pa = *map.get(&ta).unwrap();
@@ -296,7 +296,7 @@ mod tests {
         // Pane A + B stacked in tab A's single column.
         let mut layout = TabLayout::new(tab_a);
         let (diff, ta) =
-            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pa = *map.get(&ta).unwrap();
@@ -334,7 +334,7 @@ mod tests {
 
         let mut layout = TabLayout::new(tab_a);
         let (diff, ta) =
-            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}))
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pa = *map.get(&ta).unwrap();
@@ -348,5 +348,78 @@ mod tests {
         let layout_b = db.load_tab_layout(tab_b).await.unwrap();
         assert_eq!(layout_b.panes.len(), 1);
         assert_eq!(layout_b.panes[0].id, pa);
+    }
+
+    #[tokio::test]
+    async fn new_pane_after_places_column_beside_source() {
+        let db = test_db().await;
+        let tab_id = seed_tab(&db).await;
+
+        let mut layout = TabLayout::new(tab_id);
+        // A → column 0.
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        // B → appended at the far right (column 1).
+        let (diff, tb) =
+            tiling::new_pane(&mut layout, "terminal", "b", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pb = *map.get(&tb).unwrap();
+
+        // C → inserted right after A's column; B must shift one step right and
+        // be persisted as updated.
+        let (diff, tc) = tiling::new_pane(
+            &mut layout,
+            "terminal",
+            "c",
+            None,
+            serde_json::json!({}),
+            Some(pa),
+        )
+        .unwrap();
+        assert!(!diff.column_ids_to_update.is_empty());
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pc = *map.get(&tc).unwrap();
+
+        let reloaded = db.load_tab_layout(tab_id).await.unwrap();
+        let pos_of = |pane_id: i32| -> u32 {
+            let col_id = reloaded
+                .panes
+                .iter()
+                .find(|p| p.id == pane_id)
+                .unwrap()
+                .column_id
+                .unwrap();
+            reloaded
+                .columns
+                .iter()
+                .find(|c| c.id == col_id)
+                .unwrap()
+                .position
+        };
+        assert_eq!(reloaded.columns.len(), 3);
+        assert_eq!(pos_of(pa), 0);
+        assert_eq!(pos_of(pc), 1);
+        assert_eq!(pos_of(pb), 2);
+    }
+
+    #[tokio::test]
+    async fn new_pane_after_unknown_pane_errors() {
+        let db = test_db().await;
+        let tab_id = seed_tab(&db).await;
+        let mut layout = TabLayout::new(tab_id);
+        assert!(tiling::new_pane(
+            &mut layout,
+            "terminal",
+            "a",
+            None,
+            serde_json::json!({}),
+            Some(999),
+        )
+        .is_err());
     }
 }

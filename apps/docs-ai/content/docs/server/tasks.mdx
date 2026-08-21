@@ -1,0 +1,88 @@
+---
+title: Tasks, environments & variables
+description: Named tasks with dependencies and live output, per-project environments and server-side variables.
+icon: ListChecks
+---
+
+Tasks, environments and variables are how you run work inside a project without leaving the
+workspace.
+
+## Tasks
+
+A **task** is a named command attached to a project. Tasks can have descriptions, dependencies,
+per-task allowed runners, output history and cancellation.
+
+```bash
+zem task ls --project-id <project-id>
+zem task add --project-id <project-id> --name build --command "cargo build" --description "Production build"
+zem task run --project-id <project-id> --name build
+zem task runs --project-id <project-id> --name build
+```
+
+- Task **output streams live** over a per-run WebSocket: `WS /ws/tasks/{id}/stream`, with exit
+  codes and cancellation pushed the same way.
+- **Dependencies** let you chain tasks; the server runs them in order.
+- **Allowed runners** restrict which runner may execute a task.
+
+### API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/task?pid=` | List tasks |
+| `POST` | `/api/task` | Create a task |
+| `POST` | `/api/task/run` | Run a task |
+| `GET` | `/api/task/{name}/output` | Latest output |
+| `GET` | `/api/task/runs` | Run history |
+| `GET` | `/api/task/run/{run_id}` | A specific run |
+
+## Environments
+
+Projects define named **environments** — e.g. `development`, `staging`, `production` — one of
+which is active at a time. Tasks run against the active environment, and variables resolve
+per-environment.
+
+```bash
+zem environment create <project> development
+zem environment ls <project>
+zem environment current <project>
+zem environment change <project> <environment-id>
+```
+
+### API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/environment` | List environments |
+| `POST` | `/api/environment` | Create an environment |
+| `DELETE` | `/api/environment/{id}` | Delete an environment |
+
+## Variables
+
+Variables are resolved **server-side** inside task commands using `[[KEY]]` syntax, plus the
+special `[[PROJECT_NAME]]` and `[[CWD]]` keys:
+
+```bash
+# set a variable for the active environment
+zem variable set <project> DATABASE_URL postgres://localhost/db
+
+# resolve it in a task command
+zem task add --project-id <project-id> --name migrate --command "migrate [[DATABASE_URL]]"
+```
+
+Variables can be scoped per environment with `-e <environment>`.
+
+```bash
+zem variable ls <project>
+zem variable get <project> DATABASE_URL
+zem variable remove <project> DATABASE_URL
+zem variable current <project>
+```
+
+### API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/variable` | List variables |
+| `PUT` | `/api/variable` | Set a variable |
+| `DELETE` | `/api/variable` | Remove a variable |
+| `GET` | `/api/variable/resolve` | Resolve a command's variables |

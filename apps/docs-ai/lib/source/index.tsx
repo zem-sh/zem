@@ -1,8 +1,6 @@
 import { type LoaderPlugin, loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { openapi } from '@/lib/openapi';
-import { asyncapi } from '../asyncapi';
-import { graphql } from '../graphql';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 import z from 'zod';
@@ -195,25 +193,11 @@ export const source = loader(
   {
     docs: docs.toFumadocsSource(),
     openapi: await openapi.staticSource({
-      baseDir: 'openapi/(generated)',
+      baseDir: 'api/openapi/(generated)',
       meta: {
         folderStyle: 'separator',
       },
       groupBy: 'tag',
-    }),
-    asyncapi: await asyncapi.staticSource({
-      baseDir: 'asyncapi/(generated)',
-      meta: {
-        folderStyle: 'separator',
-      },
-      groupBy: 'tag',
-    }),
-    graphql: await graphql.staticSource({
-      baseDir: 'graphql/(generated)',
-      baseUrl: '/docs',
-      meta: {
-        folderStyle: 'separator',
-      },
     }),
   },
   {
@@ -222,8 +206,6 @@ export const source = loader(
       pageTreeCodeTitles(),
       lucideIconsPlugin(),
       openapi.loaderPlugin(),
-      asyncapi.loaderPlugin(),
-      graphql.loaderPlugin(),
     ],
   },
 );

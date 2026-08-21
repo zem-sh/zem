@@ -2,14 +2,14 @@ import { useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
-import { useLayoutStore, type Tab } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
-import { ChevronDown, ChevronUp, Plus, X } from '@mynaui/icons-react'
+import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Plus, X } from '@mynaui/icons-react'
 import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -38,6 +38,15 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const deleteTab = useDeleteTab()
   const canEdit = useConnectionStore(s => s.canEdit)
   const qc = useQueryClient()
+
+  // Pane-cycle navigation (< >): mirror of Cmd+scroll. Track the focused
+  // project's panes to disable the buttons at the ends.
+  const project = useLayoutStore(s => s.projects[s.focusedWs])
+  const focusedPaneId = useLayoutStore(s => s.focusedPaneId)
+  const paneIds = project ? getActivePanes(project).map(p => p.id) : []
+  const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
+  const canPrevPane = canEdit && curPaneIdx > 0
+  const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
   const { sidebarSide, } = useSidebar()
   const showTrafficLights = sidebarSide === 'right'
 
@@ -231,6 +240,24 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
           </Button>
         </div>
         <div className='flex items-center gap-2'>
+          <Button
+            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
+            title="Previous pane"
+            disabled={!canPrevPane}
+            variant="ghost"
+            size={"icon-xs"}
+          >
+            <ChevronLeft />
+          </Button>
+          <Button
+            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
+            title="Next pane"
+            disabled={!canNextPane}
+            variant="ghost"
+            size={"icon-xs"}
+          >
+            <ChevronRight />
+          </Button>
           <TabbarActions />
           <Button
             onClick={(e) => { e.stopPropagation(); onToggleMode() }}

@@ -29,24 +29,48 @@ fn pane_not_in_column() -> LayoutError {
     LayoutError("pane is not in a column".into())
 }
 
-/// Create a new pane in a fresh column appended to the right of the tab.
-/// Returns the temporary id of the new pane.
+/// Create a new pane in a fresh column. When `after_pane_id` is given, the
+/// column is inserted immediately to the right of that pane's column (later
+/// columns shift one step right); otherwise it is appended to the right of the
+/// tab. Returns the temporary id of the new pane.
 pub fn new_pane(
     layout: &mut TabLayout,
     kind: &str,
     name: &str,
     width: Option<f64>,
     extra: serde_json::Value,
+    after_pane_id: Option<i32>,
 ) -> LayoutResult<(LayoutDiff, i32)> {
     let width = width
         .unwrap_or(DEFAULT_COLUMN_WIDTH)
         .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
-    let position = layout
-        .columns
-        .iter()
-        .map(|c| c.position)
-        .max()
-        .map_or(0, |p| p + 1);
+
+    let mut diff = LayoutDiff::default();
+    let position = match after_pane_id {
+        Some(pid) => {
+            let src = layout.pane(pid).cloned().ok_or_else(missing_pane)?;
+            let src_col_id = src.column_id.ok_or_else(pane_not_in_column)?;
+            let src_pos = layout
+                .column(src_col_id)
+                .map(|c| c.position)
+                .ok_or_else(missing_column)?;
+            // Shift every column at/after the insertion point one step right so
+            // the new column lands immediately beside the source column.
+            for col in layout.columns.iter_mut() {
+                if col.position >= src_pos + 1 {
+                    col.position += 1;
+                    diff.mark_column_updated(col.id);
+                }
+            }
+            src_pos + 1
+        }
+        None => layout
+            .columns
+            .iter()
+            .map(|c| c.position)
+            .max()
+            .map_or(0, |p| p + 1),
+    };
 
     let col_id = layout.new_id();
     let col = Column {
@@ -69,7 +93,6 @@ pub fn new_pane(
     pane.extra = extra;
     layout.panes.push(pane.clone());
 
-    let mut diff = LayoutDiff::default();
     diff.columns_to_insert.push(col);
     diff.panes_to_insert.push(pane);
     Ok((diff, pane_id))
@@ -592,7 +615,7 @@ mod tests {
     #[test]
     fn new_pane_appends_rightmost_column() {
         let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
-        let (diff, pid) = new_pane(&mut layout, "terminal", "", Some(0.4), json!({})).unwrap();
+        let (diff, pid) = new_pane(&mut layout, "terminal", "", Some(0.4), json!({}), None).unwrap();
 
         assert_eq!(layout.columns.len(), 2);
         let new_col_id = pane_col(&layout, pid).unwrap();

@@ -274,7 +274,9 @@ pub async fn get_layout(
     Ok(Json(ApiResponse { data: snapshot }))
 }
 
-/// Create a new pane in a fresh column at the right of the tab.
+/// Create a new pane in a fresh column. With `after_pane_id` the column is
+/// inserted to the right of that pane's column; otherwise it is appended at
+/// the right of the tab.
 #[utoipa::path(post, path = "/api/layout/{tab_id}/pane", tag = "layout",
     request_body = LayoutCreatePaneBody,
     responses((status = 201, body = ApiResponse<LayoutSnapshot>), (status = 404))
@@ -296,8 +298,10 @@ pub async fn create_pane(
     let kind = body.kind.clone();
     let name = body.name.clone().unwrap_or_default();
     let width = body.width;
+    let after_pane_id = body.after_pane_id;
     let snapshot = run_mutation(&ctx, &auth, tab_id, Box::new(move |layout| {
-        tiling::new_pane(layout, &kind, &name, width, extra).map(|(d, id)| (d, Some(id)))
+        tiling::new_pane(layout, &kind, &name, width, extra, after_pane_id)
+            .map(|(d, id)| (d, Some(id)))
     }))
     .await?;
     Ok((StatusCode::CREATED, snapshot))

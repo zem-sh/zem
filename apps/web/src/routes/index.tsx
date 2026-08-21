@@ -33,7 +33,7 @@ export function Index() {
       <div className="flex-1 min-h-0 mt-2">
         <TilingLayout />
       </div>
-      {!zen && (
+      {project && !zen && (
         <StatusBar
           mode={statusBarMode}
           hovered={hoveredStatusBar}

@@ -1,0 +1,51 @@
+---
+title: Introducing Zem
+description: A headless remote workspace management system — terminal, explorer, version control, notes and more in one tiled interface, served from a single Rust server.
+author: Zem Team
+date: 2026-08-01
+---
+
+Zem is a remote workspace management system for developers, nerds, and anyone who wants a
+configurable, extendable place to work. Everything lives in a clean hierarchy —
+**workspaces → projects → tabs → panes** — and all of it runs on a single headless Rust server.
+
+## One server, any client
+
+The server is headless by design. The desktop app, the web client and the CLI all talk to the
+same server over a clean REST + WebSocket API, documented with OpenAPI. Start it once, and
+connect from anywhere:
+
+```bash
+zem server start
+```
+
+That's it. The server listens on `127.0.0.1:50051`, creates a default workspace and project,
+and is ready for any client to connect.
+
+## The workspace
+
+- **Workspaces** — multi-user shared environments with a base directory, focus tracking and
+  lock/unlock.
+- **Projects** — working directories with auto-resolved CWD, icons, pinning and per-project
+  environments.
+- **Tabs** — named, pinned layouts within a project, each with its own layout engine.
+- **Panes** — the unit of work: terminal, explorer, version control, notes, stats, and any
+  addon-registered kind.
+
+## Built-in panes
+
+- **Terminal** — a full PTY terminal with configurable scrollback, persisted and autosaved
+  across reconnects, shell integration for zsh / bash / fish, and a launch mode that runs a
+  command straight into its own pane.
+- **Coding-agent detection** — headlessly detects 21 coding agents running inside any terminal,
+  with live state (working / idle / blocked / error).
+- **Version Control** — the full git workflow plus GitHub PRs, issues and reviews.
+- **Explorer** — local files, SFTP and S3 connections.
+- **Notes** — minimal Markdown notes stored in the database, with Vim editing.
+- **Stats** — live system resource monitoring.
+
+Every pane is an addon. Nothing is hard-coded into the host — third-party addons plug in the
+exact same way the built-ins do.
+
+Head over to the [panes](/panes) page for the full tour, or the [documentation](/docs) to get
+started.

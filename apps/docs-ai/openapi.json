@@ -1,0 +1,4966 @@
+{
+  "components": {
+    "schemas": {
+      "AddTaskBody": {
+        "properties": {
+          "allowed_runners": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "command": {
+            "type": "string"
+          },
+          "depends": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "command"
+        ],
+        "type": "object"
+      },
+      "AddUserBody": {
+        "properties": {
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "type": "object"
+      },
+      "AddonErrorBody": {
+        "description": "OpenAPI shape of a coded addon error (matching `zem_addon_protocol::AddonError`).",
+        "properties": {
+          "code": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Environment": {
+        "properties": {
+          "data": {
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "project_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "project_id",
+              "name",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ExecuteAddonOperationResponse": {
+        "properties": {
+          "data": {
+            "properties": {
+              "error": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddonErrorBody",
+                    "description": "A coded error, or `null` when the operation succeeded. `code` is\nhost-owned (1-9) or add-on authored (>= 100)."
+                  }
+                ]
+              },
+              "is_final": {
+                "type": "boolean"
+              },
+              "result": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "is_final",
+              "result"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_LayoutSnapshot": {
+        "properties": {
+          "data": {
+            "description": "A tab's complete layout state as seen by clients. Mutations return this so\nthe caller can apply the new state without a refetch; it is also broadcast\nto other clients via the `layout_changed` event.",
+            "properties": {
+              "columns": {
+                "items": {
+                  "$ref": "#/components/schemas/Column"
+                },
+                "type": "array"
+              },
+              "focused_pane_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "layout_type": {
+                "type": "string"
+              },
+              "panes": {
+                "items": {
+                  "$ref": "#/components/schemas/PaneMeta"
+                },
+                "type": "array"
+              },
+              "tab_id": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "tab_id",
+              "layout_type",
+              "columns",
+              "panes"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_Environment": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "project_id",
+                    "name",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_Notification": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "for_user": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "level": {
+                      "type": "string"
+                    },
+                    "read_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "scope_id": {
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "scope_type": {
+                      "type": "string"
+                    },
+                    "silent": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "body",
+                    "level",
+                    "source",
+                    "scope_type",
+                    "silent",
+                    "created_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_PaneMeta": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "description": "Lightweight pane representation for list endpoints (includes `extra`)",
+                  "properties": {
+                    "collection": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "collections": {
+                      "description": "Computed collection membership (addon default + rule matches).",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "column_id": {
+                      "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout).",
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "cwd": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "extra": {},
+                    "height": {
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "icon": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "resolved_icon": {
+                      "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resolved_name": {
+                      "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "row_idx": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/PaneStatus"
+                    },
+                    "tab_id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "format": "double",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tab_id",
+                    "kind",
+                    "name",
+                    "status",
+                    "position",
+                    "row_idx",
+                    "extra",
+                    "pinned",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_Project": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "active_environment_id": {
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "base_directory": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "cwd": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "icon": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "resolved_cwd": {
+                      "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory` \u2192 workspace base). Computed for API\nresponses; not persisted.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "workspace_id": {
+                      "format": "int32",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "workspace_id",
+                    "position",
+                    "pinned",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_Tab": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "icon": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "layout_type": {
+                      "description": "The layout engine that arranges this tab's panes (e.g. `tiling`).",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "position": {
+                      "format": "int32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "project_id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "project_id",
+                    "name",
+                    "position",
+                    "pinned",
+                    "layout_type",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_TaskMeta": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "allowed_runners": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "depends": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "last_exit_code": {
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "last_run_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_run_by": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "command",
+                    "description",
+                    "depends",
+                    "status",
+                    "last_run_by",
+                    "allowed_runners"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_TaskRun": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "duration_secs": {
+                      "format": "float",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "exit_code": {
+                      "format": "int32",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "finished_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "output": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "run_by": {
+                      "type": "string"
+                    },
+                    "started_at": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "task_name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "project_id",
+                    "task_name",
+                    "status",
+                    "output",
+                    "started_at",
+                    "run_by"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_User": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "role": {
+                      "$ref": "#/components/schemas/UserRole"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "uuid": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "uuid",
+                    "username",
+                    "role"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_ListResponse_Variable": {
+        "properties": {
+          "data": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "environment": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value",
+                    "environment",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Notification": {
+        "properties": {
+          "data": {
+            "properties": {
+              "action": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "for_user": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "level": {
+                "type": "string"
+              },
+              "read_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "scope_type": {
+                "type": "string"
+              },
+              "silent": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "body",
+              "level",
+              "source",
+              "scope_type",
+              "silent",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Pane": {
+        "properties": {
+          "data": {
+            "properties": {
+              "collection": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "collections": {
+                "description": "Computed collection membership (addon default + rule matches).",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "column_id": {
+                "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout).",
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "cwd": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "extra": {},
+              "height": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "position": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "resolved_icon": {
+                "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resolved_name": {
+                "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "row_idx": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "status": {
+                "$ref": "#/components/schemas/PaneStatus"
+              },
+              "tab_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "width": {
+                "format": "double",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "tab_id",
+              "kind",
+              "name",
+              "status",
+              "position",
+              "row_idx",
+              "extra",
+              "pinned",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Project": {
+        "properties": {
+          "data": {
+            "properties": {
+              "active_environment_id": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "base_directory": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "cwd": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "position": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "resolved_cwd": {
+                "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory` \u2192 workspace base). Computed for API\nresponses; not persisted.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "workspace_id": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "workspace_id",
+              "position",
+              "pinned",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Tab": {
+        "properties": {
+          "data": {
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "layout_type": {
+                "description": "The layout engine that arranges this tab's panes (e.g. `tiling`).",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "position": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "project_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "project_id",
+              "name",
+              "position",
+              "pinned",
+              "layout_type",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Task": {
+        "properties": {
+          "data": {
+            "properties": {
+              "allowed_runners": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "command": {
+                "type": "string"
+              },
+              "depends": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "description": {
+                "type": "string"
+              },
+              "last_exit_code": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "last_output": {
+                "type": "string"
+              },
+              "last_run_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_run_by": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "command",
+              "description",
+              "depends",
+              "status",
+              "last_output",
+              "last_run_by",
+              "allowed_runners"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_TaskRun": {
+        "properties": {
+          "data": {
+            "properties": {
+              "duration_secs": {
+                "format": "float",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "exit_code": {
+                "format": "int32",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "finished_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "output": {
+                "type": "string"
+              },
+              "project_id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "run_by": {
+                "type": "string"
+              },
+              "started_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "task_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "project_id",
+              "task_name",
+              "status",
+              "output",
+              "started_at",
+              "run_by"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_User": {
+        "properties": {
+          "data": {
+            "properties": {
+              "role": {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              "username": {
+                "type": "string"
+              },
+              "uuid": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "uuid",
+              "username",
+              "role"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Value": {
+        "properties": {
+          "data": {}
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Variable": {
+        "properties": {
+          "data": {
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "environment",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ApiResponse_Vec_String": {
+        "properties": {
+          "data": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Column": {
+        "description": "A tiling column within a tab. Columns belong to the tab's layout engine\n(`tabs.layout_type`) and own the panes they contain via `panes.column_id`.\n`position` orders columns within the tab; `width` is the column's share of\nthe tab width.",
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tab_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tab_id",
+          "position",
+          "width",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "CreateEnvironmentBody": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateProjectBody": {
+        "properties": {
+          "base_directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateTabBody": {
+        "properties": {
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "Environment": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ExecuteAddonOperationBody": {
+        "properties": {
+          "pane": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pane_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspace_id": {
+            "description": "Workspace the query/mutation runs in. Used to enforce role-based access\n(viewers cannot run mutations).",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ExecuteAddonOperationResponse": {
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AddonErrorBody",
+                "description": "A coded error, or `null` when the operation succeeded. `code` is\nhost-owned (1-9) or add-on authored (>= 100)."
+              }
+            ]
+          },
+          "is_final": {
+            "type": "boolean"
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "is_final",
+          "result"
+        ],
+        "type": "object"
+      },
+      "LayoutCreatePaneBody": {
+        "properties": {
+          "after_pane_id": {
+            "description": "When set, the new column is inserted immediately to the right of this\npane's column instead of at the right of the tab.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "extra": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "width": {
+            "description": "Column width for the new pane's column (defaults to 0.5).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "LayoutDropBody": {
+        "properties": {
+          "column_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pane_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "row": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pane_id",
+          "column_id",
+          "row",
+          "zone"
+        ],
+        "type": "object"
+      },
+      "LayoutFocusBody": {
+        "properties": {
+          "pane_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pane_id"
+        ],
+        "type": "object"
+      },
+      "LayoutResizeColumnBody": {
+        "properties": {
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "width"
+        ],
+        "type": "object"
+      },
+      "LayoutResizePaneBody": {
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "height"
+        ],
+        "type": "object"
+      },
+      "LayoutSnapshot": {
+        "description": "A tab's complete layout state as seen by clients. Mutations return this so\nthe caller can apply the new state without a refetch; it is also broadcast\nto other clients via the `layout_changed` event.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "type": "array"
+          },
+          "focused_pane_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "layout_type": {
+            "type": "string"
+          },
+          "panes": {
+            "items": {
+              "$ref": "#/components/schemas/PaneMeta"
+            },
+            "type": "array"
+          },
+          "tab_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tab_id",
+          "layout_type",
+          "columns",
+          "panes"
+        ],
+        "type": "object"
+      },
+      "LayoutSplitPaneBody": {
+        "properties": {
+          "extra": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "LoadPresetBody": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Notification": {
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "for_user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "level": {
+            "type": "string"
+          },
+          "read_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scope_type": {
+            "type": "string"
+          },
+          "silent": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "level",
+          "source",
+          "scope_type",
+          "silent",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "Pane": {
+        "properties": {
+          "collection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "collections": {
+            "description": "Computed collection membership (addon default + rule matches).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "column_id": {
+            "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout).",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra": {},
+          "height": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved_icon": {
+            "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_name": {
+            "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row_idx": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaneStatus"
+          },
+          "tab_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tab_id",
+          "kind",
+          "name",
+          "status",
+          "position",
+          "row_idx",
+          "extra",
+          "pinned",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "PaneMeta": {
+        "description": "Lightweight pane representation for list endpoints (includes `extra`)",
+        "properties": {
+          "collection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "collections": {
+            "description": "Computed collection membership (addon default + rule matches).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "column_id": {
+            "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout).",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra": {},
+          "height": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved_icon": {
+            "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_name": {
+            "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row_idx": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaneStatus"
+          },
+          "tab_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tab_id",
+          "kind",
+          "name",
+          "status",
+          "position",
+          "row_idx",
+          "extra",
+          "pinned",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "PaneStatus": {
+        "enum": [
+          "idle",
+          "running",
+          "working",
+          "blocked",
+          "done",
+          "error",
+          "success"
+        ],
+        "type": "string"
+      },
+      "Project": {
+        "properties": {
+          "active_environment_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "base_directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved_cwd": {
+            "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory` \u2192 workspace base). Computed for API\nresponses; not persisted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "workspace_id",
+          "position",
+          "pinned",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "PushNotificationBody": {
+        "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "for_user": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "level": {
+            "type": "string"
+          },
+          "scope_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scope_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "silent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "level",
+          "source"
+        ],
+        "type": "object"
+      },
+      "RunTaskBody": {
+        "properties": {
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "SavePresetBody": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "Resource kind to save a preset from: workspace | project | tab | pane",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "ids"
+        ],
+        "type": "object"
+      },
+      "SetFocusBody": {
+        "properties": {
+          "focused_pane_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "focused_project_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "focused_tab_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SetLogLevelBody": {
+        "properties": {
+          "level": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "type": "object"
+      },
+      "SetVariableBody": {
+        "properties": {
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "StatusElementBody": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "data": {},
+          "element_type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "element_type",
+          "value",
+          "color"
+        ],
+        "type": "object"
+      },
+      "Tab": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "layout_type": {
+            "description": "The layout engine that arranges this tab's panes (e.g. `tiling`).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "position",
+          "pinned",
+          "layout_type",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "Task": {
+        "properties": {
+          "allowed_runners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "depends": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "last_exit_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_output": {
+            "type": "string"
+          },
+          "last_run_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_run_by": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "description",
+          "depends",
+          "status",
+          "last_output",
+          "last_run_by",
+          "allowed_runners"
+        ],
+        "type": "object"
+      },
+      "TaskMeta": {
+        "properties": {
+          "allowed_runners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "depends": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "last_exit_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_run_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_run_by": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "description",
+          "depends",
+          "status",
+          "last_run_by",
+          "allowed_runners"
+        ],
+        "type": "object"
+      },
+      "TaskRun": {
+        "properties": {
+          "duration_secs": {
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exit_code": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "output": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "run_by": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "task_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "task_name",
+          "status",
+          "output",
+          "started_at",
+          "run_by"
+        ],
+        "type": "object"
+      },
+      "UpdateActionBody": {
+        "properties": {
+          "options_json": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view": {
+            "items": {
+              "$ref": "#/components/schemas/StatusElementBody"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "type": "object"
+      },
+      "UpdateAddonSettingsBody": {
+        "properties": {
+          "settings": {}
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "UpdatePaneBody": {
+        "properties": {
+          "collection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "UpdateProjectBody": {
+        "properties": {
+          "active_environment_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "base_directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "UpdateTabBody": {
+        "properties": {
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "position": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "User": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "username": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uuid",
+          "username",
+          "role"
+        ],
+        "type": "object"
+      },
+      "UserRole": {
+        "enum": [
+          "Admin",
+          "User",
+          "ReadOnly"
+        ],
+        "type": "string"
+      },
+      "Variable": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "environment",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Zem server REST API with WebSocket streaming",
+    "license": {
+      "name": ""
+    },
+    "title": "Zem API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/addon": {
+      "get": {
+        "operationId": "list_addons",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/addon/{addon_id}/actions/{action_id}": {
+      "put": {
+        "operationId": "update_action",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateActionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/addon/{addon_id}/mutations/{mutation}": {
+      "post": {
+        "operationId": "execute_addon_mutation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mutation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteAddonOperationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExecuteAddonOperationResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/addon/{addon_id}/queries/{query}": {
+      "post": {
+        "operationId": "execute_addon_query",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteAddonOperationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ExecuteAddonOperationResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/addon/{addon_id}/settings": {
+      "get": {
+        "operationId": "get_addon_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      },
+      "put": {
+        "operationId": "update_addon_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddonSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/admin/log-level": {
+      "get": {
+        "operationId": "get_log_level",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "set_log_level",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLogLevelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "operationId": "list_users",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_User"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "add_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddUserBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_User"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/users/{identifier}": {
+      "delete": {
+        "operationId": "remove_user",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_User"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/environment": {
+      "get": {
+        "operationId": "list_environments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Environment"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "environments"
+        ]
+      },
+      "post": {
+        "operationId": "create_environment",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEnvironmentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Environment"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "environments"
+        ]
+      }
+    },
+    "/api/environment/{id}": {
+      "delete": {
+        "operationId": "delete_environment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "environments"
+        ]
+      }
+    },
+    "/api/layout/pane/{pane_id}/move-to-tab/{tab_id}": {
+      "post": {
+        "operationId": "move_pane_to_tab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pane_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Move a pane to another tab in the same project. The pane leaves the source\ntab's layout (column compacted/collapsed) and lands in the target tab's\nrightmost column. Both tabs broadcast a new `layout_changed` snapshot.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}": {
+      "get": {
+        "operationId": "get_layout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Get a tab's current layout snapshot.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/column/{column_id}": {
+      "put": {
+        "operationId": "resize_column",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "column_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutResizeColumnBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Resize a column (width).",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/drop": {
+      "post": {
+        "operationId": "drop_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutDropBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Drag-and-drop a pane onto a row edge of a column.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/focus": {
+      "post": {
+        "operationId": "focus_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutFocusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Focus a pane (also persists workspace focus so remote clients follow).",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/pane": {
+      "post": {
+        "operationId": "create_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutCreatePaneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Create a new pane in a fresh column. With `after_pane_id` the column is\ninserted to the right of that pane's column; otherwise it is appended at\nthe right of the tab.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/pane/{pane_id}": {
+      "delete": {
+        "operationId": "close_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pane_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Close a pane, collapsing its column when empty.",
+        "tags": [
+          "layout"
+        ]
+      },
+      "put": {
+        "operationId": "resize_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pane_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutResizePaneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Resize a pane (height), shifting the delta onto its neighbor.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/pane/{pane_id}/move/{direction}": {
+      "post": {
+        "operationId": "move_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pane_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "direction",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Move a pane one step in a direction.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/layout/{tab_id}/pane/{pane_id}/split": {
+      "post": {
+        "operationId": "split_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tab_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pane_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutSplitPaneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Split the given pane's column: append a new pane below its panes.",
+        "tags": [
+          "layout"
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "list_notifications",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unread_only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Notification"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "notifications"
+        ]
+      },
+      "post": {
+        "operationId": "push_notification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushNotificationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Notification"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/{id}": {
+      "delete": {
+        "operationId": "remove_notification",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "put": {
+        "operationId": "mark_notification_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/pane": {
+      "get": {
+        "operationId": "list_panes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_PaneMeta"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "panes"
+        ]
+      }
+    },
+    "/api/pane/{id}": {
+      "delete": {
+        "operationId": "delete_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "panes"
+        ]
+      },
+      "get": {
+        "operationId": "get_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Pane"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "panes"
+        ]
+      },
+      "put": {
+        "operationId": "update_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePaneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Pane"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "panes"
+        ]
+      }
+    },
+    "/api/pane/{id}/clone": {
+      "post": {
+        "operationId": "clone_pane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Clone a pane into the same tab (duplicate it).",
+        "tags": [
+          "panes"
+        ]
+      }
+    },
+    "/api/preset": {
+      "get": {
+        "operationId": "list_presets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_String"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "presets"
+        ]
+      }
+    },
+    "/api/preset/load": {
+      "post": {
+        "operationId": "load_preset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadPresetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "presets"
+        ]
+      }
+    },
+    "/api/preset/save": {
+      "post": {
+        "operationId": "save_preset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePresetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "presets"
+        ]
+      }
+    },
+    "/api/preset/{name}": {
+      "delete": {
+        "operationId": "delete_preset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "presets"
+        ]
+      }
+    },
+    "/api/project": {
+      "get": {
+        "operationId": "list_projects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Project"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "operationId": "create_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Project"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/project/{id}": {
+      "delete": {
+        "operationId": "delete_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "operationId": "get_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Project"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "projects"
+        ]
+      },
+      "put": {
+        "operationId": "update_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Project"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/project/{id}/clone": {
+      "post": {
+        "operationId": "clone_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Clone a project into the same workspace (duplicate tabs, panes, environments, tasks).",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/tab": {
+      "get": {
+        "operationId": "list_tabs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Tab"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tabs"
+        ]
+      },
+      "post": {
+        "operationId": "create_tab",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTabBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Tab"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tabs"
+        ]
+      }
+    },
+    "/api/tab/{id}": {
+      "delete": {
+        "operationId": "delete_tab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "tabs"
+        ]
+      },
+      "put": {
+        "operationId": "update_tab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTabBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Tab"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "tabs"
+        ]
+      }
+    },
+    "/api/tab/{id}/clone": {
+      "post": {
+        "operationId": "clone_tab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Clone a tab into the same project (duplicate its layout and panes).",
+        "tags": [
+          "tabs"
+        ]
+      }
+    },
+    "/api/task": {
+      "get": {
+        "operationId": "list_tasks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_TaskMeta"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      },
+      "post": {
+        "operationId": "add_task",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTaskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Task"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/task/run": {
+      "post": {
+        "operationId": "run_task",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTaskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/task/run/{run_id}": {
+      "get": {
+        "operationId": "get_task_run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TaskRun"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/task/runs": {
+      "get": {
+        "operationId": "list_task_runs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_TaskRun"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/user/focus": {
+      "post": {
+        "operationId": "set_focus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFocusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/user/info": {
+      "get": {
+        "operationId": "get_user_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/variable": {
+      "delete": {
+        "operationId": "remove_variable",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "variables"
+        ]
+      },
+      "get": {
+        "operationId": "list_variables",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Variable"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "variables"
+        ]
+      },
+      "put": {
+        "operationId": "set_variable",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVariableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Variable"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/variable/resolve": {
+      "get": {
+        "operationId": "resolve_variables",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pid",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "environment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/workspace/{id}/clone": {
+      "post": {
+        "operationId": "clone_workspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        },
+        "summary": "Clone a workspace (duplicate its projects, tabs, and panes into a new workspace).",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "addons",
+      "description": "Install, configure and drive server-side addons."
+    },
+    {
+      "name": "admin",
+      "description": "Administration \u2014 users, log levels and server info."
+    },
+    {
+      "name": "environments",
+      "description": "Per-project environment management."
+    },
+    {
+      "name": "layout",
+      "description": "Tiling layout engine \u2014 panes, columns, focus and drag-and-drop."
+    },
+    {
+      "name": "notifications",
+      "description": "Server-pushed notifications, workspace- or user-scoped."
+    },
+    {
+      "name": "panes",
+      "description": "Pane lifecycle, metadata and collections."
+    },
+    {
+      "name": "presets",
+      "description": "Shareable TOML presets for workspaces, projects, tabs and panes."
+    },
+    {
+      "name": "projects",
+      "description": "Projects and their working directories."
+    },
+    {
+      "name": "tabs",
+      "description": "Named tab layouts within a project."
+    },
+    {
+      "name": "tasks",
+      "description": "Named tasks with environments and variables."
+    },
+    {
+      "name": "user",
+      "description": "Current user info and focus tracking."
+    },
+    {
+      "name": "variables",
+      "description": "Server-side variables and resolution."
+    },
+    {
+      "name": "workspaces",
+      "description": "Multi-user shared workspaces."
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://127.0.0.1:50051",
+      "description": "Local Zem server (default)"
+    }
+  ]
+}

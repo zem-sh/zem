@@ -1,88 +1,132 @@
 ---
-title: User Guide
-description: The CLI tool that automates setups and installs components.
+title: CLI
+description: Every Zem command — connections, server, workspaces, projects, tasks, addons and more, with --json output.
+icon: Terminal
 ---
 
-## Installation
+The `zem` CLI gives you the same feature set as the UI, from your terminal. Every command accepts
+a global `-j` / `--json` flag for scripting and automation.
 
-Initialize a config for CLI:
+## Global
 
-```package-install
-npx @fumadocs/cli
+```bash
+zem --help
+zem version
 ```
 
-You can change the output paths of components in the config.
+## Connection & server
 
-### Components
+```bash
+zem connection add -n local -a 127.0.0.1:50051 -u <uuid>
+zem connection ls
+zem connection status
+zem connection delete <server>
+zem connection status --connection <server>
 
-Select and install components.
-
-```package-install
-npx @fumadocs/cli add
+zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [--force]
+zem server status
+zem server stop
+zem server restart
+zem server logs [-f]
+zem server user ls
+zem server user add <username> --role <admin|user|read_only>
+zem server user rm <user>
 ```
 
-You can pass component names directly.
+## Workspaces & projects
 
-```package-install
-npx @fumadocs/cli add banner files
+```bash
+zem workspace create <name> [--base-directory <dir>]
+zem workspace ls
+zem workspace get <id>
+zem workspace rename <id> <name>
+zem workspace set-base-directory <id> --directory <dir> [--clear]
+zem workspace lock <id>
+zem workspace unlock <id>
+zem workspace focus get [id]
+zem workspace focus set [id] --project <project> [--tab <tab-id>] [--pane <pane-id>]
+zem workspace user add <id> <user-id> <owner|editor|viewer>
+zem workspace user ls <id>
+zem workspace user rm <id> <user-id>
+
+zem project create <name> --workspace <workspace-id> [--cwd <dir>] [--base-directory <dir>]
+zem project ls
+zem project get <id>
+zem project update --id <id> [--name <name>] [--icon <icon>]
+zem project rm <id>
+zem project clone <id>
 ```
 
-#### How the magic works?
+## Tabs, panes & layout
 
-The CLI fetches the latest version of component from the GitHub repository of Fumadocs.
-When you install a component, it is guaranteed to be up-to-date.
+```bash
+zem tab create -p <project> -n <name> [-i <icon>]
+zem tab ls -p <project>
+zem tab update <tab-id> [-n <name>] [-i <icon>] [-p <position>] [--pinned <bool>]
+zem tab delete <tab-id>
 
-In addition, it also transforms import paths.
-Make sure to use the latest version of CLI
-
-> This is highly inspired by Shadcn UI.
-
-### Customize
-
-A simple way to customize Fumadocs layouts.
-
-```package-install
-npx @fumadocs/cli customize
+zem pane ls --project-id <project-id>   # or --tab-id <tab-id>
+zem pane create --tab-id <tab-id> --kind <kind> <name>
+zem pane get <id>
+zem pane rm <id>
 ```
 
-### Tree
+## Tasks, environments & variables
 
-Generate files tree for Fumadocs UI `Files` component, using the `tree` command from your terminal.
+```bash
+zem task ls --project-id <project-id>
+zem task add --project-id <project-id> --name <name> --command <cmd> [--description <desc>]
+zem task run --project-id <project-id> --name <name>
+zem task runs --project-id <project-id> --name <name>
 
-```package-install
-npx @fumadocs/cli tree ./my-dir ./output.tsx
+zem environment create <project> <name>
+zem environment ls <project>
+zem environment current <project>
+zem environment change <project> <environment-id>
+zem environment delete <id>
+
+zem variable ls <project>
+zem variable get <project> <key>
+zem variable set <project> <key> <value> [-e <environment>]
+zem variable remove <project> <key>
+zem variable current <project>
 ```
 
-You can output MDX files too:
+## Addons, presets & notifications
 
-```package-install
-npx @fumadocs/cli tree ./my-dir ./output.mdx
+```bash
+zem addon ls
+zem addon install <source>            # owner/repo or ./path/to/manifest.toml
+zem addon update <id>
+zem addon uninstall <id> [--force]
+zem addon info <id>
+
+zem preset save --name <name> [--workspace <name>] [--project <name>] [--tab <name>] [--pane <name>]
+zem preset load <name-or-path>
+zem preset ls
+zem preset rm <name>
+zem preset export <name> --output <path>
+zem preset import <path>
+
+zem notification ls
+zem notification push <title> <body> [--level <level>] [--silent] [--for-user <uuid>]
+zem notification read <id>
+zem notification rm <id>
 ```
 
-See help for further details:
+## Events
 
-```package-install
-npx @fumadocs/cli tree -h
+Stream the workspace event stream from the terminal:
+
+```bash
+zem event watch
 ```
 
-#### Example Output
+## JSON output
 
-```tsx title="output.tsx"
-import { File, Folder, Files } from 'fumadocs-ui/components/files';
+Append `-j` to any command to get machine-readable output:
 
-export default (
-  <Files>
-    <Folder name="app">
-      <File name="layout.tsx" />
-      <File name="page.tsx" />
-      <File name="global.css" />
-    </Folder>
-    <Folder name="components">
-      <File name="button.tsx" />
-      <File name="tabs.tsx" />
-      <File name="dialog.tsx" />
-    </Folder>
-    <File name="package.json" />
-  </Files>
-);
+```bash
+zem workspace ls -j
+zem project ls -j
 ```

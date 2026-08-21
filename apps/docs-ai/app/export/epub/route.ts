@@ -9,15 +9,15 @@ export async function GET(): Promise<Response> {
     getMarkdown(page) {
       if (page.type === 'docs') return page.data.getText('raw');
     },
-    title: 'Fumadocs Documentation',
-    author: 'Fuma Nama',
-    description: 'Documentation for Fumadocs - the React.js documentation framework',
+    title: 'Zem Documentation',
+    author: 'Zem',
+    description: 'Documentation for Zem - the remote workspace management system',
     cover: '/og.png',
   });
   return new Response(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/epub+zip',
-      'Content-Disposition': 'attachment; filename="fumadocs-docs.epub"',
+      'Content-Disposition': 'attachment; filename="zem-docs.epub"',
     },
   });
 }

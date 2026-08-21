@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 
-use zem_addon_protocol::framing::{read_message, write_message};
+use zem_addon_protocol::framing::{read_message, write_message, write_output_event};
 use zem_addon_protocol::{AddonError, JsonMessage};
 
 use crate::builders::{
@@ -382,11 +382,9 @@ impl JsonServer {
         let mut rx = subscribe(pane_id, &self.ctx).await?;
 
         while let Some(event) = rx.recv().await {
-            let msg = JsonMessage::event(
-                "output_event",
-                serde_json::to_value(&event).map_err(|e| AddonError::internal(e.to_string()))?,
-            );
-            write_message(writer, &msg)
+            // Output streams as binary frames, not line-delimited JSON arrays —
+            // terminal PTY chunks are much cheaper as raw bytes.
+            write_output_event(writer, &event)
                 .await
                 .map_err(|e| AddonError::internal(e.to_string()))?;
         }

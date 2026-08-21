@@ -1,0 +1,7 @@
+{
+  "root": true,
+  "title": "Zem Desktop",
+  "description": "The native Tauri desktop app for macOS, Windows and Linux",
+  "icon": "Monitor",
+  "pages": ["index"]
+}

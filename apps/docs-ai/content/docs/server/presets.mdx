@@ -1,0 +1,39 @@
+---
+title: Presets
+description: Save any workspace, project, tab or pane selection as a shareable TOML preset.
+icon: Bookmark
+---
+
+**Presets** capture a workspace, project, tab or pane selection as a TOML file that can be
+reloaded anywhere — panes, layout, environments, variables and tasks included.
+
+## Saving
+
+```bash
+# save any workspace, project, tab or pane selection (by name)
+zem preset save --name my-dev-env --workspace my-app
+zem preset save --name frontend --project my-app
+zem preset save --name my-tab --tab "dev"
+zem preset save --name pty-setup --pane "pty-1"
+```
+
+## Loading
+
+```bash
+zem preset ls
+zem preset load my-dev-env
+zem preset rm my-dev-env
+
+# share presets as files
+zem preset export my-dev-env --output ./dev-env.toml
+zem preset import ./dev-env.toml
+```
+
+## API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/preset` | List presets |
+| `POST` | `/api/preset/save` | Save a preset |
+| `POST` | `/api/preset/load` | Load a preset |
+| `DELETE` | `/api/preset/{name}` | Delete a preset |

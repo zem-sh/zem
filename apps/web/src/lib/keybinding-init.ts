@@ -2,7 +2,8 @@ import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type Key
 import { paneRegistry } from '@zem/pane'
 import type { PaneBinding } from '@zem/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
-import { deletePane, deleteProject, createProject, movePaneToTab } from '@/lib/queries'
+import { getActiveTab } from '@/store/layout-helpers'
+import { deletePane, deleteProject, createProject, createTab, deleteTab, movePaneToTab } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -10,7 +11,7 @@ import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { toggleFlash } from '@/lib/flash'
-import { findScrollableAncestors, animateScrollLeft } from '@/lib/scroll-element-into-view'
+import { findScrollableAncestors } from '@/lib/scroll-element-into-view'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -67,39 +68,41 @@ const overviewClosed = () => !useLayoutStore.getState().overviewOpen
 
 // Column widths are not normalized, so resizing or full-widthing a column can
 // push it beyond the tiling container's right edge. Keep the focused column in
-// view by scrolling the container so its right edge is visible. The target is
-// computed from store data (not DOM rects), which stays correct even while the
-// layout transition is running.
+// view by scrolling the container so its right edge is visible.
+//
+// When animations are on the column's width animates via CSS transition, so a
+// fixed scroll target would fall out of sync with the moving column and cause a
+// visible jump at the end. Instead we track the column frame-by-frame and
+// scroll exactly its current overflow — the scroll follows the transition 1:1.
 function scrollFocusedColumnIntoView() {
   const s = useLayoutStore.getState()
   const w = s.projects[s.focusedWs]
   if (!w || s.focusedPaneId == null) return
-  const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-  if (!pane) return
-  const cols = getActiveColumns(w)
-  const ci = cols.findIndex(c => c.id === pane.columnId)
-  if (ci < 0) return
-  const colLeftPct = cols.slice(0, ci).reduce((sum, c) => sum + c.width, 0) * 100
-  const rightEdgePct = colLeftPct + cols[ci]!.width * 100
-
   const el = document.querySelector<HTMLElement>(`[data-pane-id="${s.focusedPaneId}"]`)
   if (!el) return
   const scroller = findScrollableAncestors(el)[0]
   if (!scroller) return
 
-  // Defer one frame so React has committed the new layout before reading
-  // scrollWidth/clientWidth.
-  requestAnimationFrame(() => {
-    const overflowPx = ((rightEdgePct - 100) / 100) * scroller.clientWidth
-    const maxScroll = scroller.scrollWidth - scroller.clientWidth
-    const target = Math.min(Math.max(overflowPx, 0), Math.max(maxScroll, 0))
-    if (target <= 0) return
-    if (useSettingsStore.getState().layoutAnimations) {
-      animateScrollLeft(scroller, target)
-    } else {
-      scroller.scrollLeft = target
-    }
-  })
+  if (!useSettingsStore.getState().layoutAnimations) {
+    // Animations off: snap to the column's final right edge after the layout
+    // has committed (transition is disabled, so one frame is enough).
+    requestAnimationFrame(() => {
+      const overflowPx = el.getBoundingClientRect().right - scroller.getBoundingClientRect().right
+      if (overflowPx > 0) scroller.scrollLeft += overflowPx
+    })
+    return
+  }
+
+  // Animations on: track the CSS width transition and scroll the current
+  // overflow every frame, keeping the column's right edge glued to the
+  // container's right edge with no parallax jump.
+  const t0 = performance.now()
+  const step = () => {
+    const overflowPx = el.getBoundingClientRect().right - scroller.getBoundingClientRect().right
+    if (overflowPx > 1) scroller.scrollLeft += overflowPx
+    if (performance.now() - t0 < 300) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
 }
 
 // ─── Binding definitions ──────────────────────────────────────────────────────
@@ -230,7 +233,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
 
   // Every layout binding is leader-prefixed: the leader chord is prepended to a
   // single plain-key chord (no Cmd/Ctrl/Alt). Shift is kept where it
-  // distinguishes a variant (e.g. 'd' delete pane vs 'W' close project).
+  // distinguishes a variant (e.g. 'c' split down vs 'C' close column).
   const L = (key: string, shift?: boolean, ctrl?: boolean): KeyChord[] => {
     const chord: KeyChord = { key }
     if (shift) chord.shift = true
@@ -286,7 +289,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:close-pane',
       scope: 'workspace',
-      keys: L('d'),
+      keys: [...leader, { key: 'd' }, { key: 'd' }],
       description: 'Delete focused pane',
       group: 'Layout',
       action: () => {
@@ -296,9 +299,34 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       },
     },
     {
+      id: 'layout:new-tab',
+      scope: 'workspace',
+      keys: L('t'),
+      description: 'New tab',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const project = s.projects[s.focusedWs]
+        if (project) createTab(project.id, 'New Tab').catch(() => {})
+      },
+    },
+    {
+      id: 'layout:close-tab',
+      scope: 'workspace',
+      keys: [...leader, { key: 'd' }, { key: 't' }],
+      description: 'Delete focused tab',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const project = s.projects[s.focusedWs]
+        const tab = project ? getActiveTab(project) : undefined
+        if (tab) deleteTab(tab.id).catch(() => {})
+      },
+    },
+    {
       id: 'layout:close-project',
       scope: 'workspace',
-      keys: L('w', true),
+      keys: [...leader, { key: 'd' }, { key: 'p' }],
       description: 'Close project',
       group: 'Layout',
       action: () => {

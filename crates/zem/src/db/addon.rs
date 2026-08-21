@@ -224,7 +224,7 @@ mod tests {
         // an explicit pane_collections membership row.
         let mut layout = crate::layout::TabLayout::new(tab_id);
         let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "demo", "a", None, serde_json::json!({}))
+            crate::layout::tiling::new_pane(&mut layout, "demo", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pane_id = *map.get(&temp_id).unwrap();
@@ -286,7 +286,7 @@ mod tests {
         // A pane whose legacy default references the shared source id.
         let mut layout = crate::layout::TabLayout::new(tab_id);
         let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "alpha", "a", None, serde_json::json!({}))
+            crate::layout::tiling::new_pane(&mut layout, "alpha", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pane_id = *map.get(&temp_id).unwrap();
@@ -347,7 +347,7 @@ mod tests {
 
         let mut layout = crate::layout::TabLayout::new(tab_id);
         let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "gone", "a", None, serde_json::json!({}))
+            crate::layout::tiling::new_pane(&mut layout, "gone", "a", None, serde_json::json!({}), None)
                 .unwrap();
         let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
         let pane_id = *map.get(&temp_id).unwrap();

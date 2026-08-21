@@ -47,6 +47,18 @@ export function showPaneContextMenu(
     },
   }))
 
+  const newPaneRightChildren = allPanes.map(p => ({
+    type: 'item' as const,
+    label: p.title,
+    description: p.description,
+    onClick: () => {
+      // Focus the pane whose context menu we're on, then insert a new column
+      // to its right (server places it beside the current column).
+      useLayoutStore.getState().focusPaneById(pane.id)
+      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+    },
+  }))
+
   const collectionsEntry = createCollectionsMenuEntry(pane.id)
 
   // Other tabs in the focused project (the current one is omitted).
@@ -97,6 +109,7 @@ export function showPaneContextMenu(
       },
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
+    { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
     { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
     ...(otherTabs.length > 0
       ? [{ type: 'item' as const, label: 'Move to Tab', children: moveToTabChildren }]

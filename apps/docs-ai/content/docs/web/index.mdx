@@ -1,0 +1,47 @@
+---
+title: Zem Web
+description: The browser client — the tiled workspace, command palette and status bar.
+icon: Globe
+---
+
+**Zem Web** is the browser client. It connects to a running server over the same REST +
+WebSocket API as every other client — no local setup, no server-side plugins.
+
+## Connect
+
+Start the server, then open `http://localhost:50051` in any browser and sign in with your user
+UUID (from `zem server user ls`). If you're viewing from another machine, point the browser at
+the server's address and port.
+
+## The workspace
+
+- **Sidebar** — workspaces, projects and collections, with a "New Project" action when a
+  workspace is empty.
+- **Tab bar** — one tab per named layout, with pane-cycle navigation (`<` / `>`), a mode toggle
+  and per-tab actions.
+- **Tiling layout** — every pane lives in server-side columns and rows; resize, split, move and
+  drag-and-drop exactly as the layout engine defines them.
+- **Status bar** — addon actions with icons, colors, dropdowns and live badges (current
+  directory, server time, agent states, git status and more).
+
+## Command palette
+
+`Cmd+K` opens the command palette — search and run any addon action, create panes, split panes,
+move them between tabs, and more. Every action is driven by addon declarations, so third-party
+addons extend the palette exactly like the built-ins.
+
+## Pane context menus
+
+Right-click any pane (or its sidebar entry) to create a new pane, insert a column to the right,
+split down, or move the pane to another tab.
+
+## Keybindings
+
+The client supports custom keybindings with a leader key (default `Space`), plus quick actions
+for focusing panes, cycling through them (`Cmd+scroll`), toggling zen mode and opening the
+palette. Bindings are configurable from the client settings.
+
+## Multi-user
+
+Everyone connected to the workspace sees the same panes, layout and terminal output in real
+time — presence shows who's online, and focus is tracked server-side.
