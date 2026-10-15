@@ -1,9 +1,29 @@
 {
-  "name": "@zem/keybinding",
+  "name": "@zem-sh/keybinding",
   "version": "0.1.0",
-  "private": true,
-  "description": "Universal, dynamic, sequence-aware keybinding manager for zem - scopes, leader keys, rebindable, conflict detection",
+  "description": "Universal, dynamic, sequence-aware keybinding manager - scopes, leader keys, rebindable, conflict detection",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zem-sh/zem.git",
+    "directory": "packages/keybinding"
+  },
+  "homepage": "https://github.com/zem-sh/zem/tree/main/packages/keybinding#readme",
+  "bugs": {
+    "url": "https://github.com/zem-sh/zem/issues"
+  },
+  "keywords": [
+    "keybinding",
+    "keyboard",
+    "shortcuts",
+    "scopes",
+    "leader-key",
+    "react"
+  ],
+  "files": [
+    "src"
+  ],
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -15,16 +35,20 @@
   "module": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {},
-  "devDependencies": {
-    "@types/react": "^19.1.0",
-    "typescript": "^5.9.3"
-  },
   "peerDependencies": {
-    "react": "^19.1.0"
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "react": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "react": "^19.1.0",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

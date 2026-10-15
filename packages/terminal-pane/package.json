@@ -22,8 +22,8 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@zem/pane": "workspace:*",
-    "@zem/terminal": "workspace:*",
+    "@zem-sh/pane": "workspace:*",
+    "@zem-sh/terminal": "^0.1.1",
     "lucide-react": "^1.16.0",
     "zustand": "^5.0.13"
   },

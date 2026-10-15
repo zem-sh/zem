@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import type { Terminal } from '@zem/terminal'
+import type { Terminal } from '@zem-sh/terminal'
 
 // ── Vim mode for terminal scrollback ──────────────────────────────────────────
 //

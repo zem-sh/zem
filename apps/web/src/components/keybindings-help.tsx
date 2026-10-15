@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { useRegistrySnapshot, formatChord } from '@zem/keybinding'
+import { useRegistrySnapshot, formatChord } from '@zem-sh/keybinding'
 import { Search } from 'lucide-react'
 
 function KeybindingRow({ binding }: { binding: { keys: string[]; description: string } }) {

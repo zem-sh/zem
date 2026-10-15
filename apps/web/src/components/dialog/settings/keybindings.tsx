@@ -1,7 +1,7 @@
 import { useMemo, useState, useCallback } from 'react'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem/keybinding'
+import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
 import { Search, Pencil, RotateCcw, Download, Upload, Undo2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'

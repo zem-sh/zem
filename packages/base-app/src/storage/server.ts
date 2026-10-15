@@ -1,5 +1,5 @@
-import type { StorageBackend, InstalledExtension, PaneManifest } from '@zem/pane'
-import { parseManifest } from '@zem/pane'
+import type { StorageBackend, InstalledExtension, PaneManifest } from '@zem-sh/pane'
+import { parseManifest } from '@zem-sh/pane'
 
 /**
  * Server-backed storage: fetches extension data from the zem server API.

@@ -7,7 +7,7 @@ import { AboutSettings } from './about'
 import { WorkspaceActionPanel } from './workspace-action'
 import { WorkspaceCollectionsPanel } from './workspace-collections'
 import { PaneMarketplace } from '@/components/pane-marketplace'
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 import { PaneSettingsView } from './pane-settings'
 
 const STATIC_NAV: DialogNavItem[] = [

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useLeaderStore } from '@/store/leader-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
-import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem/keybinding'
+import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
 import { Pencil, RotateCcw } from 'lucide-react'
 
 const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]

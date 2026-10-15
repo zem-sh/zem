@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePane, type PaneComponentProps, type PaneLaunchSchema } from '@zem/pane'
+import { usePane, type PaneComponentProps, type PaneLaunchSchema } from '@zem-sh/pane'
 import { toggleCheckbox, useMarkdownEditor } from './editor'
 import { Toolbar } from './components/toolbar'
 import { StatusBar } from './components/status-bar'

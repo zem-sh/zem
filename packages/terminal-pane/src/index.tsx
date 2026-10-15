@@ -4,6 +4,11 @@ import {
   type TerminalFontSource,
   createDemoController,
   shaderStagesForPresets,
+} from '@zem-sh/terminal'
+
+// The pane ships its own faces (packages/terminal-pane/fonts) — @zem-sh/terminal
+// carries no font binaries.
+import {
   FONT_URL_JETBRAINS_MONO,
   FONT_URL_JETBRAINS_MONO_BOLD,
   FONT_URL_JETBRAINS_MONO_ITALIC,
@@ -13,7 +18,7 @@ import {
   FONT_URL_SYMBOLA,
   FONT_URL_NOTO_CANADIAN_ABORIGINAL,
   FONT_URL_OPENMOJI,
-} from '@zem/terminal'
+} from './font-urls'
 
 // Self-inject CSS so styles travel with the pane regardless of how it's loaded
 // @ts-ignore
@@ -25,7 +30,7 @@ if (typeof document !== 'undefined' && !document.querySelector('[data-pane-css="
   document.head.appendChild(s)
 }
 
-import { getBuiltinTheme, type GhosttyTheme, type ShaderPreset } from '@zem/terminal'
+import { getBuiltinTheme, type GhosttyTheme, type ShaderPreset } from '@zem-sh/terminal'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { Terminal as TerminalIcon } from 'lucide-react'
@@ -33,7 +38,7 @@ import { useTerminalSettings } from './settings-store'
 import { terminalSettingsSchema } from './settings-schema'
 import { terminalLaunchSchema } from './launch-schema'
 import { TerminalSearchBar, type TerminalSearchState } from './search-ui'
-import { usePane, paneMetaRegistry, type PaneComponentProps } from '@zem/pane'
+import { usePane, paneMetaRegistry, type PaneComponentProps } from '@zem-sh/pane'
 import { createGrpcPtyTransport } from './ws-pty-transport'
 import { useTerminalVimMode } from './use-terminal-vim-mode'
 
@@ -611,6 +616,6 @@ export const registerTerminalPane = register
 export { useTerminalSettings, setConfigHelpers } from './settings-store'
 export { setTokenProvider, setServerUrl } from './ws-pty-transport'
 export type { RendererChoice, FontPresetKey, FontHintTarget } from './settings-store'
-export { paneMetaRegistry as paneMeta } from '@zem/pane'
-export type { ShaderPreset, DemoKind } from '@zem/terminal'
-export { GHOSTTY_VERSION, GHOSTTY_COMMIT, GHOSTTY_PATCH_SHA256, ZIG_VERSION, TERMINAL_WASM_OPTIMIZE, TERMINAL_WASM_SIZE, TERMINAL_WASM_SHA256 } from '@zem/terminal'
+export { paneMetaRegistry as paneMeta } from '@zem-sh/pane'
+export type { ShaderPreset, DemoKind } from '@zem-sh/terminal'
+export { GHOSTTY_VERSION, GHOSTTY_COMMIT, GHOSTTY_PATCH_SHA256, ZIG_VERSION, TERMINAL_WASM_OPTIMIZE, TERMINAL_WASM_SIZE, TERMINAL_WASM_SHA256 } from '@zem-sh/terminal'

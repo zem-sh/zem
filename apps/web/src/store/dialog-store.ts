@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { KeySeq } from '@zem/keybinding'
+import type { KeySeq } from '@zem-sh/keybinding'
 
 interface ConfirmState {
   open: boolean

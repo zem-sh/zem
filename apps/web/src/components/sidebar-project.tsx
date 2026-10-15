@@ -6,7 +6,7 @@ import {
   SidebarGroupLabel,
 } from "@/components/ui/sidebar"
 import { Accordion } from "./accordion"
-import { paneRegistry } from "@zem/pane"
+import { paneRegistry } from "@zem-sh/pane"
 import { useLayoutStore } from "@/store/layout-store"
 import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'

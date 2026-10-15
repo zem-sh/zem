@@ -5,7 +5,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useDialogStore } from '@/store/dialog-store'
 import { getKeybindingEngine, LEADER, updateLeader } from '@/lib/keybinding-init'
 import { useLeaderStore } from '@/store/leader-store'
-import { eventToChord, isStandaloneModifier, isLeaderChord, formatSeq, resolveLeaderConfig, type KeySeq } from '@zem/keybinding'
+import { eventToChord, isStandaloneModifier, isLeaderChord, formatSeq, resolveLeaderConfig, type KeySeq } from '@zem-sh/keybinding'
 
 /**
  * Keystroke-capture modal, mounted once in __root.tsx beside ConfirmDialog and

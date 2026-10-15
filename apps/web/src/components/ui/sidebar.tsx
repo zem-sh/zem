@@ -6,7 +6,7 @@ import { Sidebar as SidebarIcon } from "@mynaui/icons-react";
 import { Slot } from "@/lib/slot"
 
 import { cn } from "@/lib/utils"
-import { useBinding } from "@zem/keybinding"
+import { useBinding } from "@zem-sh/keybinding"
 import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"

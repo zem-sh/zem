@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Binding, Scope } from '@zem/keybinding'
+import type { Binding, Scope } from '@zem-sh/keybinding'
 
 /**
  * The current app theme, pushed down to panes by the host. Updated whenever

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { usePendingSequence, formatChord, type KeyChord } from '@zem/keybinding'
+import { usePendingSequence, formatChord, type KeyChord } from '@zem-sh/keybinding'
 import { useSettingsStore } from '@/store/settings-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'

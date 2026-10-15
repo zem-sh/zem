@@ -1,4 +1,4 @@
-// React conveniences for @zem/keybinding. The package marks react as an optional
+// React conveniences for @zem-sh/keybinding. The package marks react as an optional
 // peer dependency; types are resolved via the consuming app's node_modules.
 
 import { useEffect, useRef, useSyncExternalStore } from "react"

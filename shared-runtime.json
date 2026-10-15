@@ -5,7 +5,7 @@
     "react-dom",
     "react-dom/client",
     "react/jsx-runtime",
-    "@zem/pane",
+    "@zem-sh/pane",
     "zustand",
     "lucide-react",
     "motion",

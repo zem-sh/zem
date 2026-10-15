@@ -1,5 +1,5 @@
-import type { StorageBackend, InstalledExtension, PaneManifest } from '@zem/pane'
-import { parseManifest } from '@zem/pane'
+import type { StorageBackend, InstalledExtension, PaneManifest } from '@zem-sh/pane'
+import { parseManifest } from '@zem-sh/pane'
 
 /**
  * Filesystem-backed storage: reads and writes pane packages directly from

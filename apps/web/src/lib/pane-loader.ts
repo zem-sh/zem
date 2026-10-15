@@ -1,4 +1,4 @@
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 
 export interface InstalledPaneInfo {
   packageName: string

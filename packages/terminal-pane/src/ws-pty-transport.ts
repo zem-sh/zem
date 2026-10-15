@@ -1,4 +1,4 @@
-import type { PtyTransport } from '@zem/terminal'
+import type { PtyTransport } from '@zem-sh/terminal'
 
 // ─── Shared server URL state ───────────────────────────────────────────────
 

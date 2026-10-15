@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { updateConfig } from '@/lib/config'
-import { chordToSpec, type KeyChord } from '@zem/keybinding'
+import { chordToSpec, type KeyChord } from '@zem-sh/keybinding'
 
 interface LeaderStore {
   leaderKey: KeyChord[]

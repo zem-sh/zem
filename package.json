@@ -9,7 +9,6 @@
     "build:tray": "cargo build -p zem-tray",
     "tauri:dev": "pnpm --filter @zem/app tauri dev",
     "tauri:build": "pnpm --filter @zem/app tauri build",
-    "build:wasm": "pnpm --filter @zem/terminal build:wasm",
     "dev:docs": "pnpm --filter docs dev",
     "build:docs": "pnpm --filter docs build",
     "dev:docs-ai": "pnpm --filter docs-ai dev",

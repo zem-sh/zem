@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useToast } from '@/components/toast-provider'
 import { LEADER, getKeybindingEngine } from '@/lib/keybinding-init'
 import { useKeymapStore } from '@/store/keymap-store'
-import { parseSpec, seqKey, type KeySeq } from '@zem/keybinding'
+import { parseSpec, seqKey, type KeySeq } from '@zem-sh/keybinding'
 
 /**
  * Keymap export/import for the settings Keybindings tab.

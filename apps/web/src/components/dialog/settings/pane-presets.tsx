@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Minus, Plus, X, Trash2, Pencil, Check } from 'lucide-react'
-import type { PaneLaunchField, PaneLaunchSchema } from '@zem/pane'
+import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'

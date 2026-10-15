@@ -1,5 +1,5 @@
 import { useLayoutStore } from '@/store/layout-store'
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 import { paneApi } from '@/lib/api'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { deletePane, clonePane, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'

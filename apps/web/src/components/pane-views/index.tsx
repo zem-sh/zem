@@ -1,4 +1,4 @@
-import { paneRegistry, PaneViewRenderer, usePane } from '@zem/pane'
+import { paneRegistry, PaneViewRenderer, usePane } from '@zem-sh/pane'
 import type { PaneKind } from '@/store/layout-store'
 
 export type { PaneKind }

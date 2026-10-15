@@ -1,6 +1,6 @@
-import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type KeyChord, type KeySeq } from '@zem/keybinding'
-import { paneRegistry } from '@zem/pane'
-import type { PaneBinding } from '@zem/pane'
+import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type KeyChord, type KeySeq } from '@zem-sh/keybinding'
+import { paneRegistry } from '@zem-sh/pane'
+import type { PaneBinding } from '@zem-sh/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
 import { getActiveTab } from '@/store/layout-helpers'
 import { deletePane, deleteProject, createProject, createTab, deleteTab, movePaneToTab } from '@/lib/queries'
@@ -19,7 +19,7 @@ let engine: KeybindingEngine | null = null
 
 declare global {
   // Global bridge mirroring `window.__zemPaneRegistry`: pane packages are built
-  // standalone (no @zem/keybinding dependency), so they reach the engine through
+  // standalone (no @zem-sh/keybinding dependency), so they reach the engine through
   // this window reference instead of an import. Set lazily with the engine.
   interface Window {
     __zemKeybindingEngine?: KeybindingEngine

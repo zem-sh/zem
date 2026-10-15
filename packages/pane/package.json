@@ -1,9 +1,29 @@
 {
-  "name": "@zem/pane",
+  "name": "@zem-sh/pane",
   "version": "0.1.0",
-  "private": true,
-  "description": "Pane plugin system for zem - create extensible pane views",
+  "description": "Pane plugin system - the pane registry, provider, settings and launch schemas, and the manifest format for extensible pane views",
   "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zem-sh/zem.git",
+    "directory": "packages/pane"
+  },
+  "homepage": "https://github.com/zem-sh/zem/tree/main/packages/pane#readme",
+  "bugs": {
+    "url": "https://github.com/zem-sh/zem/issues"
+  },
+  "keywords": [
+    "pane",
+    "plugin",
+    "extension",
+    "workspace",
+    "ui",
+    "react"
+  ],
+  "files": [
+    "src"
+  ],
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -16,11 +36,17 @@
   "types": "./src/index.ts",
   "scripts": {},
   "dependencies": {
-    "@zem/keybinding": "workspace:*",
+    "@zem-sh/keybinding": "^0.1.0"
+  },
+  "peerDependencies": {
     "react": "^19.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",
+    "react": "^19.1.0",
     "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

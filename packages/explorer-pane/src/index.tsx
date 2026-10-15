@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Spinner } from '@mynaui/icons-react'
-import { usePane, type PaneComponentProps } from '@zem/pane'
+import { usePane, type PaneComponentProps } from '@zem-sh/pane'
 import { FilePreview } from './preview/file-preview'
 import { normalizeViewerPayload, inlineUrl, type NormalizedViewerPayload } from './preview/types'
 

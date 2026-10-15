@@ -1,4 +1,4 @@
-import type { PaneLaunchSchema } from '@zem/pane'
+import type { PaneLaunchSchema } from '@zem-sh/pane'
 
 export const terminalLaunchSchema: PaneLaunchSchema = {
   fields: [

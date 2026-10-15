@@ -1,6 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem/pane'
+import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem-sh/pane'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'

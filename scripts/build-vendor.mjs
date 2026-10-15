@@ -3,7 +3,7 @@
  * Builds the shared vendor bundles into apps/web/public/vendor/.
  *
  * These are the runtime-shared instances of react (+ react-dom + jsx-runtime)
- * and @zem/pane that the host app and every dynamically loaded pane extension
+ * and @zem-sh/pane that the host app and every dynamically loaded pane extension
  * resolve through the import map in index.html — so the whole page shares
  * ONE React and ONE paneRegistry.
  *
@@ -14,7 +14,7 @@
  * dynamic call. Since everything is inlined, there are zero bare imports
  * and esbuild's CJS→ESM conversion handles the circular reference cleanly.
  *
- * zem-pane.js: @zem/pane (a workspace ESM package) bundled standalone, leaving
+ * zem-pane.js: @zem-sh/pane (a workspace ESM package) bundled standalone, leaving
  * react/react-dom/react/jsx-runtime as bare imports. At runtime the import map
  * resolves them to react.js (the single shared instance).
  *
@@ -87,7 +87,7 @@ const reactBody = [
 const reactEntry = path.join(TMP_ENTRIES, 'react-vendor.ts')
 writeFileSync(reactEntry, reactBody.join('\n'))
 
-// ── zem-pane.js: @zem/pane (ESM workspace package — plain export *) ───────
+// ── zem-pane.js: @zem-sh/pane (ESM workspace package — plain export *) ───────
 
 const zemPaneEntry = path.join(WEB_DIR, 'vendor-entries', 'zem-pane.ts')
 
@@ -97,7 +97,7 @@ const TARGETS = [
   // Everything in one file, zero externals. The import map maps react,
   // react-dom, react-dom/client and react/jsx-runtime to this one bundle.
   { name: 'react', entry: reactEntry, external: [] },
-  // @zem/pane externally depends on react/react-dom/react/jsx-runtime which
+  // @zem-sh/pane externally depends on react/react-dom/react/jsx-runtime which
   // the import map resolves to react.js above.
   { name: 'zem-pane', entry: zemPaneEntry, external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime'] },
 ]
@@ -119,11 +119,11 @@ for (const target of TARGETS) {
 
 // ── Shared runtime: one vendor bundle per specifier ─────────────────────────
 // Every package/subpath in shared-runtime.json (except the dedicated react /
-// @zem/pane bundles above) gets a standalone ESM bundle the import map serves
+// @zem-sh/pane bundles above) gets a standalone ESM bundle the import map serves
 // to pane extensions at runtime.
 
-const DEDICATED = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem/pane'])
-const VENDOR_EXTERNAL = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem/pane']
+const DEDICATED = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem-sh/pane'])
+const VENDOR_EXTERNAL = ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem-sh/pane']
 
 const vendorFileName = (spec) => `${spec.replace(/^@/, '').replace(/\//g, '-')}.js`
 

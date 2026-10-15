@@ -1,4 +1,4 @@
-import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem/pane'
+import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem-sh/pane'
 import { settingsStore } from './settings'
 
 function buildGroups(): PaneSettingsGroup[] {

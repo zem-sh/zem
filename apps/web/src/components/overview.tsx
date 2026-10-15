@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { Search, X, CornerDownLeft } from 'lucide-react'
 import { Button } from './ui/button'

@@ -15,7 +15,7 @@ import {
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { useDialogStore } from "@/store/dialog-store"
 import { useLayoutStore, getActiveColumns, getActivePanes } from "@/store/layout-store"
-import { paneRegistry } from "@zem/pane"
+import { paneRegistry } from "@zem-sh/pane"
 import { resolvePaneTitle } from "@/lib/pane-title"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
@@ -28,7 +28,7 @@ import { useToast } from "@/components/toast-provider"
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
-import { useRegistrySnapshot, formatChord } from "@zem/keybinding"
+import { useRegistrySnapshot, formatChord } from "@zem-sh/keybinding"
 import { createProject, updateProject, deleteProject, createPane, deletePane, updatePane, updateTab, movePaneToTab, useDeleteTab } from "@/lib/queries"
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { ProjectToolsDialog } from "@/components/dialog"

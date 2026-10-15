@@ -61,7 +61,7 @@ export default defineConfig({
     // (shared with dynamically loaded pane extensions), so they must not be
     // bundled into the app output.
     rollupOptions: {
-      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "@zem/pane"],
+      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "@zem-sh/pane"],
     },
   },
   server: {

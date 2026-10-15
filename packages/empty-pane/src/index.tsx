@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { type PaneComponentProps } from '@zem/pane'
+import { type PaneComponentProps } from '@zem-sh/pane'
 
 // Self-inject CSS so styles travel with the pane regardless of how it's loaded
 import styles from './styles.css?inline'

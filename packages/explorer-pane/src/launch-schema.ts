@@ -1,4 +1,4 @@
-import type { PaneLaunchSchema } from '@zem/pane'
+import type { PaneLaunchSchema } from '@zem-sh/pane'
 import { addonQuery } from './hooks/use-remote-connection'
 import type { RemoteConnectionConfig } from './types'
 

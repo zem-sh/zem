@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useLayoutEffect } from 'react'
-import { usePane, type PaneComponentProps } from '@zem/pane'
+import { usePane, type PaneComponentProps } from '@zem-sh/pane'
 import { GitBranch } from '@mynaui/icons-react'
 import { useStore } from './store'
 import { useGit, setAddonApi } from './hooks/use-git'

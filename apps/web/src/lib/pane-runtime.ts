@@ -3,7 +3,7 @@
  *
  * Built-in panes are discovered from a local registry (builtin-panes.ts). The
  * loader always consumes the BUILT bundles: in dev they are served through
- * Vite's /@fs transform (so react / @zem/pane resolve to the app's own
+ * Vite's /@fs transform (so react / @zem-sh/pane resolve to the app's own
  * instances and nothing new needs optimizing), in production from the web
  * app's own static directory. Pane source edits require a rebuild
  * (`pnpm build:panes`).
@@ -14,9 +14,9 @@
  * self-registers their PaneDescriptor into the shared paneRegistry. The app
  * never imports a pane package directly.
  */
-import { paneRegistry, paneRendererRegistry } from '@zem/pane'
+import { paneRegistry, paneRendererRegistry } from '@zem-sh/pane'
 import type { ComponentType } from 'react'
-import type { PaneComponentProps } from '@zem/pane'
+import type { PaneComponentProps } from '@zem-sh/pane'
 import { BUILT_IN_PANE_DEFS, paneEntryUrl, type BuiltInPaneDef } from './builtin-panes'
 
 export interface PaneAddonApi {

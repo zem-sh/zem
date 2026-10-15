@@ -1,5 +1,5 @@
-import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem/pane'
-import type { ShaderPreset } from '@zem/terminal'
+import type { PaneSettingsField, PaneSettingsGroup, PaneSettingsSchema } from '@zem-sh/pane'
+import type { ShaderPreset } from '@zem-sh/terminal'
 import {
   GHOSTTY_VERSION,
   GHOSTTY_COMMIT,
@@ -8,7 +8,7 @@ import {
   TERMINAL_WASM_OPTIMIZE,
   TERMINAL_WASM_SIZE,
   TERMINAL_WASM_SHA256,
-} from '@zem/terminal'
+} from '@zem-sh/terminal'
 import {
   useTerminalSettings,
   type RendererChoice,

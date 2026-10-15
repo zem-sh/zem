@@ -21,7 +21,7 @@
     "dev": "vite build --watch"
   },
   "dependencies": {
-    "@zem/pane": "workspace:*"
+    "@zem-sh/pane": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

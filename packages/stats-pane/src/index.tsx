@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
-import { type PaneComponentProps } from '@zem/pane'
+import { type PaneComponentProps } from '@zem-sh/pane'
 
 // Access the shared paneRegistry via the global bridge
 const paneRegistry = (window as any).__zemPaneRegistry

@@ -1,6 +1,6 @@
 import { syncRegisteredPaneConfigs, updateConfig, getConfig } from './config'
 import { addonApi, queryApi, mutationApi } from './api'
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid } from './api-client'
 import {
   loadPaneExtensions,

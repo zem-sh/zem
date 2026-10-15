@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { listBuiltinThemeNames } from '@zem/terminal'
-import type { ShaderPreset, DemoKind } from '@zem/terminal'
+import { listBuiltinThemeNames } from '@zem-sh/terminal'
+import type { ShaderPreset, DemoKind } from '@zem-sh/terminal'
 
 export type RendererChoice = 'auto' | 'webgpu' | 'webgl2'
 export type FontPresetKey = 'jetbrains' | 'local'

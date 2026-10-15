@@ -1,4 +1,4 @@
-import { GHOSTTY_VERSION } from '@zem/terminal'
+import { GHOSTTY_VERSION } from '@zem-sh/terminal'
 
 export function AboutSettings() {
   return (

@@ -17,7 +17,7 @@ import {
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { usePendingSequence } from '@zem/keybinding'
+import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 
 interface StatusBarProps {

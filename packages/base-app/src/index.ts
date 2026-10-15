@@ -1,2 +1,2 @@
 export { bootstrapApp, registerBuiltinRenderers } from './bootstrap'
-export type { StorageBackend, InstalledExtension } from '@zem/pane'
+export type { StorageBackend, InstalledExtension } from '@zem-sh/pane'

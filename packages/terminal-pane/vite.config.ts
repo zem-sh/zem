@@ -6,9 +6,9 @@ import { isSharedExternal } from '../../scripts/shared-runtime.mjs'
 // NOTE: this pane deliberately does NOT use `build.lib`.
 //
 //  1. Library mode force-inlines EVERY asset as base64 (Vite's shouldInline()
-//     returns true unconditionally for build.lib). That turned the 42MB of
-//     bundled fonts (via `new URL("../../fonts/…")`) into a ~56MB base64 blob
-//     inside index.js (59MB total).
+//     returns true unconditionally for build.lib). That turned the 16MB of
+//     font faces (via `new URL("../fonts/…")` in src/font-urls.ts) into a
+//     ~21MB base64 blob inside index.js.
 //  2. A plain app build defaults to preserveEntrySignatures: false, which
 //     tree-shakes the entry's exports (register/TerminalPane) as "unused" and
 //     collapses the whole pane to module side effects only.
@@ -31,7 +31,7 @@ export default defineConfig({
         inlineDynamicImports: true,
       },
       // Host-provided shared runtime (react, lucide-react, zustand, …) stays
-      // external; @zem/terminal (ghostty core + wasm) and everything else is
+      // external; @zem-sh/terminal (ghostty core + wasm) and everything else is
       // bundled into the extension so the pane is self-contained.
       external: (id) => isSharedExternal(id),
     },

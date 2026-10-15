@@ -1,4 +1,4 @@
-// Public API for @zem/keybinding
+// Public API for @zem-sh/keybinding
 export type {
   Scope, KeyChord, KeySeq, Binding, BindingContext, BindingSource,
   ConflictRecord, RegistrySnapshot, ResolveResult, LeaderConfig,

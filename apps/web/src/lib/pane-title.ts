@@ -1,4 +1,4 @@
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 
 /** Minimal pane shape needed to display its name. */
 export interface ResolvablePane {

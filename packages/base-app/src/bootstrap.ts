@@ -1,5 +1,5 @@
-import { paneRendererRegistry, paneRegistry, parseManifest } from '@zem/pane'
-import type { StorageBackend, PaneRendererDescriptor } from '@zem/pane'
+import { paneRendererRegistry, paneRegistry, parseManifest } from '@zem-sh/pane'
+import type { StorageBackend, PaneRendererDescriptor } from '@zem-sh/pane'
 
 /**
  * Called once at app boot. This is the central function that:

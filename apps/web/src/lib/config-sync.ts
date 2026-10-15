@@ -1,4 +1,4 @@
-import { paneRegistry } from '@zem/pane'
+import { paneRegistry } from '@zem-sh/pane'
 import { useSettingsStore } from '@/store/settings-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
@@ -6,7 +6,7 @@ import { useThemeVariantStore } from '@/store/theme-store'
 import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
 import { getThemeColors } from './theme'
 import { setPaneConfigHelpers } from './pane-runtime'
-import { parseSpec } from '@zem/keybinding'
+import { parseSpec } from '@zem-sh/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 
 /**

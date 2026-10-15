@@ -2,7 +2,7 @@
 // engine (so plain letters don't fire other shortcuts while labels are live) and
 // hands the keyboard to the FlashMode overlay. The engine is reached through the
 // `window.__zemKeybindingEngine` bridge to avoid a cycle with keybinding-init.
-import type { KeybindingEngine } from '@zem/keybinding'
+import type { KeybindingEngine } from '@zem-sh/keybinding'
 import { useFlashStore } from '@/store/flash-store'
 import { collectFlashTargets } from './labeler'
 

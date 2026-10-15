@@ -4,7 +4,7 @@
  *
  * The loader always consumes the BUILT bundles — the same artifacts production
  * uses. In dev they are served through Vite's /@fs transform, so their externals
- * (react, @zem/pane) resolve to the app's own optimized instances; in
+ * (react, @zem-sh/pane) resolve to the app's own optimized instances; in
  * production they are served from the web app's static /extensions directory.
  */
 declare const __ZEM_EXTENSIONS_DIR__: string

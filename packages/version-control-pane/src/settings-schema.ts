@@ -1,4 +1,4 @@
-import type { PaneSettingsGroup, PaneSettingsSchema } from '@zem/pane'
+import type { PaneSettingsGroup, PaneSettingsSchema } from '@zem-sh/pane'
 import { useVCSettings } from './settings-store'
 
 function buildGroups(): PaneSettingsGroup[] {
