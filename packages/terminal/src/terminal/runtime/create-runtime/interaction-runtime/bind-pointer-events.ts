@@ -85,6 +85,60 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
       ? "none"
       : "pan-y pinch-zoom";
 
+  // --- selection auto-scroll (drag beyond canvas edge) ---
+  let selectionScrollTimer: ReturnType<typeof setInterval> | null = null;
+  let selectionScrollTargetY = 0;
+
+  const clearSelectionScrollTimer = () => {
+    if (selectionScrollTimer !== null) {
+      clearInterval(selectionScrollTimer);
+      selectionScrollTimer = null;
+    }
+  };
+
+  const updateSelectionScroll = (clientY: number) => {
+    const { cellH } = getGridState();
+    if (!cellH) {
+      clearSelectionScrollTimer();
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const aboveDist = rect.top - clientY;
+    const belowDist = clientY - rect.bottom;
+
+    if (aboveDist > 0) {
+      selectionScrollTargetY = clientY;
+      if (selectionScrollTimer === null) {
+        selectionScrollTimer = setInterval(() => {
+          const r = canvas.getBoundingClientRect();
+          const dist = r.top - selectionScrollTargetY;
+          if (dist <= 0) {
+            clearSelectionScrollTimer();
+            return;
+          }
+          const lines = Math.max(1, Math.ceil(dist / getGridState().cellH));
+          scrollViewportByLines(-lines);
+        }, 15);
+      }
+    } else if (belowDist > 0) {
+      selectionScrollTargetY = clientY;
+      if (selectionScrollTimer === null) {
+        selectionScrollTimer = setInterval(() => {
+          const r = canvas.getBoundingClientRect();
+          const dist = selectionScrollTargetY - r.bottom;
+          if (dist <= 0) {
+            clearSelectionScrollTimer();
+            return;
+          }
+          const lines = Math.max(1, Math.ceil(dist / getGridState().cellH));
+          scrollViewportByLines(lines);
+        }, 15);
+      }
+    } else {
+      clearSelectionScrollTimer();
+    }
+  };
+
   const onPointerDown = (event: PointerEvent) => {
     if (
       shouldRoutePointerToAppMouse(event.shiftKey) &&
@@ -162,6 +216,7 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
         updateLinkHover(null);
         updateCanvasCursor();
         markNeedsRender();
+        updateSelectionScroll(event.clientY);
         return;
       }
       if (
@@ -200,6 +255,7 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
       updateLinkHover(null);
       updateCanvasCursor();
       markNeedsRender();
+      updateSelectionScroll(event.clientY);
       return;
     }
 
@@ -234,6 +290,7 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
     shouldRoutePointerToAppMouse,
     linkState,
     updateLinkHover,
+    clearSelectionScrollTimer,
   });
 
   const { onPointerCancel, onWheel, onPointerLeave } = createPointerAuxHandlers({
@@ -252,6 +309,7 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
     desktopSelectionState,
     updateCanvasCursor,
     markNeedsRender,
+    clearSelectionScrollTimer,
   });
 
   canvas.addEventListener("pointerdown", onPointerDown);
@@ -269,5 +327,6 @@ export function bindPointerEvents(options: BindPointerEventsOptions) {
     canvas.removeEventListener("pointerleave", onPointerLeave);
     canvas.removeEventListener("wheel", onWheel);
     clearPendingTouchSelection();
+    clearSelectionScrollTimer();
   });
 }

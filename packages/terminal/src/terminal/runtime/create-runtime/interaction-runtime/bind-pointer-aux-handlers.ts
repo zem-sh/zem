@@ -23,6 +23,7 @@ type CreatePointerAuxHandlersOptions = {
   desktopSelectionState: RuntimeDesktopSelectionState;
   updateCanvasCursor: () => void;
   markNeedsRender: () => void;
+  clearSelectionScrollTimer: () => void;
 };
 
 export type PointerAuxHandlers = {
@@ -50,9 +51,11 @@ export function createPointerAuxHandlers(
     desktopSelectionState,
     updateCanvasCursor,
     markNeedsRender,
+    clearSelectionScrollTimer,
   } = options;
 
   const onPointerCancel = (event: PointerEvent) => {
+    clearSelectionScrollTimer();
     if (desktopSelectionState.pendingPointerId === event.pointerId) {
       clearPendingDesktopSelection();
     }

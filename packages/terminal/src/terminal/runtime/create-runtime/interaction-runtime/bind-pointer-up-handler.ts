@@ -27,6 +27,7 @@ type CreatePointerUpHandlerOptions = {
   shouldRoutePointerToAppMouse: (shiftKey: boolean) => boolean;
   linkState: RuntimeLinkState;
   updateLinkHover: (cell: RuntimeCell | null) => void;
+  clearSelectionScrollTimer: () => void;
 };
 
 export function createPointerUpHandler(options: CreatePointerUpHandlerOptions) {
@@ -50,9 +51,11 @@ export function createPointerUpHandler(options: CreatePointerUpHandlerOptions) {
     shouldRoutePointerToAppMouse,
     linkState,
     updateLinkHover,
+    clearSelectionScrollTimer,
   } = options;
 
   return (event: PointerEvent) => {
+    clearSelectionScrollTimer();
     if (isTouchPointer(event)) {
       if (touchSelectionState.pendingPointerId === event.pointerId) {
         clearPendingTouchSelection();
