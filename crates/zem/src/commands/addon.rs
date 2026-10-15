@@ -8,9 +8,9 @@ use crate::table::DockerTable;
 pub enum AddonCommand {
     /// List installed addons
     Ls,
-    /// Install an addon (e.g., "owner/repo" or "owner/repo@0.2.1")
+    /// Install an addon (e.g., "owner/repo", "owner/repo@0.2.1", or a GitHub URL)
     Install {
-        /// Addon source: owner/repo or owner/repo@version
+        /// Addon source: owner/repo, owner/repo@version, or https://github.com/owner/repo
         source: String,
     },
     /// Uninstall an addon
