@@ -31,7 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
 import { Accordion } from '@/components/accordion'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/components/toast-provider'
@@ -47,6 +47,12 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   const [installOpen, setInstallOpen] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [installing, setInstalling] = useState(false)
+  const refreshing = useIsFetching({ queryKey: ['addons'] }) > 0
+
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['addons'] })
+    queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
+  }
 
   const toggleAddon = (id: string) => {
     setExpandedAddons(prev => {
@@ -82,47 +88,58 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
       title="ADDONS"
       className="bg-transparent border-none p-0"
       actions={
-        <Popover open={installOpen} onOpenChange={setInstallOpen}>
-          <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-            <Button variant='ghost'  >
-              <Plus className="size-3.5 mr-1" /> Install
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-0 gap-0">
-            <PopoverArrow />
-            <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
-              <PopoverTitle>Install Addon</PopoverTitle>
-            </PopoverHeader>
-            <div className="p-3 space-y-3">
-              <div className="space-y-1">
-                <Label className="text-[11px] text-muted-foreground">Source</Label>
-                <Input
-                  value={installSource}
-                  onChange={(e) => setInstallSource(e.target.value)}
-                  placeholder="owner/repo or /path/to/manifest.toml"
-                  className="h-7 text-xs"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleInstall()
-                  }}
-                />
-                <p className="text-[10px] text-muted-foreground/70">
-                  GitHub: owner/repo or owner/repo@version
-                </p>
-              </div>
-            </div>
-            <PopoverFooter className="border-t border-border p-2.5">
-              <Button
-                size="sm"
-                disabled={!installSource.trim() || installing}
-                onClick={handleInstall}
-                className="h-7 text-xs"
-              >
-                {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
-                {installing ? 'Installing...' : 'Install'}
+        <>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            title="Refresh addons"
+          >
+            <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+          </Button>
+          <Popover open={installOpen} onOpenChange={setInstallOpen}>
+            <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+              <Button variant='ghost'  >
+                <Plus className="size-3.5 mr-1" /> Install
               </Button>
-            </PopoverFooter>
-          </PopoverContent>
-        </Popover>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 p-0 gap-0">
+              <PopoverArrow />
+              <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+                <PopoverTitle>Install Addon</PopoverTitle>
+              </PopoverHeader>
+              <div className="p-3 space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">Source</Label>
+                  <Input
+                    value={installSource}
+                    onChange={(e) => setInstallSource(e.target.value)}
+                    placeholder="owner/repo or /path/to/manifest.toml"
+                    className="h-7 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleInstall()
+                    }}
+                  />
+                  <p className="text-[10px] text-muted-foreground/70">
+                    GitHub: owner/repo or owner/repo@version
+                  </p>
+                </div>
+              </div>
+              <PopoverFooter className="border-t border-border p-2.5">
+                <Button
+                  size="sm"
+                  disabled={!installSource.trim() || installing}
+                  onClick={handleInstall}
+                  className="h-7 text-xs"
+                >
+                  {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
+                  {installing ? 'Installing...' : 'Install'}
+                </Button>
+              </PopoverFooter>
+            </PopoverContent>
+          </Popover>
+        </>
       }
     >
       {addons.length === 0 ? (
@@ -218,18 +235,14 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
   const [uninstallOpen, setUninstallOpen] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [uninstalling, setUninstalling] = useState(false)
-  const [manifest, setManifest] = useState<any>(null)
-  const [manifestLoading, setManifestLoading] = useState(false)
 
-  useEffect(() => {
-    if (expanded && !manifest && !manifestLoading) {
-      setManifestLoading(true)
-      addonApi.getManifest(addon.id)
-        .then(m => setManifest(m))
-        .catch(() => {})
-        .finally(() => setManifestLoading(false))
-    }
-  }, [expanded, addon.id])
+  // Cached under ['addon-manifest', id] so install/update/uninstall
+  // invalidations refresh the details in place instead of going stale.
+  const { data: manifest, isPending: manifestLoading } = useQuery({
+    queryKey: ['addon-manifest', addon.id],
+    queryFn: async () => (await addonApi.getManifest(addon.id)) as any,
+    enabled: expanded,
+  })
 
   const operations = manifest?.operations ?? []
   const paneGroups = new Map<string, any[]>()
@@ -239,8 +252,9 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
     paneGroups.get(pane)!.push(operation)
   }
 
-  const isCore = addon.id?.startsWith('com.zem.')
-  const hasSource = (addon as any).source && (addon as any).source !== 'builtin'
+  // Core addons ship with the server and have no install source; only
+  // registry-installed (third-party) addons can be updated or removed.
+  const canManage = !addon.id.startsWith('com.zem.') && !!addon.source && addon.source !== 'builtin'
 
   const handleUpdate = async () => {
     setUpdating(true)
@@ -248,6 +262,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
       await addonApi.update(addon.id)
       showToast({ title: 'Addon updated', description: `${addon.name} updated to latest version`, status: 'success' })
       queryClient.invalidateQueries({ queryKey: ['addons'] })
+      queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
     } catch (e: any) {
       showToast({
         title: 'Update failed',
@@ -265,6 +280,8 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
       await addonApi.uninstall(addon.id)
       showToast({ title: 'Addon uninstalled', description: `${addon.name} has been removed`, status: 'success' })
       queryClient.invalidateQueries({ queryKey: ['addons'] })
+      queryClient.removeQueries({ queryKey: ['addon-manifest', addon.id] })
+      queryClient.removeQueries({ queryKey: ['addon-settings', addon.id] })
       setUninstallOpen(false)
     } catch (e: any) {
       showToast({
@@ -306,7 +323,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                 )}
               </div>
             </div>
-            {hasSource && !isCore && (
+            {canManage && (
               <DropdownMenu>
                 <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
                   <Button variant="ghost" size="icon-xs" className="shrink-0">
@@ -336,10 +353,10 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
         }
       >
         <div className="border-t border-border/40 bg-secondary rounded-2xl m-1 p-3 space-y-3">
-          {manifestLoading && (
+          {expanded && manifestLoading && (
             <div className="text-[11px] text-muted-foreground italic">Loading details...</div>
           )}
-          {!manifestLoading && manifest && (
+          {manifest && (
             <>
           {manifest.description && (
             <p className="text-[11px] text-muted-foreground leading-relaxed">{manifest.description}</p>

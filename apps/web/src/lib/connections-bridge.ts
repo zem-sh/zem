@@ -31,6 +31,17 @@ function isLocalAddress(addr: string): boolean {
   return addr.includes('127.0.0.1') || addr.includes('localhost')
 }
 
+/**
+ * connections.json stores addresses as `host:port` (the CLI format — the CLI
+ * and the tray prepend `http://` when building request URLs). The browser
+ * needs an absolute URL: `fetch("127.0.0.1:50051/api/…")` resolves relative to
+ * the page origin and hits the SPA's index.html (200, HTML) instead of the
+ * server, so the health check reports the server as unavailable.
+ */
+function normalizeAddress(addr: string): string {
+  return /^https?:\/\//i.test(addr) ? addr : `http://${addr}`
+}
+
 /** Read connections injected by the host. Returns null if the host hasn't set the bridge. */
 export function getHostConnections(): {
   servers: ServerConfig[]
@@ -40,14 +51,17 @@ export function getHostConnections(): {
   if (!raw?.servers?.length) return null
   return {
     focusedId: raw.focused ?? raw.servers[0].name,
-    servers: raw.servers.map((e) => ({
-      id: e.name,
-      name: e.name,
-      address: e.address,
-      uuid: e.user ?? '',
-      isLocal: isLocalAddress(e.address),
-      connected: false,
-    })),
+    servers: raw.servers.map((e) => {
+      const address = normalizeAddress(e.address)
+      return {
+        id: e.name,
+        name: e.name,
+        address,
+        uuid: e.user ?? '',
+        isLocal: isLocalAddress(address),
+        connected: false,
+      }
+    }),
   }
 }
 

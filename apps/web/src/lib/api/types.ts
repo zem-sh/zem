@@ -195,6 +195,9 @@ export interface AddonMeta {
   description: string
   author: string
   panes: string[]
+  /** Install source; absent for builtin (core) addons. */
+  source?: string
+  source_url?: string
 }
 
 export interface AddonInfo {

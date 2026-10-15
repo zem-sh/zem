@@ -1,26 +1,58 @@
-id               = "com.zem.stats"
-name             = "stats"
+id               = "com.rendinjast.browser"
+name             = "browser"
 version          = "1.0.0"
-description      = "System stats pane"
+description      = "Browser webview pane with history, bookmarks and devtools"
 author           = "zem"
 min_zem_version = "0.1.0"
 platforms        = ["macos", "linux"]
 
 [[pane]]
-name = "stats"
-icon = "nerd:chart-line"
+name = "browser"
+icon = "nerd:globe"
+collection = "browser"
 
 [[pane.query]]
-name = "get_stats"
+name = "get_state"
 
 [[pane.query]]
-name = "get_processes"
+name = "get_bookmarks"
 
 [[pane.query]]
-name = "process_details"
-
-[[pane.query]]
-name = "status"
+name = "get_proxy_info"
 
 [[pane.mutation]]
-name = "kill_process"
+name = "navigate"
+
+[[pane.mutation]]
+name = "save_scroll"
+
+[[pane.mutation]]
+name = "set_title"
+
+[[pane.mutation]]
+name = "add_bookmark"
+
+[[pane.mutation]]
+name = "remove_bookmark"
+
+[[collection]]
+id = "browser"
+name = "Browsers"
+
+[[action]]
+id = "open_url"
+executable = true
+requires_write = false
+title = "Open URL…"
+icon = "nerd:globe"
+description = "Open a URL in a new browser pane"
+location = "statusbar-right"
+
+[[action]]
+id = "browser_new"
+executable = true
+requires_write = false
+title = "New Browser Pane"
+icon = "nerd:globe"
+description = "Open a blank browser pane"
+location = "statusbar-right"

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { adminApi, addonApi, type AdminUser, type AddonMeta } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
+import { adminApi, addonApi, type AdminUser } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { ServerLogs } from '../server-logs'
@@ -38,8 +39,15 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
   const { data: workspaces = [] } = useWorkspaces(open)
   const [tab, setTab] = useState<string>(initialTab === 'workspaces' ? 'info' : (initialTab || 'info'))
   const [users, setUsers] = useState<AdminUser[]>([])
-  const [addons, setAddons] = useState<AddonMeta[]>([])
   const [loading, setLoading] = useState(false)
+
+  // Shared cache key with the sidebar and every install/uninstall/update
+  // invalidation, so the dialog list refreshes after an operation.
+  const { data: addons = [], isPending: addonsPending } = useQuery({
+    queryKey: ['addons'],
+    queryFn: () => addonApi.listInstalled(),
+    enabled: open,
+  })
 
   useEffect(() => {
     if (!open) return
@@ -69,12 +77,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
   const loadData = async () => {
     setLoading(true)
     try {
-      const [usersList, addonsList] = await Promise.all([
-        adminApi.listUsers(),
-        addonApi.listInstalled(),
-      ])
+      const usersList = await adminApi.listUsers()
       setUsers(usersList)
-      setAddons(addonsList)
     } catch (e: any) {
       showToast({
         title: 'Failed to load data',
@@ -123,7 +127,7 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
       navItems={adminNav}
       activeTab={tab}
       onTabChange={setTab}
-      loading={loading}
+      loading={loading || addonsPending}
     >
       {tab.startsWith('workspace:') ? (
         <WorkspacesPanel workspaceId={Number(tab.slice('workspace:'.length))} />

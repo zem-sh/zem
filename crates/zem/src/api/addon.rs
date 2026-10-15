@@ -9,6 +9,7 @@ use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
 use super::helpers::{forbidden, get_workspace_id_for_pane, Result};
 use super::middleware::AuthUser;
+use crate::db::addon::AddonRegistryEntry;
 use crate::types::UserRole;
 
 #[derive(Deserialize)]
@@ -63,9 +64,21 @@ pub async fn list_addons(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let addons = ctx.addon_manager.list_addon_meta().await;
+
+    // Registry rows carry where an addon came from. Addons without a row are
+    // builtin (core), which the client treats as non-removable.
+    let registry: std::collections::HashMap<String, AddonRegistryEntry> = ctx
+        .db
+        .get_installed_addons()
+        .await?
+        .into_iter()
+        .map(|entry| (entry.id.clone(), entry))
+        .collect();
+
     let result: Vec<serde_json::Value> = addons
         .into_iter()
         .map(|a| {
+            let registry_entry = registry.get(&a.id);
             serde_json::json!({
                 "id": a.id,
                 "name": a.name,
@@ -73,6 +86,8 @@ pub async fn list_addons(
                 "description": a.description,
                 "author": a.author,
                 "panes": a.panes,
+                "source": registry_entry.map(|entry| entry.source.clone()),
+                "source_url": registry_entry.map(|entry| entry.source_url.clone()),
             })
         })
         .collect();
