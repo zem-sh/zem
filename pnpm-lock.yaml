@@ -593,8 +593,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/pane
       '@zem-sh/terminal':
-        specifier: ^0.1.1
-        version: 0.1.1(react@19.2.6)(typescript@5.8.3)
+        specifier: ^0.1.2
+        version: 0.1.2(typescript@5.8.3)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -993,8 +993,8 @@ importers:
         specifier: workspace:*
         version: link:../pane
       '@zem-sh/terminal':
-        specifier: ^0.1.1
-        version: 0.1.1(react@19.2.6)(typescript@5.9.3)
+        specifier: ^0.1.2
+        version: 0.1.2(typescript@5.9.3)
       lucide-react:
         specifier: ^1.16.0
         version: 1.16.0(react@19.2.6)
@@ -5351,16 +5351,8 @@ packages:
   '@yuku-toolchain/types@0.8.4':
     resolution: {integrity: sha512-p7JE8flrj7ijZ/qLjHi4UwKqMarMD6zumbKXhrjp2I2iLJOuTYiQyci2U36VlXcUlNyzsY7E/mLnKCHotbzJVw==}
 
-  '@zem-sh/keyboard@0.1.0':
-    resolution: {integrity: sha512-cBZXzPt8avjmcdEGoq7PNniLYPY1VpAj5fzK0WFNgXG5M6s3JQ46mwKFzSfnL6LuNOMZFwOccMzFb90gLSCH1A==}
-    peerDependencies:
-      react: '>=18'
-    peerDependenciesMeta:
-      react:
-        optional: true
-
-  '@zem-sh/terminal@0.1.1':
-    resolution: {integrity: sha512-VDeKCZkCDwiLFjx0gAjWGGtbLdaXjDwIja2kdAD/fMIZY4BB3VTOJd4fCmGY817k8wAMyKtUkLBtQ7e2ta1FhQ==}
+  '@zem-sh/terminal@0.1.2':
+    resolution: {integrity: sha512-/jBFostitr5nP/3Z+xziXyPRq3ltN7Ah1XNhq1xIKpyzwtaFai3R13KESfwhkuNi1wzMpRfP7UfHj4eG3r20gA==}
     engines: {node: '>=18'}
 
   abort-controller@3.0.0:
@@ -12475,26 +12467,18 @@ snapshots:
 
   '@yuku-toolchain/types@0.8.4': {}
 
-  '@zem-sh/keyboard@0.1.0(react@19.2.6)':
-    optionalDependencies:
-      react: 19.2.6
-
-  '@zem-sh/terminal@0.1.1(react@19.2.6)(typescript@5.8.3)':
+  '@zem-sh/terminal@0.1.2(typescript@5.8.3)':
     dependencies:
       '@webgpu/types': 0.1.70
-      '@zem-sh/keyboard': 0.1.0(react@19.2.6)
       text-shaper: 0.1.22(typescript@5.8.3)
     transitivePeerDependencies:
-      - react
       - typescript
 
-  '@zem-sh/terminal@0.1.1(react@19.2.6)(typescript@5.9.3)':
+  '@zem-sh/terminal@0.1.2(typescript@5.9.3)':
     dependencies:
       '@webgpu/types': 0.1.70
-      '@zem-sh/keyboard': 0.1.0(react@19.2.6)
       text-shaper: 0.1.22(typescript@5.9.3)
     transitivePeerDependencies:
-      - react
       - typescript
 
   abort-controller@3.0.0:
