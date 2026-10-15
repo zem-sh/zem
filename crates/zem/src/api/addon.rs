@@ -736,6 +736,16 @@ pub async fn install_addon(
 
     let entry = ctx.registry.install_addon(&body.source, &ctx.db).await?;
 
+    // Hot-load the new addon so it is usable immediately — no restart needed.
+    // A failed spawn leaves the install intact; it loads on next restart.
+    if let Err(error) = ctx.addon_manager.hot_load_installed_addon(&entry.id).await {
+        tracing::warn!(
+            addon_id = %entry.id,
+            error = %error,
+            "addon installed but failed to hot-load; it will load on next server restart"
+        );
+    }
+
     ctx.broadcast_event(
         "addon_list_changed",
         &serde_json::json!({
@@ -830,6 +840,12 @@ pub async fn uninstall_addon(
         return Err(super::helpers::bad_request("Cannot uninstall core addon"));
     }
 
+    // Hot-unload first so the process dies before its files are removed —
+    // the uninstall takes effect immediately, no restart needed.
+    if let Err(error) = ctx.addon_manager.hot_unload_addon(&addon_id).await {
+        tracing::warn!(addon_id = %addon_id, error = %error, "addon was not loaded; skipping unload");
+    }
+
     ctx.registry.uninstall_addon(&addon_id, &ctx.db).await?;
 
     ctx.broadcast_event(
@@ -870,7 +886,21 @@ pub async fn update_addon(
         return Err(forbidden("Admin access required to update addons"));
     }
 
+    // Unload the old process before its files are replaced, then load the
+    // updated one — updates take effect immediately, no restart needed.
+    if let Err(error) = ctx.addon_manager.hot_unload_addon(&addon_id).await {
+        tracing::warn!(addon_id = %addon_id, error = %error, "addon was not loaded; skipping unload");
+    }
+
     let entry = ctx.registry.update_addon(&addon_id, &ctx.db).await?;
+
+    if let Err(error) = ctx.addon_manager.hot_load_installed_addon(&entry.id).await {
+        tracing::warn!(
+            addon_id = %entry.id,
+            error = %error,
+            "addon updated but failed to hot-load; it will load on next server restart"
+        );
+    }
 
     ctx.broadcast_event(
         "addon_list_changed",

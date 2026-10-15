@@ -7,8 +7,8 @@ pub mod streaming;
 use std::collections::{HashMap, HashSet};
 #[allow(unused_imports)]
 use std::os::unix::process::CommandExt;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use anyhow::{anyhow, Result};
 use tokio::sync::Mutex;
@@ -30,13 +30,23 @@ pub struct AddonEntry {
     pub(crate) client: JsonClient,
 }
 
-pub struct AddonManager {
-    pub(crate) addons: HashMap<String, AddonEntry>,
-    pub(crate) pane_map: HashMap<String, String>,
+/// Load-state of the addon fleet, guarded as one unit so addons can be
+/// hot-loaded and hot-unloaded (install/uninstall/update without a server
+/// restart) while requests keep flowing.
+struct AddonState {
+    addons: HashMap<String, Arc<AddonEntry>>,
+    pane_map: HashMap<String, String>,
     /// Default icon per pane kind, declared in each addon's manifest. Used to
     /// give newly created panes a relevant icon when the client doesn't send
     /// an explicit one.
-    pub(crate) pane_icons: HashMap<String, String>,
+    pane_icons: HashMap<String, String>,
+}
+
+pub struct AddonManager {
+    /// Held only for short, non-`await` sections (lookups and catalog edits);
+    /// process spawns and kills happen outside the guard so addon RPCs and
+    /// streams are never stalled.
+    state: StdMutex<AddonState>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     /// Runtime action state keyed by (addon_id, action_id, workspace_id).
@@ -49,24 +59,51 @@ pub struct AddonManager {
     /// in production — tests attach a tap here to observe `fire_app_event`
     /// payloads without spawning real addon processes.
     app_event_tap: Option<tokio::sync::broadcast::Sender<crate::types::Event>>,
+    /// Captured at construction so installs/uninstalls can spawn and kill
+    /// addon processes at runtime. Empty in manifest-only (CLI) managers,
+    /// which never spawn processes.
+    addons_dir: PathBuf,
+    db_endpoint: String,
+    log_level: String,
 }
 
 impl AddonManager {
     fn new(
-        addons: HashMap<String, AddonEntry>,
+        addons: HashMap<String, Arc<AddonEntry>>,
         pane_map: HashMap<String, String>,
         pane_icons: HashMap<String, String>,
+        addons_dir: PathBuf,
+        db_endpoint: String,
+        log_level: String,
     ) -> Self {
         Self {
-            addons,
-            pane_map,
-            pane_icons,
+            state: StdMutex::new(AddonState {
+                addons,
+                pane_map,
+                pane_icons,
+            }),
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_actions: Arc::new(Mutex::new(HashMap::new())),
             dead_addons: Arc::new(Mutex::new(HashSet::new())),
             app_event_tap: None,
+            addons_dir,
+            db_endpoint,
+            log_level,
         }
+    }
+
+    /// Short-lived guard access with poison recovery — the state stays
+    /// structurally valid even if a panic occurred while updating it.
+    fn state(&self) -> std::sync::MutexGuard<'_, AddonState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Snapshot of the currently loaded addon entries (cheap: clones `Arc`s).
+    pub fn entries(&self) -> Vec<Arc<AddonEntry>> {
+        self.state().addons.values().cloned().collect()
     }
 
     pub async fn load_all(addons_dir: &Path, db_endpoint: &str, log_level: &str) -> Result<Self> {
@@ -78,7 +115,14 @@ impl AddonManager {
                 "Addon directory {} does not exist, skipping",
                 addons_dir.display()
             );
-            return Ok(Self::new(HashMap::new(), HashMap::new(), HashMap::new()));
+            return Ok(Self::new(
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                addons_dir.to_path_buf(),
+                db_endpoint.to_string(),
+                log_level.to_string(),
+            ));
         }
 
         let entries = match tokio::fs::read_dir(addons_dir).await {
@@ -89,7 +133,14 @@ impl AddonManager {
                     addons_dir.display(),
                     e
                 );
-                return Ok(Self::new(HashMap::new(), HashMap::new(), HashMap::new()));
+                return Ok(Self::new(
+                    HashMap::new(),
+                    HashMap::new(),
+                    HashMap::new(),
+                    addons_dir.to_path_buf(),
+                    db_endpoint.to_string(),
+                    log_level.to_string(),
+                ));
             }
         };
 
@@ -112,15 +163,29 @@ impl AddonManager {
             )
             .await?
             {
-                addons.insert(entry.0, entry.1);
+                addons.insert(entry.0, Arc::new(entry.1));
             }
         }
 
-        Ok(Self::new(addons, pane_map, pane_icons))
+        Ok(Self::new(
+            addons,
+            pane_map,
+            pane_icons,
+            addons_dir.to_path_buf(),
+            db_endpoint.to_string(),
+            log_level.to_string(),
+        ))
     }
 
     pub fn empty() -> Self {
-        Self::new(HashMap::new(), HashMap::new(), HashMap::new())
+        Self::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            PathBuf::new(),
+            String::new(),
+            String::new(),
+        )
     }
 
     /// Build a pane-kind catalog from installed addon manifests without
@@ -161,7 +226,14 @@ impl AddonManager {
             }
         }
 
-        Ok(Self::new(HashMap::new(), pane_map, pane_icons))
+        Ok(Self::new(
+            HashMap::new(),
+            pane_map,
+            pane_icons,
+            addons_dir.to_path_buf(),
+            String::new(),
+            String::new(),
+        ))
     }
 
     /// Test-only constructor: attach an in-process tap that receives a copy of
@@ -199,9 +271,12 @@ impl AddonManager {
             )));
         }
 
-        let entry = self.addons.get(short_key).ok_or_else(|| {
-            AddonError::process_dead(format!("addon '{}' is unavailable", short_key))
-        })?;
+        let entry: Arc<AddonEntry> = {
+            let state = self.state();
+            state.addons.get(short_key).cloned().ok_or_else(|| {
+                AddonError::process_dead(format!("addon '{}' is unavailable", short_key))
+            })?
+        };
 
         match entry.client.request(method, params).await {
             Ok(v) => Ok(v),
@@ -221,20 +296,27 @@ impl AddonManager {
         }
     }
 
-    pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<&AddonEntry> {
-        let key = self
+    pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<Arc<AddonEntry>> {
+        let state = self.state();
+        let key = state
             .pane_map
             .get(pane)
-            .ok_or_else(|| anyhow!("no addon registered for pane '{}'", pane))?;
-        self.addons
-            .get(key)
+            .ok_or_else(|| anyhow!("no addon registered for pane '{}'", pane))?
+            .clone();
+        state
+            .addons
+            .get(&key)
+            .cloned()
             .ok_or_else(|| anyhow!("addon not found for key '{}'", key))
     }
 
-    pub(crate) fn entry_for_id(&self, id: &str) -> Result<&AddonEntry> {
-        self.addons
+    pub(crate) fn entry_for_id(&self, id: &str) -> Result<Arc<AddonEntry>> {
+        let state = self.state();
+        state
+            .addons
             .values()
             .find(|e| e.manifest.id == id || e.manifest.short_key() == id)
+            .cloned()
             .ok_or_else(|| anyhow!("no addon with id '{}'", id))
     }
 
@@ -247,14 +329,14 @@ impl AddonManager {
     /// addon declares none. The server stores this on newly created panes
     /// that don't specify an explicit icon.
     pub fn default_pane_icon(&self, pane_kind: &str) -> Option<String> {
-        self.pane_icons.get(pane_kind).cloned()
+        self.state().pane_icons.get(pane_kind).cloned()
     }
 
     /// Whether the server has a loaded addon that declares this pane kind.
     /// Pane kinds are server-owned; frontend descriptors do not make a kind
     /// creatable by themselves.
     pub fn has_pane_kind(&self, pane_kind: &str) -> bool {
-        self.pane_map.contains_key(pane_kind)
+        self.state().pane_map.contains_key(pane_kind)
     }
 
     /// Clear the user-facing `icon` on panes where it is just the pane kind's
@@ -264,8 +346,16 @@ impl AddonManager {
     /// panes that predate the temp-icon feature heal without waiting for a
     /// fresh addon write.
     pub async fn repair_pane_default_icons(&self, db: &Database) -> Result<u64> {
+        let defaults: Vec<(String, String)> = {
+            let state = self.state();
+            state
+                .pane_icons
+                .iter()
+                .map(|(kind, icon)| (kind.clone(), icon.clone()))
+                .collect()
+        };
         let mut total = 0u64;
-        for (kind, default_icon) in &self.pane_icons {
+        for (kind, default_icon) in &defaults {
             total += db.clear_default_pane_icons(kind, default_icon).await?;
         }
         if total > 0 {
@@ -281,8 +371,9 @@ impl AddonManager {
     /// entry, for exercising the temp-icon default-resolution rules.
     #[cfg(test)]
     pub fn with_default_icon(kind: &str, icon: &str) -> Self {
-        let mut manager = Self::empty();
+        let manager = Self::empty();
         manager
+            .state()
             .pane_icons
             .insert(kind.to_string(), icon.to_string());
         manager
@@ -303,45 +394,225 @@ impl AddonManager {
     /// Note: hard crashes (segfault, SIGKILL of the parent) still leave
     /// orphans — this only covers graceful shutdown paths.
     pub async fn shutdown(&self) {
-        tracing::info!("Shutting down {} addon(s)...", self.addons.len());
+        let addons: Vec<(String, Arc<AddonEntry>)> = {
+            let state = self.state();
+            tracing::info!("Shutting down {} addon(s)...", state.addons.len());
+            state
+                .addons
+                .iter()
+                .map(|(key, entry)| (key.clone(), entry.clone()))
+                .collect()
+        };
 
-        for (key, entry) in self.addons.iter() {
-            let mut guard = entry.child.lock().await;
-            if let Some(mut child) = guard.take() {
-                drop(guard);
-                let pid = match child.id() {
-                    Some(p) => p as i32,
-                    None => {
-                        tracing::warn!("Addon '{}' has no PID — already reaped, skipping", key);
-                        continue;
-                    }
-                };
-                let pgid = -pid; // negative PID → process group
-                tracing::info!("Killing addon '{}' (pid: {}, pgid: {})", key, pid, pgid);
-
-                // SIGTERM the whole process group
-                unsafe { libc::kill(pgid, libc::SIGTERM) };
-
-                // Wait up to 2s for graceful exit, then SIGKILL the group
-                match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
-                    Ok(Ok(status)) => {
-                        tracing::info!("Addon '{}' exited with {:?}", key, status);
-                    }
-                    Ok(Err(e)) => {
-                        tracing::warn!("Error waiting for addon '{}': {}", key, e);
-                        unsafe { libc::kill(pgid, libc::SIGKILL) };
-                        let _ = child.wait().await;
-                    }
-                    Err(_) => {
-                        tracing::warn!("Addon '{}' did not exit gracefully, sending SIGKILL", key);
-                        unsafe { libc::kill(pgid, libc::SIGKILL) };
-                        let _ = child.wait().await;
-                    }
-                }
-            }
+        for (key, entry) in addons {
+            kill_addon_child(&key, &entry).await;
         }
 
         tracing::info!("All addons shut down");
+    }
+
+    /// Hot-load a freshly installed or updated addon without a server restart:
+    /// locate its directory by manifest id under the addons dir (GitHub
+    /// installs name the directory after the release asset, which can differ
+    /// from the manifest name), spawn the process and register its pane kinds.
+    /// Returns the addon's short key.
+    pub async fn hot_load_installed_addon(&self, addon_id: &str) -> Result<String> {
+        if self.db_endpoint.is_empty() {
+            anyhow::bail!("addon manager is manifest-only and cannot spawn addons");
+        }
+        let dir = std::fs::read_dir(&self.addons_dir)
+            .map_err(|e| {
+                anyhow!(
+                    "failed to read addon dir {}: {}",
+                    self.addons_dir.display(),
+                    e
+                )
+            })?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .find(|path| {
+                path.is_dir()
+                    && AddonManifest::load(path)
+                        .map(|manifest| manifest.id == addon_id || manifest.short_key() == addon_id)
+                        .unwrap_or(false)
+            })
+            .ok_or_else(|| {
+                anyhow!(
+                    "addon '{}' not found under {}",
+                    addon_id,
+                    self.addons_dir.display()
+                )
+            })?;
+        self.hot_load_addon_dir(&dir).await
+    }
+
+    async fn hot_load_addon_dir(&self, dir: &Path) -> Result<String> {
+        // Spawn without holding the state lock: load_single_addon waits up to
+        // 5s for the addon socket and must not stall in-flight addon RPCs.
+        let (mut pane_map, mut pane_icons) = {
+            let state = self.state();
+            (state.pane_map.clone(), state.pane_icons.clone())
+        };
+        let loaded = load_single_addon(
+            dir,
+            &self.db_endpoint,
+            &self.log_level,
+            &mut pane_map,
+            &mut pane_icons,
+        )
+        .await?;
+        let Some((short_key, entry)) = loaded else {
+            anyhow::bail!("addon at {} failed to start (see server logs)", dir.display());
+        };
+        let manifest = entry.manifest.clone();
+        let entry = Arc::new(entry);
+
+        // Critical section: re-check conflicts against the live catalog (the
+        // snapshot may be stale) and commit. No awaits while the guard is held.
+        let (conflict, replaced) = {
+            let mut state = self.state();
+            let conflicting = manifest.pane.iter().find(|pane| {
+                state
+                    .pane_map
+                    .get(&pane.name)
+                    .map(|existing| *existing != short_key)
+                    .unwrap_or(false)
+            });
+            if let Some(pane) = conflicting {
+                let existing = state.pane_map.get(&pane.name).cloned().unwrap_or_default();
+                (Some((pane.name.clone(), existing)), None)
+            } else {
+            // Drop the previous catalog for this key (an update may change panes).
+            // pane_icons is keyed by pane kind, so prune icons whose kind this
+            // addon no longer provides.
+            state.pane_map.retain(|_, key| *key != short_key);
+            let provided: HashSet<String> = state.pane_map.keys().cloned().collect();
+            state.pane_icons.retain(|kind, _| provided.contains(kind));
+            let replaced = state.addons.insert(short_key.clone(), entry.clone());
+                for pane in &manifest.pane {
+                    state.pane_map.insert(pane.name.clone(), short_key.clone());
+                    if !pane.icon.is_empty() {
+                        state.pane_icons.insert(pane.name.clone(), pane.icon.clone());
+                    }
+                }
+                (None, replaced)
+            }
+        };
+        if let Some((pane, existing)) = conflict {
+            kill_addon_child(&short_key, &entry).await;
+            anyhow::bail!(
+                "pane kind '{}' conflicts with loaded addon '{}'",
+                pane,
+                existing
+            );
+        }
+        if let Some(replaced) = replaced {
+            kill_addon_child(&short_key, &replaced).await;
+        }
+        self.dead_addons.lock().await.remove(&short_key);
+        tracing::info!(
+            "Loaded addon without restart: {} (id: {}, version: {})",
+            manifest.name,
+            manifest.id,
+            manifest.version
+        );
+        Ok(short_key)
+    }
+
+    /// Hot-unload an addon without a server restart (uninstall/update): drop
+    /// it from the catalog, forget its runtime state and kill its process.
+    /// Accepts the manifest id or the short key.
+    pub async fn hot_unload_addon(&self, addon_id: &str) -> Result<()> {
+        let removed = {
+            let mut state = self.state();
+            let short_key = state
+                .addons
+                .iter()
+                .find(|(_, entry)| {
+                    entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
+                })
+                .map(|(key, _)| key.clone())
+                .ok_or_else(|| anyhow!("addon '{}' is not loaded", addon_id))?;
+            let entry = state
+                .addons
+                .remove(&short_key)
+                .expect("entry found above must exist");
+            let pane_kinds: Vec<String> = entry
+                .manifest
+                .pane
+                .iter()
+                .map(|pane| pane.name.clone())
+                .collect();
+            for kind in &pane_kinds {
+                state.pane_map.remove(kind);
+                state.pane_icons.remove(kind);
+            }
+            (short_key, entry, pane_kinds)
+        };
+        let (short_key, entry, pane_kinds) = removed;
+
+        // Forget runtime state scoped to the removed addon.
+        self.dead_addons.lock().await.remove(&short_key);
+        {
+            let mut actions = self.runtime_actions.lock().await;
+            actions.retain(|(id, _, _), _| *id != entry.manifest.id);
+        }
+        {
+            let mut sessions = self.active_sessions.lock().await;
+            for kind in &pane_kinds {
+                sessions.remove(kind);
+            }
+        }
+
+        kill_addon_child(&short_key, &entry).await;
+        tracing::info!(
+            "Unloaded addon without restart: {} (id: {})",
+            entry.manifest.name,
+            entry.manifest.id
+        );
+        Ok(())
+    }
+}
+
+/// SIGTERM an addon's process group, escalating to SIGKILL after 2s. Each
+/// addon runs in its own process group (set via `process_group(0)` at spawn),
+/// so the group is signalled to also catch grandchildren (e.g. shells spawned
+/// by the terminal addon).
+async fn kill_addon_child(key: &str, entry: &AddonEntry) {
+    let mut guard = entry.child.lock().await;
+    let Some(mut child) = guard.take() else {
+        tracing::debug!("Addon '{}' has no running process — skipping kill", key);
+        return;
+    };
+    drop(guard);
+
+    let pid = match child.id() {
+        Some(p) => p as i32,
+        None => {
+            tracing::warn!("Addon '{}' has no PID — already reaped, skipping", key);
+            return;
+        }
+    };
+    let pgid = -pid; // negative PID → process group
+    tracing::info!("Killing addon '{}' (pid: {}, pgid: {})", key, pid, pgid);
+
+    // SIGTERM the whole process group
+    unsafe { libc::kill(pgid, libc::SIGTERM) };
+
+    // Wait up to 2s for graceful exit, then SIGKILL the group
+    match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
+        Ok(Ok(status)) => {
+            tracing::info!("Addon '{}' exited with {:?}", key, status);
+        }
+        Ok(Err(e)) => {
+            tracing::warn!("Error waiting for addon '{}': {}", key, e);
+            unsafe { libc::kill(pgid, libc::SIGKILL) };
+            let _ = child.wait().await;
+        }
+        Err(_) => {
+            tracing::warn!("Addon '{}' did not exit gracefully, sending SIGKILL", key);
+            unsafe { libc::kill(pgid, libc::SIGKILL) };
+            let _ = child.wait().await;
+        }
     }
 }
 
@@ -541,5 +812,114 @@ async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {
             return false;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+#[cfg(test)]
+mod hot_reload_tests {
+    use super::*;
+
+    fn test_manifest_toml(id: &str, pane: &str) -> String {
+        format!(
+            r#"
+id = "{id}"
+name = "test-addon"
+version = "1.0.0"
+
+[[pane]]
+name = "{pane}"
+icon = "nerd:test"
+"#
+        )
+    }
+
+    fn manager_with_addon(id: &str, pane: &str) -> AddonManager {
+        let manager = AddonManager::empty();
+        let manifest: AddonManifest = toml::from_str(&test_manifest_toml(id, pane)).unwrap();
+        let short_key = manifest.short_key().to_string();
+        let entry = Arc::new(AddonEntry {
+            manifest,
+            child: tokio::sync::Mutex::new(None),
+            client: JsonClient::new("/nonexistent.sock".to_string()),
+        });
+        {
+            let mut state = manager.state();
+            state.pane_map.insert(pane.to_string(), short_key.clone());
+            state
+                .pane_icons
+                .insert(pane.to_string(), "nerd:test".to_string());
+            state.addons.insert(short_key, entry);
+        }
+        manager
+    }
+
+    #[tokio::test]
+    async fn hot_unload_removes_entry_and_pane_catalog() {
+        let manager = manager_with_addon("com.example.cool", "coolpane");
+        assert!(manager.has_pane_kind("coolpane"));
+
+        manager
+            .hot_unload_addon("com.example.cool")
+            .await
+            .expect("unload should succeed");
+
+        assert!(!manager.has_pane_kind("coolpane"));
+        assert!(manager.default_pane_icon("coolpane").is_none());
+        assert!(manager.entries().is_empty());
+
+        // A second unload reports the addon is not loaded.
+        assert!(manager.hot_unload_addon("com.example.cool").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn hot_load_missing_addon_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("zem-test-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let manager = AddonManager::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            dir,
+            "unix:///nonexistent".to_string(),
+            "info".to_string(),
+        );
+
+        let error = manager
+            .hot_load_installed_addon("com.example.nope")
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("not found"), "got: {error}");
+    }
+
+    #[tokio::test]
+    async fn hot_load_locates_dir_by_manifest_id_and_reports_failed_start() {
+        let dir =
+            std::env::temp_dir().join(format!("zem-test-locate-{}", std::process::id()));
+        // Directory name deliberately differs from the manifest name, as with
+        // GitHub installs that name the directory after the release asset.
+        let addon_dir = dir.join("some-asset-name");
+        std::fs::create_dir_all(&addon_dir).unwrap();
+        std::fs::write(
+            addon_dir.join("manifest.toml"),
+            test_manifest_toml("com.example.cool", "coolpane"),
+        )
+        .unwrap();
+        let manager = AddonManager::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            dir,
+            "unix:///nonexistent".to_string(),
+            "info".to_string(),
+        );
+
+        // The dir is found by manifest id; the missing executable makes the
+        // start fail gracefully without touching the catalog.
+        let error = manager
+            .hot_load_installed_addon("com.example.cool")
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("failed to start"), "got: {error}");
+        assert!(!manager.has_pane_kind("coolpane"));
     }
 }

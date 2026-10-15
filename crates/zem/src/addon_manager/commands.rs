@@ -125,8 +125,15 @@ impl AddonManager {
             });
         }
 
-        let futures = self.addons.values().map(|entry| {
-            let client = entry.client.clone();
+        let clients: Vec<zem_addon_protocol::JsonClient> = {
+            let state = self.state();
+            state
+                .addons
+                .values()
+                .map(|entry| entry.client.clone())
+                .collect()
+        };
+        let futures = clients.into_iter().map(|client| {
             let event_type = event_type.to_string();
             let payload = payload.clone();
             async move {
@@ -234,22 +241,26 @@ impl AddonManager {
         options_json: &str,
         action: Option<&serde_json::Value>,
     ) -> Result<()> {
-        let entry = self
-            .addons
-            .values()
-            .find(|entry| entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id)
-            .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
-        if !entry
-            .manifest
-            .action
-            .iter()
-            .any(|item| item.id == action_id)
-        {
-            anyhow::bail!("action '{}' not found in addon '{}'", action_id, addon_id);
-        }
+        let manifest_id = {
+            let state = self.state();
+            let entry = state
+                .addons
+                .values()
+                .find(|entry| entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id)
+                .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
+            if !entry
+                .manifest
+                .action
+                .iter()
+                .any(|item| item.id == action_id)
+            {
+                anyhow::bail!("action '{}' not found in addon '{}'", action_id, addon_id);
+            }
+            entry.manifest.id.clone()
+        };
         self.runtime_actions.lock().await.insert(
             (
-                entry.manifest.id.clone(),
+                manifest_id,
                 action_id.to_string(),
                 workspace_id,
             ),
@@ -271,7 +282,9 @@ impl AddonManager {
     }
 
     pub async fn list_addon_meta(&self) -> Vec<AddonMeta> {
-        self.addons
+        let state = self.state();
+        state
+            .addons
             .values()
             .map(|entry| AddonMeta {
                 id: entry.manifest.id.clone(),
@@ -286,8 +299,9 @@ impl AddonManager {
 
     pub async fn get_addon_actions(&self, addon_id: &str, workspace_id: i32) -> Vec<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
+        let state = self.state();
         let entry =
-            match self.addons.values().find(|entry| {
+            match state.addons.values().find(|entry| {
                 entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
             }) {
                 Some(entry) => entry,
@@ -310,7 +324,8 @@ impl AddonManager {
         workspace_id: i32,
     ) -> Option<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let entry = self.addons.values().find(|entry| {
+        let state = self.state();
+        let entry = state.addons.values().find(|entry| {
             entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
         })?;
         let action = entry
@@ -328,7 +343,9 @@ impl AddonManager {
 
     pub async fn get_all_actions(&self, workspace_id: i32) -> HashMap<String, Vec<ActionInfo>> {
         let runtime_actions = self.runtime_actions.lock().await;
-        self.addons
+        let state = self.state();
+        state
+            .addons
             .values()
             .map(|entry| {
                 let actions = entry
@@ -351,7 +368,8 @@ impl AddonManager {
 
     pub async fn get_addon_manifest(&self, addon_id: &str, workspace_id: i32) -> Option<AddonInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        let entry = self.addons.values().find(|entry| {
+        let state = self.state();
+        let entry = state.addons.values().find(|entry| {
             entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
         })?;
         let mut collections: Vec<(String, String)> = entry
@@ -417,7 +435,9 @@ impl AddonManager {
 
     pub async fn list_addons(&self, workspace_id: i32) -> Vec<AddonInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
-        self.addons
+        let state = self.state();
+        state
+            .addons
             .values()
             .map(|entry| {
                 let mut collections: Vec<(String, String)> = entry

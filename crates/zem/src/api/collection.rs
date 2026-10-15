@@ -56,14 +56,13 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
     // Every addon currently loaded by the manager. Collections owned by ids
     // outside this set (folder deleted directly, or the whole addon process
     // vanished) are stale and get pruned after the upserts below.
-    let active_addon_ids: std::collections::HashSet<String> = ctx
-        .addon_manager
-        .addons
-        .values()
+    let loaded_addons = ctx.addon_manager.entries();
+    let active_addon_ids: std::collections::HashSet<String> = loaded_addons
+        .iter()
         .map(|entry| entry.manifest.id.clone())
         .collect();
 
-    for entry in ctx.addon_manager.addons.values() {
+    for entry in loaded_addons.iter() {
         let addon_id = &entry.manifest.id;
         if !crate::addon_manager::AddonManager::is_core_addon(addon_id)
             && !installed.contains(addon_id)

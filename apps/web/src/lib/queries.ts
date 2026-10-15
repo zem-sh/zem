@@ -18,6 +18,7 @@ import {
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { resolvePaneTitle } from './pane-title'
+import { registerPanes } from './pane-setup'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePresenceStore } from '@/store/presence-store'
 
@@ -222,6 +223,9 @@ export function useEventsWatcher() {
               if (eventType === 'addon_list_changed') {
                 qc.invalidateQueries({ queryKey: ['addons'] })
                 qc.invalidateQueries({ queryKey: ['addon-manifest'] })
+                // Hot-reload the pane catalog: re-sync server-declared pane
+                // kinds and load/unload pane bundles without a page reload.
+                void registerPanes()
               }
 
               // Handle collection changes - refresh sidebar collections and pane grouping
