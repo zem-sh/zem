@@ -1,3 +1,5 @@
+use std::io::Write;
+
 use clap::Subcommand;
 use colored::Colorize;
 
@@ -99,8 +101,18 @@ pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
         AddonCommand::Uninstall { id, force } => {
             if !force {
                 println!("{} {}", "Uninstalling addon:".dimmed(), id);
-                println!("{}", "Use --force to skip confirmation".dimmed());
-                return Ok(());
+                print!("{} ", "Continue? [y/N]".bold());
+                std::io::stdout().flush()?;
+
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer)?;
+                match answer.trim().to_ascii_lowercase().as_str() {
+                    "y" | "yes" => {}
+                    _ => {
+                        println!("{}", "Aborted.".dimmed());
+                        return Ok(());
+                    }
+                }
             }
 
             let resp = client
