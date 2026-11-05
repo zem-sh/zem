@@ -1,5 +1,5 @@
 import { memo, Suspense, lazy } from 'react'
-import { paneRegistry } from './registry'
+import { useRegisteredPane } from './use-registry'
 import type { PaneAppTheme } from './types'
 
 interface PaneViewRendererProps {
@@ -12,7 +12,9 @@ interface PaneViewRendererProps {
 }
 
 export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, sessionId, params, theme }: PaneViewRendererProps) {
-  const descriptor = paneRegistry.get(kind)
+  // Panes register asynchronously (the core extension is imported after boot),
+  // so the renderer must observe the registry rather than read it once.
+  const descriptor = useRegisteredPane(kind)
   const componentKey = `${paneId}`
 
   if (!descriptor) {

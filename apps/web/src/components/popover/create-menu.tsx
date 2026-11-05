@@ -13,7 +13,7 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
-import { paneRegistry } from '@zem-sh/pane'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { createProject, useCreateTab } from '@/lib/queries'
@@ -31,7 +31,7 @@ export function CreateMenu() {
   const project = projects[focusedWs]
   const activeTab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
   const defaultProjectName = `Untitled ${projects.length + 1}`
-  const allPanes = paneRegistry.getAll()
+  const allPanes = useRegisteredPanes()
 
   const handleQuickProject = useCallback(async () => {
     await createProject(defaultProjectName)

@@ -11,6 +11,7 @@ import { TextEditDialog } from '@/lib/text-edit-dialog';
 import { KeyCaptureDialog } from '@/components/key-capture-dialog';
 import { PendingSequenceIndicator } from '@/components/pending-sequence-indicator';
 import { FlashMode } from '@/components/flash-mode';
+import { CoreMissingNotice } from '@/components/core-missing-notice';
 import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
@@ -79,6 +80,7 @@ export function RootLayout() {
       <ContextMenu />
       <PendingSequenceIndicator />
       <FlashMode />
+      {!isEmpty && <CoreMissingNotice />}
     </div>
   )
 }

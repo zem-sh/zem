@@ -1,58 +1,774 @@
-id               = "com.rendinjast.browser"
-name             = "browser"
+id               = "sh.zem.base"
+name             = "base"
 version          = "1.0.0"
-description      = "Browser webview pane with history, bookmarks and devtools"
+description      = "Zem base panes: terminal, explorer, stats, version control, notes and status items"
 author           = "zem"
 min_zem_version = "0.1.0"
 platforms        = ["macos", "linux"]
 
 [[pane]]
-name = "browser"
-icon = "nerd:globe"
-collection = "browser"
+name = "terminal"
+icon = "nerd:terminal"
+
+[[pane.mutation]]
+name = "kill"
+
+[[pane]]
+name = "explorer"
+icon = "nerd:folder-open"
 
 [[pane.query]]
-name = "get_state"
+name = "list_directory"
 
 [[pane.query]]
-name = "get_bookmarks"
+name = "read_file"
 
 [[pane.query]]
-name = "get_proxy_info"
+name = "read_file_bytes"
+
+[[pane.query]]
+name = "search_dirs"
+
+[[pane.query]]
+name = "get_home_dir"
+
+[[pane.query]]
+name = "get_saved_connections"
 
 [[pane.mutation]]
-name = "navigate"
+name = "write_file"
 
 [[pane.mutation]]
-name = "save_scroll"
+name = "create_directory"
 
 [[pane.mutation]]
-name = "set_title"
+name = "delete_entry"
 
 [[pane.mutation]]
-name = "add_bookmark"
+name = "rename_entry"
 
 [[pane.mutation]]
-name = "remove_bookmark"
+name = "save_connections"
+
+[[pane.mutation]]
+name = "save_state"
+
+[[pane]]
+name = "general"
+icon = "nerd:server"
+
+[[pane.query]]
+name = "is_ok"
+
+[[pane]]
+name = "stats"
+icon = "nerd:chart-line"
+
+[[pane.query]]
+name = "get_stats"
+
+[[pane.query]]
+name = "get_processes"
+
+[[pane.query]]
+name = "process_details"
+
+[[pane.query]]
+name = "status"
+
+[[pane.mutation]]
+name = "kill_process"
+
+[[pane]]
+name = "version-control"
+icon = "nerd:code-branch"
+
+[[pane.query]]
+name = "get_status"
+
+[[pane.query]]
+name = "get_log"
+
+[[pane.query]]
+name = "get_diff"
+
+[[pane.query]]
+name = "get_diff_stats"
+
+[[pane.query]]
+name = "get_file_contents"
+
+[[pane.query]]
+name = "get_conflict_file"
+
+[[pane.query]]
+name = "list_branches"
+
+[[pane.query]]
+name = "get_stashes"
+
+[[pane.query]]
+name = "github_status"
+
+[[pane.query]]
+name = "github_pulls"
+
+[[pane.query]]
+name = "github_issues"
+
+[[pane.query]]
+name = "github_pull_details"
+
+[[pane.mutation]]
+name = "stage_file"
+
+[[pane.mutation]]
+name = "unstage_file"
+
+[[pane.mutation]]
+name = "stage_all"
+
+[[pane.mutation]]
+name = "unstage_all"
+
+[[pane.mutation]]
+name = "discard_file"
+
+[[pane.mutation]]
+name = "commit"
+
+[[pane.mutation]]
+name = "resolve_conflict"
+
+[[pane.mutation]]
+name = "create_branch"
+
+[[pane.mutation]]
+name = "checkout_branch"
+
+[[pane.mutation]]
+name = "delete_branch"
+
+[[pane.mutation]]
+name = "push"
+
+[[pane.mutation]]
+name = "pull"
+
+[[pane.mutation]]
+name = "fetch"
+
+[[pane.mutation]]
+name = "create_stash"
+
+[[pane.mutation]]
+name = "pop_stash"
+
+[[pane.mutation]]
+name = "drop_stash"
+
+[[pane.mutation]]
+name = "github_create_pr"
+
+[[pane.mutation]]
+name = "github_update_pr"
+
+[[pane.mutation]]
+name = "github_merge_pr"
+
+[[pane.mutation]]
+name = "github_checkout_pr"
+
+[[pane.mutation]]
+name = "github_set_token"
+
+[[pane.mutation]]
+name = "github_clear_token"
+
+[[pane]]
+name = "notes"
+icon = "nerd:note-sticky"
+
+[[pane.query]]
+name = "context"
+
+[[pane.query]]
+name = "list_notes"
+
+[[pane.query]]
+name = "read_note"
+
+[[pane.mutation]]
+name = "save_note"
+
+[[pane.mutation]]
+name = "delete_note"
+
+[[pane.mutation]]
+name = "rename_note"
+
+[[pane.mutation]]
+name = "save_state"
 
 [[collection]]
-id = "browser"
-name = "Browsers"
+id = "agent"
+name = "Agents"
+
+[[collection]]
+id = "Explorer"
+
+[[collection]]
+id = "Notes"
+
+[[event]]
+type = "cwd_changed"
+
+[[event]]
+type = "project_cwd_changed"
+
+[[event]]
+type = "file_changed"
+
+[[event]]
+type = "server_stopped"
+
+[[event]]
+type = "settings_changed"
 
 [[action]]
-id = "open_url"
+id = "server_time"
 executable = true
+title = "Server Time"
+icon = "nerd:clock"
+description = "Current server time"
+
+[[action]]
+id = "server_date"
+executable = true
+title = "Server Date"
+icon = "nerd:calendar"
+description = "Current server date"
+
+[[action]]
+id = "current_dir"
 requires_write = false
-title = "Open URL…"
-icon = "nerd:globe"
-description = "Open a URL in a new browser pane"
+title = "Current Directory"
+icon = "nerd:folder"
+description = "Current working directory of the focused project"
+location = "statusbar-left"
+
+[[action]]
+id = "git_branch"
+executable = true
+title = "Git Branch"
+icon = "nerd:code-branch"
+description = "Current git branch name"
 location = "statusbar-right"
 
 [[action]]
-id = "browser_new"
+id = "git_changes"
 executable = true
 requires_write = false
-title = "New Browser Pane"
-icon = "nerd:globe"
-description = "Open a blank browser pane"
+title = "Git Changes"
+icon = "nerd:pencil"
+description = "Number of uncommitted changes"
 location = "statusbar-right"
+
+[[action]]
+id = "git_remote_status"
+title = "Remote Status"
+icon = "nerd:cloud-upload-alt"
+description = "Ahead/behind vs upstream branch"
+location = "statusbar-right"
+
+[[action]]
+id = "open_note"
+executable = true
+requires_write = false
+title = "Open Note"
+icon = "nerd:note-sticky"
+description = "Open a saved note"
+location = "statusbar-right"
+
+[[action]]
+id = "agents"
+requires_write = false
+title = "Agents"
+icon = "nerd:robot"
+description = "Running coding agents — click to jump to the pane"
+location = "statusbar-left"
+
+[[config]]
+name = "time_format"
+label = "Time Format"
+type = "string"
+default = "24h"
+description = "Choose between 12h and 24h time format"
+
+[[config.choice]]
+value = "24h"
+label = "24 Hour"
+
+[[config.choice]]
+value = "12h"
+label = "12 Hour (AM/PM)"
+
+[[config]]
+name = "date_format"
+label = "Date Format"
+type = "string"
+default = "long"
+description = "Choose date format"
+
+[[config.choice]]
+value = "long"
+label = "Long (2024-01-20 Saturday)"
+
+[[config.choice]]
+value = "short"
+label = "Short (01/20)"
+
+[[config.choice]]
+value = "iso"
+label = "ISO (2024-01-20)"
+
+[[config]]
+name = "max_scrollback_size"
+label = "Max Scrollback Size (MB)"
+type = "number"
+default = "10"
+description = "Maximum scrollback buffer size in megabytes. Default is 10MB."
+
+[[config]]
+name = "autosave_interval_seconds"
+label = "Scrollback Autosave Interval (s)"
+type = "number"
+default = "10"
+description = "How often to save terminal scrollback to disk. Default is 10 seconds."
+
+[[config]]
+name = "temp_cwd"
+label = "Use git repo name for title"
+type = "boolean"
+default = "false"
+description = "When enabled, a pane inside a git repository shows the repo name (e.g. `zem`) in its title instead of the folder name. Default is false."
+
+[[config]]
+name = "notify_duration_seconds"
+label = "Completion Notification Threshold (s)"
+type = "number"
+default = "30"
+description = "Commands running at least this many seconds get a completion notification. Quicker commands never notify. Default is 30."
+
+[[config]]
+name = "notify_success"
+label = "Notify on Successful Commands"
+type = "boolean"
+default = "false"
+description = "Send a success notification when a command finishes successfully after the threshold above. Default is false."
+
+[[config]]
+name = "agents.enabled"
+label = "Detect coding agents"
+type = "boolean"
+default = "true"
+description = "Master switch for coding agent detection. When off, agents are not detected and panes leave the Agents collection."
+
+[[config]]
+name = "agents.pi.enabled"
+label = "Detect Pi"
+type = "boolean"
+default = "true"
+description = "Enable detection for Pi. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.pi.blocked"
+label = "Pi — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Pi is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.pi.error"
+label = "Pi — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Pi failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.claude.enabled"
+label = "Detect Claude Code"
+type = "boolean"
+default = "true"
+description = "Enable detection for Claude Code. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.claude.blocked"
+label = "Claude Code — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Claude Code is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.claude.error"
+label = "Claude Code — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Claude Code failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.codex.enabled"
+label = "Detect Codex"
+type = "boolean"
+default = "true"
+description = "Enable detection for Codex. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.codex.blocked"
+label = "Codex — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Codex is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.codex.error"
+label = "Codex — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Codex failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.gemini.enabled"
+label = "Detect Gemini CLI"
+type = "boolean"
+default = "true"
+description = "Enable detection for Gemini CLI. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.gemini.blocked"
+label = "Gemini CLI — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Gemini CLI is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.gemini.error"
+label = "Gemini CLI — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Gemini CLI failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.cursor.enabled"
+label = "Detect Cursor"
+type = "boolean"
+default = "true"
+description = "Enable detection for Cursor. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.cursor.blocked"
+label = "Cursor — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Cursor is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.cursor.error"
+label = "Cursor — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Cursor failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.devin.enabled"
+label = "Detect Devin"
+type = "boolean"
+default = "true"
+description = "Enable detection for Devin. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.devin.blocked"
+label = "Devin — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Devin is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.devin.error"
+label = "Devin — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Devin failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.agy.enabled"
+label = "Detect Antigravity"
+type = "boolean"
+default = "true"
+description = "Enable detection for Antigravity. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.agy.blocked"
+label = "Antigravity — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Antigravity is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.agy.error"
+label = "Antigravity — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Antigravity failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.cline.enabled"
+label = "Detect Cline"
+type = "boolean"
+default = "true"
+description = "Enable detection for Cline. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.cline.blocked"
+label = "Cline — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Cline is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.cline.error"
+label = "Cline — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Cline failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.omp.enabled"
+label = "Detect OMP"
+type = "boolean"
+default = "true"
+description = "Enable detection for OMP. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.omp.blocked"
+label = "OMP — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean OMP is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.omp.error"
+label = "OMP — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean OMP failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.mastracode.enabled"
+label = "Detect Mastra Code"
+type = "boolean"
+default = "true"
+description = "Enable detection for Mastra Code. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.mastracode.blocked"
+label = "Mastra Code — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Mastra Code is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.mastracode.error"
+label = "Mastra Code — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Mastra Code failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.opencode.enabled"
+label = "Detect OpenCode"
+type = "boolean"
+default = "true"
+description = "Enable detection for OpenCode. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.opencode.blocked"
+label = "OpenCode — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean OpenCode is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.opencode.error"
+label = "OpenCode — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean OpenCode failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.copilot.enabled"
+label = "Detect GitHub Copilot"
+type = "boolean"
+default = "true"
+description = "Enable detection for GitHub Copilot. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.copilot.blocked"
+label = "GitHub Copilot — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean GitHub Copilot is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.copilot.error"
+label = "GitHub Copilot — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean GitHub Copilot failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kimi.enabled"
+label = "Detect Kimi Code"
+type = "boolean"
+default = "true"
+description = "Enable detection for Kimi Code. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.kimi.blocked"
+label = "Kimi Code — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kimi Code is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kimi.error"
+label = "Kimi Code — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kimi Code failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kiro.enabled"
+label = "Detect Kiro"
+type = "boolean"
+default = "true"
+description = "Enable detection for Kiro. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.kiro.blocked"
+label = "Kiro — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kiro is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kiro.error"
+label = "Kiro — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kiro failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.droid.enabled"
+label = "Detect Droid"
+type = "boolean"
+default = "true"
+description = "Enable detection for Droid. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.droid.blocked"
+label = "Droid — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Droid is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.droid.error"
+label = "Droid — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Droid failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.amp.enabled"
+label = "Detect Amp"
+type = "boolean"
+default = "true"
+description = "Enable detection for Amp. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.amp.blocked"
+label = "Amp — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Amp is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.amp.error"
+label = "Amp — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Amp failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.grok.enabled"
+label = "Detect Grok"
+type = "boolean"
+default = "true"
+description = "Enable detection for Grok. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.grok.blocked"
+label = "Grok — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Grok is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.grok.error"
+label = "Grok — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Grok failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.hermes.enabled"
+label = "Detect Hermes"
+type = "boolean"
+default = "true"
+description = "Enable detection for Hermes. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.hermes.blocked"
+label = "Hermes — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Hermes is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.hermes.error"
+label = "Hermes — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Hermes failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kilo.enabled"
+label = "Detect Kilo Code"
+type = "boolean"
+default = "true"
+description = "Enable detection for Kilo Code. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.kilo.blocked"
+label = "Kilo Code — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kilo Code is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.kilo.error"
+label = "Kilo Code — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Kilo Code failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.qodercli.enabled"
+label = "Detect Qoder"
+type = "boolean"
+default = "true"
+description = "Enable detection for Qoder. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.qodercli.blocked"
+label = "Qoder — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Qoder is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.qodercli.error"
+label = "Qoder — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Qoder failed. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.maki.enabled"
+label = "Detect Maki"
+type = "boolean"
+default = "true"
+description = "Enable detection for Maki. Disable to ignore it in the Agents collection."
+
+[[config]]
+name = "agents.maki.blocked"
+label = "Maki — waiting markers"
+type = "string"
+description = "Comma-separated output phrases that mean Maki is waiting for your input. Empty uses built-in defaults."
+
+[[config]]
+name = "agents.maki.error"
+label = "Maki — error markers"
+type = "string"
+description = "Comma-separated output phrases that mean Maki failed. Empty uses built-in defaults."

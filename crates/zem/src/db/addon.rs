@@ -360,10 +360,10 @@ mod tests {
             .await
             .unwrap();
 
-        // Reconcile with only the surviving addon active. The core terminal
-        // addon is seeded by a migration (com.zem.terminal:agent + its rule);
-        // core ids are never pruned, so even though com.zem.terminal is not in
-        // the active set here, its seeded collection must survive.
+        // Reconcile with only the surviving addon active. The core addon is
+        // seeded by a migration (sh.zem.base:agent + its rule); core ids are
+        // never pruned, so even though sh.zem.base is not in the active set
+        // here, its seeded collection must survive.
         let active: std::collections::HashSet<String> =
             std::collections::HashSet::from(["com.example.here".to_string()]);
         let pruned = db.prune_stale_addon_collections(&active).await.unwrap();
@@ -374,9 +374,9 @@ mod tests {
         // is cleared; the seeded core collection is untouched.
         assert!(db.get_collection("com.example.gone:Gone").await.unwrap().is_none());
         assert!(db.get_collection("com.example.here:Here").await.unwrap().is_some());
-        assert!(db.get_collection("com.zem.terminal:agent").await.unwrap().is_some());
+        assert!(db.get_collection("sh.zem.base:agent").await.unwrap().is_some());
         assert_eq!(
-            db.list_collection_rules("com.zem.terminal:agent")
+            db.list_collection_rules("sh.zem.base:agent")
                 .await
                 .unwrap()
                 .len(),

@@ -72,7 +72,7 @@ export class KeybindingRegistry {
   }
 
   /** Remove every binding whose id starts with prefix. Handy for addons:
-   *  `unregisterSource('addon:stats-pane')`. */
+   *  `unregisterByPrefix('addon:base')`. */
   unregisterByPrefix(prefix: string): number {
     let n = 0
     const toRemove: string[] = []

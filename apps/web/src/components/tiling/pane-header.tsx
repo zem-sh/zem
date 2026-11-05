@@ -3,8 +3,9 @@ import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
-import { paneRegistry } from '../pane-views'
+import { useRegisteredPanes } from '@zem-sh/pane'
 import { GripVertical, X, ChevronDown, Columns, Rows } from 'lucide-react'
+import { Square } from '@mynaui/icons-react'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -28,7 +29,7 @@ export function PaneHeader({
   // The displayed name comes fully resolved from the server (resolved_name);
   // the pane kind is the only fallback.
   const title = resolvePaneTitle(pane)
-  const allPanes = paneRegistry.getAll()
+  const allPanes = useRegisteredPanes()
 
   const handleNewPane = (kind: string) => {
     if (viewer) return
@@ -68,8 +69,8 @@ export function PaneHeader({
             updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})
           }}
         >
-          <div className="size-5 flex items-center justify-center hover:bg-secondary rounded cursor-pointer">
-            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} className='size-3.5' />
+          <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
+            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={Square} className='size-4' />
           </div>
         </IconPicker>
 

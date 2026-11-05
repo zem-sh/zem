@@ -54,6 +54,32 @@ impl RegistryClient {
         Ok(release)
     }
 
+    /// List a repository's releases (newest first, up to 100 — GitHub's max
+    /// per page). Used to pick the release that matches the server's own
+    /// version line when a repo publishes several major series.
+    pub async fn fetch_releases(&self, owner: &str, repo: &str) -> Result<Vec<GitHubRelease>> {
+        let url = format!(
+            "https://api.github.com/repos/{}/{}/releases?per_page=100",
+            owner, repo
+        );
+
+        let resp = self
+            .http_client
+            .get(&url)
+            .header("User-Agent", "zem-addon-manager")
+            .header("Accept", "application/vnd.github.v3+json")
+            .send()
+            .await?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(anyhow!("Failed to list releases: {} - {}", status, body));
+        }
+
+        Ok(resp.json().await?)
+    }
+
     pub fn find_platform_asset<'a>(
         &self,
         release: &'a GitHubRelease,

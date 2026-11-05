@@ -12,12 +12,14 @@ import {
   setPaneConfigHelpers,
 } from './pane-runtime'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
-import type { AddonError } from './api/types'
+import { usePaneStatusStore } from '@/store/pane-status-store'
+import { canInstallCoreExtension, installCoreExtension } from './platform'
+import type { AddonError, AddonMeta } from './api/types'
 
 /**
  * Bootstrap the pane system for the active server. Pane renderers are NOT
- * imported statically — they are installed as extensions on the server
- * (~/.zem/extensions) and loaded at runtime through the extension API.
+ * imported statically — the host serves them from ~/.zem/extensions and the
+ * web app loads the core bundle at runtime (see pane-runtime.ts).
  */
 let cleanupBaseUrlListeners: (() => void) | undefined
 let cleanupWorkspaceSubscription: (() => void) | undefined
@@ -35,35 +37,44 @@ function isCurrentServer(expected: ServerConfig | undefined): boolean {
     && current.uuid === expected.uuid
 }
 
-async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefined, generation: number): Promise<boolean> {
+async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefined, generation: number): Promise<AddonMeta[] | null> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
+    if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return null
     try {
       const addons = await addonApi.listInstalled()
       // A server switch or newer bootstrap may have happened while the
       // request was in flight. Never publish an old response.
-      if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
+      if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return null
       paneRegistry.setServerKinds(addons.flatMap(addon => addon.panes ?? []))
-      return true
+      return addons
     } catch {
       if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)))
     }
   }
-  return false
+  return null
 }
 
 export async function syncServerPaneKinds(expectedServer?: ServerConfig): Promise<boolean> {
   const generation = ++paneBootstrapGeneration
-  return syncPaneKindsForGeneration(expectedServer, generation)
+  return await syncPaneKindsForGeneration(expectedServer, generation) !== null
 }
 
 export async function registerPanes(expectedServer?: ServerConfig): Promise<boolean> {
   const generation = ++paneBootstrapGeneration
+  // A fresh bootstrap re-evaluates the core; hide any previous notice until the
+  // catalog and bundle have been checked again.
+  usePaneStatusStore.getState().setStatus('unknown')
   // Invalidate descriptors from a previous server before switching catalogs.
   // A failed fetch must not leave the old server's pane kinds advertised.
   if (expectedServer && isCurrentServer(expectedServer)) paneRegistry.setServerKinds([])
-  if (!await syncPaneKindsForGeneration(expectedServer, generation)) return false
+  const addons = await syncPaneKindsForGeneration(expectedServer, generation)
+  if (!addons) return false
   if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
+
+  // The server treats `sh.zem.base` as its built-in core addon and is the only
+  // source of the pane catalog. Without it the server declares no panes, so the
+  // workspace would render empty; surface that instead of failing silently.
+  const coreAddonPresent = addons.some(addon => addon.is_core)
 
   // Inject shared runtime deps first; they are applied to each pane module as
   // it loads (and re-applied on every change below).
@@ -86,16 +97,23 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   setPaneConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
   setPaneUserUuid(getCurrentUserUuid())
 
-  // Load pane renderers dynamically from the server's extension catalog. Each
-  // extension bundle self-registers into the shared pane registry.
-  await loadPaneExtensions()
-  if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
-
   // Relay base URL changes to pane modules (WebSocket connections etc.). The
-  // listener replays the current URL immediately, which is important because
-  // WorkspaceLoader initializes the URL before this server-dependent setup.
+  // listener replays the current URL immediately, so the pane runtime knows the
+  // server address before the core extension bundle is loaded below.
   cleanupBaseUrlListeners?.()
   cleanupBaseUrlListeners = onBaseUrlChange(url => setPaneServerUrl(url))
+
+  // Load the core pane extension bundle; it self-registers every pane it ships
+  // into the shared pane registry. When the server declares the core panes but
+  // the bundle cannot be served, the host is missing the extension.
+  const coreExtensionLoaded = await loadPaneExtensions()
+  if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
+
+  usePaneStatusStore.getState().setStatus(
+    coreAddonPresent
+      ? (coreExtensionLoaded ? 'ok' : 'core-extension-missing')
+      : 'core-addon-missing',
+  )
 
   // Relay active workspace so panes can send workspace_id with addon commands
   // (the backend rejects commands from workspace viewers). Replace the old
@@ -114,4 +132,40 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   syncRegisteredPaneConfigs()
 
   return true
+}
+
+/**
+ * Re-run the pane bootstrap for the active server. Used by the "core missing"
+ * notice to retry once the addon appears or the server is reachable again.
+ */
+export async function retryCorePaneSystem(): Promise<void> {
+  await registerPanes()
+}
+
+/**
+ * Download the core pane extension through the host, then retry the bootstrap
+ * so its panes register. The desktop shell uses IPC; a web host (e.g. the Vite
+ * dev server) exposes an install endpoint. A host that can do neither reports a
+ * clear error instead of pretending to install.
+ */
+export async function installCoreExtensionAndReload(): Promise<void> {
+  const store = usePaneStatusStore.getState()
+  store.setError(null)
+
+  if (!canInstallCoreExtension()) {
+    store.setError('This host cannot install extensions. Place the core bundle in ~/.zem/extensions/sh.zem.base.')
+    return
+  }
+
+  store.setInstalling(true)
+  try {
+    await installCoreExtension()
+  } catch (err) {
+    store.setError(err instanceof Error ? err.message : String(err))
+    store.setInstalling(false)
+    return
+  }
+  store.setInstalling(false)
+
+  await registerPanes()
 }

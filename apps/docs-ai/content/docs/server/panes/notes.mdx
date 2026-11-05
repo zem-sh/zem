@@ -6,7 +6,7 @@ icon: FileText
 
 import { PaneImage } from '@/components/pane-image';
 
-`com.zem.notes` provides the `notes` pane kind: minimal Markdown notes with **Vim editing**, stored in the database (or on disk), and organized through the `Notes` collection.
+`sh.zem.base` provides the `notes` pane kind: minimal Markdown notes with **Vim editing**, stored in the database (or on disk), and organized through the `Notes` collection.
 
 <PaneImage label="Notes pane" />
 
@@ -41,7 +41,7 @@ import { PaneImage } from '@/components/pane-image';
 ### Example — save a note
 
 ```bash
-curl -X POST http://127.0.0.1:50051/api/addon/com.zem.notes/mutations/save_note \
+curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/mutations/save_note \
   -H "X-User-UUID: <uuid>" \
   -H "Content-Type: application/json" \
   -d '{"pane_id": 8, "params": "{\"storage\": \"database\", \"noteId\": \"abc\", \"name\": \"Ideas\", \"content\": \"# Ideas\\n\\n- ship it\"}"}'

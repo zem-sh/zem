@@ -1,9 +1,9 @@
 pub mod addon_manager;
 pub mod api;
+pub mod bootstrap;
 pub mod commands;
 pub mod constant;
 pub mod db;
-pub mod extensions;
 pub mod file_watcher;
 pub mod layout;
 pub mod pane_addon;

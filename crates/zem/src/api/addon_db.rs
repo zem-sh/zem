@@ -876,10 +876,10 @@ async fn handle_update_action(
         .cloned()
         .unwrap_or(serde_json::Value::Null);
 
-    // Addons are spawned with ADDON_ID = manifest short key (e.g. "general"),
+    // Addons are spawned with ADDON_ID = manifest short key (e.g. "base"),
     // so `set_action` broadcasts arrive with the short key. The frontend matches
     // action updates against the positions table, which stores the canonical
-    // manifest id (e.g. "com.zem.general"). Resolve the canonical id here so the
+    // manifest id (e.g. "sh.zem.base"). Resolve the canonical id here so the
     // broadcast payload matches what the frontend filters on.
     let canonical_id = addon_manager
         .entry_for_id(&addon_id)

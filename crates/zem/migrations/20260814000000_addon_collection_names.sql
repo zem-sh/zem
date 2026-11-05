@@ -2,9 +2,9 @@
 -- were propagated to the collections registry.
 UPDATE collections
 SET name = CASE
-    WHEN id = 'com.zem.explorer:Explorer' THEN 'Explorer'
-    WHEN id = 'com.zem.notes:Notes' THEN 'Notes'
-    WHEN id = 'com.zem.terminal:agent' THEN 'Agents'
+    WHEN id = 'sh.zem.base:Explorer' THEN 'Explorer'
+    WHEN id = 'sh.zem.base:Notes' THEN 'Notes'
+    WHEN id = 'sh.zem.base:agent' THEN 'Agents'
     WHEN (name IS NULL OR trim(name) = '') THEN COALESCE(source_id, id)
     ELSE name
 END,
@@ -14,8 +14,8 @@ WHERE managed_by = 'addon'
     name IS NULL
     OR trim(name) = ''
     OR id IN (
-      'com.zem.explorer:Explorer',
-      'com.zem.notes:Notes',
-      'com.zem.terminal:agent'
+      'sh.zem.base:Explorer',
+      'sh.zem.base:Notes',
+      'sh.zem.base:agent'
     )
   );

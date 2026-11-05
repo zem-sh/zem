@@ -3,7 +3,7 @@ import { Plus, Trash2, Package, Terminal, FolderTree, BarChart3, Square } from '
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { paneRegistry } from '@zem-sh/pane'
+import { useRegisteredPanes } from '@zem-sh/pane'
 import { installPane, uninstallPane, getInstalledPanes, getPersistedPanes, type PersistedPane } from '@/lib/pane-loader'
 import { useToast } from '@/components/toast-provider'
 import { LoadingIndicator } from '@/components/loading-indicator'
@@ -46,7 +46,7 @@ export function PaneMarketplace() {
   const [uninstalling, setUninstalling] = useState(false)
 
   const loadedPaneNames = new Set(getInstalledPanes().map(p => p.packageName))
-  const registeredPanes = useMemo(() => paneRegistry.getAll(), [])
+  const registeredPanes = useRegisteredPanes()
   const extraPanes = useMemo(
     () => registeredPanes.filter(p => !BUILT_IN_KINDS.has(p.kind)),
     [registeredPanes],

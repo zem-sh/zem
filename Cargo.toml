@@ -5,12 +5,6 @@ members = [
     "apps/tray",
     "crates/zem-addon-protocol",
     "crates/zem-addon-sdk",
-    "addons/general",
-    "addons/stats",
-    "addons/terminal",
-    "addons/version-control",
-    "addons/explorer",
-    "addons/notes",
     "apps/app/src-tauri",
 ]
 

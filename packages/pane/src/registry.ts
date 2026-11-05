@@ -5,6 +5,10 @@ class PaneRegistry {
   private listeners = new Set<() => void>()
   /** Server-declared pane kinds. Empty until the server catalog is synced. */
   private serverKinds = new Set<string>()
+  /** Bumped on every mutation so React can detect changes in O(1). */
+  private version = 0
+  /** Cached array snapshot; invalidated on mutation. */
+  private snapshot: PaneDescriptor[] | null = null
 
   register(descriptor: PaneDescriptor): void {
     // A frontend package may describe a pane, but it cannot make that kind
@@ -53,7 +57,20 @@ class PaneRegistry {
   }
 
   private emit(): void {
+    this.version += 1
+    this.snapshot = null
     for (const listener of this.listeners) listener()
+  }
+
+  /** Monotonic revision, suitable as a `useSyncExternalStore` snapshot. */
+  getVersion(): number {
+    return this.version
+  }
+
+  /** Stable array snapshot for `useSyncExternalStore`; changes only on mutation. */
+  getSnapshot(): PaneDescriptor[] {
+    if (!this.snapshot) this.snapshot = Array.from(this.panes.values())
+    return this.snapshot
   }
 
   get(kind: string): PaneDescriptor | undefined {

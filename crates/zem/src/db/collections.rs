@@ -245,9 +245,9 @@ impl super::Database {
     /// that set is deleted (cascading rules/overrides/pane memberships, plus
     /// the legacy `panes.collection` cleanup).
     ///
-    /// Core addon ids (`com.zem.*`) are never pruned: they cannot be
+    /// The core addon (`sh.zem.base`) is never pruned: it cannot be
     /// uninstalled, so a missing id here means a transient load failure — and
-    /// their migration-seeded collections (e.g. the terminal "Agents" row and
+    /// its migration-seeded collections (e.g. the terminal "Agents" row and
     /// its rule) must not be destroyed by a flaky boot.
     /// Returns the number of addon ids whose collections were removed.
     pub async fn prune_stale_addon_collections(

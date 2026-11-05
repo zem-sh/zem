@@ -195,6 +195,8 @@ export interface AddonMeta {
   description: string
   author: string
   panes: string[]
+  /** The addon the server treats as built-in core; cannot be removed. */
+  is_core: boolean
   /** Install source; absent for builtin (core) addons. */
   source?: string
   source_url?: string

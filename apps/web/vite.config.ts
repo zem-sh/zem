@@ -2,19 +2,29 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path"
 import { homedir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import { connectionsInjectPlugin } from './src/lib/vite-connections-plugin'
+import { extensionsGatewayPlugin } from './src/lib/vite-extensions-plugin'
 import { isSharedExternal, SHARED_SPECS } from '../../scripts/shared-runtime.mjs'
 
 const __dirname_var = path.dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = path.resolve(__dirname_var, '..', '..')
 
-// Built-in pane bundles (`pnpm build:panes` → ~/.zem/extensions/<id>/index.js).
-// In dev they are served through Vite's /@fs transform; the shared-runtime
-// plugin below redirects their bare externals to the app's own instances, so
-// pane and app share one React, one paneRegistry, and the bundles add no new
+// The dev host installs the core extension from the release matching this
+// client's major version (same rule as the server/desktop installers).
+const zemMajor = Number.parseInt(
+  JSON.parse(readFileSync(path.join(__dirname_var, 'package.json'), 'utf8')).version,
+  10,
+) || 0
+
+// Core extension bundles live in ~/.zem/extensions (installed by the host from
+// github.com/zem-sh/base). The dev gateway plugin serves that dir under
+// /__zem/extensions/*, delegating JS to Vite's /@fs transform; the shared-runtime
+// plugin below redirects the bundle's bare externals to the app's own instances,
+// so pane and app share one React, one paneRegistry, and the bundle adds no new
 // deps for the optimizer to discover.
 const extensionsDir = path.join(homedir(), '.zem', 'extensions')
 const APP_MAIN = path.resolve(__dirname, 'src/main.tsx')
@@ -39,11 +49,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     connectionsInjectPlugin(),
+    extensionsGatewayPlugin(extensionsDir, zemMajor),
     sharedRuntimePlugin(),
   ],
-  define: {
-    __ZEM_EXTENSIONS_DIR__: JSON.stringify(extensionsDir),
-  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -53,7 +61,13 @@ export default defineConfig({
   optimizeDeps: {
     // Pre-bundle the shared runtime so pane bundles never trigger lazy
     // dependency discovery (which would full-reload the page).
-    include: SHARED_SPECS,
+    //
+    // @zem-sh/pane is a linked workspace package: prebundling it freezes the
+    // source in the dep-optimizer cache, so edits to pane source would keep
+    // serving the stale prebundle. Let Vite serve it as source instead — the
+    // app imports it at boot, so loading an extension adds no new discovery,
+    // and app + extension still resolve the same module instance.
+    include: SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane'),
   },
   clearScreen: false,
   build: {

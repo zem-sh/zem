@@ -65,8 +65,8 @@ pub async fn list_addons(
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     let addons = ctx.addon_manager.list_addon_meta().await;
 
-    // Registry rows carry where an addon came from. Addons without a row are
-    // builtin (core), which the client treats as non-removable.
+    // Registry rows carry where an addon came from. `is_core` marks the addon
+    // the server treats as built-in: the client hides update/uninstall for it.
     let registry: std::collections::HashMap<String, AddonRegistryEntry> = ctx
         .db
         .get_installed_addons()
@@ -86,6 +86,7 @@ pub async fn list_addons(
                 "description": a.description,
                 "author": a.author,
                 "panes": a.panes,
+                "is_core": crate::addon_manager::AddonManager::is_core_addon(&a.id),
                 "source": registry_entry.map(|entry| entry.source.clone()),
                 "source_url": registry_entry.map(|entry| entry.source_url.clone()),
             })

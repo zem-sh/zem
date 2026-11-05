@@ -252,9 +252,9 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
     paneGroups.get(pane)!.push(operation)
   }
 
-  // Core addons ship with the server and have no install source; only
+  // The core addon ships with the server and has no install source; only
   // registry-installed (third-party) addons can be updated or removed.
-  const canManage = !addon.id.startsWith('com.zem.') && !!addon.source && addon.source !== 'builtin'
+  const canManage = !addon.is_core && !!addon.source && addon.source !== 'builtin'
 
   const handleUpdate = async () => {
     setUpdating(true)

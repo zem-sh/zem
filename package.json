@@ -4,7 +4,6 @@
   "scripts": {
     "dev": "pnpm --filter zem dev",
     "build": "pnpm build:vendor && pnpm --filter zem build",
-    "build:panes": "node scripts/build-panes.mjs",
     "build:vendor": "node scripts/build-vendor.mjs",
     "build:tray": "cargo build -p zem-tray",
     "tauri:dev": "pnpm --filter @zem/app tauri dev",

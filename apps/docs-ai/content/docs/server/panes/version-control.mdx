@@ -6,7 +6,7 @@ icon: GitBranch
 
 import { PaneImage } from '@/components/pane-image';
 
-`com.zem.version-control` provides the `version-control` pane kind plus live status-bar actions. Everything is driven by the server-side file watcher: any file change or meaningful git state change (commits, stashes, branch switches) re-fetches status automatically.
+`sh.zem.base` provides the `version-control` pane kind plus live status-bar actions. Everything is driven by the server-side file watcher: any file change or meaningful git state change (commits, stashes, branch switches) re-fetches status automatically.
 
 <PaneImage label="Version control pane" />
 
@@ -66,7 +66,7 @@ import { PaneImage } from '@/components/pane-image';
 ### Example — check the status of a repo
 
 ```bash
-curl -X POST http://127.0.0.1:50051/api/addon/com.zem.version-control/queries/get_status \
+curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/queries/get_status \
   -H "X-User-UUID: <uuid>" \
   -H "Content-Type: application/json" \
   -d '{"pane_id": 12}'

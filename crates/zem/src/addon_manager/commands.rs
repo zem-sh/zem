@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use base64::Engine;
 
 use super::manifest::{AddonOperation, AddonPane, OperationKind};
@@ -213,8 +213,16 @@ impl AddonManager {
             self.entry_for_pane(pane.unwrap_or(""))
                 .map_err(|error| AddonError::internal(error.to_string()))?
         } else {
-            self.entry_for_id(addon_id)
-                .map_err(|error| AddonError::internal(error.to_string()))?
+            // Address by pane kind as a fallback: clients (and the web client's
+            // pane API) often know only the pane kind, which no longer equals
+            // the core addon's short key now that every pane is served by the
+            // single `sh.zem.base` addon.
+            self.entry_for_id(addon_id).or_else(|_| {
+                pane.filter(|p| !p.is_empty())
+                    .ok_or_else(|| anyhow!("no addon with id '{}'", addon_id))
+                    .and_then(|p| self.entry_for_pane(p))
+            })
+            .map_err(|error| AddonError::internal(error.to_string()))?
         };
         let short_key = entry.manifest.short_key().to_string();
         self.client_request(

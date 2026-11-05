@@ -42,8 +42,8 @@ pub struct WorkspaceQuery {
 ///     (bypassing uninstall) is absent from the manager, so its leftover
 ///     collection rows are pruned below.
 ///
-/// Core addons (`com.zem.*`) are never uninstallable and are not tracked in
-/// the install registry, so they always sync.
+/// The core addon (`sh.zem.base`) is never uninstallable and is not tracked in
+/// the install registry, so it always syncs.
 async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
     let installed: std::collections::HashSet<String> = ctx
         .db

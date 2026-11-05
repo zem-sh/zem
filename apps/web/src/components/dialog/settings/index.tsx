@@ -7,7 +7,7 @@ import { AboutSettings } from './about'
 import { WorkspaceActionPanel } from './workspace-action'
 import { WorkspaceCollectionsPanel } from './workspace-collections'
 import { PaneMarketplace } from '@/components/pane-marketplace'
-import { paneRegistry } from '@zem-sh/pane'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { PaneSettingsView } from './pane-settings'
 
 const STATIC_NAV: DialogNavItem[] = [
@@ -26,13 +26,14 @@ export function SettingsDialog() {
   const setTab = useSettingsStore(s => s.setSettingsTab)
 
   // Dynamically build nav: static items + ALL panes under a dedicated 'Pane Settings' section
+  const registeredPanes = useRegisteredPanes()
   const paneSettingsNav = useMemo(() => {
-    return paneRegistry.getAll().map(p => ({
+    return registeredPanes.map(p => ({
       value: `pane-settings:${p.kind}`,
       label: p.title,
       section: 'Pane Settings',
     }))
-  }, [])
+  }, [registeredPanes])
 
   const settingsNav = useMemo(() => {
     return [...STATIC_NAV, ...paneSettingsNav]

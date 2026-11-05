@@ -327,8 +327,7 @@ wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"`}
 zem addon install owner/repo
 zem addon install ./path/to/manifest.toml
 
-# client-side panes from npm (via esm.sh) or GitHub
-POST /api/extension/install {"source": "npm:my-pane"}`}
+# client-side panes are loaded by the web client from ~/.zem/extensions`}
               lang="bash"
             />
             <div className="max-lg:row-start-1">
@@ -342,7 +341,7 @@ POST /api/extension/install {"source": "npm:my-pane"}`}
               <FeatureList
                 items={[
                   'Addons: install from GitHub or local path',
-                  'Extensions: client-side panes from npm or GitHub',
+                  'Extensions: client-side panes loaded by the web client',
                   'Declare panes, collections, actions, events and config',
                   'Settings apply live — no restarts',
                 ]}

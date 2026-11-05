@@ -34,9 +34,11 @@ zem addon install ./path/to/manifest.toml
 
 ## Client-side extensions
 
-Client-side panes are JavaScript bundles (plus optional CSS) declared in a
-`pane-manifest.toml`, installed from npm (via esm.sh) or GitHub, and served by the server so
-every client gets them without local setup.
+A pane's UI is a client-side extension — a JavaScript bundle (plus optional
+assets) declared in a `pane-manifest.toml`. The server only handles addons; the
+host that serves the web client exposes `~/.zem/extensions` to it, and the
+client loads the bundle from there (the Vite dev gateway or the Tauri desktop
+shell).
 
 ## Collections, actions and the status bar
 

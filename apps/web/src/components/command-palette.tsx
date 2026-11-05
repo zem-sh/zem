@@ -15,7 +15,7 @@ import {
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { useDialogStore } from "@/store/dialog-store"
 import { useLayoutStore, getActiveColumns, getActivePanes } from "@/store/layout-store"
-import { paneRegistry } from "@zem-sh/pane"
+import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
 import { resolvePaneTitle } from "@/lib/pane-title"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
@@ -288,6 +288,8 @@ function CommandPaletteContent({
   const themeVariant = useThemeVariantStore(s => s.variant)
   const setThemeVariant = useThemeVariantStore(s => s.setVariant)
   const launchPresets = useLaunchPresetStore((s) => s.presets)
+  // Rebuild the pane commands when panes register late (core extension install).
+  const registeredPanes = useRegisteredPanes()
   const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
   const deleteTab = useDeleteTab()
 
@@ -331,7 +333,7 @@ function CommandPaletteContent({
     Promise.all([
       safe(addonCache.loadAll().then(async () => {
         const operations = await Promise.all(
-          paneRegistry.getAll().map(pane => addonCache.getOperationsForKind(pane.kind)),
+          registeredPanes.map(pane => addonCache.getOperationsForKind(pane.kind)),
         )
         return operations.flat()
       }), []),
@@ -379,7 +381,7 @@ function CommandPaletteContent({
     })
 
     return () => { cancelled = true }
-  }, [workspaceId, catalogVersion])
+  }, [workspaceId, catalogVersion, registeredPanes])
 
   // The event stream invalidates addon state and action positions. Rebuild the
   // catalog so newly installed actions and fresh status metadata appear live.
@@ -522,7 +524,7 @@ function CommandPaletteContent({
     })
 
     // ── Actions group ────────────────────────────────────────────────────
-    const paneActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+    const paneActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
       value: `new-${p.kind}-pane`,
       searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
@@ -535,7 +537,7 @@ function CommandPaletteContent({
       },
     }))
 
-    const paneSplitDownActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+    const paneSplitDownActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
       value: `split-${p.kind}-down`,
       searchTerms: [`split ${p.title.toLowerCase()} down`, `new ${p.title.toLowerCase()} split`, p.title.toLowerCase(), `split down`],
@@ -548,7 +550,7 @@ function CommandPaletteContent({
       },
     }))
 
-    const paneRightActions: CommandItemData[] = paneRegistry.getAll().map(p => ({
+    const paneRightActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
       value: `new-${p.kind}-right`,
       searchTerms: [`new ${p.title.toLowerCase()} to the right`, `new ${p.title.toLowerCase()} beside`, `${p.title.toLowerCase()} side`, `new column`],
@@ -737,7 +739,7 @@ function CommandPaletteContent({
       ...paneActions,
       ...paneRightActions,
       ...paneSplitDownActions,
-      ...paneRegistry.getAll().filter(p => p.launchSchema).map(p => ({
+      ...registeredPanes.filter(p => p.launchSchema).map(p => ({
         kind: "action" as const,
         value: `new-${p.kind}-with-params`,
         searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
@@ -1308,6 +1310,7 @@ function CommandPaletteContent({
     keybindingEngine,
     deleteTab,
     isAdmin,
+    registeredPanes,
   ])
 
   // ── Filter ────────────────────────────────────────────────────────────────

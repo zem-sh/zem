@@ -33,7 +33,8 @@ impl AddonContext {
         Self::new(&db_endpoint, &addon_id)
     }
 
-    /// The addon identifier (e.g. `com.zem.terminal`).
+    /// The addon identifier supplied by the host (the spawn short key, e.g.
+    /// `base` for the `sh.zem.base` addon).
     pub fn addon_id(&self) -> &str {
         &self.addon_id
     }

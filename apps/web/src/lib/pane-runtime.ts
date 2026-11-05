@@ -1,23 +1,25 @@
 /**
  * Runtime pane loader + shared dependency bridge.
  *
- * Built-in panes are discovered from a local registry (builtin-panes.ts). The
- * loader always consumes the BUILT bundles: in dev they are served through
- * Vite's /@fs transform (so react / @zem-sh/pane resolve to the app's own
- * instances and nothing new needs optimizing), in production from the web
- * app's own static directory. Pane source edits require a rebuild
- * (`pnpm build:panes`).
+ * The panes are provided by the core extension (`sh.zem.base`, see
+ * core-extension.ts); zem itself ships no pane sources. Its single bundle is
+ * loaded once and self-registers every pane into the shared registry, so the
+ * host only injects the shared runtime dependencies and calls `register()`.
  *
- * Pane modules follow a small convention: they export optional dependency
- * setters (`setAddonApi`, `setServerUrl`, `setUserUuid`, `setWorkspaceId`,
- * `setTokenProvider`, `setConfigHelpers`) and a `register()` function that
- * self-registers their PaneDescriptor into the shared paneRegistry. The app
- * never imports a pane package directly.
+ * The bundle is served by the host's extension gateway (see
+ * extensions-bridge.ts): Vite serves ~/.zem/extensions in dev (so react /
+ * @zem-sh/pane resolve to the app's own instances) and the Tauri shell or a
+ * static host serves the same path in production. The zem server is not
+ * involved, so an extension loads without a server extension API.
+ *
+ * The extension module follows a small convention: it exports optional
+ * dependency setters (`setAddonApi`, `setServerUrl`, `setUserUuid`,
+ * `setWorkspaceId`, `setTokenProvider`, `setConfigHelpers`, `useTerminalSettings`)
+ * and a `register()` function that self-registers its PaneDescriptors into the
+ * shared paneRegistry. The app never imports a pane package directly.
  */
-import { paneRegistry, paneRendererRegistry } from '@zem-sh/pane'
-import type { ComponentType } from 'react'
-import type { PaneComponentProps } from '@zem-sh/pane'
-import { BUILT_IN_PANE_DEFS, paneEntryUrl, type BuiltInPaneDef } from './builtin-panes'
+import { paneRegistry } from '@zem-sh/pane'
+import { CORE_PANE_KINDS, coreExtensionEntryUrl } from './core-extension'
 
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
@@ -46,7 +48,9 @@ let activeTerminalTheme: string | undefined
 // ── Shared dependency injection ─────────────────────────────────────────────
 
 function applyToModules(name: string, ...args: unknown[]): void {
-  for (const mod of modulesByKind.values()) {
+  // One module can be registered under several pane kinds (the core extension
+  // serves every kind), so de-duplicate before applying.
+  for (const mod of new Set(modulesByKind.values())) {
     const fn = (mod as Record<string, unknown>)[name]
     if (typeof fn === 'function') (fn as (...a: unknown[]) => void).apply(mod, args)
   }
@@ -112,75 +116,65 @@ function injectDeps(mod: PaneModule): void {
   }
 }
 
-// ── Extension discovery + loading ───────────────────────────────────────────
+// ── Core extension loading ──────────────────────────────────────────────────
+
+/** The core extension bundle is imported (and registered) at most once. */
+let coreExtensionLoaded = false
+/** Number of import attempts, used to bypass a cached failed fetch on retry. */
+let loadAttempts = 0
 
 /**
- * Load pane renderers from the local built-in registry. The built bundles are
- * consumed in both dev (via Vite's /@fs transform) and production (static
- * /extensions dir).
+ * Load the core extension bundle when the active server declares any of the
+ * pane kinds it provides. The bundle self-registers every pane it ships.
+ *
+ * Returns whether the bundle is loaded (`true` also when there is nothing to
+ * load because the server declares none of the core kinds). `false` means the
+ * server expects the core panes but the host could not serve the bundle — the
+ * signal the UI uses to offer an install/retry.
  */
-export async function loadPaneExtensions(): Promise<void> {
-  const isDev = import.meta.env.DEV
+export async function loadPaneExtensions(): Promise<boolean> {
+  if (coreExtensionLoaded) return true
+
   const serverKinds = paneRegistry.getServerKinds() ?? []
+  if (!CORE_PANE_KINDS.some((kind) => serverKinds.includes(kind))) return true
 
-  for (const def of BUILT_IN_PANE_DEFS) {
-    if (!serverKinds.includes(def.kind)) continue
-    if (paneRegistry.get(def.kind) && modulesByKind.has(def.kind)) continue
-
-    await loadPaneModule(def, paneEntryUrl(def, isDev))
-  }
+  coreExtensionLoaded = true
+  const url = coreExtensionEntryUrl()
+  // The first attempt uses the clean URL so the host can cache the ~4 MB bundle;
+  // a retry appends a token so a previously failed fetch is not reused.
+  const entry = loadAttempts === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${loadAttempts}`
+  loadAttempts += 1
+  return loadCoreExtension(entry)
 }
 
-async function loadPaneModule(
-  def: BuiltInPaneDef,
-  entryUrl: string,
-): Promise<void> {
-  let mod: PaneModule | undefined
+async function loadCoreExtension(entryUrl: string): Promise<boolean> {
+  let mod: PaneModule
   try {
     mod = (await import(/* @vite-ignore */ entryUrl)) as PaneModule
   } catch (err) {
-    const hint = import.meta.env.DEV ? ' — run `pnpm build:panes` first' : ''
-    console.warn(`[pane-runtime] failed to import "${entryUrl}"${hint}:`, err)
+    // Allow a later registerPanes() to retry (e.g. after the extension is
+    // installed, or the server URL becomes available).
+    coreExtensionLoaded = false
+    const hint = import.meta.env.DEV ? ' — is the sh.zem.base extension installed?' : ''
+    console.warn(`[pane-runtime] failed to import the core extension "${entryUrl}"${hint}:`, err)
+    return false
   }
 
-  const register = (mod as { register?: () => void } | undefined)?.register
-
-  if (mod && typeof register === 'function') {
-    injectDeps(mod)
-    modulesByKind.set(def.kind, mod)
-    register.call(mod)
-
-    if (def.kind === 'terminal' && activeTerminalTheme !== undefined) {
-      ;(mod as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } })
-        ?.useTerminalSettings?.getState?.()?.setActiveTheme(activeTerminalTheme)
-    }
-  } else if (mod) {
-    injectDeps(mod)
-    modulesByKind.set(def.kind, mod)
-    paneRegistry.register({
-      kind: def.kind,
-      title: def.title,
-      icon: () => null,
-      description: def.description,
-      lazyComponent: () => import(/* @vite-ignore */ entryUrl),
-    })
-  } else {
-    paneRegistry.register({
-      kind: def.kind,
-      title: def.title,
-      icon: () => null,
-      description: def.description,
-      lazyComponent: () => import(/* @vite-ignore */ entryUrl),
-    })
+  const register = mod.register
+  if (typeof register !== 'function') {
+    coreExtensionLoaded = false
+    console.warn(`[pane-runtime] core extension "${entryUrl}" exports no register()`)
+    return false
   }
 
-  if (!paneRendererRegistry.has(def.kind)) {
-    paneRendererRegistry.register({
-      kind: def.kind,
-      title: def.title,
-      icon: def.icon,
-      description: def.description,
-      component: () => import(/* @vite-ignore */ entryUrl) as unknown as Promise<{ default: ComponentType<PaneComponentProps> }>,
-    })
+  injectDeps(mod)
+  for (const kind of CORE_PANE_KINDS) modulesByKind.set(kind, mod)
+  ;(register as () => void).call(mod)
+
+  if (activeTerminalTheme !== undefined) {
+    ;(mod as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } })
+      .useTerminalSettings?.getState?.()?.setActiveTheme(activeTerminalTheme)
   }
+
+  return true
 }

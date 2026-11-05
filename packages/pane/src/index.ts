@@ -1,5 +1,6 @@
 export { PaneProvider, usePaneContext } from './pane-provider'
 export { paneRegistry } from './registry'
+export { useRegisteredPane, useRegisteredPanes } from './use-registry'
 export { paneRendererRegistry } from './renderer-registry'
 export { paneMetaRegistry } from './pane-meta'
 export { usePane } from './use-pane'

@@ -6,7 +6,7 @@ import {
   SidebarGroupLabel,
 } from "@/components/ui/sidebar"
 import { Accordion } from "./accordion"
-import { paneRegistry } from "@zem-sh/pane"
+import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
 import { useLayoutStore } from "@/store/layout-store"
 import type { TreeProject } from "@/lib/queries"
 import { cn } from '@/lib/utils'
@@ -96,6 +96,8 @@ export function PaneItem({
 }) {
   // The title comes fully resolved from the server (resolved_name); the pane
   // kind is the only fallback. Live changes arrive via `pane_updated` refetch.
+  // Subscribe so a pane registered after boot resolves its fallback title.
+  useRegisteredPanes()
   const title = resolvePaneTitle(pane)
   const agent = getPaneAgent(pane.extra)
   return (

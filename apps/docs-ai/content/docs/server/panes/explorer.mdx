@@ -6,7 +6,7 @@ icon: FolderTree
 
 import { PaneImage } from '@/components/pane-image';
 
-`com.zem.explorer` provides the `explorer` pane kind with three protocols: **local** filesystem, **SFTP** (SSH) and **S3** (any S3-compatible bucket, including custom endpoints).
+`sh.zem.base` provides the `explorer` pane kind with three protocols: **local** filesystem, **SFTP** (SSH) and **S3** (any S3-compatible bucket, including custom endpoints).
 
 <PaneImage label="Explorer pane" />
 
@@ -46,7 +46,7 @@ import { PaneImage } from '@/components/pane-image';
 ### Example — list a directory
 
 ```bash
-curl -X POST http://127.0.0.1:50051/api/addon/com.zem.explorer/queries/list_directory \
+curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/queries/list_directory \
   -H "X-User-UUID: <uuid>" \
   -H "Content-Type: application/json" \
   -d '{"pane_id": 5, "params": "{\"path\": \"/project/src\"}"}'

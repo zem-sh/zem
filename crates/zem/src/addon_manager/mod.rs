@@ -24,6 +24,11 @@ pub use info::*;
 pub use manifest::OperationKind;
 pub use zem_addon_protocol::AddonError;
 
+/// Canonical id of zem's core addon (github.com/zem-sh/base). It ships every
+/// first-party pane and is installed like any other addon — the id, not a
+/// build-time bundling, is what marks it as core.
+pub const CORE_ADDON_ID: &str = "sh.zem.base";
+
 pub struct AddonEntry {
     pub manifest: AddonManifest,
     child: tokio::sync::Mutex<Option<tokio::process::Child>>,
@@ -379,8 +384,11 @@ impl AddonManager {
         manager
     }
 
+    /// Whether `id` is zem's core addon ([`CORE_ADDON_ID`]). Core addons are
+    /// never uninstallable and their collections are never pruned as stale; the
+    /// migration-seeded rows for the core addon must survive a flaky boot.
     pub fn is_core_addon(id: &str) -> bool {
-        id.starts_with("com.zem.")
+        id == CORE_ADDON_ID
     }
 
     /// Kill all addon child processes and wait for them to exit.

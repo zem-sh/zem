@@ -186,8 +186,4 @@ impl AddonManifest {
     pub fn executable_path(&self, base_dir: &Path) -> PathBuf {
         base_dir.join(DEFAULT_EXECUTABLE)
     }
-
-    pub fn is_core(&self) -> bool {
-        self.id.starts_with("com.zem.")
-    }
 }

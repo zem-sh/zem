@@ -1,3 +1,5 @@
+import { getExtensionsInstallUrl } from './extensions-bridge'
+
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
@@ -53,6 +55,40 @@ export async function openFileDialog(options?: {
 
 export function supportsTrafficLights(): boolean {
   return isTauri()
+}
+
+/**
+ * Whether this host can install the core extension: the desktop shell installs
+ * it over IPC, a web host may advertise an HTTP endpoint (the Vite dev server
+ * does). A plain static host can only be pre-provisioned.
+ */
+export function canInstallCoreExtension(): boolean {
+  return isTauri() || getExtensionsInstallUrl() !== null
+}
+
+/**
+ * Ask the host to (re)install the core pane extension from GitHub into
+ * ~/.zem/extensions. The host owns that directory, so the web app never writes
+ * it itself.
+ */
+export async function installCoreExtension(): Promise<void> {
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('install_core_extension')
+    return
+  }
+
+  const url = getExtensionsInstallUrl()
+  if (!url) {
+    throw new Error(
+      'This host cannot install extensions. Place the core bundle in ~/.zem/extensions/sh.zem.base.',
+    )
+  }
+  const response = await fetch(url, { method: 'POST' })
+  if (!response.ok) {
+    const message = (await response.text().catch(() => '')).trim()
+    throw new Error(message || `Install failed (${response.status})`)
+  }
 }
 
 export async function convertFileSrc(path: string): Promise<string> {
