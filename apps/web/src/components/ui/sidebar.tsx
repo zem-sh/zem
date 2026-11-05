@@ -639,7 +639,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex pb-2 pt-1 flex-col", className)}
+      className={cn("flex pb-2 pt-0  flex-col", className)}
       {...props}
     />
   )

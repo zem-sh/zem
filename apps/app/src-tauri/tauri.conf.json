@@ -16,7 +16,7 @@
         "title": "Zem",
         "width": 2000,
         "height": 1600,
-        "decorations": false,
+        "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "transparent": true,
