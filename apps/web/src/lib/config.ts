@@ -26,14 +26,12 @@ export interface ZemConfig {
     default_pane_width: number
   }
   appearance: {
-    noise_amount: number
     active_pane_opacity: number
     inactive_pane_opacity: number
     active_border_color: string
     inactive_border_color: string
     pane_background_color: string
     sidebar_background_color: string
-    sidebar_background_transparency: number
     background_type: string
     background: string
   }
@@ -59,14 +57,12 @@ const defaultConfig: ZemConfig = {
   general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact' },
   layout: { padding: 2, border_size: 1, show_pane_headers: true, default_pane_width: 0.5 },
   appearance: {
-    noise_amount: 0,
     active_pane_opacity: 100,
     inactive_pane_opacity: 60,
     active_border_color: '',
     inactive_border_color: '',
     pane_background_color: '',
     sidebar_background_color: '',
-    sidebar_background_transparency: 100,
     background_type: 'solid',
     background: '',
   },

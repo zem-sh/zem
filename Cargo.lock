@@ -6707,13 +6707,25 @@ dependencies = [
  "utoipa-axum",
  "uuid",
  "walkdir",
- "zem-addon-protocol",
+ "zem-addon-protocol 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "zstd",
 ]
 
 [[package]]
 name = "zem-addon-protocol"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "zem-addon-protocol"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ffe6f1a14b817a06c0a35949d106271cdfda858c844829d4aa68c0a9b4290fa9"
 dependencies = [
  "anyhow",
  "serde",
@@ -6734,7 +6746,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "zem-addon-protocol",
+ "zem-addon-protocol 0.1.0",
 ]
 
 [[package]]

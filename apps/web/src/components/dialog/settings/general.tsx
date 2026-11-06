@@ -24,8 +24,6 @@ export function GeneralSettings() {
   const variant = useThemeVariantStore(s => s.variant)
   const setVariant = useThemeVariantStore(s => s.setVariant)
   const borderSize = useSettingsStore(s => s.borderSize)
-  const backgroundTransparency = useSettingsStore(s => s.backgroundTransparency)
-  const noiseAmount = useSettingsStore(s => s.noiseAmount)
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
   const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
@@ -70,6 +68,10 @@ export function GeneralSettings() {
           </Select>
         </DialogRow>
         <DialogSeparator />
+        <DialogRow label="Background Color" description="Custom background color override">
+          <ColorPickerField value={getCssVar('--background')} onChange={handleColorChange('--background')} themeVar="--background" />
+        </DialogRow>
+        <DialogSeparator />
         <DialogRow label="Layout Background" description="Main content area background color">
           <ColorPickerField value={getCssVar('--secondary')} onChange={handleColorChange('--secondary')} themeVar="--secondary" />
         </DialogRow>
@@ -87,35 +89,6 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
-        </DialogRow>
-      </DialogSection>
-      <DialogSection title="BACKGROUND">
-        <DialogRow label="Background Color" description="Custom background color override">
-          <ColorPickerField value={getCssVar('--background')} onChange={handleColorChange('--background')} themeVar="--background" />
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Background Transparency" description="Background opacity">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              value={backgroundTransparency}
-              onValueChange={(v) => useSettingsStore.getState().setBackgroundTransparency(v)}
-              min={0}
-              max={100}
-              step={10}
-            />
-          </div>
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Noise Amount" description="Grain texture overlay intensity">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              value={noiseAmount}
-              onValueChange={(v) => useSettingsStore.getState().setNoiseAmount(v)}
-              min={0}
-              max={30}
-              step={5}
-            />
-          </div>
         </DialogRow>
       </DialogSection>
 

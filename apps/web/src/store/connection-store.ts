@@ -15,8 +15,6 @@ export async function loadAppearanceFromConfig(): Promise<void> {
     if (!appearance) return
 
     const updates: Record<string, unknown> = {}
-    if (appearance.sidebar_background_transparency != null) updates.backgroundTransparency = appearance.sidebar_background_transparency
-    if (appearance.noise_amount != null) updates.noiseAmount = appearance.noise_amount
     if (appearance.active_pane_opacity != null) updates.activePaneOpacity = appearance.active_pane_opacity
     if (appearance.inactive_pane_opacity != null) updates.inactivePaneOpacity = appearance.inactive_pane_opacity
     if (Object.keys(updates).length > 0) {

@@ -415,3 +415,15 @@ export function applyTheme(themeId: string, mode: 'dark' | 'light'): Record<stri
 
   return vars
 }
+
+/**
+ * Overlay user-picked color overrides on top of the active theme. Must run
+ * after `applyTheme`, which clears inline variables the theme doesn't define.
+ */
+export function applyCustomColors(colors: Record<string, string>): void {
+  for (const [key, value] of Object.entries(colors)) {
+    if (key.startsWith('--') && value) {
+      document.documentElement.style.setProperty(key, value)
+    }
+  }
+}

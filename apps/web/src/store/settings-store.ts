@@ -12,9 +12,7 @@ interface SettingsState {
   setLeaderHintMode: (mode: LeaderHintMode) => void
 
   backgroundColor: string
-  backgroundTransparency: number
   paneBackgroundColor: string
-  noiseAmount: number
   activePaneOpacity: number
   inactivePaneOpacity: number
   activeBorderColor: string
@@ -22,9 +20,7 @@ interface SettingsState {
   layoutBackground: string
 
   setBackgroundColor: (v: string) => void
-  setBackgroundTransparency: (v: number) => void
   setPaneBackgroundColor: (v: string) => void
-  setNoiseAmount: (v: number) => void
   setActivePaneOpacity: (v: number) => void
   setInactivePaneOpacity: (v: number) => void
   setActiveBorderColor: (v: string) => void
@@ -61,9 +57,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLeaderHintMode: (mode) => { updateConfig('general', 'leaderHintMode', mode); set({ leaderHintMode: mode }) },
 
   backgroundColor: '',
-  backgroundTransparency: 100,
   paneBackgroundColor: '',
-  noiseAmount: 0,
   activePaneOpacity: 100,
   inactivePaneOpacity: 60,
   activeBorderColor: '',
@@ -71,9 +65,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   layoutBackground: '',
 
   setBackgroundColor: (v) => { updateConfig('appearance', 'sidebar_background_color', v); set({ backgroundColor: v }) },
-  setBackgroundTransparency: (v) => { updateConfig('appearance', 'sidebar_background_transparency', v); set({ backgroundTransparency: v }) },
   setPaneBackgroundColor: (v) => { updateConfig('appearance', 'pane_background_color', v); set({ paneBackgroundColor: v }) },
-  setNoiseAmount: (v) => { updateConfig('appearance', 'noise_amount', v); set({ noiseAmount: v }) },
   setActivePaneOpacity: (v) => { updateConfig('appearance', 'active_pane_opacity', v); set({ activePaneOpacity: v }) },
   setInactivePaneOpacity: (v) => { updateConfig('appearance', 'inactive_pane_opacity', v); set({ inactivePaneOpacity: v }) },
   setActiveBorderColor: (v) => { updateConfig('appearance', 'active_border_color', v); set({ activeBorderColor: v }) },

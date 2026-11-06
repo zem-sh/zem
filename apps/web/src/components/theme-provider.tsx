@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react"
-import { applyTheme, themeVariantToTerminalTheme } from "@/lib/theme"
+import { applyTheme, applyCustomColors, themeVariantToTerminalTheme } from "@/lib/theme"
 import { setTerminalActiveTheme } from "@/lib/pane-runtime"
 import { updateConfig, getConfig } from "@/lib/config"
 import { useThemeVariantStore } from "@/store/theme-store"
@@ -51,6 +51,7 @@ export function ThemeProvider({
     root.classList.add(resolved)
 
     applyTheme(variant, resolved)
+    applyCustomColors(useThemeVariantStore.getState().customColors)
 
     const terminalTheme = themeVariantToTerminalTheme[variant]?.[resolved]
     if (terminalTheme !== undefined) {
@@ -70,6 +71,7 @@ export function ThemeProvider({
 
       const v = useThemeVariantStore.getState()
       applyTheme(v.variant, resolved)
+      applyCustomColors(v.customColors)
 
       const terminalTheme = themeVariantToTerminalTheme[v.variant]?.[resolved]
       if (terminalTheme !== undefined) {
