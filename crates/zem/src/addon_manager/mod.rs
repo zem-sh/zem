@@ -40,8 +40,11 @@ pub struct AddonEntry {
 /// restart) while requests keep flowing.
 struct AddonState {
     addons: HashMap<String, Arc<AddonEntry>>,
+    /// Pane id (`<addon id>:<pane name>`) → the short key of the addon that
+    /// provides it. Panes are addressed by id everywhere; the bare pane name
+    /// is only the addon-facing half of it.
     pane_map: HashMap<String, String>,
-    /// Default icon per pane kind, declared in each addon's manifest. Used to
+    /// Default icon per pane id, declared in each addon's manifest. Used to
     /// give newly created panes a relevant icon when the client doesn't send
     /// an explicit one.
     pane_icons: HashMap<String, String>,
@@ -222,11 +225,12 @@ impl AddonManager {
             }
             let short_key = manifest.short_key().to_string();
             for pane in &manifest.pane {
-                if pane_map.insert(pane.name.clone(), short_key.clone()).is_some() {
-                    return Err(anyhow!("duplicate pane kind '{}'", pane.name));
+                let id = pane.id(&manifest.id);
+                if pane_map.insert(id.clone(), short_key.clone()).is_some() {
+                    return Err(anyhow!("duplicate pane id '{}'", id));
                 }
                 if !pane.icon.is_empty() {
-                    pane_icons.insert(pane.name.clone(), pane.icon.clone());
+                    pane_icons.insert(id, pane.icon.clone());
                 }
             }
         }
@@ -302,6 +306,7 @@ impl AddonManager {
     }
 
     pub(crate) fn entry_for_pane(&self, pane: &str) -> Result<Arc<AddonEntry>> {
+        // `pane` is a pane id; the map is keyed by it.
         let state = self.state();
         let key = state
             .pane_map
@@ -329,19 +334,55 @@ impl AddonManager {
         &self.stream_manager
     }
 
-    /// The default icon an addon declares for a pane kind, in the client's
-    /// icon format (e.g. `nerd:terminal`, `emoji:📝`), or `None` when the
-    /// addon declares none. The server stores this on newly created panes
-    /// that don't specify an explicit icon.
-    pub fn default_pane_icon(&self, pane_kind: &str) -> Option<String> {
-        self.state().pane_icons.get(pane_kind).cloned()
+    /// The default icon an addon declares for a pane, in the client's icon
+    /// format (e.g. `nerd:terminal`, `emoji:📝`), or `None` when the addon
+    /// declares none. The server stores this on newly created panes that don't
+    /// specify an explicit icon.
+    pub fn default_pane_icon(&self, pane_id: &str) -> Option<String> {
+        self.state().pane_icons.get(pane_id).cloned()
     }
 
-    /// Whether the server has a loaded addon that declares this pane kind.
-    /// Pane kinds are server-owned; frontend descriptors do not make a kind
-    /// creatable by themselves.
-    pub fn has_pane_kind(&self, pane_kind: &str) -> bool {
-        self.state().pane_map.contains_key(pane_kind)
+    /// Whether the server has a loaded addon that declares this pane id. Pane
+    /// ids are server-owned; frontend descriptors do not make a pane creatable
+    /// by themselves.
+    pub fn has_pane_id(&self, pane_id: &str) -> bool {
+        self.state().pane_map.contains_key(pane_id)
+    }
+
+    /// Qualify stored pane kinds written before pane ids existed. Panes are
+    /// identified by `<addon id>:<pane name>` everywhere now, but rows created
+    /// earlier still hold the bare name (e.g. `terminal`). Run once at startup
+    /// to rewrite them from the loaded catalog. A name declared by several
+    /// addons resolves to the core addon when it provides that name; an
+    /// ambiguous name with no core owner is left untouched rather than guessed.
+    pub async fn repair_pane_kinds(&self, db: &Database) -> Result<u64> {
+        let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
+        {
+            let state = self.state();
+            for id in state.pane_map.keys() {
+                by_name
+                    .entry(crate::types::pane_name(id).to_string())
+                    .or_default()
+                    .push(id.clone());
+            }
+        }
+
+        let core_prefix = format!("{}:", CORE_ADDON_ID);
+        let mut total = 0u64;
+        for (name, ids) in by_name {
+            let id = match ids.as_slice() {
+                [id] => id.clone(),
+                _ => match ids.iter().find(|id| id.starts_with(&core_prefix)) {
+                    Some(id) => id.clone(),
+                    None => continue,
+                },
+            };
+            total += db.qualify_pane_kind(&name, &id).await?;
+        }
+        if total > 0 {
+            tracing::info!(updated = total, "qualified legacy pane kinds");
+        }
+        Ok(total)
     }
 
     /// Clear the user-facing `icon` on panes where it is just the pane kind's
@@ -476,30 +517,33 @@ impl AddonManager {
 
         // Critical section: re-check conflicts against the live catalog (the
         // snapshot may be stale) and commit. No awaits while the guard is held.
+        let pane_ids: Vec<String> = manifest
+            .pane
+            .iter()
+            .map(|pane| pane.id(&manifest.id))
+            .collect();
         let (conflict, replaced) = {
             let mut state = self.state();
-            let conflicting = manifest.pane.iter().find(|pane| {
+            let conflicting = pane_ids.iter().find(|id| {
                 state
                     .pane_map
-                    .get(&pane.name)
-                    .map(|existing| *existing != short_key)
-                    .unwrap_or(false)
+                    .get(*id)
+                    .is_some_and(|existing| *existing != short_key)
             });
-            if let Some(pane) = conflicting {
-                let existing = state.pane_map.get(&pane.name).cloned().unwrap_or_default();
-                (Some((pane.name.clone(), existing)), None)
+            if let Some(id) = conflicting {
+                let existing = state.pane_map.get(id).cloned().unwrap_or_default();
+                (Some((id.clone(), existing)), None)
             } else {
-            // Drop the previous catalog for this key (an update may change panes).
-            // pane_icons is keyed by pane kind, so prune icons whose kind this
-            // addon no longer provides.
-            state.pane_map.retain(|_, key| *key != short_key);
-            let provided: HashSet<String> = state.pane_map.keys().cloned().collect();
-            state.pane_icons.retain(|kind, _| provided.contains(kind));
-            let replaced = state.addons.insert(short_key.clone(), entry.clone());
-                for pane in &manifest.pane {
-                    state.pane_map.insert(pane.name.clone(), short_key.clone());
+                // Drop the previous catalog for this key (an update may change
+                // panes), then insert the ids this manifest currently provides.
+                state.pane_map.retain(|_, key| *key != short_key);
+                let provided: HashSet<String> = state.pane_map.keys().cloned().collect();
+                state.pane_icons.retain(|id, _| provided.contains(id));
+                let replaced = state.addons.insert(short_key.clone(), entry.clone());
+                for (pane, id) in manifest.pane.iter().zip(&pane_ids) {
+                    state.pane_map.insert(id.clone(), short_key.clone());
                     if !pane.icon.is_empty() {
-                        state.pane_icons.insert(pane.name.clone(), pane.icon.clone());
+                        state.pane_icons.insert(id.clone(), pane.icon.clone());
                     }
                 }
                 (None, replaced)
@@ -508,7 +552,7 @@ impl AddonManager {
         if let Some((pane, existing)) = conflict {
             kill_addon_child(&short_key, &entry).await;
             anyhow::bail!(
-                "pane kind '{}' conflicts with loaded addon '{}'",
+                "pane id '{}' conflicts with loaded addon '{}'",
                 pane,
                 existing
             );
@@ -548,7 +592,7 @@ impl AddonManager {
                 .manifest
                 .pane
                 .iter()
-                .map(|pane| pane.name.clone())
+                .map(|pane| pane.id(&entry.manifest.id))
                 .collect();
             for kind in &pane_kinds {
                 state.pane_map.remove(kind);
@@ -770,19 +814,20 @@ async fn load_single_addon(
     let client = JsonClient::new(socket_path.to_str().unwrap_or_default().to_string());
 
     for pane_def in &manifest.pane {
-        if let Some(existing) = pane_map.get(&pane_def.name) {
+        let pane_id = pane_def.id(&manifest.id);
+        if let Some(existing) = pane_map.get(&pane_id) {
             tracing::error!(
-                "Pane name '{}' in addon {} conflicts with existing addon {}",
-                pane_def.name,
+                "Pane id '{}' in addon {} conflicts with existing addon {}",
+                pane_id,
                 manifest.id,
                 existing
             );
             let _ = child.kill().await;
             return Ok(None);
         }
-        pane_map.insert(pane_def.name.clone(), short_key.clone());
+        pane_map.insert(pane_id.clone(), short_key.clone());
         if !pane_def.icon.is_empty() {
-            pane_icons.insert(pane_def.name.clone(), pane_def.icon.clone());
+            pane_icons.insert(pane_id, pane_def.icon.clone());
         }
     }
 
@@ -851,11 +896,12 @@ icon = "nerd:test"
             client: JsonClient::new("/nonexistent.sock".to_string()),
         });
         {
+            let pane_id = format!("{}:{}", id, pane);
             let mut state = manager.state();
-            state.pane_map.insert(pane.to_string(), short_key.clone());
+            state.pane_map.insert(pane_id.clone(), short_key.clone());
             state
                 .pane_icons
-                .insert(pane.to_string(), "nerd:test".to_string());
+                .insert(pane_id, "nerd:test".to_string());
             state.addons.insert(short_key, entry);
         }
         manager
@@ -864,15 +910,17 @@ icon = "nerd:test"
     #[tokio::test]
     async fn hot_unload_removes_entry_and_pane_catalog() {
         let manager = manager_with_addon("com.example.cool", "coolpane");
-        assert!(manager.has_pane_kind("coolpane"));
+        assert!(manager.has_pane_id("com.example.cool:coolpane"));
 
         manager
             .hot_unload_addon("com.example.cool")
             .await
             .expect("unload should succeed");
 
-        assert!(!manager.has_pane_kind("coolpane"));
-        assert!(manager.default_pane_icon("coolpane").is_none());
+        assert!(!manager.has_pane_id("com.example.cool:coolpane"));
+        assert!(manager
+            .default_pane_icon("com.example.cool:coolpane")
+            .is_none());
         assert!(manager.entries().is_empty());
 
         // A second unload reports the addon is not loaded.
@@ -928,6 +976,6 @@ icon = "nerd:test"
             .await
             .unwrap_err();
         assert!(error.to_string().contains("failed to start"), "got: {error}");
-        assert!(!manager.has_pane_kind("coolpane"));
+        assert!(!manager.has_pane_id("com.example.cool:coolpane"));
     }
 }

@@ -307,7 +307,18 @@ pub async fn execute_addon_action(
 
     match result {
         Ok(mut data) => {
-            if let Some(open_kind) = data.get("open_pane").and_then(|v| v.as_str()) {
+            let open_name = data
+                .get("open_pane")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            if let Some(open_name) = open_name {
+                // Addons address their panes by bare name; everything else
+                // (stored panes, the client) uses the qualified pane id.
+                let open_id = crate::types::pane_id(&addon_id, &open_name);
+                if let Some(obj) = data.as_object_mut() {
+                    obj.insert("open_pane".into(), serde_json::json!(open_id));
+                }
+                let open_kind = open_id.as_str();
                 let behavior = data
                     .get("pane_behavior")
                     .and_then(|v| v.as_str())
@@ -588,8 +599,9 @@ fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
     Some(value.to_string())
 }
 
-/// Find any pane of `kind` in the same tab as `pane_id`. Used by
-/// `focus_existing` behavior — just grab the first one, no params matching.
+/// Find any pane of `kind` (a qualified pane id) in the same tab as `pane_id`.
+/// Used by `focus_existing` behavior — just grab the first one, no params
+/// matching.
 async fn find_any_pane_of_kind(
     db: &crate::db::Database,
     pane_id: i32,
@@ -600,8 +612,9 @@ async fn find_any_pane_of_kind(
     panes.iter().find(|p| p.kind.as_str() == kind).map(|p| p.id)
 }
 
-/// Look for an existing pane of `kind` in the same tab as `pane_id` whose
-/// `extra` data already matches `params` (by comparing noteId for notes panes).
+/// Look for an existing pane of `kind` (a qualified pane id) in the same tab as
+/// `pane_id` whose `extra` data already matches `params` (by comparing noteId for
+/// notes panes).
 /// Returns the pane id if a match is found, `None` otherwise.
 async fn find_existing_pane_for_params(
     db: &crate::db::Database,

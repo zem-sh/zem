@@ -1,51 +1,78 @@
-import type { PaneDescriptor } from './types'
+import type { PaneDescriptor, RegisteredPaneDescriptor } from './types'
 
 class PaneRegistry {
-  private panes = new Map<string, PaneDescriptor>()
+  private panes = new Map<string, RegisteredPaneDescriptor>()
   private listeners = new Set<() => void>()
-  /** Server-declared pane kinds. Empty until the server catalog is synced. */
-  private serverKinds = new Set<string>()
+  /** Server-declared pane ids. Empty until the server catalog is synced. */
+  private serverIds = new Set<string>()
+  /** Extension whose bundle is currently registering panes. */
+  private scope: string | null = null
   /** Bumped on every mutation so React can detect changes in O(1). */
   private version = 0
   /** Cached array snapshot; invalidated on mutation. */
-  private snapshot: PaneDescriptor[] | null = null
+  private snapshot: RegisteredPaneDescriptor[] | null = null
+
+  /**
+   * Run an extension bundle's `register()` with that extension's id in scope,
+   * so every descriptor it declares is stamped as `<extension id>:<kind>`.
+   * Pane kinds are only unique within an extension; the id is what identifies
+   * a pane everywhere else — as a registry key, a stored pane and a preset.
+   */
+  registerFromExtension(extensionId: string, register: () => void): void {
+    const previous = this.scope
+    this.scope = extensionId
+    try {
+      register()
+    } finally {
+      this.scope = previous
+    }
+  }
 
   register(descriptor: PaneDescriptor): void {
-    // A frontend package may describe a pane, but it cannot make that kind
-    // valid. Once the server catalog is known, only server-declared kinds may
+    const id = descriptor.id ?? (this.scope ? `${this.scope}:${descriptor.kind}` : '')
+    if (!id) {
+      throw new Error(
+        `pane '${descriptor.kind}' was registered outside an extension — use registerFromExtension()`,
+      )
+    }
+    // A frontend package may describe a pane, but it cannot make that pane
+    // valid. Once the server catalog is known, only server-declared ids may
     // enter the client registry.
-    if (!this.serverKinds.has(descriptor.kind)) return
-    this.panes.set(descriptor.kind, descriptor)
+    if (!this.serverIds.has(id)) return
+    this.panes.set(id, { ...descriptor, id })
     this.emit()
   }
 
   /**
    * Apply the server's authoritative pane catalog. This also removes local
    * descriptors whose server addon is unavailable, so menus and renderers do
-   * not advertise pane kinds the server cannot create or manage.
+   * not advertise panes the server cannot create or manage.
    */
-  setServerKinds(kinds: readonly string[]): void {
-    this.serverKinds = new Set(kinds)
+  setServerIds(ids: readonly string[]): void {
+    this.serverIds = new Set(ids)
     let changed = false
-    for (const kind of this.panes.keys()) {
-      if (!this.serverKinds.has(kind)) {
-        this.panes.delete(kind)
+    for (const id of this.panes.keys()) {
+      if (!this.serverIds.has(id)) {
+        this.panes.delete(id)
         changed = true
       }
     }
     if (changed) this.emit()
   }
 
-  hasServerKind(kind: string): boolean {
-    return this.serverKinds.has(kind)
+  hasServerId(id: string): boolean {
+    return this.serverIds.has(id)
   }
 
-  getServerKinds(): string[] | null {
-    return Array.from(this.serverKinds)
+  getServerIds(): string[] | null {
+    return Array.from(this.serverIds)
   }
 
-  unregister(kind: string): void {
-    if (this.panes.delete(kind)) this.emit()
+  unregister(idOrKind: string): void {
+    // Panes unregister themselves by bare kind from inside an extension scope.
+    const id =
+      this.scope && !idOrKind.includes(':') ? `${this.scope}:${idOrKind}` : idOrKind
+    if (this.panes.delete(id)) this.emit()
   }
 
   /** Notified whenever a pane is registered or unregistered. Panes install
@@ -68,30 +95,31 @@ class PaneRegistry {
   }
 
   /** Stable array snapshot for `useSyncExternalStore`; changes only on mutation. */
-  getSnapshot(): PaneDescriptor[] {
+  getSnapshot(): RegisteredPaneDescriptor[] {
     if (!this.snapshot) this.snapshot = Array.from(this.panes.values())
     return this.snapshot
   }
 
-  get(kind: string): PaneDescriptor | undefined {
-    return this.panes.get(kind)
+  get(id: string): RegisteredPaneDescriptor | undefined {
+    return this.panes.get(id)
   }
 
-  getAll(): PaneDescriptor[] {
+  getAll(): RegisteredPaneDescriptor[] {
     return Array.from(this.panes.values())
   }
 
-  getTitle(kind: string): string {
-    return this.panes.get(kind)?.title ?? 'Pane'
+  getTitle(id: string): string {
+    return this.panes.get(id)?.title ?? 'Pane'
   }
 
-  getIcon(kind: string): PaneDescriptor['icon'] | undefined {
-    return this.panes.get(kind)?.icon
+  getIcon(id: string): RegisteredPaneDescriptor['icon'] | undefined {
+    return this.panes.get(id)?.icon
   }
 
-  get defaultKind(): string {
+  /** The id of the first registered pane, or `''` when the catalog is empty. */
+  get defaultPaneId(): string {
     const first = this.panes.keys().next()
-    return first.done ? 'terminal' : first.value
+    return first.done ? '' : first.value
   }
 }
 

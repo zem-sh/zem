@@ -23,5 +23,10 @@ export function resolvePaneTitle(pane: ResolvablePane): string {
   if (title) return title
 
   const registeredTitle = paneRegistry.getTitle(pane.kind)
-  return registeredTitle === 'Pane' ? pane.kind : registeredTitle
+  return registeredTitle === 'Pane' ? paneName(pane.kind) : registeredTitle
+}
+
+/** The pane-name part of a pane id (`<extension id>:<pane name>`). */
+export function paneName(paneId: string): string {
+  return paneId.slice(paneId.lastIndexOf(':') + 1)
 }

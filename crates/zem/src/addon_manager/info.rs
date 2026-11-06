@@ -50,6 +50,13 @@ pub struct StatusBadge {
     pub color: String,
 }
 
+/// A pane an addon provides, addressed by its canonical id.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AddonPaneInfo {
+    pub id: String,
+    pub name: String,
+}
+
 pub struct AddonInfo {
     pub id: String,
     pub name: String,
@@ -58,7 +65,7 @@ pub struct AddonInfo {
     pub author: String,
     pub operations: Vec<OperationInfo>,
     pub collections: Vec<(String, String)>,
-    pub panes: Vec<String>,
+    pub panes: Vec<AddonPaneInfo>,
     pub events: Vec<EventInfo>,
     pub actions: Vec<ActionInfo>,
     pub config: Vec<ConfigFieldInfo>,

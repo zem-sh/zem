@@ -47,8 +47,8 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
-  const { sidebarSide, } = useSidebar()
-  const showTrafficLights = sidebarSide === 'right'
+  const { sidebarSide, state } = useSidebar()
+  const showTrafficLights = sidebarSide === 'right' || state === "collapsed"
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -275,6 +275,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 
 export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
   const toggleTabBarMode = useSettingsStore(s => s.toggleTabBarMode)
+  const { sidebarSide, open, state } = useSidebar()
 
   if (mode === 'normal') {
     return (
@@ -288,11 +289,17 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
     )
   }
 
+  // Add space on left when sidebar is on left and closed/collapsed
+  const sidebarSpacing = mode === 'floating' && sidebarSide === 'left' && (!open || state === 'collapsed')
+    ? 'var(--sidebar-width-icon)'
+    : '0'
+
   return (
     <div
       className="absolute top-0 left-0 right-0 z-20"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
+      style={sidebarSide === 'left' ? { marginLeft: sidebarSpacing } : { marginRight: sidebarSpacing }}
     >
       <div
         className="transition-transform bg-secondary mx-0.5  pb-2 duration-200 ease-out px-1.5"

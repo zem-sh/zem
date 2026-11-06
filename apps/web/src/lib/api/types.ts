@@ -188,13 +188,21 @@ export interface Notification {
   created_at: string
 }
 
+/** A pane an addon provides, addressed by its qualified id. */
+export interface AddonPaneRef {
+  /** `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`. */
+  id: string
+  /** The pane name, unique within its addon. */
+  name: string
+}
+
 export interface AddonMeta {
   id: string
   name: string
   version: string
   description: string
   author: string
-  panes: string[]
+  panes: AddonPaneRef[]
   /** The addon the server treats as built-in core; cannot be removed. */
   is_core: boolean
   /** Install source; absent for builtin (core) addons. */
@@ -222,7 +230,7 @@ export interface AddonManifest {
   author: string
   operations: Array<{ name: string; kind: 'query' | 'mutation'; description: string; pane: string; title: string; icon: string }>
   collections: any[]
-  panes: string[]
+  panes: AddonPaneRef[]
   events: any[]
   actions: AddonAction[]
   config: AddonConfigField[]

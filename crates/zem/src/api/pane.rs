@@ -13,8 +13,9 @@ use super::guard::{check_workspace_access, Permission};
 use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
 use super::middleware::AuthUser;
 
+use crate::addon_manager::CORE_ADDON_ID;
 use crate::constant::strings::PANE_KIND_TERMINAL;
-use crate::types::{Pane, PaneMeta, PaneStatus};
+use crate::types::{pane_id, Pane, PaneMeta, PaneStatus};
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -217,8 +218,12 @@ pub async fn update_pane(
     let event_payload = serde_json::json!({
         "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
     });
+    // Addons address panes by bare name; clients use the qualified pane id.
+    let addon_payload = serde_json::json!({
+        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
+    });
     ctx.addon_manager
-        .fire_app_event("pane_updated", &event_payload)
+        .fire_app_event("pane_updated", &addon_payload)
         .await;
     ctx.broadcast_event("pane_updated", &event_payload, ws_id);
 
@@ -243,7 +248,7 @@ pub async fn delete_pane(
 ) -> Result<StatusCode> {
     let (pane_kind, tab_id) = match ctx.db.get_pane(id).await {
         Ok(Some(pane)) => (pane.kind, pane.tab_id),
-        _ => (PANE_KIND_TERMINAL.to_string(), 0),
+        _ => (pane_id(CORE_ADDON_ID, PANE_KIND_TERMINAL), 0),
     };
     let ws_id = get_workspace_id_for_tab(&ctx.db, tab_id).await;
     if let Some(ws) = ws_id {
@@ -309,8 +314,12 @@ pub async fn clone_pane(
     let event_payload = serde_json::json!({
         "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name, "workspace_id": ws_id,
     });
+    // Addons address panes by bare name; clients use the qualified pane id.
+    let addon_payload = serde_json::json!({
+        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": crate::types::pane_name(&new_pane.kind), "name": new_pane.name, "workspace_id": ws_id,
+    });
     ctx.addon_manager
-        .fire_app_event("pane_created", &event_payload)
+        .fire_app_event("pane_created", &addon_payload)
         .await;
     ctx.broadcast_event("pane_created", &event_payload, ws_id);
 

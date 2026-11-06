@@ -336,7 +336,8 @@ pub enum PaneBehavior {
 /// malformed fields are rejected at the SDK boundary.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ActionExecuteResponse {
-    /// When set, the client opens a new pane of the given kind.
+    /// When set, the client opens a new pane of this addon's pane `name`.
+    /// The host qualifies it with the addon id to form the pane id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub open_pane: Option<String>,
     /// Optional JSON payload passed to the newly opened pane.
@@ -348,7 +349,7 @@ pub struct ActionExecuteResponse {
 }
 
 impl ActionExecuteResponse {
-    /// An action response that opens a new pane of the given kind.
+    /// An action response that opens a new pane of this addon's pane `name`.
     pub fn open_pane(kind: &str) -> Self {
         Self {
             open_pane: Some(kind.to_string()),
@@ -357,7 +358,8 @@ impl ActionExecuteResponse {
         }
     }
 
-    /// An action response that opens a pane with a JSON-serializable payload.
+    /// An action response that opens this addon's pane `name` with a
+    /// JSON-serializable payload.
     pub fn open_pane_with_params(kind: &str, params: serde_json::Value) -> Self {
         Self {
             open_pane: Some(kind.to_string()),

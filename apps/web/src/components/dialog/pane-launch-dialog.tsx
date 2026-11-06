@@ -162,7 +162,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
     if (!descriptor || !fields.length) return
     const params = collectParams()
     window.dispatchEvent(new CustomEvent('pane:new-tile', {
-      detail: { kind: descriptor.kind, params: { launch: params } },
+      detail: { kind: descriptor.id, params: { launch: params } },
     }))
     onOpenChange(false)
   }

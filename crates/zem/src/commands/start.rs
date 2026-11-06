@@ -246,6 +246,12 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         tracing::warn!("failed to repair default pane icons: {}", e);
     }
 
+    // One-time repair for panes written before pane ids existed: qualify bare
+    // pane names with the addon that provides them.
+    if let Err(e) = addon_manager.repair_pane_kinds(&db).await {
+        tracing::warn!("failed to qualify legacy pane kinds: {}", e);
+    }
+
     // Initialize registry
     let registry = Arc::new(Registry::new(addon_dir));
 

@@ -257,7 +257,7 @@ pub fn delete_preset(data_dir: &Path, name: &str) -> Result<()> {
 }
 
 pub fn validate_preset_panes(addon_manager: &AddonManager, preset: &Preset) -> Result<()> {
-    let mut is_registered = |kind: &str| addon_manager.has_pane_kind(kind);
+    let mut is_registered = |pane_id: &str| addon_manager.has_pane_id(pane_id);
     let validate = |pane: &PresetPane, is_registered: &mut dyn FnMut(&str) -> bool| {
         if is_registered(&pane.kind) {
             Ok(())
@@ -421,8 +421,8 @@ pub async fn create_pane_from_preset(
     tab_id: i32,
     preset_pane: &PresetPane,
 ) -> Result<()> {
-    if !addon_manager.has_pane_kind(&preset_pane.kind) {
-        return Err(anyhow::anyhow!("unknown pane kind '{}'", preset_pane.kind));
+    if !addon_manager.has_pane_id(&preset_pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane id '{}'", preset_pane.kind));
     }
     let extra = preset_pane
         .extra

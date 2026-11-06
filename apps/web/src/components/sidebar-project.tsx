@@ -234,7 +234,7 @@ function showPaneContextMenu(
     label: p.title,
     description: p.description,
     onClick: () => {
-      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
     },
   }))
 
@@ -244,7 +244,7 @@ function showPaneContextMenu(
     description: p.description,
     onClick: () => {
       useLayoutStore.getState().focusPaneById(paneId)
-      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
     },
   }))
 
@@ -254,7 +254,7 @@ function showPaneContextMenu(
     description: p.description,
     onClick: () => {
       useLayoutStore.getState().focusPaneById(paneId)
-      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
     },
   }))
 

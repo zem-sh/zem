@@ -45,7 +45,7 @@ async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefin
       // A server switch or newer bootstrap may have happened while the
       // request was in flight. Never publish an old response.
       if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return null
-      paneRegistry.setServerKinds(addons.flatMap(addon => addon.panes ?? []))
+      paneRegistry.setServerIds(addons.flatMap(addon => (addon.panes ?? []).map(pane => pane.id)))
       return addons
     } catch {
       if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)))
@@ -66,7 +66,7 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
   usePaneStatusStore.getState().setStatus('unknown')
   // Invalidate descriptors from a previous server before switching catalogs.
   // A failed fetch must not leave the old server's pane kinds advertised.
-  if (expectedServer && isCurrentServer(expectedServer)) paneRegistry.setServerKinds([])
+  if (expectedServer && isCurrentServer(expectedServer)) paneRegistry.setServerIds([])
   const addons = await syncPaneKindsForGeneration(expectedServer, generation)
   if (!addons) return false
   if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
@@ -82,11 +82,20 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
     if (!r.success) throw new Error(r.error?.message ?? 'Addon operation failed')
     return r.data
   }
-  setPaneAddonApi({
-    runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
-      queryApi.run(query, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
-    runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
-      mutationApi.run(mutation, { addon: paneKind, pane: paneKind, params, paneId }).then(unwrap),
+  // Pane code calls these with its bare pane kind; the addon API is keyed by
+  // the extension id and the qualified pane id. The factory binds each bundle
+  // to the extension that loaded it, so panes from different addons can use the
+  // same bare kind without colliding.
+  setPaneAddonApi((extensionId) => {
+    const paneIdOf = (paneKind: string) =>
+      paneKind.includes(':') ? paneKind : `${extensionId}:${paneKind}`
+    const addonIdOf = (paneKind: string) => paneIdOf(paneKind).split(':')[0]!
+    return {
+      runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
+        queryApi.run(query, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
+      runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
+        mutationApi.run(mutation, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
+    }
   })
 
   // Token provider for pane WebSocket connections (terminal PTY transport).

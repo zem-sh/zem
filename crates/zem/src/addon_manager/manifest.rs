@@ -58,6 +58,8 @@ pub struct AddonOperation {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddonPane {
+    /// Pane name, unique within its addon. The pane's identity is
+    /// [`AddonPane::id`], not this name.
     pub name: String,
     /// Default icon for new panes of this kind, in the client's icon format
     /// (e.g. `nerd:terminal`, `emoji:📝`). Empty means the pane has no
@@ -70,6 +72,16 @@ pub struct AddonPane {
     pub query: Vec<AddonOperation>,
     #[serde(default)]
     pub mutation: Vec<AddonOperation>,
+}
+
+impl AddonPane {
+    /// Canonical pane id: `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`.
+    /// Pane names alone are only unique within an addon, so every pane-facing
+    /// surface — the catalog, stored panes, presets and addon dispatch — uses
+    /// this id.
+    pub fn id(&self, addon_id: &str) -> String {
+        crate::types::pane_id(addon_id, &self.name)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

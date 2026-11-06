@@ -1,4 +1,9 @@
+import { corePaneId } from './core-extension'
+
 export type KeymapProfile = 'vim' | 'emacs' | 'custom'
+
+/** Binding id for a pane-declared binding: `pane:<pane id>:<binding id>`. */
+const paneBinding = (kind: string, id: string) => `pane:${corePaneId(kind)}:${id}`
 
 export interface KeymapPreset {
   id: Exclude<KeymapProfile, 'custom'>
@@ -65,14 +70,14 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'zemx:increase-col-width': 'ctrl+x ]',
   'zemx:toggle-full-width': 'ctrl+x f',
 
-  // Built-in pane launch bindings. The pane registry keeps these ids stable
-  // (`pane:<kind>:<index>`) even when panes are installed asynchronously.
-  'pane:general:new-empty': 'ctrl+x m',
-  'pane:explorer:new-explorer': 'ctrl+x shift+e',
-  'pane:explorer:open-local-explorer': 'ctrl+x e',
-  'pane:terminal:new-terminal': 'ctrl+x n',
-  'pane:version-control:new-version-control': 'ctrl+x shift+g',
-  'pane:stats:new-stats': 'ctrl+x shift+s',
+  // Built-in pane launch bindings. The pane registry keys bindings by the
+  // qualified pane id (`pane:<addon id>:<pane name>:<binding id>`).
+  [paneBinding('general', 'new-empty')]: 'ctrl+x m',
+  [paneBinding('explorer', 'new-explorer')]: 'ctrl+x shift+e',
+  [paneBinding('explorer', 'open-local-explorer')]: 'ctrl+x e',
+  [paneBinding('terminal', 'new-terminal')]: 'ctrl+x n',
+  [paneBinding('version-control', 'new-version-control')]: 'ctrl+x shift+g',
+  [paneBinding('stats', 'new-stats')]: 'ctrl+x shift+s',
 }
 
 export const KEYMAP_PRESETS: KeymapPreset[] = [

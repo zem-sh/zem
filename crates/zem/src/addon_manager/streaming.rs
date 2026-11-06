@@ -21,6 +21,8 @@ impl AddonManager {
             .entry_for_pane(pane)
             .map_err(|e| AddonError::internal(e.to_string()))?;
         let short_key = entry.manifest.short_key().to_string();
+        // Addons address panes by name; the host keys them by qualified id.
+        let pane_name = crate::types::pane_name(pane);
 
         let resp = self
             .client_request(
@@ -28,7 +30,7 @@ impl AddonManager {
                 "on_create",
                 serde_json::json!({
                     "pane_id": pane_id,
-                    "pane": pane,
+                    "pane": pane_name,
                     "cwd": cwd.unwrap_or(""),
                     "extra": extra,
                 }),
@@ -83,7 +85,7 @@ impl AddonManager {
                 "on_destroy",
                 serde_json::json!({
                     "pane_id": pane_id,
-                    "pane": pane,
+                    "pane": crate::types::pane_name(pane),
                     "reason": reason,
                 }),
             )
@@ -114,7 +116,7 @@ impl AddonManager {
             "on_resize",
             serde_json::json!({
                 "pane_id": pane_id,
-                "pane": pane,
+                "pane": crate::types::pane_name(pane),
                 "cols": cols,
                 "rows": rows,
                 "width_px": width_px,
@@ -155,7 +157,7 @@ impl AddonManager {
 
         let stream_mgr = self.stream_manager().clone();
         let client_resize = client.clone();
-        let pane_clone = pane.to_string();
+        let pane_clone = crate::types::pane_name(pane).to_string();
         tokio::spawn(async move {
             let mut rx = rx;
             while let Some(event) = rx.recv().await {
@@ -205,7 +207,7 @@ impl AddonManager {
             "write_input",
             serde_json::json!({
                 "pane_id": pane_id,
-                "pane": pane,
+                "pane": crate::types::pane_name(pane),
                 "cwd": "",
                 "payload": base64::engine::general_purpose::STANDARD.encode(data),
             }),

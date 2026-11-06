@@ -19,17 +19,23 @@
  * shared paneRegistry. The app never imports a pane package directly.
  */
 import { paneRegistry } from '@zem-sh/pane'
-import { CORE_PANE_KINDS, coreExtensionEntryUrl } from './core-extension'
+import { CORE_EXTENSION_ID, CORE_PANE_IDS, coreExtensionEntryUrl } from './core-extension'
 
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
   runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) => Promise<unknown>
 }
 
+/**
+ * Build the addon API for one extension. Pane code addresses itself by its
+ * bare kind, so the API must know which extension is calling to qualify it.
+ */
+export type PaneAddonApiFactory = (extensionId: string) => PaneAddonApi
+
 type PaneModule = Record<string, unknown>
 
 interface RuntimeDeps {
-  addonApi?: PaneAddonApi
+  addonApiFactory?: PaneAddonApiFactory
   tokenProvider?: (kind: string, resourceId?: number) => Promise<string>
   serverUrl?: string
   userUuid?: string
@@ -41,24 +47,30 @@ interface RuntimeDeps {
 }
 
 const deps: RuntimeDeps = {}
-const modulesByKind = new Map<string, PaneModule>()
+const modulesByExtension = new Map<string, PaneModule>()
 
 let activeTerminalTheme: string | undefined
 
 // ── Shared dependency injection ─────────────────────────────────────────────
 
 function applyToModules(name: string, ...args: unknown[]): void {
-  // One module can be registered under several pane kinds (the core extension
-  // serves every kind), so de-duplicate before applying.
-  for (const mod of new Set(modulesByKind.values())) {
+  // A module is loaded once per extension, but de-duplicate defensively.
+  for (const mod of new Set(modulesByExtension.values())) {
     const fn = (mod as Record<string, unknown>)[name]
     if (typeof fn === 'function') (fn as (...a: unknown[]) => void).apply(mod, args)
   }
 }
 
-export function setPaneAddonApi(api: PaneAddonApi): void {
-  deps.addonApi = api
-  applyToModules('setAddonApi', api)
+export function setPaneAddonApi(factory: PaneAddonApiFactory): void {
+  deps.addonApiFactory = factory
+  for (const [extensionId, mod] of modulesByExtension) {
+    injectAddonApi(extensionId, mod)
+  }
+}
+
+function injectAddonApi(extensionId: string, mod: PaneModule): void {
+  const api = deps.addonApiFactory?.(extensionId)
+  if (api) (mod.setAddonApi as ((a: PaneAddonApi) => void) | undefined)?.(api)
 }
 
 export function setPaneTokenProvider(provider: (kind: string, resourceId?: number) => Promise<string>): void {
@@ -96,14 +108,14 @@ export function setPaneConfigHelpers(
  */
 export function setTerminalActiveTheme(theme: string): void {
   activeTerminalTheme = theme
-  const terminal = modulesByKind.get('terminal')
+  const terminal = modulesByExtension.get(CORE_EXTENSION_ID)
   ;(terminal as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } } | undefined)
     ?.useTerminalSettings?.getState?.()?.setActiveTheme(theme)
 }
 
-function injectDeps(mod: PaneModule): void {
+function injectDeps(extensionId: string, mod: PaneModule): void {
   const m = mod as Record<string, unknown>
-  if (deps.addonApi) (m.setAddonApi as ((a: PaneAddonApi) => void) | undefined)?.(deps.addonApi)
+  injectAddonApi(extensionId, mod)
   if (deps.tokenProvider) (m.setTokenProvider as ((t: (k: string, r?: number) => Promise<string>) => void) | undefined)?.(deps.tokenProvider)
   if (deps.serverUrl !== undefined) (m.setServerUrl as ((u: string) => void) | undefined)?.(deps.serverUrl)
   if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
@@ -135,8 +147,8 @@ let loadAttempts = 0
 export async function loadPaneExtensions(): Promise<boolean> {
   if (coreExtensionLoaded) return true
 
-  const serverKinds = paneRegistry.getServerKinds() ?? []
-  if (!CORE_PANE_KINDS.some((kind) => serverKinds.includes(kind))) return true
+  const serverIds = paneRegistry.getServerIds() ?? []
+  if (!CORE_PANE_IDS.some((id) => serverIds.includes(id))) return true
 
   coreExtensionLoaded = true
   const url = coreExtensionEntryUrl()
@@ -167,9 +179,12 @@ async function loadCoreExtension(entryUrl: string): Promise<boolean> {
     return false
   }
 
-  injectDeps(mod)
-  for (const kind of CORE_PANE_KINDS) modulesByKind.set(kind, mod)
-  ;(register as () => void).call(mod)
+  // The bundle registers bare pane kinds; the registry stamps them with the
+  // extension id so the resulting pane ids match the server's catalog.
+
+  injectDeps(CORE_EXTENSION_ID, mod)
+  modulesByExtension.set(CORE_EXTENSION_ID, mod)
+  paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () => (register as () => void).call(mod))
 
   if (activeTerminalTheme !== undefined) {
     ;(mod as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } })

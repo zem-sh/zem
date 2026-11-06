@@ -135,6 +135,14 @@ export interface PaneLaunchSchema {
 }
 
 export interface PaneDescriptor {
+  /**
+   * Canonical pane id, `<extension id>:<kind>` (e.g. `sh.zem.base:terminal`).
+   * Stamped by the registry from the extension that registers the pane, so a
+   * descriptor normally leaves it unset.
+   */
+  id?: string
+  /** Pane name, unique within its extension (the `[[pane]] kind` in the
+   *  extension's pane-manifest.toml). */
   kind: string
   title: string
   /** Short human-readable summary shown in new-pane menus and the palette. */
@@ -154,3 +162,6 @@ export interface PaneDescriptor {
   serialize?: (paneId: number) => Record<string, unknown> | undefined
   deserialize?: (paneId: number, data: Record<string, unknown>) => void
 }
+
+/** A descriptor as held by the registry, where the id is always stamped. */
+export type RegisteredPaneDescriptor = PaneDescriptor & { id: string }

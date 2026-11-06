@@ -85,8 +85,9 @@ export async function installPane(
     )
   }
 
-  // Register the pane — this calls paneRegistry.register() via the global bridge
-  mod.register()
+  // Register the pane — this calls paneRegistry.register() via the global bridge.
+  // The package name is the extension id, so its pane kinds become ids.
+  paneRegistry.registerFromExtension(packageName, mod.register)
 
   installed.set(packageName, {
     packageName,
@@ -106,7 +107,7 @@ export async function uninstallPane(packageName: string): Promise<void> {
   }
 
   if (typeof info.module.unregister === 'function') {
-    info.module.unregister()
+    paneRegistry.registerFromExtension(packageName, info.module.unregister)
   }
 
   installed.delete(packageName)

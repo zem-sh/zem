@@ -181,8 +181,8 @@ pub async fn clone_pane_by_id(
         .await?
         .context(format!("pane '{}' not found", pane_id))?;
 
-    if !addon_manager.has_pane_kind(&pane.kind) {
-        return Err(anyhow::anyhow!("unknown pane kind '{}'", pane.kind));
+    if !addon_manager.has_pane_id(&pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane id '{}'", pane.kind));
     }
 
     let tab_id = pane.tab_id;
@@ -261,8 +261,8 @@ pub async fn clone_pane(
         .find(|p| p.name == *pane_name)
         .context(format!("pane '{}' not found", pane_name))?;
 
-    if !addon_manager.has_pane_kind(&pane.kind) {
-        return Err(anyhow::anyhow!("unknown pane kind '{}'", pane.kind));
+    if !addon_manager.has_pane_id(&pane.kind) {
+        return Err(anyhow::anyhow!("unknown pane id '{}'", pane.kind));
     }
 
     let tab_id = target_tab_id.unwrap_or(pane.tab_id);

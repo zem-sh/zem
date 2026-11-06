@@ -8,6 +8,7 @@ export { PaneViewRenderer } from './pane-view-renderer'
 export { parseManifest } from './pane-manifest'
 export type {
   PaneDescriptor,
+  RegisteredPaneDescriptor,
   PaneComponentProps,
   PaneAppTheme,
   PaneContextMenuAction,

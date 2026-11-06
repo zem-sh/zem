@@ -157,7 +157,7 @@ async fn emit_addon_events(
             .fire_app_event(
                 "pane_created",
                 &serde_json::json!({
-                    "pane_id": pid, "tab_id": tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+                    "pane_id": pid, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
                 }),
             )
             .await;
@@ -168,7 +168,7 @@ async fn emit_addon_events(
                 .fire_app_event(
                     "pane_updated",
                     &serde_json::json!({
-                        "pane_id": pane.id, "tab_id": tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+                        "pane_id": pane.id, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
                     }),
                 )
                 .await;
@@ -287,8 +287,8 @@ pub async fn create_pane(
     auth: AuthUser,
     Json(body): Json<LayoutCreatePaneBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<LayoutSnapshot>>)> {
-    if !ctx.addon_manager.has_pane_kind(&body.kind) {
-        return Err(bad_request(format!("unknown pane kind '{}'", body.kind)));
+    if !ctx.addon_manager.has_pane_id(&body.kind) {
+        return Err(bad_request(format!("unknown pane id '{}'", body.kind)));
     }
     let extra = body
         .extra
@@ -318,8 +318,8 @@ pub async fn split_pane(
     auth: AuthUser,
     Json(body): Json<LayoutSplitPaneBody>,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
-    if !ctx.addon_manager.has_pane_kind(&body.kind) {
-        return Err(bad_request(format!("unknown pane kind '{}'", body.kind)));
+    if !ctx.addon_manager.has_pane_id(&body.kind) {
+        return Err(bad_request(format!("unknown pane id '{}'", body.kind)));
     }
     let extra = body
         .extra

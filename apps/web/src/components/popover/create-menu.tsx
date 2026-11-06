@@ -83,7 +83,7 @@ export function CreateMenu() {
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="w-72">
               {allPanes.map(p => (
-                <DropdownMenuItem key={p.kind} onClick={() => handleNewPane(p.kind)} className="py-2">
+                <DropdownMenuItem key={p.id} onClick={() => handleNewPane(p.id)} className="py-2">
                   <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{p.title}</span>

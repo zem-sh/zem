@@ -29,7 +29,7 @@ export function SettingsDialog() {
   const registeredPanes = useRegisteredPanes()
   const paneSettingsNav = useMemo(() => {
     return registeredPanes.map(p => ({
-      value: `pane-settings:${p.kind}`,
+      value: `pane-settings:${p.id}`,
       label: p.title,
       section: 'Pane Settings',
     }))

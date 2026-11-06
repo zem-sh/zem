@@ -488,6 +488,28 @@ impl Database {
         Ok(())
     }
 
+    /// Rewrite a pane kind from a bare pane name (`terminal`) to its canonical
+    /// pane id (`sh.zem.base:terminal`). Also rewrites collection rules that
+    /// matched on the bare kind so membership survives the identity change.
+    /// Startup repair for panes that predate pane ids.
+    pub async fn qualify_pane_kind(&self, name: &str, id: &str) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        let panes = sqlx::query("UPDATE panes SET kind = ?1 WHERE kind = ?2")
+            .bind(id)
+            .bind(name)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE collection_rules SET match_value = ?1 WHERE match_key = 'kind' AND match_value = ?2",
+        )
+        .bind(id)
+        .bind(name)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(panes.rows_affected())
+    }
+
     /// Clear the user-facing icon where it is just the pane kind's declared
     /// default (auto-applied at creation) while a dynamic temp icon is active
     /// — the temp icon must win the resolved display; only a genuinely

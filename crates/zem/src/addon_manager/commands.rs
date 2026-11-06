@@ -5,8 +5,8 @@ use base64::Engine;
 
 use super::manifest::{AddonOperation, AddonPane, OperationKind};
 use super::{
-    ActionInfo, AddonError, AddonInfo, AddonManager, ConfigFieldChoiceInfo, ConfigFieldInfo,
-    EventInfo, OperationInfo, RuntimeAction, StatusBadge, StatusElement,
+    ActionInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, ConfigFieldChoiceInfo,
+    ConfigFieldInfo, EventInfo, OperationInfo, RuntimeAction, StatusBadge, StatusElement,
 };
 
 pub struct AddonMeta {
@@ -15,7 +15,7 @@ pub struct AddonMeta {
     pub version: String,
     pub description: String,
     pub author: String,
-    pub panes: Vec<String>,
+    pub panes: Vec<AddonPaneInfo>,
 }
 
 fn find_runtime_action<'a>(
@@ -84,20 +84,22 @@ fn operation_info(operation: &AddonOperation, pane: &str, kind: OperationKind) -
 }
 
 fn build_operations_from_panes(
+    addon_id: &str,
     panes: &[AddonPane],
     collections: &mut Vec<(String, String)>,
 ) -> Vec<OperationInfo> {
     let mut operations = Vec::new();
     for pane in panes {
+        let pane_id = pane.id(addon_id);
         operations.extend(
             pane.query
                 .iter()
-                .map(|operation| operation_info(operation, &pane.name, OperationKind::Query)),
+                .map(|operation| operation_info(operation, &pane_id, OperationKind::Query)),
         );
         operations.extend(
             pane.mutation
                 .iter()
-                .map(|operation| operation_info(operation, &pane.name, OperationKind::Mutation)),
+                .map(|operation| operation_info(operation, &pane_id, OperationKind::Mutation)),
         );
         if let Some(collection) = &pane.collection {
             if !collections.iter().any(|(id, _)| id == collection) {
@@ -225,12 +227,15 @@ impl AddonManager {
             .map_err(|error| AddonError::internal(error.to_string()))?
         };
         let short_key = entry.manifest.short_key().to_string();
+        // The addon addresses panes by their manifest name, not by the
+        // qualified id the host (and its clients) use.
+        let pane_name = pane.map(crate::types::pane_name).unwrap_or_default();
         self.client_request(
             &short_key,
             "execute_pane_operation",
             serde_json::json!({
                 "pane_id": pane_id.unwrap_or(0),
-                "pane": pane.unwrap_or(""),
+                "pane": pane_name,
                 "operation": operation,
                 "kind": kind,
                 "cwd": cwd.unwrap_or(""),
@@ -300,7 +305,15 @@ impl AddonManager {
                 version: entry.manifest.version.clone(),
                 description: entry.manifest.description.clone(),
                 author: entry.manifest.author.clone(),
-                panes: entry.manifest.pane.iter().map(|pane| pane.name.clone()).collect(),
+                panes: entry
+                    .manifest
+                    .pane
+                    .iter()
+                    .map(|pane| AddonPaneInfo {
+                        id: pane.id(&entry.manifest.id),
+                        name: pane.name.clone(),
+                    })
+                    .collect(),
             })
             .collect()
     }
@@ -386,7 +399,8 @@ impl AddonManager {
             .iter()
             .map(|collection| (collection.id.clone(), collection.name.clone()))
             .collect();
-        let operations = build_operations_from_panes(&entry.manifest.pane, &mut collections);
+        let operations =
+            build_operations_from_panes(&entry.manifest.id, &entry.manifest.pane, &mut collections);
 
         Some(AddonInfo {
             id: entry.manifest.id.clone(),
@@ -400,7 +414,10 @@ impl AddonManager {
                 .manifest
                 .pane
                 .iter()
-                .map(|pane| pane.name.clone())
+                .map(|pane| AddonPaneInfo {
+                    id: pane.id(&entry.manifest.id),
+                    name: pane.name.clone(),
+                })
                 .collect(),
             events: entry
                 .manifest
@@ -455,7 +472,7 @@ impl AddonManager {
                     .map(|collection| (collection.id.clone(), collection.name.clone()))
                     .collect();
                 let operations =
-                    build_operations_from_panes(&entry.manifest.pane, &mut collections);
+                    build_operations_from_panes(&entry.manifest.id, &entry.manifest.pane, &mut collections);
                 AddonInfo {
                     id: entry.manifest.id.clone(),
                     name: entry.manifest.name.clone(),
@@ -468,7 +485,10 @@ impl AddonManager {
                         .manifest
                         .pane
                         .iter()
-                        .map(|pane| pane.name.clone())
+                        .map(|pane| AddonPaneInfo {
+                            id: pane.id(&entry.manifest.id),
+                            name: pane.name.clone(),
+                        })
                         .collect(),
                     events: entry
                         .manifest

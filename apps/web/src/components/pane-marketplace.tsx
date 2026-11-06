@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { useRegisteredPanes } from '@zem-sh/pane'
 import { installPane, uninstallPane, getInstalledPanes, getPersistedPanes, type PersistedPane } from '@/lib/pane-loader'
 import { useToast } from '@/components/toast-provider'
+import { corePaneId } from '@/lib/core-extension'
+import { paneName } from '@/lib/pane-title'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { DialogSection } from '@/components/dialog/shared'
 import {
@@ -27,13 +29,13 @@ import {
 } from '@/components/ui/dialog'
 
 const BUILT_IN_PANES = [
-  { kind: 'terminal', title: 'Terminal', icon: Terminal },
-  { kind: 'explorer', title: 'Explorer', icon: FolderTree },
-  { kind: 'stats', title: 'Stats', icon: BarChart3 },
-  { kind: 'general', title: 'Empty', icon: Square },
+  { id: corePaneId('terminal'), title: 'Terminal', icon: Terminal },
+  { id: corePaneId('explorer'), title: 'Explorer', icon: FolderTree },
+  { id: corePaneId('stats'), title: 'Stats', icon: BarChart3 },
+  { id: corePaneId('general'), title: 'Empty', icon: Square },
 ] as const
 
-const BUILT_IN_KINDS: Set<string> = new Set(BUILT_IN_PANES.map(p => p.kind))
+const BUILT_IN_IDS: Set<string> = new Set(BUILT_IN_PANES.map(p => p.id))
 
 export function PaneMarketplace() {
   const { showToast } = useToast()
@@ -48,7 +50,7 @@ export function PaneMarketplace() {
   const loadedPaneNames = new Set(getInstalledPanes().map(p => p.packageName))
   const registeredPanes = useRegisteredPanes()
   const extraPanes = useMemo(
-    () => registeredPanes.filter(p => !BUILT_IN_KINDS.has(p.kind)),
+    () => registeredPanes.filter(p => !BUILT_IN_IDS.has(p.id)),
     [registeredPanes],
   )
 
@@ -162,10 +164,10 @@ export function PaneMarketplace() {
           {/* Default built-in panes */}
           {BUILT_IN_PANES.map((pane) => {
             const Icon = pane.icon
-            const isRegistered = registeredPanes.some(p => p.kind === pane.kind)
+            const isRegistered = registeredPanes.some(p => p.id === pane.id)
             return (
               <div
-                key={pane.kind}
+                key={pane.id}
                 className="flex items-center gap-3 rounded-lg border border-border p-2.5"
               >
                 <Icon className="size-4 shrink-0 text-foreground" />
@@ -175,7 +177,7 @@ export function PaneMarketplace() {
                       {pane.title}
                     </span>
                     <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-md">
-                      {pane.kind}
+                      {paneName(pane.id)}
                     </span>
                     <span className="text-[10px] text-muted-foreground/50">built-in</span>
                   </div>
@@ -196,11 +198,11 @@ export function PaneMarketplace() {
             {extraPanes.map((desc) => {
               const Icon = desc.icon
           const userInstalled = persistedPanes.find(
-            p => loadedPaneNames.has(p.packageName) || p.packageName === desc.kind,
+            p => loadedPaneNames.has(p.packageName) || p.packageName === paneName(desc.id),
           )
               return (
                 <div
-                  key={desc.kind}
+                  key={desc.id}
                   className="flex items-center gap-3 rounded-lg border border-border p-2.5"
                 >
                   {Icon ? (
@@ -214,7 +216,7 @@ export function PaneMarketplace() {
                         {desc.title}
                       </span>
                       <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-md">
-                        {desc.kind}
+                        {paneName(desc.id)}
                       </span>
                       <span className="text-[10px] text-muted-foreground/50">
                         {userInstalled ? `v${userInstalled.version}` : 'loaded'}

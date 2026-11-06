@@ -13,17 +13,27 @@ import { getExtensionsBaseUrl } from './extensions-bridge'
 export const CORE_EXTENSION_ID = 'sh.zem.base'
 
 /**
- * Pane kinds the core extension registers (mirrors its pane-manifest.toml).
- * Used to decide whether the core bundle needs loading for the active server.
+ * Qualify a bare pane name with the core extension id. The core extension
+ * bundle addresses panes by bare name; the host stores and compares the
+ * qualified pane id.
  */
-export const CORE_PANE_KINDS: readonly string[] = [
+export function corePaneId(name: string): string {
+  return name.includes(':') ? name : `${CORE_EXTENSION_ID}:${name}`
+}
+
+/**
+ * Pane ids the core extension provides: its pane-manifest.toml kinds qualified
+ * with the extension id. Used to decide whether the core bundle needs loading
+ * for the active server.
+ */
+export const CORE_PANE_IDS: readonly string[] = [
   'terminal',
   'explorer',
   'general',
   'stats',
   'version-control',
   'notes',
-]
+].map(corePaneId)
 
 /**
  * Runtime URL for the core extension bundle, resolved against the host's

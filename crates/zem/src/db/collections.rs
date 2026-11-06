@@ -450,11 +450,8 @@ impl super::Database {
 
     /// Resolve a pane's full membership (default + rules + explicit) purely from
     /// the DB. Used by preset save and clone paths where the addon manager is
-    /// not available. The pane's addon id is recovered by matching the pane's
-    /// default collection source id (or, failing that, the pane kind) against
-    /// the addon-managed collection rows, so rules keyed by the addon's manifest
-    /// id still match. Panes whose addon declares neither a default collection
-    /// nor a matching source id will only match rules keyed by the pane kind.
+    /// not available. The pane's addon id is the prefix of its qualified pane
+    /// id, so rules keyed by the addon's manifest id still match.
     pub async fn resolve_pane_collections_for_pane(
         &self,
         pane: &crate::Pane,
@@ -464,22 +461,7 @@ impl super::Database {
         let explicit = self.get_pane_collections(pane.id).await?;
         let workspace_id = self.workspace_id_for_tab(pane.tab_id).await?;
 
-        let pane_addon_id = pane
-            .collection
-            .as_deref()
-            .or(Some(pane.kind.as_str()))
-            .and_then(|raw| {
-                let matches: Vec<&String> = addon_infos
-                    .iter()
-                    .filter(|(_, _, sid)| sid == raw)
-                    .map(|(_, aid, _)| aid)
-                    .collect();
-                if matches.len() == 1 {
-                    Some(matches[0].clone())
-                } else {
-                    None
-                }
-            });
+        let pane_addon_id = crate::types::addon_id(&pane.kind).map(str::to_string);
 
         Ok(resolve_pane_collections(
             &pane.kind,

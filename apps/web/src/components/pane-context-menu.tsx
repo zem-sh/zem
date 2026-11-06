@@ -32,7 +32,7 @@ export function showPaneContextMenu(
     label: p.title,
     description: p.description,
     onClick: () => {
-      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
     },
   }))
 
@@ -43,7 +43,7 @@ export function showPaneContextMenu(
     onClick: () => {
       // Focus the pane whose context menu we're on, then split down.
       useLayoutStore.getState().focusPaneById(pane.id)
-      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
     },
   }))
 
@@ -55,7 +55,7 @@ export function showPaneContextMenu(
       // Focus the pane whose context menu we're on, then insert a new column
       // to its right (server places it beside the current column).
       useLayoutStore.getState().focusPaneById(pane.id)
-      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
     },
   }))
 

@@ -102,7 +102,7 @@ export function PaneItem({
           )}
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
-            borderWidth: pane.kind === 'notes' ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            borderWidth: pane.kind.endsWith(':notes') ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
           }}
         >

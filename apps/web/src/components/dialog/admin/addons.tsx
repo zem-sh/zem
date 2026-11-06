@@ -367,11 +367,11 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Panes</h3>
               <div className="space-y-2">
                 {manifest.panes.map(pane => (
-                  <div key={pane} className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-foreground bg-muted/50 px-2 py-1 rounded-md min-w-[60px] text-center">{pane}</span>
-                    {paneGroups.has(pane) ? (
+                  <div key={pane.id} className="flex items-center gap-3">
+                    <span className="text-[11px] font-medium text-foreground bg-muted/50 px-2 py-1 rounded-md min-w-[60px] text-center">{pane.name}</span>
+                    {paneGroups.has(pane.id) ? (
                       <div className="flex flex-wrap gap-1.5">
-                        {paneGroups.get(pane)!.map((operation: any) => (
+                        {paneGroups.get(pane.id)!.map((operation: any) => (
                           <span key={`${operation.kind}:${operation.name}`} className="text-[11px] font-mono text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">
                             {operation.kind}: {operation.name}
                           </span>

@@ -333,7 +333,7 @@ function CommandPaletteContent({
     Promise.all([
       safe(addonCache.loadAll().then(async () => {
         const operations = await Promise.all(
-          registeredPanes.map(pane => addonCache.getOperationsForKind(pane.kind)),
+          registeredPanes.map(pane => addonCache.getOperationsForKind(pane.id)),
         )
         return operations.flat()
       }), []),
@@ -526,39 +526,39 @@ function CommandPaletteContent({
     // ── Actions group ────────────────────────────────────────────────────
     const paneActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
-      value: `new-${p.kind}-pane`,
+      value: `new-${p.id}-pane`,
       searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
       title: `New ${p.title} pane`,
       description: p.description ?? `Add a ${p.title.toLowerCase()} pane`,
       icon: <p.icon className="size-4 text-muted-foreground/80" />,
       run: () => {
-        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.kind } }))
+        window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
         setOpen(false)
       },
     }))
 
     const paneSplitDownActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
-      value: `split-${p.kind}-down`,
+      value: `split-${p.id}-down`,
       searchTerms: [`split ${p.title.toLowerCase()} down`, `new ${p.title.toLowerCase()} split`, p.title.toLowerCase(), `split down`],
       title: `New ${p.title} pane (split down)`,
       description: `Split focused pane down with ${p.title.toLowerCase()}`,
       icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
       run: () => {
-        window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.kind } }))
+        window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
         setOpen(false)
       },
     }))
 
     const paneRightActions: CommandItemData[] = registeredPanes.map(p => ({
       kind: "action",
-      value: `new-${p.kind}-right`,
+      value: `new-${p.id}-right`,
       searchTerms: [`new ${p.title.toLowerCase()} to the right`, `new ${p.title.toLowerCase()} beside`, `${p.title.toLowerCase()} side`, `new column`],
       title: `New ${p.title} pane (to the right)`,
       description: `Insert a new column to the right of the focused pane`,
       icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
       run: () => {
-        window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.kind } }))
+        window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
         setOpen(false)
       },
     }))
@@ -741,14 +741,14 @@ function CommandPaletteContent({
       ...paneSplitDownActions,
       ...registeredPanes.filter(p => p.launchSchema).map(p => ({
         kind: "action" as const,
-        value: `new-${p.kind}-with-params`,
+        value: `new-${p.id}-with-params`,
         searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
         title: `New ${p.title} with parameters`,
         description: p.description ? `${p.description} — with saved parameters` : `Open a ${p.title.toLowerCase()} with saved launch parameters`,
         icon: <Play className="size-4 text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
-          onOpenLaunch(p.kind)
+          onOpenLaunch(p.id)
         },
       })),
       {

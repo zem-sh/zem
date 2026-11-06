@@ -593,16 +593,18 @@ async fn handle_set_cwd(
         0
     };
     let mut project_id = 0;
-    if tab_id > 0 && !cwd.is_empty() {
+    if tab_id > 0 {
         if let Ok(Some(tab)) = db.get_tab(tab_id).await {
             if tab.project_id > 0 {
                 project_id = tab.project_id;
-                if let Err(e) = db.set_project_temp_cwd(tab.project_id, cwd).await {
-                    tracing::warn!(
-                        "Failed to record temp_cwd for project {}: {}",
-                        tab.project_id,
-                        e
-                    );
+                if !cwd.is_empty() {
+                    if let Err(e) = db.set_project_temp_cwd(tab.project_id, cwd).await {
+                        tracing::warn!(
+                            "Failed to record temp_cwd for project {}: {}",
+                            tab.project_id,
+                            e
+                        );
+                    }
                 }
             }
         }

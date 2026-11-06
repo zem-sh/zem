@@ -17,7 +17,8 @@ pub enum PaneCommand {
     Create {
         #[arg(long, short = 't')]
         tab_id: i32,
-        #[arg(long, short = 'k', default_value = "terminal")]
+        /// Pane id (`<addon id>:<pane name>`), e.g. `sh.zem.base:terminal`.
+        #[arg(long, short = 'k', default_value = "sh.zem.base:terminal")]
         kind: String,
         name: String,
     },

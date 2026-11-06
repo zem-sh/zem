@@ -630,9 +630,10 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
  * checks). A pane may opt into another scope (e.g. `pane` for focused-pane
  * bindings) by declaring `scope` on the binding.
  *
- * Ids are stamped `pane:<kind>:<id>` (falling back to the index) so a pane
+ * Ids are stamped `pane:<pane id>:<id>` (falling back to the index) so a pane
  * uninstalling can drop its bindings with a single `unregisterByPrefix('pane:')`,
- * and `source: 'pane'` so the settings UI can tag them.
+ * and `source: 'pane'` so the settings UI can tag them. The pane id is the
+ * qualified `<addon id>:<pane name>`.
  */
 function createPaneKindBindings(leader: KeyChord[]): Binding[] {
   // Strip Cmd/Ctrl/Alt from pane-declared keys and prepend the leader chord,
@@ -654,7 +655,7 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
       bindings.push({
         ...rest,
         keys,
-        id: `pane:${descriptor.kind}:${id ?? i}`,
+        id: `pane:${descriptor.id}:${id ?? i}`,
         scope: scope ?? 'workspace',
         group: group ?? descriptor.title,
         source: 'pane',

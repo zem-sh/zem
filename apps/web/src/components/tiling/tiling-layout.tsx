@@ -11,7 +11,8 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useActiveScopes, useFocusedPaneSync } from '@zem-sh/keybinding'
-import type { PaneAppTheme } from '@zem-sh/pane'
+import { paneRegistry, type PaneAppTheme } from '@zem-sh/pane'
+import { corePaneId } from '@/lib/core-extension'
 import { useTheme } from '../theme-provider'
 import { useThemeVariantStore } from '@/store/theme-store'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
@@ -118,6 +119,7 @@ export default function TilingLayout() {
       if (typeof kind !== 'string' || !kind) return
       const isPlainOpen = !detail?.params && !detail?.name
       if (isPlainOpen && pendingPaneKindsRef.current.has(kind)) return
+      const paneId = corePaneId(kind)
       const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
       const name = typeof detail?.name === 'string' ? detail.name : ''
 
@@ -131,7 +133,7 @@ export default function TilingLayout() {
       const newWidth = useSettingsStore.getState().defaultPaneWidth
       createPane({
         tab_id: tabId,
-        kind,
+        kind: paneId,
         name,
         width: newWidth,
         extra: params ? JSON.stringify(params) : undefined,
@@ -148,6 +150,7 @@ export default function TilingLayout() {
       const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
       const kind = typeof detail?.kind === 'string' && detail.kind ? detail.kind : ''
       if (!kind) return
+      const paneId = corePaneId(kind)
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]
       if (!project || !state.focusedPaneId) return
@@ -160,7 +163,7 @@ export default function TilingLayout() {
       const newWidth = useSettingsStore.getState().defaultPaneWidth
       createPane({
         tab_id: tabId,
-        kind,
+        kind: paneId,
         name,
         width: newWidth,
         extra: params ? JSON.stringify(params) : undefined,
@@ -172,7 +175,7 @@ export default function TilingLayout() {
 
     const onSplitDown = (e: Event) => {
       const detail = (e as CustomEvent).detail as { kind?: unknown } | undefined
-      const kind = typeof detail?.kind === 'string' && detail.kind ? detail.kind : 'terminal'
+      const kind = corePaneId(typeof detail?.kind === 'string' && detail.kind ? detail.kind : paneRegistry.defaultPaneId)
 
       const state = useLayoutStore.getState()
       const project = state.projects[state.focusedWs]

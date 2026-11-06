@@ -78,6 +78,31 @@ impl From<Pane> for PaneMeta {
     }
 }
 
+/// The canonical pane id for a pane name declared by `addon_id`:
+/// `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`. A name that is
+/// already qualified is returned unchanged.
+pub fn pane_id(addon_id: &str, name: &str) -> String {
+    if name.contains(':') {
+        name.to_string()
+    } else {
+        format!("{}:{}", addon_id, name)
+    }
+}
+
+/// The pane-name part of a pane id (`<addon id>:<pane name>`).
+pub fn pane_name(pane_id: &str) -> &str {
+    pane_id
+        .rsplit_once(':')
+        .map(|(_, name)| name)
+        .unwrap_or(pane_id)
+}
+
+/// The addon id part of a pane id (`<addon id>:<pane name>`), or `None` for a
+/// bare pane name that predates pane ids.
+pub fn addon_id(pane_id: &str) -> Option<&str> {
+    pane_id.split_once(':').map(|(addon_id, _)| addon_id)
+}
+
 /// Resolve the effective display name for a pane: the user-set manual `name`
 /// wins; otherwise the dynamically-set `temp_name` (e.g. what an addon last
 /// recorded) is used.
@@ -86,7 +111,7 @@ impl From<Pane> for PaneMeta {
 /// of kind. Treat it as empty for non-terminal panes so that addon-set temp
 /// names (explorer connection, note title, etc.) can surface.
 pub fn resolve_pane_display_name(manual: &str, temp: Option<&str>, kind: &str) -> Option<String> {
-    let is_stale_terminal = manual == "Terminal" && kind != "terminal";
+    let is_stale_terminal = manual == "Terminal" && pane_name(kind) != "terminal";
     if !manual.is_empty() && !is_stale_terminal {
         return Some(manual.to_string());
     }
@@ -228,6 +253,16 @@ impl Pane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pane_id_qualifies_bare_names_only() {
+        assert_eq!(pane_id("sh.zem.base", "terminal"), "sh.zem.base:terminal");
+        assert_eq!(
+            pane_id("sh.zem.base", "sh.zem.base:terminal"),
+            "sh.zem.base:terminal"
+        );
+        assert_eq!(pane_name("sh.zem.base:terminal"), "terminal");
+    }
 
     #[test]
     fn manual_name_wins_over_temp_name() {

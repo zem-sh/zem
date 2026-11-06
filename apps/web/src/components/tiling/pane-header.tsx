@@ -3,7 +3,7 @@ import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
-import { useRegisteredPanes } from '@zem-sh/pane'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { GripVertical, X, ChevronDown, Columns, Rows } from 'lucide-react'
 import { Square } from '@mynaui/icons-react'
 import { cn } from '@/lib/utils'
@@ -84,7 +84,7 @@ export function PaneHeader({
             onClick={(e) => {
               e.stopPropagation()
               if (viewer) return
-              handleNewPane('terminal')
+              handleNewPane(paneRegistry.defaultPaneId)
             }}
             title="New Pane"
             disabled={viewer}
@@ -99,12 +99,12 @@ export function PaneHeader({
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <DropdownMenuItem
-                  key={p.kind}
+                  key={p.id}
                   className="py-2"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (viewer) return
-                    handleNewPane(p.kind)
+                    handleNewPane(p.id)
                   }}
                 >
                   <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />
@@ -126,7 +126,7 @@ export function PaneHeader({
             onClick={(e) => {
               e.stopPropagation()
               if (viewer) return
-              handleSplitDown('terminal')
+              handleSplitDown(paneRegistry.defaultPaneId)
             }}
             title="Split Down"
             disabled={viewer}
@@ -141,12 +141,12 @@ export function PaneHeader({
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <DropdownMenuItem
-                  key={p.kind}
+                  key={p.id}
                   className="py-2"
                   onClick={(e) => {
                     e.stopPropagation()
                     if (viewer) return
-                    handleSplitDown(p.kind)
+                    handleSplitDown(p.id)
                   }}
                 >
                   <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />

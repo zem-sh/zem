@@ -11,6 +11,7 @@ import { initConfig } from './lib/config'
 import { registerPanes } from './lib/pane-setup'
 import { installPaneCssGuard } from './lib/pane-css-guard'
 import { setupConfigSync } from './lib/config-sync'
+import { registerServiceWorker } from './lib/pwa'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
 import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
@@ -25,6 +26,9 @@ if (!(window as any).__zemReactRoot) {
   // Guard against pane CSS leaking into host-app global styles before any pane
   // stylesheets are injected (must run before registerPanes).
   installPaneCssGuard()
+
+  // Makes the browser build installable; a no-op inside the Tauri window.
+  registerServiceWorker()
 
   const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
