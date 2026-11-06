@@ -13,7 +13,9 @@ import {
 import { useSettingsStore } from "@/store/settings-store"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
-import { Kbd } from './ui/kbd'
+import { KbdGroup, Kbd } from './ui/kbd'
+import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { CogFour, Search } from '@mynaui/icons-react'
 import { useProjectsTree, togglePanePinned, type TreeProject } from '@/lib/queries'
 import { SidebarProject, PaneItem } from './sidebar-project'
@@ -30,6 +32,24 @@ import { ServerWorkspaceSelector } from './server-workspace-selector'
 import { CreateMenu, NotificationPopover, PresenceMenu } from './popover'
 
 export type PinnedPane = CollectionPane
+
+/**
+ * Renders the keys the keybinding registry currently resolves for `bindingId`,
+ * so the hint follows the configured leader, user overrides and platform.
+ */
+function ShortcutHint({ bindingId }: { bindingId: string }) {
+  const { bindings } = useRegistrySnapshot(getKeybindingEngine().registry)
+  const binding = bindings.find(b => b.id === bindingId)
+  if (!binding) return null
+  const mac = isMacPlatform()
+  return (
+    <KbdGroup>
+      {binding.keys.map((chord, i) => (
+        <Kbd key={i}>{formatChord(chord, { mac }).join(mac ? '' : '+')}</Kbd>
+      ))}
+    </KbdGroup>
+  )
+}
 
 export function PinnedBody({
   panes,
@@ -51,7 +71,7 @@ export function PinnedBody({
               pane={pane}
               isFocused={focusedPaneId === pane.id}
               isHovered={false}
-              onHover={() => {}}
+              onHover={() => { }}
               showProjectName
               projectName={pane.projectName}
               onFocusPane={() => focusPaneById(pane.id)}
@@ -59,7 +79,7 @@ export function PinnedBody({
                 e.preventDefault()
                 e.stopPropagation()
                 useContextMenuStore.getState().show(e.clientX, e.clientY, [
-                  { type: 'item', label: 'Unpin', onClick: () => togglePanePinned(pane.id, false).catch(() => {}) },
+                  { type: 'item', label: 'Unpin', onClick: () => togglePanePinned(pane.id, false).catch(() => { }) },
                   { type: 'item', label: 'Focus', onClick: () => focusPaneById(pane.id) },
                 ])
               }}
@@ -192,7 +212,7 @@ export function AppSidebar() {
         id: 'projects',
         collapsible: false,
         open: true,
-        onToggle: () => {},
+        onToggle: () => { },
         initialWeight: 0.25,
         body: <SidebarProject className="flex-1" />,
       },
@@ -228,12 +248,13 @@ export function AppSidebar() {
   return (
     <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader>
-        <div data-tauri-drag-region className='flex px-1.5 pb-1 justify-between'>
+        <div data-tauri-drag-region className='flex  pb-1 pt-px justify-between'>
           <div className='flex  items-center    gap-2'>
             {sidebarSide === 'left' && <TrafficLights />}
             {sidebarSide === 'left' ? <SidebarTrigger /> : (
               <>
                 <NotificationPopover />
+                <CreateMenu />
               </>
             )}
           </div>
@@ -260,7 +281,7 @@ export function AppSidebar() {
             <Search strokeWidth={2.5} className='size-5' />
             <span>Search</span>
           </div>
-          <Kbd>⌘ P</Kbd>
+          <ShortcutHint bindingId="global:command-palette" />
         </div>
       </SidebarHeader>
 

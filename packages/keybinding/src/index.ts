@@ -6,7 +6,7 @@ export type {
 export { SCOPE_PRIORITY, scopeRank } from "./types"
 export {
   eventToChord, parseSpec, parseChord, chordEquals, seqEquals,
-  chordKey, seqKey, formatChord, formatSeq, prettyKey, isStandaloneModifier,
+  chordKey, seqKey, formatChord, formatSeq, prettyKey, isStandaloneModifier, isMacPlatform,
   canonicalizeChord, canonicalizeSeq, chordToSpec, seqToSpec,
 } from "./keystroke"
 export type { ParseOptions, FormatOptions } from "./keystroke"

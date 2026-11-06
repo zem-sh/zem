@@ -248,13 +248,14 @@ export interface FormatOptions {
   mac?: boolean
 }
 
-function isMac(): boolean {
+/** Whether the current platform renders modifiers as symbols (macOS). */
+export function isMacPlatform(): boolean {
   if (typeof navigator !== "undefined") return /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || "")
   return false
 }
 
 export function formatChord(c: KeyChord, opts: FormatOptions = {}): string[] {
-  const mac = opts.mac ?? isMac()
+  const mac = opts.mac ?? isMacPlatform()
   const parts: string[] = []
   if (c.ctrl) parts.push(mac ? "⌃" : "Ctrl")
   if (c.meta) parts.push(mac ? "⌘" : "Super")
