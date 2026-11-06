@@ -1,7 +1,11 @@
+mod addons;
+mod autostart;
 mod config;
 mod extension_install;
 mod extensions;
 mod file_ops;
+mod server;
+mod tray;
 
 use config::*;
 use file_ops::*;
@@ -15,13 +19,17 @@ fn install_core_extension() -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // Extensions are served by the host, not the zem server (addons only).
         .register_asynchronous_uri_scheme_protocol("zem-ext", |_ctx, request, responder| {
             extensions::serve(request, responder);
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .invoke_handler(tauri::generate_handler![
             config_dir,
             read_config,
@@ -68,6 +76,11 @@ pub fn run() {
             // panes from. Best-effort: the app starts without it.
             extension_install::ensure_core_extension_installed();
 
+            // The system tray owns the server controls (start/stop/restart,
+            // logs, config, addon status) and keeps the app reachable once the
+            // window is closed.
+            tray::setup(app.handle())?;
+
             #[cfg(target_os = "macos")]
             {
                 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
@@ -82,6 +95,22 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .on_window_event(|window, event| {
+            // Closing the window keeps the tray alive instead of quitting; the
+            // tray's "Quit Zem" item exits the app.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app, event| {
+        // Reopening the app (Dock icon) reveals the hidden main window.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            tray::show_window(app);
+        }
+    });
 }

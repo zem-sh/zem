@@ -32,8 +32,8 @@ function isLocalAddress(addr: string): boolean {
 }
 
 /**
- * connections.json stores addresses as `host:port` (the CLI format — the CLI
- * and the tray prepend `http://` when building request URLs). The browser
+ * connections.json stores addresses as `host:port` (the CLI format — clients
+ * prepend `http://` when building request URLs). The browser
  * needs an absolute URL: `fetch("127.0.0.1:50051/api/…")` resolves relative to
  * the page origin and hits the SPA's index.html (200, HTML) instead of the
  * server, so the health check reports the server as unavailable.

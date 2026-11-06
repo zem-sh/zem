@@ -91,7 +91,6 @@ export function PaneItem({
         onContextMenu={e => {
           if (!isActive) return
           e.preventDefault()
-          e.stopPropagation()
           const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')
           onContextMenu(e, pane, row ? { targetPath: row.dataset.path } : undefined)
         }}

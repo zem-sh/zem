@@ -7,7 +7,7 @@ Headless terminal host with a plugin architecture. zem runs as a background serv
 - **Server**: Rust daemon (`zem` crate) — manages workspaces, panes, addons, and state
 - **Protocol**: `zem-addon-protocol` — JSON-over-Unix-socket wire protocol
 - **SDK**: `zem-addon-sdk` — build addons (panes, actions, events, host services)
-- **Clients**: TUI (`apps/tray`), Web (`apps/app`), or any custom client
+- **Clients**: Desktop app (`apps/app`), Web (`apps/web`), or any custom client
 
 ## Install
 
