@@ -1,0 +1,153 @@
+//! Desktop-shell settings and server controls for the in-app Settings dialog.
+//!
+//! This is the UI counterpart of the tray menu: both drive the same
+//! `autostart`, `server` and `tray` modules, so the two surfaces stay in sync.
+//! Settings that are not owned by the OS or the server (tray visibility) are
+//! persisted in `~/.config/zem/desktop.json`.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+
+use crate::{autostart, server, tray};
+
+const DESKTOP_CONFIG_FILE: &str = "desktop.json";
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct DesktopPrefs {
+    pub tray_visible: bool,
+}
+
+impl Default for DesktopPrefs {
+    fn default() -> Self {
+        Self { tray_visible: true }
+    }
+}
+
+fn prefs_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("zem")
+        .join(DESKTOP_CONFIG_FILE)
+}
+
+fn load_prefs() -> DesktopPrefs {
+    std::fs::read_to_string(prefs_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_prefs(prefs: &DesktopPrefs) -> Result<(), String> {
+    let path = prefs_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let data = serde_json::to_string_pretty(prefs).map_err(|error| error.to_string())?;
+    std::fs::write(path, data).map_err(|error| error.to_string())
+}
+
+/// Whether the tray icon should be shown. The persisted preference is the
+/// authority: the tray icon itself has no readable visibility on all platforms.
+pub fn tray_visible() -> bool {
+    load_prefs().tray_visible
+}
+
+/// Restore desktop-only preferences when the app starts.
+pub fn apply_saved(app: &AppHandle) {
+    let prefs = load_prefs();
+    tray::set_visible(app, prefs.tray_visible);
+}
+
+#[derive(Serialize)]
+pub struct ServerState {
+    pub running: bool,
+    pub pid: Option<u32>,
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(Serialize)]
+pub struct DesktopState {
+    pub autostart: bool,
+    pub tray_visible: bool,
+    pub server: ServerState,
+}
+
+fn server_state() -> ServerState {
+    match server::status() {
+        Some(status) => ServerState {
+            running: true,
+            pid: Some(status.pid),
+            host: status.host,
+            port: status.port,
+        },
+        None => ServerState {
+            running: false,
+            pid: None,
+            host: server::DEFAULT_HOST.to_string(),
+            port: server::DEFAULT_PORT,
+        },
+    }
+}
+
+fn state(app: &AppHandle) -> DesktopState {
+    DesktopState {
+        autostart: autostart::enabled(app),
+        tray_visible: load_prefs().tray_visible,
+        server: server_state(),
+    }
+}
+
+#[tauri::command]
+pub fn desktop_settings(app: AppHandle) -> DesktopState {
+    state(&app)
+}
+
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> DesktopState {
+    autostart::set(&app, enabled);
+    tray::set_autostart_checked(&app, enabled);
+    state(&app)
+}
+
+#[tauri::command]
+pub fn set_tray_visible(app: AppHandle, visible: bool) -> Result<DesktopState, String> {
+    tray::set_visible(&app, visible);
+    let mut prefs = load_prefs();
+    prefs.tray_visible = visible;
+    save_prefs(&prefs)?;
+    Ok(state(&app))
+}
+
+// Server control can block (stop waits for a graceful shutdown), so these run
+// off the main thread.
+#[tauri::command(async)]
+pub fn server_start() -> ServerState {
+    server::start();
+    server_state()
+}
+
+#[tauri::command(async)]
+pub fn server_stop() -> ServerState {
+    server::stop();
+    server_state()
+}
+
+#[tauri::command(async)]
+pub fn server_restart() -> ServerState {
+    server::restart();
+    server_state()
+}
+
+#[tauri::command]
+pub fn open_server_log() -> Result<(), String> {
+    opener::open(server::log_file()).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn open_server_dir() -> Result<(), String> {
+    opener::open(server::data_dir()).map_err(|error| error.to_string())
+}

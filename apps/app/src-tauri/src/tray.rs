@@ -131,6 +131,20 @@ pub fn show_window(app: &AppHandle) {
     }
 }
 
+/// Show or hide the tray icon (Settings → Desktop).
+pub fn set_visible(app: &AppHandle, visible: bool) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_visible(visible);
+    }
+}
+
+/// Mirror an autostart change made from the app's settings UI.
+pub fn set_autostart_checked(app: &AppHandle, enabled: bool) {
+    if let Some(state) = app.try_state::<TrayMenu>() {
+        let _ = state.autostart.set_checked(enabled);
+    }
+}
+
 /// Refresh the status line every couple of seconds so the menu tracks the
 /// server process without the tray having to be rebuilt.
 fn start_status_polling(app: &AppHandle) {

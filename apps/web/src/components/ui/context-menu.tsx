@@ -106,7 +106,11 @@ export function ContextMenu() {
     if (!open) return
     setHoveredLabel(null)
 
-    const handleClick = (e: MouseEvent) => {
+    // Dismiss on pointerdown rather than mousedown: panes such as the terminal
+    // cancel pointerdown (they use it to start a selection), which suppresses
+    // the compatibility mousedown event and would leave the menu open when the
+    // user clicks the pane area.
+    const handlePointerDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         close()
       }
@@ -115,10 +119,10 @@ export function ContextMenu() {
       if (e.key === 'Escape') close()
     }
 
-    document.addEventListener('mousedown', handleClick, true)
+    document.addEventListener('pointerdown', handlePointerDown, true)
     document.addEventListener('keydown', handleKeyDown, true)
     return () => {
-      document.removeEventListener('mousedown', handleClick, true)
+      document.removeEventListener('pointerdown', handlePointerDown, true)
       document.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [open, close])

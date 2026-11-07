@@ -1,7 +1,7 @@
 import { ScrollFade } from "./scroll-fade"
 import { PaneItem } from './sidebar-project'
 import { useLayoutStore } from '@/store/layout-store'
-import type { TreeProject } from '@/lib/queries'
+import { deletePane, type TreeProject } from '@/lib/queries'
 
 export type CollectionPane = {
   id: number
@@ -49,6 +49,7 @@ export function CollectionBody({
                 showProjectName
                 projectName={project?.name}
                 onFocusPane={() => focusPaneById(pane.id)}
+                onClose={() => deletePane(pane.id).catch(() => { })}
               />
             )
           })}

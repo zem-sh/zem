@@ -1,6 +1,7 @@
 mod addons;
 mod autostart;
 mod config;
+mod desktop;
 mod extension_install;
 mod extensions;
 mod file_ops;
@@ -35,6 +36,14 @@ pub fn run() {
             read_config,
             write_config,
             read_connections,
+            desktop::desktop_settings,
+            desktop::set_autostart,
+            desktop::set_tray_visible,
+            desktop::server_start,
+            desktop::server_stop,
+            desktop::server_restart,
+            desktop::open_server_log,
+            desktop::open_server_dir,
             install_core_extension,
             home_dir,
             list_directory,
@@ -80,6 +89,7 @@ pub fn run() {
             // logs, config, addon status) and keeps the app reachable once the
             // window is closed.
             tray::setup(app.handle())?;
+            desktop::apply_saved(app.handle());
 
             #[cfg(target_os = "macos")]
             {
@@ -97,10 +107,13 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Closing the window keeps the tray alive instead of quitting; the
-            // tray's "Quit Zem" item exits the app.
+            // tray's "Quit Zem" item exits the app. With the tray icon hidden
+            // there is no way back to a hidden window, so close for real.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if desktop::tray_visible() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .build(tauri::generate_context!())

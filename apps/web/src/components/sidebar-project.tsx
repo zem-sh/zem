@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { motion } from 'motion/react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import {
@@ -82,7 +82,7 @@ export function PaneItem({
   projectName,
   onFocusPane,
   onContextMenu,
-  onOpenSettings,
+  onClose,
 }: {
   pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; pinned?: boolean; extra?: Record<string, unknown> }
   isFocused: boolean
@@ -92,7 +92,8 @@ export function PaneItem({
   projectName?: string
   onFocusPane: () => void
   onContextMenu?: (e: React.MouseEvent) => void
-  onOpenSettings?: () => void
+  /** Close (delete) this pane. Absent when the pane has no close affordance. */
+  onClose?: () => void
 }) {
   // The title comes fully resolved from the server (resolved_name); the pane
   // kind is the only fallback. Live changes arrive via `pane_updated` refetch.
@@ -120,7 +121,7 @@ export function PaneItem({
         data-flash-action="click"
         data-flash-label={title}
         className={cn(
-          'group/pane relative px-2 z-10 py-2 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
+          'group/pane relative z-10 p-3 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
           isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
         )}
       >
@@ -153,13 +154,15 @@ export function PaneItem({
             )}>{pane.status}</span>
           }
         </div>
-        {onOpenSettings && (
+        {onClose && (
           <button
             onClick={e => {
               e.stopPropagation()
-              onOpenSettings()
+              onClose()
             }}
-            className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
+            title="Close pane"
+            aria-label="Close pane"
+            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
           >
             <X className="size-4" />
           </button>
@@ -330,6 +333,7 @@ function ProjectItem({
   project,
   origIdx,
   isFocused,
+  forcedOpen,
   focusedPaneId,
   hoveredPaneId,
   onHoverPane,
@@ -342,6 +346,8 @@ function ProjectItem({
   project: TreeProject
   origIdx: number
   isFocused: boolean
+  /** The project holds the active pane, so it stays expanded. */
+  forcedOpen: boolean
   focusedPaneId: number | null
   hoveredPaneId: number | null
   onHoverPane: (paneId: number | null) => void
@@ -352,6 +358,10 @@ function ProjectItem({
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const [collapseOpen, setCollapseOpen] = useState(isFocused)
+  // The project containing the active pane is always expanded, so the sidebar
+  // never hides where the user is currently working. Collapsing it is ignored
+  // while it stays active.
+  const open = forcedOpen || collapseOpen
   return (
     <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
@@ -363,7 +373,7 @@ function ProjectItem({
       >
         <Accordion
           title={
-            <div className='relative   pl-1.5 justify-between w-full flex items-center text-foreground  min-w-0'>
+            <div className='relative   pl-1 justify-between w-full flex items-center text-foreground  min-w-0'>
               <div className='flex items-center gap-2 px-2'>
                 <IconPicker
                   value={project.icon}
@@ -372,7 +382,7 @@ function ProjectItem({
                   <span
                     className='text-muted-foreground hover:bg-secondary rounded size-4 shrink-0 cursor-pointer flex items-center justify-center'
                   >
-                    {renderIconOrEmoji(project.icon, collapseOpen ? FolderOne : FolderOneSolid)}
+                    {renderIconOrEmoji(project.icon, open ? FolderOne : FolderOneSolid)}
                   </span>
                 </IconPicker>
                 <span
@@ -392,11 +402,11 @@ function ProjectItem({
                   }}
                   data-flash
                   data-flash-action="click"
-                  data-flash-label={collapseOpen ? `Collapse ${project.name}` : `Expand ${project.name}`}
+                  data-flash-label={open ? `Collapse ${project.name}` : `Expand ${project.name}`}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
                   <ChevronRight
-                    className={cn('size-4 transition-transform duration-200', collapseOpen && 'rotate-90')}
+                    className={cn('size-4 transition-transform duration-200', open && 'rotate-90')}
                   />
                 </button>
               </div>
@@ -416,7 +426,7 @@ function ProjectItem({
               </div>
             </div>
           }
-          open={collapseOpen}
+          open={open}
           onOpenChange={setCollapseOpen}
         >
           {(() => {
@@ -437,7 +447,7 @@ function ProjectItem({
                       onHover={(hovered) => onHoverPane(hovered ? pane.id : null)}
                       onFocusPane={() => onFocusPane(pane.id)}
                       onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
-                      onOpenSettings={() => onOpenSettings(project.id, project.name)}
+                      onClose={() => deletePane(pane.id).catch(() => { })}
                     />
                   ))
                 )}
@@ -491,6 +501,17 @@ export function SidebarProject({
       .map((id: number) => projects.find((project: TreeProject) => project.id === id))
       .filter(Boolean) as typeof projects
     : projects
+
+  // The project that owns the active pane stays expanded in the sidebar.
+  const activeProjectId = useMemo(() => {
+    if (focusedPaneId != null) {
+      const holder = tilingProjects.find(p =>
+        p.tabs.some(t => t.panes.some(pane => pane.id === focusedPaneId))
+      )
+      if (holder) return holder.id
+    }
+    return tilingProjects[focusedWs]?.id ?? null
+  }, [tilingProjects, focusedPaneId, focusedWs])
 
 
   useEffect(() => {
@@ -567,45 +588,46 @@ export function SidebarProject({
             </Button>
           </div>
         ) : (
-        <ScrollFade>
-          <Sortable
-            value={wsOrder}
-            orientation="vertical"
-            sensors={sensors}
-            onValueChange={setWsOrder}
-          >
-            <SortableContent>
-              {orderedProjects.map((treeProject: TreeProject) => {
-                const origIdx = projects.findIndex((p: TreeProject) => p.id === treeProject.id)
-                const tilingProject = tilingProjects.find(tw => tw.id === treeProject.id)
-                const focusedTabId = tilingProject?.focusedTabId ?? treeProject.focusedTabId
-                return (
-                  <ProjectItem
-                    key={treeProject.id}
-                    project={{ ...treeProject, focusedTabId }}
-                    origIdx={origIdx}
-                    isFocused={origIdx === focusedWs}
-                    focusedPaneId={focusedPaneId}
-                    hoveredPaneId={hoveredPaneId}
-                    onHoverPane={setHoveredPaneId}
-                    onSelectProject={selectProject}
-                    onFocusPane={(paneId) => focusPaneById(paneId)}
-                    onProjectContextMenu={(e, wsIdx) => {
-                      showProjectContextMenu(e, wsIdx)
-                    }}
-                    onPaneContextMenu={(e, wsIdx, paneId, paneKind, tileId) => {
-                      const treeWs = projects[wsIdx]
-                      showPaneContextMenu(e, wsIdx, paneId, paneKind, treeWs, tileId)
-                    }}
-                    onOpenSettings={(wsId, wsName) => {
-                      setSettingsDialog({ open: true, wsId, wsName })
-                    }}
-                  />
-                )
-              })}
-            </SortableContent>
-          </Sortable>
-        </ScrollFade>
+          <ScrollFade>
+            <Sortable
+              value={wsOrder}
+              orientation="vertical"
+              sensors={sensors}
+              onValueChange={setWsOrder}
+            >
+              <SortableContent>
+                {orderedProjects.map((treeProject: TreeProject) => {
+                  const origIdx = projects.findIndex((p: TreeProject) => p.id === treeProject.id)
+                  const tilingProject = tilingProjects.find(tw => tw.id === treeProject.id)
+                  const focusedTabId = tilingProject?.focusedTabId ?? treeProject.focusedTabId
+                  return (
+                    <ProjectItem
+                      key={treeProject.id}
+                      project={{ ...treeProject, focusedTabId }}
+                      origIdx={origIdx}
+                      isFocused={origIdx === focusedWs}
+                      forcedOpen={treeProject.id === activeProjectId}
+                      focusedPaneId={focusedPaneId}
+                      hoveredPaneId={hoveredPaneId}
+                      onHoverPane={setHoveredPaneId}
+                      onSelectProject={selectProject}
+                      onFocusPane={(paneId) => focusPaneById(paneId)}
+                      onProjectContextMenu={(e, wsIdx) => {
+                        showProjectContextMenu(e, wsIdx)
+                      }}
+                      onPaneContextMenu={(e, wsIdx, paneId, paneKind, tileId) => {
+                        const treeWs = projects[wsIdx]
+                        showPaneContextMenu(e, wsIdx, paneId, paneKind, treeWs, tileId)
+                      }}
+                      onOpenSettings={(wsId, wsName) => {
+                        setSettingsDialog({ open: true, wsId, wsName })
+                      }}
+                    />
+                  )
+                })}
+              </SortableContent>
+            </Sortable>
+          </ScrollFade>
         )}
       </SidebarGroup>
       <CreateProjectDialog

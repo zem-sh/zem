@@ -17,7 +17,7 @@ import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { CogFour, Search } from '@mynaui/icons-react'
-import { useProjectsTree, togglePanePinned, type TreeProject } from '@/lib/queries'
+import { useProjectsTree, deletePane, togglePanePinned, type TreeProject } from '@/lib/queries'
 import { SidebarProject, PaneItem } from './sidebar-project'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
@@ -75,6 +75,7 @@ export function PinnedBody({
               showProjectName
               projectName={pane.projectName}
               onFocusPane={() => focusPaneById(pane.id)}
+              onClose={() => deletePane(pane.id).catch(() => { })}
               onContextMenu={(e) => {
                 e.preventDefault()
                 e.stopPropagation()

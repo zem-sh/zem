@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { useSettingsStore } from '@/store/settings-store'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { GeneralSettings } from './general'
+import { DesktopSettings } from './desktop'
+import { isTauri } from '@/lib/platform'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
 import { WorkspaceActionPanel } from './workspace-action'
@@ -36,7 +38,10 @@ export function SettingsDialog() {
   }, [registeredPanes])
 
   const settingsNav = useMemo(() => {
-    return [...STATIC_NAV, ...paneSettingsNav]
+    const items = [...STATIC_NAV]
+    // Desktop (Tauri) settings only exist inside the desktop shell.
+    if (isTauri()) items.splice(1, 0, { value: 'desktop', label: 'Desktop' })
+    return [...items, ...paneSettingsNav]
   }, [paneSettingsNav])
 
   const renderContent = () => {
@@ -64,6 +69,8 @@ export function SettingsDialog() {
     switch (tab) {
       case 'general':
         return <GeneralSettings />
+      case 'desktop':
+        return isTauri() ? <DesktopSettings /> : <GeneralSettings />
       case 'panes':
         return <PaneMarketplace />
       case 'workspace-ui':
