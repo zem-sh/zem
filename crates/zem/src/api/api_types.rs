@@ -65,6 +65,7 @@ pub struct CreateProjectBody {
     pub cwd: Option<String>,
     pub base_directory: Option<String>,
     pub icon: Option<String>,
+    pub color: Option<String>,
     pub workspace_id: Option<i32>,
 }
 
@@ -74,6 +75,8 @@ pub struct UpdateProjectBody {
     pub cwd: Option<String>,
     pub base_directory: Option<String>,
     pub icon: Option<String>,
+    /// Empty string clears the color back to the default background.
+    pub color: Option<String>,
     pub pinned: Option<bool>,
     pub active_environment_id: Option<i32>,
 }

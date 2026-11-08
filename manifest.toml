@@ -388,12 +388,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Pi is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.pi.error"
-label = "Pi — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Pi failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.claude.enabled"
 label = "Detect Claude Code"
 type = "boolean"
@@ -405,12 +399,6 @@ name = "agents.claude.blocked"
 label = "Claude Code — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Claude Code is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.claude.error"
-label = "Claude Code — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Claude Code failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.codex.enabled"
@@ -426,12 +414,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Codex is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.codex.error"
-label = "Codex — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Codex failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.gemini.enabled"
 label = "Detect Gemini CLI"
 type = "boolean"
@@ -443,12 +425,6 @@ name = "agents.gemini.blocked"
 label = "Gemini CLI — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Gemini CLI is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.gemini.error"
-label = "Gemini CLI — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Gemini CLI failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.cursor.enabled"
@@ -464,12 +440,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Cursor is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.cursor.error"
-label = "Cursor — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Cursor failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.devin.enabled"
 label = "Detect Devin"
 type = "boolean"
@@ -481,12 +451,6 @@ name = "agents.devin.blocked"
 label = "Devin — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Devin is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.devin.error"
-label = "Devin — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Devin failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.agy.enabled"
@@ -502,12 +466,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Antigravity is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.agy.error"
-label = "Antigravity — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Antigravity failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.cline.enabled"
 label = "Detect Cline"
 type = "boolean"
@@ -519,12 +477,6 @@ name = "agents.cline.blocked"
 label = "Cline — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Cline is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.cline.error"
-label = "Cline — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Cline failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.omp.enabled"
@@ -540,12 +492,6 @@ type = "string"
 description = "Comma-separated output phrases that mean OMP is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.omp.error"
-label = "OMP — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean OMP failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.mastracode.enabled"
 label = "Detect Mastra Code"
 type = "boolean"
@@ -557,12 +503,6 @@ name = "agents.mastracode.blocked"
 label = "Mastra Code — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Mastra Code is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.mastracode.error"
-label = "Mastra Code — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Mastra Code failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.opencode.enabled"
@@ -578,12 +518,6 @@ type = "string"
 description = "Comma-separated output phrases that mean OpenCode is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.opencode.error"
-label = "OpenCode — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean OpenCode failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.copilot.enabled"
 label = "Detect GitHub Copilot"
 type = "boolean"
@@ -595,12 +529,6 @@ name = "agents.copilot.blocked"
 label = "GitHub Copilot — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean GitHub Copilot is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.copilot.error"
-label = "GitHub Copilot — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean GitHub Copilot failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.kimi.enabled"
@@ -616,12 +544,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Kimi Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.kimi.error"
-label = "Kimi Code — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Kimi Code failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.kiro.enabled"
 label = "Detect Kiro"
 type = "boolean"
@@ -633,12 +555,6 @@ name = "agents.kiro.blocked"
 label = "Kiro — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Kiro is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.kiro.error"
-label = "Kiro — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Kiro failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.droid.enabled"
@@ -654,12 +570,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Droid is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.droid.error"
-label = "Droid — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Droid failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.amp.enabled"
 label = "Detect Amp"
 type = "boolean"
@@ -671,12 +581,6 @@ name = "agents.amp.blocked"
 label = "Amp — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Amp is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.amp.error"
-label = "Amp — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Amp failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.grok.enabled"
@@ -692,12 +596,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Grok is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.grok.error"
-label = "Grok — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Grok failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.hermes.enabled"
 label = "Detect Hermes"
 type = "boolean"
@@ -709,12 +607,6 @@ name = "agents.hermes.blocked"
 label = "Hermes — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Hermes is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.hermes.error"
-label = "Hermes — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Hermes failed. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.kilo.enabled"
@@ -730,12 +622,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Kilo Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.kilo.error"
-label = "Kilo Code — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Kilo Code failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.qodercli.enabled"
 label = "Detect Qoder"
 type = "boolean"
@@ -749,12 +635,6 @@ type = "string"
 description = "Comma-separated output phrases that mean Qoder is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
-name = "agents.qodercli.error"
-label = "Qoder — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Qoder failed. Empty uses built-in defaults."
-
-[[config]]
 name = "agents.maki.enabled"
 label = "Detect Maki"
 type = "boolean"
@@ -766,9 +646,3 @@ name = "agents.maki.blocked"
 label = "Maki — waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Maki is waiting for your input. Empty uses built-in defaults."
-
-[[config]]
-name = "agents.maki.error"
-label = "Maki — error markers"
-type = "string"
-description = "Comma-separated output phrases that mean Maki failed. Empty uses built-in defaults."

@@ -309,8 +309,8 @@ export async function deleteTab(id: number) {
   invalidateQueries({ queryKey: ['projects'] })
 }
 
-export async function updateProject(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) {
-  const result = await projectApi.update(id, name, cwd, icon, pinned, activeEnvironment)
+export async function updateProject(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) {
+  const result = await projectApi.update(id, name, cwd, icon, pinned, activeEnvironment, color)
   invalidateQueries({ queryKey: ['projects'] })
   return result
 }
@@ -518,6 +518,8 @@ export interface TreeProject {
   id: number
   name: string
   icon: string | null
+  /** Sidebar background color (may include alpha). `null`/`"transparent"` = none. */
+  color: string | null
   customName: boolean
   pinned: boolean
   tabs: TreeTab[]
@@ -657,6 +659,7 @@ export function useProjectsTree() {
       id: project.id,
       name: project.name,
       icon: project.icon ?? null,
+      color: project.color ?? null,
       customName: true,
       pinned: project.pinned,
       tabs: treeTabs,
@@ -686,8 +689,8 @@ export function useCreateProject() {
 export function useUpdateProject() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean }) =>
-      projectApi.update(params.id, params.name, params.cwd, params.icon, params.pinned),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean; color?: string }) =>
+      projectApi.update(params.id, params.name, params.cwd, params.icon, params.pinned, undefined, params.color),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects'] })
     },

@@ -37,6 +37,7 @@ pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project>
         created_at: row_text(row, 9)?,
         updated_at: row_text(row, 10)?,
         temp_cwd: row_optional_text(row, 11)?,
+        color: row_optional_text(row, 12)?,
         resolved_cwd: None,
     })
 }

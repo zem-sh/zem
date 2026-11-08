@@ -366,9 +366,10 @@ function ProjectItem({
     <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/project",
+          "relative group/project rounded-lg",
           isFocused && 'text-sidebar-accent-foreground'
         )}
+        style={project.color ? { backgroundColor: project.color } : undefined}
         onContextMenu={e => onProjectContextMenu(e, origIdx)}
       >
         <Accordion

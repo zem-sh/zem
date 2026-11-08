@@ -96,6 +96,7 @@ pub async fn create_project(
     project.cwd = body.cwd;
     project.base_directory = body.base_directory;
     project.icon = body.icon;
+    project.color = body.color.filter(|c| !c.trim().is_empty());
     let mut project = ctx.db.upsert_project(&project).await?;
     super::helpers::attach_resolved_cwd_one(&ctx.db, &mut project).await;
 
@@ -198,6 +199,9 @@ pub async fn update_project(
     }
     if let Some(icon) = body.icon {
         project.icon = Some(icon);
+    }
+    if let Some(color) = body.color {
+        project.color = Some(color).filter(|c| !c.trim().is_empty());
     }
     if let Some(pinned) = body.pinned {
         project.pinned = pinned;

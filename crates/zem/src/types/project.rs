@@ -19,6 +19,10 @@ pub struct Project {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub resolved_cwd: Option<String>,
     pub icon: Option<String>,
+    /// Optional background color for the project in the sidebar. `None` means
+    /// the default (transparent) background, `"transparent"` is the same thing
+    /// explicitly, and any other value is a CSS color (including alpha).
+    pub color: Option<String>,
     pub position: u32,
     pub pinned: bool,
     pub active_environment_id: Option<i32>,
@@ -38,6 +42,7 @@ impl Project {
             base_directory: None,
             resolved_cwd: None,
             icon: None,
+            color: None,
             position: 0,
             pinned: false,
             active_environment_id: None,

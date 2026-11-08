@@ -78,6 +78,8 @@ export interface Project {
   /** The effective working directory, resolved server-side (manual cwd → auto → base directories). */
   resolved_cwd: string | null
   icon: string | null
+  /** Sidebar background color (may include alpha). `null`/`"transparent"` = none. */
+  color: string | null
   position: number
   pinned: boolean
   active_environment_id: number | null

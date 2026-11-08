@@ -13,8 +13,8 @@ export const projectApi = {
     return res.data
   },
 
-  create: async (name: string, workspaceId?: number, cwd?: string, icon?: string) => {
-    const res = await apiPost<{ data: Project }>('/api/project', { name, workspace_id: workspaceId, cwd, icon })
+  create: async (name: string, workspaceId?: number, cwd?: string, icon?: string, color?: string) => {
+    const res = await apiPost<{ data: Project }>('/api/project', { name, workspace_id: workspaceId, cwd, icon, color })
     return res.data
   },
 
@@ -23,9 +23,9 @@ export const projectApi = {
     return res.data.id
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) => {
     const res = await apiPut<{ data: Project }>(`/api/project/${id}`, {
-      name, cwd, icon, pinned, active_environment_id: activeEnvironment,
+      name, cwd, icon, pinned, active_environment_id: activeEnvironment, color,
     })
     return res.data
   },

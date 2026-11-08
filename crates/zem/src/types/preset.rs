@@ -44,6 +44,8 @@ pub struct PresetProject {
     #[serde(default)]
     pub icon: Option<String>,
     #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
     pub position: u32,
     #[serde(default)]
     pub pinned: bool,

@@ -91,13 +91,25 @@ interface HSVColorValue {
 }
 
 function hexToRgb(hex: string, alpha?: number): ColorValue {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  const short = /^#?([a-f\d])([a-f\d])([a-f\d])([a-f\d])?$/i.exec(hex);
+  if (short) {
+    const expand = (value: string | undefined) =>
+      value ? Number.parseInt(value + value, 16) : 0;
+    return {
+      r: expand(short[1]),
+      g: expand(short[2]),
+      b: expand(short[3]),
+      a: alpha ?? (short[4] ? expand(short[4]) / 255 : 1),
+    };
+  }
+
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})?$/i.exec(hex);
   if (result) {
     return {
       r: Number.parseInt(result[1] ?? "0", 16),
       g: Number.parseInt(result[2] ?? "0", 16),
       b: Number.parseInt(result[3] ?? "0", 16),
-      a: alpha ?? 1,
+      a: alpha ?? (result[4] ? Number.parseInt(result[4], 16) / 255 : 1),
     };
   }
   const parsed = parseColorString(hex);
@@ -107,12 +119,15 @@ function hexToRgb(hex: string, alpha?: number): ColorValue {
   return { r: 0, g: 0, b: 0, a: alpha ?? 1 };
 }
 
-function rgbToHex(color: ColorValue): string {
+function rgbToHex(color: ColorValue, includeAlpha = false): string {
   const toHex = (n: number) => {
     const hex = Math.round(n).toString(16);
     return hex.length === 1 ? `0${hex}` : hex;
   };
-  return `#${toHex(color.r)}${toHex(color.g)}${toHex(color.b)}`;
+  const hex = `#${toHex(color.r)}${toHex(color.g)}${toHex(color.b)}`;
+  return includeAlpha && color.a < 1
+    ? `${hex}${toHex(Math.round(color.a * 255))}`
+    : hex;
 }
 
 function rgbToHsv(color: ColorValue): HSVColorValue {
@@ -222,7 +237,7 @@ function hsvToRgb(hsv: HSVColorValue): ColorValue {
 function colorToString(color: ColorValue, format: ColorFormat = "hex"): string {
   switch (format) {
     case "hex":
-      return rgbToHex(color);
+      return rgbToHex(color, color.a < 1);
     case "rgb":
       return color.a < 1
         ? `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a})`
@@ -240,7 +255,7 @@ function colorToString(color: ColorValue, format: ColorFormat = "hex"): string {
         : `hsb(${hsv.h}, ${hsv.s}%, ${hsv.v}%)`;
     }
     default:
-      return rgbToHex(color);
+      return rgbToHex(color, color.a < 1);
   }
 }
 
@@ -334,7 +349,9 @@ function parseColorString(value: string): ColorValue | null {
 
   // Parse hex colors
   if (trimmed.startsWith("#")) {
-    const hexMatch = trimmed.match(/^#([a-fA-F0-9]{3}|[a-fA-F0-9]{6})$/);
+    const hexMatch = trimmed.match(
+      /^#([a-fA-F0-9]{3}|[a-fA-F0-9]{4}|[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/,
+    );
     if (hexMatch) {
       return hexToRgb(trimmed);
     }
@@ -663,8 +680,7 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
 
   useIsomorphicLayoutEffect(() => {
     if (valueProp !== undefined) {
-      const currentState = store.getState();
-      const color = hexToRgb(valueProp, currentState.color.a);
+      const color = hexToRgb(valueProp);
       const hsv = rgbToHsv(color);
       store.setColor(color);
       store.setHsv(hsv);
@@ -688,7 +704,9 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
     [dir, disabled, inline, readOnly, required],
   );
 
-  const value = useStore((state) => rgbToHex(state.color));
+  const value = useStore((state) =>
+    rgbToHex(state.color, state.color.a < 1),
+  );
   const open = useStore((state) => state.open);
 
   const RootPrimitive = asChild ? SlotPrimitive.Slot : "div";
@@ -1302,7 +1320,7 @@ function HexInput(props: FormatInputProps) {
     ...inputProps
   } = props;
 
-  const hexValue = rgbToHex(color);
+  const hexValue = rgbToHex(color, (color?.a ?? 1) < 1);
   const alphaValue = Math.round((color?.a ?? 1) * 100);
 
   const onHexChange = React.useCallback(
@@ -1310,7 +1328,15 @@ function HexInput(props: FormatInputProps) {
       const value = event.target.value;
       const parsedColor = parseColorString(value);
       if (parsedColor) {
-        onColorChange({ ...parsedColor, a: color?.a ?? 1 });
+        // A 6-digit hex keeps the current alpha; a 4/8-digit hex carries its
+        // own alpha channel.
+        const hasAlpha = /^#(?:[a-fA-F0-9]{4}|[a-fA-F0-9]{8})$/.test(
+          value.trim(),
+        );
+        onColorChange({
+          ...parsedColor,
+          a: hasAlpha ? parsedColor.a : color?.a ?? 1,
+        });
       }
     },
     [color, onColorChange],

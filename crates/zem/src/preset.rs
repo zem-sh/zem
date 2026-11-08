@@ -165,6 +165,7 @@ pub async fn build_preset_project(
         name: project.name.clone(),
         cwd: project.cwd.clone(),
         icon: project.icon.clone(),
+        color: project.color.clone(),
         position: project.position,
         pinned: project.pinned,
         tabs: preset_tabs,
@@ -378,6 +379,7 @@ pub async fn create_project_from_preset(
     let mut project = crate::Project::new(preset_project.name.clone(), workspace_id);
     project.cwd = preset_project.cwd.clone();
     project.icon = preset_project.icon.clone();
+    project.color = preset_project.color.clone();
     project.position = preset_project.position;
     project.pinned = preset_project.pinned;
     let project = db.upsert_project(&project).await?;

@@ -4,6 +4,7 @@ import { TasksTab } from './tasks'
 import { EnvVarsTab } from './env'
 import { EnvironmentsTab } from './environments'
 import { DirectoryTab } from './directory'
+import { AppearanceTab } from './appearance'
 import { useLayoutStore } from '@/store/layout-store'
 import { invalidateQueries } from '@/lib/queries'
 import { projectApi } from '@/lib/api'
@@ -32,6 +33,7 @@ interface ProjectSettingsDialogProps {
 }
 
 const settingsNav = [
+  { value: 'appearance', label: 'Appearance' },
   { value: 'directory', label: 'Directory' },
   { value: 'tasks', label: 'Tasks' },
   { value: 'environments', label: 'Environments' },
@@ -54,6 +56,7 @@ export function ProjectSettingsDialog({
   const [loadingEnv, setLoadingEnv] = useState(true)
   const [projectCwd, setProjectCwd] = useState<string | null>(null)
   const [projectResolvedCwd, setProjectResolvedCwd] = useState<string | null>(null)
+  const [projectColor, setProjectColor] = useState<string | null>(null)
   const currentProject = useLayoutStore(s => s.projects.find(w => w.id === projectId))
 
   useEffect(() => {
@@ -69,9 +72,11 @@ export function ProjectSettingsDialog({
       const p = await projectApi.get(projectId)
       setProjectCwd(p.cwd)
       setProjectResolvedCwd(p.resolved_cwd)
+      setProjectColor(p.color ?? null)
     } catch {
       setProjectCwd(null)
       setProjectResolvedCwd(null)
+      setProjectColor(null)
     }
   }
 
@@ -270,6 +275,9 @@ export function ProjectSettingsDialog({
           ))}
         </nav>
         <div className="flex-1 overflow-auto scrollbar-none">
+          {tab === 'appearance' && (
+            <AppearanceTab projectId={projectId} currentColor={projectColor} onColorChange={setProjectColor} />
+          )}
           {tab === 'directory' && (
             <DirectoryTab projectId={projectId} currentCwd={projectCwd} resolvedCwd={projectResolvedCwd} onResolvedCwdChange={setProjectResolvedCwd} />
           )}
