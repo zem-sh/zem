@@ -103,11 +103,17 @@ mod tests {
         write_output_event(&mut writer, &exit_event).await.unwrap();
         drop(writer);
 
-        let first = read_output_event(&mut reader).await.unwrap().expect("data event");
+        let first = read_output_event(&mut reader)
+            .await
+            .unwrap()
+            .expect("data event");
         assert_eq!(first.data, data_event.data);
         assert!(!first.exited);
 
-        let second = read_output_event(&mut reader).await.unwrap().expect("exit event");
+        let second = read_output_event(&mut reader)
+            .await
+            .unwrap()
+            .expect("exit event");
         assert!(second.exited);
 
         assert!(read_output_event(&mut reader).await.unwrap().is_none());
@@ -116,11 +122,20 @@ mod tests {
     #[tokio::test]
     async fn empty_payload_round_trips() {
         let (mut writer, mut reader) = tokio::io::duplex(64);
-        write_output_event(&mut writer, &OutputEvent { data: vec![], exited: false })
-            .await
-            .unwrap();
+        write_output_event(
+            &mut writer,
+            &OutputEvent {
+                data: vec![],
+                exited: false,
+            },
+        )
+        .await
+        .unwrap();
         drop(writer);
-        let event = read_output_event(&mut reader).await.unwrap().expect("event");
+        let event = read_output_event(&mut reader)
+            .await
+            .unwrap()
+            .expect("event");
         assert!(event.data.is_empty());
     }
 }

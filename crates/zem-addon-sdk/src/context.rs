@@ -2,6 +2,14 @@ use base64::Engine;
 
 use zem_addon_protocol::JsonClient;
 
+/// Host version and the APIs it can safely provide to this addon process.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ZemHostInfo {
+    pub zem_version: String,
+    pub addon_protocol_version: u32,
+    pub capabilities: Vec<String>,
+}
+
 /// Context passed to addon handlers, providing access to server communication.
 ///
 /// The context is immutable and cheaply cloneable. Per-request state (`pane_id`,
@@ -37,6 +45,14 @@ impl AddonContext {
     /// `base` for the `sh.zem.base` addon).
     pub fn addon_id(&self) -> &str {
         &self.addon_id
+    }
+
+    /// Read the running host's version and supported runtime capabilities.
+    pub async fn get_host_info(&self) -> anyhow::Result<ZemHostInfo> {
+        let response = self
+            .send_request("get_host_info", serde_json::Value::Null)
+            .await?;
+        Ok(serde_json::from_value(response)?)
     }
 
     async fn send_request(
@@ -217,6 +233,34 @@ impl AddonContext {
         }
         self.send_request("notify", params).await?;
         Ok(())
+    }
+
+    /// Send a notification only when the pane is not the focused pane in its tab.
+    /// Returns `true` if the host stored and broadcast the notification.
+    pub async fn notify_if_unfocused(
+        &self,
+        pane_id: i32,
+        title: &str,
+        body: &str,
+        level: &str,
+        silent: bool,
+        action: Option<serde_json::Value>,
+    ) -> anyhow::Result<bool> {
+        let mut params = serde_json::json!({
+            "pane_id": pane_id,
+            "title": title,
+            "body": body,
+            "level": level,
+            "silent": silent,
+        });
+        if let Some(action) = action {
+            params["action"] = action;
+        }
+        let response = self.send_request("notify_if_unfocused", params).await?;
+        Ok(response
+            .get("delivered")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false))
     }
 
     /// Update an addon action item (view, options, and optional badge).

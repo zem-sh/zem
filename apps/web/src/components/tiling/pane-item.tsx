@@ -97,12 +97,15 @@ export function PaneItem({
       >
         <div
           className={cn(
-            'w-full h-full rounded-lg flex flex-col border-border overflow-hidden bg-pane'
+            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane'
           )}
           style={{
             opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
             borderWidth: pane.kind.endsWith(':notes') ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
+            // Pane borders are their own setting; unset falls back to the
+            // theme's shared border color.
+            borderColor: (isFocused ? theme.activeBorderColor : theme.inactiveBorderColor) || 'var(--border)',
           }}
         >
           {showHeader && (

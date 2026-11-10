@@ -82,7 +82,11 @@ mod tests {
 
     fn github(source: &str) -> (String, String, Option<String>) {
         match AddonSource::parse(source).expect("should parse") {
-            AddonSource::GitHub { owner, repo, version } => (owner, repo, version),
+            AddonSource::GitHub {
+                owner,
+                repo,
+                version,
+            } => (owner, repo, version),
             other => panic!("expected GitHub source, got {:?}", other),
         }
     }

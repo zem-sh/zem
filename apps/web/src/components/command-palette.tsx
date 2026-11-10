@@ -44,6 +44,7 @@ import {
   FolderKanban,
   Settings,
   Keyboard,
+  Sparkles,
   Info,
   SquareSplitHorizontal,
   PanelRightClose,
@@ -159,6 +160,22 @@ function extractPaneExtraSearchTerms(extra?: Record<string, unknown> | null): st
   return [...new Set(terms.map(t => normalizeSearch(t)).filter(Boolean))]
 }
 
+// The palette moves DOM focus into its search input, so the pane the user was
+// writing in loses its caret. Remember the last element inside a pane that had
+// focus, so closing the palette can hand the caret back.
+let lastPaneFocus: HTMLElement | null = null
+
+function trackPaneFocus(): () => void {
+  const onFocusIn = (event: FocusEvent) => {
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('[data-pane-id]')) {
+      lastPaneFocus = target
+    }
+  }
+  document.addEventListener('focusin', onFocusIn)
+  return () => document.removeEventListener('focusin', onFocusIn)
+}
+
 function filterGroups(groups: CommandGroupData[], query: string): CommandGroupData[] {
   const actionsOnly = query.trimStart().startsWith('>')
   const normalized = normalizeSearch(actionsOnly ? query.trimStart().slice(1) : query)
@@ -195,6 +212,24 @@ export function CommandPalette() {
   })
   const [launchKind, setLaunchKind] = useState<string | null>(null)
   const [adminOpen, setAdminOpen] = useState(false)
+
+  useEffect(() => trackPaneFocus(), [])
+
+  // Closing the palette returns the caret to where the user was writing. Only
+  // when closing left focus on the page body: a dialog opened from the palette
+  // keeps its own focus.
+  useEffect(() => {
+    if (open) return
+    const previous = lastPaneFocus
+    if (!previous || !previous.isConnected) return
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (previous.isConnected && (active === null || active === document.body)) {
+        previous.focus()
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open])
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
@@ -307,8 +342,11 @@ function CommandPaletteContent({
   const [addonOperations, setAddonOperations] = useState<Array<{ name: string; title?: string; kind: 'query' | 'mutation'; description: string; pane: string; addonId: string }>>([])
   const [addonActions, setAddonActions] = useState<PaletteAddonAction[]>([])
   const [serverPresets, setServerPresets] = useState<string[]>([])
-  const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogVersion, setCatalogVersion] = useState(0)
+  // Pane ids in a stable, comparable form. The registry hands out a fresh
+  // snapshot whenever a pane re-registers, so depending on the array itself
+  // would refetch the catalog for no reason.
+  const paneKindsKey = registeredPanes.map((pane) => pane.id).join('|')
 
   const {
     projects,
@@ -328,12 +366,12 @@ function CommandPaletteContent({
   // hidden/disabled status-bar actions are still discoverable here.
   useEffect(() => {
     let cancelled = false
-    setCatalogLoading(true)
     const safe = <T,>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback)
+    const paneKinds = paneKindsKey ? paneKindsKey.split('|') : []
     Promise.all([
       safe(addonCache.loadAll().then(async () => {
         const operations = await Promise.all(
-          registeredPanes.map(pane => addonCache.getOperationsForKind(pane.id)),
+          paneKinds.map(paneKind => addonCache.getOperationsForKind(paneKind)),
         )
         return operations.flat()
       }), []),
@@ -376,26 +414,23 @@ function CommandPaletteContent({
         setAddonActions([])
         setServerPresets([])
       }
-    }).finally(() => {
-      if (!cancelled) setCatalogLoading(false)
     })
 
     return () => { cancelled = true }
-  }, [workspaceId, catalogVersion, registeredPanes])
+  }, [workspaceId, catalogVersion, paneKindsKey])
 
-  // The event stream invalidates addon state and action positions. Rebuild the
-  // catalog so newly installed actions and fresh status metadata appear live.
+  // Rebuild the catalog only when its membership can change: addons
+  // installed/updated/uninstalled, or action positions edited. Status updates
+  // (`addon_action_updated`) arrive continuously and do not change the catalog,
+  // so refreshing on them would keep the palette refetching in a loop.
   useEffect(() => {
     const refresh = () => {
       addonCache.invalidate()
-      setCatalogLoading(true)
       setCatalogVersion(version => version + 1)
     }
-    window.addEventListener('addon_action_updated', refresh)
     window.addEventListener('action_positions_changed', refresh)
     window.addEventListener('addon_list_changed', refresh)
     return () => {
-      window.removeEventListener('addon_action_updated', refresh)
       window.removeEventListener('action_positions_changed', refresh)
       window.removeEventListener('addon_list_changed', refresh)
     }
@@ -1180,6 +1215,18 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
+        value: "welcome-tour",
+        searchTerms: ["welcome", "onboarding", "tour", "intro", "setup", "getting started"],
+        title: "Welcome tour",
+        description: "Extension, shortcuts and notifications",
+        icon: <Sparkles className="size-4 text-muted-foreground/80" />,
+        run: () => {
+          setOpen(false)
+          window.dispatchEvent(new CustomEvent('show-onboarding'))
+        },
+      },
+      {
+        kind: "action",
         value: "settings-about",
         searchTerms: ["about", "info", "version"],
         title: "About",
@@ -1358,12 +1405,6 @@ function CommandPaletteContent({
         />
         <CommandPanel className="p-0">
           <CommandList className="p-0">
-            {catalogLoading && (
-              <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
-                <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-                Updating addon actions and presets…
-              </div>
-            )}
             {filtered.length === 0 ? (
               <CommandEmpty>
                 <span className="py-10 text-center text-sm text-muted-foreground block">

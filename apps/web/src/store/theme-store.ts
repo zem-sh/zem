@@ -9,6 +9,7 @@ interface ThemeVariantState {
   customColors: Record<string, string>
   setVariant: (id: string) => void
   setCustomColor: (varName: string, value: string) => void
+  resetCustomColor: (varName: string) => void
 }
 
 function loadCustomColors(): Record<string, string> {
@@ -48,6 +49,13 @@ export const useThemeVariantStore = create<ThemeVariantState>((set, get) => ({
 
   setCustomColor: (varName: string, value: string) => {
     const customColors = { ...get().customColors, [varName]: value }
+    saveCustomColors(customColors)
+    set({ customColors })
+  },
+
+  resetCustomColor: (varName: string) => {
+    const customColors = { ...get().customColors }
+    delete customColors[varName]
     saveCustomColors(customColors)
     set({ customColors })
   },

@@ -451,8 +451,8 @@ interface StoreState {
 interface Store {
   subscribe: (cb: () => void) => () => void;
   getState: () => StoreState;
-  setColor: (value: ColorValue) => void;
-  setHsv: (value: HSVColorValue) => void;
+  setColor: (value: ColorValue, emitChange?: boolean) => void;
+  setHsv: (value: HSVColorValue, emitChange?: boolean) => void;
   setOpen: (value: boolean) => void;
   setFormat: (value: ColorFormat) => void;
   notify: () => void;
@@ -565,27 +565,33 @@ function ColorPicker(props: ColorPickerProps) {
         return () => listenersRef.current.delete(cb);
       },
       getState: () => stateRef.current,
-      setColor: (value: ColorValue) => {
+      setColor: (value: ColorValue, emitChange = true) => {
         const prev = stateRef.current.color;
         if (prev.r === value.r && prev.g === value.g && prev.b === value.b && prev.a === value.a) return;
 
         const prevState = { ...stateRef.current };
         stateRef.current.color = value;
 
-        if (propsRef.current.onValueChange) {
+        if (emitChange && propsRef.current.onValueChange) {
           const colorString = colorToString(value, prevState.format);
           propsRef.current.onValueChange(colorString);
         }
 
         store.notify();
       },
-      setHsv: (value: HSVColorValue) => {
-        if (Object.is(stateRef.current.hsv, value)) return;
+      setHsv: (value: HSVColorValue, emitChange = true) => {
+        const current = stateRef.current.hsv;
+        if (
+          current.h === value.h &&
+          current.s === value.s &&
+          current.v === value.v &&
+          current.a === value.a
+        ) return;
 
         const prevState = { ...stateRef.current };
         stateRef.current.hsv = value;
 
-        if (propsRef.current.onValueChange) {
+        if (emitChange && propsRef.current.onValueChange) {
           const colorValue = hsvToRgb(value);
           const colorString = colorToString(colorValue, prevState.format);
           propsRef.current.onValueChange(colorString);
@@ -682,8 +688,11 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
     if (valueProp !== undefined) {
       const color = hexToRgb(valueProp);
       const hsv = rgbToHsv(color);
-      store.setColor(color);
-      store.setHsv(hsv);
+      // Sync controlled props into the internal store without reporting them
+      // as user edits. Reporting here writes the same value back to the parent
+      // during a layout effect and can create an update loop.
+      store.setColor(color, false);
+      store.setHsv(hsv, false);
     }
   }, [valueProp]);
 

@@ -38,6 +38,7 @@ pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project>
         updated_at: row_text(row, 10)?,
         temp_cwd: row_optional_text(row, 11)?,
         color: row_optional_text(row, 12)?,
+        focused_tab_id: row_optional_int(row, 13)?,
         resolved_cwd: None,
     })
 }
@@ -137,8 +138,9 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
         position: row_uint(row, 4)?,
         pinned: row.try_get::<Option<bool>, _>(5)?.unwrap_or(false),
         layout_type: row_text(row, 6)?,
-        created_at: row_text(row, 7)?,
-        updated_at: row_text(row, 8)?,
+        focused_pane_id: row_optional_int(row, 7)?,
+        created_at: row_text(row, 8)?,
+        updated_at: row_text(row, 9)?,
     })
 }
 

@@ -86,7 +86,8 @@ cp target/release/addon ~/.zem/addon/hello/
 | Method | Purpose |
 | --- | --- |
 | `id`, `name`, `version`, `description`, `author` | Manifest identity |
-| `min_zem_version`, `platform` | Compatibility constraints |
+| `min_zem_version`, `min_zem_protocol_version`, `platform` | Compatibility constraints |
+| `require_zem_capability` | Require a host API capability; incompatible addons are rejected before activation |
 | `pane(Pane)` | Declare a pane type |
 | `action(Action)` | Declare a global action (command palette / status bar) |
 | `event(Event)` | Handle a host event (`cwd_changed`, `log_level_changed`, …) |
@@ -137,11 +138,20 @@ It talks to the host's internal service socket and offers:
 | `set_action` | Push a runtime action (with a `view` and an `action` command) |
 | `set_pane_collection` | Move a pane between collections |
 | `notify` | Show a host notification |
+| `notify_if_unfocused` | Show a notification only while its pane is unfocused |
+| `get_host_info` | Read the running Zem version, addon protocol version, and capabilities |
 | `close_pane` | Close a pane through the host's layout engine |
 | `validate_path_access` | Check a path against the workspace's sandbox rules |
 
 Requests are serialized over one persistent connection and reconnected
 transparently on failure.
+
+Addons that use newer host APIs should declare them with
+`.require_zem_capability("notification.unfocused")`. Zem checks those
+requirements and the manifest's minimum Zem/protocol versions before install,
+update, startup, and hot load. `ctx.get_host_info()` is also available for
+runtime decisions when behavior can adapt to the host instead of requiring a
+capability.
 
 ## Lifecycle and environment
 

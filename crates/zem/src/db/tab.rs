@@ -6,7 +6,7 @@ use super::{tab_from_row, Database};
 impl Database {
     pub async fn list_tabs(&self, project_id: i32) -> Result<Vec<Tab>> {
         let rows = sqlx::query(
-            "SELECT id, project_id, name, icon, position, pinned, layout_type, created_at, updated_at FROM tabs WHERE project_id = ?1 ORDER BY position",
+            "SELECT id, project_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at FROM tabs WHERE project_id = ?1 ORDER BY position",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -30,7 +30,7 @@ impl Database {
 
     pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
         let row = sqlx::query(
-            "SELECT id, project_id, name, icon, position, pinned, layout_type, created_at, updated_at FROM tabs WHERE id = ?1",
+            "SELECT id, project_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at FROM tabs WHERE id = ?1",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -48,16 +48,25 @@ impl Database {
                 .fetch_one(&self.pool)
                 .await?;
 
+        let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "INSERT INTO tabs (project_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, project_id, name, icon, position, pinned, layout_type, created_at, updated_at",
+            "INSERT INTO tabs (project_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, project_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at",
         )
         .bind(project_id)
         .bind(name)
         .bind(icon)
         .bind(max_pos + 1)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
-        tab_from_row(&row)
+        let tab = tab_from_row(&row)?;
+        // A new tab becomes the project's focused tab.
+        sqlx::query("UPDATE projects SET focused_tab_id = ?1 WHERE id = ?2")
+            .bind(tab.id)
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(tab)
     }
 
     pub async fn update_tab(
@@ -81,7 +90,7 @@ impl Database {
         let new_position = position.unwrap_or(existing.position);
         let new_pinned = pinned.unwrap_or(existing.pinned);
         let row = sqlx::query(
-            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, project_id, name, icon, position, pinned, layout_type, created_at, updated_at",
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, project_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at",
         )
         .bind(new_name)
         .bind(new_icon)
@@ -94,6 +103,17 @@ impl Database {
             Some(row) => Ok(tab_from_row(&row)?),
             None => Ok(existing),
         }
+    }
+
+    /// Record the pane a tab has focused. Focus is stored on the tab so
+    /// switching tabs restores the pane the user left it on.
+    pub async fn set_focused_pane(&self, tab_id: i32, pane_id: Option<i32>) -> Result<()> {
+        sqlx::query("UPDATE tabs SET focused_pane_id = ?1 WHERE id = ?2")
+            .bind(pane_id)
+            .bind(tab_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {
@@ -126,6 +146,15 @@ impl Database {
                 .bind(project_id)
                 .execute(&mut *tx)
                 .await?;
+        } else {
+            // The deleted tab may have been the focused one (the FK sets NULL);
+            // fall back to the project's first remaining tab.
+            sqlx::query(
+                "UPDATE projects SET focused_tab_id = (SELECT id FROM tabs WHERE project_id = ?1 ORDER BY position LIMIT 1) WHERE id = ?1 AND focused_tab_id IS NULL",
+            )
+            .bind(project_id)
+            .execute(&mut *tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(())

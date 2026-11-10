@@ -352,9 +352,9 @@ pub async fn execute_addon_action(
                     // Default: match existing pane by params (e.g. noteId).
                     _ => {
                         if let Some(p) = params {
-                            if let Some(existing) = find_existing_pane_for_params(
-                                &ctx.db, pane_id, open_kind, p,
-                            ).await {
+                            if let Some(existing) =
+                                find_existing_pane_for_params(&ctx.db, pane_id, open_kind, p).await
+                            {
                                 data = serde_json::json!({
                                     "focus_pane_id": existing,
                                     "params": p,
@@ -602,11 +602,7 @@ fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
 /// Find any pane of `kind` (a qualified pane id) in the same tab as `pane_id`.
 /// Used by `focus_existing` behavior — just grab the first one, no params
 /// matching.
-async fn find_any_pane_of_kind(
-    db: &crate::db::Database,
-    pane_id: i32,
-    kind: &str,
-) -> Option<i32> {
+async fn find_any_pane_of_kind(db: &crate::db::Database, pane_id: i32, kind: &str) -> Option<i32> {
     let pane = db.get_pane(pane_id).await.ok().flatten()?;
     let panes = db.list_panes_by_tab(pane.tab_id).await.ok()?;
     panes.iter().find(|p| p.kind.as_str() == kind).map(|p| p.id)
@@ -744,7 +740,9 @@ pub async fn update_addon_settings(
         "settings": body.settings,
     });
     tokio::spawn(async move {
-        addon_manager.fire_app_event("settings_changed", &payload).await;
+        addon_manager
+            .fire_app_event("settings_changed", &payload)
+            .await;
     });
 
     Ok(axum::http::StatusCode::OK)
@@ -915,12 +913,9 @@ pub async fn update_addon(
         return Err(forbidden("Admin access required to update addons"));
     }
 
-    // Unload the old process before its files are replaced, then load the
-    // updated one — updates take effect immediately, no restart needed.
-    if let Err(error) = ctx.addon_manager.hot_unload_addon(&addon_id).await {
-        tracing::warn!(addon_id = %addon_id, error = %error, "addon was not loaded; skipping unload");
-    }
-
+    // Registry stages and validates the new release before swapping files.
+    // Keep the old process running until the replacement has passed startup;
+    // hot-load atomically replaces it after successful initialization.
     let entry = ctx.registry.update_addon(&addon_id, &ctx.db).await?;
 
     if let Err(error) = ctx.addon_manager.hot_load_installed_addon(&entry.id).await {

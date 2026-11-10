@@ -3,7 +3,7 @@ import { create } from 'zustand'
 // ─── Re-export types & helpers for backward compatibility ─────────────────────
 export type { PaneKind, Column, Pane, Tab, Project, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag } from './layout-types'
 export type { OverviewSelection } from './layout-types'
-export { getActiveColumns, getActivePanes, paneAtSameRow } from './layout-helpers'
+export { getActiveTab, getActiveColumns, getActivePanes, paneAtSameRow } from './layout-helpers'
 
 /**
  * Focus the pane one step before/after the focused pane in the active project
@@ -32,7 +32,7 @@ import {
   getActivePanes,
   findTabForPane,
 } from './layout-helpers'
-import { layoutApi } from '@/lib/api'
+import { layoutApi, projectApi, tabApi } from '@/lib/api'
 import type { LayoutSnapshot } from '@/lib/api'
 
 // ─── Snapshot application ────────────────────────────────────────────────────
@@ -65,7 +65,11 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
       tabs: w.tabs.map(t => {
         if (t.id !== snap.tab_id) return t
         tabExists = true
-        return { ...t, columns, panes }
+        // Focus belongs to the tab; ignore ids for panes that no longer exist.
+        const tabFocusedPaneId = snap.focused_pane_id != null && panes.some(p => p.id === snap.focused_pane_id)
+          ? snap.focused_pane_id
+          : t.focusedPaneId ?? null
+        return { ...t, columns, panes, focusedPaneId: tabFocusedPaneId }
       }),
     }))
     if (!tabExists) return s
@@ -93,6 +97,14 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     }
     return { projects, focusedPaneId, columnRows }
   })
+}
+
+/** The pane a tab should focus: its remembered pane, else its first pane. */
+function focusedPaneFor(tab: Tab | undefined): number | null {
+  if (!tab) return null
+  const remembered = tab.focusedPaneId
+  if (remembered != null && tab.panes.some(p => p.id === remembered)) return remembered
+  return tab.panes[0]?.id ?? null
 }
 
 /** Locate the tab + project a pane belongs to in the current store state. */
@@ -145,6 +157,8 @@ interface LayoutState {
   projects: Project[]
   focusedWs: number
   focusedPaneId: number | null
+  /** Project that must be focused as soon as the synced tree contains it. */
+  pendingFocusProjectId: number | null
   /** Per-column remembered focus row: columnId → last focused row index. */
   columnRows: Record<number, number>
 
@@ -157,6 +171,7 @@ interface LayoutState {
 
   // ── Project actions
   selectProject: (wsIdx: number) => void
+  focusProjectById: (projectId: number) => void
 
   // ── Tab actions
   selectTab: (tabId: number) => void
@@ -208,6 +223,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     projects: [],
     focusedWs: 0,
     focusedPaneId: null,
+    pendingFocusProjectId: null,
     columnRows: {},
     dragState: null,
     dragTarget: null,
@@ -219,31 +235,58 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
     // ── Project ─────────────────────────────────────────────────────────────
 
-    selectProject: (wsIdx) =>
+    selectProject: (wsIdx) => {
+      const project = get().projects[wsIdx]
+      if (!project) return
+      // The project remembers its focused tab, and that tab its focused pane.
+      set({ focusedWs: wsIdx, focusedPaneId: focusedPaneFor(getActiveTab(project)) })
+    },
+
+    focusProjectById: (projectId) =>
       set(s => {
-        const project = s.projects[wsIdx]
-        if (!project) return s
-        const tab = getActiveTab(project)
-        const pane = tab?.panes[0]
-        const focusedPaneId = pane?.id ?? null
-        return { focusedWs: wsIdx, focusedPaneId }
+        const wsIdx = s.projects.findIndex(w => w.id === projectId)
+        // Not synced yet (a brand-new project): the provider applies it once
+        // the tree loads it.
+        if (wsIdx === -1) return { pendingFocusProjectId: projectId }
+        const focusedPaneId = focusedPaneFor(getActiveTab(s.projects[wsIdx]!))
+        return { focusedWs: wsIdx, focusedPaneId, pendingFocusProjectId: null }
       }),
 
-    selectTab: (tabId) =>
-      set(s => {
-        const project = s.projects[s.focusedWs]
-        if (!project) return s
-        const tab = project.tabs.find(t => t.id === tabId)
-        if (!tab) return s
-        const pane = tab.panes[0]
-        const focusedPaneId = pane?.id ?? null
-        return {
-          projects: s.projects.map((w, wi) =>
-            wi === s.focusedWs ? { ...w, focusedTabId: tabId } : w
-          ),
-          focusedPaneId,
-        }
-      }),
+    selectTab: (tabId) => {
+      const s = get()
+      const project = s.projects[s.focusedWs]
+      const tab = project?.tabs.find(t => t.id === tabId)
+      if (!project || !tab) return
+
+      const previousTab = getActiveTab(project)
+      const previousPaneId = s.focusedPaneId
+      const focusedPaneId = focusedPaneFor(tab)
+
+      set(state => ({
+        projects: state.projects.map((w, wi) => {
+          if (wi !== state.focusedWs) return w
+          return {
+            ...w,
+            focusedTabId: tabId,
+            tabs: w.tabs.map(t => {
+              // The tab we are leaving remembers the pane it had focused.
+              if (t.id === tabId) return { ...t, focusedPaneId }
+              if (t.id === previousTab?.id && previousPaneId != null) {
+                return { ...t, focusedPaneId: previousPaneId }
+              }
+              return t
+            }),
+          }
+        }),
+        focusedPaneId,
+      }))
+
+      // Persist what we left behind, so switching back restores it.
+      if (previousTab && previousPaneId != null && previousTab.id !== tabId) {
+        tabApi.setFocusedPane(previousTab.id, previousPaneId).catch(() => {})
+      }
+      projectApi.setFocusedTab(project.id, tabId).catch(() => {})
+    },
 
     // ── Pane ────────────────────────────────────────────────────────────────
 
@@ -266,9 +309,16 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
                 columnRows: pane.columnId
                   ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
                   : s.columnRows,
-                projects: s.projects.map((ww, wii) =>
-                  wii === wi ? { ...ww, focusedTabId: tab.id } : ww
-                ),
+                projects: s.projects.map((ww, wii) => {
+                  if (wii !== wi) return ww
+                  return {
+                    ...ww,
+                    focusedTabId: tab.id,
+                    tabs: ww.tabs.map(t =>
+                      t.id === tab.id ? { ...t, focusedPaneId: paneId } : t
+                    ),
+                  }
+                }),
               }
             }
           }
@@ -580,30 +630,21 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       const { focusedWs, projects } = get()
       if (focusedWs <= 0) return
       const project = projects[focusedWs - 1]!
-      const tab = getActiveTab(project)
-      const pane = tab?.panes[0]
-      const focusedPaneId = pane?.id ?? null
-      set({ focusedWs: focusedWs - 1, focusedPaneId })
+      set({ focusedWs: focusedWs - 1, focusedPaneId: focusedPaneFor(getActiveTab(project)) })
     },
 
     selectNextProject: () => {
       const { focusedWs, projects } = get()
       if (focusedWs >= projects.length - 1) return
       const project = projects[focusedWs + 1]!
-      const tab = getActiveTab(project)
-      const pane = tab?.panes[0]
-      const focusedPaneId = pane?.id ?? null
-      set({ focusedWs: focusedWs + 1, focusedPaneId })
+      set({ focusedWs: focusedWs + 1, focusedPaneId: focusedPaneFor(getActiveTab(project)) })
     },
 
     selectProjectByIndex: (idx) => {
       const { projects } = get()
       if (idx < 0 || idx >= projects.length) return
       const project = projects[idx]!
-      const tab = getActiveTab(project)
-      const pane = tab?.panes[0]
-      const focusedPaneId = pane?.id ?? null
-      set({ focusedWs: idx, focusedPaneId })
+      set({ focusedWs: idx, focusedPaneId: focusedPaneFor(getActiveTab(project)) })
     },
   }
 ))

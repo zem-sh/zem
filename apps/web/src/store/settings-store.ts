@@ -48,7 +48,7 @@ interface SettingsState {
   hideLoader: () => void
 }
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   settingsOpen: false,
   settingsTab: 'general',
   leaderHintMode: 'compact',
@@ -83,10 +83,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setShowPaneHeaders: (v) => { updateConfig('layout', 'show_pane_headers', v); set({ showPaneHeaders: v }) },
   setDefaultPaneWidth: (v) => { updateConfig('layout', 'default_pane_width', v); set({ defaultPaneWidth: v }) },
   setLayoutAnimations: (v) => { updateConfig('layout', 'layout_animations', v); set({ layoutAnimations: v }) },
-  setTabBarMode: (mode) => set({ tabBarMode: mode }),
-  toggleTabBarMode: () => set(s => ({ tabBarMode: s.tabBarMode === 'normal' ? 'floating' : 'normal' })),
-  setStatusBarMode: (mode) => set({ statusBarMode: mode }),
-  toggleStatusBarMode: () => set(s => ({ statusBarMode: s.statusBarMode === 'normal' ? 'floating' : 'normal' })),
+  setTabBarMode: (mode) => { updateConfig('layout', 'tab_bar_mode', mode); set({ tabBarMode: mode }) },
+  toggleTabBarMode: () => get().setTabBarMode(get().tabBarMode === 'normal' ? 'floating' : 'normal'),
+  setStatusBarMode: (mode) => { updateConfig('layout', 'status_bar_mode', mode); set({ statusBarMode: mode }) },
+  toggleStatusBarMode: () => get().setStatusBarMode(get().statusBarMode === 'normal' ? 'floating' : 'normal'),
 
   loaderVisible: true,
   showLoader: () => set({ loaderVisible: true }),

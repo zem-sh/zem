@@ -3,7 +3,7 @@ export { useLayoutStore, getActiveColumns, getActivePanes } from './layout-store
 export type { PaneKind, Column, Pane, Tab, Project, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag, OverviewSelection } from './layout-store'
 
 // ─── Connection Store ────────────────────────────────────────────────────────
-export { useConnectionStore, loadWorkspace, loadWorkspaceIntoStore, setupAutoSave, saveWorkspace, deleteWorkspace, loadAppearanceFromConfig } from './connection-store'
+export { useConnectionStore, loadWorkspace, loadWorkspaceIntoStore, setupAutoSave, saveWorkspace, loadAppearanceFromConfig } from './connection-store'
 export type { ServerConfig, ActiveWorkspace, WorkspaceData } from './connection-store'
 
 // ─── Settings Store ──────────────────────────────────────────────────────────

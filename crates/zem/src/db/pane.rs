@@ -1,7 +1,19 @@
 use crate::{Pane, PaneMeta};
 use anyhow::Result;
+use sqlx::Row;
 
 use super::{pane_from_row, pane_meta_from_row, Database};
+
+/// Minimal pane fields needed for a live `pane_updated` broadcast. Resolving
+/// the workspace in the same query avoids the pane → tab → project round-trip
+/// chain that previously ran on every status/extra change.
+pub struct PaneSummary {
+    pub id: i32,
+    pub tab_id: i32,
+    pub kind: String,
+    pub name: String,
+    pub workspace_id: Option<i32>,
+}
 
 impl Database {
     pub async fn upsert_pane(&self, pane: &Pane) -> Result<Pane> {
@@ -70,6 +82,28 @@ impl Database {
             Some(row) => Ok(Some(pane_from_row(&row)?)),
             None => Ok(None),
         }
+    }
+
+    /// Pane identity plus its workspace in one query — used by the hot
+    /// `pane_updated` broadcast path.
+    pub async fn get_pane_summary(&self, id: i32) -> Result<Option<PaneSummary>> {
+        let row = sqlx::query(
+            "SELECT p.id, p.tab_id, p.kind, p.name, pr.workspace_id \
+             FROM panes p \
+             LEFT JOIN tabs t ON t.id = p.tab_id \
+             LEFT JOIN projects pr ON pr.id = t.project_id \
+             WHERE p.id = ?1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|row| PaneSummary {
+            id: row.get("id"),
+            tab_id: row.get("tab_id"),
+            kind: row.get("kind"),
+            name: row.get("name"),
+            workspace_id: row.get("workspace_id"),
+        }))
     }
 
     pub async fn list_panes(&self, project_id: i32) -> Result<Vec<Pane>> {
@@ -391,9 +425,9 @@ impl Database {
         Ok(())
     }
 
-    /// Atomically mark active work as done only when its workspace is focused
-    /// on another pane. This closes the race between reading focus and writing
-    /// the completion status.
+    /// Atomically mark active work as done only when its tab is focused on
+    /// another pane. This closes the race between reading focus and writing the
+    /// completion status.
     pub async fn mark_pane_done_if_unfocused(&self, pane_id: i32) -> Result<bool> {
         let result = sqlx::query(
             r#"
@@ -402,12 +436,10 @@ impl Database {
               AND panes.status IN ('running', 'working')
               AND EXISTS (
                   SELECT 1
-                  FROM tabs, projects, workspaces
+                  FROM tabs
                   WHERE tabs.id = panes.tab_id
-                    AND tabs.project_id = projects.id
-                    AND projects.workspace_id = workspaces.id
-                    AND (workspaces.focused_pane_id IS NULL
-                         OR workspaces.focused_pane_id != panes.id)
+                    AND (tabs.focused_pane_id IS NULL
+                         OR tabs.focused_pane_id != panes.id)
               )
             "#,
         )

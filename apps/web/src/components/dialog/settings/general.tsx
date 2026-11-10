@@ -5,7 +5,9 @@ import { useSettingsStore } from '@/store/settings-store'
 import { Switch } from '@/components/ui/switch'
 import { DialogSection, DialogRow, DialogSeparator, ColorPickerField, borderSizeLabels } from '../shared'
 import { useThemeVariantStore } from '@/store/theme-store'
-import { themeVariants } from '@/lib/theme'
+import { getThemeColors, themeVariants } from '@/lib/theme'
+import { Button } from '@/components/ui/button'
+import { RotateCcw } from 'lucide-react'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -20,25 +22,80 @@ function saveCustomColor(varName: string, value: string) {
 }
 
 export function GeneralSettings() {
-  const { theme, setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const variant = useThemeVariantStore(s => s.variant)
   const setVariant = useThemeVariantStore(s => s.setVariant)
+  const customColors = useThemeVariantStore(s => s.customColors)
   const borderSize = useSettingsStore(s => s.borderSize)
+  const paneBackgroundColor = useSettingsStore(s => s.paneBackgroundColor)
+  const backgroundColor = useSettingsStore(s => s.backgroundColor)
+  const layoutBackground = useSettingsStore(s => s.layoutBackground)
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
   const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
   const defaultPaneWidth = useSettingsStore(s => s.defaultPaneWidth)
   const showPaneHeaders = useSettingsStore(s => s.showPaneHeaders)
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+  const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
+  const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
     saveCustomColor(cssVar, v)
   }
 
+  const resetPaneSettings = () => {
+    const settings = useSettingsStore.getState()
+    settings.setShowPaneHeaders(true)
+    settings.setLayoutAnimations(true)
+    settings.setBorderSize(1)
+    settings.setDefaultPaneWidth(0.5)
+    settings.setActivePaneOpacity(100)
+    settings.setInactivePaneOpacity(60)
+    settings.setActiveBorderColor('')
+    settings.setInactiveBorderColor('')
+    settings.setPaneBackgroundColor('')
+
+    const defaultPaneColor = getThemeColors(variant, resolvedTheme)?.['--pane']
+    if (defaultPaneColor) setCssVar('--pane', defaultPaneColor)
+    useThemeVariantStore.getState().resetCustomColor('--pane')
+  }
+
+  const paneSettingsChanged =
+    !showPaneHeaders || !layoutAnimations || borderSize !== 1 || defaultPaneWidth !== 0.5 ||
+    activePaneOpacity !== 100 || inactivePaneOpacity !== 60 || activeBorderColor !== '' ||
+    inactiveBorderColor !== '' || paneBackgroundColor !== '' || customColors['--pane'] !== undefined
+
+  const resetGeneralSettings = () => {
+    setTheme('dark')
+    setVariant('default')
+    useSettingsStore.getState().setLeaderHintMode('compact')
+    useSettingsStore.getState().setBackgroundColor('')
+    useSettingsStore.getState().setLayoutBackground('')
+
+    const defaults = getThemeColors('default', 'dark')
+    for (const cssVar of ['--background', '--secondary'] as const) {
+      const defaultValue = defaults?.[cssVar]
+      if (defaultValue) setCssVar(cssVar, defaultValue)
+      useThemeVariantStore.getState().resetCustomColor(cssVar)
+    }
+  }
+
+  const generalSettingsChanged =
+    theme !== 'dark' || variant !== 'default' || leaderHintMode !== 'compact' ||
+    backgroundColor !== '' || layoutBackground !== '' ||
+    customColors['--background'] !== undefined || customColors['--secondary'] !== undefined
+
   return (
     <div className="space-y-2">
-      <DialogSection title="GENERAL">
+      <DialogSection
+        title="GENERAL"
+        actions={generalSettingsChanged ? (
+          <Button variant="ghost" size="sm" onClick={resetGeneralSettings} className="h-7 gap-1.5 px-2 text-[11px]">
+            <RotateCcw className="size-3.5" /> Reset to default
+          </Button>
+        ) : undefined}
+      >
         <DialogRow label="Theme Variant" description="Color scheme preset">
           <Select value={variant} onValueChange={setVariant}>
             <SelectTrigger className="w-45">
@@ -92,7 +149,19 @@ export function GeneralSettings() {
         </DialogRow>
       </DialogSection>
 
-      <DialogSection title="PANE">
+      <DialogSection
+        title="PANE"
+        actions={paneSettingsChanged ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={resetPaneSettings}
+            className="h-7 gap-1.5 px-2 text-[11px]"
+          >
+            <RotateCcw className="size-3.5" /> Reset to default
+          </Button>
+        ) : undefined}
+      >
         <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
           <Switch
             checked={showPaneHeaders}
@@ -140,11 +209,19 @@ export function GeneralSettings() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Active Border Color" description="Border color of focused pane">
-          <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
+          <ColorPickerField
+            value={activeBorderColor || getCssVar('--border')}
+            onChange={v => useSettingsStore.getState().setActiveBorderColor(v)}
+            themeVar="--border"
+          />
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Inactive Border Color" description="Border color of unfocused panes">
-          <ColorPickerField value={getCssVar('--border')} onChange={handleColorChange('--border')} themeVar="--border" />
+          <ColorPickerField
+            value={inactiveBorderColor || getCssVar('--border')}
+            onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)}
+            themeVar="--border"
+          />
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Active Pane Opacity" description="Opacity of the focused pane">

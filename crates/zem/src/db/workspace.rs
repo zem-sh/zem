@@ -15,7 +15,7 @@ impl Database {
     ) -> Result<Workspace> {
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "INSERT INTO workspaces (name, owner_user_id, base_directory) VALUES (?1, ?2, ?3) RETURNING id, name, owner_user_id, focused_project_id, focused_tab_id, focused_pane_id, locked, base_directory, created_at, last_active_at",
+            "INSERT INTO workspaces (name, owner_user_id, base_directory) VALUES (?1, ?2, ?3) RETURNING id, name, owner_user_id, focused_project_id, locked, base_directory, created_at, last_active_at",
         )
         .bind(name)
         .bind(owner_user_id)
@@ -42,7 +42,7 @@ impl Database {
 
     pub async fn get_workspace(&self, id: i32) -> Result<Option<Workspace>> {
         let row = sqlx::query(
-            "SELECT id, name, owner_user_id, focused_project_id, focused_tab_id, focused_pane_id, locked, base_directory, created_at, last_active_at FROM workspaces WHERE id = ?1",
+            "SELECT id, name, owner_user_id, focused_project_id, locked, base_directory, created_at, last_active_at FROM workspaces WHERE id = ?1",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -55,7 +55,7 @@ impl Database {
 
     pub async fn list_workspaces(&self) -> Result<Vec<Workspace>> {
         let rows = sqlx::query(
-            "SELECT id, name, owner_user_id, focused_project_id, focused_tab_id, focused_pane_id, locked, base_directory, created_at, last_active_at FROM workspaces ORDER BY last_active_at DESC",
+            "SELECT id, name, owner_user_id, focused_project_id, locked, base_directory, created_at, last_active_at FROM workspaces ORDER BY last_active_at DESC",
         )
         .fetch_all(&self.pool)
         .await?;
@@ -68,7 +68,7 @@ impl Database {
 
     pub async fn list_user_workspaces(&self, user_id: &str) -> Result<Vec<Workspace>> {
         let rows = sqlx::query(
-            "SELECT w.id, w.name, w.owner_user_id, w.focused_project_id, w.focused_tab_id, w.focused_pane_id, w.locked, w.base_directory, w.created_at, w.last_active_at FROM workspaces w JOIN workspace_users wu ON w.id = wu.workspace_id WHERE wu.user_id = ?1 ORDER BY w.last_active_at DESC",
+            "SELECT w.id, w.name, w.owner_user_id, w.focused_project_id, w.locked, w.base_directory, w.created_at, w.last_active_at FROM workspaces w JOIN workspace_users wu ON w.id = wu.workspace_id WHERE wu.user_id = ?1 ORDER BY w.last_active_at DESC",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -135,24 +135,6 @@ impl Database {
     ) -> Result<()> {
         sqlx::query("UPDATE workspaces SET focused_project_id = ?1 WHERE id = ?2")
             .bind(project_id)
-            .bind(workspace_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    pub async fn set_focused_tab(&self, workspace_id: i32, tab_id: Option<i32>) -> Result<()> {
-        sqlx::query("UPDATE workspaces SET focused_tab_id = ?1 WHERE id = ?2")
-            .bind(tab_id)
-            .bind(workspace_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    pub async fn set_focused_pane(&self, workspace_id: i32, pane_id: Option<i32>) -> Result<()> {
-        sqlx::query("UPDATE workspaces SET focused_pane_id = ?1 WHERE id = ?2")
-            .bind(pane_id)
             .bind(workspace_id)
             .execute(&self.pool)
             .await?;
@@ -278,12 +260,10 @@ fn workspace_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Workspace> {
         name: row.get(1),
         owner_user_id: row.get(2),
         focused_project_id: row.get(3),
-        focused_tab_id: row.get(4),
-        focused_pane_id: row.get(5),
-        locked: row.get(6),
-        base_directory: row.get(7),
-        created_at: row.get(8),
-        last_active_at: row.get(9),
+        locked: row.get(4),
+        base_directory: row.get(5),
+        created_at: row.get(6),
+        last_active_at: row.get(7),
     })
 }
 

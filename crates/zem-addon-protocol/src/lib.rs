@@ -8,6 +8,9 @@ pub mod client;
 pub mod framing;
 pub mod message;
 
+/// Version of the newline-delimited JSON request/response wire format.
+pub const ADDON_PROTOCOL_VERSION: u32 = 1;
+
 pub use client::JsonClient;
 pub use framing::{read_message, read_output_event, write_message, write_output_event};
 pub use message::{

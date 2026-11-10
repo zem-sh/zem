@@ -171,13 +171,6 @@ pub struct PushNotificationBody {
 // ─── User ──────────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]
-pub struct SetFocusBody {
-    pub focused_project_id: Option<i32>,
-    pub focused_tab_id: Option<i32>,
-    pub focused_pane_id: Option<i32>,
-}
-
-#[derive(Deserialize, ToSchema)]
 pub struct AddUserBody {
     pub username: String,
     pub role: Option<String>,

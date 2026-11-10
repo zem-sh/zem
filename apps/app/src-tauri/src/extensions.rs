@@ -69,16 +69,62 @@ fn read_extension(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         }
     }
 
+    // Revalidate with an mtime+size validator. Extension bundles are served
+    // from disk with `no-cache`, so the webview sends `If-None-Match` on every
+    // reload; matching saves re-reading (and re-transferring) font/WASM assets.
+    let metadata = match std::fs::metadata(&target) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        _ => return error(StatusCode::NOT_FOUND, "Not found"),
+    };
+    let etag = etag_for(&metadata);
+
+    if if_none_match(request, &etag) {
+        return Response::builder()
+            .status(StatusCode::NOT_MODIFIED)
+            .header(header::ETAG, etag)
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header(header::CACHE_CONTROL, "no-cache")
+            .body(Cow::Borrowed(&[] as &[u8]))
+            .expect("valid response");
+    }
+
     match std::fs::read(&target) {
         Ok(bytes) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, content_type(&target))
+            .header(header::ETAG, etag)
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .header(header::CACHE_CONTROL, "no-cache")
             .body(Cow::Owned(bytes))
             .expect("valid response"),
         Err(_) => error(StatusCode::NOT_FOUND, "Not found"),
     }
+}
+
+/// Strong-enough validator for a served file: modification time plus size.
+fn etag_for(metadata: &std::fs::Metadata) -> String {
+    use std::time::UNIX_EPOCH;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    format!("\"{:x}-{:x}\"", modified, metadata.len())
+}
+
+fn if_none_match(request: &Request<Vec<u8>>, etag: &str) -> bool {
+    request
+        .headers()
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| {
+            value.split(',').any(|candidate| {
+                let candidate = candidate.trim();
+                candidate == etag || candidate == "*"
+            })
+        })
+        .unwrap_or(false)
 }
 
 fn error(status: StatusCode, message: &'static str) -> Response<Cow<'static, [u8]>> {

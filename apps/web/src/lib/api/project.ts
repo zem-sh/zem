@@ -30,6 +30,11 @@ export const projectApi = {
     return res.data
   },
 
+  /** Remember which tab this project has focused (restored on project switch). */
+  setFocusedTab: async (id: number, tabId: number) => {
+    await apiPut(`/api/project/${id}/focused-tab`, { tab_id: tabId })
+  },
+
   delete: (id: number) =>
     apiDelete(`/api/project/${id}`),
 }

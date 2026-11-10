@@ -31,15 +31,25 @@ pub fn generate_manifest(addon: &Addon) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     let mut toml = format!(
-        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_zem_version = \"{}\"\nplatforms        = [{}]\n",
+        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_zem_version = \"{}\"\nmin_zem_protocol_version = {}\nplatforms        = [{}]\n",
         toml_string(&addon.id),
         toml_string(&addon.name),
         toml_string(&addon.version),
         toml_string(&addon.description),
         toml_string(&addon.author),
         toml_string(&addon.min_zem_version),
+        addon.min_zem_protocol_version,
         platforms,
     );
+    if !addon.required_zem_capabilities.is_empty() {
+        let capabilities = addon
+            .required_zem_capabilities
+            .iter()
+            .map(|capability| format!("\"{}\"", toml_string(capability)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        toml.push_str(&format!("required_zem_capabilities = [{}]\n", capabilities));
+    }
 
     for pane in &addon.panes {
         toml.push_str(&format!(

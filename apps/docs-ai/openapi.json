@@ -2266,32 +2266,6 @@
         ],
         "type": "object"
       },
-      "SetFocusBody": {
-        "properties": {
-          "focused_pane_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "focused_project_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "focused_tab_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "SetLogLevelBody": {
         "properties": {
           "level": {
@@ -4659,36 +4633,6 @@
         },
         "tags": [
           "tasks"
-        ]
-      }
-    },
-    "/api/user/focus": {
-      "post": {
-        "operationId": "set_focus",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetFocusBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Value"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "tags": [
-          "user"
         ]
       }
     },

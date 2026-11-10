@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 
 use super::api_types::{
     validate_name, ApiResponse, CreateProjectBody, ListResponse, UpdateProjectBody,
@@ -25,6 +25,7 @@ pub fn router() -> Router<()> {
             get(get_project).put(update_project).delete(delete_project),
         )
         .route("/{id}/clone", post(clone_project))
+        .route("/{id}/focused-tab", put(set_focused_tab))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -362,4 +363,41 @@ pub async fn clone_project(
             data: serde_json::json!({ "id": new_id }),
         }),
     ))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetFocusedTabRequest {
+    pub tab_id: i32,
+}
+
+/// Persist the tab a project has focused. Focus lives on the project so
+/// switching projects restores the tab the user left it on.
+#[utoipa::path(put, path = "/api/project/{id}/focused-tab", tag = "projects",
+    request_body = SetFocusedTabRequest,
+    responses((status = 200), (status = 400), (status = 404))
+)]
+pub async fn set_focused_tab(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<SetFocusedTabRequest>,
+) -> Result<StatusCode> {
+    let project = ctx
+        .db
+        .get_project(id)
+        .await?
+        .ok_or_else(|| not_found("project not found"))?;
+    if project.workspace_id > 0 {
+        check_workspace_access(&ctx, project.workspace_id, &auth, &Permission::Write).await?;
+    }
+    let tab = ctx
+        .db
+        .get_tab(body.tab_id)
+        .await?
+        .ok_or_else(|| not_found("tab not found"))?;
+    if tab.project_id != id {
+        return Err(bad_request("tab does not belong to project"));
+    }
+    ctx.db.set_focused_tab(id, Some(body.tab_id)).await?;
+    Ok(StatusCode::OK)
 }

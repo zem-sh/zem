@@ -22,6 +22,11 @@ export const tabApi = {
     return res.data
   },
 
+  /** Remember which pane this tab has focused (restored on tab switch). */
+  setFocusedPane: async (id: number, paneId: number) => {
+    await apiPut(`/api/tab/${id}/focused-pane`, { pane_id: paneId })
+  },
+
   delete: (id: number) =>
     apiDelete(`/api/tab/${id}`),
 }

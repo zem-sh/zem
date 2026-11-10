@@ -11,7 +11,7 @@ keywords = ["terminal", "daemon", "plugin", "json-rpc", "unix-socket"]
 categories = ["command-line-utilities", "development-tools", "asynchronous"]
 
 [dependencies]
-zem-addon-protocol = "0.1.0"
+zem-addon-protocol = { version = "0.1.1", path = "../zem-addon-protocol" }
 
 # Web framework
 axum = { version = "0.8", features = ["ws", "macros"] }

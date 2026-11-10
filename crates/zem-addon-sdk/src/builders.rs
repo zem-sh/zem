@@ -528,7 +528,9 @@ pub struct Addon {
     pub description: String,
     pub author: String,
     pub min_zem_version: String,
+    pub min_zem_protocol_version: u32,
     pub platforms: Vec<String>,
+    pub required_zem_capabilities: Vec<String>,
     pub panes: Vec<Pane>,
     pub collections: Vec<AddonCollection>,
     pub app_events: Vec<Event>,
@@ -552,7 +554,9 @@ impl Addon {
             description: String::new(),
             author: String::new(),
             min_zem_version: "0.1.0".to_string(),
+            min_zem_protocol_version: 1,
             platforms: vec!["macos".into(), "linux".into()],
+            required_zem_capabilities: Vec::new(),
             panes: Vec::new(),
             collections: Vec::new(),
             app_events: Vec::new(),
@@ -584,6 +588,20 @@ impl Addon {
     }
     pub fn min_zem_version(mut self, v: &str) -> Self {
         self.min_zem_version = v.to_string();
+        self
+    }
+    pub fn min_zem_protocol_version(mut self, version: u32) -> Self {
+        self.min_zem_protocol_version = version;
+        self
+    }
+    pub fn require_zem_capability(mut self, capability: &str) -> Self {
+        if !self
+            .required_zem_capabilities
+            .iter()
+            .any(|item| item == capability)
+        {
+            self.required_zem_capabilities.push(capability.to_string());
+        }
         self
     }
     pub fn platform(mut self, p: &str) -> Self {

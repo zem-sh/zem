@@ -110,17 +110,10 @@ async fn snapshot_from_layout(
         );
     }
 
-    // Only report a focused pane that actually lives in this tab — the
-    // workspace focus may point at another tab's pane.
-    let focused_pane_id = match ws_id {
-        Some(id) => ctx
-            .db
-            .get_workspace(id)
-            .await?
-            .and_then(|w| w.focused_pane_id)
-            .filter(|pid| layout.panes.iter().any(|p| p.id == *pid)),
-        None => None,
-    };
+    // The tab owns its focus; a stale id may survive a pane that moved away.
+    let focused_pane_id = tab
+        .focused_pane_id
+        .filter(|pid| layout.panes.iter().any(|p| p.id == *pid));
 
     Ok(LayoutSnapshot {
         tab_id: layout.tab_id,
@@ -228,16 +221,14 @@ async fn run_mutation(
     // Focus the newly created pane (create/split), matching the client's UX.
     let new_pane_id = temp_pane_id.and_then(|t| pane_map.get(&t).copied());
     if let Some(pid) = new_pane_id {
-        if let Some(ws) = ws_id {
-            if let Err(e) = ctx.db.set_focused_pane(ws, Some(pid)).await {
-                tracing::warn!("failed to focus new pane {}: {}", pid, e);
-            }
-            ctx.broadcast_event(
-                "pane_focused",
-                &serde_json::json!({ "workspace_id": ws, "pane_id": pid }),
-                Some(ws),
-            );
+        if let Err(e) = ctx.db.set_focused_pane(tab_id, Some(pid)).await {
+            tracing::warn!("failed to focus new pane {}: {}", pid, e);
         }
+        ctx.broadcast_event(
+            "pane_focused",
+            &serde_json::json!({ "workspace_id": ws_id, "pane_id": pid }),
+            ws_id,
+        );
     }
 
     emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id, ws_id).await;
@@ -364,15 +355,7 @@ pub(crate) async fn close_pane_engine(
         )));
     }
     let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    let was_focused = match ws_id {
-        Some(ws) => ctx
-            .db
-            .get_workspace(ws)
-            .await?
-            .map(|w| w.focused_pane_id == Some(pane_id))
-            .unwrap_or(false),
-        None => false,
-    };
+    let was_focused = tab.focused_pane_id == Some(pane_id);
     let _ = ctx.addon_manager.on_destroy(&pane.kind, pane_id, reason).await;
 
     let mut layout = ctx
@@ -393,22 +376,20 @@ pub(crate) async fn close_pane_engine(
     // nearest to where it was (the one that slides into its slot, or the
     // closest neighbor across columns) — not the top-left of the tab.
     if was_focused {
-        if let Some(ws) = ws_id {
-            // Nearest to where the pane was; if it had no column (unplaced),
-            // fall back to any remaining pane so focus never dangles.
-            let next_id = closed_col_pos
-                .and_then(|col_pos| tiling::nearest_pane(&layout, col_pos, pane.row_idx))
-                .or_else(|| layout.panes.first().map(|p| p.id));
-            if let Some(next_id) = next_id {
-                if let Err(e) = ctx.db.set_focused_pane(ws, Some(next_id)).await {
-                    tracing::warn!("failed to refocus after close: {}", e);
-                }
-                ctx.broadcast_event(
-                    "pane_focused",
-                    &serde_json::json!({ "workspace_id": ws, "pane_id": next_id }),
-                    Some(ws),
-                );
+        // Nearest to where the pane was; if it had no column (unplaced), fall
+        // back to any remaining pane so focus never dangles.
+        let next_id = closed_col_pos
+            .and_then(|col_pos| tiling::nearest_pane(&layout, col_pos, pane.row_idx))
+            .or_else(|| layout.panes.first().map(|p| p.id));
+        if let Some(next_id) = next_id {
+            if let Err(e) = ctx.db.set_focused_pane(pane.tab_id, Some(next_id)).await {
+                tracing::warn!("failed to refocus after close: {}", e);
             }
+            ctx.broadcast_event(
+                "pane_focused",
+                &serde_json::json!({ "workspace_id": ws_id, "pane_id": next_id }),
+                ws_id,
+            );
         }
     }
 
@@ -487,15 +468,12 @@ pub async fn move_pane_to_tab(
         .column_id
         .and_then(|cid| source_layout.column_position(cid));
     let moved_row = pane.row_idx;
-    let was_focused = match ws_id {
-        Some(ws) => ctx
-            .db
-            .get_workspace(ws)
-            .await?
-            .map(|w| w.focused_pane_id == Some(pane_id))
-            .unwrap_or(false),
-        None => false,
-    };
+    let was_focused = ctx
+        .db
+        .get_tab(source_tab_id)
+        .await?
+        .map(|tab| tab.focused_pane_id == Some(pane_id))
+        .unwrap_or(false);
 
     let (source_tab_id, target_tab_id) = ctx
         .db
@@ -507,26 +485,24 @@ pub async fn move_pane_to_tab(
     // remaining pane — or follow the pane to the target tab when the source
     // is left empty.
     if was_focused {
-        if let Some(ws) = ws_id {
-            let source_layout = ctx
-                .db
-                .load_tab_layout(source_tab_id)
-                .await
-                .map_err(internal_error)?;
-            let next_id = moved_col_pos
-                .and_then(|col_pos| tiling::nearest_pane(&source_layout, col_pos, moved_row))
-                .or_else(|| source_layout.panes.first().map(|p| p.id))
-                .or(Some(pane_id));
-            if let Some(next_id) = next_id {
-                if let Err(e) = ctx.db.set_focused_pane(ws, Some(next_id)).await {
-                    tracing::warn!("failed to refocus after pane move: {}", e);
-                }
-                ctx.broadcast_event(
-                    "pane_focused",
-                    &serde_json::json!({ "workspace_id": ws, "pane_id": next_id }),
-                    Some(ws),
-                );
+        let source_layout = ctx
+            .db
+            .load_tab_layout(source_tab_id)
+            .await
+            .map_err(internal_error)?;
+        let next_id = moved_col_pos
+            .and_then(|col_pos| tiling::nearest_pane(&source_layout, col_pos, moved_row))
+            .or_else(|| source_layout.panes.first().map(|p| p.id))
+            .or(Some(pane_id));
+        if let Some(next_id) = next_id {
+            if let Err(e) = ctx.db.set_focused_pane(source_tab_id, Some(next_id)).await {
+                tracing::warn!("failed to refocus after pane move: {}", e);
             }
+            ctx.broadcast_event(
+                "pane_focused",
+                &serde_json::json!({ "workspace_id": ws_id, "pane_id": next_id }),
+                ws_id,
+            );
         }
     }
 
@@ -605,30 +581,34 @@ pub async fn drop_pane(
     .await
 }
 
-/// Persist workspace focus on a pane and notify clients: clear its "done"
-/// status (focusing acknowledges completed work) and broadcast `pane_focused`
-/// so remote clients follow. Does not broadcast `layout_changed`.
-async fn persist_focus(ctx: &AppContext, ws_id: i32, pane_id: i32) -> Result<()> {
+/// Persist the tab's focused pane and notify clients: clear its "done" status
+/// (focusing acknowledges completed work) and broadcast `pane_focused` so
+/// remote clients follow. Does not broadcast `layout_changed`.
+async fn persist_focus(
+    ctx: &AppContext,
+    ws_id: Option<i32>,
+    tab_id: i32,
+    pane_id: i32,
+) -> Result<()> {
     ctx.db
-        .set_focused_pane(ws_id, Some(pane_id))
+        .set_focused_pane(tab_id, Some(pane_id))
         .await
         .map_err(internal_error)?;
-    let pane_tab_id = ctx.db.get_pane(pane_id).await?.map(|p| p.tab_id);
     if ctx.db.clear_pane_done_status(pane_id).await? {
         ctx.broadcast_event(
             "pane_updated",
             &serde_json::json!({
                 "pane_id": pane_id,
-                "tab_id": pane_tab_id,
+                "tab_id": tab_id,
                 "workspace_id": ws_id,
             }),
-            Some(ws_id),
+            ws_id,
         );
     }
     ctx.broadcast_event(
         "pane_focused",
         &serde_json::json!({ "workspace_id": ws_id, "pane_id": pane_id }),
-        Some(ws_id),
+        ws_id,
     );
     Ok(())
 }
@@ -660,9 +640,7 @@ pub async fn focus_pane(
     if layout.pane(body.pane_id).is_none() {
         return Err(not_found("pane not found in tab"));
     }
-    if let Some(ws) = ws_id {
-        persist_focus(&ctx, ws, body.pane_id).await?;
-    }
+    persist_focus(&ctx, ws_id, tab_id, body.pane_id).await?;
     let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
     broadcast_layout(&ctx, &snapshot, ws_id);
     Ok(Json(ApiResponse { data: snapshot }))

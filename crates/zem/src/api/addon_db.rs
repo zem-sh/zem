@@ -9,7 +9,7 @@ use tokio::net::UnixListener;
 
 use crate::addon_manager::AddonManager;
 use crate::api::context::{AppContext, LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
-use crate::api::helpers::{build_event, get_workspace_id_for_tab, resolve_project_cwd};
+use crate::api::helpers::{build_event, resolve_cwd_from_project, resolve_project_cwd};
 use crate::db::Database;
 use crate::types::UserRole;
 use zem_addon_protocol::framing::write_message;
@@ -150,7 +150,13 @@ async fn handle_request(
         "set_temp_name" => handle_set_temp_name(db, event_tx, &params).await,
         "set_temp_icon" => handle_set_temp_icon(db, addon_manager, event_tx, &params).await,
         "set_cwd" => handle_set_cwd(db, addon_manager, event_tx, &params).await,
-        "notify" => handle_notify(db, event_tx, &params).await,
+        "notify" => handle_notify(db, event_tx, &params, false).await,
+        "notify_if_unfocused" => handle_notify(db, event_tx, &params, true).await,
+        "get_host_info" => Ok(serde_json::json!({
+            "zem_version": env!("CARGO_PKG_VERSION"),
+            "addon_protocol_version": zem_addon_protocol::ADDON_PROTOCOL_VERSION,
+            "capabilities": crate::addon_manager::manifest::HOST_CAPABILITIES,
+        })),
         "close_pane" => handle_close_pane(ctx, &params).await,
         "update_action" => {
             handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
@@ -309,8 +315,8 @@ async fn broadcast_pane_updated(
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
     pane_id: i32,
 ) {
-    if let Ok(Some(pane)) = db.get_pane(pane_id).await {
-        let ws_id = get_workspace_id_for_tab(db, pane.tab_id).await;
+    if let Ok(Some(pane)) = db.get_pane_summary(pane_id).await {
+        let ws_id = pane.workspace_id;
         let payload = serde_json::json!({
             "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
         });
@@ -575,47 +581,75 @@ async fn handle_set_cwd(
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
 
-    db.set_pane_cwd(pane_id, cwd)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Resolve pane → tab → project once. Every decision below needs this chain,
+    // and repeated navigation to the same directory (prompt redraws, structured
+    // `cd` hooks, the explorer re-saving state) is the common case — it should
+    // not cost a write plus a fan-out to every addon.
+    let pane = if pane_id > 0 {
+        db.get_pane(pane_id).await.map_err(|e| e.to_string())?
+    } else {
+        None
+    };
+    let pane_cwd_unchanged = pane
+        .as_ref()
+        // A NULL cwd and an empty one both mean "no directory".
+        .is_some_and(|p| p.cwd.as_deref().unwrap_or("") == cwd);
+
+    let tab = match pane.as_ref() {
+        Some(p) if p.tab_id > 0 => db.get_tab(p.tab_id).await.ok().flatten(),
+        _ => None,
+    };
+    let project_id = tab.as_ref().map(|t| t.project_id).unwrap_or(0);
+    let mut project = if project_id > 0 {
+        // Read errors must not fail the navigation: the pane write below is the
+        // only part of this handler that must succeed.
+        db.get_project(project_id).await.ok().flatten()
+    } else {
+        None
+    };
+    let project_temp_cwd_matches = project
+        .as_ref()
+        .is_some_and(|p| p.temp_cwd.as_deref() == Some(cwd));
+    // Empty cwds are never recorded on the project (they must not wipe a
+    // previous value), so a repeated empty value is a no-op there too.
+    let project_cwd_unchanged = cwd.is_empty() || project_id <= 0 || project_temp_cwd_matches;
+
+    // Nothing to write and nothing that could have changed for clients: the
+    // pane already sits here and the project's auto cwd already matches.
+    if pane_cwd_unchanged && project_cwd_unchanged {
+        return Ok(serde_json::Value::Null);
+    }
+
+    if !pane_cwd_unchanged {
+        db.set_pane_cwd(pane_id, cwd)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
 
     // Also track the dynamically-set cwd on the project itself so consumers
     // can fall back to it when no manual cwd is configured (auto working
     // directory). Only record non-empty cwds; never wipe a previously
     // recorded temp_cwd with an empty value.
-    let tab_id = if pane_id > 0 {
-        db.get_pane(pane_id)
-            .await
-            .map_err(|e| e.to_string())?
-            .map(|p| p.tab_id)
-            .unwrap_or(0)
-    } else {
-        0
-    };
-    let mut project_id = 0;
-    if tab_id > 0 {
-        if let Ok(Some(tab)) = db.get_tab(tab_id).await {
-            if tab.project_id > 0 {
-                project_id = tab.project_id;
-                if !cwd.is_empty() {
-                    if let Err(e) = db.set_project_temp_cwd(tab.project_id, cwd).await {
-                        tracing::warn!(
-                            "Failed to record temp_cwd for project {}: {}",
-                            tab.project_id,
-                            e
-                        );
-                    }
+    if project_id > 0 && !cwd.is_empty() && !project_temp_cwd_matches {
+        match db.set_project_temp_cwd(project_id, cwd).await {
+            Ok(()) => {
+                // Keep the in-memory copy in sync so the resolved cwd below
+                // reflects the write without re-reading the project.
+                if let Some(p) = project.as_mut() {
+                    p.temp_cwd = Some(cwd.to_string());
                 }
             }
+            Err(e) => tracing::warn!(
+                "Failed to record temp_cwd for project {}: {}",
+                project_id,
+                e
+            ),
         }
     }
 
-    // Resolve workspace_id from the pane to scope the cwd_changed event.
-    let ws_id = if tab_id > 0 {
-        get_workspace_id_for_tab(db, tab_id).await
-    } else {
-        None
-    };
+    // Resolve workspace_id from the pane to scope the cwd_changed event. The
+    // tab → project chain was already loaded above.
+    let ws_id = project.as_ref().map(|p| p.workspace_id);
 
     // When a project has no manual cwd, its resolved working directory follows
     // the auto (temp) cwd. Notify web clients so the settings dialog's
@@ -623,11 +657,8 @@ async fn handle_set_cwd(
     // With a manual cwd set, the project's resolved directory is unaffected by
     // pane navigation, so nothing is broadcast.
     if project_id > 0 && !cwd.is_empty() {
-        let has_manual_cwd = db
-            .get_project(project_id)
-            .await
-            .ok()
-            .flatten()
+        let has_manual_cwd = project
+            .as_ref()
             .is_some_and(|p| p.cwd.as_deref().is_some_and(|c| !c.is_empty()));
         if !has_manual_cwd {
             let payload = serde_json::json!({
@@ -654,9 +685,28 @@ async fn handle_set_cwd(
     // no manual cwd is set.
     let addon_manager = addon_manager.clone();
     let resolved_cwd = if project_id > 0 {
-        resolve_project_cwd(db, project_id)
-            .await
-            .unwrap_or_default()
+        match project.as_ref() {
+            Some(p) => {
+                // The workspace base only matters when the project itself has
+                // no directory, so avoid that query in the common case.
+                let needs_workspace_base = p.cwd.as_deref().is_none_or(str::is_empty)
+                    && p.temp_cwd.as_deref().is_none_or(str::is_empty)
+                    && p.base_directory.as_deref().is_none_or(str::is_empty);
+                let workspace_base = if needs_workspace_base {
+                    db.get_workspace(p.workspace_id)
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|w| w.base_directory)
+                } else {
+                    None
+                };
+                resolve_cwd_from_project(p, workspace_base.as_deref()).unwrap_or_default()
+            }
+            None => resolve_project_cwd(db, project_id)
+                .await
+                .unwrap_or_default(),
+        }
     } else {
         cwd.to_string()
     };
@@ -748,16 +798,12 @@ async fn handle_close_pane(
         .get("addon_id")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let pane_id = params
-        .get("pane_id")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0) as i32;
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     if pane_id <= 0 || addon_id.is_empty() {
         return Err("addon_id and pane_id are required".to_string());
     }
 
-    let Some(pane) = ctx.db.get_pane(pane_id).await.map_err(|e| e.to_string())?
-    else {
+    let Some(pane) = ctx.db.get_pane(pane_id).await.map_err(|e| e.to_string())? else {
         // Already closed — nothing left to do.
         return Ok(serde_json::Value::Null);
     };
@@ -790,6 +836,7 @@ async fn handle_notify(
     db: &Database,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
     params: &serde_json::Value,
+    only_if_unfocused: bool,
 ) -> Result<serde_json::Value, String> {
     let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
     let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
@@ -805,6 +852,25 @@ async fn handle_notify(
         .get("pane_id")
         .and_then(|v| v.as_i64())
         .map(|v| v as i32);
+
+    // Addons can request focus-aware delivery without needing to know how the
+    // host stores layouts. Existing notifications retain their prior behavior.
+    if only_if_unfocused {
+        let Some(pane_id) = pane_id else {
+            return Ok(serde_json::json!({ "delivered": false }));
+        };
+        let Some(pane) = db.get_pane(pane_id).await.map_err(|e| e.to_string())? else {
+            return Ok(serde_json::json!({ "delivered": false }));
+        };
+        let focused = db
+            .get_tab(pane.tab_id)
+            .await
+            .map_err(|e| e.to_string())?
+            .is_some_and(|tab| tab.focused_pane_id == Some(pane_id));
+        if focused {
+            return Ok(serde_json::json!({ "delivered": false }));
+        }
+    }
 
     // Auto-generate a pane:open action when the notification is tied to a pane
     // but no explicit action was provided by the caller.
@@ -852,7 +918,7 @@ async fn handle_notify(
         workspace_id: None,
     });
 
-    Ok(serde_json::json!({ "id": notif.id }))
+    Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
 }
 
 async fn handle_update_action(
@@ -1380,10 +1446,90 @@ mod tests {
         remove_db_files(&path);
     }
 
+    /// Repeating a navigation the pane already sits in is a no-op: no DB writes
+    /// and no `cwd_changed` / `project_cwd_changed` fan-out to addons and web
+    /// clients.
+    #[tokio::test]
+    async fn repeated_set_cwd_is_a_no_op() {
+        let (db, path) = test_db().await;
+        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
+
+        let nav_cwd = "/Users/apple/code/aether-tray";
+        handle_set_cwd(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "cwd": nav_cwd }),
+        )
+        .await
+        .expect("first set_cwd succeeds");
+
+        // Drain the first navigation's `project_cwd_changed` + `cwd_changed`.
+        for _ in 0..2 {
+            tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for first-navigation events")
+                .expect("broadcast closed");
+        }
+
+        handle_set_cwd(
+            &db,
+            &addon_manager,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "cwd": nav_cwd }),
+        )
+        .await
+        .expect("repeated set_cwd succeeds");
+
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), event_rx.recv())
+                .await
+                .is_err(),
+            "a no-op navigation must not fan out cwd events"
+        );
+
+        remove_db_files(&path);
+    }
+
+    /// Repeating an empty cwd is also dropped: empties never touch the
+    /// project's temp cwd and the pane already sits there.
+    #[tokio::test]
+    async fn repeated_empty_set_cwd_is_a_no_op() {
+        let (db, path) = test_db().await;
+        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+        let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
+
+        for _ in 0..2 {
+            handle_set_cwd(
+                &db,
+                &addon_manager,
+                &event_tx,
+                &serde_json::json!({ "pane_id": pane_id, "cwd": "" }),
+            )
+            .await
+            .expect("set_cwd succeeds");
+        }
+
+        // Both calls are no-ops: the fixture pane already has no cwd.
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(200), event_rx.recv())
+                .await
+                .is_err(),
+            "empty cwd no-ops must not fan out cwd events"
+        );
+
+        remove_db_files(&path);
+    }
+
     #[tokio::test]
     async fn completion_becomes_done_only_when_unfocused() {
         let (db, path) = test_db().await;
-        let (workspace_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_workspace_id, _project_id, pane_id) = fixture(&db, None).await;
         let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
         let second = db
             .upsert_pane(&crate::Pane::new(
@@ -1395,9 +1541,7 @@ mod tests {
             .unwrap();
 
         let (event_tx, _event_rx) = tokio::sync::broadcast::channel(16);
-        db.set_focused_pane(workspace_id, Some(second.id))
-            .await
-            .unwrap();
+        db.set_focused_pane(tab_id, Some(second.id)).await.unwrap();
         db.set_pane_status(pane_id, "running").await.unwrap();
         handle_set_status(
             &db,
@@ -1411,18 +1555,14 @@ mod tests {
             crate::PaneStatus::Done
         );
 
-        db.set_focused_pane(workspace_id, Some(pane_id))
-            .await
-            .unwrap();
+        db.set_focused_pane(tab_id, Some(pane_id)).await.unwrap();
         assert!(db.clear_pane_done_status(pane_id).await.unwrap());
         assert_eq!(
             db.get_pane(pane_id).await.unwrap().unwrap().status,
             crate::PaneStatus::Idle
         );
 
-        db.set_focused_pane(workspace_id, Some(pane_id))
-            .await
-            .unwrap();
+        db.set_focused_pane(tab_id, Some(pane_id)).await.unwrap();
         db.set_pane_status(pane_id, "working").await.unwrap();
         handle_set_status(
             &db,

@@ -327,14 +327,6 @@ function applyWorkspaceFocus(data: WorkspaceData): boolean {
   return true
 }
 
-export async function deleteWorkspace(): Promise<void> {
-  try {
-    await userApi.setFocus({})
-  } catch {
-    // ignore
-  }
-}
-
 // ─── Auto-save ────────────────────────────────────────────────────────────────
 
 const SAVE_DEBOUNCE_MS = 500

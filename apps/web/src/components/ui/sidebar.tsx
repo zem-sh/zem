@@ -6,6 +6,7 @@ import { Sidebar as SidebarIcon } from "@mynaui/icons-react";
 import { Slot } from "@/lib/slot"
 
 import { cn } from "@/lib/utils"
+import { getConfig, updateConfig } from "@/lib/config"
 import { useBinding } from "@zem-sh/keybinding"
 import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { Button } from "@/components/ui/button"
@@ -17,9 +18,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-const SIDEBAR_COOKIE_NAME = "sidebar_state"
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_ICON = "3.5rem"
 const SIDEBAR_MAX_WIDTH = 40
 const SIDEBAR_MIN_WIDTH = 1
@@ -80,7 +78,6 @@ function SidebarProvider({
       } else {
         _setOpen(openState)
       }
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
     [setOpenProp, open]
   )
@@ -89,30 +86,21 @@ function SidebarProvider({
     return setOpen((open) => !open)
   }, [setOpen])
 
-  // Sidebar width (persisted to localStorage)
-  const [sidebarWidth, setSidebarWidthState] = React.useState(() => {
-    try { return localStorage.getItem('sidebar-width') || SIDEBAR_WIDTH }
-    catch { return SIDEBAR_WIDTH }
-  })
+  // Width, side and mode live in zem-config with the rest of the app settings,
+  // so they survive reloads and follow the user across hosts.
+  const [sidebarWidth, setSidebarWidthState] = React.useState(() => getConfig().sidebar.width)
   const setSidebarWidth = React.useCallback((width: string) => {
     setSidebarWidthState(width)
-    try { localStorage.setItem('sidebar-width', width) }
-    catch { }
+    updateConfig('sidebar', 'width', width)
   }, [])
 
-  // Sidebar side (left / right)
-  const [sidebarSide, setSidebarSideState] = React.useState<SidebarSide>(() => {
-    try { return (localStorage.getItem('sidebar-side') as SidebarSide) || 'left' }
-    catch { return 'left' }
-  })
+  const [sidebarSide, setSidebarSideState] = React.useState<SidebarSide>(() => getConfig().sidebar.side)
   const setSidebarSide = React.useCallback((side: SidebarSide) => {
     setSidebarSideState(side)
-    try { localStorage.setItem('sidebar-side', side) }
-    catch { }
+    updateConfig('sidebar', 'side', side)
   }, [])
 
-  // Sidebar mode (normal / icon / floating)
-  const [sidebarMode, setSidebarModeState] = React.useState<SidebarMode>('normal')
+  const [sidebarMode, setSidebarModeState] = React.useState<SidebarMode>(() => getConfig().sidebar.mode)
   const [modeChanged, setModeChanged] = React.useState(false)
 
   const setSidebarMode = React.useCallback((mode: SidebarMode | ((prev: SidebarMode) => SidebarMode)) => {
@@ -123,13 +111,16 @@ function SidebarProvider({
       requestAnimationFrame(() => setModeChanged(false))
     }
     setSidebarModeState(next)
+    updateConfig('sidebar', 'mode', next)
   }, [sidebarMode])
 
   const toggleFloatMode = React.useCallback(() => {
     setModeChanged(true)
     requestAnimationFrame(() => setModeChanged(false))
-    setSidebarModeState(prev => prev === 'floating' ? 'normal' : 'floating')
-  }, [])
+    const next = sidebarMode === 'floating' ? 'normal' : 'floating'
+    setSidebarModeState(next)
+    updateConfig('sidebar', 'mode', next)
+  }, [sidebarMode])
 
   // ⌘B toggles float mode. Registered in the shared registry (rather than a
   // local keydown listener) so it shows up in the help dialog and can be

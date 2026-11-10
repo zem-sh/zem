@@ -83,6 +83,8 @@ export interface Project {
   position: number
   pinned: boolean
   active_environment_id: number | null
+  /** The tab this project had focused last. */
+  focused_tab_id: number | null
   created_at: string
   updated_at: string
 }
@@ -95,6 +97,8 @@ export interface Tab {
   position: number
   pinned: boolean
   layout_type: string
+  /** The pane this tab had focused last. */
+  focused_pane_id: number | null
   created_at: string
   updated_at: string
 }

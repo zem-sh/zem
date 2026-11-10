@@ -159,7 +159,7 @@ impl AddonManager {
         let mut entries_stream = entries;
         while let Some(entry) = entries_stream.next_entry().await? {
             let path = entry.path();
-            if !path.is_dir() {
+            if !path.is_dir() || is_staging_directory(&path) {
                 continue;
             }
             if let Some(entry) = load_single_addon(
@@ -210,16 +210,24 @@ impl AddonManager {
         let mut pane_icons = HashMap::new();
         for entry in std::fs::read_dir(addons_dir)? {
             let path = entry?.path();
-            if !path.is_dir() {
+            if !path.is_dir() || is_staging_directory(&path) {
                 continue;
             }
             let manifest = match AddonManifest::load(&path) {
                 Ok(manifest) => manifest,
                 Err(error) => {
-                    tracing::warn!("Failed to load addon manifest in {}: {}", path.display(), error);
+                    tracing::warn!(
+                        "Failed to load addon manifest in {}: {}",
+                        path.display(),
+                        error
+                    );
                     continue;
                 }
             };
+            if let Err(error) = manifest.validate_compatibility() {
+                tracing::warn!("Skipping incompatible addon {}: {}", manifest.id, error);
+                continue;
+            }
             if !manifest.executable_path(&path).exists() {
                 continue;
             }
@@ -480,6 +488,7 @@ impl AddonManager {
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .find(|path| {
                 path.is_dir()
+                    && !is_staging_directory(path)
                     && AddonManifest::load(path)
                         .map(|manifest| manifest.id == addon_id || manifest.short_key() == addon_id)
                         .unwrap_or(false)
@@ -495,11 +504,19 @@ impl AddonManager {
     }
 
     async fn hot_load_addon_dir(&self, dir: &Path) -> Result<String> {
+        let replacement_key = AddonManifest::load(dir)
+            .map_err(|error| anyhow!("failed to read addon manifest: {error}"))?
+            .short_key()
+            .to_string();
         // Spawn without holding the state lock: load_single_addon waits up to
         // 5s for the addon socket and must not stall in-flight addon RPCs.
         let (mut pane_map, mut pane_icons) = {
             let state = self.state();
-            (state.pane_map.clone(), state.pane_icons.clone())
+            let mut pane_map = state.pane_map.clone();
+            pane_map.retain(|_, key| key != &replacement_key);
+            let mut pane_icons = state.pane_icons.clone();
+            pane_icons.retain(|pane_id, _| pane_map.contains_key(pane_id));
+            (pane_map, pane_icons)
         };
         let loaded = load_single_addon(
             dir,
@@ -510,7 +527,10 @@ impl AddonManager {
         )
         .await?;
         let Some((short_key, entry)) = loaded else {
-            anyhow::bail!("addon at {} failed to start (see server logs)", dir.display());
+            anyhow::bail!(
+                "addon at {} failed to start (see server logs)",
+                dir.display()
+            );
         };
         let manifest = entry.manifest.clone();
         let entry = Arc::new(entry);
@@ -745,6 +765,11 @@ async fn load_single_addon(
         }
     };
 
+    if let Err(error) = manifest.validate_compatibility() {
+        tracing::warn!("Skipping incompatible addon {}: {}", manifest.id, error);
+        return Ok(None);
+    }
+
     let short_key = manifest.short_key().to_string();
     let exec_path = manifest.executable_path(path);
 
@@ -854,6 +879,12 @@ async fn load_single_addon(
     )))
 }
 
+fn is_staging_directory(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with('.'))
+}
+
 async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {
     let start = tokio::time::Instant::now();
     let timeout = std::time::Duration::from_millis(timeout_ms);
@@ -899,9 +930,7 @@ icon = "nerd:test"
             let pane_id = format!("{}:{}", id, pane);
             let mut state = manager.state();
             state.pane_map.insert(pane_id.clone(), short_key.clone());
-            state
-                .pane_icons
-                .insert(pane_id, "nerd:test".to_string());
+            state.pane_icons.insert(pane_id, "nerd:test".to_string());
             state.addons.insert(short_key, entry);
         }
         manager
@@ -949,8 +978,7 @@ icon = "nerd:test"
 
     #[tokio::test]
     async fn hot_load_locates_dir_by_manifest_id_and_reports_failed_start() {
-        let dir =
-            std::env::temp_dir().join(format!("zem-test-locate-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zem-test-locate-{}", std::process::id()));
         // Directory name deliberately differs from the manifest name, as with
         // GitHub installs that name the directory after the release asset.
         let addon_dir = dir.join("some-asset-name");
@@ -975,7 +1003,10 @@ icon = "nerd:test"
             .hot_load_installed_addon("com.example.cool")
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("failed to start"), "got: {error}");
+        assert!(
+            error.to_string().contains("failed to start"),
+            "got: {error}"
+        );
         assert!(!manager.has_pane_id("com.example.cool:coolpane"));
     }
 }

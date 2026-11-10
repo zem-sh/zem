@@ -219,12 +219,13 @@ impl AddonManager {
             // pane API) often know only the pane kind, which no longer equals
             // the core addon's short key now that every pane is served by the
             // single `sh.zem.base` addon.
-            self.entry_for_id(addon_id).or_else(|_| {
-                pane.filter(|p| !p.is_empty())
-                    .ok_or_else(|| anyhow!("no addon with id '{}'", addon_id))
-                    .and_then(|p| self.entry_for_pane(p))
-            })
-            .map_err(|error| AddonError::internal(error.to_string()))?
+            self.entry_for_id(addon_id)
+                .or_else(|_| {
+                    pane.filter(|p| !p.is_empty())
+                        .ok_or_else(|| anyhow!("no addon with id '{}'", addon_id))
+                        .and_then(|p| self.entry_for_pane(p))
+                })
+                .map_err(|error| AddonError::internal(error.to_string()))?
         };
         let short_key = entry.manifest.short_key().to_string();
         // The addon addresses panes by their manifest name, not by the
@@ -259,7 +260,9 @@ impl AddonManager {
             let entry = state
                 .addons
                 .values()
-                .find(|entry| entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id)
+                .find(|entry| {
+                    entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
+                })
                 .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
             if !entry
                 .manifest
@@ -272,11 +275,7 @@ impl AddonManager {
             entry.manifest.id.clone()
         };
         self.runtime_actions.lock().await.insert(
-            (
-                manifest_id,
-                action_id.to_string(),
-                workspace_id,
-            ),
+            (manifest_id, action_id.to_string(), workspace_id),
             RuntimeAction {
                 view,
                 options_json: options_json.to_string(),
@@ -471,8 +470,11 @@ impl AddonManager {
                     .iter()
                     .map(|collection| (collection.id.clone(), collection.name.clone()))
                     .collect();
-                let operations =
-                    build_operations_from_panes(&entry.manifest.id, &entry.manifest.pane, &mut collections);
+                let operations = build_operations_from_panes(
+                    &entry.manifest.id,
+                    &entry.manifest.pane,
+                    &mut collections,
+                );
                 AddonInfo {
                     id: entry.manifest.id.clone(),
                     name: entry.manifest.name.clone(),

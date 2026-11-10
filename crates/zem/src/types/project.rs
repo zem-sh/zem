@@ -26,6 +26,9 @@ pub struct Project {
     pub position: u32,
     pub pinned: bool,
     pub active_environment_id: Option<i32>,
+    /// The tab this project had focused last. Focus lives on the item so
+    /// switching projects restores the tab the user left it on.
+    pub focused_tab_id: Option<i32>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -46,6 +49,7 @@ impl Project {
             position: 0,
             pinned: false,
             active_environment_id: None,
+            focused_tab_id: None,
             created_at: now.clone(),
             updated_at: now,
         }

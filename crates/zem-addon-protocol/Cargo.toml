@@ -1,6 +1,6 @@
 [package]
 name = "zem-addon-protocol"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Wire protocol shared by the zem host and zem addons: request/response JSON over line-delimited Unix sockets"
 license = "MIT"

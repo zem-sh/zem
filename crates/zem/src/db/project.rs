@@ -13,7 +13,7 @@ impl Database {
         if project.id == 0 {
             let mut tx = self.pool.begin().await?;
             let row = sqlx::query(
-                "INSERT INTO projects (name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, temp_cwd, color) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color",
+                "INSERT INTO projects (name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, temp_cwd, color) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
             )
             .bind(project.name.as_str())
             .bind(project.workspace_id)
@@ -36,11 +36,16 @@ impl Database {
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
+            // The project's first tab is its focused tab.
+            sqlx::query("UPDATE projects SET focused_tab_id = (SELECT id FROM tabs WHERE project_id = ?1 ORDER BY position LIMIT 1) WHERE id = ?1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             tx.commit().await?;
-            Ok(project_from_row(&row)?)
+            Ok(self.get_project(id).await?.unwrap_or_else(|| project.clone()))
         } else {
             let row = sqlx::query(
-                "UPDATE projects SET name = ?1, workspace_id = ?2, cwd = ?3, base_directory = ?4, icon = ?5, position = ?6, pinned = ?7, active_environment_id = ?8, temp_cwd = ?9, color = ?10 WHERE id = ?11 RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color",
+                "UPDATE projects SET name = ?1, workspace_id = ?2, cwd = ?3, base_directory = ?4, icon = ?5, position = ?6, pinned = ?7, active_environment_id = ?8, temp_cwd = ?9, color = ?10 WHERE id = ?11 RETURNING id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
             )
             .bind(project.name.as_str())
             .bind(project.workspace_id)
@@ -63,7 +68,7 @@ impl Database {
     }
 
     pub async fn get_project(&self, id: i32) -> Result<Option<Project>> {
-        let row = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color FROM projects WHERE id = ?1")
+        let row = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id FROM projects WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -74,7 +79,7 @@ impl Database {
     }
 
     pub async fn list_projects(&self) -> Result<Vec<Project>> {
-        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color FROM projects ORDER BY position")
+        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id FROM projects ORDER BY position")
             .fetch_all(&self.pool)
             .await?;
         let mut projects = Vec::new();
@@ -85,7 +90,7 @@ impl Database {
     }
 
     pub async fn list_projects_by_workspace(&self, workspace_id: i32) -> Result<Vec<Project>> {
-        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color FROM projects WHERE workspace_id = ?1 ORDER BY position")
+        let rows = sqlx::query("SELECT id, name, workspace_id, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id FROM projects WHERE workspace_id = ?1 ORDER BY position")
             .bind(workspace_id)
             .fetch_all(&self.pool)
             .await?;
@@ -94,6 +99,17 @@ impl Database {
             projects.push(project_from_row(&row)?);
         }
         Ok(projects)
+    }
+
+    /// Record the tab a project has focused. Focus is stored on the project so
+    /// switching projects restores the tab the user left it on.
+    pub async fn set_focused_tab(&self, project_id: i32, tab_id: Option<i32>) -> Result<()> {
+        sqlx::query("UPDATE projects SET focused_tab_id = ?1 WHERE id = ?2")
+            .bind(tab_id)
+            .bind(project_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Record the dynamically-set working directory for a project (e.g. the

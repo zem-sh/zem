@@ -1,6 +1,6 @@
 [package]
 name = "zem-addon-sdk"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2021"
 description = "Build zem addons: panes, actions, events, and host services over a JSON Unix-socket protocol"
 license = "MIT"
@@ -11,7 +11,7 @@ keywords = ["zem", "addon", "plugin", "sdk", "tui"]
 categories = ["development-tools", "asynchronous"]
 
 [dependencies]
-zem-addon-protocol = { version = "0.1.0", path = "../zem-addon-protocol" }
+zem-addon-protocol = { version = "0.1.1", path = "../zem-addon-protocol" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "macros", "fs", "time"] }
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }

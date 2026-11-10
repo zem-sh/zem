@@ -30,6 +30,8 @@ export interface Tab {
   name: string
   columns: Column[]
   panes: Pane[]
+  /** The pane this tab had focused last; restored when the tab is selected. */
+  focusedPaneId?: number | null
 }
 
 export interface Project {

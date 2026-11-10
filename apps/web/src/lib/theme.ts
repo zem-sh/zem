@@ -422,7 +422,9 @@ export function applyTheme(themeId: string, mode: 'dark' | 'light'): Record<stri
  */
 export function applyCustomColors(colors: Record<string, string>): void {
   for (const [key, value] of Object.entries(colors)) {
-    if (key.startsWith('--') && value) {
+    // `--border` styles every border in the app; pane borders are configured
+    // per pane (see the tiling theme), so it is never a custom color here.
+    if (key.startsWith('--') && key !== '--border' && value) {
       document.documentElement.style.setProperty(key, value)
     }
   }

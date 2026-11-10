@@ -59,8 +59,9 @@ pub async fn ensure_core_addon_installed(addons_dir: &Path, db: &Database) -> Re
 /// Newest stable release version for the core repo. Prefers a release whose
 /// major matches `major_of_zem`; falls back to the newest release overall.
 async fn resolve_core_version(major_of_zem: &Version) -> Result<Version> {
-    let (owner, repo) =
-        CORE_REPO.split_once('/').ok_or_else(|| anyhow!("invalid core repo '{}'", CORE_REPO))?;
+    let (owner, repo) = CORE_REPO
+        .split_once('/')
+        .ok_or_else(|| anyhow!("invalid core repo '{}'", CORE_REPO))?;
 
     let releases = RegistryClient::new().fetch_releases(owner, repo).await?;
     select_version(&releases, major_of_zem.major)
@@ -78,7 +79,10 @@ fn installed_core_addon_dir(addons_dir: &Path) -> Option<PathBuf> {
         let Ok(manifest) = AddonManifest::load(&path) else {
             continue;
         };
-        if manifest.id == CORE_ADDON_ID && manifest.executable_path(&path).exists() {
+        if manifest.id == CORE_ADDON_ID
+            && manifest.validate_compatibility().is_ok()
+            && manifest.executable_path(&path).exists()
+        {
             return Some(path);
         }
     }

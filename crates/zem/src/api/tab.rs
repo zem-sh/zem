@@ -4,12 +4,12 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 
 use super::api_types::{ApiResponse, CreateTabBody, ListResponse, UpdateTabBody};
 use super::context::AppContext;
 use super::guard::{check_workspace_access, Permission};
-use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
+use super::helpers::{bad_request, get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::types::Tab;
@@ -19,6 +19,7 @@ pub fn router() -> Router<()> {
         .route("/", get(list_tabs).post(create_tab))
         .route("/{id}", put(update_tab).delete(delete_tab))
         .route("/{id}/clone", post(clone_tab))
+        .route("/{id}/focused-pane", put(set_focused_pane))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -77,6 +78,46 @@ pub async fn create_tab(
     );
 
     Ok((StatusCode::CREATED, Json(ApiResponse { data: tab })))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetFocusedPaneRequest {
+    pub pane_id: i32,
+}
+
+/// Persist the pane a tab has focused. Focus lives on the tab so switching
+/// tabs restores the pane the user left it on.
+#[utoipa::path(put, path = "/api/tab/{id}/focused-pane", tag = "tabs",
+    request_body = SetFocusedPaneRequest,
+    responses((status = 200), (status = 400), (status = 404))
+)]
+pub async fn set_focused_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    Json(body): Json<SetFocusedPaneRequest>,
+) -> Result<StatusCode> {
+    let tab = ctx
+        .db
+        .get_tab(id)
+        .await?
+        .ok_or_else(|| not_found("tab not found"))?;
+    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
+    if let Some(ws) = ws_id {
+        if ws > 0 {
+            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
+        }
+    }
+    let pane = ctx
+        .db
+        .get_pane(body.pane_id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    if pane.tab_id != id {
+        return Err(bad_request("pane does not belong to tab"));
+    }
+    ctx.db.set_focused_pane(id, Some(body.pane_id)).await?;
+    Ok(StatusCode::OK)
 }
 
 #[utoipa::path(put, path = "/api/tab/{id}", tag = "tabs",

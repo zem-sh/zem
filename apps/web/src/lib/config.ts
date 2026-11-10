@@ -17,6 +17,8 @@ export interface ZemConfig {
     leaderKey?: string
     /** Leader-sequence hint overlay: compact, full, or disabled. */
     leaderHintMode?: 'disabled' | 'compact' | 'full'
+    /** Set once the first-run onboarding has been finished or skipped. */
+    onboardingComplete?: boolean
   }
   layout: {
     padding: number
@@ -24,6 +26,18 @@ export interface ZemConfig {
     show_pane_headers: boolean
     /** Fractional width (0–1) for a newly-created pane's column. */
     default_pane_width: number
+    /** Animate tiling layout changes. */
+    layout_animations: boolean
+    /** Tab bar presentation. */
+    tab_bar_mode: 'normal' | 'floating'
+    /** Status bar presentation. */
+    status_bar_mode: 'normal' | 'floating'
+  }
+  /** App chrome state: how the sidebar was last shown. */
+  sidebar: {
+    width: string
+    side: 'left' | 'right'
+    mode: 'normal' | 'floating'
   }
   appearance: {
     active_pane_opacity: number
@@ -55,7 +69,16 @@ export interface ZemConfig {
 
 const defaultConfig: ZemConfig = {
   general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact' },
-  layout: { padding: 2, border_size: 1, show_pane_headers: true, default_pane_width: 0.5 },
+  layout: {
+    padding: 2,
+    border_size: 1,
+    show_pane_headers: true,
+    default_pane_width: 0.5,
+    layout_animations: true,
+    tab_bar_mode: 'normal',
+    status_bar_mode: 'normal',
+  },
+  sidebar: { width: '16rem', side: 'left', mode: 'normal' },
   appearance: {
     active_pane_opacity: 100,
     inactive_pane_opacity: 60,

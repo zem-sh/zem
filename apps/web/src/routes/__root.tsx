@@ -12,10 +12,12 @@ import { KeyCaptureDialog } from '@/components/key-capture-dialog';
 import { PendingSequenceIndicator } from '@/components/pending-sequence-indicator';
 import { FlashMode } from '@/components/flash-mode';
 import { CoreMissingNotice } from '@/components/core-missing-notice';
+import { Onboarding } from '@/components/onboarding';
 import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
 import { initializeKeybindings } from '@/lib/keybinding-init';
+import { getConfig } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 
@@ -24,9 +26,19 @@ export function RootLayout() {
   const isEmpty = !activeWorkspace
   const zen = useZenModeStore(s => s.zen)
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => !getConfig().general.onboardingComplete
+  )
   const { data: activeWorkspaceData } = useWorkspace(
     !isEmpty ? activeWorkspace!.workspaceId : undefined
   )
+
+  // The palette can reopen the tour after it has been completed.
+  useEffect(() => {
+    const handler = () => setOnboardingOpen(true)
+    window.addEventListener('show-onboarding', handler)
+    return () => window.removeEventListener('show-onboarding', handler)
+  }, [])
 
   // Keep browser tab title in sync with the active pane → active project
   useEffect(() => {
@@ -63,6 +75,18 @@ export function RootLayout() {
       focusedPaneId: activeWorkspaceData.focused_pane_id ?? null,
     })
   }, [activeWorkspaceData, activeWorkspace])
+
+  // First run (and the palette's "Welcome tour") replaces the whole shell with
+  // the onboarding page instead of covering it with a dialog.
+  if (onboardingOpen) {
+    return (
+      <>
+        <Onboarding onDone={() => setOnboardingOpen(false)} />
+        {/* Mounted here too: the leader-key recorder opens from the onboarding page. */}
+        <KeyCaptureDialog />
+      </>
+    )
+  }
 
   return (
     <div className='relative w-full flex h-screen backdrop-blur-sm overflow-hidden'>

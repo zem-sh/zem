@@ -34,9 +34,6 @@ export function setupConfigSync(): void {
     return colors?.['--pane'] ?? ''
   })
 
-  registerConfigFallback('appearance.active_border_color', () => 'hsl(var(--border))')
-  registerConfigFallback('appearance.inactive_border_color', () => 'hsl(var(--border))')
-
   // ── Store sync ──────────────────────────────────────────────────────────────
   registerStoreSync((config: ZemConfig) => {
     const a = config.appearance
@@ -45,10 +42,16 @@ export function setupConfigSync(): void {
     updates.borderSize = config.layout.border_size
     updates.showPaneHeaders = config.layout.show_pane_headers
     updates.defaultPaneWidth = config.layout.default_pane_width
+    updates.layoutAnimations = config.layout.layout_animations
+    updates.tabBarMode = config.layout.tab_bar_mode === 'floating' ? 'floating' : 'normal'
+    updates.statusBarMode = config.layout.status_bar_mode === 'floating' ? 'floating' : 'normal'
     updates.activePaneOpacity = a.active_pane_opacity
     updates.inactivePaneOpacity = a.inactive_pane_opacity
-    updates.activeBorderColor = a.active_border_color
-    updates.inactiveBorderColor = a.inactive_border_color
+    // A CSS-var reference is never a picked color; older builds persisted one
+    // here as the default, which would render as an invalid border color.
+    const pickedColor = (value: string) => (value.includes('var(') ? '' : value)
+    updates.activeBorderColor = pickedColor(a.active_border_color)
+    updates.inactiveBorderColor = pickedColor(a.inactive_border_color)
     updates.backgroundColor = a.sidebar_background_color
     updates.paneBackgroundColor = a.pane_background_color
     updates.layoutBackground = a.background

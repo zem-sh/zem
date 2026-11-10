@@ -1,8 +1,11 @@
+use semver::Version;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
+
+pub const HOST_CAPABILITIES: &[&str] = &["notification.unfocused"];
 
 /// Whether an addon operation or action is a read-only query or a mutation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,7 +171,11 @@ pub struct AddonManifest {
     #[serde(default)]
     pub min_zem_version: String,
     #[serde(default)]
+    pub min_zem_protocol_version: u32,
+    #[serde(default)]
     pub platforms: Vec<String>,
+    #[serde(default)]
+    pub required_zem_capabilities: Vec<String>,
     #[serde(default)]
     pub pane: Vec<AddonPane>,
     #[serde(default)]
@@ -189,6 +196,56 @@ impl AddonManifest {
         let manifest: AddonManifest = toml::from_str(&content)
             .map_err(|e| format!("failed to parse {}: {}", toml_path.display(), e))?;
         Ok(manifest)
+    }
+
+    /// Validate manifest requirements against this Zem build before install
+    /// or process launch. Empty fields preserve compatibility with older
+    /// manifests that did not declare requirements.
+    pub fn validate_compatibility(&self) -> Result<(), String> {
+        let current = Version::parse(env!("CARGO_PKG_VERSION"))
+            .expect("CARGO_PKG_VERSION is a valid semver version");
+        if !self.min_zem_version.is_empty() {
+            let minimum = Version::parse(&self.min_zem_version).map_err(|error| {
+                format!(
+                    "invalid min_zem_version '{}': {error}",
+                    self.min_zem_version
+                )
+            })?;
+            if current < minimum {
+                return Err(format!(
+                    "requires Zem >= {}, current version is {}",
+                    minimum, current
+                ));
+            }
+        }
+
+        if self.min_zem_protocol_version > zem_addon_protocol::ADDON_PROTOCOL_VERSION {
+            return Err(format!(
+                "requires addon protocol version {}, current version is {}",
+                self.min_zem_protocol_version,
+                zem_addon_protocol::ADDON_PROTOCOL_VERSION
+            ));
+        }
+
+        let platform = std::env::consts::OS;
+        if !self.platforms.is_empty() && !self.platforms.iter().any(|value| value == platform) {
+            return Err(format!(
+                "does not support platform '{}'; supported platforms: {}",
+                platform,
+                self.platforms.join(", ")
+            ));
+        }
+
+        for required in &self.required_zem_capabilities {
+            if !HOST_CAPABILITIES.contains(&required.as_str()) {
+                return Err(format!(
+                    "requires unsupported Zem capability '{}'; supported capabilities: {}",
+                    required,
+                    HOST_CAPABILITIES.join(", ")
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn short_key(&self) -> &str {

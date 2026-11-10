@@ -21,6 +21,10 @@ pub struct WorkspaceDetail {
     #[serde(flatten)]
     pub workspace: Workspace,
     pub role: String,
+    /// Derived from the focused project: the project stores its own focused tab.
+    pub focused_tab_id: Option<i32>,
+    /// Derived from the focused tab: the tab stores its own focused pane.
+    pub focused_pane_id: Option<i32>,
 }
 
 pub fn router(ctx: Arc<AppContext>) -> Router<()> {
@@ -99,10 +103,31 @@ async fn get_workspace(
         WorkspaceRole::Viewer => "viewer",
     };
 
+    // Focus is stored on the items themselves: the project remembers its tab
+    // and the tab remembers its pane.
+    let focused_tab_id = match workspace.focused_project_id {
+        Some(project_id) => ctx
+            .db
+            .get_project(project_id)
+            .await?
+            .and_then(|project| project.focused_tab_id),
+        None => None,
+    };
+    let focused_pane_id = match focused_tab_id {
+        Some(tab_id) => ctx
+            .db
+            .get_tab(tab_id)
+            .await?
+            .and_then(|tab| tab.focused_pane_id),
+        None => None,
+    };
+
     Ok(Json(ApiResponse {
         data: WorkspaceDetail {
             workspace,
             role: role.to_string(),
+            focused_tab_id,
+            focused_pane_id,
         },
     }))
 }
@@ -224,32 +249,55 @@ async fn set_workspace_focus(
             }
         }
     }
+    // Focus is stored on the item it points at: the project stores its tab and
+    // the tab stores its pane.
+    let focused_tab_id = match current.focused_project_id {
+        Some(project_id) => ctx
+            .db
+            .get_project(project_id)
+            .await?
+            .and_then(|project| project.focused_tab_id),
+        None => None,
+    };
     if let Some(tab_id) = body.focused_tab_id {
-        if current.focused_tab_id != Some(tab_id) {
-            ctx.db.set_focused_tab(id, Some(tab_id)).await?;
-            let event_payload = serde_json::json!({ "workspace_id": id, "tab_id": tab_id });
-            ctx.broadcast_event("tab_focused", &event_payload, Some(id));
+        if focused_tab_id != Some(tab_id) {
+            if let Some(tab) = ctx.db.get_tab(tab_id).await? {
+                let tab_project = ctx.db.get_project(tab.project_id).await?;
+                if tab_project.map(|project| project.workspace_id) == Some(id) {
+                    ctx.db.set_focused_tab(tab.project_id, Some(tab_id)).await?;
+                    let event_payload =
+                        serde_json::json!({ "workspace_id": id, "tab_id": tab_id });
+                    ctx.broadcast_event("tab_focused", &event_payload, Some(id));
+                }
+            }
         }
     }
     if let Some(pane_id) = body.focused_pane_id {
-        let focus_changed = current.focused_pane_id != Some(pane_id);
-        if focus_changed {
-            ctx.db.set_focused_pane(id, Some(pane_id)).await?;
-            let event_payload = serde_json::json!({ "workspace_id": id, "pane_id": pane_id });
-            ctx.broadcast_event("pane_focused", &event_payload, Some(id));
-        }
+        if let Some(pane) = ctx.db.get_pane(pane_id).await? {
+            if let Some(tab) = ctx.db.get_tab(pane.tab_id).await? {
+                let tab_project = ctx.db.get_project(tab.project_id).await?;
+                if tab_project.map(|project| project.workspace_id) == Some(id) {
+                    if tab.focused_pane_id != Some(pane_id) {
+                        ctx.db.set_focused_pane(pane.tab_id, Some(pane_id)).await?;
+                        let event_payload =
+                            serde_json::json!({ "workspace_id": id, "pane_id": pane_id });
+                        ctx.broadcast_event("pane_focused", &event_payload, Some(id));
+                    }
 
-        // Focusing a pane is also the acknowledgement for work completed while
-        // it was out of view. Clear `done` even when the workspace already
-        // points at this pane (for example after a reload restored focus).
-        let pane_tab_id = ctx.db.get_pane(pane_id).await?.map(|pane| pane.tab_id);
-        if ctx.db.clear_pane_done_status(pane_id).await? {
-            let event_payload = serde_json::json!({
-                "pane_id": pane_id,
-                "tab_id": pane_tab_id,
-                "workspace_id": id,
-            });
-            ctx.broadcast_event("pane_updated", &event_payload, Some(id));
+                    // Focusing a pane is also the acknowledgement for work
+                    // completed while it was out of view. Clear `done` even
+                    // when the tab already points at this pane (for example
+                    // after a reload restored focus).
+                    if ctx.db.clear_pane_done_status(pane_id).await? {
+                        let event_payload = serde_json::json!({
+                            "pane_id": pane_id,
+                            "tab_id": tab.id,
+                            "workspace_id": id,
+                        });
+                        ctx.broadcast_event("pane_updated", &event_payload, Some(id));
+                    }
+                }
+            }
         }
     }
     Ok(StatusCode::OK)

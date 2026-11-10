@@ -7,8 +7,6 @@ pub struct Workspace {
     pub name: String,
     pub owner_user_id: String,
     pub focused_project_id: Option<i32>,
-    pub focused_tab_id: Option<i32>,
-    pub focused_pane_id: Option<i32>,
     pub locked: bool,
     pub base_directory: Option<String>,
     pub created_at: String,

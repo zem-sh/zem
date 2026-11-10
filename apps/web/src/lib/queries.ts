@@ -17,6 +17,7 @@ import {
   type LayoutSnapshot,
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
+import { showHostNotification } from './notifications'
 import { resolvePaneTitle } from './pane-title'
 import { registerPanes } from './pane-setup'
 import { useConnectionStore } from '@/store/connection-store'
@@ -194,6 +195,14 @@ export function useEventsWatcher() {
                         duration: 5000,
                       }
                     }))
+                    // The toast only covers a focused window; hand the rest to
+                    // the host (browser notification or OS notification).
+                    if (!payload.silent) {
+                      void showHostNotification({
+                        title: payload.title,
+                        body: payload.body || undefined,
+                      })
+                    }
                   }
                 } catch {
                   qc.invalidateQueries({ queryKey: queryKeys.notifications })
@@ -279,6 +288,8 @@ export function useEventsWatcher() {
 export async function createProject(name: string, cwd?: string, icon?: string) {
   const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId
   const result = await projectApi.create(name, workspaceId, cwd, icon)
+  // Creating a project switches to it: focus is applied when the tree syncs it.
+  useLayoutStore.getState().focusProjectById(result.id)
   invalidateQueries({ queryKey: ['projects'] })
   return result
 }
@@ -512,6 +523,8 @@ export interface TreeTab {
   tiles: TreeTile[]
   tileWidths: number[]
   focusedTile: number
+  /** The pane this tab had focused last. */
+  focusedPaneId: number | null
 }
 
 export interface TreeProject {
@@ -652,6 +665,7 @@ export function useProjectsTree() {
         tiles,
         tileWidths,
         focusedTile: 0,
+        focusedPaneId: tab.focused_pane_id ?? null,
       }
     })
 
@@ -663,7 +677,8 @@ export function useProjectsTree() {
       customName: true,
       pinned: project.pinned,
       tabs: treeTabs,
-      focusedTabId: treeTabs[0]?.id ?? 0,
+      // The project remembers its focused tab; fall back to the first one.
+      focusedTabId: project.focused_tab_id ?? treeTabs[0]?.id ?? 0,
       activeEnvironmentId: project.active_environment_id ?? null,
     }
   })
