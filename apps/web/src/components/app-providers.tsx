@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from './theme-provider'
 import { TooltipProvider } from './ui/tooltip'
@@ -9,6 +9,8 @@ import { ProjectsProvider } from './projects-provider'
 import { ToastProvider } from './toast-provider'
 import { useAutoInstallPanes } from '@/hooks/use-auto-install-panes'
 import { useEventsWatcher, setQueryClient } from '@/lib/queries'
+import { useDesktopStore } from '@/store/desktop-store'
+import { isTauri } from '@/lib/platform'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +32,10 @@ function PaneProviderWrapper({ children }: { children: ReactNode }) {
 function EventsWatcher() {
   useEventsWatcher()
   useAutoInstallPanes()
+  const refreshDesktop = useDesktopStore(s => s.refresh)
+  useEffect(() => {
+    if (isTauri()) void refreshDesktop()
+  }, [refreshDesktop])
   return null
 }
 

@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::{autostart, server, tray};
 
@@ -18,11 +18,15 @@ const DESKTOP_CONFIG_FILE: &str = "desktop.json";
 #[serde(default)]
 pub struct DesktopPrefs {
     pub tray_visible: bool,
+    pub traffic_lights_visible: bool,
 }
 
 impl Default for DesktopPrefs {
     fn default() -> Self {
-        Self { tray_visible: true }
+        Self {
+            tray_visible: true,
+            traffic_lights_visible: true,
+        }
     }
 }
 
@@ -59,6 +63,30 @@ pub fn tray_visible() -> bool {
 pub fn apply_saved(app: &AppHandle) {
     let prefs = load_prefs();
     tray::set_visible(app, prefs.tray_visible);
+    set_traffic_lights(app, prefs.traffic_lights_visible);
+}
+
+fn set_traffic_lights(app: &AppHandle, visible: bool) {
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        use objc2_app_kit::{NSWindow, NSWindowButton};
+        let Ok(raw_window) = window.ns_window() else {
+            return;
+        };
+        // Tauri owns this NSWindow and keeps it alive for the WebviewWindow's lifetime.
+        let ns_window = unsafe { &*raw_window.cast::<NSWindow>() };
+        for button in [
+            NSWindowButton::CloseButton,
+            NSWindowButton::MiniaturizeButton,
+            NSWindowButton::ZoomButton,
+        ] {
+            if let Some(button) = ns_window.standardWindowButton(button) {
+                button.setHidden(!visible);
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, visible);
 }
 
 #[derive(Serialize)]
@@ -73,6 +101,7 @@ pub struct ServerState {
 pub struct DesktopState {
     pub autostart: bool,
     pub tray_visible: bool,
+    pub traffic_lights_visible: bool,
     pub server: ServerState,
 }
 
@@ -94,9 +123,11 @@ fn server_state() -> ServerState {
 }
 
 fn state(app: &AppHandle) -> DesktopState {
+    let prefs = load_prefs();
     DesktopState {
         autostart: autostart::enabled(app),
-        tray_visible: load_prefs().tray_visible,
+        tray_visible: prefs.tray_visible,
+        traffic_lights_visible: prefs.traffic_lights_visible,
         server: server_state(),
     }
 }
@@ -119,6 +150,15 @@ pub fn set_tray_visible(app: AppHandle, visible: bool) -> Result<DesktopState, S
     let mut prefs = load_prefs();
     prefs.tray_visible = visible;
     save_prefs(&prefs)?;
+    Ok(state(&app))
+}
+
+#[tauri::command]
+pub fn set_traffic_lights_visible(app: AppHandle, visible: bool) -> Result<DesktopState, String> {
+    let mut prefs = load_prefs();
+    prefs.traffic_lights_visible = visible;
+    save_prefs(&prefs)?;
+    set_traffic_lights(&app, visible);
     Ok(state(&app))
 }
 

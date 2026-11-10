@@ -18,6 +18,7 @@ import {
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { showHostNotification } from './notifications'
+import { getConfig } from './config'
 import { resolvePaneTitle } from './pane-title'
 import { registerPanes } from './pane-setup'
 import { useConnectionStore } from '@/store/connection-store'
@@ -184,7 +185,7 @@ export function useEventsWatcher() {
                   }
                   // Show a toast for real-time notification (only when full details are present)
                   if (eventType === 'notification_pushed' && payload.title) {
-                    window.dispatchEvent(new CustomEvent('show-toast', {
+                    if (getConfig().general.inAppNotifications !== false) window.dispatchEvent(new CustomEvent('show-toast', {
                       detail: {
                         title: payload.title,
                         description: payload.body || undefined,
@@ -197,7 +198,7 @@ export function useEventsWatcher() {
                     }))
                     // The toast only covers a focused window; hand the rest to
                     // the host (browser notification or OS notification).
-                    if (!payload.silent) {
+                    if (!payload.silent && getConfig().general.systemNotifications !== false) {
                       void showHostNotification({
                         title: payload.title,
                         body: payload.body || undefined,
@@ -568,26 +569,32 @@ export function useProjectsTree() {
   const allTabs = Array.from(tabsByWs.values()).flat()
 
   // The layout snapshot is the authoritative source for a tab's columns and
-  // panes (it supersedes the pane list: it carries column widths, positions,
-  // heights, status, collections and resolved names).
+  // panes. Load the selected tab for each project so expanding another
+  // project in the sidebar doesn't wait for it to become the active project.
   const layoutQueryConfigs = useMemo(() => {
-    if (focusedTabId == null) return []
-    return [{
-      queryKey: queryKeys.layout(focusedTabId),
-      queryFn: () => layoutApi.get(focusedTabId),
-      enabled: !!getBaseUrl(),
-      staleTime: 30_000,
-      refetchOnMount: false,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    }]
-  }, [focusedTabId])
+    return (allProjects ?? []).flatMap((project: any, projectIndex: number) => {
+      const tabs = tabsByWs.get(project.id) ?? []
+      const selectedTabId = projectIndex === focusedWs
+        ? focusedTabId ?? project.focused_tab_id ?? tabs[0]?.id
+        : project.focused_tab_id ?? tabs[0]?.id
+      if (selectedTabId == null) return []
+      return [{
+        queryKey: queryKeys.layout(selectedTabId),
+        queryFn: () => layoutApi.get(selectedTabId),
+        enabled: !!getBaseUrl(),
+        staleTime: 30_000,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+      }]
+    })
+  }, [allProjects, tabsByWs, focusedWs, focusedTabId])
 
   const layoutQueries = useQueries({ queries: layoutQueryConfigs })
   const snapshotsCacheRef = useRef(new Map<number, LayoutSnapshot>())
 
-  if (focusedTabId != null && layoutQueries[0]?.data) {
-    snapshotsCacheRef.current.set(focusedTabId, layoutQueries[0].data)
+  for (const query of layoutQueries) {
+    if (query.data) snapshotsCacheRef.current.set(query.data.tab_id, query.data)
   }
 
   const snapshotByTab = snapshotsCacheRef.current

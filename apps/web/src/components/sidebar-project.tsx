@@ -105,7 +105,7 @@ export function PaneItem({
     <div
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className="relative"
+      className="relative -mx-2 mb-2"
     >
       {isHovered && (
         <motion.div
@@ -366,7 +366,7 @@ function ProjectItem({
     <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/project rounded-lg",
+          "relative group/project rounded-lg m-2 px-2 ",
           isFocused && 'text-sidebar-accent-foreground'
         )}
         style={project.color ? { backgroundColor: project.color } : undefined}
@@ -374,8 +374,8 @@ function ProjectItem({
       >
         <Accordion
           title={
-            <div className='relative   pl-1 justify-between w-full flex items-center text-foreground  min-w-0'>
-              <div className='flex items-center gap-2 px-2'>
+            <div className='relative  justify-between w-full flex items-center text-foreground  min-w-0'>
+              <div className='flex items-center gap-2 '>
                 <IconPicker
                   value={project.icon}
                   onSelect={(iconValue) => updateProject(project.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
@@ -579,7 +579,7 @@ export function SidebarProject({
   return (
     <>
       <SidebarGroup className={cn("min-h-0 p-0 overflow-hidden text-sm t-resize", className)} style={style}>
-        <SidebarGroupLabel items={projects.length || undefined}>projects</SidebarGroupLabel>
+        <SidebarGroupLabel className='-mb-2' items={projects.length || undefined}>projects</SidebarGroupLabel>
         {projects.length === 0 ? (
           <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
             <p className="text-xs text-muted-foreground">No projects yet</p>

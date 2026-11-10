@@ -4,7 +4,9 @@ version          = "1.0.0"
 description      = "Zem base panes: terminal, explorer, stats, version control, notes and status items"
 author           = "zem"
 min_zem_version = "0.1.0"
+min_zem_protocol_version = 1
 platforms        = ["macos", "linux"]
+required_zem_capabilities = ["notification.unfocused"]
 
 [[pane]]
 name = "terminal"

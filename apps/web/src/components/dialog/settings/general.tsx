@@ -8,6 +8,10 @@ import { useThemeVariantStore } from '@/store/theme-store'
 import { getThemeColors, themeVariants } from '@/lib/theme'
 import { Button } from '@/components/ui/button'
 import { RotateCcw } from 'lucide-react'
+import { getConfig, updateConfig } from '@/lib/config'
+import { getHostNotificationPermission, requestHostNotificationPermission, sendHostNotification, type HostNotificationPermission } from '@/lib/notifications'
+import { isTauri } from '@/lib/platform'
+import { useEffect, useState } from 'react'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -22,6 +26,16 @@ function saveCustomColor(varName: string, value: string) {
 }
 
 export function GeneralSettings() {
+  const [notificationPermission, setNotificationPermission] = useState<HostNotificationPermission | null>(null)
+  const [inAppNotifications, setInAppNotifications] = useState(getConfig().general.inAppNotifications !== false)
+  const [systemNotifications, setSystemNotifications] = useState(getConfig().general.systemNotifications !== false)
+  const checkNotificationPermission = async () => setNotificationPermission(await getHostNotificationPermission())
+  useEffect(() => { void checkNotificationPermission() }, [])
+  const enableSystemNotifications = async () => {
+    const permission = await requestHostNotificationPermission()
+    setNotificationPermission(permission)
+    if (permission === 'granted') updateConfig('general', 'systemNotifications', true)
+  }
   const { theme, resolvedTheme, setTheme } = useTheme()
   const variant = useThemeVariantStore(s => s.variant)
   const setVariant = useThemeVariantStore(s => s.setVariant)
@@ -147,6 +161,39 @@ export function GeneralSettings() {
             </SelectContent>
           </Select>
         </DialogRow>
+      </DialogSection>
+
+      <DialogSection title="NOTIFICATIONS">
+        <DialogRow label="In app notifications" description="Show notification toasts while Zem is open">
+          <Switch checked={inAppNotifications} onCheckedChange={value => { setInAppNotifications(value); updateConfig('general', 'inAppNotifications', value) }} />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label={isTauri() ? 'System notifications' : 'Browser notifications'} description={isTauri() ? 'Show alerts in the macOS notification center while Zem is in the background' : 'Show browser alerts while Zem is in the background'}>
+          <div className="flex items-center gap-2">
+            {notificationPermission === 'granted' ? <span className="text-[11px] text-muted-foreground">Allowed</span> : null}
+            <Switch checked={systemNotifications} onCheckedChange={value => {
+              setSystemNotifications(value)
+              updateConfig('general', 'systemNotifications', value)
+              if (value && notificationPermission !== 'granted') void enableSystemNotifications()
+            }} />
+          </div>
+        </DialogRow>
+        {notificationPermission !== 'granted' && systemNotifications && (
+          <>
+            <DialogSeparator />
+            <DialogRow label="Notification permission" description={notificationPermission === 'denied' ? 'Permission is blocked. Allow notifications for Zem in system settings.' : notificationPermission === 'unsupported' ? 'This host does not support native notifications.' : 'Allow Zem to show native notifications when it is in the background.'}>
+              {notificationPermission !== 'denied' && notificationPermission !== 'unsupported' && <Button variant="outline" size="sm" onClick={() => void enableSystemNotifications()}>Enable</Button>}
+            </DialogRow>
+          </>
+        )}
+        {notificationPermission === 'granted' && systemNotifications && (
+          <>
+            <DialogSeparator />
+            <DialogRow label="Test notification" description="Send a test alert through the native notification center">
+              <Button variant="outline" size="sm" onClick={() => void sendHostNotification({ title: 'Zem notifications are working', body: 'Native notifications are enabled.' })}>Send test</Button>
+            </DialogRow>
+          </>
+        )}
       </DialogSection>
 
       <DialogSection

@@ -21,6 +21,7 @@ import { useProjectsTree, deletePane, togglePanePinned, type TreeProject } from 
 import { SidebarProject, PaneItem } from './sidebar-project'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
+import { useDesktopStore } from '@/store/desktop-store'
 import { ScrollFade } from './scroll-fade'
 import { useLayoutStore } from '@/store/layout-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
@@ -94,6 +95,7 @@ export function PinnedBody({
 
 export function AppSidebar() {
   const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
+  const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
@@ -249,9 +251,9 @@ export function AppSidebar() {
   return (
     <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader>
-        <div data-tauri-drag-region className='flex  pb-1 pt-px justify-between'>
-          <div className='flex  items-center    gap-2'>
-            {sidebarSide === 'left' && <TrafficLights />}
+        <div data-tauri-drag-region className='flex  py-1.25  justify-between'>
+          <div className='flex items-center   gap-2.5'>
+            {sidebarSide === 'left' && trafficLightsVisible && <TrafficLights />}
             {sidebarSide === 'left' ? <SidebarTrigger /> : (
               <>
                 <NotificationPopover />

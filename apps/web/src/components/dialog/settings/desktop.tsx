@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { cn } from '@/lib/utils'
+import { useDesktopStore } from '@/store/desktop-store'
 import {
-  getDesktopState,
   setDesktopAutostart,
   setDesktopTrayVisible,
+  setDesktopTrafficLightsVisible,
   serverStart,
   serverStop,
   serverRestart,
@@ -23,18 +24,20 @@ function message(error: unknown): string {
 }
 
 export function DesktopSettings() {
-  const [state, setState] = useState<DesktopState | null>(null)
+  const state = useDesktopStore(s => s.state)
+  const setState = useDesktopStore(s => s.setState)
+  const refreshDesktopState = useDesktopStore(s => s.refresh)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     try {
-      setState(await getDesktopState())
+      await refreshDesktopState()
       setError(null)
     } catch (e) {
       setError(message(e))
     }
-  }, [])
+  }, [refreshDesktopState])
 
   useEffect(() => {
     void refresh()
@@ -45,7 +48,10 @@ export function DesktopSettings() {
   const run = useCallback(async (action: () => Promise<unknown>) => {
     setBusy(true)
     try {
-      await action()
+      const result = await action()
+      if (result && typeof result === 'object' && 'traffic_lights_visible' in result) {
+        setState(result as DesktopState)
+      }
       setError(null)
     } catch (e) {
       setError(message(e))
@@ -53,7 +59,7 @@ export function DesktopSettings() {
       setBusy(false)
       void refresh()
     }
-  }, [refresh])
+  }, [refresh, setState])
 
   const server = state?.server
   const ready = state !== null
@@ -66,6 +72,14 @@ export function DesktopSettings() {
             checked={state?.autostart ?? false}
             disabled={!ready || busy}
             onCheckedChange={enabled => run(() => setDesktopAutostart(enabled))}
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Show Traffic Lights" description="Show the macOS close, minimize and full-screen buttons">
+          <Switch
+            checked={state?.traffic_lights_visible ?? true}
+            disabled={!ready || busy}
+            onCheckedChange={visible => run(() => setDesktopTrafficLightsVisible(visible))}
           />
         </DialogRow>
         <DialogSeparator />

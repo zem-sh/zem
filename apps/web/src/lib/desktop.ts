@@ -10,6 +10,7 @@ export interface DesktopServerState {
 export interface DesktopState {
   autostart: boolean
   tray_visible: boolean
+  traffic_lights_visible: boolean
   server: DesktopServerState
 }
 
@@ -28,6 +29,9 @@ export const setDesktopAutostart = (enabled: boolean) =>
 
 export const setDesktopTrayVisible = (visible: boolean) =>
   invoke<DesktopState>('set_tray_visible', { visible })
+
+export const setDesktopTrafficLightsVisible = (visible: boolean) =>
+  invoke<DesktopState>('set_traffic_lights_visible', { visible })
 
 export const serverStart = () => invoke<DesktopServerState>('server_start')
 

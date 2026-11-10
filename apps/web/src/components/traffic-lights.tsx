@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { isTauri } from '@/lib/platform'
+import { useDesktopStore } from '@/store/desktop-store'
 
 export function TrafficLights({ className }: { className?: string }) {
   const [hovered, setHovered] = useState<number | null>(null)
   const [isFocused, setIsFocused] = useState(true)
   const [appWindow, setAppWindow] = useState<any>(null)
+  const visible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
 
   useEffect(() => {
     if (!isTauri()) return
@@ -23,7 +25,7 @@ export function TrafficLights({ className }: { className?: string }) {
     })
   }, [])
 
-  if (!isTauri() || !appWindow) {
+  if (!isTauri() || !appWindow || !visible) {
     return null
   }
 

@@ -19,6 +19,10 @@ export interface ZemConfig {
     leaderHintMode?: 'disabled' | 'compact' | 'full'
     /** Set once the first-run onboarding has been finished or skipped. */
     onboardingComplete?: boolean
+    /** Show notification toasts while Zem is open. Defaults to true. */
+    inAppNotifications?: boolean
+    /** Show browser or OS notifications while Zem is in the background. Defaults to true. */
+    systemNotifications?: boolean
   }
   layout: {
     padding: number
@@ -68,7 +72,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact' },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', inAppNotifications: true, systemNotifications: true },
   layout: {
     padding: 2,
     border_size: 1,

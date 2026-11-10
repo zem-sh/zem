@@ -165,8 +165,8 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
 
   return (
     <DialogSection
-      title="WORKING DIRECTORY"
-      description="New terminal panes will start from this directory. If not set, they use the auto directory (where a terminal last navigated), then the workspace base directory."
+      title="DIRECTORY"
+      description="New panes start here; otherwise Zem uses the last terminal directory or workspace base directory."
       actions={
         <>
           <Button onClick={handleClear} variant="ghost" disabled={(!selectedPath && !liveCwd) || saving}>

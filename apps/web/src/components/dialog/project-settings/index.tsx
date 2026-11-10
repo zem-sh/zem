@@ -33,8 +33,7 @@ interface ProjectSettingsDialogProps {
 }
 
 const settingsNav = [
-  { value: 'appearance', label: 'Appearance' },
-  { value: 'directory', label: 'Directory' },
+  { value: 'general', label: 'General' },
   { value: 'tasks', label: 'Tasks' },
   { value: 'environments', label: 'Environments' },
   { value: 'variables', label: 'Variables' },
@@ -46,7 +45,7 @@ export function ProjectSettingsDialog({
   projectId,
   projectName,
 }: ProjectSettingsDialogProps) {
-  const [tab, setTab] = useState('tasks')
+  const [tab, setTab] = useState('general')
   const [tasks, setTasks] = useState<TaskDef[]>([])
   const [environments, setEnvironments] = useState<Environment[]>([])
   const [selectedEnvName, setSelectedEnvName] = useState<string>('')
@@ -61,6 +60,7 @@ export function ProjectSettingsDialog({
 
   useEffect(() => {
     if (open && projectId) {
+      setTab('general')
       loadProject()
       loadTasks()
       loadEnvironments()
@@ -275,11 +275,11 @@ export function ProjectSettingsDialog({
           ))}
         </nav>
         <div className="flex-1 overflow-auto scrollbar-none">
-          {tab === 'appearance' && (
-            <AppearanceTab projectId={projectId} currentColor={projectColor} onColorChange={setProjectColor} />
-          )}
-          {tab === 'directory' && (
-            <DirectoryTab projectId={projectId} currentCwd={projectCwd} resolvedCwd={projectResolvedCwd} onResolvedCwdChange={setProjectResolvedCwd} />
+          {tab === 'general' && (
+            <>
+              <AppearanceTab projectId={projectId} currentColor={projectColor} onColorChange={setProjectColor} />
+              <DirectoryTab projectId={projectId} currentCwd={projectCwd} resolvedCwd={projectResolvedCwd} onResolvedCwdChange={setProjectResolvedCwd} />
+            </>
           )}
           {tab === 'tasks' && (
             <TasksTab

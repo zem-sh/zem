@@ -16,6 +16,7 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { TabbarActions } from './tabbar-actions'
+import { useDesktopStore } from '@/store/desktop-store'
 
 interface TabBarProps {
   projectId: number
@@ -48,7 +49,8 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
   const { sidebarSide, state } = useSidebar()
-  const showTrafficLights = sidebarSide === 'right' || state === "collapsed"
+  const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
+  const showTrafficLights = trafficLightsVisible && (sidebarSide === 'right' || state === "collapsed")
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')

@@ -53,24 +53,29 @@ export async function requestHostNotificationPermission(): Promise<HostNotificat
 /** Chrome/Web Notification API — the browser host's native channel. */
 async function showBrowserNotification(notification: HostNotification): Promise<void> {
   if (typeof Notification === 'undefined') return
-  if (await requestHostNotificationPermission() !== 'granted') return
+  if (await getHostNotificationPermission() !== 'granted') return
   new Notification(notification.title, { body: notification.body })
 }
 
 /** OS notification center — the desktop host's native channel. */
 async function showTauriNotification(notification: HostNotification): Promise<void> {
-  if (await requestHostNotificationPermission() !== 'granted') return
+  if (await getHostNotificationPermission() !== 'granted') return
   const { sendNotification } = await tauriNotifications()
   sendNotification({ title: notification.title, body: notification.body })
 }
 
-/** Show a notification through the host's native channel. No-op while focused. */
-export async function showHostNotification(notification: HostNotification): Promise<void> {
-  if (appIsInForeground()) return
+/** Show a notification through the host's native channel regardless of focus. */
+export async function sendHostNotification(notification: HostNotification): Promise<void> {
   try {
     if (isTauri()) await showTauriNotification(notification)
     else await showBrowserNotification(notification)
   } catch (error) {
     console.warn('[notifications] host notification failed:', error)
   }
+}
+
+/** Show a native alert only when the app is in the background. */
+export async function showHostNotification(notification: HostNotification): Promise<void> {
+  if (appIsInForeground()) return
+  await sendHostNotification(notification)
 }

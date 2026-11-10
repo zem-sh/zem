@@ -7,6 +7,7 @@ import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { TrafficLights } from './traffic-lights'
+import { useDesktopStore } from '@/store/desktop-store'
 import { Accordion } from './accordion'
 import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
@@ -23,6 +24,7 @@ interface Workspace {
 }
 
 export function WelcomeScreen() {
+  const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const { servers, activeServerId, removeServer } = useConnectionStore()
@@ -225,9 +227,9 @@ export function WelcomeScreen() {
 
   return (
     <div className='w-full'>
-      <div data-tauri-drag-region className='flex px-3 py-3 justify-between'>
+      {trafficLightsVisible && <div data-tauri-drag-region className='flex px-3 py-3 justify-between'>
         <TrafficLights />
-      </div>
+      </div>}
       <div className="relative h-full w-full flex items-center justify-center overflow-hidden">
         <div className="relative z-10 max-w-xl w-full mx-auto py-6 text-center">
           <div className="space-y-2">

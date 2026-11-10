@@ -40,6 +40,7 @@ pub fn run() {
             desktop::desktop_settings,
             desktop::set_autostart,
             desktop::set_tray_visible,
+            desktop::set_traffic_lights_visible,
             desktop::server_start,
             desktop::server_stop,
             desktop::server_restart,

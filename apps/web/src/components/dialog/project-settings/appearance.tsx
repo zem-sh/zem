@@ -12,7 +12,7 @@ import {
   ColorPickerInput,
 } from '@/components/ui/color-picker'
 import { updateProject } from '@/lib/queries'
-import { DialogSection, DialogRow, DialogSeparator } from '../shared'
+import { DialogSection, DialogRow } from '../shared'
 
 const FALLBACK_COLOR = '#3b82f6'
 
@@ -29,10 +29,8 @@ function ProjectColorPicker({
   value: string | null
   onChange: (value: string) => void
 }) {
-  const isTransparent = value === null || value === 'transparent'
-  // Keep the picker on the last concrete color. Feeding it a fallback when the
-  // selection becomes Default/Transparent would make the controlled picker
-  // emit that fallback back to the parent, making transparency impossible.
+  const isDefault = value === null || value === 'transparent'
+  // Keep the picker on the last concrete color while Default is selected.
   const lastColorRef = useRef(
     value && value !== 'transparent' ? value : FALLBACK_COLOR,
   )
@@ -48,7 +46,7 @@ function ProjectColorPicker({
           <span
             className="size-4 rounded border border-border"
             style={
-              isTransparent
+              isDefault
                 ? {
                     backgroundImage:
                       'repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0% 50% / 8px 8px',
@@ -56,7 +54,7 @@ function ProjectColorPicker({
                 : { backgroundColor: value }
             }
           />
-          {value === null ? 'Default' : isTransparent ? 'Transparent' : value}
+          {isDefault ? 'Choose color' : value}
         </span>
       </ColorPickerTrigger>
       <ColorPickerContent>
@@ -78,14 +76,15 @@ function ProjectColorPicker({
 }
 
 export function AppearanceTab({ projectId, currentColor, onColorChange }: AppearanceTabProps) {
-  const [color, setColor] = useState<string | null>(currentColor)
+  const normalizedCurrentColor = currentColor === 'transparent' ? null : currentColor
+  const [color, setColor] = useState<string | null>(normalizedCurrentColor)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setColor(currentColor)
-  }, [currentColor])
+    setColor(normalizedCurrentColor)
+  }, [normalizedCurrentColor])
 
-  const hasChanges = color !== currentColor
+  const hasChanges = color !== normalizedCurrentColor
 
   const handleSave = async () => {
     setSaving(true)
@@ -109,8 +108,9 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
         </Button>
       }
     >
-      <DialogRow label="Background" description="Default is transparent; pick a color to fill the project background">
+      <DialogRow label="Color" description="Set a background color for this project in the sidebar">
         <div className="flex items-center gap-2">
+          <ProjectColorPicker value={color} onChange={setColor} />
           <Button
             variant={color === null ? 'secondary' : 'ghost'}
             size="sm"
@@ -118,18 +118,7 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
           >
             Default
           </Button>
-          <Button
-            variant={color === 'transparent' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setColor('transparent')}
-          >
-            Transparent
-          </Button>
         </div>
-      </DialogRow>
-      <DialogSeparator />
-      <DialogRow label="Custom Color" description="Pick any color to override the options above">
-        <ProjectColorPicker value={color} onChange={setColor} />
       </DialogRow>
     </DialogSection>
   )
