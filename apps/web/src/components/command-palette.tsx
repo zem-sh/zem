@@ -1385,6 +1385,7 @@ function CommandPaletteContent({
       aria-label="Command palette"
       className="overflow-hidden p-0"
       data-testid="command-palette"
+      finalFocus={false}
       onBackdropPointerDown={() => setOpen(false)}
     >
       <Command

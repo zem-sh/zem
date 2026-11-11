@@ -437,7 +437,7 @@ function ProjectItem({
               <div
                 className="relative flex flex-col  px-2"
               >
-                {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2'> no panes</div>}
+                {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
                 {focusedTab.tiles.flatMap((tile) =>
                   tile.panes.map((pane) => (
                     <PaneItem
