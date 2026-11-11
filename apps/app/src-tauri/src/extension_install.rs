@@ -5,11 +5,11 @@
 //! `sh.zem.base` extension is present in `~/.zem/extensions/sh.zem.base` so the
 //! gateway in [`crate::extensions`] can serve a complete bundle.
 //!
-//! A release publishes the bundle (`index.js`), its pane manifest and the
-//! bundle's font files. GitHub release asset names cannot contain `/`, so the
-//! build flattens `dist/assets/*.ttf` to their base names; we rewrite them back
-//! under `assets/` to match the bundle's `new URL("assets/<name>", import.meta.url)`
-//! references.
+//! A release publishes the bundle (`index.js`), its pane manifest, the
+//! bundle's font files and the standalone terminal WASM core. GitHub release
+//! asset names cannot contain `/`, so the build flattens `dist/assets/*` to
+//! their base names; we rewrite them back under `assets/` to match the
+//! bundle's `new URL("assets/<name>", import.meta.url)` references.
 //!
 //! Everything here is best-effort: a failure is logged and the app still starts
 //! (an offline shell keeps whatever is already installed).
@@ -137,6 +137,9 @@ fn extension_path(name: &str) -> Option<PathBuf> {
     match name {
         "index.js" => Some(PathBuf::from("index.js")),
         "pane-manifest.toml" => Some(PathBuf::from("pane-manifest.toml")),
+        // The terminal core is a standalone asset (`new URL("assets/terminal.wasm")`
+        // from the bundle), not embedded in index.js.
+        "terminal.wasm" => Some(Path::new("assets").join(name)),
         _ if is_font(name) => Some(Path::new("assets").join(name)),
         _ => None,
     }
@@ -204,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_bundle_manifest_and_flattened_fonts() {
+    fn maps_bundle_manifest_fonts_and_wasm() {
         assert_eq!(extension_path("index.js"), Some(PathBuf::from("index.js")));
         assert_eq!(
             extension_path("pane-manifest.toml"),
@@ -213,6 +216,10 @@ mod tests {
         assert_eq!(
             extension_path("JetBrainsMono-Bold.ttf"),
             Some(PathBuf::from("assets/JetBrainsMono-Bold.ttf"))
+        );
+        assert_eq!(
+            extension_path("terminal.wasm"),
+            Some(PathBuf::from("assets/terminal.wasm"))
         );
         assert_eq!(extension_path("base-macos"), None);
         assert_eq!(extension_path("zem-addon-manifest.toml"), None);

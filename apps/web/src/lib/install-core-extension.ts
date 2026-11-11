@@ -6,10 +6,11 @@
  * (`src-tauri/src/extension_install.rs`); this module gives the browser the same
  * capability so the "core extension missing" notice can install it in place.
  *
- * The release publishes a bundle (`index.js`), its pane manifest and the
- * bundle's font files. GitHub asset names cannot contain `/`, so the build
- * flattens `dist/assets/*.ttf` to their base names; they are written back under
- * `assets/` to match the bundle's `new URL("assets/<name>", import.meta.url)`.
+ * The release publishes a bundle (`index.js`), its pane manifest, the
+ * bundle's font files and the standalone terminal WASM core. GitHub asset
+ * names cannot contain `/`, so the build flattens `dist/assets/*` to their base
+ * names; they are written back under `assets/` to match the bundle's
+ * `new URL("assets/<name>", import.meta.url)`.
  */
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -95,6 +96,9 @@ async function fetchReleases(): Promise<Release[]> {
 function extensionPath(name: string): string | null {
   if (name === 'index.js') return 'index.js'
   if (name === 'pane-manifest.toml') return 'pane-manifest.toml'
+  // The terminal core is a standalone asset (`new URL("assets/terminal.wasm")`
+  // from the bundle), not embedded in index.js.
+  if (name === 'terminal.wasm') return `assets/${name}`
   if (isFont(name)) return `assets/${name}`
   return null
 }
