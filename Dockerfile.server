@@ -1,0 +1,22 @@
+# Build the standalone, headless Rust server from the workspace root.
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY apps/app/src-tauri ./apps/app/src-tauri
+RUN cargo build --release --locked -p zem
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git bash \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system zem \
+    && useradd --system --gid zem --home-dir /data --create-home zem
+COPY --from=build /src/target/release/zem /usr/local/bin/zem
+VOLUME ["/data"]
+EXPOSE 50051
+USER zem
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:50051/api/user/info" | grep -qv '^000$'
+ENTRYPOINT ["/usr/local/bin/zem"]
+CMD ["server", "start", "--foreground", "--dir", "/data", "--host", "0.0.0.0", "--port", "50051"]
