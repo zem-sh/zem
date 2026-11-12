@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { motion } from 'motion/react'
 import { LoaderCircle } from 'lucide-react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
@@ -100,6 +100,7 @@ export function PaneItem({
   const agent = getPaneAgent(pane.extra)
   return (
     <div
+      data-pane-id={pane.id}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
       className="relative  mb-2"
@@ -359,10 +360,52 @@ function ProjectItem({
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const [collapseOpen, setCollapseOpen] = useState(isFocused)
+  const [sectionHeight, setSectionHeight] = useState(() => {
+    const value = localStorage.getItem(`zem:sidebar-project-height:${project.id}`)
+    const stored = value === null ? NaN : Number(value)
+    return Number.isFinite(stored) && stored >= 0 ? stored : 280
+  })
+  const resizeStart = useRef<{ y: number; height: number; pointerId: number } | null>(null)
+  const paneListRef = useRef<HTMLDivElement>(null)
   // The project containing the active pane is always expanded, so the sidebar
   // never hides where the user is currently working. Collapsing it is ignored
   // while it stays active.
   const open = forcedOpen || collapseOpen
+
+  useEffect(() => {
+    if (!open || focusedPaneId == null) return
+    const list = paneListRef.current?.querySelector<HTMLElement>('[data-project-pane-list]')
+    if (!list) return
+    let frame = 0
+    let cleanupObserver = () => {}
+    const scrollFocusedPane = () => {
+      const pane = list.querySelector<HTMLElement>(`[data-pane-id="${focusedPaneId}"]`)
+      if (!pane) return false
+      const listRect = list.getBoundingClientRect()
+      const paneRect = pane.getBoundingClientRect()
+      const fadeInset = 36
+      if (paneRect.top < listRect.top + fadeInset) {
+        list.scrollTop += paneRect.top - listRect.top - fadeInset
+      } else if (paneRect.bottom > listRect.bottom - fadeInset) {
+        list.scrollTop += paneRect.bottom - listRect.bottom + fadeInset
+      }
+      return true
+    }
+    frame = requestAnimationFrame(() => {
+      if (scrollFocusedPane()) return
+      const observer = new MutationObserver(() => {
+        if (scrollFocusedPane()) observer.disconnect()
+      })
+      observer.observe(list, { childList: true, subtree: true })
+      if (scrollFocusedPane()) observer.disconnect()
+      cleanupObserver = () => observer.disconnect()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      cleanupObserver()
+    }
+  }, [focusedPaneId, open])
+
   return (
     <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
@@ -435,28 +478,65 @@ function ProjectItem({
             const focusedTab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
             if (!focusedTab) return null
             return (
-              <div
-                className="relative flex flex-col  "
-              >
-                {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
-                {focusedTab.tiles.flatMap((tile) =>
-                  tile.panes.map((pane) => (
-                    <PaneItem
-                      key={pane.id}
-                      pane={pane}
-                      isFocused={focusedPaneId === pane.id}
-                      isHovered={hoveredPaneId === pane.id}
-                      onHover={(hovered) => onHoverPane(hovered ? pane.id : null)}
-                      onFocusPane={() => onFocusPane(pane.id)}
-                      onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
-                      onClose={() => deletePane(pane.id).catch(() => { })}
-                    />
-                  ))
-                )}
+              <div ref={paneListRef} className="relative">
+                <ScrollFade
+                  data-project-pane-list
+                  className="overscroll-contain"
+                  style={{ maxHeight: `min(${sectionHeight}px, 70vh)` }}
+                >
+                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
+                  {focusedTab.tiles.flatMap((tile) =>
+                    tile.panes.map((pane) => (
+                      <PaneItem
+                        key={pane.id}
+                        pane={pane}
+                        isFocused={focusedPaneId === pane.id}
+                        isHovered={hoveredPaneId === pane.id}
+                        onHover={(hovered) => onHoverPane(hovered ? pane.id : null)}
+                        onFocusPane={() => onFocusPane(pane.id)}
+                        onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
+                        onClose={() => deletePane(pane.id).catch(() => { })}
+                      />
+                    ))
+                  )}
+                </ScrollFade>
               </div>
             )
           })()}
         </Accordion>
+        {open && <div
+          role="separator"
+          aria-label={`Resize ${project.name} section`}
+          aria-orientation="horizontal"
+          title="Drag to resize project section"
+          className="flex h-2 cursor-row-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/project:opacity-100"
+          onPointerDown={e => {
+            e.preventDefault()
+            e.stopPropagation()
+            const paneList = e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-project-pane-list]')
+            resizeStart.current = {
+              y: e.clientY,
+              height: paneList?.clientHeight ?? sectionHeight,
+              pointerId: e.pointerId,
+            }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={e => {
+            const start = resizeStart.current
+            if (!start || start.pointerId !== e.pointerId) return
+            const next = Math.max(0, Math.min(window.innerHeight * 0.7, start.height + e.clientY - start.y))
+            setSectionHeight(next)
+            localStorage.setItem(`zem:sidebar-project-height:${project.id}`, String(next))
+          }}
+          onPointerUp={e => {
+            if (!resizeStart.current || resizeStart.current.pointerId !== e.pointerId) return
+            resizeStart.current = null
+            e.currentTarget.releasePointerCapture(e.pointerId)
+          }}
+          onPointerCancel={() => { resizeStart.current = null }}
+        >
+          <span className="h-0.5 w-8 rounded-full bg-border/60 transition-colors group-hover/project:bg-sidebar-foreground/50" />
+        </div>}
       </div>
     </SortableItem>
   )

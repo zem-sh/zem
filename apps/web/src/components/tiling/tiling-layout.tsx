@@ -215,10 +215,9 @@ export default function TilingLayout() {
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
-    const animate = useSettingsStore.getState().layoutAnimations
-    const el = document.querySelector<HTMLElement>(selector)
+    const el = containerRef.current?.querySelector<HTMLElement>(selector)
     if (el) {
-      scrollElementIntoView(el, animate)
+      scrollElementIntoView(el)
       return
     }
     const container = containerRef.current
@@ -229,7 +228,7 @@ export default function TilingLayout() {
       const found = container.querySelector<HTMLElement>(selector)
       if (found) {
         observer.disconnect()
-        scrollElementIntoView(found, animate)
+        scrollElementIntoView(found)
       }
     })
     observer.observe(container, { childList: true, subtree: true })

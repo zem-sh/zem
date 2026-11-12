@@ -177,7 +177,7 @@ interface LayoutState {
   selectTab: (tabId: number) => void
 
   // ── Pane actions
-  focusPaneById: (paneId: number) => void
+  focusPaneById: (paneId: number, syncServer?: boolean) => void
   focusNewPane: (projectId: number, columnId: number, rowIndex: number, paneId: number) => void
 
   // ── Resize actions
@@ -290,7 +290,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
 
     // ── Pane ────────────────────────────────────────────────────────────────
 
-    focusPaneById: (paneId) => {
+    focusPaneById: (paneId, syncServer = true) => {
       let changed = false
       set(s => {
         if (s.focusedPaneId === paneId) return s
@@ -326,7 +326,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         return s
       })
       // Mirror focus to the server so remote clients follow (fire-and-forget).
-      if (!changed) return
+      if (!changed || !syncServer) return
       const located = findPaneTab(paneId)
       if (located) {
         layoutApi.focus(located.tab.id, paneId).catch(() => {})

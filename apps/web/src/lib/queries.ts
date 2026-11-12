@@ -137,7 +137,7 @@ export function useEventsWatcher() {
                   } else if (eventType === 'tab_focused' && payload.tab_id != null) {
                     s.selectTab(payload.tab_id)
                   } else if (eventType === 'pane_focused' && payload.pane_id != null) {
-                    s.focusPaneById(payload.pane_id)
+                    s.focusPaneById(payload.pane_id, false)
                   }
                 } catch { /* ignore malformed focus events */ }
                 return
