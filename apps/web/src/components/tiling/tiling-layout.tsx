@@ -395,7 +395,7 @@ export default function TilingLayout() {
             )}
           >
             {/* Panes */}
-            <div className="absolute inset-0 rounded-lg overflow-hidden">
+            <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-hidden">
               {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                   <span>no panes in this tab.</span>

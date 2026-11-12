@@ -11,7 +11,6 @@ import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { toggleFlash } from '@/lib/flash'
-import { findScrollableAncestors } from '@/lib/scroll-element-into-view'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -80,7 +79,7 @@ function scrollFocusedColumnIntoView() {
   if (!w || s.focusedPaneId == null) return
   const el = document.querySelector<HTMLElement>(`[data-pane-id="${s.focusedPaneId}"]`)
   if (!el) return
-  const scroller = findScrollableAncestors(el)[0]
+  const scroller = el.closest<HTMLElement>('[data-tiling-scroll-container]')
   if (!scroller) return
 
   if (!useSettingsStore.getState().layoutAnimations) {
