@@ -214,8 +214,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const currentPreset = PRESET_OPTIONS.find(option => option.id === profile)
 
   return (
-    <div className="relative flex h-screen w-full flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between px-6 pt-6">
+    <div className="relative flex h-dvh w-full flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
         <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
           Zem
         </span>
@@ -232,13 +232,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-6 py-10">
+      <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-10">
         <div className="mx-auto w-full max-w-xl">
           <div className="mb-6">
             <div className="text-[11px] text-muted-foreground">
               Step {step + 1} of {STEPS.length}
             </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{STEPS[step]!.title}</h1>
+            <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{STEPS[step]!.title}</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">{STEPS[step]!.description}</p>
           </div>
 
@@ -355,7 +355,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         </div>
       </main>
 
-      <footer className="border-t border-border px-6 py-4">
+      <footer className="border-t border-border px-4 py-4 sm:px-6">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between">
           <Button variant="ghost" onClick={complete}>
             Skip

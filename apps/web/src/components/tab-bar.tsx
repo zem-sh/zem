@@ -6,7 +6,7 @@ import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/st
 import { useSettingsStore } from '@/store/settings-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { useSidebar } from './ui/sidebar'
+import { SidebarTrigger, useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Plus, X } from '@mynaui/icons-react'
@@ -17,6 +17,7 @@ import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { TabbarActions } from './tabbar-actions'
 import { useDesktopStore } from '@/store/desktop-store'
+import { isTauri } from '@/lib/platform'
 
 interface TabBarProps {
   projectId: number
@@ -48,9 +49,10 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
-  const { sidebarSide, state } = useSidebar()
+  const { sidebarSide, state, isMobile } = useSidebar()
   const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
-  const showTrafficLights = trafficLightsVisible && (sidebarSide === 'right' || state === "collapsed")
+  const reserveTrafficLightSpace = isMobile && isTauri() && trafficLightsVisible
+  const showTrafficLights = !isMobile && trafficLightsVisible && (sidebarSide === 'right' || state === "collapsed")
 
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -135,7 +137,15 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 
   return (
     <div
-      className="flex pr-2.5 pt-2  items-center gap-0.5">
+      className={cn(
+        'flex items-center gap-0.5',
+        // Reserve the native macOS traffic light area horizontally so the
+        // sidebar button and tabs stay together on one row below it.
+        isMobile
+          ? cn(reserveTrafficLightSpace && 'pl-24', 'pr-1 pt-1.5')
+          : 'pr-2.5 pt-2',
+      )}>
+      {isMobile && <SidebarTrigger className="shrink-0" />}
       {showTrafficLights && (
         <div className='mx-2'>
           <TrafficLights />
@@ -143,92 +153,104 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
       )}
       <div
         data-tauri-drag-region
-        className='flex-1 flex justify-between items-center'>
-        <div className='flex'>
-          <Sortable
-            value={tabs}
-            getItemValue={(t) => t.id}
-            orientation="horizontal"
-            sensors={sensors}
-            onValueChange={(newTabs) => {
-              if (!canEdit) return
-              useLayoutStore.setState(s => ({
-                projects: s.projects.map(project =>
-                  project.id === projectId
-                    ? { ...project, tabs: newTabs }
-                    : project
-                ),
-              }))
-              Promise.all(
-                newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
-              ).then(() => {
-                qc.invalidateQueries({ queryKey: ['tabs', projectId] })
-              })
-            }}
-          >
-            <SortableContent className="flex items-center gap-2">
-              {tabs.map(tab => (
-                <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
-                  <button
-                    onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
-                    onContextMenu={(e) => showTabContextMenu(e, tab)}
-                    data-flash
-                    data-flash-action="click"
-                    data-flash-label={tab.name}
-                    className={cn(
-                      'px-2.5 py-1 text-start border border-border w-52 text-sm rounded-md transition-colors bg-pane',
-                      tab.id === focusedTabId
-                        ? `text-foreground`
-                        : 'text-muted-foreground hover:text-foreground opacity-75',
-                    )}
-                  >
-                    {renamingId === tab.id ? (
-                      <input
-                        ref={inputRef}
-                        value={renameValue}
-                        onChange={e => setRenameValue(e.target.value)}
-                        onBlur={commitRename}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') commitRename()
-                          if (e.key === 'Escape') setRenamingId(null)
-                        }}
-                        onClick={e => e.stopPropagation()}
-                        className="w-full bg-transparent outline-none"
-                      />
-                    ) : (
-                      <span
-                        onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
-                      >
-                        {tab.name}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    onClick={async (e) => {
-                      e.stopPropagation()
-                      if (!canEdit) return
-                      const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
-                      if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
-                        const confirmed = await showConfirm({
-                          title: 'Delete Project',
-                          message: `This will delete the project "${project.name}" and all its contents. Continue?`
-                        })
-                        if (confirmed) deleteTab.mutate(tab.id)
-                      } else {
-                        deleteTab.mutate(tab.id)
-                      }
-                    }}
-                    data-flash
-                    data-flash-action="click"
-                    data-flash-label={`Close ${tab.name}`}
-                    className="absolute right-1 top-1/2  -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity"
-                  >
-                    <X className='size-4' />
-                  </button>
-                </SortableItem>
-              ))}
-            </SortableContent>
-          </Sortable>
+        className='flex min-w-0 flex-1 items-center justify-between'>
+        <div className='flex min-w-0 flex-1 items-center gap-1'>
+          {/* Tabs scroll horizontally instead of forcing the bar wider than the
+              viewport. The strip is the drag region on desktop and a swipeable
+              row on mobile. */}
+          <div className={cn('min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none', isMobile && 'flex-1 touch-pan-x')}>
+            <Sortable
+              value={tabs}
+              getItemValue={(t) => t.id}
+              orientation="horizontal"
+              sensors={sensors}
+              onValueChange={(newTabs) => {
+                if (!canEdit) return
+                useLayoutStore.setState(s => ({
+                  projects: s.projects.map(project =>
+                    project.id === projectId
+                      ? { ...project, tabs: newTabs }
+                      : project
+                  ),
+                }))
+                Promise.all(
+                  newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
+                ).then(() => {
+                  qc.invalidateQueries({ queryKey: ['tabs', projectId] })
+                })
+              }}
+            >
+              <SortableContent className="flex w-max items-center gap-1.5 md:gap-2">
+                {tabs.map(tab => (
+                  <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
+                      onContextMenu={(e) => showTabContextMenu(e, tab)}
+                      data-flash
+                      data-flash-action="click"
+                      data-flash-label={tab.name}
+                      className={cn(
+                        'px-2.5 py-1.5 text-start border border-border text-sm rounded-md transition-colors bg-pane',
+                        isMobile ? 'w-40 max-w-[65vw] pr-7' : 'w-52',
+                        tab.id === focusedTabId
+                          ? `text-foreground`
+                          : 'text-muted-foreground hover:text-foreground opacity-75',
+                      )}
+                    >
+                      {renamingId === tab.id ? (
+                        <input
+                          ref={inputRef}
+                          value={renameValue}
+                          onChange={e => setRenameValue(e.target.value)}
+                          onBlur={commitRename}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') commitRename()
+                            if (e.key === 'Escape') setRenamingId(null)
+                          }}
+                          onClick={e => e.stopPropagation()}
+                          className="w-full bg-transparent outline-none"
+                        />
+                      ) : (
+                        <span
+                          className="block truncate"
+                          onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
+                        >
+                          {tab.name}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation()
+                        if (!canEdit) return
+                        const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
+                        if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                          const confirmed = await showConfirm({
+                            title: 'Delete Project',
+                            message: `This will delete the project "${project.name}" and all its contents. Continue?`
+                          })
+                          if (confirmed) deleteTab.mutate(tab.id)
+                        } else {
+                          deleteTab.mutate(tab.id)
+                        }
+                      }}
+                      data-flash
+                      data-flash-action="click"
+                      data-flash-label={`Close ${tab.name}`}
+                      className={cn(
+                        'absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity',
+                        isMobile
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
+                      )}
+                    >
+                      <X className='size-4' />
+                    </button>
+                  </SortableItem>
+                ))}
+              </SortableContent>
+            </Sortable>
+          </div>
           <Button
             onClick={(e) => {
               e.stopPropagation()
@@ -237,17 +259,18 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
             }}
             variant="ghost"
             size={"icon-sm"}
+            className="shrink-0"
           >
             <Plus />
           </Button>
         </div>
-        <div className='flex items-center gap-2'>
+        <div className='flex shrink-0 items-center gap-0.5 md:gap-2'>
           <Button
             onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
             title="Previous pane"
             disabled={!canPrevPane}
             variant="ghost"
-            size={"icon-xs"}
+            size={isMobile ? "icon-sm" : "icon-xs"}
           >
             <ChevronLeft />
           </Button>
@@ -256,19 +279,23 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
             title="Next pane"
             disabled={!canNextPane}
             variant="ghost"
-            size={"icon-xs"}
+            size={isMobile ? "icon-sm" : "icon-xs"}
           >
             <ChevronRight />
           </Button>
-          <TabbarActions />
-          <Button
-            onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-            title={modeLabel}
-            variant="ghost"
-            size={"icon-xs"}
-          >
-            {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
-          </Button>
+          {!isMobile && (
+            <>
+              <TabbarActions />
+              <Button
+                onClick={(e) => { e.stopPropagation(); onToggleMode() }}
+                title={modeLabel}
+                variant="ghost"
+                size={"icon-xs"}
+              >
+                {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -277,9 +304,11 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 
 export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
   const toggleTabBarMode = useSettingsStore(s => s.toggleTabBarMode)
-  const { sidebarSide, open, state } = useSidebar()
+  const { sidebarSide, open, state, isMobile } = useSidebar()
 
-  if (mode === 'normal') {
+  // Floating (hover-revealed) bars are a pointer-only affordance; phones and
+  // touch tablets always get the docked bar.
+  if (mode === 'normal' || isMobile) {
     return (
       <TabBarContent
         tabs={tabs}
@@ -304,7 +333,7 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
       style={sidebarSide === 'left' ? { marginLeft: sidebarSpacing } : { marginRight: sidebarSpacing }}
     >
       <div
-        className="transition-transform bg-secondary mx-0.5  pb-2 duration-200 ease-out px-1.5"
+        className="transition-transform bg-secondary mx-0.5  duration-200 ease-out px-1.5"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

@@ -7,7 +7,7 @@ import { useConnectionStore } from '@/store/connection-store'
 import { useFlashStore } from '@/store/flash-store'
 import { Button } from './ui/button'
 import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
-import { GitBranch } from '@mynaui/icons-react'
+import { CogFour, GitBranch } from '@mynaui/icons-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { TaskStatusMenu } from '@/components/task-status-menu'
+import { useSidebar } from './ui/sidebar'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -45,7 +46,10 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const projects = useLayoutStore(s => s.projects)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
+  const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
+  const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
+  const { isMobile } = useSidebar()
   const loadedWorkspaceRef = useRef<number | null>(null)
 
   const [environments, setEnvironments] = useState<Environment[]>([])
@@ -131,8 +135,8 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
       : isZemMode
         ? 'ZEM'
         : terminalModeLabel
-          ?? visualLabel
-          ?? appModeLabel[appMode]
+        ?? visualLabel
+        ?? appModeLabel[appMode]
   const modeColor = flashActive
     ? 'text-primary font-semibold tracking-wider'
     : zemxActive
@@ -146,12 +150,16 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
             : appModeColor[appMode]
 
   return (
-    <div className={cn("flex px-2.5 justify-between items-center gap-0.5 text-xs text-muted-foreground", className)}>
-      <div className="flex items-center gap-3">
+    <div className={cn(
+      "flex justify-between items-center gap-2 overflow-x-auto scrollbar-none touch-pan-x px-2.5 text-xs text-muted-foreground",
+      isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
+      className,
+    )}>
+      <div className={cn("flex items-center gap-2 md:gap-3", isMobile ? "w-full min-w-0 overflow-x-auto scrollbar-none" : "shrink-0")}>
         <button
           type="button"
           className={cn(
-            'min-w-12 shrink-0 cursor-default bg-transparent p-0 text-left font-mono',
+            'min-w-10 md:min-w-12 shrink-0 cursor-default bg-transparent p-0 text-left font-mono',
             (zemxActive || isZemMode) && 'cursor-pointer hover:opacity-80',
             modeColor,
           )}
@@ -161,7 +169,7 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
           aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
         >{modeLabel_}</button>
         <DropdownMenu>
-          <DropdownMenuTrigger className='flex items-center gap-1 w-30 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
+          <DropdownMenuTrigger className='flex items-center gap-1 w-auto max-w-28 md:w-30 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
             <Globe className='size-3 stroke-3' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
             <ChevronDown className='size-2.5' />
@@ -187,33 +195,53 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
         {statusBarLeftItems.map((item) => (
           <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}
+        {isMobile && (
+          <Button
+            onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
+            title="Settings"
+            aria-label="Settings"
+            variant="ghost"
+            size="icon-xs"
+            className="ml-auto shrink-0"
+          >
+            <CogFour strokeWidth={2.5} />
+          </Button>
+        )}
       </div>
-      <div className='flex items-center gap-4'>
-        {statusBarRightItems.map((item) => (
-          <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
-        ))}
-        <Button
-          onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-          title={modeLabel}
-          variant="ghost"
-          size={"icon-xs"}
-        >
-          {modeLabel === 'Float status bar' ? <ChevronDown /> : <ChevronUp />}
-        </Button>
-      </div>
+      {(!isMobile || statusBarRightItems.length > 0) && (
+        <div className={cn('flex shrink-0 items-center gap-2 md:gap-4', isMobile && 'w-full justify-end')}>
+          {statusBarRightItems.map((item) => (
+            <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+          ))}
+          {!isMobile && (
+            <Button
+              onClick={(e) => { e.stopPropagation(); onToggleMode() }}
+              title={modeLabel}
+              variant="ghost"
+              size={"icon-xs"}
+            >
+              {modeLabel === 'Float status bar' ? <ChevronDown /> : <ChevronUp />}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
 export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
   const toggleStatusBarMode = useSettingsStore(s => s.toggleStatusBarMode)
+  const { isMobile } = useSidebar()
 
-  if (mode === 'normal') {
+  // Hover-revealed bars are pointer-only; mobile keeps the status bar docked.
+  if (mode === 'normal' || isMobile) {
     return (
       <StatusBarContent
         onToggleMode={toggleStatusBarMode}
         modeLabel="Float status bar"
-        className="-mt-2 pb-1"
+        // The pane grid keeps its own gutter on every side; the docked bar sits
+        // below it with the same 8px inset the tab bar has at the top.
+        className={isMobile ? 'py-1' : 'pb-2'}
       />
     )
   }
@@ -225,7 +253,7 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform bg-background py-2 duration-200 ease-out"
+        className="transition-transform bg-background duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(100%)' }}
       >
         <StatusBarContent

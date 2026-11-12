@@ -226,11 +226,11 @@ export function WelcomeScreen() {
   }
 
   return (
-    <div className='w-full'>
+    <div className='w-full h-full overflow-y-auto'>
       {trafficLightsVisible && <div data-tauri-drag-region className='flex px-3 py-3 justify-between'>
         <TrafficLights />
       </div>}
-      <div className="relative h-full w-full flex items-center justify-center overflow-hidden">
+      <div className="relative flex min-h-full w-full items-center justify-center px-4 py-6 sm:px-6">
         <div className="relative z-10 max-w-xl w-full mx-auto py-6 text-center">
           <div className="space-y-2">
             <div className="flex items-center justify-between">

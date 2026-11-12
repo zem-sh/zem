@@ -6,6 +6,7 @@ import { Sidebar as SidebarIcon } from "@mynaui/icons-react";
 import { Slot } from "@/lib/slot"
 
 import { cn } from "@/lib/utils"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { getConfig, updateConfig } from "@/lib/config"
 import { useBinding } from "@zem-sh/keybinding"
 import { getKeybindingEngine } from "@/lib/keybinding-init"
@@ -41,6 +42,8 @@ type SidebarContextProps = {
   modeChanged: boolean
   sidebarSide: SidebarSide
   setSidebarSide: (side: SidebarSide) => void
+  /** True below the mobile breakpoint, where the sidebar becomes a drawer. */
+  isMobile: boolean
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -69,6 +72,7 @@ function SidebarProvider({
 }) {
 
   const [_open, _setOpen] = React.useState(defaultOpen)
+  const isMobile = useIsMobile()
   const open = openProp ?? _open
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
@@ -141,14 +145,16 @@ function SidebarProvider({
   // Derive state directly from mode (no flash)
   const state = sidebarMode === 'normal' ? 'expanded' : 'collapsed'
 
-  // Sync open/closed with mode (useLayoutEffect to avoid flash)
+  // Sync open/closed with mode (useLayoutEffect to avoid flash). On mobile the
+  // sidebar is always a drawer and starts closed; `open` then means "drawer
+  // visible" rather than "the docked sidebar is expanded".
   React.useLayoutEffect(() => {
-    if (sidebarMode === 'floating') {
-      setOpen(false) // floating starts hidden
+    if (isMobile) {
+      setOpen(false)
     } else {
       setOpen(sidebarMode === 'normal')
     }
-  }, [sidebarMode])
+  }, [sidebarMode, isMobile])
 
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
@@ -164,8 +170,9 @@ function SidebarProvider({
       modeChanged,
       sidebarSide,
       setSidebarSide,
+      isMobile,
     }),
-    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode, modeChanged, sidebarSide, setSidebarSide]
+    [state, open, setOpen, toggleSidebar, sidebarWidth, setSidebarWidth, sidebarMode, setSidebarMode, toggleFloatMode, modeChanged, sidebarSide, setSidebarSide, isMobile]
   )
 
   return (
@@ -275,13 +282,15 @@ function FloatingSidebar({
   side?: "left" | "right"
   sidebarStyle?: React.CSSProperties
 }) {
-  const { open, setOpen, modeChanged, sidebarSide } = useSidebar()
+  const { open, setOpen, modeChanged, sidebarSide, isMobile } = useSidebar()
   const effectiveSide = side ?? sidebarSide
   const [visible, setVisible] = React.useState(false)
   const isResizing = React.useRef(false)
 
-  // Edge hover detection
+  // Edge hover detection only makes sense with a mouse. On mobile the drawer
+  // is opened from the tab bar trigger and dismissed with the backdrop.
   React.useEffect(() => {
+    if (isMobile) return
     const onMove = (e: MouseEvent) => {
       const isAtEdge = effectiveSide === 'right'
         ? e.clientX > window.innerWidth - 10
@@ -293,10 +302,20 @@ function FloatingSidebar({
     }
     window.addEventListener('mousemove', onMove)
     return () => window.removeEventListener('mousemove', onMove)
-  }, [visible, setOpen, effectiveSide])
+  }, [visible, setOpen, effectiveSide, isMobile])
+
+  // Escape closes the mobile drawer, matching any other overlay.
+  React.useEffect(() => {
+    if (!isMobile || !open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMobile, open, setOpen])
 
   const handleMouseLeave = () => {
-    if (isResizing.current) return
+    if (isMobile || isResizing.current) return
     setVisible(false)
     setOpen(false)
   }
@@ -323,20 +342,35 @@ function FloatingSidebar({
 
   return (
     <>
-      {/* Hover zone at edge */}
-      <div className={cn(
-        "fixed top-0 bottom-0 w-6 z-40",
-        effectiveSide === 'right' ? 'right-0' : 'left-0'
-      )} />
+      {/* Mobile: dim the content behind the drawer and close on tap. */}
+      {isMobile && (
+        <div
+          aria-hidden
+          onClick={() => setOpen(false)}
+          className={cn(
+            "fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300",
+            open ? "opacity-100" : "pointer-events-none opacity-0"
+          )}
+        />
+      )}
+      {/* Hover zone at the window edge (desktop only). */}
+      {!isMobile && (
+        <div className={cn(
+          "fixed top-0 bottom-0 w-6 z-40",
+          effectiveSide === 'right' ? 'right-0' : 'left-0'
+        )} />
+      )}
       {/* Floating sidebar */}
       <div
         data-slot="sidebar-container"
         data-side={effectiveSide}
         className={cn(
           "fixed top-0 bottom-0 z-50 p-2",
-          "flex flex-col min-w-56",
+          "flex flex-col",
           "will-change-transform",
-          "w-(--sidebar-width)",
+          isMobile
+            ? "w-[min(var(--sidebar-width),85vw)] min-w-0 max-w-[85vw] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            : "w-(--sidebar-width) min-w-56",
           effectiveSide === 'right' ? 'right-0' : 'left-0',
           className
         )}
@@ -375,7 +409,7 @@ function FloatingSidebar({
 }
 
 function SidebarResizeHandle() {
-  const { setSidebarWidth, sidebarWidth, sidebarSide } = useSidebar()
+  const { setSidebarWidth, sidebarWidth, sidebarSide, isMobile } = useSidebar()
   const dragging = React.useRef(false)
   const wasDrag = React.useRef(false)
   const ref = React.useRef<HTMLDivElement>(null)
@@ -438,6 +472,8 @@ function SidebarResizeHandle() {
     }
   }, [setSidebarWidth, sidebarSide])
 
+  if (isMobile) return null
+
   return (
     <div
       ref={ref}
@@ -455,7 +491,7 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleFloatMode, sidebarSide } = useSidebar()
+  const { toggleFloatMode, sidebarSide, isMobile, open, setOpen } = useSidebar()
 
   return (
     <Button
@@ -466,7 +502,10 @@ function SidebarTrigger({
       className={cn("text-muted-foreground p-2 hover:text-sidebar-foreground", className)}
       onClick={(event) => {
         onClick?.(event)
-        toggleFloatMode()
+        // Mobile has no room for a docked sidebar: the trigger opens the
+        // drawer instead of switching between docked and floating modes.
+        if (isMobile) setOpen(!open)
+        else toggleFloatMode()
       }}
       {...props}
     >

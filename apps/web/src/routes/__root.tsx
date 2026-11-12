@@ -89,9 +89,9 @@ export function RootLayout() {
   }
 
   return (
-    <div className='relative w-full flex h-screen backdrop-blur-sm overflow-hidden'>
+    <div className='relative w-full flex h-dvh backdrop-blur-sm overflow-hidden'>
       {!isEmpty && !zen && <AppSidebar />}
-      <div className="relative z-30 flex-1 h-full">
+      <div className="relative z-30 flex-1 min-w-0 h-full">
         {isEmpty ? <WelcomeScreen /> : <Index />}
       </div>
       <CommandPalette />

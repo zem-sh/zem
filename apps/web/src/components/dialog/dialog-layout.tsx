@@ -1,6 +1,8 @@
 import { Fragment } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { TrafficLights } from '@/components/traffic-lights'
 import { cn } from '@/lib/utils'
 
 export interface DialogNavItem {
@@ -33,22 +35,52 @@ export function DialogLayout({
   loading,
   children,
 }: DialogLayoutProps) {
+  const isMobile = useIsMobile()
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl h-[50vh] overflow-hidden flex p-0 gap-0 bg-secondary">
+      <DialogContent
+        className={cn(
+          'w-full h-[calc(100dvh-1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
+          // Direction is set from the app breakpoint rather than a `sm:` variant:
+          // the popup base already sets `flex-col`, and a media-query override of
+          // the same property depends on utility emit order to win.
+          isMobile
+            ? 'flex-col !top-0 !left-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
+            : 'flex-row sm:max-w-6xl sm:h-[50vh]',
+        )}
+      >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <nav aria-label={`${title} sections`} className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background overflow-y-auto scrollbar-none">
-          <div className="px-3 py-4 border-b border-border">
-            <h2 className="text-sm font-semibold text-foreground truncate">{title}</h2>
-            {subtitle && <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subtitle}</p>}
+        <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
+          <div className={cn(
+            'flex items-center border-b border-border py-3 pl-3 pr-10',
+            !isMobile && 'sm:py-4 sm:pr-3',
+          )}>
+            {/* The mobile dialog is edge-to-edge, so it passes under the native
+                window buttons; reserve their area with the shared spacer. */}
+            {isMobile && <TrafficLights />}
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-foreground truncate">{title}</h2>
+              {subtitle && <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subtitle}</p>}
+            </div>
           </div>
+          <nav
+            aria-label={`${title} sections`}
+            className={cn(
+              'flex min-h-0 gap-1 scrollbar-none',
+              isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-1',
+            )}
+          >
           {navItems.map((item, index) => {
             const previousSection = index > 0 ? navItems[index - 1].section : undefined
             const showSection = item.section && item.section !== previousSection
             return (
               <Fragment key={item.value}>
                 {showSection && (
-                  <div className="px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
+                  <div className={cn(
+                    'px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70',
+                    isMobile && 'hidden',
+                  )}>
                     {item.section}
                   </div>
                 )}
@@ -57,7 +89,7 @@ export function DialogLayout({
                   onClick={() => onTabChange(item.value)}
                   aria-current={activeTab === item.value ? 'page' : undefined}
                   className={cn(
-                    'text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer',
+                    'shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer',
                     activeTab === item.value
                       ? 'text-foreground font-medium bg-foreground/5'
                       : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
@@ -68,8 +100,9 @@ export function DialogLayout({
               </Fragment>
             )
           })}
-        </nav>
-        <div className="flex-1 overflow-auto scrollbar-none">
+          </nav>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
           {loading ? (
             <div className="flex items-center justify-center h-full"><LoadingIndicator size="lg" /></div>
           ) : children}

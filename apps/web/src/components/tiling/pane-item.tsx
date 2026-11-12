@@ -21,6 +21,7 @@ export function PaneItem({
   onPaneResizeStart,
   onFocus,
   viewer = false,
+  stacked = false,
 }: {
   pane: Pane
   pos: PaneRect
@@ -35,6 +36,9 @@ export function PaneItem({
   onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
   viewer?: boolean
+  /** Render as a vertical flow item (mobile column pages) instead of an
+   *  absolutely positioned tile. */
+  stacked?: boolean
 }) {
   useEffect(() => {
     if (pane.cwd) {
@@ -53,8 +57,16 @@ export function PaneItem({
     <div
       data-pane-id={pane.id}
       data-column-id={pane.columnId}
-      className="absolute overflow-hidden rounded-lg"
-      style={{
+      className={cn(
+        'overflow-hidden rounded-lg',
+        stacked ? 'relative flex w-full flex-col' : 'absolute',
+      )}
+      style={stacked ? {
+        flexGrow: pane.height,
+        flexBasis: 0,
+        minHeight: '45dvh',
+        transition: !layoutAnimations || isResizing ? 'none' : 'flex-grow 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+      } : {
         left: `${pos.left}%`,
         top: `${pos.top}%`,
         width: `${pos.width}%`,
@@ -82,7 +94,8 @@ export function PaneItem({
 
       <div
         className={cn(
-          'w-full h-full pr-2 pb-2 overflow-hidden relative',
+          'overflow-hidden relative',
+          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : 'w-full h-full pr-2 pb-2',
         )}
         data-flash
         data-flash-action="click"
@@ -114,6 +127,7 @@ export function PaneItem({
               isFocused={isFocused}
               onFocus={onFocus}
               viewer={viewer}
+              compact={stacked}
             />
           )}
           <div className="flex-1 w-full min-h-0 overflow-hidden relative">
@@ -157,7 +171,7 @@ export function PaneItem({
       </div>
 
       {/* Pane resize handle (bottom) */}
-      {!pos.isLastInColumn && (
+      {!stacked && !pos.isLastInColumn && (
         <div
           className="absolute bottom-0 left-2 right-4 h-2 z-20 cursor-row-resize hover:bg-white/5 transition-colors rounded"
           onMouseDown={e => {

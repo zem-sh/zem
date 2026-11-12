@@ -76,7 +76,7 @@ function SelectContent({
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
         align={align}
-        className="z-50"
+        className="z-[80]"
         data-slot="select-positioner"
       >
         <SelectPrimitive.Popup

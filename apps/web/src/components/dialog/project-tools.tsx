@@ -38,7 +38,7 @@ export function ProjectToolsDialog({ open, onOpenChange, tab: initialTab = 'task
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-150 h-[60vh] overflow-hidden flex flex-col p-0 gap-0 bg-background">
+      <DialogContent className="w-full h-[calc(100dvh-1rem)] max-sm:-translate-y-1/2 sm:max-w-150 sm:h-[60vh] overflow-hidden flex flex-col p-0 gap-0 bg-background">
         <DialogTitle className="sr-only">Project Tools</DialogTitle>
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden p-2">
           <div className="flex items-center justify-between shrink-0">

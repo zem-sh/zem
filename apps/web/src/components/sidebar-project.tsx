@@ -5,6 +5,7 @@ import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import {
   SidebarGroup,
   SidebarGroupLabel,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
@@ -164,7 +165,7 @@ export function PaneItem({
             }}
             title="Close pane"
             aria-label="Close pane"
-            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
+            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
           >
             <X className="size-4" />
           </button>
@@ -464,7 +465,7 @@ function ProjectItem({
                   data-flash
                   data-flash-action="click"
                   data-flash-label={`Settings: ${project.name}`}
-                  className="opacity-0 mt-px scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 p-1 rounded hover:text-foreground text-muted-foreground"
+                  className="opacity-0 mt-px scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-1 rounded hover:text-foreground text-muted-foreground"
                 >
                   <DotsSolid className="size-7" />
                 </button>
@@ -551,6 +552,7 @@ export function SidebarProject({
 }) {
   const { tree: projects } = useProjectsTree()
   const { focusedWs, focusedPaneId, selectProject, focusPaneById, projects: tilingProjects } = useLayoutStore()
+  const { isMobile, setOpen } = useSidebar()
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
   const [hoveredPaneId, setHoveredPaneId] = useState<number | null>(null)
@@ -692,8 +694,14 @@ export function SidebarProject({
                       focusedPaneId={focusedPaneId}
                       hoveredPaneId={hoveredPaneId}
                       onHoverPane={setHoveredPaneId}
-                      onSelectProject={selectProject}
-                      onFocusPane={(paneId) => focusPaneById(paneId)}
+                      onSelectProject={(i) => {
+                        selectProject(i)
+                        if (isMobile) setOpen(false)
+                      }}
+                      onFocusPane={(paneId) => {
+                        focusPaneById(paneId)
+                        if (isMobile) setOpen(false)
+                      }}
                       onProjectContextMenu={(e, wsIdx) => {
                         showProjectContextMenu(e, wsIdx)
                       }}

@@ -122,14 +122,14 @@ html, body {
 
   html,
   body {
-    @apply h-screen w-full overflow-hidden text-foreground;
+    @apply h-dvh w-full overflow-hidden text-foreground;
     font-size: 13px;
     font-family: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif;
   }
 
   #root {
     overflow: hidden;
-    height: 100vh;
+    height: 100dvh;
   }
 
   .cush {

@@ -161,13 +161,13 @@ export function Overview() {
       }}
     >
       {/* Header */}
-      <div className="flex items-center gap-3 px-6 py-3 border-b border-border/40">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/40 md:px-6">
+        <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Overview</span>
-          <span className="text-muted-foreground/60">·</span>
-          <span>{projects.length} project{projects.length !== 1 ? 's' : ''}</span>
+          <span className="hidden text-muted-foreground/60 sm:inline">·</span>
+          <span className="hidden sm:inline">{projects.length} project{projects.length !== 1 ? 's' : ''}</span>
         </div>
-        <div className="flex-1 max-w-md mx-auto relative">
+        <div className="relative min-w-0 flex-1 max-w-md mx-auto">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground/60" />
           <input
             ref={searchRef}
@@ -177,7 +177,7 @@ export function Overview() {
             className="w-full h-8 pl-8 pr-3 rounded-md bg-muted/40 border border-border/40 text-sm outline-none focus:border-ring/50"
           />
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
+        <div className="hidden items-center gap-1.5 text-[10px] text-muted-foreground/70 lg:flex">
           <KeyHint k="h" /><KeyHint k="l" /><span>project</span>
           <KeyHint k="j" /><KeyHint k="k" /><span>column</span>
           <KeyHint k="↵" /><span>focus</span>
@@ -187,14 +187,14 @@ export function Overview() {
           variant="ghost"
           size="icon-sm"
           onClick={() => closeOverview(false)}
-          className="text-muted-foreground"
+          className="shrink-0 text-muted-foreground"
         >
           <X className="size-3.5" />
         </Button>
       </div>
 
       {/* Project grid */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 overflow-auto p-3 md:p-6">
         {visibleWsIndices.length === 0 ? (
           <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
             No projects match "{query}"
@@ -218,13 +218,13 @@ export function Overview() {
       </div>
 
       {/* Footer hint */}
-      <div className="px-6 py-2 border-t border-border/40 text-[11px] text-muted-foreground/70 flex items-center gap-3">
+      <div className="px-4 py-2 border-t border-border/40 text-[11px] text-muted-foreground/70 flex items-center gap-3 md:px-6">
         <CornerDownLeft className="size-3" />
         <span>select pane</span>
-        <span className="text-muted-foreground/30">·</span>
-        <span>type / to search</span>
-        <span className="text-muted-foreground/30">·</span>
-        <span>1–9 to jump</span>
+        <span className="hidden text-muted-foreground/30 sm:inline">·</span>
+        <span className="hidden sm:inline">type / to search</span>
+        <span className="hidden text-muted-foreground/30 sm:inline">·</span>
+        <span className="hidden sm:inline">1–9 to jump</span>
       </div>
     </div>
   )
@@ -258,7 +258,7 @@ function ProjectColumn({
   return (
     <div
       className={cn(
-        "shrink-0 w-72 flex flex-col rounded-xl border bg-card/60 backdrop-blur-sm overflow-hidden transition-all",
+        "shrink-0 w-72 max-w-[85vw] flex flex-col rounded-xl border bg-card/60 backdrop-blur-sm overflow-hidden transition-all",
         isFocused ? "border-primary/40 shadow-lg shadow-primary/5" : "border-border/50",
       )}
     >

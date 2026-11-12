@@ -2,6 +2,7 @@ import { ScrollFade } from "./scroll-fade"
 import { PaneItem } from './sidebar-project'
 import { useLayoutStore } from '@/store/layout-store'
 import { deletePane, type TreeProject } from '@/lib/queries'
+import { useSidebar } from '@/components/ui/sidebar'
 
 export type CollectionPane = {
   id: number
@@ -25,6 +26,7 @@ export function CollectionBody({
   isEmpty: boolean
 }) {
   const { focusedPaneId, focusPaneById } = useLayoutStore()
+  const { isMobile, setOpen } = useSidebar()
 
   return (
     <div className="flex min-h-0 flex-1 p-2 flex-col text-sm">
@@ -47,7 +49,10 @@ export function CollectionBody({
                 onHover={() => { }}
                 showProjectName
                 projectName={project?.name}
-                onFocusPane={() => focusPaneById(pane.id)}
+                onFocusPane={() => {
+                  focusPaneById(pane.id)
+                  if (isMobile) setOpen(false)
+                }}
                 onClose={() => deletePane(pane.id).catch(() => { })}
               />
             )

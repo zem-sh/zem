@@ -6,6 +6,9 @@ import { EnvironmentsTab } from './environments'
 import { DirectoryTab } from './directory'
 import { AppearanceTab } from './appearance'
 import { useLayoutStore } from '@/store/layout-store'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { TrafficLights } from '@/components/traffic-lights'
+import { cn } from '@/lib/utils'
 import { invalidateQueries } from '@/lib/queries'
 import { projectApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
@@ -257,20 +260,44 @@ export function ProjectSettingsDialog({
     }
   }
 
+  const isMobile = useIsMobile()
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl h-[60vh] overflow-hidden flex p-0 gap-0 bg-secondary">
+      <DialogContent
+        className={cn(
+          'w-full h-[calc(100dvh-1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
+          // Direction comes from the app breakpoint, not a `sm:` variant: the
+          // popup base sets `flex-col`, so a media override of the same
+          // property would depend on utility emit order to win.
+          isMobile
+            ? 'flex-col !top-0 !left-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
+            : 'flex-row sm:max-w-6xl sm:h-[60vh]',
+        )}
+      >
         <DialogTitle className="sr-only">Project Settings — {projectName}</DialogTitle>
-        <nav className="w-60 shrink-0 border-r border-border flex flex-col gap-1 bg-background">
-          <div className="px-3 py-4 border-b border-border">
-            <h2 className="text-sm font-semibold text-foreground truncate">{projectName}</h2>
-            <span className="text-[10px] text-muted-foreground">Project Settings</span>
+        <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
+          <div className={cn(
+            'flex items-center border-b border-border py-3 pl-3 pr-10',
+            !isMobile && 'sm:py-4 sm:pr-3',
+          )}>
+            {/* The mobile dialog is edge-to-edge, so it passes under the native
+                window buttons; reserve their area with the shared spacer. */}
+            {isMobile && <TrafficLights />}
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-foreground truncate">{projectName}</h2>
+              <span className="text-[10px] text-muted-foreground">Project Settings</span>
+            </div>
           </div>
+          <nav className={cn(
+            'flex min-h-0 gap-1 scrollbar-none',
+            isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-1',
+          )}>
           {settingsNav.map(item => (
             <button
               key={item.value}
               onClick={() => setTab(item.value)}
-              className={`text-left text-xs px-3 py-2 rounded-lg transition-colors cursor-pointer ${tab === item.value
+              className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer ${tab === item.value
                 ? 'text-foreground font-medium'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
@@ -278,8 +305,9 @@ export function ProjectSettingsDialog({
               {item.label}
             </button>
           ))}
-        </nav>
-        <div className="flex-1 overflow-auto scrollbar-none">
+          </nav>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
           {tab === 'general' && (
             <>
               <AppearanceTab projectId={projectId} currentColor={projectColor} onColorChange={setProjectColor} />

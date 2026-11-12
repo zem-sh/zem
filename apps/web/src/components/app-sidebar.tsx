@@ -60,6 +60,7 @@ export function PinnedBody({
   projects: TreeProject[]
 }) {
   const { focusedPaneId, focusPaneById } = useLayoutStore()
+  const { isMobile, setOpen } = useSidebar()
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
       {panes.length === 0 ? (
@@ -75,7 +76,10 @@ export function PinnedBody({
               onHover={() => { }}
               showProjectName
               projectName={pane.projectName}
-              onFocusPane={() => focusPaneById(pane.id)}
+              onFocusPane={() => {
+                focusPaneById(pane.id)
+                if (isMobile) setOpen(false)
+              }}
               onClose={() => deletePane(pane.id).catch(() => { })}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -94,7 +98,7 @@ export function PinnedBody({
 }
 
 export function AppSidebar() {
-  const { sidebarMode, sidebarSide, setSidebarSide } = useSidebar()
+  const { sidebarMode, sidebarSide, setSidebarSide, isMobile } = useSidebar()
   const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
@@ -249,12 +253,12 @@ export function AppSidebar() {
   }, [projects, collectionGroups, collectionPanes, groupsWithItems, collapsedIds, userExpandedEmpty])
 
   return (
-    <Sidebar side={sidebarSide} collapsible={sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
+    <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader>
         <div data-tauri-drag-region className='flex  py-1.25  justify-between'>
           <div className='flex items-center   gap-2.5'>
-            {sidebarSide === 'left' && trafficLightsVisible && <TrafficLights />}
-            {sidebarSide === 'left' ? <SidebarTrigger /> : (
+            {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
+            {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
               <>
                 <NotificationPopover />
                 <CreateMenu />
@@ -267,7 +271,7 @@ export function AppSidebar() {
                 <CreateMenu />
                 <NotificationPopover />
               </>
-            ) : <SidebarTrigger />}
+            ) : (!isMobile && <SidebarTrigger />)}
           </div>
         </div>
 

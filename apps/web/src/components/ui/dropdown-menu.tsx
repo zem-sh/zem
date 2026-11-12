@@ -45,7 +45,7 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Positioner
         align={align}
         sideOffset={sideOffset}
-        className="z-50"
+        className="z-[80]"
       >
         <DropdownMenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -249,7 +249,7 @@ function DropdownMenuSubContent({
 }: DropdownMenuPrimitive.Popup.Props) {
   return (
     <DropdownMenuPrimitive.Portal>
-      <DropdownMenuPrimitive.Positioner className="z-50">
+      <DropdownMenuPrimitive.Positioner className="z-[80]">
         <DropdownMenuPrimitive.Popup
           data-slot="dropdown-menu-sub-content"
           className={cn(

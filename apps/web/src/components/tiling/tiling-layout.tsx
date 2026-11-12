@@ -17,6 +17,8 @@ import { useTheme } from '../theme-provider'
 import { useThemeVariantStore } from '@/store/theme-store'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
+import { useSidebar } from '../ui/sidebar'
+import { MobileTilingLayout } from './mobile-tiling-layout'
 
 export default function TilingLayout() {
   const {
@@ -35,6 +37,7 @@ export default function TilingLayout() {
   const { resolvedTheme } = useTheme()
   const themeVariant = useThemeVariantStore(s => s.variant)
   const viewer = !useConnectionStore((s) => s.canEdit)
+  const { isMobile } = useSidebar()
 
   // The tiling layout owns the `workspace` scope while it's mounted: layout
   // bindings and pane-kind commands fire only when a project is actually on
@@ -394,7 +397,19 @@ export default function TilingLayout() {
               !isActive && 'pointer-events-none hidden',
             )}
           >
-            {/* Panes */}
+            {isMobile ? (
+              <MobileTilingLayout
+                project={w}
+                focusedPaneId={focusedPaneId}
+                theme={theme}
+                appTheme={appTheme}
+                drag={drag}
+                showHeader={showPaneHeaders}
+                onContextMenu={handleContextMenu}
+                onFocus={focusPaneById}
+                viewer={viewer}
+              />
+            ) : (
             <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-hidden">
               {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
@@ -470,6 +485,7 @@ export default function TilingLayout() {
                 )
               })}
             </div>
+            )}
           </div>
         )
       })}
