@@ -121,7 +121,7 @@ pub struct PresetVariable {
 pub struct PresetTask {
     pub name: String,
     #[serde(default)]
-    pub command: String,
+    pub script: String,
     #[serde(default)]
     pub description: String,
     #[serde(default)]

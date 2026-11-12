@@ -15,7 +15,6 @@ export type CollectionPane = {
 }
 
 export function CollectionBody({
-  collection,
   panes,
   projects,
   isEmpty,
@@ -28,9 +27,9 @@ export function CollectionBody({
   const { focusedPaneId, focusPaneById } = useLayoutStore()
 
   return (
-    <div className="flex min-h-0 flex-1 px-2 flex-col text-sm">
+    <div className="flex min-h-0 flex-1 p-2 flex-col text-sm">
       {isEmpty ? (
-        <p className="px-2 py-3 text-center text-xs text-muted-foreground">No items in this collection</p>
+        <p className="p-4 text-center text-xs text-muted-foreground">No items in this collection</p>
       ) : (
         <ScrollFade>
           {panes.map((pane) => {

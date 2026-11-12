@@ -7,18 +7,43 @@ use std::sync::Arc;
 use utoipa::IntoParams;
 
 use super::api_types::{
-    validate_command, validate_name, validate_optional_string, AddTaskBody, ApiResponse,
-    ListResponse, RunTaskBody, MAX_DESCRIPTION_LEN,
+    validate_name, validate_optional_string, validate_script, AddTaskBody, ApiResponse,
+    ListResponse, RunTaskBody, UpdateTaskBody, MAX_DESCRIPTION_LEN,
 };
 use super::context::AppContext;
 use super::helpers::{bad_request, not_found, too_many_requests, Result};
 use super::middleware::AuthUser;
 
-use crate::types::{Task, TaskMeta, TaskRun};
+use crate::types::{Task, TaskMeta, TaskRun, TaskSchedule};
+
+fn validate_schedule(schedule: &TaskSchedule) -> std::result::Result<(), String> {
+    let date = match schedule {
+        TaskSchedule::Manual => return Ok(()),
+        TaskSchedule::Once { run_at } => run_at,
+        TaskSchedule::Interval {
+            every_seconds,
+            next_run_at,
+        } => {
+            if !(60..=31_536_000).contains(every_seconds) {
+                return Err("interval must be between 60 seconds and 365 days".into());
+            }
+            next_run_at
+        }
+    };
+    chrono::DateTime::parse_from_rfc3339(date)
+        .map(|_| ())
+        .map_err(|_| "schedule time must be an ISO 8601 date with timezone".into())
+}
 
 pub fn router() -> Router<()> {
     Router::new()
-        .route("/", get(list_tasks).post(add_task))
+        .route(
+            "/",
+            get(list_tasks)
+                .post(add_task)
+                .put(update_task)
+                .delete(remove_task),
+        )
         .route("/run", post(run_task))
         .route("/runs", get(list_task_runs))
         .route("/run/{run_id}", get(get_task_run))
@@ -28,6 +53,13 @@ pub fn router() -> Router<()> {
 #[derive(Deserialize, IntoParams)]
 pub struct TaskQuery {
     pid: Option<i32>,
+    name: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct RemoveTaskQuery {
+    pid: Option<i32>,
+    name: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -51,7 +83,10 @@ pub async fn list_tasks(
     Query(params): Query<TaskQuery>,
 ) -> Result<Json<ApiResponse<ListResponse<TaskMeta>>>> {
     let pid = params.pid.unwrap_or(0);
-    let tasks = ctx.db.list_task_meta(pid).await?;
+    let mut tasks = ctx.db.list_task_meta(pid).await?;
+    if let Some(name) = params.name.as_deref() {
+        tasks.retain(|task| task.name == name);
+    }
     Ok(Json(ApiResponse {
         data: ListResponse { items: tasks },
     }))
@@ -81,10 +116,12 @@ pub async fn get_task_output(
 )]
 pub async fn add_task(
     Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
     Json(body): Json<AddTaskBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Task>>)> {
+    validate_schedule(&body.schedule).map_err(bad_request)?;
     validate_name(&body.name).map_err(bad_request)?;
-    validate_command(&body.command).map_err(bad_request)?;
+    validate_script(&body.script).map_err(bad_request)?;
     validate_optional_string(
         body.description.as_deref(),
         "description",
@@ -93,15 +130,22 @@ pub async fn add_task(
     .map_err(bad_request)?;
     let deps = body.depends.unwrap_or_default();
     let runners = body.allowed_runners.unwrap_or_default();
+    let project_id = body.project_id;
     let task = ctx
         .db
         .upsert_task(
-            0,
+            project_id,
             &body.name,
-            &body.command,
+            &body.script,
             body.description.as_deref().unwrap_or(""),
             &deps,
             &runners,
+            &body.schedule,
+            if matches!(body.schedule, TaskSchedule::Manual) {
+                ""
+            } else {
+                &auth.uuid
+            },
         )
         .await?;
 
@@ -113,11 +157,67 @@ pub async fn add_task(
 
     tracing::info!(
         task_name = %task.name,
-        command = %task.command,
+        script = %task.script,
         "task created"
     );
 
     Ok((StatusCode::CREATED, Json(ApiResponse { data: task })))
+}
+
+#[utoipa::path(put, path = "/api/task", tag = "tasks",
+    params(("pid" = Option<i32>, Query), ("name" = Option<String>, Query)),
+    request_body = UpdateTaskBody,
+    responses((status = 200, body = ApiResponse<Task>))
+)]
+pub async fn update_task(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<TaskQuery>,
+    auth: AuthUser,
+    Json(body): Json<UpdateTaskBody>,
+) -> Result<Json<ApiResponse<Task>>> {
+    if let Some(schedule) = body.schedule.as_ref() {
+        validate_schedule(schedule).map_err(bad_request)?;
+    }
+    let project_id = params.pid.unwrap_or(0);
+    let name = params.name.unwrap_or_default();
+    let existing = ctx
+        .db
+        .get_task(project_id, &name)
+        .await?
+        .ok_or_else(|| not_found("task not found"))?;
+    if let Some(script) = body.script.as_deref() {
+        validate_script(script).map_err(bad_request)?;
+    }
+    validate_optional_string(
+        body.description.as_deref(),
+        "description",
+        MAX_DESCRIPTION_LEN,
+    )
+    .map_err(bad_request)?;
+    let task = ctx
+        .db
+        .upsert_task(
+            project_id,
+            &name,
+            body.script.as_deref().unwrap_or(&existing.script),
+            body.description.as_deref().unwrap_or(&existing.description),
+            body.depends.as_deref().unwrap_or(&existing.depends),
+            body.allowed_runners
+                .as_deref()
+                .unwrap_or(&existing.allowed_runners),
+            body.schedule.as_ref().unwrap_or(&existing.schedule),
+            if let Some(schedule) = body.schedule.as_ref() {
+                if matches!(schedule, TaskSchedule::Manual) {
+                    ""
+                } else {
+                    &auth.uuid
+                }
+            } else {
+                &existing.schedule_user_id
+            },
+        )
+        .await?;
+    Ok(Json(ApiResponse { data: task }))
 }
 
 #[utoipa::path(post, path = "/api/task/run", tag = "tasks",
@@ -196,4 +296,18 @@ pub async fn get_task_run(
         .await?
         .ok_or_else(|| not_found("task run not found"))?;
     Ok(Json(ApiResponse { data: run }))
+}
+
+#[utoipa::path(delete, path = "/api/task", tag = "tasks",
+    params(("pid" = Option<i32>, Query), ("name" = Option<String>, Query)),
+    responses((status = 204))
+)]
+pub async fn remove_task(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<RemoveTaskQuery>,
+) -> Result<StatusCode> {
+    let project_id = params.pid.unwrap_or(0);
+    let name = params.name.unwrap_or_default();
+    ctx.db.remove_task(project_id, &name).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

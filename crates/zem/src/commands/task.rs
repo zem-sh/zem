@@ -22,7 +22,7 @@ pub enum TaskCommand {
         #[arg(long, short = 'p')]
         project_id: i32,
         name: String,
-        command: String,
+        script: String,
         #[arg(long)]
         description: Option<String>,
     },
@@ -32,7 +32,7 @@ pub enum TaskCommand {
         project_id: i32,
         name: String,
         #[arg(long)]
-        command: Option<String>,
+        script: Option<String>,
     },
     /// Remove a task
     Rm {
@@ -79,11 +79,11 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            let mut table = DockerTable::new(vec!["NAME", "COMMAND", "STATUS"]);
+            let mut table = DockerTable::new(vec!["NAME", "SCRIPT", "STATUS"]);
             for t in &items {
                 table.add_row(vec![
                     t["name"].as_str().unwrap_or("").to_string(),
-                    t["command"].as_str().unwrap_or("").to_string(),
+                    t["script"].as_str().unwrap_or("").to_string(),
                     t["status"].as_str().unwrap_or("").to_string(),
                 ]);
             }
@@ -96,26 +96,30 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
+            let task = body["data"]["items"]
+                .as_array()
+                .and_then(|items| items.first())
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
 
             if json {
-                println!("{}", serde_json::to_string(&body["data"])?);
+                println!("{}", serde_json::to_string(&task)?);
                 return Ok(());
             }
 
-            let t = &body["data"];
-            println!("Task: {}", t["name"].as_str().unwrap_or("").cyan());
-            println!("  Command: {}", t["command"].as_str().unwrap_or(""));
-            println!("  Status: {}", t["status"].as_str().unwrap_or(""));
+            println!("Task: {}", task["name"].as_str().unwrap_or("").cyan());
+            println!("  Script: {}", task["script"].as_str().unwrap_or(""));
+            println!("  Status: {}", task["status"].as_str().unwrap_or(""));
         }
 
         TaskCommand::Add {
             project_id,
             name,
-            command,
+            script,
             description,
         } => {
             let resp = client.post(format!("{}/api/task", url))
-                .json(&serde_json::json!({ "project_id": project_id, "name": name, "command": command, "description": description }))
+                .json(&serde_json::json!({ "project_id": project_id, "name": name, "script": script, "description": description }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
@@ -130,11 +134,11 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
         TaskCommand::Update {
             project_id,
             name,
-            command,
+            script,
         } => {
             let resp = client
                 .put(format!("{}/api/task?pid={}&name={}", url, project_id, name))
-                .json(&serde_json::json!({ "command": command }))
+                .json(&serde_json::json!({ "script": script }))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;

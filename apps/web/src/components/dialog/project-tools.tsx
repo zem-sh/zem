@@ -126,7 +126,7 @@ function TasksTab() {
             >
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium">{task.name}</div>
-                <div className="text-xs text-muted-foreground truncate">{task.command}</div>
+                <div className="text-xs text-muted-foreground truncate">{task.script.split('\n')[0]}</div>
                 {task.description && (
                   <div className="text-xs text-muted-foreground/70">{task.description}</div>
                 )}

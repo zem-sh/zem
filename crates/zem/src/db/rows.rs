@@ -73,9 +73,10 @@ pub(crate) fn task_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TaskMe
     let allowed_runners_str = row_text(row, 8)?;
     let allowed_runners: Vec<String> =
         serde_json::from_str(&allowed_runners_str).unwrap_or_default();
+    let schedule: crate::TaskSchedule = serde_json::from_str(&row_text(row, 9)?)?;
     Ok(TaskMeta {
         name: row_text(row, 0)?,
-        command: row_text(row, 1)?,
+        script: row_text(row, 1)?,
         description: row_text(row, 2)?,
         depends,
         status,
@@ -83,6 +84,7 @@ pub(crate) fn task_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TaskMe
         last_run_at,
         last_run_by,
         allowed_runners,
+        schedule,
     })
 }
 
@@ -97,9 +99,10 @@ pub(crate) fn task_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Task> {
     let allowed_runners_str = row_text(row, 9)?;
     let allowed_runners: Vec<String> =
         serde_json::from_str(&allowed_runners_str).unwrap_or_default();
+    let schedule: crate::TaskSchedule = serde_json::from_str(&row_text(row, 10)?)?;
     Ok(Task {
         name: row_text(row, 0)?,
-        command: row_text(row, 1)?,
+        script: row_text(row, 1)?,
         description: row_text(row, 2)?,
         depends,
         status,
@@ -108,6 +111,8 @@ pub(crate) fn task_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Task> {
         last_run_at,
         last_run_by,
         allowed_runners,
+        schedule,
+        schedule_user_id: row_text(row, 11)?,
     })
 }
 

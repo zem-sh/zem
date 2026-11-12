@@ -3,21 +3,21 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::reload::Layer as ReloadLayer;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::EnvFilter;
 
 use crate::addon_manager::AddonManager;
 use crate::api;
-use crate::api::addon_db::{self, AddonDbServiceImpl};
-use crate::api::context::{LogRecord, PresenceRegistry, MAX_CONCURRENT_TASKS};
 use crate::api::AppContext;
-use crate::task_runner::TaskRunner;
+use crate::api::addon_db::{self, AddonDbServiceImpl};
+use crate::api::context::{LogRecord, MAX_CONCURRENT_TASKS, PresenceRegistry};
 use crate::api::log_layer::BroadcastLayer;
-use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
+use crate::constant::paths::{DATABASE_FILE, get_admin_socket_path, get_log_file, get_pid_file};
 use crate::db::open_database;
 use crate::registry::Registry;
+use crate::task_runner::TaskRunner;
 use crate::types::UserRole;
 
 use super::{is_process_running, read_pid_file, write_pid_file, write_server_info};
@@ -263,15 +263,20 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         db: db.clone(),
         addon_manager: addon_manager.clone(),
         registry: registry.clone(),
-        task_runner: Arc::new(TaskRunner::new()),
+        task_runner: Arc::new(TaskRunner::new(event_tx.clone())),
         event_tx: event_tx.clone(),
         log_tx: log_tx.clone(),
         log_buffer: log_buffer.clone(),
         log_level_handle: log_level_handle.clone(),
         task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
         presence: PresenceRegistry::new(),
-        file_watcher: crate::file_watcher::FileWatcher::new(event_tx.clone(), addon_manager.clone()),
+        file_watcher: crate::file_watcher::FileWatcher::new(
+            event_tx.clone(),
+            addon_manager.clone(),
+        ),
     });
+
+    tokio::spawn(crate::task_scheduler::run(ctx.clone()));
 
     // Now create addon_db_service with addon_manager
     let addon_db_service = AddonDbServiceImpl::new(

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { motion } from 'motion/react'
+import { LoaderCircle } from 'lucide-react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import {
   SidebarGroup,
@@ -28,10 +29,6 @@ import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 function paneStatusColor(status: string) {
   switch (status) {
     case 'running': return 'text-green-500'
-    // Coding agents report `working` while actively working — cyan, distinct
-    // from a plain command's `running` green, so the agent's activity reads
-    // apart from a generic process at a glance.
-    case 'working': return 'text-cyan-500'
     // Agent waiting for user input (permission prompt, etc.).
     case 'blocked': return 'text-amber-500'
     // Completed work that has not been checked yet.
@@ -64,7 +61,7 @@ export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
 function paneDotColor(status: string) {
   switch (status) {
     case 'running': return 'bg-green-500'
-    case 'working': return 'bg-cyan-500'
+    case 'working': return 'bg-yellow-400'
     case 'blocked': return 'bg-amber-500'
     case 'done': return 'bg-violet-500'
     case 'success': return 'bg-blue-500'
@@ -105,7 +102,7 @@ export function PaneItem({
     <div
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className="relative -mx-2 mb-2"
+      className="relative  mb-2"
     >
       {isHovered && (
         <motion.div
@@ -146,8 +143,12 @@ export function PaneItem({
           {agent && <AgentStatusLine agent={agent} />}
         </div>
         <div className='relative z-10 flex items-center gap-1.5 px-1 h-full shrink-0 group-hover/pane:opacity-0'>
-          <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
-          {(pane.status === 'working' || pane.status === 'blocked' || pane.status === 'done') &&
+          {pane.status === 'working' ? (
+            <LoaderCircle className="size-3 shrink-0 animate-spin text-yellow-400" />
+          ) : (
+            <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
+          )}
+          {(pane.status === 'blocked' || pane.status === 'done') &&
             <span className={cn(
               'text-xs leading-none',
               paneStatusColor(pane.status)
@@ -435,7 +436,7 @@ function ProjectItem({
             if (!focusedTab) return null
             return (
               <div
-                className="relative flex flex-col  px-2"
+                className="relative flex flex-col  "
               >
                 {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
                 {focusedTab.tiles.flatMap((tile) =>

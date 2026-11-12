@@ -125,9 +125,14 @@ export interface LayoutSnapshot {
 }
 
 
+export type TaskSchedule =
+  | { type: 'manual' }
+  | { type: 'once'; run_at: string }
+  | { type: 'interval'; every_seconds: number; next_run_at: string }
+
 export interface Task {
   name: string
-  command: string
+  script: string
   description: string
   depends: string[]
   status: string
@@ -136,11 +141,12 @@ export interface Task {
   last_run_at: string | null
   last_run_by: string
   allowed_runners: string[]
+  schedule: TaskSchedule
 }
 
 export interface TaskMeta {
   name: string
-  command: string
+  script: string
   description: string
   depends: string[]
   status: string
@@ -148,6 +154,7 @@ export interface TaskMeta {
   last_run_at: string | null
   last_run_by: string
   allowed_runners: string[]
+  schedule: TaskSchedule
 }
 
 export interface TaskRun {
@@ -155,7 +162,7 @@ export interface TaskRun {
   project_id: number
   task_name: string
   status: string
-  exit_code: number
+  exit_code: number | null
   output: string
   started_at: string
   finished_at: string | null

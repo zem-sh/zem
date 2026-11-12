@@ -53,7 +53,10 @@ pub async fn list_variables(
             data: ListResponse { items: vec![var] },
         }))
     } else {
-        let vars = ctx.db.list_variables(pid, env).await?;
+        let vars = ctx
+            .db
+            .list_variables(pid, params.environment.as_deref())
+            .await?;
         Ok(Json(ApiResponse {
             data: ListResponse { items: vars },
         }))

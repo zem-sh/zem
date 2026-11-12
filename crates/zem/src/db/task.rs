@@ -1,4 +1,4 @@
-use crate::{Task, TaskMeta, TaskRun};
+use crate::{ScheduledTask, Task, TaskMeta, TaskRun, TaskSchedule};
 use anyhow::{Context, Result};
 use sqlx::Row;
 
@@ -9,7 +9,7 @@ use super::{task_from_row, task_meta_from_row, task_run_from_row, Database};
 impl Database {
     pub async fn list_tasks(&self, project_id: i32) -> Result<Vec<Task>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners FROM tasks WHERE project_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE project_id = ?1 ORDER BY name",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -23,7 +23,7 @@ impl Database {
 
     pub async fn list_task_meta(&self, project_id: i32) -> Result<Vec<TaskMeta>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners FROM tasks WHERE project_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners, schedule_json FROM tasks WHERE project_id = ?1 ORDER BY name",
         )
         .bind(project_id)
         .fetch_all(&self.pool)
@@ -37,7 +37,7 @@ impl Database {
 
     pub async fn get_task(&self, project_id: i32, name: &str) -> Result<Option<Task>> {
         let row = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners FROM tasks WHERE project_id = ?1 AND name = ?2",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE project_id = ?1 AND name = ?2",
         )
         .bind(project_id)
         .bind(name)
@@ -53,25 +53,57 @@ impl Database {
         &self,
         project_id: i32,
         name: &str,
-        command: &str,
+        script: &str,
         description: &str,
         depends: &[String],
         allowed_runners: &[String],
+        schedule: &TaskSchedule,
+        schedule_user_id: &str,
     ) -> Result<Task> {
         let depends_json = serde_json::to_string(depends)?;
         let runners_json = serde_json::to_string(allowed_runners)?;
+        let schedule_json = serde_json::to_string(schedule)?;
         let row = sqlx::query(
-            "INSERT INTO tasks (project_id, name, command, description, depends, allowed_runners) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(project_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners",
+            "INSERT INTO tasks (project_id, name, command, description, depends, allowed_runners, schedule_json, schedule_user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(project_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners, schedule_json = excluded.schedule_json, schedule_user_id = excluded.schedule_user_id RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id",
         )
         .bind(project_id)
         .bind(name)
-        .bind(command)
+        .bind(script)
         .bind(description)
         .bind(depends_json.as_str())
         .bind(runners_json.as_str())
+        .bind(schedule_json)
+        .bind(schedule_user_id)
         .fetch_one(&self.pool)
         .await?;
         task_from_row(&row).context("task not found after upsert")
+    }
+
+    pub async fn list_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>> {
+        let rows = sqlx::query("SELECT project_id, name, schedule_json, schedule_user_id FROM tasks WHERE schedule_json != '{\"type\":\"manual\"}'")
+            .fetch_all(&self.pool).await?;
+        rows.iter()
+            .map(|row| {
+                Ok(ScheduledTask {
+                    project_id: row.try_get(0)?,
+                    name: row.try_get(1)?,
+                    schedule: serde_json::from_str(&row.try_get::<String, _>(2)?)?,
+                    schedule_user_id: row.try_get(3)?,
+                })
+            })
+            .collect()
+    }
+
+    pub async fn replace_task_schedule(
+        &self,
+        task: &ScheduledTask,
+        schedule: &TaskSchedule,
+    ) -> Result<bool> {
+        let previous = serde_json::to_string(&task.schedule)?;
+        let next = serde_json::to_string(schedule)?;
+        let result = sqlx::query("UPDATE tasks SET schedule_json = ?1 WHERE project_id = ?2 AND name = ?3 AND schedule_json = ?4")
+            .bind(next).bind(task.project_id).bind(&task.name).bind(previous).execute(&self.pool).await?;
+        Ok(result.rows_affected() == 1)
     }
 
     pub async fn remove_task(&self, project_id: i32, name: &str) -> Result<()> {
@@ -156,6 +188,15 @@ impl Database {
         .bind(run_id)
         .execute(&self.pool)
         .await?;
+        Ok(())
+    }
+
+    pub async fn append_task_run_output(&self, run_id: i32, output: &str) -> Result<()> {
+        sqlx::query("UPDATE task_runs SET output = output || ?1 WHERE id = ?2")
+            .bind(output)
+            .bind(run_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

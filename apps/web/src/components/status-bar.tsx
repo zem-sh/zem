@@ -19,6 +19,7 @@ import type { Environment } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
+import { TaskStatusMenu } from '@/components/task-status-menu'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -182,6 +183,7 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {projectId !== undefined && <TaskStatusMenu key={projectId} projectId={projectId} />}
         {statusBarLeftItems.map((item) => (
           <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}

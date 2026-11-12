@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Plus, MoreHorizontal, Check } from 'lucide-react'
@@ -10,7 +9,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { DialogSection, DialogRow, DialogSeparator } from '../shared'
+import { DialogSection } from '../shared'
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
 
 interface EnvironmentsTabProps {
   environments: Environment[]
@@ -21,124 +22,70 @@ interface EnvironmentsTabProps {
   onSetActive: (id: number) => void
 }
 
-export function EnvironmentsTab({
-  environments,
-  activeEnvironmentId,
-  loading,
-  onAdd,
-  onDelete,
-  onSetActive,
-}: EnvironmentsTabProps) {
+export function EnvironmentsTab({ environments, activeEnvironmentId, loading, onAdd, onDelete, onSetActive }: EnvironmentsTabProps) {
   const [showForm, setShowForm] = useState(false)
+  const [name, setName] = useState('')
 
-  const form = useForm({
-    defaultValues: {
-      name: '',
-    },
-    onSubmit: async ({ value }) => {
-      if (!value.name.trim()) return
-      onAdd(value.name.trim())
-      form.reset()
-      setShowForm(false)
-    },
-  })
+  const closeForm = () => {
+    setShowForm(false)
+    setName('')
+  }
 
-  if (loading) {
-    return <div className="p-4 text-center text-muted-foreground text-xs">Loading environments...</div>
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const cleanName = name.trim()
+    if (!cleanName) return
+    onAdd(cleanName)
+    closeForm()
   }
 
   return (
-    <div className="space-y-2">
-      <DialogSection title="ENVIRONMENTS">
-        {environments.length === 0 && (
-          <p className="text-xs text-muted-foreground p-2">No environments configured.</p>
-        )}
-        {environments.map((env, i) => (
-          <div key={env.id}>
-            {i > 0 && <DialogSeparator />}
-            <DialogRow
-              label={env.name}
-              description={env.id === activeEnvironmentId ? 'Active' : ''}
-            >
-              <div className="flex items-center gap-1">
-                {env.id === activeEnvironmentId && (
-                  <Check className="size-3.5 text-green-500 mr-1" />
-                )}
-                <span className="text-[10px] text-muted-foreground mr-2">{timeAgo(env.updated_at)}</span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger>
-                    <Button variant="ghost" size="icon-xs">
-                      <MoreHorizontal className="size-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {env.id !== activeEnvironmentId && (
-                      <DropdownMenuItem onClick={() => onSetActive(env.id)}>
-                        Set as Active
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </DialogRow>
+    <>
+      <DialogSection
+        title="ENVIRONMENTS"
+        description="Manage where your project variables are available."
+        loading={loading}
+        actions={<Button onClick={() => setShowForm(true)} variant="outline">Add Environment</Button>}
+      >
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="grid grid-cols-[minmax(140px,1fr)_100px_120px_36px] gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <span>Name</span><span>Status</span><span>Updated</span><span />
+        </div>
+        {environments.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+            <p className="text-sm font-medium">No environments yet</p>
+            <p className="text-xs text-muted-foreground">Create an environment to organize project variables.</p>
+            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><Plus /> Add Environment</Button>
           </div>
-        ))}
-      </DialogSection>
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => setShowForm(!showForm)} className="gap-1.5">
-          <Plus className="size-3.5" /> Add Environment
-        </Button>
+        ) : environments.map(env => {
+          const active = env.id === activeEnvironmentId
+          return <div key={env.id} className="grid grid-cols-[minmax(140px,1fr)_100px_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+            <span className="truncate font-mono text-xs">{env.name}</span>
+            <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>{active && <Check className="size-3.5" />}{active ? 'Active' : '—'}</span>
+            <span className="text-[11px] text-muted-foreground">{timeAgo(env.updated_at)}</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {!active && <DropdownMenuItem onClick={() => onSetActive(env.id)}>Set as Active</DropdownMenuItem>}
+                <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        })}
       </div>
-
-      {showForm && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            form.handleSubmit()
-          }}
-          className="bg-background p-4 gap-4 rounded-2xl space-y-2 flex"
-        >
-          <div className="flex-1 space-y-4">
-            <div className="flex items-center justify-between">
-              <span>Name</span>
-              <form.Field
-                name="name"
-                children={(field) => (
-                  <Input
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="e.g. staging, production"
-                    className="w-45 font-mono text-xs"
-                    autoFocus
-                  />
-                )}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2 bg-background justify-end">
-            <Button
-              type="button"
-              className="w-32"
-              variant="outline"
-              onClick={() => { setShowForm(false); form.reset() }}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              className="w-32"
-              disabled={!form.state.values.name.trim()}
-            >
-              Create
-            </Button>
-          </div>
-        </form>
-      )}
-    </div>
+      </DialogSection>
+      <Dialog open={showForm} onOpenChange={open => { if (!open) closeForm() }}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogTitle>Create Environment</DialogTitle>
+          <form onSubmit={submit} className="space-y-3">
+            <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="e.g. staging" className="font-mono" /></Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="flex-1" disabled={!name.trim()}>Create</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

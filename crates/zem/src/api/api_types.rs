@@ -4,7 +4,7 @@ use utoipa::ToSchema;
 // ─── Validation Constants ───────────────────────────────────────────────
 
 pub const MAX_NAME_LEN: usize = 256;
-pub const MAX_COMMAND_LEN: usize = 8192;
+pub const MAX_SCRIPT_LEN: usize = 8192;
 pub const MAX_DESCRIPTION_LEN: usize = 4096;
 pub const MAX_VALUE_LEN: usize = 65536;
 pub const MAX_BODY_LEN: usize = 16384;
@@ -19,14 +19,14 @@ pub fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn validate_command(cmd: &str) -> Result<(), String> {
-    if cmd.is_empty() {
-        return Err("command must not be empty".into());
+pub fn validate_script(script: &str) -> Result<(), String> {
+    if script.trim().is_empty() {
+        return Err("script must not be empty".into());
     }
-    if cmd.len() > MAX_COMMAND_LEN {
+    if script.len() > MAX_SCRIPT_LEN {
         return Err(format!(
-            "command exceeds maximum length of {}",
-            MAX_COMMAND_LEN
+            "script exceeds maximum length of {}",
+            MAX_SCRIPT_LEN
         ));
     }
     Ok(())
@@ -116,19 +116,23 @@ pub struct UpdatePaneBody {
 
 #[derive(Deserialize, ToSchema)]
 pub struct AddTaskBody {
+    pub project_id: i32,
     pub name: String,
-    pub command: String,
+    pub script: String,
     pub description: Option<String>,
     pub depends: Option<Vec<String>>,
     pub allowed_runners: Option<Vec<String>>,
+    #[serde(default)]
+    pub schedule: crate::TaskSchedule,
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateTaskBody {
-    pub command: Option<String>,
+    pub script: Option<String>,
     pub description: Option<String>,
     pub depends: Option<Vec<String>>,
     pub allowed_runners: Option<Vec<String>>,
+    pub schedule: Option<crate::TaskSchedule>,
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -135,7 +135,7 @@ pub async fn build_preset_project(
     let mut preset_envs = Vec::new();
     for env in &environments {
         let vars = db
-            .list_variables(project.id, &env.name)
+            .list_variables(project.id, Some(env.name.as_str()))
             .await
             .unwrap_or_default();
         preset_envs.push(PresetEnvironment {
@@ -155,7 +155,7 @@ pub async fn build_preset_project(
         .iter()
         .map(|t| PresetTask {
             name: t.name.clone(),
-            command: t.command.clone(),
+            script: t.script.clone(),
             description: t.description.clone(),
             depends: serde_json::to_string(&t.depends).unwrap_or_default(),
         })
@@ -406,10 +406,12 @@ pub async fn create_project_from_preset(
         db.upsert_task(
             project.id,
             &preset_task.name,
-            &preset_task.command,
+            &preset_task.script,
             &preset_task.description,
             &depends,
             &Vec::new(),
+            &crate::TaskSchedule::Manual,
+            "",
         )
         .await?;
     }

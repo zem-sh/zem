@@ -9,12 +9,14 @@ import { useLayoutStore } from '@/store/layout-store'
 import { invalidateQueries } from '@/lib/queries'
 import { projectApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
+import type { TaskSchedule } from '@/lib/api/types'
 
 interface TaskDef {
   name: string
-  command: string
+  script: string
   description: string
   depends: string[]
+  schedule: TaskSchedule
 }
 
 interface EnvVar {
@@ -87,10 +89,10 @@ export function ProjectSettingsDialog({
   }, [open, projectId, environments])
 
   useEffect(() => {
-    if (open && projectId && selectedEnvName) {
+    if (open && projectId) {
       loadEnvVars()
     }
-  }, [open, projectId, selectedEnvName])
+  }, [open, projectId])
 
   const loadTasks = async () => {
     setLoadingTasks(true)
@@ -99,9 +101,10 @@ export function ProjectSettingsDialog({
       const items = await tasksApi.list(projectId)
       setTasks(items.map((t: any) => ({
         name: t.name,
-        command: t.command,
+        script: t.script,
         description: t.description,
         depends: t.depends,
+        schedule: t.schedule,
       })))
     } catch {
       setTasks([])
@@ -137,7 +140,7 @@ export function ProjectSettingsDialog({
     setLoadingEnv(true)
     try {
       const { envApi } = await import('@/lib/api')
-      const items = await envApi.list(projectId, selectedEnvName)
+      const items = await envApi.list(projectId)
       setEnvVars(items)
     } catch {
       setEnvVars([])
@@ -146,15 +149,10 @@ export function ProjectSettingsDialog({
     }
   }
 
-  const addTask = async () => {
-    const newTask: TaskDef = { name: '', command: '', description: '', depends: [] }
-    setTasks([...tasks, newTask])
-  }
-
-  const updateTask = async (idx: number, task: TaskDef) => {
-    const newTasks = [...tasks]
-    newTasks[idx] = task
-    setTasks(newTasks)
+  const addTask = async (task: TaskDef) => {
+    const { tasksApi } = await import('@/lib/api')
+    await tasksApi.add(projectId, task.name, task.script, task.description, task.depends, task.schedule)
+    await loadTasks()
   }
 
   const removeTask = async (idx: number) => {
@@ -168,15 +166,18 @@ export function ProjectSettingsDialog({
     }
   }
 
-  const saveTask = async (idx: number) => {
-    const task = tasks[idx]
-    if (!task.name.trim() || !task.command.trim()) return
-    try {
-      const { tasksApi } = await import('@/lib/api')
-      await tasksApi.add(projectId, task.name, task.command, task.description, task.depends)
-    } catch (e) {
-      console.error('Failed to save task:', e)
-    }
+  const saveTask = async (idx: number, task: TaskDef) => {
+    if (!task.name.trim() || !task.script.trim()) return
+    const previous = tasks[idx]
+    const { tasksApi } = await import('@/lib/api')
+    await tasksApi.add(projectId, task.name, task.script, task.description, task.depends, task.schedule)
+    if (previous && previous.name !== task.name) await tasksApi.remove(projectId, previous.name)
+    await loadTasks()
+  }
+
+  const runTask = async (name: string) => {
+    const { tasksApi } = await import('@/lib/api')
+    await tasksApi.run(projectId, name)
   }
 
   const addEnvironment = async (name: string) => {
@@ -214,11 +215,11 @@ export function ProjectSettingsDialog({
     }
   }
 
-  const addEnvVar = async (key: string, value: string, environment: string) => {
+  const addEnvVar = async (key: string, value: string, environments: string[]) => {
     try {
       const { envApi } = await import('@/lib/api')
-      await envApi.set(projectId, key, value, environment)
-      loadEnvVars()
+      await Promise.all(environments.map(environment => envApi.set(projectId, key, value, environment)))
+      await loadEnvVars()
     } catch (e) {
       console.error('Failed to add env var:', e)
     }
@@ -241,12 +242,16 @@ export function ProjectSettingsDialog({
     }
   }
 
-  const saveEnvVar = async (idx: number) => {
-    const v = envVars[idx]
+  const saveEnvVar = async (idx: number, v: EnvVar) => {
     if (!v.key.trim()) return
     try {
       const { envApi } = await import('@/lib/api')
+      const previous = envVars[idx]
+      if (previous && (previous.key !== v.key || previous.environment !== v.environment)) {
+        await envApi.remove(projectId, previous.key, previous.environment)
+      }
       await envApi.set(projectId, v.key, v.value, v.environment)
+      await loadEnvVars()
     } catch (e) {
       console.error('Failed to save env var:', e)
     }
@@ -286,9 +291,9 @@ export function ProjectSettingsDialog({
               tasks={tasks}
               loading={loadingTasks}
               onAdd={addTask}
-              onUpdate={updateTask}
               onRemove={removeTask}
               onSave={saveTask}
+              onRun={runTask}
             />
           )}
           {tab === 'environments' && (
@@ -302,22 +307,7 @@ export function ProjectSettingsDialog({
             />
           )}
           {tab === 'variables' && (
-            <div className="space-y-4">
-              {environments.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Environment:</span>
-                  <select
-                    value={selectedEnvName}
-                    onChange={e => setSelectedEnvName(e.target.value)}
-                    className="text-xs px-2 py-1 bg-input border border-border rounded"
-                  >
-                    {environments.map(env => (
-                      <option key={env.id} value={env.name}>{env.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {selectedEnvName ? (
+            environments.length > 0 ? (
                 <EnvVarsTab
                   vars={envVars}
                   loading={loadingEnv}
@@ -326,11 +316,11 @@ export function ProjectSettingsDialog({
                   onRemove={removeEnvVar}
                   onSave={saveEnvVar}
                   environment={selectedEnvName}
+                  environments={environments.map(env => env.name)}
                 />
               ) : (
                 <p className="text-xs text-muted-foreground p-2">Create an environment first.</p>
-              )}
-            </div>
+              )
           )}
         </div>
       </DialogContent>

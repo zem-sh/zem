@@ -1,16 +1,30 @@
-import { useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Plus, MoreHorizontal } from 'lucide-react'
+import { Plus, MoreHorizontal, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { timeAgo } from '@/lib/api'
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from '@/components/ui/combobox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { DialogSection, DialogRow, DialogSeparator } from '../shared'
+import { DialogSection } from '../shared'
 
 interface EnvVar {
   key: string
@@ -23,175 +37,171 @@ interface EnvVar {
 interface EnvVarsTabProps {
   vars: EnvVar[]
   loading: boolean
-  onAdd: (key: string, value: string, environment: string) => void
+  onAdd: (key: string, value: string, environments: string[]) => void | Promise<void>
   onUpdate: (idx: number, v: EnvVar) => void
   onRemove: (idx: number) => void
-  onSave: (idx: number) => void
+  onSave: (idx: number, v: EnvVar) => void | Promise<void>
   environment?: string
+  environments?: string[]
 }
 
-export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, environment = 'development' }: EnvVarsTabProps) {
+export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, environment = 'development', environments = [] }: EnvVarsTabProps) {
+  const defaultEnvironment = environments.includes(environment) ? environment : environments[0] ?? environment
   const [showForm, setShowForm] = useState(false)
   const [editingIdx, setEditingIdx] = useState<number | null>(null)
-
-  const form = useForm({
-    defaultValues: {
-      key: '',
-      value: '',
-      environment: environment,
-    },
-    onSubmit: async ({ value }) => {
-      if (!value.key.trim()) return
-      if (editingIdx !== null) {
-        const original = vars[editingIdx]
-        onUpdate(editingIdx, {
-          key: value.key,
-          value: value.value,
-          environment: value.environment,
-          created_at: original.created_at,
-          updated_at: original.updated_at,
-        })
-        onSave(editingIdx)
-      } else {
-        onAdd(value.key, value.value, value.environment)
-      }
-      closeForm()
-    },
-  })
-
-  const openAdd = () => {
-    setEditingIdx(null)
-    form.reset()
-    form.setFieldValue('environment', environment)
-    setShowForm(true)
-  }
-
-  const openEdit = (idx: number, v: EnvVar) => {
-    setEditingIdx(idx)
-    form.setFieldValue('key', v.key)
-    form.setFieldValue('value', v.value)
-    form.setFieldValue('environment', v.environment)
-    setShowForm(true)
-  }
+  const [key, setKey] = useState('')
+  const [value, setValue] = useState('')
+  const [formEnvironment, setFormEnvironment] = useState(defaultEnvironment)
+  const [formEnvironments, setFormEnvironments] = useState<Set<string>>(() => new Set([defaultEnvironment]))
+  const [secret, setSecret] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
+  const [environmentFilter, setEnvironmentFilter] = useState('all')
+  const environmentAnchor = useComboboxAnchor()
+  const visibleVars = environmentFilter === 'all' ? vars : vars.filter(variable => variable.environment === environmentFilter)
 
   const closeForm = () => {
     setShowForm(false)
     setEditingIdx(null)
-    form.reset()
+    setKey('')
+    setValue('')
+    setFormEnvironment(defaultEnvironment)
+    setFormEnvironments(new Set([defaultEnvironment]))
   }
 
-  if (loading) {
-    return <div className="p-4 text-center text-muted-foreground text-xs">Loading environment variables...</div>
+  const openAdd = () => {
+    setEditingIdx(null)
+    setKey('')
+    setValue('')
+    setFormEnvironment(defaultEnvironment)
+    setFormEnvironments(new Set([defaultEnvironment]))
+    setShowForm(true)
+  }
+
+  const openEdit = (idx: number, variable: EnvVar) => {
+    setEditingIdx(idx)
+    setKey(variable.key)
+    setValue(variable.value)
+    setFormEnvironment(variable.environment)
+    setShowForm(true)
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const cleanKey = key.trim()
+    if (!cleanKey || saving || (editingIdx === null && formEnvironments.size === 0)) return
+    setSaving(true)
+    try {
+      if (editingIdx === null) {
+        await onAdd(cleanKey, value, [...formEnvironments])
+      } else {
+        const original = vars[editingIdx]
+        const updated = { ...original, key: cleanKey, value, environment: formEnvironment }
+        onUpdate(editingIdx, updated)
+        await onSave(editingIdx, updated)
+      }
+      closeForm()
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <div className="space-y-2">
-      <DialogSection title="ENVIRONMENT VARIABLES">
-        {vars.length === 0 && (
-          <p className="text-xs text-muted-foreground p-2">No environment variables configured.</p>
-        )}
-        {vars.map((v, i) => (
-          <div key={i}>
-            {i > 0 && <DialogSeparator />}
-            <DialogRow label={v.key} description={`${v.value} — ${v.environment}`}>
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] text-muted-foreground mr-2">{timeAgo(v.updated_at)}</span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger>
-                    <Button variant="ghost" size="icon-xs">
-                      <MoreHorizontal className="size-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openEdit(i, v)}>
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onRemove(i)} className="text-destructive">
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </DialogRow>
+    <>
+      <DialogSection
+        title="ENVIRONMENT VARIABLES"
+        description="Values available to this project."
+        loading={loading}
+        actions={<>
+          <Select value={environmentFilter} onValueChange={value => setEnvironmentFilter(String(value ?? 'all'))}>
+            <SelectTrigger size="sm" style={{ height: 28, minHeight: 28 }} className="w-36 rounded-md border border-border bg-background py-0 pl-3 pr-1.5 text-xs/relaxed"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All environments</SelectItem>
+              {environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button onClick={openAdd} variant="outline">Add Variable</Button>
+        </>}
+      >
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <span>Name</span><span>Value</span><span>Environment</span><span />
+        </div>
+        {visibleVars.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+            <KeyRound className="size-5 text-muted-foreground" />
+            <p className="text-sm font-medium">No variables yet</p>
+            <p className="text-xs text-muted-foreground">Add a variable to make it available to this project.</p>
+            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><Plus /> Add Variable</Button>
           </div>
-        ))}
-      </DialogSection>
-      <div>
-        <Button variant="ghost" size="sm" onClick={openAdd} className="gap-1.5">
-          <Plus className="size-3.5" /> Add Variable
-        </Button>
+        ) : visibleVars.map(variable => {
+          const idx = vars.indexOf(variable)
+          return (
+          <div key={`${variable.environment}:${variable.key}`} className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+            <span className="truncate font-mono text-xs">{variable.key}</span>
+            <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
+              <span className="truncate">{!variable.value ? <span className="italic">Empty</span> : revealed.has(`${variable.environment}:${variable.key}`) ? variable.value : '••••••••••••'}</span>
+              {variable.value && <button type="button" aria-label={revealed.has(`${variable.environment}:${variable.key}`) ? 'Hide value' : 'Show value'} onClick={() => setRevealed(current => { const next = new Set(current); const id = `${variable.environment}:${variable.key}`; next.has(id) ? next.delete(id) : next.add(id); return next })} className="shrink-0 text-muted-foreground hover:text-foreground">{revealed.has(`${variable.environment}:${variable.key}`) ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}</button>}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">{variable.environment}</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => openEdit(idx, variable)}>Edit</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          )
+        })}
       </div>
-
-      {showForm && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            form.handleSubmit()
-          }}
-          className="bg-background p-4 gap-4 rounded-2xl space-y-2 flex"
-        >
-          <div className="flex-1 space-y-4">
-            <div className="flex items-center justify-between">
-              <span>Key</span>
-              <form.Field
-                name="key"
-                children={(field) => (
-                  <Input
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="e.g. DATABASE_URL"
-                    className="w-45 font-mono text-xs"
-                  />
-                )}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Value</span>
-              <form.Field
-                name="value"
-                children={(field) => (
-                  <Input
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="e.g. postgres://localhost:5432/mydb"
-                    className="w-45 font-mono text-xs"
-                  />
-                )}
-              />
-            </div>
-          </div>
-          <div className="flex-1 gap-4 flex flex-col justify-between">
-            <div className="flex flex-col gap-2">
-              <span>Environment</span>
-              <form.Field
-                name="environment"
-                children={(field) => (
-                  <Input
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="e.g. development"
-                    className="w-45"
-                  />
-                )}
-              />
-            </div>
-            <div className="flex gap-2 bg-background justify-end">
-              <Button type="button" className="w-32" variant="outline" onClick={closeForm}>Cancel</Button>
-              <Button
-                type="submit"
-                className="w-32"
-                disabled={!form.state.values.key.trim()}
-              >
-                Save
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
-    </div>
+      {!loading && visibleVars.length > 0 && <p className="text-[10px] text-muted-foreground">{visibleVars.length} {visibleVars.length === 1 ? 'variable' : 'variables'} · updated {timeAgo(visibleVars.reduce((latest, item) => item.updated_at > latest ? item.updated_at : latest, visibleVars[0].updated_at))}</p>}
+      </DialogSection>
+      <Dialog open={showForm} onOpenChange={open => { if (!open) closeForm() }}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogTitle>{editingIdx === null ? 'Add Environment Variable' : 'Edit Environment Variable'}</DialogTitle>
+          <form onSubmit={submit} className="space-y-3">
+            <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={key} onChange={event => setKey(event.target.value)} placeholder="e.g. DATABASE_URL" className="font-mono" /></Field>
+            <Field>
+              <FieldLabel>Value</FieldLabel>
+              <div className="relative"><Input type={secret ? 'password' : 'text'} value={value} onChange={event => setValue(event.target.value)} placeholder="Enter a value" className="pr-9 font-mono" /><button type="button" aria-label={secret ? 'Show value' : 'Hide value'} onClick={() => setSecret(!secret)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{secret ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</button></div>
+            </Field>
+            {editingIdx === null ? (
+              <Field>
+                <FieldLabel>Environments</FieldLabel>
+                <Combobox
+                  multiple
+                  autoHighlight
+                  items={environments}
+                  value={[...formEnvironments]}
+                  onValueChange={values => setFormEnvironments(new Set(values as string[]))}
+                >
+                  <ComboboxChips ref={environmentAnchor} style={{ minHeight: 32, maxHeight: 96 }} className="w-full min-w-0 flex-wrap overflow-y-auto rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50 md:text-sm dark:bg-input/30">
+                    <ComboboxValue>
+                      {(values) => <>
+                        {values.map((selected: string) => <ComboboxChip key={selected} className="h-auto max-w-full truncate py-0.5">{selected}</ComboboxChip>)}
+                        <ComboboxChipsInput placeholder="Select environments" className="h-7 min-w-16 text-sm" />
+                      </>}
+                    </ComboboxValue>
+                  </ComboboxChips>
+                  <ComboboxContent anchor={environmentAnchor}>
+                    <ComboboxEmpty>No environments found.</ComboboxEmpty>
+                    <ComboboxList>
+                      {item => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+              </Field>
+            ) : (
+              <Field><FieldLabel>Environment</FieldLabel><Select value={formEnvironment} onValueChange={selected => setFormEnvironment(String(selected ?? ''))}><SelectTrigger style={{ height: 32, minHeight: 32 }} className="w-full rounded-lg border border-input bg-background px-2.5 py-0 text-sm"><SelectValue /></SelectTrigger><SelectContent>{environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></Field>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="flex-1" disabled={!key.trim() || saving || (editingIdx === null && formEnvironments.size === 0)}>{saving ? 'Saving…' : 'Save'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

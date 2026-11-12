@@ -9,10 +9,10 @@ impl Database {
     pub async fn list_variables(
         &self,
         project_id: i32,
-        environment: &str,
+        environment: Option<&str>,
     ) -> Result<Vec<Variable>> {
         let rows = sqlx::query(
-            "SELECT e.key, e.value, en.name, e.created_at, e.updated_at FROM env e JOIN environments en ON e.environment_id = en.id WHERE en.project_id = ?1 AND en.name = ?2 ORDER BY e.key",
+            "SELECT e.key, e.value, en.name, e.created_at, e.updated_at FROM env e JOIN environments en ON e.environment_id = en.id WHERE en.project_id = ?1 AND (?2 IS NULL OR en.name = ?2) ORDER BY en.name, e.key",
         )
         .bind(project_id)
         .bind(environment)
@@ -104,7 +104,7 @@ impl Database {
         project_id: i32,
         environment: &str,
     ) -> Result<std::collections::HashMap<String, String>> {
-        let vars = self.list_variables(project_id, environment).await?;
+        let vars = self.list_variables(project_id, Some(environment)).await?;
         let map = vars.into_iter().map(|v| (v.key, v.value)).collect();
         Ok(map)
     }

@@ -47,9 +47,11 @@ pub use context::AppContext;
         project::set_focused_tab,
         task::list_tasks,
         task::add_task,
+        task::update_task,
         task::run_task,
         task::list_task_runs,
         task::get_task_run,
+        task::remove_task,
         tab::list_tabs,
         tab::create_tab,
         tab::update_tab,
@@ -108,7 +110,10 @@ pub use context::AppContext;
 )]
 struct ApiDoc;
 
-pub async fn serve(ctx: Arc<AppContext>, addr: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn serve(
+    ctx: Arc<AppContext>,
+    addr: &str,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr: std::net::SocketAddr = addr.parse()?;
     // The context is shared with the addon DB service (see start.rs) so addon
     // RPCs like `close_pane` run against the same state as the HTTP API.

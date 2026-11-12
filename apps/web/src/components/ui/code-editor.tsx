@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter } from '@codemirror/view'
-import { EditorState } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, placeholder as editorPlaceholder } from '@codemirror/view'
+import { EditorState, StateEffect } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, foldGutter } from '@codemirror/language'
 import { oneDark } from '@codemirror/theme-one-dark'
+import { languages } from '@codemirror/language-data'
 
 interface CodeEditorProps {
   value: string
@@ -18,6 +19,7 @@ interface CodeEditorProps {
 export function CodeEditor({
   value,
   onChange,
+  language,
   placeholder,
   readOnly = false,
   className = '',
@@ -48,7 +50,7 @@ export function CodeEditor({
             onChange(update.state.doc.toString())
           }
         }),
-        placeholder ? EditorView.contentAttributes.of({ 'aria-placeholder': placeholder }) : [],
+        placeholder ? editorPlaceholder(placeholder) : [],
       ],
     })
 
@@ -59,10 +61,23 @@ export function CodeEditor({
 
     viewRef.current = view
 
-    return () => {
-      view.destroy()
+    const languageDescription = language && languages.find(description =>
+      description.name.toLowerCase() === language.toLowerCase() ||
+      description.alias.some(alias => alias.toLowerCase() === language.toLowerCase())
+    )
+    let destroyed = false
+    if (languageDescription) {
+      void languageDescription.load().then(support => {
+        if (!destroyed) view.dispatch({ effects: StateEffect.appendConfig.of(support) })
+      })
     }
-  }, [])
+
+    return () => {
+      destroyed = true
+      view.destroy()
+      if (viewRef.current === view) viewRef.current = null
+    }
+  }, [language])
 
   useEffect(() => {
     const view = viewRef.current

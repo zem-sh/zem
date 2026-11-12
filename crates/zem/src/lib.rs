@@ -13,6 +13,7 @@ pub mod resolver;
 pub mod shell_integration;
 pub mod table;
 pub mod task_runner;
+pub mod task_scheduler;
 pub mod types;
 pub mod util;
 
