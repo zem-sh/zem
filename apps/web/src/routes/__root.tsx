@@ -17,7 +17,7 @@ import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { useConnectionStore, loadWorkspaceIntoStore } from '@/store/connection-store';
 import { initializeKeybindings } from '@/lib/keybinding-init';
-import { getConfig } from '@/lib/config';
+import { needsOnboarding } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 
@@ -26,9 +26,7 @@ export function RootLayout() {
   const isEmpty = !activeWorkspace
   const zen = useZenModeStore(s => s.zen)
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
-  const [onboardingOpen, setOnboardingOpen] = useState(
-    () => !getConfig().general.onboardingComplete
-  )
+  const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding())
   const { data: activeWorkspaceData } = useWorkspace(
     !isEmpty ? activeWorkspace!.workspaceId : undefined
   )
@@ -89,7 +87,7 @@ export function RootLayout() {
   }
 
   return (
-    <div className='relative w-full flex h-dvh backdrop-blur-sm overflow-hidden'>
+    <div className='relative w-full flex h-[var(--app-vh)] backdrop-blur-sm overflow-hidden'>
       {!isEmpty && !zen && <AppSidebar />}
       <div className="relative z-30 flex-1 min-w-0 h-full">
         {isEmpty ? <WelcomeScreen /> : <Index />}

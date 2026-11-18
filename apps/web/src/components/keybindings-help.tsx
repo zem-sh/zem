@@ -61,7 +61,7 @@ export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenC
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl h-[70vh] overflow-hidden flex flex-col p-0 gap-0 bg-background" showCloseButton>
+      <DialogContent className="sm:max-w-4xl h-[calc(70vh/var(--app-zoom))] overflow-hidden flex flex-col p-0 gap-0 bg-background" showCloseButton>
         <DialogTitle className="sr-only">Keybindings</DialogTitle>
         <div className="flex items-center gap-2 p-4 shrink-0">
           <h2 className="text-sm font-semibold">Keyboard Shortcuts</h2>

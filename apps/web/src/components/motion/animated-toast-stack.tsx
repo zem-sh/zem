@@ -284,7 +284,7 @@ export function AnimatedToastStack({
       aria-live="polite"
       aria-atomic="false"
       className={cn(
-        "pointer-events-none flex w-[calc(100vw-2rem)] max-w-sm gap-2",
+        "pointer-events-none flex w-[calc(var(--app-vw)-2rem)] max-w-sm gap-2",
         isBottom ? "flex-col-reverse" : "flex-col",
         resolvedPlacement === "fixed" && "fixed z-[90]",
         resolvedPlacement === "absolute" && "absolute z-20",

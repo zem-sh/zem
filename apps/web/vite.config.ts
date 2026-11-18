@@ -67,7 +67,17 @@ export default defineConfig({
     // serving the stale prebundle. Let Vite serve it as source instead — the
     // app imports it at boot, so loading an extension adds no new discovery,
     // and app + extension still resolve the same module instance.
-    include: SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane'),
+    //
+    // The host bridge packages are only reached through dynamic imports, so
+    // Vite's startup scan misses them; without this, the first `invoke()`
+    // resolves to an unoptimized URL (HTTP 504) and the desktop app loses its
+    // config, connection and dialog bridge until the dev server restarts.
+    include: [
+      ...SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane'),
+      '@tauri-apps/api/core',
+      '@tauri-apps/plugin-dialog',
+      '@tauri-apps/plugin-notification',
+    ],
   },
   clearScreen: false,
   build: {

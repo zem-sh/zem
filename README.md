@@ -30,7 +30,9 @@ Serve the web client on port 8080:
 docker run -d --name zem-web -p 8080:8080 ghcr.io/zem-sh/zem-web:latest
 ```
 
-Open the web client and add the server using its reachable address, such as `http://localhost:50051`. For internet-facing use, put both services behind HTTPS and configure the client with the server's HTTPS address. The server accepts connections from independent clients; the web container only serves static files and does not proxy or own server state.
+Open the web client and add the server using its reachable address, such as `http://localhost:50051`. The server accepts connections from independent clients; the web container only serves static files and does not proxy or own server state.
+
+The server listens on loopback by default and its only credential is a user UUID, so do not expose the port directly. To reach it from another machine, put an encrypted tunnel in front of it — [tailcat](https://tailscale.com/tailcat) or `tailscale serve` — as described in the [remote access docs](apps/docs-ai/content/docs/server/remote-access.mdx).
 
 ## Local builds
 

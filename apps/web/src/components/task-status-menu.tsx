@@ -252,7 +252,7 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
                 const element = event.currentTarget
                 followOutput.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48
               }}
-              className="h-[min(52vh,480px)] min-h-48 overflow-auto px-2 py-1 pr-12 font-mono text-[11px] leading-5 text-[#d4d4d8] scrollbar-thin"
+              className="h-[min(calc(52vh/var(--app-zoom)),480px)] min-h-48 overflow-auto px-2 py-1 pr-12 font-mono text-[11px] leading-5 text-[#d4d4d8] scrollbar-thin"
               style={{ backgroundColor: '#0b0d10' }}
             >
               {selectedRun?.output ? (

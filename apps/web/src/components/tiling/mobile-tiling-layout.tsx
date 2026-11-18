@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { Pane, Project } from '@/store/layout-store'
 import { computePaneLayout, getColumnPanes, type DragInfo, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { getActiveColumns, getActivePanes } from '@/store/layout-store'
 import { PaneItem } from './pane-item'
+import { PaneResizeHandle } from './pane-resize-handle'
 
 /**
  * Narrow-viewport presentation of a tiled project.
@@ -19,8 +20,8 @@ export function MobileTilingLayout({
   theme,
   appTheme,
   drag,
-  showHeader,
   onContextMenu,
+  onPaneResizeStart,
   onFocus,
   viewer,
 }: {
@@ -29,8 +30,8 @@ export function MobileTilingLayout({
   theme: PaneTheme
   appTheme: PaneAppTheme
   drag: DragInfo
-  showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
+  onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
@@ -84,27 +85,38 @@ export function MobileTilingLayout({
               data-mobile-column={column.id}
               className="flex h-full w-full shrink-0 snap-start snap-always flex-col overflow-y-auto overscroll-contain"
             >
-              {columnPanes.map(pane => {
+              {columnPanes.map((pane, index) => {
                 const pos = layout.get(pane.id)
                 if (!pos) return null
                 return (
-                  <PaneItem
-                    key={pane.id}
-                    pane={pane}
-                    pos={pos}
-                    wsId={project.id}
-                    isActive
-                    isFocused={pane.id === focusedPaneId}
-                    theme={theme}
-                    appTheme={appTheme}
-                    drag={drag}
-                    showHeader={showHeader}
-                    stacked
-                    onContextMenu={onContextMenu}
-                    onPaneResizeStart={() => {}}
-                    onFocus={onFocus}
-                    viewer={viewer}
-                  />
+                  <Fragment key={pane.id}>
+                    <PaneItem
+                      pane={pane}
+                      pos={pos}
+                      wsId={project.id}
+                      isActive
+                      isFocused={pane.id === focusedPaneId}
+                      theme={theme}
+                      appTheme={appTheme}
+                      drag={drag}
+                      // Mobile has no other affordance for closing, splitting or
+                      // adding panes, so the full header is never optional here.
+                      showHeader
+                      stacked
+                      onContextMenu={onContextMenu}
+                      onPaneResizeStart={onPaneResizeStart}
+                      onFocus={onFocus}
+                      viewer={viewer}
+                    />
+                    {index < columnPanes.length - 1 && (
+                      <PaneResizeHandle
+                        variant="bar"
+                        paneId={pane.id}
+                        columnId={column.id}
+                        onResizeStart={onPaneResizeStart}
+                      />
+                    )}
+                  </Fragment>
                 )
               })}
             </div>

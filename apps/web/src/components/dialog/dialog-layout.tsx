@@ -41,13 +41,13 @@ export function DialogLayout({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'w-full h-[calc(100dvh-1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
+          'w-full h-[calc(var(--app-vh)_-_1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
           // Direction is set from the app breakpoint rather than a `sm:` variant:
           // the popup base already sets `flex-col`, and a media-query override of
           // the same property depends on utility emit order to win.
           isMobile
-            ? 'flex-col !top-0 !left-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
-            : 'flex-row sm:max-w-6xl sm:h-[50vh]',
+            ? 'flex-col !top-0 !left-0 !h-[var(--app-vh)] !w-[var(--app-vw)] !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
+            : 'flex-row sm:max-w-6xl sm:h-[calc(50vh/var(--app-zoom))]',
         )}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>

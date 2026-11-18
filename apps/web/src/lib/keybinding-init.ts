@@ -11,6 +11,7 @@ import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { toggleFlash } from '@/lib/flash'
+import { ZOOM_STEP, setZoom, zoomBy } from '@/lib/zoom'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -189,6 +190,33 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       group: 'Global',
       when: overviewClosed,
       action: () => toggleFlash(),
+    },
+    {
+      id: 'global:zoom-out',
+      scope: 'global',
+      keys: L('-'),
+      description: 'Zoom out',
+      group: 'Global',
+      when: overviewClosed,
+      action: () => zoomBy(-ZOOM_STEP),
+    },
+    {
+      id: 'global:zoom-in',
+      scope: 'global',
+      keys: L('='),
+      description: 'Zoom in',
+      group: 'Global',
+      when: overviewClosed,
+      action: () => zoomBy(ZOOM_STEP),
+    },
+    {
+      id: 'global:zoom-reset',
+      scope: 'global',
+      keys: L('0'),
+      description: 'Reset zoom to 100%',
+      group: 'Global',
+      when: overviewClosed,
+      action: () => setZoom(1),
     },
     {
       id: 'global:command-palette-next',

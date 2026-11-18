@@ -17,8 +17,10 @@ export interface ZemConfig {
     leaderKey?: string
     /** Leader-sequence hint overlay: compact, full, or disabled. */
     leaderHintMode?: 'disabled' | 'compact' | 'full'
+    /** Scale applied to the whole app UI (1 = 100%). */
+    zoom: number
     /** Set once the first-run onboarding has been finished or skipped. */
-    onboardingComplete?: boolean
+    onboardingComplete: boolean
     /** Show notification toasts while Zem is open. Defaults to true. */
     inAppNotifications?: boolean
     /** Show browser or OS notifications while Zem is in the background. Defaults to true. */
@@ -72,7 +74,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', inAppNotifications: true, systemNotifications: true },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true },
   layout: {
     padding: 2,
     border_size: 1,
@@ -112,6 +114,7 @@ const defaultConfig: ZemConfig = {
 let currentConfig: ZemConfig = structuredClone(defaultConfig)
 let saveTimeout: ReturnType<typeof setTimeout> | null = null
 let initialized = false
+let configLoadFailed = false
 let syncingFromConfig = false
 let syncStores: ((config: ZemConfig) => void) | null = null
 
@@ -181,17 +184,36 @@ export async function initConfig(): Promise<ZemConfig> {
     if (raw) {
       currentConfig = parseConfig(raw)
     }
-  } catch { }
+  } catch (error) {
+    // Reading the host config can fail (e.g. the desktop bridge is
+    // unavailable). Keep the defaults for this session, but remember the
+    // failure: it must not be mistaken for a fresh install, and writing the
+    // defaults back would destroy the user's stored settings.
+    configLoadFailed = true
+    console.error('Failed to load config:', error)
+  }
 
   initialized = true
 
   if (syncStores) {
     syncingFromConfig = true
-    syncStores(currentConfig)
-    syncingFromConfig = false
+    try {
+      syncStores(currentConfig)
+    } finally {
+      syncingFromConfig = false
+    }
   }
 
   return currentConfig
+}
+
+/**
+ * Whether the first-run onboarding should be shown. A config that could not be
+ * read is unknown, not empty — showing onboarding for it would look like the
+ * app forgot the user on every launch.
+ */
+export function needsOnboarding(): boolean {
+  return !configLoadFailed && !currentConfig.general.onboardingComplete
 }
 
 export function getConfig(): ZemConfig {
@@ -208,6 +230,7 @@ export function updateConfig(section: string, key: string, value: unknown) {
 
 function scheduleSave() {
   if (saveTimeout) clearTimeout(saveTimeout)
+  if (configLoadFailed) return
   saveTimeout = setTimeout(async () => {
     try {
       await platformWriteConfig(JSON.stringify(currentConfig, null, 2))
@@ -217,12 +240,23 @@ function scheduleSave() {
   }, 300)
 }
 
-export async function saveConfig(): Promise<void> {
+/**
+ * Write the current config out now. Returns false when nothing was written, so
+ * callers that depend on persistence (onboarding) can tell the user instead of
+ * pretending the change stuck.
+ */
+export async function saveConfig(): Promise<boolean> {
   if (saveTimeout) clearTimeout(saveTimeout)
+  if (configLoadFailed) {
+    console.error('Refusing to save config: the stored config could not be read.')
+    return false
+  }
   try {
     await platformWriteConfig(JSON.stringify(currentConfig, null, 2))
+    return true
   } catch (e) {
     console.error('Failed to save config:', e)
+    return false
   }
 }
 
@@ -233,7 +267,10 @@ export async function saveConfig(): Promise<void> {
 export function syncRegisteredPaneConfigs(): void {
   if (syncStores) {
     syncingFromConfig = true
-    syncStores(currentConfig)
-    syncingFromConfig = false
+    try {
+      syncStores(currentConfig)
+    } finally {
+      syncingFromConfig = false
+    }
   }
 }

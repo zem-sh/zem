@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useLayoutStore } from '@/store/layout-store'
+import { cycleFocusedPane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
@@ -21,6 +21,7 @@ import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { TaskStatusMenu } from '@/components/task-status-menu'
 import { useSidebar } from './ui/sidebar'
+import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -50,6 +51,9 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const { isMobile } = useSidebar()
+  // On phones the bar doubles as the pane switcher: swiping left/right steps
+  // through the tab's panes, and the grid scrolls the focused pane into view.
+  const swipe = useHorizontalSwipe(cycleFocusedPane)
   const loadedWorkspaceRef = useRef<number | null>(null)
 
   const [environments, setEnvironments] = useState<Environment[]>([])
@@ -150,11 +154,15 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
             : appModeColor[appMode]
 
   return (
-    <div className={cn(
-      "flex justify-between items-center gap-2 overflow-x-auto scrollbar-none touch-pan-x px-2.5 text-xs text-muted-foreground",
-      isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
-      className,
-    )}>
+    <div
+      className={cn(
+        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none px-2.5 text-xs text-muted-foreground",
+        isMobile ? "touch-pan-y" : "touch-pan-x",
+        isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
+        className,
+      )}
+      {...(isMobile ? swipe : {})}
+    >
       <div className={cn("flex items-center gap-2 md:gap-3", isMobile ? "w-full min-w-0 overflow-x-auto scrollbar-none" : "shrink-0")}>
         <button
           type="button"

@@ -167,11 +167,24 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     }
   }, [step])
 
-  const complete = () => {
+  const [saving, setSaving] = useState(false)
+
+  const complete = async () => {
+    if (saving) return
+    setSaving(true)
     updateConfig('general', 'onboardingComplete', true)
-    // The flag is debounced like every other setting; write it out now so a
-    // quit right after onboarding does not show it again next launch.
-    void saveConfig()
+    // Settings are saved on a debounce; write the flag out now and keep the
+    // page up until the host confirms, so a reload right after onboarding
+    // cannot drop it.
+    const saved = await saveConfig()
+    setSaving(false)
+    if (!saved) {
+      showToast({
+        title: 'Settings were not saved',
+        description: 'Zem could not write its configuration on this host, so onboarding may appear again next launch.',
+        status: 'error',
+      })
+    }
     onDone()
   }
 
@@ -214,7 +227,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const currentPreset = PRESET_OPTIONS.find(option => option.id === profile)
 
   return (
-    <div className="relative flex h-dvh w-full flex-col bg-background text-foreground">
+    <div className="relative flex h-[var(--app-vh)] w-full flex-col bg-background text-foreground">
       <header className="flex items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6">
         <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
           Zem
@@ -357,7 +370,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
       <footer className="border-t border-border px-4 py-4 sm:px-6">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between">
-          <Button variant="ghost" onClick={complete}>
+          <Button variant="ghost" onClick={() => void complete()} disabled={saving}>
             Skip
           </Button>
           <div className="flex items-center gap-2">
@@ -367,7 +380,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               </Button>
             )}
             {last ? (
-              <Button onClick={complete}>Get started</Button>
+              <Button onClick={() => void complete()} disabled={saving}>Get started</Button>
             ) : (
               <Button onClick={() => setStep(s => s + 1)}>Next</Button>
             )}

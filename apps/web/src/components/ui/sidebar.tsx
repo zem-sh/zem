@@ -369,7 +369,7 @@ function FloatingSidebar({
           "flex flex-col",
           "will-change-transform",
           isMobile
-            ? "w-[min(var(--sidebar-width),85vw)] min-w-0 max-w-[85vw] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            ? "w-[min(var(--sidebar-width),calc(85vw/var(--app-zoom)))] min-w-0 max-w-[calc(85vw/var(--app-zoom))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             : "w-(--sidebar-width) min-w-56",
           effectiveSide === 'right' ? 'right-0' : 'left-0',
           className

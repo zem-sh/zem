@@ -114,6 +114,15 @@ html, body {
   background: var(--background);
 }
 
+/* 1 = 100%. Set by the app's zoom bindings (see lib/zoom.ts). The viewport
+   helpers divide the viewport down so fixed/overlay surfaces can ask for "the
+   whole viewport" in scaled units. */
+:root {
+  --app-zoom: 1;
+  --app-vw: calc(100vw / var(--app-zoom));
+  --app-vh: calc(100dvh / var(--app-zoom));
+}
+
 @layer base {
 
   * {
@@ -122,14 +131,28 @@ html, body {
 
   html,
   body {
-    @apply h-dvh w-full overflow-hidden text-foreground;
+    @apply w-full overflow-hidden text-foreground;
     font-size: 13px;
     font-family: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif;
   }
 
+  /* CSS `zoom` scales the app, but viewport units resolve before it is applied:
+     `100dvh` would render at `100dvh × zoom` and clip. Divide them back down on
+     the root (and on fixed, viewport-sized surfaces) so the app stays exactly
+     one viewport tall while everything inside scales. */
+  html {
+    zoom: var(--app-zoom);
+    width: var(--app-vw);
+    height: var(--app-vh);
+  }
+
+  body,
+  #root {
+    height: 100%;
+  }
+
   #root {
     overflow: hidden;
-    height: 100dvh;
   }
 
   .cush {

@@ -266,13 +266,13 @@ export function ProjectSettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'w-full h-[calc(100dvh-1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
+          'w-full h-[calc(var(--app-vh)_-_1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
           // Direction comes from the app breakpoint, not a `sm:` variant: the
           // popup base sets `flex-col`, so a media override of the same
           // property would depend on utility emit order to win.
           isMobile
-            ? 'flex-col !top-0 !left-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
-            : 'flex-row sm:max-w-6xl sm:h-[60vh]',
+            ? 'flex-col !top-0 !left-0 !h-[var(--app-vh)] !w-[var(--app-vw)] !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
+            : 'flex-row sm:max-w-6xl sm:h-[calc(60vh/var(--app-zoom))]',
         )}
       >
         <DialogTitle className="sr-only">Project Settings — {projectName}</DialogTitle>

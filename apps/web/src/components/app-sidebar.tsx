@@ -106,12 +106,6 @@ export function AppSidebar() {
 
   const { tree: projects } = useProjectsTree()
 
-  const { data: addons } = useQuery({
-    queryKey: ['addons'],
-    queryFn: () => addonApi.listInstalled(),
-    staleTime: 60_000,
-  })
-
   const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const collections = useCollectionStore(s => s.collections)
   const loadCollections = useCollectionStore(s => s.load)

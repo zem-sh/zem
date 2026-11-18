@@ -258,7 +258,7 @@ function ProjectColumn({
   return (
     <div
       className={cn(
-        "shrink-0 w-72 max-w-[85vw] flex flex-col rounded-xl border bg-card/60 backdrop-blur-sm overflow-hidden transition-all",
+        "shrink-0 w-72 max-w-[calc(85vw/var(--app-zoom))] flex flex-col rounded-xl border bg-card/60 backdrop-blur-sm overflow-hidden transition-all",
         isFocused ? "border-primary/40 shadow-lg shadow-primary/5" : "border-border/50",
       )}
     >

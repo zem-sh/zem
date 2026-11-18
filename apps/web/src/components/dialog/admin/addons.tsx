@@ -207,7 +207,7 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
             <RotateCcw className="size-3" />
           </Button>
         </PopoverHeader>
-        <div className="p-3 max-h-[55vh] overflow-y-auto">
+        <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
           <AddonConfigForm
             key={resetKey}
             addonId={addonId}

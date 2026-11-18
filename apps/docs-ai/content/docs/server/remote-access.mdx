@@ -1,0 +1,100 @@
+---
+title: Remote access
+description: Reach a Zem server on another machine through an encrypted tunnel with tailcat or Tailscale.
+icon: Shield
+---
+
+Zem listens on `127.0.0.1:50051`, so it is not reachable from your network. Keep it that way: the
+API runs shell commands and edits files, and its only credential is a user UUID. Instead of
+starting the server with `--host 0.0.0.0`, put an encrypted tunnel in front of it.
+
+Both options below leave the server on loopback and make it reachable only from machines you
+authorize.
+
+## tailcat
+
+[tailcat](https://tailscale.com/tailcat) is Tailscale's netcat: the Tailscale data plane —
+WireGuard, NAT traversal and DERP relays — without the control plane. No account, no tailnet, no IP
+addresses. The listening side prints a `tc…` address, and anyone holding that address can connect.
+Addresses are ephemeral by default, so each run prints a new one.
+
+Install it on both machines (see [tailcat's install guide](https://github.com/tailscale/tailcat/blob/main/INSTALL.md)),
+then leave the server exactly as it is and serve its port:
+
+```bash
+zem server start
+tailcat serve 50051
+# 🐈 Server listening with new address: tcXXXXXXXXX
+```
+
+On your own machine, forward that remote port to a local one:
+
+```bash
+tailcat forward tcXXXXXXXXX 50051
+# forwarding 127.0.0.1:50051 -> remote localhost:50051
+```
+
+If port 50051 is already taken locally — by a local Zem server, for example — map it elsewhere:
+
+```bash
+tailcat forward tcXXXXXXXXX 18080:50051
+```
+
+Then add a connection pointing at the local end of the tunnel, from the web client, the desktop
+app, or the CLI:
+
+```bash
+zem connection add -n buildbox -a 127.0.0.1:50051 -u <uuid>
+```
+
+`zem server user ls` on the server prints the UUIDs.
+
+### Pin the client key
+
+The address is the credential. To make a server that only accepts your machine, give the client a
+persistent identity and allowlist its public key:
+
+```bash
+# Once on the client. Prints the client's public key.
+tailcat genkey --key client-default --client
+
+# On the server.
+tailcat serve --allow=<client-public-key> 50051
+```
+
+Client modes use the saved `client-default` key automatically; without it, every run generates an
+ephemeral key that cannot be allowlisted. `--allow=none` refuses every client.
+
+### Notes
+
+- Traffic is WireGuard-encrypted end to end, so plain `http://` between the client and the tunneled
+  server is fine.
+- Connections go through a relay when a direct peer-to-peer path is not available. The free relays
+  are rate-limited and keep metadata logs; run your own
+  [DERP server](https://tailscale.com/docs/reference/derp-servers/custom-derp-servers) if that
+  matters.
+- Do not load the web client over HTTPS and point it at `http://127.0.0.1:…`: browsers block
+  requests to an insecure origin as mixed content. Serve the web client over plain HTTP, or use the
+  desktop app.
+- The address is a secret. Do not log it or commit it, and stop `tailcat forward` when you are done.
+
+## Tailscale
+
+If you want identities, ACLs and auditability instead of a shared secret, use Tailscale itself.
+Install it on both machines, run `tailscale up`, and expose the loopback port over HTTPS:
+
+```bash
+zem server start
+tailscale serve --bg 50051
+```
+
+`tailscale serve` proxies to `http://127.0.0.1:50051` and serves it at the machine's tailnet DNS
+name, with a certificate provisioned automatically (HTTPS certificates must be enabled in the
+tailnet). Add the connection with that HTTPS address:
+
+```bash
+zem connection add -n buildbox -a https://buildbox.<tailnet>.ts.net -u <uuid>
+```
+
+Because the client talks HTTPS, the web client can be served over HTTPS too without hitting mixed
+content. Use ACLs in the admin console to decide which devices may reach the port.

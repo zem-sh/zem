@@ -20,14 +20,11 @@ export function PaneHeader({
   isFocused,
   onFocus,
   viewer = false,
-  compact = false,
 }: {
   pane: Pane
   isFocused: boolean
   onFocus: (paneId: number) => void
   viewer?: boolean
-  /** Narrow-screen header: title and close only, tighter spacing. */
-  compact?: boolean
 }) {
   // The displayed name comes fully resolved from the server (resolved_name);
   // the pane kind is the only fallback.
@@ -47,25 +44,22 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between bg-card rounded-sm items-center gap-1 shrink-0 select-none',
-        compact ? 'mx-1 mt-1 h-9' : 'mx-2 mt-2 h-8',
+        'flex justify-between bg-card mx-2 mt-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
     >
       <div className='flex min-w-0 flex-1 items-center gap-2'>
         {/* Drag handle */}
-        {!compact && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            data-drag-handle
-            className="cursor-grab"
-            disabled={viewer}
-          >
-            <GripVertical className="size-3" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          data-drag-handle
+          className="cursor-grab"
+          disabled={viewer}
+        >
+          <GripVertical className="size-3" />
+        </Button>
 
         {/* Icon */}
         <IconPicker
@@ -84,8 +78,6 @@ export function PaneHeader({
         <span className="text-xs truncate flex-1 min-w-0">{title}</span>
       </div>
       <div className='flex shrink-0 items-center gap-2'>
-        {!compact && (
-          <>
         {/* New Pane button group */}
         <div className="items-center flex px-2 py-0.5  rounded-md ring ring-border ">
           <button
@@ -169,8 +161,6 @@ export function PaneHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-          </>
-        )}
 
         {/* Close button */}
         <Button

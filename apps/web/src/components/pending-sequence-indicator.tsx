@@ -57,7 +57,7 @@ export function PendingSequenceIndicator() {
             engine.exitTransientModes()
           }
         }}
-        className="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-red-500/30 bg-background/95 px-3 py-1.5 text-left shadow-lg backdrop-blur-sm"
+        className="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-red-500/30 bg-background/95 px-3 py-1.5 text-left shadow-lg backdrop-blur-sm"
         aria-label="Dismiss keybinding sequence"
       >
         <span className="text-[10px] font-medium text-red-400 uppercase tracking-wider">Unknown sequence</span>
@@ -86,7 +86,7 @@ export function PendingSequenceIndicator() {
           engine.exitTransientModes()
         }
       }}
-      className={`fixed bottom-8 left-1/2 z-50 flex min-w-0 max-w-[calc(100vw-2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 border border-border bg-background/95 text-left shadow-lg backdrop-blur-sm ${hintMode === 'full' ? 'w-[min(90vw,54rem)] max-h-[30vh] flex-wrap justify-center overflow-hidden rounded-xl px-3 py-2' : 'rounded-full px-3 py-1.5'}`}
+      className={`fixed bottom-8 left-1/2 z-50 flex min-w-0 max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 border border-border bg-background/95 text-left shadow-lg backdrop-blur-sm ${hintMode === 'full' ? 'w-[min(calc(90vw/var(--app-zoom)),54rem)] max-h-[calc(30vh/var(--app-zoom))] flex-wrap justify-center overflow-hidden rounded-xl px-3 py-2' : 'rounded-full px-3 py-1.5'}`}
       aria-label="Exit keybinding mode"
     >
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Sequence</span>

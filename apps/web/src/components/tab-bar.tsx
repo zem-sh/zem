@@ -191,7 +191,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                       data-flash-label={tab.name}
                       className={cn(
                         'px-2.5 py-1.5 text-start border border-border text-sm rounded-md transition-colors bg-pane',
-                        isMobile ? 'w-40 max-w-[65vw] pr-7' : 'w-52',
+                        isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         tab.id === focusedTabId
                           ? `text-foreground`
                           : 'text-muted-foreground hover:text-foreground opacity-75',

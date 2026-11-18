@@ -20,8 +20,9 @@ pub struct Project {
     pub resolved_cwd: Option<String>,
     pub icon: Option<String>,
     /// Optional background color for the project in the sidebar. `None` means
-    /// the default (transparent) background, `"transparent"` is the same thing
-    /// explicitly, and any other value is a CSS color (including alpha).
+    /// the default surface (`bg-foreground/5` in the web client),
+    /// `"transparent"` means no background at all, and any other value is a CSS
+    /// color (including alpha).
     pub color: Option<String>,
     pub position: u32,
     pub pinned: bool,

@@ -3,7 +3,8 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { useThemeVariantStore } from '@/store/theme-store'
-import { updateConfig, getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
+import { getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
+import { applyZoom, clampZoom, updatePaneConfig } from './zoom'
 import { getThemeColors } from './theme'
 import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem-sh/keybinding'
@@ -26,7 +27,7 @@ function resolveThemeMode(config: ZemConfig): 'dark' | 'light' {
  */
 export function setupConfigSync(): void {
   // Forwarded to pane modules (notably the terminal pane) when they load.
-  setPaneConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
+  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
 
   // ── Theme-derived config fallbacks ──────────────────────────────────────────
   registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) => {
@@ -38,6 +39,10 @@ export function setupConfigSync(): void {
   registerStoreSync((config: ZemConfig) => {
     const a = config.appearance
     const updates: Record<string, unknown> = {}
+
+    // Applied before any rendering, so a reload starts at the persisted scale.
+    const zoom = clampZoom(config.general.zoom)
+    applyZoom(zoom)
 
     updates.borderSize = config.layout.border_size
     updates.showPaneHeaders = config.layout.show_pane_headers
@@ -91,7 +96,16 @@ export function setupConfigSync(): void {
     }
 
     for (const pane of paneRegistry.getAll()) {
-      pane.onConfigChange?.(config as unknown as Record<string, unknown>)
+      // CSS `zoom` scales DOM content, but a pane that rasterizes into a canvas
+      // (the terminal) derives its metrics from config instead. Hand those panes
+      // a config whose terminal font scales with the app so they zoom in step.
+      const paneConfig = zoom === 1
+        ? config
+        : {
+            ...config,
+            terminal: { ...config.terminal, font_size: config.terminal.font_size * zoom },
+          }
+      pane.onConfigChange?.(paneConfig as unknown as Record<string, unknown>)
     }
   })
 }

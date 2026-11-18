@@ -70,10 +70,10 @@ export default function TilingLayout() {
     columnResizeDrag,
   }), [dragState, dragTarget, paneResizeDrag, columnResizeDrag])
 
-  // ── Mouse resize ─────────────────────────────────────────────────────────────
+  // ── Pointer resize (mouse, pen and touch) ───────────────────────────────────
   useEffect(() => {
     if (!paneResizeDrag && !columnResizeDrag) return
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (paneResizeDrag) {
         const { wsIdx, paneId, columnId, startY, startHeights } = paneResizeDrag
         const state = useLayoutStore.getState()
@@ -106,11 +106,13 @@ export default function TilingLayout() {
       setPaneResizeDrag(null)
       setColumnResizeDrag(null)
     }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
     return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
     }
   }, [paneResizeDrag, columnResizeDrag, applyPaneResize, applyColumnResize, setPaneResizeDrag, setColumnResizeDrag, commitResize])
 
@@ -341,7 +343,7 @@ export default function TilingLayout() {
   // ── Resize handlers ────────────────────────────────────────────────────────
 
   const handlePaneResizeStart = useCallback((
-    e: React.MouseEvent,
+    e: React.PointerEvent,
     paneId: number,
     columnId: number,
   ) => {
@@ -360,7 +362,7 @@ export default function TilingLayout() {
   }, [setPaneResizeDrag, viewer])
 
   const handleColumnResizeStart = useCallback((
-    e: React.MouseEvent,
+    e: React.PointerEvent,
     wsIdx: number,
     columnId: number,
     startWidth: number,
@@ -404,8 +406,8 @@ export default function TilingLayout() {
                 theme={theme}
                 appTheme={appTheme}
                 drag={drag}
-                showHeader={showPaneHeaders}
                 onContextMenu={handleContextMenu}
+                onPaneResizeStart={handlePaneResizeStart}
                 onFocus={focusPaneById}
                 viewer={viewer}
               />

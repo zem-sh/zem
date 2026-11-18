@@ -7,8 +7,9 @@ import { DialogSection, DialogRow, DialogSeparator, ColorPickerField, borderSize
 import { useThemeVariantStore } from '@/store/theme-store'
 import { getThemeColors, themeVariants } from '@/lib/theme'
 import { Button } from '@/components/ui/button'
-import { RotateCcw } from 'lucide-react'
+import { Minus, Plus, RotateCcw } from 'lucide-react'
 import { getConfig, updateConfig } from '@/lib/config'
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, setZoom, useZoom, zoomBy } from '@/lib/zoom'
 import { getHostNotificationPermission, requestHostNotificationPermission, sendHostNotification, type HostNotificationPermission } from '@/lib/notifications'
 import { isTauri } from '@/lib/platform'
 import { useEffect, useState } from 'react'
@@ -52,6 +53,7 @@ export function GeneralSettings() {
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
   const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
   const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
+  const zoom = useZoom()
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
@@ -83,6 +85,7 @@ export function GeneralSettings() {
   const resetGeneralSettings = () => {
     setTheme('dark')
     setVariant('default')
+    setZoom(1)
     useSettingsStore.getState().setLeaderHintMode('compact')
     useSettingsStore.getState().setBackgroundColor('')
     useSettingsStore.getState().setLayoutBackground('')
@@ -97,7 +100,7 @@ export function GeneralSettings() {
 
   const generalSettingsChanged =
     theme !== 'dark' || variant !== 'default' || leaderHintMode !== 'compact' ||
-    backgroundColor !== '' || layoutBackground !== '' ||
+    zoom !== 1 || backgroundColor !== '' || layoutBackground !== '' ||
     customColors['--background'] !== undefined || customColors['--secondary'] !== undefined
 
   return (
@@ -160,6 +163,30 @@ export function GeneralSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => zoomBy(-ZOOM_STEP)}
+              disabled={zoom <= ZOOM_MIN}
+              aria-label="Zoom out"
+            >
+              <Minus />
+            </Button>
+            <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => zoomBy(ZOOM_STEP)}
+              disabled={zoom >= ZOOM_MAX}
+              aria-label="Zoom in"
+            >
+              <Plus />
+            </Button>
+          </div>
         </DialogRow>
       </DialogSection>
 

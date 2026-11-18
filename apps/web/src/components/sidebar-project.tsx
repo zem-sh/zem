@@ -412,9 +412,14 @@ function ProjectItem({
       <div
         className={cn(
           "relative group/project rounded-lg m-2 px-2 ",
-          isFocused && 'text-sidebar-accent-foreground'
+          isFocused && 'text-sidebar-accent-foreground',
+          !project.color && 'bg-foreground/5'
         )}
-        style={project.color ? { backgroundColor: project.color } : undefined}
+        style={
+          project.color && project.color !== 'transparent'
+            ? { backgroundColor: project.color }
+            : undefined
+        }
         onContextMenu={e => onProjectContextMenu(e, origIdx)}
       >
         <Accordion
@@ -483,7 +488,7 @@ function ProjectItem({
                 <ScrollFade
                   data-project-pane-list
                   className="overscroll-contain"
-                  style={{ maxHeight: `min(${sectionHeight}px, 70vh)` }}
+                  style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
                   {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
                   {focusedTab.tiles.flatMap((tile) =>

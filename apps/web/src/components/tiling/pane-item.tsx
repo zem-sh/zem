@@ -5,6 +5,7 @@ import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
+import { PaneResizeHandle } from './pane-resize-handle'
 import type { PaneRect, PaneTheme, DragInfo } from '@/types/tiling'
 
 export function PaneItem({
@@ -33,7 +34,7 @@ export function PaneItem({
   drag: DragInfo
   showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
-  onPaneResizeStart: (e: React.MouseEvent, paneId: number, columnId: number) => void
+  onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
   viewer?: boolean
   /** Render as a vertical flow item (mobile column pages) instead of an
@@ -62,9 +63,17 @@ export function PaneItem({
         stacked ? 'relative flex w-full flex-col' : 'absolute',
       )}
       style={stacked ? {
-        flexGrow: pane.height,
+        // `pane.height` is a relative weight (panes default to 1 each), not a
+        // fraction of the column. A lone pane left with a weight below 1 would
+        // only receive that fraction of the free space — flexbox multiplies
+        // the free space by the sum of grow factors when that sum is under 1 —
+        // leaving the rest of the column empty. `pos.height` is the normalized
+        // share of the column (shares sum to 100), so the pane always fills.
+        flexGrow: pos.height,
         flexBasis: 0,
-        minHeight: '45dvh',
+        // A floor keeps dense columns scrollable instead of crushing panes,
+        // while staying low enough that the resize handles have real range.
+        minHeight: 'calc(20dvh / var(--app-zoom))',
         transition: !layoutAnimations || isResizing ? 'none' : 'flex-grow 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       } : {
         left: `${pos.left}%`,
@@ -127,7 +136,6 @@ export function PaneItem({
               isFocused={isFocused}
               onFocus={onFocus}
               viewer={viewer}
-              compact={stacked}
             />
           )}
           <div className="flex-1 w-full min-h-0 overflow-hidden relative">
@@ -170,15 +178,13 @@ export function PaneItem({
         </div>
       </div>
 
-      {/* Pane resize handle (bottom) */}
+      {/* Pane resize handle (bottom). Stacked panes get a handle row between
+          them from the mobile layout instead. */}
       {!stacked && !pos.isLastInColumn && (
-        <div
-          className="absolute bottom-0 left-2 right-4 h-2 z-20 cursor-row-resize hover:bg-white/5 transition-colors rounded"
-          onMouseDown={e => {
-            e.preventDefault()
-            e.stopPropagation()
-            onPaneResizeStart(e, pane.id, pane.columnId)
-          }}
+        <PaneResizeHandle
+          paneId={pane.id}
+          columnId={pane.columnId}
+          onResizeStart={onPaneResizeStart}
         />
       )}
     </div>

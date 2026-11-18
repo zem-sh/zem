@@ -1,4 +1,5 @@
-import { syncRegisteredPaneConfigs, updateConfig, getConfig } from './config'
+import { syncRegisteredPaneConfigs, getConfig } from './config'
+import { updatePaneConfig } from './zoom'
 import { addonApi, queryApi, mutationApi } from './api'
 import { paneRegistry } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid } from './api-client'
@@ -103,7 +104,7 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
     return requestWsToken({ kind: kind as any, resource_id: resourceId })
   })
 
-  setPaneConfigHelpers(updateConfig, getConfig as () => { terminal: Record<string, unknown> })
+  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
   setPaneUserUuid(getCurrentUserUuid())
 
   // Relay base URL changes to pane modules (WebSocket connections etc.). The

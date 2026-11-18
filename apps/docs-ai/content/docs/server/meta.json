@@ -5,6 +5,7 @@
   "icon": "Server",
   "pages": [
     "index",
+    "remote-access",
     "workspaces",
     "projects",
     "tabs",

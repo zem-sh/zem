@@ -12,9 +12,19 @@ import {
   ColorPickerInput,
 } from '@/components/ui/color-picker'
 import { updateProject } from '@/lib/queries'
+import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 
 const FALLBACK_COLOR = '#3b82f6'
+const TRANSPARENT = 'transparent'
+
+/**
+ * Project color values:
+ * - `null` — the default surface (`bg-foreground/5`)
+ * - `"transparent"` — no background at all, the sidebar shows through
+ * - anything else — a CSS color, alpha included
+ */
+type ProjectColor = string | null
 
 interface AppearanceTabProps {
   projectId: number
@@ -22,19 +32,25 @@ interface AppearanceTabProps {
   onColorChange?: (color: string | null) => void
 }
 
+function colorLabel(value: ProjectColor): string {
+  if (value === null) return 'Default'
+  if (value === TRANSPARENT) return 'Transparent'
+  return value
+}
+
 function ProjectColorPicker({
   value,
   onChange,
 }: {
-  value: string | null
+  value: ProjectColor
   onChange: (value: string) => void
 }) {
-  const isDefault = value === null || value === 'transparent'
-  // Keep the picker on the last concrete color while Default is selected.
+  const isColor = value !== null && value !== TRANSPARENT
+  // Keep the picker on the last concrete color while Default or Transparent is selected.
   const lastColorRef = useRef(
-    value && value !== 'transparent' ? value : FALLBACK_COLOR,
+    value !== null && value !== TRANSPARENT ? value : FALLBACK_COLOR,
   )
-  if (value && value !== 'transparent') lastColorRef.current = value
+  if (isColor) lastColorRef.current = value
   return (
     <ColorPicker
       value={lastColorRef.current}
@@ -44,17 +60,22 @@ function ProjectColorPicker({
       <ColorPickerTrigger>
         <span className="flex items-center gap-2 px-3">
           <span
-            className="size-4 rounded border border-border"
+            className={cn(
+              'size-4 rounded border border-border',
+              value === null && 'bg-foreground/5',
+            )}
             style={
-              isDefault
+              value === TRANSPARENT
                 ? {
                     backgroundImage:
                       'repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0% 50% / 8px 8px',
                   }
-                : { backgroundColor: value }
+                : isColor
+                  ? { backgroundColor: value }
+                  : undefined
             }
           />
-          {isDefault ? 'Choose color' : value}
+          {colorLabel(value)}
         </span>
       </ColorPickerTrigger>
       <ColorPickerContent>
@@ -76,21 +97,21 @@ function ProjectColorPicker({
 }
 
 export function AppearanceTab({ projectId, currentColor, onColorChange }: AppearanceTabProps) {
-  const normalizedCurrentColor = currentColor === 'transparent' ? null : currentColor
-  const [color, setColor] = useState<string | null>(normalizedCurrentColor)
+  const [color, setColor] = useState<ProjectColor>(currentColor)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setColor(normalizedCurrentColor)
-  }, [normalizedCurrentColor])
+    setColor(currentColor)
+  }, [currentColor])
 
-  const hasChanges = color !== normalizedCurrentColor
+  const hasChanges = color !== currentColor
 
   const handleSave = async () => {
     setSaving(true)
     try {
-      // An empty string clears the color server-side. The default is a
-      // transparent background (the sidebar shows through).
+      // An empty string clears the color server-side, which selects the
+      // default surface. `"transparent"` is stored as-is and renders no
+      // background at all.
       await updateProject(projectId, undefined, undefined, undefined, undefined, undefined, color ?? '')
       onColorChange?.(color)
     } finally {
@@ -108,7 +129,10 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
         </Button>
       }
     >
-      <DialogRow label="Color" description="Set a background color for this project in the sidebar">
+      <DialogRow
+        label="Color"
+        description="Pick a background color, keep the default surface, or make it transparent"
+      >
         <div className="flex items-center gap-2">
           <ProjectColorPicker value={color} onChange={setColor} />
           <Button
@@ -117,6 +141,13 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
             onClick={() => setColor(null)}
           >
             Default
+          </Button>
+          <Button
+            variant={color === TRANSPARENT ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={() => setColor(TRANSPARENT)}
+          >
+            Transparent
           </Button>
         </div>
       </DialogRow>
