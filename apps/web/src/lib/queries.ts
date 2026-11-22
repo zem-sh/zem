@@ -1044,7 +1044,13 @@ export function useNotifications() {
       if (!workspaceId) return []
       const scoped = await notificationApi.list({ scope_type: 'workspace', scope_id: workspaceId, for_user: userUuid || undefined })
       const global = await notificationApi.list({ scope_type: 'global', for_user: userUuid || undefined })
-      return [...scoped, ...global]
+      // Each scope comes back newest-first, but concatenating them is not: a
+      // workspace notification would outrank a newer global one. `created_at`
+      // is SQLite's fixed `YYYY-MM-DD HH:MM:SS`, so lexical order is
+      // chronological; `id` breaks ties within the same second.
+      return [...scoped, ...global].sort((a, b) =>
+        a.created_at === b.created_at ? b.id - a.id : a.created_at < b.created_at ? 1 : -1
+      )
     },
     enabled: !!workspaceId,
     refetchOnWindowFocus: false,
