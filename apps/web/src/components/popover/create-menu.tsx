@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -20,7 +20,13 @@ import { createProject, useCreateTab } from '@/lib/queries'
 import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
 import { File, FilePlus, Plus, Layout } from '@mynaui/icons-react'
 
-export function CreateMenu({ size = 'icon-lg' }: { size?: 'icon-sm' | 'icon-lg' }) {
+export function CreateMenu({ size = 'icon-lg', className, icon }: {
+  size?: 'icon-sm' | 'icon-lg'
+  /** Extra classes for the trigger button, so callers can match their own bar. */
+  className?: string
+  /** Overrides the default plus glyph. */
+  icon?: ReactNode
+}) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const createTab = useCreateTab()
 
@@ -58,8 +64,8 @@ export function CreateMenu({ size = 'icon-lg' }: { size?: 'icon-sm' | 'icon-lg' 
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" />}>
-          <Plus strokeWidth={2.5} />
+        <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" className={className} />}>
+          {icon ?? <Plus strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
           <DropdownMenuItem onClick={() => setDialogOpen(true)}>

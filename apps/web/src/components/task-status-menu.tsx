@@ -127,7 +127,7 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
   return (
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-        <PopoverTrigger className="inline-flex shrink-0 items-center gap-1 rounded py-0.5 pl-0 pr-1.5 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground">
+        <PopoverTrigger className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground">
           <Terminal className="size-3.5" />
           <span>Tasks</span>
           {activeRuns.length > 0 && <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] leading-none text-primary">{activeRuns.length}</span>}

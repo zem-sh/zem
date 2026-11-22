@@ -37,7 +37,12 @@ interface StatusData {
   requires_write?: boolean
 }
 
-export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
+export function AddonActionItem({ item, size = 'xs' }: {
+  item: EffectiveActionPosition
+  /** `xs` fits the 20px status bar; `md` matches the 32px tab bar. */
+  size?: 'xs' | 'md'
+}) {
+  const isTall = size === 'md'
   const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -155,7 +160,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
             e.stopPropagation()
             useLayoutStore.getState().focusPaneById(paneId)
           }}
-          className="rounded px-1 py-px text-[11px] bg-transparent cursor-pointer hover:bg-accent/25 hover:opacity-90 transition-colors"
+          className="rounded px-1 py-0.5 text-[11px] bg-transparent cursor-pointer hover:bg-accent/25 transition-colors"
           style={{ color: element.color || undefined }}
         >
           {element.value}
@@ -181,7 +186,7 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
     }
 
     if (element.type === 'separator') {
-      return <span key={index} className="text-border text-[11px]">|</span>
+      return <span key={index} className="px-0.5 text-border text-[11px]">|</span>
     }
 
     return (
@@ -202,7 +207,21 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
         value={statusData.action.current_value || ''}
         onValueChange={(val) => handleSelect(String(val))}
       >
-        <SelectTrigger chevron={false} size="sm" className="py-0 px-0 border-none  min-w-0 gap-1 text-[11px]" style={{ height: 'auto', minHeight: 0, background: 'transparent' }}>
+        <SelectTrigger
+          chevron={false}
+          size="sm"
+          className="min-w-0 gap-1 border-none bg-transparent text-[11px] hover:opacity-80"
+          // The trigger's base styles set their own height, padding, radius and
+          // background; inline values keep status-bar items on the same compact
+          // 20px rhythm and transparent against the bar.
+          style={{
+            height: isTall ? 32 : 20,
+            minHeight: 0,
+            padding: isTall ? '0 8px' : '0 4px',
+            borderRadius: 4,
+            background: 'transparent',
+          }}
+        >
           <div className="flex items-center gap-1">
             {statusData.view.map((element, i) => renderViewElement(element, i))}
           </div>
@@ -221,13 +240,17 @@ export function AddonActionItem({ item }: { item: EffectiveActionPosition }) {
   if (statusData.view.length > 0 || statusData.badge) {
     return (
       <div
-        className={cn("flex items-center gap-1  text-xs", isClickable && "cursor-pointer hover:opacity-80")}
+        className={cn(
+          "flex items-center gap-1 rounded text-xs transition-colors",
+          isTall ? "h-8 px-2" : "h-5 px-1",
+          isClickable && "cursor-pointer hover:bg-accent/20",
+        )}
         onClick={statusData.action?.type === 'click' ? handleClick : undefined}
       >
         {statusData.view.map((element, i) => renderViewElement(element, i))}
         {statusData.badge && (
           <span
-            className="text-[9px] px-1 py-0.5 rounded font-medium"
+            className="rounded px-1 py-px text-[9px] font-medium leading-none"
             style={{ backgroundColor: statusData.badge.color || '#666', color: '#fff' }}
           >
             {statusData.badge.value}

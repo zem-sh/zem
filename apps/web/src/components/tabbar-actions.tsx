@@ -30,7 +30,7 @@ export function TabbarActions({ className }: Props) {
   return (
     <div className={cn("flex items-center gap-1", className)}>
       {tabBarItems.map(item => (
-        <AddonActionItem key={`${item.addon_id}::${item.item_id}`} item={item} />
+        <AddonActionItem key={`${item.addon_id}::${item.item_id}`} item={item} size="md" />
       ))}
     </div>
   )

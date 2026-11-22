@@ -161,12 +161,12 @@ function StatusBarContent({ className }: {
       )}
       {...(isMobile ? swipe : {})}
     >
-      <div className={cn("flex items-center gap-2 md:gap-3", isMobile ? "w-full min-w-0 overflow-x-auto scrollbar-none" : "shrink-0")}>
+      <div className={cn("flex items-center gap-1", isMobile ? "w-full min-w-0 overflow-x-auto scrollbar-none" : "shrink-0")}>
         <button
           type="button"
           className={cn(
-            'min-w-10 md:min-w-12 shrink-0 cursor-default bg-transparent p-0 text-left font-mono',
-            (zemxActive || isZemMode) && 'cursor-pointer hover:opacity-80',
+            'h-5 min-w-10 md:min-w-12 shrink-0 cursor-default rounded bg-transparent px-1 text-left font-mono transition-colors',
+            (zemxActive || isZemMode) && 'cursor-pointer hover:bg-accent/20',
             modeColor,
           )}
           onClick={() => {
@@ -175,7 +175,7 @@ function StatusBarContent({ className }: {
           aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
         >{modeLabel_}</button>
         <DropdownMenu>
-          <DropdownMenuTrigger className='flex items-center gap-1 w-auto max-w-28 md:w-30 shrink-0 hover:bg-accent/20 rounded px-1 py-0.5 cursor-pointer'>
+          <DropdownMenuTrigger className='flex h-5 w-auto max-w-28 md:w-30 shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
             <Globe className='size-3 stroke-3' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
             <ChevronDown className='size-2.5' />
@@ -215,7 +215,7 @@ function StatusBarContent({ className }: {
         )}
       </div>
       {statusBarRightItems.length > 0 && (
-        <div className={cn('flex shrink-0 items-center gap-2 md:gap-4', isMobile && 'w-full justify-end')}>
+        <div className={cn('flex shrink-0 items-center gap-1', isMobile && 'w-full justify-end')}>
           {statusBarRightItems.map((item) => (
             <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
           ))}

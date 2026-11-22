@@ -136,7 +136,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
   return (
     <div
       className={cn(
-        'flex pr-2.5 pt-2 items-center gap-0.5',
+        'flex items-center gap-1 pr-2.5 pt-2',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
         isMobile
@@ -151,7 +151,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
       )}
       <div
         data-tauri-drag-region
-        className='flex min-w-0 flex-1 items-center justify-between'>
+        className='flex min-w-0 flex-1 items-center justify-between gap-1'>
         <div className='flex min-w-0 flex-1 items-center gap-1'>
           {/* Tabs scroll horizontally instead of forcing the bar wider than the
               viewport. The strip is the drag region on desktop and a swipeable
@@ -178,7 +178,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
                 })
               }}
             >
-              <SortableContent className="flex w-max items-center gap-1.5 md:gap-2">
+              <SortableContent className="flex w-max items-center gap-1">
                 {tabs.map(tab => (
                   <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
                     <button
@@ -188,7 +188,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
                       data-flash-action="click"
                       data-flash-label={tab.name}
                       className={cn(
-                        'px-2.5 py-1.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                        'h-8 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
                         isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         tab.id === focusedTabId
                           ? `text-foreground`
@@ -236,13 +236,13 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
                       data-flash-action="click"
                       data-flash-label={`Close ${tab.name}`}
                       className={cn(
-                        'absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded hover:text-destructive text-muted-foreground transition-opacity',
+                        'absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
                         isMobile
                           ? 'opacity-100'
                           : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
                       )}
                     >
-                      <X className='size-4' />
+                      <X className='size-3.5' />
                     </button>
                   </SortableItem>
                 ))}
@@ -254,9 +254,11 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
               that menu. */}
           {isMobile ? (
             canEdit && (
-              <div className="shrink-0">
-                <CreateMenu size="icon-sm" />
-              </div>
+              <CreateMenu
+                size="icon-sm"
+                className="ml-1 shrink-0 rounded-full border-border bg-pane"
+                icon={<Plus />}
+              />
             )
           ) : (
             <Button
@@ -267,21 +269,22 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
               }}
               variant="ghost"
               size={"icon-sm"}
-              className="shrink-0 p-4 mx-1 text-start border border-border text-sm rounded-full transition-colors bg-pane"
+              className="ml-1 shrink-0 rounded-full border-border bg-pane"
             >
               <Plus />
             </Button>
           )}
         </div>
-        <div className='flex shrink-0 items-center gap-0.5 md:gap-2'>
+        <div className='flex shrink-0 items-center gap-1'>
           {!isMobile && <TabbarActions />}
-          <div className='gap-2 ml-4 text-start border border-border text-sm rounded-full transition-colors bg-pane'>
+          <div className='ml-2 flex items-center gap-0.5 rounded-full border border-border bg-pane p-px'>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"
               disabled={!canPrevPane}
               variant="ghost"
-              size={"icon-sm"}
+              size="icon"
+              className="rounded-full"
             >
               <ChevronLeft />
             </Button>
@@ -290,7 +293,8 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
               title="Next pane"
               disabled={!canNextPane}
               variant="ghost"
-              size={"icon-sm"}
+              size="icon"
+              className="rounded-full"
             >
               <ChevronRight />
             </Button>
