@@ -136,8 +136,8 @@ export function ColorPickerField({
   const displayValue = resolveColorValue(value, themeVar)
   return (
     <ColorPicker value={displayValue} onValueChange={onChange} defaultFormat="hex">
-      <ColorPickerTrigger>
-        <span className="flex items-center gap-2 px-3">
+      <ColorPickerTrigger className="h-8 w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
+        <span className="flex items-center gap-2">
           <ColorPickerSwatch className="size-4" />
           {value || 'default'}
         </span>

@@ -291,11 +291,13 @@ export function GeneralSettings() {
         <DialogRow label="Default Pane Width" description="Width for new panes (0.1 – 1.0)">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
+              showValue
               value={Math.round(defaultPaneWidth * 100)}
               onValueChange={(v) => useSettingsStore.getState().setDefaultPaneWidth(v / 100)}
               min={10}
               max={100}
               step={5}
+              formatValue={(v) => `${v}%`}
             />
           </div>
         </DialogRow>
@@ -319,6 +321,8 @@ export function GeneralSettings() {
         <DialogRow label="Active Pane Opacity" description="Opacity of the focused pane">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
+              showValue
+              formatValue={(v) => `${v}%`}
               value={activePaneOpacity}
               onValueChange={(v) => useSettingsStore.getState().setActivePaneOpacity(v)}
               min={0}
@@ -331,6 +335,8 @@ export function GeneralSettings() {
         <DialogRow label="Inactive Pane Opacity" description="Opacity of unfocused panes">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
+              showValue
+              formatValue={(v) => `${v}%`}
               value={inactivePaneOpacity}
               onValueChange={(v) => useSettingsStore.getState().setInactivePaneOpacity(v)}
               min={0}

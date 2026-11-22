@@ -33,6 +33,10 @@ export interface RangeSliderProps {
   min?: number;
   max?: number;
   step?: number;
+  /** Render the current value on the left side of the track. */
+  showValue?: boolean;
+  /** Format the value shown when showValue is enabled. */
+  formatValue?: (value: number) => string;
   /** Render a tick dot at each step. */
   showTicks?: boolean;
   disabled?: boolean;
@@ -49,6 +53,8 @@ export function RangeSlider({
   min = 0,
   max = 100,
   step = 1,
+  showValue = false,
+  formatValue = String,
   showTicks = true,
   disabled = false,
   className,
@@ -142,18 +148,24 @@ export function RangeSlider({
   );
 
   return (
-    <div
-      ref={trackRef}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
-      className={cn(
-        "relative flex h-8 w-full touch-none select-none items-center overflow-hidden rounded-lg bg-muted",
-        disabled ? "pointer-events-none opacity-50" : "cursor-grab active:cursor-grabbing",
-        className,
+    <div className="flex w-full items-center gap-2">
+      {showValue && (
+        <span className="min-w-10 text-right text-[10px] tabular-nums text-muted-foreground">
+          {formatValue(current)}
+        </span>
       )}
-    >
+      <div
+        ref={trackRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        className={cn(
+          "relative flex h-8 w-full touch-none select-none items-center overflow-hidden rounded-lg bg-transparent transition-colors outline-none dark:bg-input/30 dark:hover:bg-input/50",
+          disabled ? "pointer-events-none opacity-50" : "cursor-grab active:cursor-grabbing",
+          className,
+        )}
+      >
       {/* fill — runs from the left edge to the thumb, consistent tone */}
       <motion.div
         className="absolute inset-y-0 left-0 bg-primary/5"
@@ -189,6 +201,7 @@ export function RangeSlider({
         className="absolute top-1/2 h-5 w-1.5 rounded-sm bg-primary shadow-sm outline-none ring-foreground/30 focus-visible:ring-4"
         style={{ left, x: thumbX, y: "-50%" }}
       />
+      </div>
     </div>
   );
 }
