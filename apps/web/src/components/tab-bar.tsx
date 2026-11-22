@@ -3,19 +3,19 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
-import { useSettingsStore } from '@/store/settings-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { SidebarTrigger, useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
-import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Plus, X } from '@mynaui/icons-react'
+import { ChevronLeft, ChevronRight, Plus, X } from '@mynaui/icons-react'
 import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { TabbarActions } from './tabbar-actions'
+import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
 
@@ -28,12 +28,10 @@ interface TabBarProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel }: {
+function TabBarContent({ tabs, focusedTabId, projectId }: {
   tabs: Tab[]
   focusedTabId?: number | null
   projectId: number
-  onToggleMode: () => void
-  modeLabel: string
 }) {
   const selectTab = useLayoutStore(s => s.selectTab)
   const createTab = useCreateTab()
@@ -138,12 +136,12 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
   return (
     <div
       className={cn(
-        'flex items-center gap-0.5',
+        'flex pr-2.5 pt-2 items-center gap-0.5',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
         isMobile
-          ? cn(reserveTrafficLightSpace && 'pl-24', 'pr-1 pt-1.5')
-          : 'pr-2.5 pt-2',
+          ? cn(reserveTrafficLightSpace && 'pl-24')
+          : '',
       )}>
       {isMobile && <SidebarTrigger className="shrink-0" />}
       {showTrafficLights && (
@@ -190,7 +188,7 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
                       data-flash-action="click"
                       data-flash-label={tab.name}
                       className={cn(
-                        'px-2.5 py-1.5 text-start border border-border text-sm rounded-md transition-colors bg-pane',
+                        'px-2.5 py-1.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
                         isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         tab.id === focusedTabId
                           ? `text-foreground`
@@ -251,51 +249,52 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
               </SortableContent>
             </Sortable>
           </div>
-          <Button
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!canEdit) return
-              createTab.mutate({ projectId, name: 'New Tab' })
-            }}
-            variant="ghost"
-            size={"icon-sm"}
-            className="shrink-0"
-          >
-            <Plus />
-          </Button>
+          {/* Mobile has no room for the sidebar's create menu, so the tab
+              bar's plus becomes it and the plain new-tab action moves into
+              that menu. */}
+          {isMobile ? (
+            canEdit && (
+              <div className="shrink-0">
+                <CreateMenu size="icon-sm" />
+              </div>
+            )
+          ) : (
+            <Button
+              onClick={(e) => {
+                e.stopPropagation()
+                if (!canEdit) return
+                createTab.mutate({ projectId, name: 'New Tab' })
+              }}
+              variant="ghost"
+              size={"icon-sm"}
+              className="shrink-0 p-4 mx-1 text-start border border-border text-sm rounded-full transition-colors bg-pane"
+            >
+              <Plus />
+            </Button>
+          )}
         </div>
         <div className='flex shrink-0 items-center gap-0.5 md:gap-2'>
-          <Button
-            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
-            title="Previous pane"
-            disabled={!canPrevPane}
-            variant="ghost"
-            size={isMobile ? "icon-sm" : "icon-xs"}
-          >
-            <ChevronLeft />
-          </Button>
-          <Button
-            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
-            title="Next pane"
-            disabled={!canNextPane}
-            variant="ghost"
-            size={isMobile ? "icon-sm" : "icon-xs"}
-          >
-            <ChevronRight />
-          </Button>
-          {!isMobile && (
-            <>
-              <TabbarActions />
-              <Button
-                onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-                title={modeLabel}
-                variant="ghost"
-                size={"icon-xs"}
-              >
-                {modeLabel === 'Float tab bar' ? <ChevronUp /> : <ChevronDown />}
-              </Button>
-            </>
-          )}
+          {!isMobile && <TabbarActions />}
+          <div className='gap-2 ml-4 text-start border border-border text-sm rounded-full transition-colors bg-pane'>
+            <Button
+              onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
+              title="Previous pane"
+              disabled={!canPrevPane}
+              variant="ghost"
+              size={"icon-sm"}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
+              title="Next pane"
+              disabled={!canNextPane}
+              variant="ghost"
+              size={"icon-sm"}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
         </div>
       </div>
     </div>
@@ -303,7 +302,6 @@ function TabBarContent({ tabs, focusedTabId, projectId, onToggleMode, modeLabel 
 }
 
 export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
-  const toggleTabBarMode = useSettingsStore(s => s.toggleTabBarMode)
   const { sidebarSide, open, state, isMobile } = useSidebar()
 
   // Floating (hover-revealed) bars are a pointer-only affordance; phones and
@@ -314,8 +312,6 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
         tabs={tabs}
         focusedTabId={focusedTabId}
         projectId={projectId}
-        onToggleMode={toggleTabBarMode}
-        modeLabel="Float tab bar"
       />
     )
   }
@@ -340,8 +336,6 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
           tabs={tabs}
           focusedTabId={focusedTabId}
           projectId={projectId}
-          onToggleMode={toggleTabBarMode}
-          modeLabel="Pin tab bar"
         />
       </div>
     </div>

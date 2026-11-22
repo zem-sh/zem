@@ -255,14 +255,14 @@ export function AppSidebar() {
             {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
               <>
                 <NotificationPopover />
-                <CreateMenu />
+                {!isMobile && <CreateMenu />}
               </>
             )}
           </div>
           <div className='flex items-center'>
             {sidebarSide === 'left' ? (
               <>
-                <CreateMenu />
+                {!isMobile && <CreateMenu />}
                 <NotificationPopover />
               </>
             ) : (!isMobile && <SidebarTrigger />)}

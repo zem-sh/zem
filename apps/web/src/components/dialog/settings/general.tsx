@@ -54,6 +54,8 @@ export function GeneralSettings() {
   const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
   const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
   const zoom = useZoom()
+  const tabBarMode = useSettingsStore(s => s.tabBarMode)
+  const statusBarMode = useSettingsStore(s => s.statusBarMode)
 
   const handleColorChange = (cssVar: string) => (v: string) => {
     setCssVar(cssVar, v)
@@ -187,6 +189,22 @@ export function GeneralSettings() {
               <Plus />
             </Button>
           </div>
+        </DialogRow>
+      </DialogSection>
+
+      <DialogSection title="BARS">
+        <DialogRow label="Floating Tab Bar" description="Reveal the tab bar on hover instead of keeping it docked">
+          <Switch
+            checked={tabBarMode === 'floating'}
+            onCheckedChange={v => useSettingsStore.getState().setTabBarMode(v ? 'floating' : 'normal')}
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Floating Status Bar" description="Reveal the status bar on hover instead of keeping it docked">
+          <Switch
+            checked={statusBarMode === 'floating'}
+            onCheckedChange={v => useSettingsStore.getState().setStatusBarMode(v ? 'floating' : 'normal')}
+          />
         </DialogRow>
       </DialogSection>
 

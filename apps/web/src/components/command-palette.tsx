@@ -25,6 +25,7 @@ import { useLaunchPresetStore, type LaunchPreset } from "@/store/launch-preset-s
 import { useConnectionStore } from "@/store/connection-store"
 import { addonApi, actionApi, presetApi, queryApi, mutationApi } from "@/lib/api"
 import { useToast } from "@/components/toast-provider"
+import { useRestorePaneFocus } from "@/lib/pane-focus"
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
@@ -160,22 +161,6 @@ function extractPaneExtraSearchTerms(extra?: Record<string, unknown> | null): st
   return [...new Set(terms.map(t => normalizeSearch(t)).filter(Boolean))]
 }
 
-// The palette moves DOM focus into its search input, so the pane the user was
-// writing in loses its caret. Remember the last element inside a pane that had
-// focus, so closing the palette can hand the caret back.
-let lastPaneFocus: HTMLElement | null = null
-
-function trackPaneFocus(): () => void {
-  const onFocusIn = (event: FocusEvent) => {
-    const target = event.target
-    if (target instanceof HTMLElement && target.closest('[data-pane-id]')) {
-      lastPaneFocus = target
-    }
-  }
-  document.addEventListener('focusin', onFocusIn)
-  return () => document.removeEventListener('focusin', onFocusIn)
-}
-
 function filterGroups(groups: CommandGroupData[], query: string): CommandGroupData[] {
   const actionsOnly = query.trimStart().startsWith('>')
   const normalized = normalizeSearch(actionsOnly ? query.trimStart().slice(1) : query)
@@ -212,24 +197,6 @@ export function CommandPalette() {
   })
   const [launchKind, setLaunchKind] = useState<string | null>(null)
   const [adminOpen, setAdminOpen] = useState(false)
-
-  useEffect(() => trackPaneFocus(), [])
-
-  // Closing the palette returns the caret to where the user was writing. Only
-  // when closing left focus on the page body: a dialog opened from the palette
-  // keeps its own focus.
-  useEffect(() => {
-    if (open) return
-    const previous = lastPaneFocus
-    if (!previous || !previous.isConnected) return
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement
-      if (previous.isConnected && (active === null || active === document.body)) {
-        previous.focus()
-      }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [open])
 
   // Cmd+P is now handled by the root handler via the centralized shortcuts registry
 
@@ -313,6 +280,8 @@ function CommandPaletteContent({
   const setOpen = useCommandPaletteStore((s) => s.setOpen)
   const navigationRequest = useCommandPaletteStore((s) => s.navigationRequest)
   const clearNavigationRequest = useCommandPaletteStore((s) => s.clearNavigationRequest)
+  // Closing the palette returns the caret to where the user was writing.
+  useRestorePaneFocus()
   const [query, setQuery] = useState("")
   const deferredQuery = useDeferredValue(query)
   const { toggleSidebar } = useSidebar()

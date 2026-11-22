@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { useRestorePaneFocus } from "@/lib/pane-focus"
 import { XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -56,6 +57,8 @@ function DialogContent({
         )}
         {...props}
       >
+        {/* Mounts only while the popup is open, so unmounting means "closed". */}
+        <RestorePaneFocusOnClose />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
@@ -76,6 +79,16 @@ function DialogContent({
       </DialogPrimitive.Popup>
     </DialogPortal>
   )
+}
+
+/**
+ * Dialogs take DOM focus away from the pane the user was writing in. Panes
+ * focus non-tabbable targets (terminal canvas/textarea, CodeMirror), which the
+ * dialog's built-in focus restore skips, so hand the caret back ourselves.
+ */
+function RestorePaneFocusOnClose() {
+  useRestorePaneFocus()
+  return null
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {

@@ -6,7 +6,7 @@ import { useActionStore } from '@/store/action-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useFlashStore } from '@/store/flash-store'
 import { Button } from './ui/button'
-import { ChevronDown, ChevronUp, Globe } from 'lucide-react'
+import { ChevronDown, Globe } from 'lucide-react'
 import { CogFour, GitBranch } from '@mynaui/icons-react'
 import {
   DropdownMenu,
@@ -29,9 +29,7 @@ interface StatusBarProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-function StatusBarContent({ onToggleMode, modeLabel, className }: {
-  onToggleMode: () => void
-  modeLabel: string
+function StatusBarContent({ className }: {
   className?: string
 }) {
   const appMode = useStatusBarStore(s => s.appMode)
@@ -216,21 +214,11 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
           </Button>
         )}
       </div>
-      {(!isMobile || statusBarRightItems.length > 0) && (
+      {statusBarRightItems.length > 0 && (
         <div className={cn('flex shrink-0 items-center gap-2 md:gap-4', isMobile && 'w-full justify-end')}>
           {statusBarRightItems.map((item) => (
             <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
           ))}
-          {!isMobile && (
-            <Button
-              onClick={(e) => { e.stopPropagation(); onToggleMode() }}
-              title={modeLabel}
-              variant="ghost"
-              size={"icon-xs"}
-            >
-              {modeLabel === 'Float status bar' ? <ChevronDown /> : <ChevronUp />}
-            </Button>
-          )}
         </div>
       )}
     </div>
@@ -238,15 +226,12 @@ function StatusBarContent({ onToggleMode, modeLabel, className }: {
 }
 
 export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
-  const toggleStatusBarMode = useSettingsStore(s => s.toggleStatusBarMode)
   const { isMobile } = useSidebar()
 
   // Hover-revealed bars are pointer-only; mobile keeps the status bar docked.
   if (mode === 'normal' || isMobile) {
     return (
       <StatusBarContent
-        onToggleMode={toggleStatusBarMode}
-        modeLabel="Float status bar"
         // The pane grid keeps its own gutter on every side; the docked bar sits
         // below it with the same 8px inset the tab bar has at the top.
         className={isMobile ? 'py-1' : 'pb-2'}
@@ -264,10 +249,7 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
         className="transition-transform bg-background duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(100%)' }}
       >
-        <StatusBarContent
-          onToggleMode={toggleStatusBarMode}
-          modeLabel="Pin status bar"
-        />
+        <StatusBarContent />
       </div>
     </div>
   )

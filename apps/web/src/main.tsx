@@ -10,6 +10,7 @@ import { LoadingOverlay } from './components/loading-overlay'
 import { initConfig } from './lib/config'
 import { registerPanes } from './lib/pane-setup'
 import { installPaneCssGuard } from './lib/pane-css-guard'
+import { installPaneFocusTracking } from './lib/pane-focus'
 import { setupConfigSync } from './lib/config-sync'
 import { registerServiceWorker } from './lib/pwa'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
@@ -26,6 +27,10 @@ if (!(window as any).__zemReactRoot) {
   // Guard against pane CSS leaking into host-app global styles before any pane
   // stylesheets are injected (must run before registerPanes).
   installPaneCssGuard()
+
+  // Remember which pane element last had focus so closing an overlay can hand
+  // the caret back to it.
+  installPaneFocusTracking()
 
   // Makes the browser build installable; a no-op inside the Tauri window.
   registerServiceWorker()

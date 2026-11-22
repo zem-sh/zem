@@ -53,7 +53,7 @@ export function DialogLayout({
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
           <div className={cn(
-            'flex items-center border-b border-border py-3 pl-3 pr-10',
+            'flex items-center py-3 pl-3 pr-10',
             !isMobile && 'sm:py-4 sm:pr-3',
           )}>
             {/* The mobile dialog is edge-to-edge, so it passes under the native
@@ -71,35 +71,35 @@ export function DialogLayout({
               isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-1',
             )}
           >
-          {navItems.map((item, index) => {
-            const previousSection = index > 0 ? navItems[index - 1].section : undefined
-            const showSection = item.section && item.section !== previousSection
-            return (
-              <Fragment key={item.value}>
-                {showSection && (
-                  <div className={cn(
-                    'px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70',
-                    isMobile && 'hidden',
-                  )}>
-                    {item.section}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onTabChange(item.value)}
-                  aria-current={activeTab === item.value ? 'page' : undefined}
-                  className={cn(
-                    'shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer',
-                    activeTab === item.value
-                      ? 'text-foreground font-medium bg-foreground/5'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
+            {navItems.map((item, index) => {
+              const previousSection = index > 0 ? navItems[index - 1].section : undefined
+              const showSection = item.section && item.section !== previousSection
+              return (
+                <Fragment key={item.value}>
+                  {showSection && (
+                    <div className={cn(
+                      'px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70',
+                      isMobile && 'hidden',
+                    )}>
+                      {item.section}
+                    </div>
                   )}
-                >
-                  {item.label}
-                </button>
-              </Fragment>
-            )
-          })}
+                  <button
+                    type="button"
+                    onClick={() => onTabChange(item.value)}
+                    aria-current={activeTab === item.value ? 'page' : undefined}
+                    className={cn(
+                      'shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer',
+                      activeTab === item.value
+                        ? 'text-foreground font-medium bg-foreground/5'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                </Fragment>
+              )
+            })}
           </nav>
         </div>
         <div className="min-h-0 flex-1 overflow-auto scrollbar-none">

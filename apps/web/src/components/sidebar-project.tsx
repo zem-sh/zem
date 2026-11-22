@@ -104,7 +104,7 @@ export function PaneItem({
       data-pane-id={pane.id}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      className="relative  mb-2"
+      className="relative"
     >
       {isHovered && (
         <motion.div
@@ -378,7 +378,7 @@ function ProjectItem({
     const list = paneListRef.current?.querySelector<HTMLElement>('[data-project-pane-list]')
     if (!list) return
     let frame = 0
-    let cleanupObserver = () => {}
+    let cleanupObserver = () => { }
     const scrollFocusedPane = () => {
       const pane = list.querySelector<HTMLElement>(`[data-pane-id="${focusedPaneId}"]`)
       if (!pane) return false
@@ -411,7 +411,7 @@ function ProjectItem({
     <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/project rounded-lg m-2 px-2 ",
+          "relative group/project rounded-lg m-2  px-2",
           isFocused && 'text-sidebar-accent-foreground',
           !project.color && 'bg-foreground/5'
         )}
@@ -470,7 +470,7 @@ function ProjectItem({
                   data-flash
                   data-flash-action="click"
                   data-flash-label={`Settings: ${project.name}`}
-                  className="opacity-0 mt-px scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-1 rounded hover:text-foreground text-muted-foreground"
+                  className="opacity-0  scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-1 rounded hover:text-foreground text-muted-foreground"
                 >
                   <DotsSolid className="size-7" />
                 </button>
@@ -490,7 +490,7 @@ function ProjectItem({
                   className="overscroll-contain"
                   style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
-                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-2 mb-4'> no panes</div>}
+                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-4'> no panes</div>}
                   {focusedTab.tiles.flatMap((tile) =>
                     tile.panes.map((pane) => (
                       <PaneItem

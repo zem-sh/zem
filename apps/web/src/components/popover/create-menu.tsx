@@ -20,7 +20,7 @@ import { createProject, useCreateTab } from '@/lib/queries'
 import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
 import { File, FilePlus, Plus, Layout } from '@mynaui/icons-react'
 
-export function CreateMenu() {
+export function CreateMenu({ size = 'icon-lg' }: { size?: 'icon-sm' | 'icon-lg' }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const createTab = useCreateTab()
 
@@ -58,7 +58,7 @@ export function CreateMenu() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="icon-lg" variant="ghost" aria-label="New" />}>
+        <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" />}>
           <Plus strokeWidth={2.5} />
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
