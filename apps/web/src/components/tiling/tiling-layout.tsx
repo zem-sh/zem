@@ -22,7 +22,7 @@ import { MobileTilingLayout } from './mobile-tiling-layout'
 
 export default function TilingLayout() {
   const {
-    projects, focusedWs, focusedPaneId,
+    sessions, focusedWs, focusedPaneId,
     paneResizeDrag, columnResizeDrag,
     focusPaneById,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize, commitResize,
@@ -40,7 +40,7 @@ export default function TilingLayout() {
   const { isMobile } = useSidebar()
 
   // The tiling layout owns the `workspace` scope while it's mounted: layout
-  // bindings and pane-kind commands fire only when a project is actually on
+  // bindings and pane-kind commands fire only when a session is actually on
   // screen (never on the welcome screen). Focused-pane id feeds the engine so
   // `pane`-scoped bindings can use it in Phase 4.
   useActiveScopes(getKeybindingEngine(), ['workspace'])
@@ -77,9 +77,9 @@ export default function TilingLayout() {
       if (paneResizeDrag) {
         const { wsIdx, paneId, columnId, startY, startHeights } = paneResizeDrag
         const state = useLayoutStore.getState()
-        const project = state.projects[wsIdx]
-        if (!project) return
-        const colPanes = getColumnPanes(getActivePanes(project), columnId)
+        const session = state.sessions[wsIdx]
+        if (!session) return
+        const colPanes = getColumnPanes(getActivePanes(session), columnId)
         const pi = colPanes.findIndex(p => p.id === paneId)
         if (pi === -1 || pi >= colPanes.length - 1) return
         const containerH = containerRef.current?.clientHeight ?? 600
@@ -129,10 +129,10 @@ export default function TilingLayout() {
       const name = typeof detail?.name === 'string' ? detail.name : ''
 
       const state = useLayoutStore.getState()
-      const project = state.projects[state.focusedWs]
-      if (!project) return
+      const session = state.sessions[state.focusedWs]
+      if (!session) return
 
-      const tabId = project.focusedTabId ?? project.tabs[0]?.id
+      const tabId = session.focusedTabId ?? session.tabs[0]?.id
       if (!tabId) return
       if (isPlainOpen) pendingPaneKindsRef.current.add(kind)
       const newWidth = useSettingsStore.getState().defaultPaneWidth
@@ -143,7 +143,7 @@ export default function TilingLayout() {
         width: newWidth,
         extra: params ? JSON.stringify(params) : undefined,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
+        useLayoutStore.getState().focusNewPane(session.id, 0, 0, created.id)
       }).catch(() => { }).finally(() => {
         if (isPlainOpen) pendingPaneKindsRef.current.delete(kind)
       })
@@ -157,11 +157,11 @@ export default function TilingLayout() {
       if (!kind) return
       const paneId = corePaneId(kind)
       const state = useLayoutStore.getState()
-      const project = state.projects[state.focusedWs]
-      if (!project || !state.focusedPaneId) return
-      const focusedPane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
+      const session = state.sessions[state.focusedWs]
+      if (!session || !state.focusedPaneId) return
+      const focusedPane = getActivePanes(session).find(p => p.id === state.focusedPaneId)
       if (!focusedPane) return
-      const tabId = project.focusedTabId ?? project.tabs[0]?.id
+      const tabId = session.focusedTabId ?? session.tabs[0]?.id
       if (!tabId) return
       const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
       const name = typeof detail?.name === 'string' ? detail.name : ''
@@ -174,7 +174,7 @@ export default function TilingLayout() {
         extra: params ? JSON.stringify(params) : undefined,
         afterPaneId: focusedPane.id,
       }).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
+        useLayoutStore.getState().focusNewPane(session.id, 0, 0, created.id)
       }).catch(() => { })
     }
 
@@ -183,18 +183,18 @@ export default function TilingLayout() {
       const kind = corePaneId(typeof detail?.kind === 'string' && detail.kind ? detail.kind : paneRegistry.defaultPaneId)
 
       const state = useLayoutStore.getState()
-      const project = state.projects[state.focusedWs]
-      if (!project || !state.focusedPaneId) return
-      const focusedPane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
+      const session = state.sessions[state.focusedWs]
+      if (!session || !state.focusedPaneId) return
+      const focusedPane = getActivePanes(session).find(p => p.id === state.focusedPaneId)
       if (!focusedPane) return
 
-      const tabId = project.focusedTabId ?? project.tabs[0]?.id
+      const tabId = session.focusedTabId ?? session.tabs[0]?.id
       if (!tabId) return
       const colId = focusedPane.columnId
-      const colPanes = getActivePanes(project).filter(p => p.columnId === colId)
+      const colPanes = getActivePanes(session).filter(p => p.columnId === colId)
 
       splitPane(tabId, focusedPane.id, kind).then(created => {
-        useLayoutStore.getState().focusNewPane(project.id, colId, colPanes.length, created.id)
+        useLayoutStore.getState().focusNewPane(session.id, colId, colPanes.length, created.id)
       }).catch(() => { })
     }
 
@@ -216,7 +216,7 @@ export default function TilingLayout() {
     }
   }, [])
 
-  // ── Scroll focused pane into view within its project ──
+  // ── Scroll focused pane into view within its session ──
   useEffect(() => {
     if (!focusedPaneId) return
     const selector = `[data-pane-id="${focusedPaneId}"]`
@@ -309,9 +309,9 @@ export default function TilingLayout() {
         zone = 'bottom'
       }
 
-      const project = s.projects[s.focusedWs]
+      const session = s.sessions[s.focusedWs]
       const targetPaneId = parseInt(paneEl.dataset.paneId!)
-      const targetPane = project ? getActivePanes(project).find(p => p.id === targetPaneId) : undefined
+      const targetPane = session ? getActivePanes(session).find(p => p.id === targetPaneId) : undefined
 
       if (targetPane) {
         s.setDragTarget({
@@ -349,9 +349,9 @@ export default function TilingLayout() {
   ) => {
     if (viewer) return
     const state = useLayoutStore.getState()
-    const project = state.projects[state.focusedWs]
-    if (!project) return
-    const colPanes = getColumnPanes(getActivePanes(project), columnId)
+    const session = state.sessions[state.focusedWs]
+    if (!session) return
+    const colPanes = getColumnPanes(getActivePanes(session), columnId)
     setPaneResizeDrag({
       wsIdx: state.focusedWs,
       paneId,
@@ -385,7 +385,7 @@ export default function TilingLayout() {
 
   return (
     <div className="relative h-full w-full overflow-hidden" ref={containerRef}>
-      {projects.map((w, wsIdx) => {
+      {sessions.map((w, wsIdx) => {
         const isActive = wsIdx === focusedWs
         const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
 
@@ -401,7 +401,7 @@ export default function TilingLayout() {
           >
             {isMobile ? (
               <MobileTilingLayout
-                project={w}
+                session={w}
                 focusedPaneId={focusedPaneId}
                 theme={theme}
                 appTheme={appTheme}

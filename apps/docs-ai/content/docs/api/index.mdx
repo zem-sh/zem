@@ -55,12 +55,12 @@ Server roles: `admin` / `user` / `read_only`. Workspace membership roles: `owner
 | Group | Routes | Purpose |
 | --- | --- | --- |
 | workspaces | `/api/workspace*` | Workspaces, base directory, focus, lock, users, clone |
-| projects | `/api/project*` | Projects and their working directories |
+| sessions | `/api/session*` | Sessions and their working directories |
 | tabs | `/api/tab*` | Named tab layouts |
 | panes | `/api/pane*` | Pane lifecycle, extra state, collections |
 | layout | `/api/layout*` | The tiling engine — create, split, move, resize, drop, focus |
 | tasks | `/api/task*` | Tasks, runs and output |
-| environments | `/api/environment*` | Per-project environments |
+| environments | `/api/environment*` | Per-session environments |
 | variables | `/api/variable*` | Server-side variables and resolution |
 | collections | `/api/collection*` | Pane groups and membership rules |
 | addons | `/api/addon*` | Addon install, settings, queries and mutations |

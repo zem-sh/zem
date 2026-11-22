@@ -6,15 +6,15 @@ use crate::resolver::api_client;
 use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
-pub enum ProjectCommand {
-    /// List projects
+pub enum SessionCommand {
+    /// List sessions
     Ls {
         #[arg(short, long)]
         workspace: i32,
         #[arg(short, long, default_value = "local")]
         connection: String,
     },
-    /// Create a project
+    /// Create a session
     Create {
         name: String,
         #[arg(short, long)]
@@ -26,9 +26,9 @@ pub enum ProjectCommand {
         #[arg(short, long, default_value = "local")]
         connection: String,
     },
-    /// Get project details
+    /// Get session details
     Get { id: i32 },
-    /// Update a project
+    /// Update a session
     Update {
         id: i32,
         #[arg(short, long)]
@@ -38,7 +38,7 @@ pub enum ProjectCommand {
         #[arg(long)]
         base_directory: Option<String>,
     },
-    /// Delete a project
+    /// Delete a session
     Rm { id: i32 },
 
     // ─── Nested subcommands ─────────────────────────────────────────────
@@ -73,15 +73,15 @@ pub enum ProjectCommand {
     },
 }
 
-pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
+pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        ProjectCommand::Ls {
+        SessionCommand::Ls {
             workspace,
             connection,
         } => {
             let (client, url) = api_client(&connection)?;
             let resp = client
-                .get(format!("{}/api/project?workspace_id={}", url, workspace))
+                .get(format!("{}/api/session?workspace_id={}", url, workspace))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -96,24 +96,24 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
             }
 
             if items.is_empty() {
-                println!("{}", "No projects.".dimmed());
+                println!("{}", "No sessions.".dimmed());
                 return Ok(());
             }
 
             let mut table = DockerTable::new(vec!["ID", "NAME", "RESOLVED_CWD", "BASE_DIR"]);
-            for project in &items {
+            for session in &items {
                 table.add_row(vec![
-                    project["id"].to_string(),
-                    project["name"].as_str().unwrap_or("").to_string(),
-                    project["resolved_cwd"].as_str().unwrap_or("").to_string(),
-                    project["base_directory"].as_str().unwrap_or("").to_string(),
+                    session["id"].to_string(),
+                    session["name"].as_str().unwrap_or("").to_string(),
+                    session["resolved_cwd"].as_str().unwrap_or("").to_string(),
+                    session["base_directory"].as_str().unwrap_or("").to_string(),
                 ]);
             }
             table.print();
             Ok(())
         }
 
-        ProjectCommand::Create {
+        SessionCommand::Create {
             name,
             workspace,
             cwd,
@@ -122,7 +122,7 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
         } => {
             let (client, url) = api_client(&connection)?;
             let resp = client
-                .post(format!("{}/api/project", url))
+                .post(format!("{}/api/session", url))
                 .json(&serde_json::json!({ "name": name, "workspace_id": workspace, "cwd": cwd, "base_directory": base_directory }))
                 .send()
                 .await?;
@@ -133,20 +133,20 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            let project = &body["data"];
+            let session = &body["data"];
             println!(
-                "{} Created project '{}' (id: {})",
+                "{} Created session '{}' (id: {})",
                 "✓".green().bold(),
-                project["name"].as_str().unwrap_or("").cyan(),
-                project["id"].to_string().dimmed(),
+                session["name"].as_str().unwrap_or("").cyan(),
+                session["id"].to_string().dimmed(),
             );
             Ok(())
         }
 
-        ProjectCommand::Get { id } => {
+        SessionCommand::Get { id } => {
             let (client, url) = api_client("local")?;
             let resp = client
-                .get(format!("{}/api/project/{}", url, id))
+                .get(format!("{}/api/session/{}", url, id))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -156,19 +156,19 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            let project = &body["data"];
-            println!("Project: {}", project["name"].as_str().unwrap_or("").cyan());
-            println!("  ID: {}", project["id"]);
-            println!("  Resolved CWD: {}", project["resolved_cwd"].as_str().unwrap_or("-"));
+            let session = &body["data"];
+            println!("Session: {}", session["name"].as_str().unwrap_or("").cyan());
+            println!("  ID: {}", session["id"]);
+            println!("  Resolved CWD: {}", session["resolved_cwd"].as_str().unwrap_or("-"));
             println!(
                 "  Base Directory: {}",
-                project["base_directory"].as_str().unwrap_or("-")
+                session["base_directory"].as_str().unwrap_or("-")
             );
-            println!("  Pinned: {}", project["pinned"]);
+            println!("  Pinned: {}", session["pinned"]);
             Ok(())
         }
 
-        ProjectCommand::Update {
+        SessionCommand::Update {
             id,
             name,
             cwd,
@@ -176,7 +176,7 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
         } => {
             let (client, url) = api_client("local")?;
             let resp = client
-                .put(format!("{}/api/project/{}", url, id))
+                .put(format!("{}/api/session/{}", url, id))
                 .json(&serde_json::json!({ "name": name, "cwd": cwd, "base_directory": base_directory }))
                 .send()
                 .await?;
@@ -187,14 +187,14 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            println!("{} Project updated", "✓".green().bold());
+            println!("{} Session updated", "✓".green().bold());
             Ok(())
         }
 
-        ProjectCommand::Rm { id } => {
+        SessionCommand::Rm { id } => {
             let (client, url) = api_client("local")?;
             client
-                .delete(format!("{}/api/project/{}", url, id))
+                .delete(format!("{}/api/session/{}", url, id))
                 .send()
                 .await?;
 
@@ -206,15 +206,15 @@ pub async fn run(cmd: ProjectCommand, json: bool) -> anyhow::Result<()> {
                 return Ok(());
             }
 
-            println!("{} Project deleted", "✓".green().bold());
+            println!("{} Session deleted", "✓".green().bold());
             Ok(())
         }
 
         // ─── Nested subcommand dispatch ─────────────────────────────────
-        ProjectCommand::Tab { command } => tab::run(command, json).await,
-        ProjectCommand::Pane { command } => pane::run(command, json).await,
-        ProjectCommand::Task { command } => task::run(command, json).await,
-        ProjectCommand::Environment { command } => environment::run(command, json).await,
-        ProjectCommand::Variable { command } => variable::run(command, json).await,
+        SessionCommand::Tab { command } => tab::run(command, json).await,
+        SessionCommand::Pane { command } => pane::run(command, json).await,
+        SessionCommand::Task { command } => task::run(command, json).await,
+        SessionCommand::Environment { command } => environment::run(command, json).await,
+        SessionCommand::Variable { command } => variable::run(command, json).await,
     }
 }

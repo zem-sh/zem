@@ -1,4 +1,3 @@
-import { useConnectionStore } from '@/store/connection-store'
 import { setPaneUserUuid } from './pane-runtime'
 
 let _baseUrl: string = ''
@@ -64,10 +63,8 @@ async function addonOperation<T>(
   params: Record<string, unknown>,
   pane?: string,
 ): Promise<T> {
-  const { activeWorkspace } = useConnectionStore.getState()
   const body: Record<string, unknown> = {
     params: JSON.stringify({ ...params, user_uuid: _currentUserUuid }),
-    workspace_id: activeWorkspace?.workspaceId ?? null,
   }
   if (pane) body.pane = pane
   const res = await fetch(`${_baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
@@ -141,7 +138,6 @@ export function encodeJson(obj: unknown): string {
 export interface WsTokenRequest {
   kind: 'events' | 'pane' | 'task' | 'admin'
   resource_id?: number
-  workspace_id?: number
 }
 
 export async function requestWsToken(req: WsTokenRequest): Promise<string> {

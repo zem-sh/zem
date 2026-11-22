@@ -12,7 +12,7 @@ impl AddonManager {
         &self,
         pane_id: i32,
         _tab_id: i32,
-        _project_id: i32,
+        _session_id: i32,
         cwd: Option<&str>,
         extra: &str,
         pane: &str,

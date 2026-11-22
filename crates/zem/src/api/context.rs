@@ -30,11 +30,11 @@ struct PresenceEntry {
     connections: usize,
 }
 
-/// Tracks which users currently have an active `/ws/events` connection per workspace.
+/// Tracks which users currently have an active `/ws/events` connection.
 /// Connections are counted so multiple tabs/windows of the same user count as one.
 #[derive(Clone, Default)]
 pub struct PresenceRegistry {
-    inner: Arc<RwLock<HashMap<i32, HashMap<String, PresenceEntry>>>>,
+    inner: Arc<RwLock<HashMap<String, PresenceEntry>>>,
 }
 
 impl PresenceRegistry {
@@ -42,17 +42,15 @@ impl PresenceRegistry {
         Self::default()
     }
 
-    /// Register a new connection. Returns the current online users for the workspace.
+    /// Register a new connection. Returns the current online users.
     pub async fn register(
         &self,
-        workspace_id: i32,
         user_id: String,
         username: String,
         role: String,
     ) -> Vec<PresenceUser> {
         let mut inner = self.inner.write().await;
-        let ws = inner.entry(workspace_id).or_default();
-        let entry = ws.entry(user_id.clone()).or_insert_with(|| PresenceEntry {
+        let entry = inner.entry(user_id.clone()).or_insert_with(|| PresenceEntry {
             info: PresenceUser {
                 user_id,
                 username,
@@ -65,48 +63,32 @@ impl PresenceRegistry {
             connections: 0,
         });
         entry.connections += 1;
-        ws.values().map(|e| e.info.clone()).collect()
+        inner.values().map(|e| e.info.clone()).collect()
     }
 
-    /// Unregister a connection. Returns the current online users for the workspace.
-    pub async fn unregister(&self, workspace_id: i32, user_id: &str) -> Vec<PresenceUser> {
+    /// Unregister a connection. Returns the current online users.
+    pub async fn unregister(&self, user_id: &str) -> Vec<PresenceUser> {
         let mut inner = self.inner.write().await;
-        let empty = if let Some(ws) = inner.get_mut(&workspace_id) {
-            if let Some(entry) = ws.get_mut(user_id) {
-                entry.connections = entry.connections.saturating_sub(1);
-                if entry.connections == 0 {
-                    ws.remove(user_id);
-                }
+        if let Some(entry) = inner.get_mut(user_id) {
+            entry.connections = entry.connections.saturating_sub(1);
+            if entry.connections == 0 {
+                inner.remove(user_id);
             }
-            ws.is_empty()
-        } else {
-            false
-        };
-        if empty {
-            inner.remove(&workspace_id);
         }
-        inner
-            .get(&workspace_id)
-            .map(|ws| ws.values().map(|e| e.info.clone()).collect())
-            .unwrap_or_default()
+        inner.values().map(|e| e.info.clone()).collect()
     }
 
-    pub async fn is_online(&self, workspace_id: i32, user_id: &str) -> bool {
+    pub async fn is_online(&self, user_id: &str) -> bool {
         let inner = self.inner.read().await;
         inner
-            .get(&workspace_id)
-            .and_then(|ws| ws.get(user_id))
+            .get(user_id)
             .map(|e| e.connections > 0)
             .unwrap_or(false)
     }
 
-    /// Whether any user is currently connected to this workspace.
-    pub async fn has_connections(&self, workspace_id: i32) -> bool {
-        let inner = self.inner.read().await;
-        inner
-            .get(&workspace_id)
-            .map(|ws| !ws.is_empty())
-            .unwrap_or(false)
+    /// Whether any user is currently connected.
+    pub async fn has_any_connections(&self) -> bool {
+        !self.inner.read().await.is_empty()
     }
 }
 
@@ -151,14 +133,17 @@ pub struct AppContext {
 }
 
 impl AppContext {
-    pub fn broadcast_event(
-        &self,
-        event_type: &str,
-        payload: &serde_json::Value,
-        workspace_id: Option<i32>,
-    ) {
-        let _ = self
-            .event_tx
-            .send(build_event(event_type, payload, workspace_id));
+    pub fn broadcast_event(&self, event_type: &str, payload: &serde_json::Value) {
+        let _ = self.event_tx.send(build_event(event_type, payload));
+    }
+
+    /// The focused session, stored in app settings (was workspace.focused_session_id).
+    pub async fn get_focused_session_id(&self) -> Option<i32> {
+        self.db
+            .get_setting("focused_session_id")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
     }
 }

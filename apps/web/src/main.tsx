@@ -5,7 +5,7 @@ import './components/dotmatrix-loader.css'
 
 import { RootLayout } from './routes/__root'
 import { AppProviders } from './components/app-providers'
-import { WorkspaceLoader } from './components/workspace-loader'
+import { ServerLoader } from './components/server-loader'
 import { LoadingOverlay } from './components/loading-overlay'
 import { initConfig } from './lib/config'
 import { registerPanes } from './lib/pane-setup'
@@ -69,7 +69,7 @@ if (!(window as any).__zemReactRoot) {
   setupConfigSync()
 
   initConfig().then(() => {
-    // Render the shell immediately. WorkspaceLoader establishes the selected
+    // Render the shell immediately. ServerLoader establishes the selected
     // server URL/UUID first, then bootstraps pane descriptors through its
     // onServerReady callback. This avoids calling /api/addon with empty auth
     // headers before React has initialized the connection state.
@@ -77,9 +77,9 @@ if (!(window as any).__zemReactRoot) {
       <StrictMode>
         <LoadingOverlay />
         <AppProviders>
-          <WorkspaceLoader onServerReady={registerPanes}>
+          <ServerLoader onServerReady={registerPanes}>
             <RootLayout />
-          </WorkspaceLoader>
+          </ServerLoader>
         </AppProviders>
       </StrictMode>,
     )

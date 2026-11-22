@@ -6,56 +6,22 @@ use crate::constant::paths::get_presets_dir;
 use crate::db::Database;
 use crate::types::preset::*;
 
-pub async fn save_workspace_preset(
+pub async fn save_session_preset(
     db: &Database,
     data_dir: &Path,
     preset_name: &str,
-    workspace_ids: &[i32],
+    session_ids: &[i32],
 ) -> Result<PathBuf> {
-    let mut preset = Preset::new_workspace(preset_name, preset_name);
+    let mut preset = Preset::new(preset_name, preset_name);
 
-    for workspace_id in workspace_ids {
-        let workspace = db
-            .get_workspace(*workspace_id)
+    for session_id in session_ids {
+        let session = db
+            .get_session(*session_id)
             .await?
-            .context(format!("workspace '{}' not found", workspace_id))?;
-
-        let projects = db.list_projects().await?;
-        let workspace_projects: Vec<_> = projects
-            .iter()
-            .filter(|p| p.workspace_id == workspace.id)
-            .collect();
-
-        let mut preset_projects = Vec::new();
-        for project in &workspace_projects {
-            preset_projects.push(build_preset_project(db, project).await?);
-        }
-
-        preset.workspaces.push(PresetWorkspace {
-            name: workspace.name.clone(),
-            projects: preset_projects,
-        });
-    }
-
-    write_preset(data_dir, preset_name, &preset)
-}
-
-pub async fn save_project_preset(
-    db: &Database,
-    data_dir: &Path,
-    preset_name: &str,
-    project_ids: &[i32],
-) -> Result<PathBuf> {
-    let mut preset = Preset::new_workspace(preset_name, preset_name);
-
-    for project_id in project_ids {
-        let project = db
-            .get_project(*project_id)
-            .await?
-            .context(format!("project '{}' not found", project_id))?;
+            .context(format!("session '{}' not found", session_id))?;
         preset
-            .projects
-            .push(build_preset_project(db, &project).await?);
+            .sessions
+            .push(build_preset_session(db, &session).await?);
     }
 
     write_preset(data_dir, preset_name, &preset)
@@ -67,7 +33,7 @@ pub async fn save_tab_preset(
     preset_name: &str,
     tab_ids: &[i32],
 ) -> Result<PathBuf> {
-    let mut preset = Preset::new_workspace(preset_name, preset_name);
+    let mut preset = Preset::new(preset_name, preset_name);
 
     for tab_id in tab_ids {
         let tab = db
@@ -97,7 +63,7 @@ pub async fn save_panes_preset(
     preset_name: &str,
     pane_ids: &[i32],
 ) -> Result<PathBuf> {
-    let mut preset = Preset::new_workspace(preset_name, preset_name);
+    let mut preset = Preset::new(preset_name, preset_name);
 
     for pane_id in pane_ids {
         let pane = db
@@ -110,11 +76,11 @@ pub async fn save_panes_preset(
     write_preset(data_dir, preset_name, &preset)
 }
 
-pub async fn build_preset_project(
+pub async fn build_preset_session(
     db: &Database,
-    project: &crate::Project,
-) -> Result<PresetProject> {
-    let tabs = db.list_tabs(project.id).await?;
+    session: &crate::Session,
+) -> Result<PresetSession> {
+    let tabs = db.list_tabs(session.id).await?;
     let mut preset_tabs = Vec::new();
     for tab in &tabs {
         let panes = db.list_panes_by_tab(tab.id).await?;
@@ -131,11 +97,11 @@ pub async fn build_preset_project(
         });
     }
 
-    let environments = db.list_environments(project.id).await.unwrap_or_default();
+    let environments = db.list_environments(session.id).await.unwrap_or_default();
     let mut preset_envs = Vec::new();
     for env in &environments {
         let vars = db
-            .list_variables(project.id, Some(env.name.as_str()))
+            .list_variables(session.id, Some(env.name.as_str()))
             .await
             .unwrap_or_default();
         preset_envs.push(PresetEnvironment {
@@ -150,7 +116,7 @@ pub async fn build_preset_project(
         });
     }
 
-    let tasks = db.list_tasks(project.id).await.unwrap_or_default();
+    let tasks = db.list_tasks(session.id).await.unwrap_or_default();
     let preset_tasks = tasks
         .iter()
         .map(|t| PresetTask {
@@ -161,13 +127,13 @@ pub async fn build_preset_project(
         })
         .collect();
 
-    Ok(PresetProject {
-        name: project.name.clone(),
-        cwd: project.cwd.clone(),
-        icon: project.icon.clone(),
-        color: project.color.clone(),
-        position: project.position,
-        pinned: project.pinned,
+    Ok(PresetSession {
+        name: session.name.clone(),
+        cwd: session.cwd.clone(),
+        icon: session.icon.clone(),
+        color: session.color.clone(),
+        position: session.position,
+        pinned: session.pinned,
         tabs: preset_tabs,
         environments: preset_envs,
         tasks: preset_tasks,
@@ -267,17 +233,8 @@ pub fn validate_preset_panes(addon_manager: &AddonManager, preset: &Preset) -> R
         }
     };
 
-    for workspace in &preset.workspaces {
-        for project in &workspace.projects {
-            for tab in &project.tabs {
-                for pane in &tab.panes {
-                    validate(pane, &mut is_registered)?;
-                }
-            }
-        }
-    }
-    for project in &preset.projects {
-        for tab in &project.tabs {
+    for session in &preset.sessions {
+        for tab in &session.tabs {
             for pane in &tab.panes {
                 validate(pane, &mut is_registered)?;
             }
@@ -300,111 +257,78 @@ pub async fn load_preset(
     preset: &Preset,
 ) -> Result<i32> {
     validate_preset_panes(addon_manager, preset)?;
-    let workspaces = db.list_workspaces().await?;
-    let owner_user_id = if let Some(s) = workspaces.first() {
-        &s.owner_user_id
-    } else {
-        "default"
-    };
 
-    if let Some(preset_workspace) = preset.workspaces.first() {
-        let workspace = db
-            .create_workspace(&preset_workspace.name, owner_user_id, None)
-            .await?;
-        for preset_project in &preset_workspace.projects {
-            create_project_from_preset(db, addon_manager, workspace.id, preset_project).await?;
+    let mut first_session_id = None;
+
+    if !preset.sessions.is_empty() {
+        for preset_session in &preset.sessions {
+            let session = create_session_from_preset(db, addon_manager, preset_session).await?;
+            first_session_id.get_or_insert(session.id);
         }
-        return Ok(workspace.id);
+        return Ok(first_session_id.unwrap_or(0));
     }
 
-    if !preset.projects.is_empty() {
-        let workspace = db
-            .create_workspace(
-                &format!("{} - imported", preset.preset.name),
-                owner_user_id,
-                None,
-            )
-            .await?;
-        for preset_project in &preset.projects {
-            create_project_from_preset(db, addon_manager, workspace.id, preset_project).await?;
-        }
-        return Ok(workspace.id);
-    }
-
-    let workspace = db
-        .create_workspace(
-            &format!("{} - imported", preset.preset.name),
-            owner_user_id,
-            None,
-        )
+    let session = db
+        .upsert_session(&crate::Session::new(format!(
+            "{} Session",
+            preset.preset.name
+        )))
         .await?;
+    first_session_id.get_or_insert(session.id);
 
     if !preset.tabs.is_empty() {
-        let project = db
-            .upsert_project(&crate::Project::new(
-                format!("{} Project", preset.preset.name),
-                workspace.id,
-            ))
-            .await?;
         for preset_tab in &preset.tabs {
             let tab = db
-                .create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref())
+                .create_tab(session.id, &preset_tab.name, preset_tab.icon.as_deref())
                 .await?;
             for preset_pane in &preset_tab.panes {
                 create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
             }
         }
     } else if !preset.panes.is_empty() {
-        let project = db
-            .upsert_project(&crate::Project::new(
-                format!("{} Project", preset.preset.name),
-                workspace.id,
-            ))
-            .await?;
-        let tab = db.create_tab(project.id, "Panes", None).await?;
+        let tab = db.create_tab(session.id, "Panes", None).await?;
         for preset_pane in &preset.panes {
             create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
         }
     }
 
-    Ok(workspace.id)
+    Ok(first_session_id.unwrap_or(0))
 }
 
-pub async fn create_project_from_preset(
+pub async fn create_session_from_preset(
     db: &Database,
     addon_manager: &AddonManager,
-    workspace_id: i32,
-    preset_project: &PresetProject,
-) -> Result<crate::Project> {
-    let mut project = crate::Project::new(preset_project.name.clone(), workspace_id);
-    project.cwd = preset_project.cwd.clone();
-    project.icon = preset_project.icon.clone();
-    project.color = preset_project.color.clone();
-    project.position = preset_project.position;
-    project.pinned = preset_project.pinned;
-    let project = db.upsert_project(&project).await?;
+    preset_session: &PresetSession,
+) -> Result<crate::Session> {
+    let mut session = crate::Session::new(preset_session.name.clone());
+    session.cwd = preset_session.cwd.clone();
+    session.icon = preset_session.icon.clone();
+    session.color = preset_session.color.clone();
+    session.position = preset_session.position;
+    session.pinned = preset_session.pinned;
+    let session = db.upsert_session(&session).await?;
 
-    for preset_tab in &preset_project.tabs {
+    for preset_tab in &preset_session.tabs {
         let tab = db
-            .create_tab(project.id, &preset_tab.name, preset_tab.icon.as_deref())
+            .create_tab(session.id, &preset_tab.name, preset_tab.icon.as_deref())
             .await?;
         for preset_pane in &preset_tab.panes {
             create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
         }
     }
 
-    for preset_env in &preset_project.environments {
-        let env = db.create_environment(project.id, &preset_env.name).await?;
+    for preset_env in &preset_session.environments {
+        let env = db.create_environment(session.id, &preset_env.name).await?;
         for preset_var in &preset_env.variables {
-            db.set_variable(project.id, &env.name, &preset_var.key, &preset_var.value)
+            db.set_variable(session.id, &env.name, &preset_var.key, &preset_var.value)
                 .await?;
         }
     }
 
-    for preset_task in &preset_project.tasks {
+    for preset_task in &preset_session.tasks {
         let depends: Vec<String> = serde_json::from_str(&preset_task.depends).unwrap_or_default();
         db.upsert_task(
-            project.id,
+            session.id,
             &preset_task.name,
             &preset_task.script,
             &preset_task.description,
@@ -416,7 +340,7 @@ pub async fn create_project_from_preset(
         .await?;
     }
 
-    Ok(project)
+    Ok(session)
 }
 
 pub async fn create_pane_from_preset(

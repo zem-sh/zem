@@ -7,8 +7,8 @@ export const paneApi = {
     return res.data.items
   },
 
-  listByProject: async (projectId: number) => {
-    const res = await apiFetch<{ data: { items: PaneMeta[] } }>(`/api/pane?pid=${projectId}`)
+  listBySession: async (sessionId: number) => {
+    const res = await apiFetch<{ data: { items: PaneMeta[] } }>(`/api/pane?pid=${sessionId}`)
     return res.data.items
   },
 

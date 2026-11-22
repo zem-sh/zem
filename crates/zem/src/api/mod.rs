@@ -13,13 +13,12 @@ pub mod middleware;
 mod notification;
 mod pane;
 mod preset;
-mod project;
+mod session;
 mod tab;
 mod task;
 mod token;
 mod user;
 mod variable;
-mod workspace;
 mod ws;
 
 use std::sync::Arc;
@@ -38,13 +37,14 @@ pub use context::AppContext;
 #[derive(OpenApi)]
 #[openapi(
     paths(
-        project::list_projects,
-        project::create_project,
-        project::get_project,
-        project::update_project,
-        project::delete_project,
-        project::clone_project,
-        project::set_focused_tab,
+        session::list_sessions,
+        session::create_session,
+        session::get_session,
+        session::update_session,
+        session::delete_session,
+        session::clone_session,
+        session::set_focused_tab,
+        session::focus_session,
         task::list_tasks,
         task::add_task,
         task::update_task,
@@ -95,7 +95,6 @@ pub use context::AppContext;
         preset::save_preset,
         preset::load_preset,
         preset::delete_preset,
-        workspace::clone_workspace,
         admin::list_users,
         admin::add_user,
         admin::remove_user,
@@ -126,10 +125,9 @@ pub async fn serve(
     let token_registry = token::TokenRegistry::new();
 
     let app = Router::new()
-        .nest("/api/project", project::router())
+        .nest("/api/session", session::router())
         .nest("/api/tab", tab::router())
         .nest("/api/pane", pane::router())
-        .nest("/api/workspace", workspace::router(ctx.clone()))
         .nest("/api/task", task::router())
         .nest("/api/environment", environment::router())
         .nest("/api/variable", variable::router())

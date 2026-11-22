@@ -2,9 +2,8 @@
 --
 -- Pane membership is normally computed at read time (addon-declared default +
 -- rule matches), but clones and preset loads need to *pin* membership so panes
--- keep their collections when moved into another workspace (where the same
--- rules may not apply). Rows here are merged into resolution as a third
--- membership source.
+-- keep their collections across clones and preset loads. Rows here are
+-- merged into resolution as a third membership source.
 
 CREATE TABLE IF NOT EXISTS pane_collections (
     pane_id       INTEGER NOT NULL REFERENCES panes(id) ON DELETE CASCADE,

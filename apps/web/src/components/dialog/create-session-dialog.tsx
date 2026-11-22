@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { createProject } from '@/lib/queries'
+import { createSession } from '@/lib/queries'
 import { apiFetch, addonQuery } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { Search, Folder, X, Check } from 'lucide-react'
@@ -15,13 +15,13 @@ interface DirHit {
   path: string
 }
 
-interface CreateProjectDialogProps {
+interface CreateSessionDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   defaultName?: string
 }
 
-export function CreateProjectDialog({ open, onOpenChange, defaultName }: CreateProjectDialogProps) {
+export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateSessionDialogProps) {
   const [name, setName] = useState(defaultName ?? '')
   const [creating, setCreating] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -91,11 +91,11 @@ export function CreateProjectDialog({ open, onOpenChange, defaultName }: CreateP
   }
 
   const handleCreate = useCallback(async () => {
-    const projectName = name.trim()
-    if (!projectName) return
+    const sessionName = name.trim()
+    if (!sessionName) return
     setCreating(true)
     try {
-      await createProject(projectName, selectedPath || undefined)
+      await createSession(sessionName, selectedPath || undefined)
       onOpenChange(false)
     } catch {
       setCreating(false)
@@ -132,9 +132,9 @@ export function CreateProjectDialog({ open, onOpenChange, defaultName }: CreateP
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleCancel() }}>
       <DialogContent showCloseButton={false} className="sm:max-w-sm">
-        <DialogTitle>Create Project</DialogTitle>
+        <DialogTitle>Create Session</DialogTitle>
         <Field>
-          <FieldLabel>Project Name</FieldLabel>
+          <FieldLabel>Session Name</FieldLabel>
           <Input
             ref={inputRef}
             placeholder="Untitled"

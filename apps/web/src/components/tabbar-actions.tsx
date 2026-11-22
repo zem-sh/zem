@@ -8,22 +8,15 @@ interface Props { className?: string }
 
 export function TabbarActions({ className }: Props) {
   const { tabBarItems, loadSettings } = useActionStore()
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const loadedRef = useRef<number | null>(null)
-  const workspaceId = activeWorkspace?.workspaceId
+  useEffect(() => {
+    loadSettings()
+  }, [loadSettings])
 
   useEffect(() => {
-    if (workspaceId && loadedRef.current !== workspaceId) {
-      loadedRef.current = workspaceId
-      loadSettings(workspaceId)
-    }
-  }, [workspaceId, loadSettings])
-
-  useEffect(() => {
-    const handler = () => { if (workspaceId) loadSettings(workspaceId) }
+    const handler = () => { loadSettings() }
     window.addEventListener('action_positions_changed', handler)
     return () => window.removeEventListener('action_positions_changed', handler)
-  }, [workspaceId, loadSettings])
+  }, [loadSettings])
 
   if (tabBarItems.length === 0) return null
 

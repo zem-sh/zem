@@ -35,35 +35,8 @@ SELECT
     updated_at, temp_name, temp_icon
 FROM panes;
 
-CREATE TABLE pane_collections_backup (
-    pane_id INTEGER,
-    collection_id TEXT
-);
-INSERT INTO pane_collections_backup (pane_id, collection_id)
-    SELECT pane_id, collection_id FROM pane_collections;
-
-CREATE TABLE workspaces_focus_backup (
-    workspace_id INTEGER PRIMARY KEY,
-    focused_pane_id INTEGER
-);
-INSERT INTO workspaces_focus_backup (workspace_id, focused_pane_id)
-    SELECT id, focused_pane_id FROM workspaces WHERE focused_pane_id IS NOT NULL;
-
 DROP TABLE panes;
 ALTER TABLE panes_new RENAME TO panes;
-
-INSERT INTO pane_collections (pane_id, collection_id)
-    SELECT pane_id, collection_id FROM pane_collections_backup;
-DROP TABLE pane_collections_backup;
-
-UPDATE workspaces
-SET focused_pane_id = (
-    SELECT b.focused_pane_id
-    FROM workspaces_focus_backup b
-    WHERE b.workspace_id = workspaces.id
-)
-WHERE id IN (SELECT workspace_id FROM workspaces_focus_backup);
-DROP TABLE workspaces_focus_backup;
 
 INSERT OR REPLACE INTO sqlite_sequence (name, seq)
     SELECT 'panes', MAX(id) FROM panes;

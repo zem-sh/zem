@@ -1,0 +1,62 @@
+---
+title: Sessions
+description: Working directories with auto-resolved CWD, icons, pinning and environments.
+icon: Folder
+---
+
+A **session** is a working directory inside a workspace. Tabs — and the panes inside them — hang
+off sessions, and every pane's working directory resolves through its session.
+
+## Creating a session
+
+```bash
+# inside a workspace (workspace id from `zem workspace ls`)
+zem session create my-app --workspace 1
+
+# with an explicit CWD (otherwise it resolves through the workspace base directory)
+zem session create my-app --workspace 1 --cwd ~/code/my-app
+```
+
+Sessions can have their own base directory; the server resolves a session's CWD in order:
+**session cwd → session base directory → workspace base directory**.
+
+## Managing sessions
+
+```bash
+zem session ls
+zem session get <id>
+zem session update --id <id> --name new-name --icon <icon>
+zem session rm <id>
+zem session clone <id>
+```
+
+Session sub-resources have their own command groups:
+
+```bash
+zem session tab --id <session-id> ls
+zem session pane --id <session-id> ls
+zem session task --id <session-id> ls
+zem session environment --id <session-id> ls
+zem session variable --id <session-id> ls
+```
+
+## Environments
+
+Sessions define named environments — `development`, `staging`, `production` — one of which is
+active at a time. Tasks run against the active environment, and variables are resolved
+server-side per environment:
+
+```bash
+zem environment create <session> development
+zem environment ls <session>
+zem environment current <session>
+zem environment change <session> <environment-id>
+```
+
+## API
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `GET` / `POST` | `/api/session` | List / create sessions |
+| `GET` / `PUT` / `DELETE` | `/api/session/{id}` | Get / update / delete |
+| `POST` | `/api/session/{id}/clone` | Clone |

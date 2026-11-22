@@ -13,14 +13,13 @@ pub(crate) mod environment;
 pub(crate) mod layout;
 pub(crate) mod notification;
 pub(crate) mod pane;
-pub(crate) mod project;
+pub(crate) mod session;
 pub(crate) mod rows;
 pub(crate) mod settings;
 pub(crate) mod tab;
 pub(crate) mod task;
 pub(crate) mod user;
 pub(crate) mod variable;
-pub(crate) mod workspace;
 
 #[derive(Clone)]
 pub struct Database {
@@ -132,7 +131,7 @@ pub struct User {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Environment {
     pub id: i32,
-    pub project_id: i32,
+    pub session_id: i32,
     pub name: String,
     pub created_at: String,
     pub updated_at: String,

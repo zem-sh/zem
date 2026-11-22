@@ -59,7 +59,7 @@ pub struct AddonManager {
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     /// Runtime action state keyed by (addon_id, action_id, workspace_id).
     /// workspace_id 0 is reserved for globally-scoped actions.
-    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String, i32), RuntimeAction>>>,
+    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
     /// Addon short keys that stopped responding. Dead addons are skipped so a
     /// crashed addon degrades gracefully instead of disrupting the host.
     dead_addons: Arc<Mutex<HashSet<String>>>,
@@ -626,7 +626,7 @@ impl AddonManager {
         self.dead_addons.lock().await.remove(&short_key);
         {
             let mut actions = self.runtime_actions.lock().await;
-            actions.retain(|(id, _, _), _| *id != entry.manifest.id);
+            actions.retain(|(id, _), _| *id != entry.manifest.id);
         }
         {
             let mut sessions = self.active_sessions.lock().await;

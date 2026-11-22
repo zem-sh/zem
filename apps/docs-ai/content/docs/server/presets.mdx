@@ -1,18 +1,18 @@
 ---
 title: Presets
-description: Save any workspace, project, tab or pane selection as a shareable TOML preset.
+description: Save any workspace, session, tab or pane selection as a shareable TOML preset.
 icon: Bookmark
 ---
 
-**Presets** capture a workspace, project, tab or pane selection as a TOML file that can be
+**Presets** capture a workspace, session, tab or pane selection as a TOML file that can be
 reloaded anywhere — panes, layout, environments, variables and tasks included.
 
 ## Saving
 
 ```bash
-# save any workspace, project, tab or pane selection (by name)
+# save any workspace, session, tab or pane selection (by name)
 zem preset save --name my-dev-env --workspace my-app
-zem preset save --name frontend --project my-app
+zem preset save --name frontend --session my-app
 zem preset save --name my-tab --tab "dev"
 zem preset save --name pty-setup --pane "pty-1"
 ```

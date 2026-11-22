@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { installPane, isPaneInstalled, getPersistedPanes } from '@/lib/pane-loader'
 
 /**
- * On mount (when the workspace is ready), load all persisted panes
+ * On mount (when the server connection is ready), load all persisted panes
  * by installing them via the pane-loader.
  */
 export function useAutoInstallPanes() {

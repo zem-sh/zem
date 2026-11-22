@@ -1,22 +1,22 @@
 import { useLayoutEffect, useRef } from 'react'
-import { useProjectsTree, type TreeProject, type TreeTab, type TreePane, type TreeTile } from '@/lib/queries'
-import { useLayoutStore, type Project, type Column, type Tab, getActiveTab, getActivePanes, getActiveColumns } from '@/store/layout-store'
+import { useSessionsTree, type TreeSession, type TreeTab, type TreePane, type TreeTile } from '@/lib/queries'
+import { useLayoutStore, type Session, type Column, type Tab, getActiveTab, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import { useConnectionStore } from '@/store/connection-store'
 
 function findNearestPaneId(
   prevState: ReturnType<typeof useLayoutStore.getState>,
-  next: Project[],
+  next: Session[],
   wsIdx: number,
   removedId: number,
 ): number | null {
-  const prevWs = prevState.projects[wsIdx]
+  const prevWs = prevState.sessions[wsIdx]
   if (!prevWs) return null
 
   const prevPane = getActivePanes(prevWs).find(p => p.id === removedId)
-  const project = next[wsIdx]
-  if (!project) return null
-  const tabPanes = getActivePanes(project)
-  const tabColumns = getActiveColumns(project)
+  const session = next[wsIdx]
+  if (!session) return null
+  const tabPanes = getActivePanes(session)
+  const tabColumns = getActiveColumns(session)
 
   if (prevPane) {
     const colPanes = tabPanes
@@ -44,21 +44,21 @@ function findNearestPaneId(
   return null
 }
 
-/** The pane a project's active tab should focus (its remembered pane). */
-function focusedPaneFor(project: Project): number | null {
-  const tab = getActiveTab(project)
+/** The pane a session's active tab should focus (its remembered pane). */
+function focusedPaneFor(session: Session): number | null {
+  const tab = getActiveTab(session)
   const remembered = tab?.focusedPaneId
   if (remembered != null && tab?.panes.some(p => p.id === remembered)) return remembered
   return tab?.panes[0]?.id ?? null
 }
 
 function treeToStore(
-  tree: ReturnType<typeof useProjectsTree>['tree'],
-  prevProjects: Project[],
-): Project[] {
-  return tree.map((project: TreeProject) => {
-    const prevWs = prevProjects.find(w => w.id === project.id)
-    const tabs: Tab[]= project.tabs.map((treeTab: TreeTab) => {
+  tree: ReturnType<typeof useSessionsTree>['tree'],
+  prevSessions: Session[],
+): Session[] {
+  return tree.map((session: TreeSession) => {
+    const prevWs = prevSessions.find(w => w.id === session.id)
+    const tabs: Tab[]= session.tabs.map((treeTab: TreeTab) => {
       const prevTab = prevWs?.tabs.find(t => t.id === treeTab.id)
       const prevPanes = prevTab?.panes ?? []
       const prevColumns = prevTab?.columns ?? []
@@ -106,12 +106,12 @@ function treeToStore(
     })
 
     const prevFocusedTabStillExists = prevWs?.focusedTabId != null && tabs.some(t => t.id === prevWs.focusedTabId)
-    return { id: project.id, name: project.name, customName: project.customName, tabs, focusedTabId: prevFocusedTabStillExists ? prevWs!.focusedTabId : project.focusedTabId ?? tabs[0]?.id ?? null, focusedPaneId: null, activeEnvironmentId: project.activeEnvironmentId }
+    return { id: session.id, name: session.name, customName: session.customName, tabs, focusedTabId: prevFocusedTabStillExists ? prevWs!.focusedTabId : session.focusedTabId ?? tabs[0]?.id ?? null, focusedPaneId: null, activeEnvironmentId: session.activeEnvironmentId }
   })
 }
 
-export function ProjectsProvider({ children }: { children: React.ReactNode }) {
-  const { tree, isReady } = useProjectsTree()
+export function SessionsProvider({ children }: { children: React.ReactNode }) {
+  const { tree, isReady } = useSessionsTree()
   const isInitialMount = useRef(true)
   const prevTreeJsonRef = useRef<string>('')
 
@@ -124,22 +124,22 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       isInitialMount.current = false
       prevTreeJsonRef.current = nextJson
       const store = useLayoutStore.getState()
-      const next = treeToStore(tree, store.projects)
+      const next = treeToStore(tree, store.sessions)
       const currentFocused = store.focusedPaneId
       let focusedWs = store.focusedWs
       let focusedPaneId: number | null = null
 
       if (next.length > 0) {
         if (focusedWs >= next.length) focusedWs = 0
-        const project = next[focusedWs]
-        if (project) {
-          focusedPaneId = currentFocused != null && getActivePanes(project).some(p => p.id === currentFocused)
+        const session = next[focusedWs]
+        if (session) {
+          focusedPaneId = currentFocused != null && getActivePanes(session).some(p => p.id === currentFocused)
             ? currentFocused
-            : focusedPaneFor(project)
+            : focusedPaneFor(session)
         }
       }
 
-      useLayoutStore.setState({ projects: next, focusedWs, focusedPaneId })
+      useLayoutStore.setState({ sessions: next, focusedWs, focusedPaneId })
       return
     }
 
@@ -147,44 +147,38 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
     prevTreeJsonRef.current = nextJson
 
     const prevState = useLayoutStore.getState()
-    const next = treeToStore(tree, prevState.projects)
+    const next = treeToStore(tree, prevState.sessions)
     const currentFocused = prevState.focusedPaneId
-    // A create action asks for its new project to be focused; apply that once
-    // the tree actually contains the project.
-    const pendingFocusIdx = prevState.pendingFocusProjectId != null
-      ? next.findIndex(p => p.id === prevState.pendingFocusProjectId)
+    // A create action asks for its new session to be focused; apply that once
+    // the tree actually contains the session.
+    const pendingFocusIdx = prevState.pendingFocusSessionId != null
+      ? next.findIndex(p => p.id === prevState.pendingFocusSessionId)
       : -1
     let focusedWs = pendingFocusIdx >= 0 ? pendingFocusIdx : prevState.focusedWs
     let focusedPaneId: number | null = null
 
     if (next.length > 0) {
       if (focusedWs >= next.length) focusedWs = 0
-      const project = next[focusedWs]
-      if (project) {
-        const paneExists = getActivePanes(project).some(p => p.id === currentFocused)
+      const session = next[focusedWs]
+      if (session) {
+        const paneExists = getActivePanes(session).some(p => p.id === currentFocused)
         if (pendingFocusIdx >= 0) {
-          focusedPaneId = focusedPaneFor(project)
+          focusedPaneId = focusedPaneFor(session)
         } else if (paneExists) {
           focusedPaneId = currentFocused
         } else if (currentFocused != null) {
           focusedPaneId = findNearestPaneId(prevState, next, focusedWs, currentFocused)
         } else {
-          const ws = useConnectionStore.getState().activeWorkspace
-          const wsPaneId = ws?.focusedPaneId
-          if (wsPaneId != null && getActivePanes(project).some(p => p.id === wsPaneId)) {
-            focusedPaneId = wsPaneId
-          } else {
-            focusedPaneId = focusedPaneFor(project)
-          }
+          focusedPaneId = focusedPaneFor(session)
         }
       }
     }
 
     useLayoutStore.setState({
-      projects: next,
+      sessions: next,
       focusedWs,
       focusedPaneId,
-      pendingFocusProjectId: pendingFocusIdx >= 0 ? null : prevState.pendingFocusProjectId,
+      pendingFocusSessionId: pendingFocusIdx >= 0 ? null : prevState.pendingFocusSessionId,
     })
   }, [tree, isReady])
 

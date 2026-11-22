@@ -23,13 +23,13 @@ import { Input } from '@/components/ui/input'
 import { Play, Plus, MoreHorizontal } from 'lucide-react'
 import { timeAgo } from '@/lib/api'
 
-interface ProjectToolsDialogProps {
+interface SessionToolsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   tab?: 'tasks' | 'env'
 }
 
-export function ProjectToolsDialog({ open, onOpenChange, tab: initialTab = 'tasks' }: ProjectToolsDialogProps) {
+export function SessionToolsDialog({ open, onOpenChange, tab: initialTab = 'tasks' }: SessionToolsDialogProps) {
   const [tab, setTab] = useState(initialTab)
 
   useEffect(() => {
@@ -39,7 +39,7 @@ export function ProjectToolsDialog({ open, onOpenChange, tab: initialTab = 'task
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full h-[calc(var(--app-vh)_-_1rem)] max-sm:-translate-y-1/2 sm:max-w-150 sm:h-[calc(60vh/var(--app-zoom))] overflow-hidden flex flex-col p-0 gap-0 bg-background">
-        <DialogTitle className="sr-only">Project Tools</DialogTitle>
+        <DialogTitle className="sr-only">Session Tools</DialogTitle>
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden p-2">
           <div className="flex items-center justify-between shrink-0">
             <TabsList>
@@ -73,32 +73,32 @@ function TasksTab() {
   const [running, setRunning] = useState<string | null>(null)
   const [result, setResult] = useState<{ name: string; exitCode: number; output: string } | null>(null)
   const focusedWs = useLayoutStore(s => s.focusedWs)
-  const projects = useLayoutStore(s => s.projects)
-  const projectId = projects[focusedWs]?.id
+  const sessions = useLayoutStore(s => s.sessions)
+  const sessionId = sessions[focusedWs]?.id
 
   const loadTasks = useCallback(async () => {
-    if (!projectId) return
+    if (!sessionId) return
     setLoading(true)
     try {
-      const items = await tasksApi.list(projectId)
+      const items = await tasksApi.list(sessionId)
       setTasks(items)
     } catch {
       setTasks([])
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [sessionId])
 
   useEffect(() => {
-    if (projectId) loadTasks()
-  }, [projectId, loadTasks])
+    if (sessionId) loadTasks()
+  }, [sessionId, loadTasks])
 
   const runTask = async (task: TaskMeta) => {
-    if (!projectId) return
+    if (!sessionId) return
     setRunning(task.name)
     setResult(null)
     try {
-      const res = await tasksApi.run(projectId, task.name)
+      const res = await tasksApi.run(sessionId, task.name)
       setResult({ name: task.name, exitCode: res.exitCode, output: res.output })
     } catch (e) {
       setResult({ name: task.name, exitCode: 1, output: String(e) })
@@ -115,7 +115,7 @@ function TasksTab() {
     <div className="space-y-3 p-2">
       {tasks.length === 0 ? (
         <div className="text-center text-muted-foreground py-8">
-          No tasks defined for this project.
+          No tasks defined for this session.
         </div>
       ) : (
         <div className="space-y-1">
@@ -157,8 +157,8 @@ function EnvVarsTab() {
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const focusedWs = useLayoutStore(s => s.focusedWs)
-  const projects = useLayoutStore(s => s.projects)
-  const projectId = projects[focusedWs]?.id
+  const sessions = useLayoutStore(s => s.sessions)
+  const sessionId = sessions[focusedWs]?.id
 
   const form = useForm({
     defaultValues: {
@@ -167,9 +167,9 @@ function EnvVarsTab() {
       environment: 'development',
     },
     onSubmit: async ({ value }) => {
-      if (!projectId || !value.key.trim()) return
+      if (!sessionId || !value.key.trim()) return
       try {
-        await envApi.set(projectId, value.key.trim(), value.value, value.environment)
+        await envApi.set(sessionId, value.key.trim(), value.value, value.environment)
         form.reset()
         setDialogOpen(false)
         loadVars()
@@ -180,26 +180,26 @@ function EnvVarsTab() {
   })
 
   const loadVars = useCallback(async () => {
-    if (!projectId) return
+    if (!sessionId) return
     setLoading(true)
     try {
-      const items = await envApi.list(projectId)
+      const items = await envApi.list(sessionId)
       setVars(items)
     } catch {
       setVars([])
     } finally {
       setLoading(false)
     }
-  }, [projectId])
+  }, [sessionId])
 
   useEffect(() => {
-    if (projectId) loadVars()
-  }, [projectId, loadVars])
+    if (sessionId) loadVars()
+  }, [sessionId, loadVars])
 
   const removeVar = async (v: EnvVar) => {
-    if (!projectId) return
+    if (!sessionId) return
     try {
-      await envApi.remove(projectId, v.key, v.environment)
+      await envApi.remove(sessionId, v.key, v.environment)
       loadVars()
     } catch (e) {
       console.error('Failed to remove env var:', e)

@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLayoutStore, getActivePanes, getActiveColumns, applyLayoutSnapshot } from '@/store/layout-store'
 import {
-  projectApi,
+  sessionApi,
   paneApi,
   tabApi,
-  workspaceApi,
   presetApi,
   notificationApi,
   layoutApi,
@@ -46,11 +45,7 @@ const MAX_WS_RETRIES = 3
 
 export function useEventsWatcher() {
   const qc = useQueryClient()
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-
   useEffect(() => {
-    if (!activeWorkspace) return
-
     let cancelled = false
     let ws: WsConnection | null = null
     let retryCount = 0
@@ -65,7 +60,6 @@ export function useEventsWatcher() {
       if (retryCount >= MAX_WS_RETRIES) {
         console.warn(`[events] max retries (${MAX_WS_RETRIES}) reached, disconnecting`)
         useConnectionStore.getState().setReconnecting(false, 0)
-        useConnectionStore.getState().clearActiveWorkspace()
         return
       }
       console.log(`[events] reconnecting in 2s... (attempt ${retryCount}/${MAX_WS_RETRIES})`)
@@ -85,10 +79,7 @@ export function useEventsWatcher() {
       }
 
       try {
-        const token = await requestWsToken({
-          kind: 'events',
-          workspace_id: activeWorkspace.workspaceId,
-        })
+        const token = await requestWsToken({ kind: 'events' })
 
         if (cancelled) return
 
@@ -103,7 +94,7 @@ export function useEventsWatcher() {
 
               const eventType = event.event_type
 
-              // Live presence: which workspace members currently have the events socket open
+              // Live presence: which users currently have the events socket open
               if (eventType === 'presence_changed') {
                 try {
                   const payload = JSON.parse(event.payload)
@@ -113,27 +104,14 @@ export function useEventsWatcher() {
                 return
               }
 
-              if (eventType === 'workspace_deleted') {
-                try {
-                  const payload = JSON.parse(event.payload)
-                  const activeWs = useConnectionStore.getState().activeWorkspace
-                  if (activeWs && payload.workspace_id === activeWs.workspaceId) {
-                    useConnectionStore.getState().clearActiveWorkspace()
-                  }
-                } catch {
-                  useConnectionStore.getState().clearActiveWorkspace()
-                }
-                return
-              }
-
-              // Remote focus changes (editor focuses a project/tab/pane → viewers follow)
-              if (eventType === 'project_focused' || eventType === 'tab_focused' || eventType === 'pane_focused') {
+              // Remote focus changes (editor focuses a session/tab/pane → viewers follow)
+              if (eventType === 'session_focused' || eventType === 'tab_focused' || eventType === 'pane_focused') {
                 try {
                   const payload = JSON.parse(event.payload)
                   const s = useLayoutStore.getState()
-                  if (eventType === 'project_focused' && payload.project_id != null) {
-                    const idx = s.projects.findIndex(p => p.id === payload.project_id)
-                    if (idx >= 0) s.selectProject(idx)
+                  if (eventType === 'session_focused' && payload.session_id != null) {
+                    const idx = s.sessions.findIndex(p => p.id === payload.session_id)
+                    if (idx >= 0) s.selectSession(idx)
                   } else if (eventType === 'tab_focused' && payload.tab_id != null) {
                     s.selectTab(payload.tab_id)
                   } else if (eventType === 'pane_focused' && payload.pane_id != null) {
@@ -156,8 +134,8 @@ export function useEventsWatcher() {
                 return
               }
 
-              if (eventType.startsWith('project')) {
-                qc.invalidateQueries({ queryKey: ['projects'] })
+              if (eventType.startsWith('session')) {
+                qc.invalidateQueries({ queryKey: ['sessions'] })
               }
               if (eventType.startsWith('tab')) {
                 qc.invalidateQueries({ queryKey: ['tabs'] })
@@ -178,11 +156,7 @@ export function useEventsWatcher() {
               if (eventType === 'notification_pushed' || eventType === 'notification_removed') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  const wsId = useConnectionStore.getState().activeWorkspace?.workspaceId
-                  const userUuid = getCurrentUserUuid()
-                  if (wsId) {
-                    qc.invalidateQueries({ queryKey: [...queryKeys.notifications, wsId, userUuid] })
-                  }
+                  qc.invalidateQueries({ queryKey: queryKeys.notifications })
                   // Show a toast for real-time notification (only when full details are present)
                   if (eventType === 'notification_pushed' && payload.title) {
                     if (getConfig().general.inAppNotifications !== false) window.dispatchEvent(new CustomEvent('show-toast', {
@@ -210,12 +184,12 @@ export function useEventsWatcher() {
                 }
               }
 
-              // Handle project working-directory changes - dispatch DOM event so
-              // project settings dialogs showing the directory update live.
-              if (eventType === 'project_cwd_changed') {
+              // Handle session working-directory changes - dispatch DOM event so
+              // session settings dialogs showing the directory update live.
+              if (eventType === 'session_cwd_changed') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  window.dispatchEvent(new CustomEvent('project_cwd_changed', { detail: payload }))
+                  window.dispatchEvent(new CustomEvent('session_cwd_changed', { detail: payload }))
                 } catch { /* ignore malformed payload */ }
               }
 
@@ -281,34 +255,33 @@ export function useEventsWatcher() {
       cancelled = true
       ws?.close()
     }
-  }, [qc, activeWorkspace])
+  }, [qc])
 }
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
 
-export async function createProject(name: string, cwd?: string, icon?: string) {
-  const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId
-  const result = await projectApi.create(name, workspaceId, cwd, icon)
-  // Creating a project switches to it: focus is applied when the tree syncs it.
-  useLayoutStore.getState().focusProjectById(result.id)
-  invalidateQueries({ queryKey: ['projects'] })
+export async function createSession(name: string, cwd?: string, icon?: string) {
+  const result = await sessionApi.create(name, cwd, icon)
+  // Creating a session switches to it: focus is applied when the tree syncs it.
+  useLayoutStore.getState().focusSessionById(result.id)
+  invalidateQueries({ queryKey: ['sessions'] })
   return result
 }
 
-export async function deleteProject(id: number) {
-  await projectApi.delete(id)
-  invalidateQueries({ queryKey: ['projects'] })
+export async function deleteSession(id: number) {
+  await sessionApi.delete(id)
+  invalidateQueries({ queryKey: ['sessions'] })
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export async function createTab(projectId: number, name: string, icon?: string) {
-  const result = await tabApi.create(projectId, name, icon)
+export async function createTab(sessionId: number, name: string, icon?: string) {
+  const result = await tabApi.create(sessionId, name, icon)
   invalidateQueries({ queryKey: ['tabs'] })
   // Focus the new tab directly on the store so it is selected before the
   // tree refetch commits (selectTab() would no-op on a tab it doesn't know).
   useLayoutStore.setState(s => ({
-    projects: s.projects.map((w, wi) =>
-      wi === s.focusedWs && w.id === projectId ? { ...w, focusedTabId: result.id } : w
+    sessions: s.sessions.map((w, wi) =>
+      wi === s.focusedWs && w.id === sessionId ? { ...w, focusedTabId: result.id } : w
     ),
   }))
   return result
@@ -318,12 +291,12 @@ export async function deleteTab(id: number) {
   await tabApi.delete(id)
   invalidateQueries({ queryKey: ['tabs'] })
   invalidateQueries({ queryKey: ['panes'] })
-  invalidateQueries({ queryKey: ['projects'] })
+  invalidateQueries({ queryKey: ['sessions'] })
 }
 
-export async function updateProject(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) {
-  const result = await projectApi.update(id, name, cwd, icon, pinned, activeEnvironment, color)
-  invalidateQueries({ queryKey: ['projects'] })
+export async function updateSession(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) {
+  const result = await sessionApi.update(id, name, cwd, icon, pinned, activeEnvironment, color)
+  invalidateQueries({ queryKey: ['sessions'] })
   return result
 }
 
@@ -351,8 +324,8 @@ function snapshotCreatedPaneId(snap: LayoutSnapshot): number {
   // Fallback: the pane that didn't exist before this mutation.
   const known = new Set<number>()
   const state = useLayoutStore.getState()
-  for (const project of state.projects) {
-    for (const tab of project.tabs) {
+  for (const session of state.sessions) {
+    for (const tab of session.tabs) {
       for (const p of tab.panes) known.add(p.id)
     }
   }
@@ -397,8 +370,8 @@ export async function deletePane(id: number) {
   // Locate the tab the pane lives in from the store's hydrated layout.
   const state = useLayoutStore.getState()
   let tabId: number | null = null
-  outer: for (const project of state.projects) {
-    for (const tab of project.tabs) {
+  outer: for (const session of state.sessions) {
+    for (const tab of session.tabs) {
       if (tab.panes.some(p => p.id === id)) {
         tabId = tab.id
         break outer
@@ -421,7 +394,7 @@ export async function deletePane(id: number) {
   invalidateQueries({ queryKey: ['panes'] })
 }
 
-export type PresetKind = 'workspace' | 'project' | 'tab' | 'pane'
+export type PresetKind = 'session' | 'tab' | 'pane'
 
 export async function savePreset(kind: PresetKind, id: number, name: string) {
   const result = await presetApi.save(name, kind, [id])
@@ -439,7 +412,7 @@ export async function clonePane(id: number) {
   const result = await paneApi.clone(id)
   invalidateQueries({ queryKey: ['panes'] })
   invalidateQueries({ queryKey: ['tabs'] })
-  invalidateQueries({ queryKey: ['projects'] })
+  invalidateQueries({ queryKey: ['sessions'] })
   return result
 }
 
@@ -447,55 +420,46 @@ export async function cloneTab(id: number) {
   const result = await tabApi.clone(id)
   invalidateQueries({ queryKey: ['tabs'] })
   invalidateQueries({ queryKey: ['panes'] })
-  invalidateQueries({ queryKey: ['projects'] })
+  invalidateQueries({ queryKey: ['sessions'] })
   return result
 }
 
-export async function cloneProject(id: number) {
-  const result = await projectApi.clone(id)
-  invalidateQueries({ queryKey: ['projects'] })
+export async function cloneSession(id: number) {
+  const result = await sessionApi.clone(id)
+  invalidateQueries({ queryKey: ['sessions'] })
   invalidateQueries({ queryKey: ['tabs'] })
   invalidateQueries({ queryKey: ['panes'] })
-  return result
-}
-
-export async function cloneWorkspace(id: number) {
-  const result = await workspaceApi.clone(id)
-  invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-  invalidateQueries({ queryKey: queryKeys.projects })
   return result
 }
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
 
 export const queryKeys = {
-  projects: ['projects'] as const,
-  tabs: (projectId: number) => ['tabs', projectId] as const,
+  sessions: ['sessions'] as const,
+  tabs: (sessionId: number) => ['tabs', sessionId] as const,
   panes: (tabId: number) => ['panes', tabId] as const,
   layout: (tabId: number) => ['layout', tabId] as const,
-  env: (projectId: number) => ['env', projectId] as const,
-  tasks: (projectId: number) => ['tasks', projectId] as const,
+  env: (sessionId: number) => ['env', sessionId] as const,
+  tasks: (sessionId: number) => ['tasks', sessionId] as const,
   notifications: ['notifications'] as const,
 } as const
 
-// ─── Project Queries ────────────────────────────────────────────────────────
+// ─── Session Queries ────────────────────────────────────────────────────────
 
-export function useProjects() {
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const workspaceId = activeWorkspace?.workspaceId
+export function useSessions() {
   return useQuery({
-    queryKey: [...queryKeys.projects, workspaceId],
+    queryKey: queryKeys.sessions,
     queryFn: async () => {
       if (!getBaseUrl()) return []
-      return projectApi.list(workspaceId)
+      return sessionApi.list()
     },
-    enabled: !!workspaceId && !!getBaseUrl(),
+    enabled: !!getBaseUrl(),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
 }
 
-// ─── Projects Tree ─────────────────────────────────────────────────────────
+// ─── Sessions Tree ─────────────────────────────────────────────────────────
 
 export interface TreePane {
   id: number
@@ -528,7 +492,7 @@ export interface TreeTab {
   focusedPaneId: number | null
 }
 
-export interface TreeProject {
+export interface TreeSession {
   id: number
   name: string
   icon: string | null
@@ -541,12 +505,12 @@ export interface TreeProject {
   activeEnvironmentId: number | null
 }
 
-export function useProjectsTree() {
-  const { data: allProjects, isLoading: projectsLoading } = useProjects()
+export function useSessionsTree() {
+  const { data: allSessions, isLoading: sessionsLoading } = useSessions()
   const focusedWs = useLayoutStore(s => s.focusedWs)
-  const focusedTabId = useLayoutStore(s => s.projects[s.focusedWs]?.focusedTabId)
+  const focusedTabId = useLayoutStore(s => s.sessions[s.focusedWs]?.focusedTabId)
 
-  const wsIds = useMemo(() => (allProjects ?? []).map((w: any) => w.id), [allProjects])
+  const wsIds = useMemo(() => (allSessions ?? []).map((w: any) => w.id), [allSessions])
 
   const tabQueryConfigs = useMemo(() => wsIds.map((wId: number) => ({
     queryKey: queryKeys.tabs(wId),
@@ -560,7 +524,7 @@ export function useProjectsTree() {
 
   const tabQueries = useQueries({ queries: tabQueryConfigs })
 
-  const tabsByWs = new Map<number, typeof allProjects extends (infer T)[] | undefined ? T[] : never>()
+  const tabsByWs = new Map<number, typeof allSessions extends (infer T)[] | undefined ? T[] : never>()
   for (let i = 0; i < wsIds.length; i++) {
     const tabs = tabQueries[i]?.data ?? []
     tabsByWs.set(wsIds[i]!, tabs as any)
@@ -569,14 +533,14 @@ export function useProjectsTree() {
   const allTabs = Array.from(tabsByWs.values()).flat()
 
   // The layout snapshot is the authoritative source for a tab's columns and
-  // panes. Load the selected tab for each project so expanding another
-  // project in the sidebar doesn't wait for it to become the active project.
+  // panes. Load the selected tab for each session so expanding another
+  // session in the sidebar doesn't wait for it to become the active session.
   const layoutQueryConfigs = useMemo(() => {
-    return (allProjects ?? []).flatMap((project: any, projectIndex: number) => {
-      const tabs = tabsByWs.get(project.id) ?? []
-      const selectedTabId = projectIndex === focusedWs
-        ? focusedTabId ?? project.focused_tab_id ?? tabs[0]?.id
-        : project.focused_tab_id ?? tabs[0]?.id
+    return (allSessions ?? []).flatMap((session: any, sessionIndex: number) => {
+      const tabs = tabsByWs.get(session.id) ?? []
+      const selectedTabId = sessionIndex === focusedWs
+        ? focusedTabId ?? session.focused_tab_id ?? tabs[0]?.id
+        : session.focused_tab_id ?? tabs[0]?.id
       if (selectedTabId == null) return []
       return [{
         queryKey: queryKeys.layout(selectedTabId),
@@ -588,7 +552,7 @@ export function useProjectsTree() {
         refetchOnReconnect: false,
       }]
     })
-  }, [allProjects, tabsByWs, focusedWs, focusedTabId])
+  }, [allSessions, tabsByWs, focusedWs, focusedTabId])
 
   const layoutQueries = useQueries({ queries: layoutQueryConfigs })
   const snapshotsCacheRef = useRef(new Map<number, LayoutSnapshot>())
@@ -599,12 +563,12 @@ export function useProjectsTree() {
 
   const snapshotByTab = snapshotsCacheRef.current
 
-  const isReady = !projectsLoading
+  const isReady = !sessionsLoading
     && tabQueries.every(q => !q.isLoading)
     && layoutQueries.every(q => !q.isLoading)
 
-  const treeProjects = (allProjects ?? []).map((project: any) => {
-    const wsTabs = tabsByWs.get(project.id) ?? []
+  const treeSessions = (allSessions ?? []).map((session: any) => {
+    const wsTabs = tabsByWs.get(session.id) ?? []
 
     const treeTabs: TreeTab[] = (wsTabs as any[]).map(tab => {
       const snap = snapshotByTab.get(tab.id)
@@ -677,54 +641,53 @@ export function useProjectsTree() {
     })
 
     return {
-      id: project.id,
-      name: project.name,
-      icon: project.icon ?? null,
-      color: project.color ?? null,
+      id: session.id,
+      name: session.name,
+      icon: session.icon ?? null,
+      color: session.color ?? null,
       customName: true,
-      pinned: project.pinned,
+      pinned: session.pinned,
       tabs: treeTabs,
-      // The project remembers its focused tab; fall back to the first one.
-      focusedTabId: project.focused_tab_id ?? treeTabs[0]?.id ?? 0,
-      activeEnvironmentId: project.active_environment_id ?? null,
+      // The session remembers its focused tab; fall back to the first one.
+      focusedTabId: session.focused_tab_id ?? treeTabs[0]?.id ?? 0,
+      activeEnvironmentId: session.active_environment_id ?? null,
     }
   })
 
-  return { tree: treeProjects, isReady }
+  return { tree: treeSessions, isReady }
 }
 
-// ─── Project Mutations ──────────────────────────────────────────────────────
+// ─── Session Mutations ──────────────────────────────────────────────────────
 
-export function useCreateProject() {
+export function useCreateSession() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (params: { name: string; cwd?: string; icon?: string }) => {
-      const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId
-      return projectApi.create(params.name, workspaceId, params.cwd, params.icon)
+      return sessionApi.create(params.name, params.cwd, params.icon)
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.projects })
+      qc.invalidateQueries({ queryKey: queryKeys.sessions })
     },
   })
 }
 
-export function useUpdateProject() {
+export function useUpdateSession() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean; color?: string }) =>
-      projectApi.update(params.id, params.name, params.cwd, params.icon, params.pinned, undefined, params.color),
+      sessionApi.update(params.id, params.name, params.cwd, params.icon, params.pinned, undefined, params.color),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
     },
   })
 }
 
-export function useDeleteProject() {
+export function useDeleteSession() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => projectApi.delete(id),
+    mutationFn: (id: number) => sessionApi.delete(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
     },
   })
 }
@@ -772,14 +735,14 @@ export function useDeletePane() {
 
 // ─── Environment Queries ──────────────────────────────────────────────────────
 
-export function useEnv(projectId: number | undefined) {
+export function useEnv(sessionId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.env(projectId ?? 0),
+    queryKey: queryKeys.env(sessionId ?? 0),
     queryFn: async () => {
       const { envApi } = await import('./api')
-      return envApi.list(projectId!)
+      return envApi.list(sessionId!)
     },
-    enabled: !!projectId,
+    enabled: !!sessionId,
     staleTime: 30_000,
   })
 }
@@ -787,12 +750,12 @@ export function useEnv(projectId: number | undefined) {
 export function useSetEnv() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: { projectId: number; key: string; value: string; environment?: string }) => {
+    mutationFn: async (params: { sessionId: number; key: string; value: string; environment?: string }) => {
       const { envApi } = await import('./api')
-      return envApi.set(params.projectId, params.key, params.value, params.environment)
+      return envApi.set(params.sessionId, params.key, params.value, params.environment)
     },
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.env(variables.projectId) })
+      qc.invalidateQueries({ queryKey: queryKeys.env(variables.sessionId) })
     },
   })
 }
@@ -800,46 +763,46 @@ export function useSetEnv() {
 export function useRemoveEnv() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: { projectId: number; key: string; environment?: string }) => {
+    mutationFn: async (params: { sessionId: number; key: string; environment?: string }) => {
       const { envApi } = await import('./api')
-      return envApi.remove(params.projectId, params.key, params.environment)
+      return envApi.remove(params.sessionId, params.key, params.environment)
     },
     onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.env(variables.projectId) })
+      qc.invalidateQueries({ queryKey: queryKeys.env(variables.sessionId) })
     },
   })
 }
 
 // ─── Task Queries ─────────────────────────────────────────────────────────────
 
-export function useTasks(projectId: number | undefined) {
+export function useTasks(sessionId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.tasks(projectId ?? 0),
+    queryKey: queryKeys.tasks(sessionId ?? 0),
     queryFn: async () => {
       const { tasksApi } = await import('./api')
-      return tasksApi.list(projectId!)
+      return tasksApi.list(sessionId!)
     },
-    enabled: !!projectId,
+    enabled: !!sessionId,
     staleTime: 10_000,
   })
 }
 
 export function useRunTask() {
   return useMutation({
-    mutationFn: async (params: { projectId: number; name: string }) => {
+    mutationFn: async (params: { sessionId: number; name: string }) => {
       const { tasksApi } = await import('./api')
-      return tasksApi.run(params.projectId, params.name)
+      return tasksApi.run(params.sessionId, params.name)
     },
   })
 }
 
 // ─── Tab Queries ──────────────────────────────────────────────────────────
 
-export function useTabs(projectId: number | undefined) {
+export function useTabs(sessionId: number | undefined) {
   return useQuery({
-    queryKey: queryKeys.tabs(projectId ?? 0),
-    queryFn: () => tabApi.list(projectId!),
-    enabled: !!projectId,
+    queryKey: queryKeys.tabs(sessionId ?? 0),
+    queryFn: () => tabApi.list(sessionId!),
+    enabled: !!sessionId,
     staleTime: 10_000,
   })
 }
@@ -847,17 +810,17 @@ export function useTabs(projectId: number | undefined) {
 export function useCreateTab() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { projectId: number; name: string; icon?: string }) =>
-      tabApi.create(params.projectId, params.name, params.icon),
+    mutationFn: (params: { sessionId: number; name: string; icon?: string }) =>
+      tabApi.create(params.sessionId, params.name, params.icon),
     onSuccess: (data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeys.tabs(variables.projectId) })
-      // Set focusedTabId directly on the store's project so that when
-      // ProjectsProvider syncs the new tree data it preserves the focus.
+      qc.invalidateQueries({ queryKey: queryKeys.tabs(variables.sessionId) })
+      // Set focusedTabId directly on the store's session so that when
+      // SessionsProvider syncs the new tree data it preserves the focus.
       // selectTab() runs synchronously before the store has the new tab,
       // so it would silently no-op.
       useLayoutStore.setState(s => ({
-        projects: s.projects.map((w, wi) =>
-          wi === s.focusedWs && w.id === variables.projectId
+        sessions: s.sessions.map((w, wi) =>
+          wi === s.focusedWs && w.id === variables.sessionId
             ? { ...w, focusedTabId: data.id }
             : w
         ),
@@ -884,149 +847,7 @@ export function useDeleteTab() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tabs'] })
       qc.invalidateQueries({ queryKey: ['panes'] })
-      qc.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
-}
-
-// ─── Workspace Queries ────────────────────────────────────────────────────
-
-export const queryKeysWorkspaces = {
-  workspaces: ['workspaces'] as const,
-  workspace: (id: number) => ['workspace', id] as const,
-}
-
-export function useWorkspaces(enabled?: boolean) {
-  return useQuery({
-    queryKey: queryKeysWorkspaces.workspaces,
-    queryFn: async () => {
-      const res = await workspaceApi.list()
-      return res ?? []
-    },
-    enabled: (enabled ?? true) && !!getBaseUrl(),
-    staleTime: 0,
-  })
-}
-
-export function useWorkspace(id: number | undefined) {
-  return useQuery({
-    queryKey: queryKeysWorkspaces.workspace(id!),
-    queryFn: async () => {
-      const res = await workspaceApi.get(id!)
-      return res
-    },
-    enabled: id != null && !!getBaseUrl(),
-    staleTime: 0,
-  })
-}
-
-export function useCreateWorkspace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (params: { name: string; baseDirectory?: string | null }) => {
-      return workspaceApi.create(params.name, params.baseDirectory)
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-    },
-  })
-}
-
-export function useDeleteWorkspace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await workspaceApi.delete(id)
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-      qc.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
-}
-
-export function useRenameWorkspace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (params: { id: number; name: string }) => {
-      await workspaceApi.rename(params.id, params.name)
-    },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(variables.id) })
-    },
-  })
-}
-
-export function useSetWorkspaceBaseDirectory() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (params: { id: number; baseDirectory: string | null }) => {
-      await workspaceApi.setBaseDirectory(params.id, params.baseDirectory)
-    },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(variables.id) })
-    },
-  })
-}
-
-export function useLockWorkspace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await workspaceApi.lock(id)
-    },
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(id) })
-    },
-  })
-}
-
-export function useUnlockWorkspace() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await workspaceApi.unlock(id)
-    },
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspaces })
-      qc.invalidateQueries({ queryKey: queryKeysWorkspaces.workspace(id) })
-    },
-  })
-}
-
-export function useWorkspaceUsers(id: number | undefined) {
-  return useQuery({
-    queryKey: ['workspace-users', id],
-    queryFn: async () => {
-      return workspaceApi.listUsers(id!)
-    },
-    enabled: id != null,
-  })
-}
-
-export function useAddWorkspaceUser() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (params: { id: number; userId: string; role: string }) => {
-      await workspaceApi.addUser(params.id, params.userId, params.role)
-    },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['workspace-users', variables.id] })
-    },
-  })
-}
-
-export function useRemoveWorkspaceUser() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (params: { id: number; userId: string }) => {
-      await workspaceApi.removeUser(params.id, params.userId)
-    },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['workspace-users', variables.id] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
     },
   })
 }
@@ -1034,25 +855,14 @@ export function useRemoveWorkspaceUser() {
 // ─── Notification Queries ─────────────────────────────────────────────────
 
 export function useNotifications() {
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const workspaceId = activeWorkspace?.workspaceId
   const userUuid = getCurrentUserUuid()
 
   return useQuery({
-    queryKey: [...queryKeys.notifications, workspaceId, userUuid],
+    queryKey: [...queryKeys.notifications, userUuid],
     queryFn: async () => {
-      if (!workspaceId) return []
-      const scoped = await notificationApi.list({ scope_type: 'workspace', scope_id: workspaceId, for_user: userUuid || undefined })
-      const global = await notificationApi.list({ scope_type: 'global', for_user: userUuid || undefined })
-      // Each scope comes back newest-first, but concatenating them is not: a
-      // workspace notification would outrank a newer global one. `created_at`
-      // is SQLite's fixed `YYYY-MM-DD HH:MM:SS`, so lexical order is
-      // chronological; `id` breaks ties within the same second.
-      return [...scoped, ...global].sort((a, b) =>
-        a.created_at === b.created_at ? b.id - a.id : a.created_at < b.created_at ? 1 : -1
-      )
+      return notificationApi.list({ scope_type: 'global', for_user: userUuid || undefined })
     },
-    enabled: !!workspaceId,
+    enabled: !!getBaseUrl(),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
@@ -1060,39 +870,33 @@ export function useNotifications() {
 
 export function useMarkNotificationRead() {
   const qc = useQueryClient()
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const workspaceId = activeWorkspace?.workspaceId
   const userUuid = getCurrentUserUuid()
   return useMutation({
     mutationFn: (id: number) => notificationApi.markRead(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, userUuid] })
     },
   })
 }
 
 export function useRemoveNotification() {
   const qc = useQueryClient()
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const workspaceId = activeWorkspace?.workspaceId
   const userUuid = getCurrentUserUuid()
   return useMutation({
     mutationFn: (id: number) => notificationApi.remove(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, userUuid] })
     },
   })
 }
 
 export function useMarkAllNotificationsRead() {
   const qc = useQueryClient()
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
-  const workspaceId = activeWorkspace?.workspaceId
   const userUuid = getCurrentUserUuid()
   return useMutation({
     mutationFn: () => notificationApi.markAllRead(),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, workspaceId, userUuid] })
+      qc.invalidateQueries({ queryKey: [...queryKeys.notifications, userUuid] })
     },
   })
 }

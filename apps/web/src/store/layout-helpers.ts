@@ -2,7 +2,7 @@
 // Pure helper functions for reading the client-side layout state.
 // The server is the authority for layout decisions via LayoutSnapshot.
 
-import type { Pane, Tab, Project, Column } from './layout-types'
+import type { Pane, Tab, Session, Column } from './layout-types'
 
 // ─── Navigation Helpers ──────────────────────────────────────────────────────
 
@@ -12,28 +12,28 @@ export function getColumnPanes(panes: Pane[], columnId: number): Pane[] {
     .sort((a, b) => a.rowIndex - b.rowIndex)
 }
 
-export function getActiveTab(project: Project): Tab | undefined {
-  if (project.tabs.length === 0) return undefined
-  const tabId = project.focusedTabId
+export function getActiveTab(session: Session): Tab | undefined {
+  if (session.tabs.length === 0) return undefined
+  const tabId = session.focusedTabId
   if (tabId != null) {
-    return project.tabs.find(t => t.id === tabId) ?? project.tabs[0]
+    return session.tabs.find(t => t.id === tabId) ?? session.tabs[0]
   }
-  return project.tabs[0]
+  return session.tabs[0]
 }
 
 /** Get the active tab's columns. */
-export function getActiveColumns(project: Project): Column[] {
-  return getActiveTab(project)?.columns ?? []
+export function getActiveColumns(session: Session): Column[] {
+  return getActiveTab(session)?.columns ?? []
 }
 
 /** Get the active tab's panes. */
-export function getActivePanes(project: Project): Pane[] {
-  return getActiveTab(project)?.panes ?? []
+export function getActivePanes(session: Session): Pane[] {
+  return getActiveTab(session)?.panes ?? []
 }
 
-/** Find the tab a pane belongs to in a project (or undefined). */
-export function findTabForPane(project: Project, paneId: number): Tab | undefined {
-  for (const tab of project.tabs) {
+/** Find the tab a pane belongs to in a session (or undefined). */
+export function findTabForPane(session: Session, paneId: number): Tab | undefined {
+  for (const tab of session.tabs) {
     if (tab.panes.some(p => p.id === paneId)) return tab
   }
   return undefined

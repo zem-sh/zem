@@ -1,35 +1,35 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::resolver::{api_client, resolve_project_id};
+use crate::resolver::{api_client, resolve_session_id};
 use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum EnvironmentCommand {
-    /// List environments for a project
-    Ls { project: String },
+    /// List environments for a session
+    Ls { session: String },
 
     /// Create a new environment
-    Create { project: String, name: String },
+    Create { session: String, name: String },
 
     /// Delete an environment
     Delete { id: i32 },
 
-    /// Show current active environment for a project
-    Current { project: String },
+    /// Show current active environment for a session
+    Current { session: String },
 
-    /// Change the active environment for a project
-    Change { project: String, id: i32 },
+    /// Change the active environment for a session
+    Change { session: String, id: i32 },
 }
 
 pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
     let (client, url) = api_client("local")?;
 
     match cmd {
-        EnvironmentCommand::Ls { project } => {
-            let project_id = resolve_project_id(&client, &url, &project).await?;
+        EnvironmentCommand::Ls { session } => {
+            let session_id = resolve_session_id(&client, &url, &session).await?;
             let resp = client
-                .get(format!("{}/api/environment?pid={}", url, project_id))
+                .get(format!("{}/api/environment?pid={}", url, session_id))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -59,10 +59,10 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        EnvironmentCommand::Create { project, name } => {
-            let project_id = resolve_project_id(&client, &url, &project).await?;
+        EnvironmentCommand::Create { session, name } => {
+            let session_id = resolve_session_id(&client, &url, &session).await?;
             let resp = client
-                .post(format!("{}/api/environment?wid={}", url, project_id))
+                .post(format!("{}/api/environment?wid={}", url, session_id))
                 .json(&serde_json::json!({ "name": name }))
                 .send()
                 .await?;
@@ -97,10 +97,10 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             println!("{} Environment deleted", "✓".green().bold());
         }
 
-        EnvironmentCommand::Current { project } => {
-            let project_id = resolve_project_id(&client, &url, &project).await?;
+        EnvironmentCommand::Current { session } => {
+            let session_id = resolve_session_id(&client, &url, &session).await?;
             let resp = client
-                .get(format!("{}/api/project/{}", url, project_id))
+                .get(format!("{}/api/session/{}", url, session_id))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -110,7 +110,7 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
                 println!(
                     "{}",
                     serde_json::to_string(&serde_json::json!({
-                        "project_id": ws["id"],
+                        "session_id": ws["id"],
                         "active_environment_id": ws["active_environment_id"],
                     }))?
                 );
@@ -120,7 +120,7 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             match ws["active_environment_id"].as_i64() {
                 Some(active_id) => {
                     let resp = client
-                        .get(format!("{}/api/environment?pid={}", url, project_id))
+                        .get(format!("{}/api/environment?pid={}", url, session_id))
                         .send()
                         .await?;
                     let env_body: serde_json::Value = resp.json().await?;
@@ -146,10 +146,10 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             }
         }
 
-        EnvironmentCommand::Change { project, id } => {
-            let project_id = resolve_project_id(&client, &url, &project).await?;
+        EnvironmentCommand::Change { session, id } => {
+            let session_id = resolve_session_id(&client, &url, &session).await?;
             client
-                .put(format!("{}/api/project/{}", url, project_id))
+                .put(format!("{}/api/session/{}", url, session_id))
                 .json(&serde_json::json!({ "active_environment_id": id }))
                 .send()
                 .await?;
@@ -163,7 +163,7 @@ pub async fn run(cmd: EnvironmentCommand, json: bool) -> anyhow::Result<()> {
             }
 
             let resp = client
-                .get(format!("{}/api/environment?pid={}", url, project_id))
+                .get(format!("{}/api/environment?pid={}", url, session_id))
                 .send()
                 .await?;
             let env_body: serde_json::Value = resp.json().await?;

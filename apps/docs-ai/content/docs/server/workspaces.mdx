@@ -4,14 +4,14 @@ description: Multi-user shared environments with base directories, roles and loc
 icon: Boxes
 ---
 
-A **workspace** is the top of the Zem hierarchy. It groups projects, tabs and panes under one
+A **workspace** is the top of the Zem hierarchy. It groups sessions, tabs and panes under one
 environment that multiple users can share — everyone sees the same panes, layout and terminal
 output in real time.
 
 ## Base directory
 
-Every workspace has a base directory. Projects without their own CWD resolve against it, so a
-workspace pointed at `~/code` gives each project a working directory automatically.
+Every workspace has a base directory. Sessions without their own CWD resolve against it, so a
+workspace pointed at `~/code` gives each session a working directory automatically.
 
 ```bash
 # create a workspace with a base directory
@@ -48,17 +48,17 @@ zem workspace unlock 1
 
 ## Focus
 
-The server tracks which project is focused per workspace — the file watcher, addons and
+The server tracks which session is focused per workspace — the file watcher, addons and
 status-bar items all key off it:
 
 ```bash
-zem workspace focus set 1 --project <project-id> --pane <pane-id>
+zem workspace focus set 1 --session <session-id> --pane <pane-id>
 zem workspace focus get 1
 ```
 
 ## Clone
 
-Clone an entire workspace — projects, tabs, panes, layout, environments, variables and tasks
+Clone an entire workspace — sessions, tabs, panes, layout, environments, variables and tasks
 included:
 
 ```bash
@@ -77,7 +77,7 @@ zem workspace set-base-directory <id> --directory <dir> [--clear]
 zem workspace lock <id>
 zem workspace unlock <id>
 zem workspace focus get [id]
-zem workspace focus set [id] --project <project-id> [--tab <tab-id>] [--pane <pane-id>]
+zem workspace focus set [id] --session <session-id> [--tab <tab-id>] [--pane <pane-id>]
 zem workspace user ls <id>
 zem workspace user add <id> <user-id> <owner|editor|viewer>
 zem workspace user rm <id> <user-id>
@@ -91,7 +91,7 @@ zem workspace user rm <id> <user-id>
 | `GET` / `DELETE` | `/api/workspace/{id}` | Get / delete a workspace |
 | `PUT` | `/api/workspace/{id}/rename` | Rename |
 | `PUT` | `/api/workspace/{id}/base-directory` | Set the base directory |
-| `PUT` | `/api/workspace/{id}/focus` | Set the focused project / pane |
+| `PUT` | `/api/workspace/{id}/focus` | Set the focused session / pane |
 | `POST` | `/api/workspace/{id}/lock` / `unlock` | Lock / unlock |
 | `POST` | `/api/workspace/{id}/clone` | Clone |
 | `POST` / `DELETE` | `/api/workspace/{id}/users/{user_id}` | Add / remove a member |

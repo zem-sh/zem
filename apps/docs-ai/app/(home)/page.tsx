@@ -61,20 +61,20 @@ export default function Page() {
 
         <HeadlessByDesign />
 
-        <SectionTitle>Workspaces, projects, tabs &amp; panes</SectionTitle>
+        <SectionTitle>Workspaces, sessions, tabs &amp; panes</SectionTitle>
         <FeatureCard
           image={<FeatureImage label="Workspace model" />}
           icon={<Boxes className="size-6" />}
           title="The workspace model"
         >
           <p>
-            Everything lives in a clean hierarchy: <b>workspaces → projects → tabs → panes</b>.
+            Everything lives in a clean hierarchy: <b>workspaces → sessions → tabs → panes</b>.
           </p>
           <FeatureList
             items={[
               'Workspaces — multi-user shared environments with a base directory, focus tracking and lock/unlock. Cloneable end-to-end.',
-              'Projects — working directories with auto-resolved CWD, icons, pinning and per-project environments.',
-              'Tabs — named, pinned layouts within a project, each with its own layout engine.',
+              'Sessions — working directories with auto-resolved CWD, icons, pinning and per-session environments.',
+              'Tabs — named, pinned layouts within a session, each with its own layout engine.',
               'Panes — the unit of work: terminal, explorer, version control, notes, stats and any extension-registered kind.',
             ]}
           />
@@ -119,7 +119,7 @@ export default function Page() {
         >
           <FeatureList
             items={[
-              'Watches the focused project directory and reacts to meaningful git state changes (commits, stashes, branch switches).',
+              'Watches the focused session directory and reacts to meaningful git state changes (commits, stashes, branch switches).',
               'Ignores noise — node_modules, target, .next, caches.',
               'Debounces write storms into a single file_changed event.',
               'Watchers start and stop with presence, shared across workspaces on the same directory.',
@@ -136,8 +136,8 @@ export default function Page() {
           <FeatureList
             items={[
               'Named tasks with descriptions, dependencies, per-task allowed runners, output history and cancellation.',
-              'Per-project environments — development, staging and more, switchable per project.',
-              'Server-side variable resolution in task commands: [[KEY]], [[PROJECT_NAME]], [[CWD]].',
+              'Per-session environments — development, staging and more, switchable per session.',
+              'Server-side variable resolution in task commands: [[KEY]], [[SESSION_NAME]], [[CWD]].',
             ]}
           />
         </FeatureCard>
@@ -153,7 +153,7 @@ export default function Page() {
         <FeatureCard image={<FeatureImage label="Presets" />} icon={<Bookmark className="size-6" />} title="Presets">
           <FeatureList
             items={[
-              'Save any workspace, project, tab or pane selection as a shareable TOML preset.',
+              'Save any workspace, session, tab or pane selection as a shareable TOML preset.',
               'Reload it anywhere — panes, layout, environments, variables and tasks included.',
             ]}
           />
@@ -306,7 +306,7 @@ wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"`}
                 A real server, not a wrapper.
               </h3>
               <p>
-                All state and logic lives server-side in Rust: workspaces, projects, panes, tasks,
+                All state and logic lives server-side in Rust: workspaces, sessions, panes, tasks,
                 environments, addons — exposed through a clean API any client can connect to.
               </p>
               <FeatureList
@@ -370,7 +370,7 @@ function Multiplayer() {
         </p>
         <ServerCodeBlock
           code={`zem workspace user add --id 1 --user <uuid> --role editor
-zem workspace focus --id 1 --project my-app --pane 3
+zem workspace focus --id 1 --session my-app --pane 3
 zem workspace ls`}
           lang="bash"
         />

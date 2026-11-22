@@ -99,12 +99,11 @@ pub struct FileWatcher {
 
 #[derive(Clone, Debug)]
 struct WatchState {
-    /// Workspaces currently subscribed to this directory.
-    workspaces: HashSet<i32>,
-    cancel: Arc<Notify>,
     /// Set when the watcher has been asked to stop. A cancelled entry is never
     /// reused: a new subscriber must create a fresh watcher instead.
     cancelled: Arc<AtomicBool>,
+    /// Notified when the watcher should stop.
+    cancel: Arc<Notify>,
 }
 
 impl FileWatcher {
@@ -116,11 +115,9 @@ impl FileWatcher {
         }
     }
 
-    /// Subscribe `workspace_id` to watch `cwd`. Directories are keyed by their
-    /// canonical path, so workspaces watching the same directory share a
-    /// single OS-level watcher. If the workspace was watching a different
-    /// directory it is moved (call [`Self::update_cwd`] to do this explicitly).
-    pub async fn ensure_watching(&self, workspace_id: i32, cwd: &str) {
+    /// Watch `cwd`. Directories are keyed by their canonical path. Watching the
+    /// same directory again is a no-op.
+    pub async fn ensure_watching(&self, cwd: &str) {
         let canonical = match std::fs::canonicalize(cwd) {
             Ok(p) => p,
             Err(e) => {
@@ -131,15 +128,14 @@ impl FileWatcher {
 
         let mut watches = self.watches.write().await;
 
-        // A live watcher for this directory already exists — just subscribe.
-        if let Some(state) = watches.get_mut(&canonical) {
+        // A live watcher for this directory already exists — nothing to do.
+        if let Some(state) = watches.get(&canonical) {
             if !state.cancelled.load(Ordering::SeqCst) {
-                state.workspaces.insert(workspace_id);
                 return;
             }
             // The existing watcher was asked to stop (and its OS watcher is
             // about to die); drop the stale entry and create a fresh watcher
-            // below so the new subscriber isn't left bound to a dead watcher.
+            // below.
             watches.remove(&canonical);
         }
 
@@ -179,7 +175,6 @@ impl FileWatcher {
         watches.insert(
             canonical.clone(),
             WatchState {
-                workspaces: HashSet::from([workspace_id]),
                 cancel: cancel.clone(),
                 cancelled: Arc::new(AtomicBool::new(false)),
             },
@@ -223,51 +218,38 @@ impl FileWatcher {
                 }
             }
 
-            // Clean up the watch entry — but only if it's still ours and no
-            // other workspace subscribed in the meantime.
+            // Clean up the watch entry — but only if it's still ours.
             let mut watches = watches.write().await;
             if let Some(state) = watches.get(&key) {
-                if Arc::ptr_eq(&state.cancel, &cancel) && state.workspaces.is_empty() {
+                if Arc::ptr_eq(&state.cancel, &cancel) {
                     watches.remove(&key);
                 }
             }
         });
 
-        tracing::info!(
-            "Started file watcher for {} (workspace {})",
-            canonical.display(),
-            workspace_id
-        );
+        tracing::info!("Started file watcher for {}", canonical.display());
     }
 
-    /// Unsubscribe `workspace_id` from whatever it is watching. Watchers whose
-    /// last subscriber leaves are stopped. If no watcher exists this is a no-op.
-    pub async fn stop_watching(&self, workspace_id: i32) {
+    /// Move the global watcher to `cwd`, stopping any previous watch.
+    pub async fn update_cwd(&self, cwd: &str) {
+        self.stop_watching().await;
+        if !cwd.is_empty() {
+            self.ensure_watching(cwd).await;
+        }
+    }
+
+    /// Stop watching every directory.
+    pub async fn stop_watching(&self) {
         let mut watches = self.watches.write().await;
-        let mut emptied: Vec<PathBuf> = Vec::new();
         for (key, state) in watches.iter_mut() {
-            if state.workspaces.remove(&workspace_id) && state.workspaces.is_empty() {
-                state.cancelled.store(true, Ordering::SeqCst);
-                emptied.push(key.clone());
-            }
+            state.cancelled.store(true, Ordering::SeqCst);
+            state.cancel.notify_one();
+            tracing::info!("Stopped file watcher for {}", key.display());
         }
-        for key in emptied {
-            if let Some(state) = watches.get(&key) {
-                state.cancel.notify_one();
-                tracing::info!("Stopped file watcher for {}", key.display());
-            }
-        }
-    }
-
-    /// Move `workspace_id` to watch `cwd`, unsubscribing it from any directory
-    /// it was previously watching.
-    pub async fn update_cwd(&self, workspace_id: i32, cwd: &str) {
-        self.stop_watching(workspace_id).await;
-        self.ensure_watching(workspace_id, cwd).await;
     }
 }
 
-/// Fire `file_changed` for every workspace currently subscribed to `key`.
+/// Fire `file_changed` for each watched directory when it changes.
 async fn fire(
     watches: &Arc<RwLock<HashMap<PathBuf, WatchState>>>,
     event_tx: &broadcast::Sender<Event>,
@@ -275,22 +257,15 @@ async fn fire(
     key: &PathBuf,
     cwd: &str,
 ) {
-    let workspaces: Vec<i32> = {
+    {
         let watches = watches.read().await;
-        watches
-            .get(key)
-            .map(|s| s.workspaces.iter().cloned().collect())
-            .unwrap_or_default()
-    };
-    if workspaces.is_empty() {
-        return;
+        if !watches.contains_key(key) {
+            return;
+        }
     }
-    for ws_id in workspaces {
-        let payload = serde_json::json!({
-            "workspace_id": ws_id,
-            "cwd": cwd,
-        });
-        let _ = event_tx.send(build_event("file_changed", &payload, Some(ws_id)));
-        addon_manager.fire_app_event("file_changed", &payload).await;
-    }
+    let payload = serde_json::json!({
+        "cwd": cwd,
+    });
+    let _ = event_tx.send(build_event("file_changed", &payload));
+    addon_manager.fire_app_event("file_changed", &payload).await;
 }

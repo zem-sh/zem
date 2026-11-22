@@ -110,7 +110,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
     <>
       <DialogSection
         title="ENVIRONMENT VARIABLES"
-        description="Values available to this project."
+        description="Values available to this session."
         loading={loading}
         actions={<>
           <Select value={environmentFilter} onValueChange={value => setEnvironmentFilter(String(value ?? 'all'))}>
@@ -131,7 +131,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
           <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
             <KeyRound className="size-5 text-muted-foreground" />
             <p className="text-sm font-medium">No variables yet</p>
-            <p className="text-xs text-muted-foreground">Add a variable to make it available to this project.</p>
+            <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
             <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><Plus /> Add Variable</Button>
           </div>
         ) : visibleVars.map(variable => {

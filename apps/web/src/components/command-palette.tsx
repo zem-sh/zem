@@ -30,10 +30,10 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
 import { useRegistrySnapshot, formatChord } from "@zem-sh/keybinding"
-import { createProject, updateProject, deleteProject, createPane, deletePane, updatePane, updateTab, movePaneToTab, useDeleteTab } from "@/lib/queries"
+import { createSession, updateSession, deleteSession, createPane, deletePane, updatePane, updateTab, movePaneToTab, useDeleteTab } from "@/lib/queries"
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
-import { ProjectToolsDialog } from "@/components/dialog"
-import { ProjectSettingsDialog } from "@/components/dialog"
+import { SessionToolsDialog } from "@/components/dialog"
+import { SessionSettingsDialog } from "@/components/dialog"
 import { AdminDialog } from "@/components/dialog/admin-dialog"
 import { PaneLaunchDialog } from "@/components/dialog/pane-launch-dialog"
 import {
@@ -165,7 +165,7 @@ function filterGroups(groups: CommandGroupData[], query: string): CommandGroupDa
   const actionsOnly = query.trimStart().startsWith('>')
   const normalized = normalizeSearch(actionsOnly ? query.trimStart().slice(1) : query)
   const source = actionsOnly
-    ? groups.filter(group => !['projects', 'panes'].includes(group.value))
+    ? groups.filter(group => !['sessions', 'panes'].includes(group.value))
     : groups
   if (!normalized) return source
 
@@ -225,12 +225,12 @@ export function CommandPalette() {
         serverAddress={useConnectionStore.getState().getActiveServer()?.address ?? ''}
         serverUuid={useConnectionStore.getState().getActiveServer()?.uuid ?? ''}
       />
-      <ProjectToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
-      <ProjectSettingsDialog
+      <SessionToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
+      <SessionSettingsDialog
         open={wsSettingsOpen}
         onOpenChange={setWsSettingsOpen}
-        projectId={wsSettingsData.wsId}
-        projectName={wsSettingsData.wsName}
+        sessionId={wsSettingsData.wsId}
+        sessionName={wsSettingsData.wsName}
       />
       <PaneLaunchDialog
         open={launchKind !== null}
@@ -294,7 +294,6 @@ function CommandPaletteContent({
   const launchPresets = useLaunchPresetStore((s) => s.presets)
   // Rebuild the pane commands when panes register late (core extension install).
   const registeredPanes = useRegisteredPanes()
-  const workspaceId = useConnectionStore((s) => s.activeWorkspace?.workspaceId)
   const deleteTab = useDeleteTab()
 
   // Whether the current user has server-admin role — gates the "Admin settings" item.
@@ -304,7 +303,7 @@ function CommandPaletteContent({
       const res = await apiFetch<{ data: { role: string } }>('/api/user/info')
       return res.data
     },
-    enabled: !!workspaceId,
+    enabled: true,
     staleTime: 300_000,
   })
   const isAdmin = currentUser?.role === 'admin'
@@ -318,11 +317,11 @@ function CommandPaletteContent({
   const paneKindsKey = registeredPanes.map((pane) => pane.id).join('|')
 
   const {
-    projects,
+    sessions,
     focusedWs,
     focusedPaneId,
     focusPaneById,
-    selectProject,
+    selectSession,
     toggleOverview,
     movePaneUp,
     movePaneDown,
@@ -344,7 +343,7 @@ function CommandPaletteContent({
         )
         return operations.flat()
       }), []),
-      safe(addonApi.getAllActions(workspaceId), {}),
+      safe(addonApi.getAllActions(), {}),
       safe(actionApi.getPositionsFlat(), []),
       safe(presetApi.list(), []),
       safe(addonApi.listInstalled(), []),
@@ -386,7 +385,7 @@ function CommandPaletteContent({
     })
 
     return () => { cancelled = true }
-  }, [workspaceId, catalogVersion, paneKindsKey])
+  }, [catalogVersion, paneKindsKey])
 
   // Rebuild the catalog only when its membership can change: addons
   // installed/updated/uninstalled, or action positions edited. Status updates
@@ -427,9 +426,9 @@ function CommandPaletteContent({
     }
     const launchPane = async (kind: string, params: Record<string, unknown>, name: string) => {
       const state = useLayoutStore.getState()
-      const project = state.projects[state.focusedWs]
-      const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
-      if (!project || !tab) return
+      const session = state.sessions[state.focusedWs]
+      const tab = session?.tabs.find(t => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ?? session?.tabs[0]
+      if (!session || !tab) return
       const created = await createPane({
         tab_id: tab.id,
         kind,
@@ -437,7 +436,7 @@ function CommandPaletteContent({
         width: 0.5,
         extra: JSON.stringify({ launch: params }),
       })
-      useLayoutStore.getState().focusNewPane(project.id, 0, 0, created.id)
+      useLayoutStore.getState().focusNewPane(session.id, 0, 0, created.id)
     }
 
     const presetItems: CommandItemData[] = launchPresets.map((preset: LaunchPreset) => ({
@@ -567,12 +566,12 @@ function CommandPaletteContent({
       },
     }))
 
-    // Move-focused-pane-to-tab: one item per other tab in the focused project.
+    // Move-focused-pane-to-tab: one item per other tab in the focused session.
     const moveToTabActions: CommandItemData[] = (() => {
-      const project = projects[focusedWs]
-      if (!project || !focusedPaneId) return []
-      const sourceTabId = project.tabs.find(t => t.panes.some(p => p.id === focusedPaneId))?.id
-      return project.tabs
+      const session = sessions[focusedWs]
+      if (!session || !focusedPaneId) return []
+      const sourceTabId = session.tabs.find(t => t.panes.some(p => p.id === focusedPaneId))?.id
+      return session.tabs
         .filter(t => t.id !== sourceTabId)
         .map(t => ({
           kind: 'action' as const,
@@ -590,37 +589,37 @@ function CommandPaletteContent({
     })()
 
     const actions: CommandItemData[] = [
-      // Project commands
+      // Session commands
       {
         kind: "action",
-        value: "new-project",
-        searchTerms: ["new project", "create project", "add project"],
-        title: "New project",
-        description: "Create a new project",
+        value: "new-session",
+        searchTerms: ["new session", "create session", "add session"],
+        title: "New session",
+        description: "Create a new session",
         icon: <Plus className="size-4 text-muted-foreground/80" />,
         run: () => {
-          createProject(`untitled ${projects.length + 1}`).catch(() => { })
+          createSession(`untitled ${sessions.length + 1}`).catch(() => { })
           setOpen(false)
         },
       },
       {
         kind: "action",
-        value: "rename-project",
-        searchTerms: ["rename project", "change project name"],
-        title: "Rename project",
-        description: "Rename the current project",
+        value: "rename-session",
+        searchTerms: ["rename session", "change session name"],
+        title: "Rename session",
+        description: "Rename the current session",
         icon: <Pencil className="size-4 text-muted-foreground/80" />,
         run: () => {
-          const project = projects[focusedWs]
-          if (project) {
+          const session = sessions[focusedWs]
+          if (session) {
             setOpen(false)
             useDialogStore.getState().showTextEdit({
-              title: 'Rename project',
-              defaultValue: project.name,
+              title: 'Rename session',
+              defaultValue: session.name,
               confirmLabel: 'Rename',
             }).then((name) => {
-              if (name && name !== project.name) {
-                updateProject(project.id, name).catch(() => { })
+              if (name && name !== session.name) {
+                updateSession(session.id, name).catch(() => { })
               }
             })
           } else {
@@ -637,8 +636,8 @@ function CommandPaletteContent({
         icon: <Pencil className="size-4 text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
-          const project = state.projects[state.focusedWs]
-          const pane = project ? getActivePanes(project).find(p => p.id === state.focusedPaneId) : undefined
+          const session = state.sessions[state.focusedWs]
+          const pane = session ? getActivePanes(session).find(p => p.id === state.focusedPaneId) : undefined
           if (pane) {
             const currentName = resolvePaneTitle(pane)
             setOpen(false)
@@ -665,8 +664,8 @@ function CommandPaletteContent({
         icon: <Pencil className="size-4 text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
-          const project = state.projects[state.focusedWs]
-          const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
+          const session = state.sessions[state.focusedWs]
+          const tab = session?.tabs.find(t => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ?? session?.tabs[0]
           if (tab) {
             setOpen(false)
             useDialogStore.getState().showTextEdit({
@@ -692,8 +691,8 @@ function CommandPaletteContent({
         icon: <Trash2 className="size-4 text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
-          const project = state.projects[state.focusedWs]
-          const tab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
+          const session = state.sessions[state.focusedWs]
+          const tab = session?.tabs.find(t => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ?? session?.tabs[0]
           if (!tab) {
             setOpen(false)
             return
@@ -704,10 +703,10 @@ function CommandPaletteContent({
             message: `Delete tab "${tab.name}" and all its panes?`,
           }).then((confirmed) => {
             if (!confirmed) return
-            if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+            if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
               useDialogStore.getState().showConfirm({
-                title: 'Delete Project',
-                message: `This will delete the project "${project.name}" and all its contents. Continue?`
+                title: 'Delete Session',
+                message: `This will delete the session "${session.name}" and all its contents. Continue?`
               }).then((ok) => {
                 if (ok) deleteTab.mutate(tab.id)
               })
@@ -719,20 +718,20 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
-        value: "delete-project",
-        searchTerms: ["delete project", "remove project", "close project"],
-        title: "Delete project",
-        description: "Delete the current project",
+        value: "delete-session",
+        searchTerms: ["delete session", "remove session", "close session"],
+        title: "Delete session",
+        description: "Delete the current session",
         icon: <Trash2 className="size-4 text-muted-foreground/80" />,
         run: () => {
-          const project = projects[focusedWs]
-          if (project) {
+          const session = sessions[focusedWs]
+          if (session) {
             setOpen(false)
             useDialogStore.getState().showConfirm({
-              title: 'Delete project',
-              message: `Delete project "${project.name}"? This cannot be undone.`,
+              title: 'Delete session',
+              message: `Delete session "${session.name}"? This cannot be undone.`,
             }).then((ok) => {
-              if (ok) deleteProject(project.id).catch(() => { })
+              if (ok) deleteSession(session.id).catch(() => { })
             })
           } else {
             setOpen(false)
@@ -785,18 +784,18 @@ function CommandPaletteContent({
       {
         kind: "action",
         value: "close-column",
-        searchTerms: ["close column", "remove column", "delete column", "close project tab"],
+        searchTerms: ["close column", "remove column", "delete column", "close session tab"],
         title: "Delete column",
         description: "Delete the focused column and all its panes",
         icon: <ArrowUpFromLine className="size-4 text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:close-column'),
         run: () => {
           const state = useLayoutStore.getState()
-          const project = state.projects[state.focusedWs]
-          if (!project) return
-          const pane = getActivePanes(project).find(p => p.id === state.focusedPaneId)
+          const session = state.sessions[state.focusedWs]
+          if (!session) return
+          const pane = getActivePanes(session).find(p => p.id === state.focusedPaneId)
           if (!pane) return
-          const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
+          const colPanes = getActivePanes(session).filter(p => p.columnId === pane.columnId)
           for (const p of colPanes) {
             deletePane(p.id).catch(() => { })
           }
@@ -888,9 +887,9 @@ function CommandPaletteContent({
       {
         kind: "action",
         value: "open-overview",
-        searchTerms: ["overview", "mission control", "zoom out", "all projects", "niri"],
+        searchTerms: ["overview", "mission control", "zoom out", "all sessions", "niri"],
         title: "Open overview",
-        description: "Zoomed-out view of all projects",
+        description: "Zoomed-out view of all sessions",
         icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
         shortcut: bindingShortcut('global:toggle-overview'),
         run: () => {
@@ -1079,7 +1078,7 @@ function CommandPaletteContent({
           badge: operation.kind === 'mutation' ? 'Write' : 'Read',
           run: async () => {
             const state = useLayoutStore.getState()
-            const w = state.projects[state.focusedWs]
+            const w = state.sessions[state.focusedWs]
             const activePane = w ? getActivePanes(w).find(p => p.id === state.focusedPaneId) : undefined
             if (activePane?.kind === operation.pane) {
               try {
@@ -1105,7 +1104,7 @@ function CommandPaletteContent({
       result.push({ value: "addon-operations", label: "Pane Operations", items: addonItems })
     }
 
-    // ── Project Tools group ────────────────────────────────────────────
+    // ── Session Tools group ────────────────────────────────────────────
     const wsTools: CommandItemData[] = [
       {
         kind: "action",
@@ -1132,22 +1131,22 @@ function CommandPaletteContent({
         },
       },
     ]
-    result.push({ value: "project-tools", label: "Project Tools", items: wsTools })
+    result.push({ value: "session-tools", label: "Session Tools", items: wsTools })
 
     if (serverPresets.length > 0) {
       result.push({
         value: 'server-presets',
-        label: 'Workspace Presets',
+        label: 'Server Presets',
         items: serverPresets.map(name => ({
           kind: 'action',
           value: `server-preset:${name}`,
-          searchTerms: [name, 'workspace preset', 'preset', 'load'],
+          searchTerms: [name, 'preset', 'load'],
           title: name,
-          description: 'Create a workspace from this server preset',
+          description: 'Create a session from this server preset',
           icon: <Database className="size-4 text-muted-foreground/80" />,
           badge: 'Server',
           run: () => {
-            presetApi.load(name).then(() => showToast({ title: 'Preset loaded', description: `Created workspace from ${name}`, status: 'success' })).catch(error => showToast({ title: 'Could not load preset', description: String(error), status: 'error' }))
+            presetApi.load(name).then(() => showToast({ title: 'Preset loaded', description: `Created session from ${name}`, status: 'success' })).catch(error => showToast({ title: 'Could not load preset', description: String(error), status: 'error' }))
             setOpen(false)
           },
         })),
@@ -1208,16 +1207,16 @@ function CommandPaletteContent({
       },
       {
         kind: "action",
-        value: "project-settings",
-        searchTerms: ["project settings", "project config", "project configuration"],
-        title: "Project Settings",
-        description: "Configure current project",
+        value: "session-settings",
+        searchTerms: ["session settings", "session config", "session configuration"],
+        title: "Session Settings",
+        description: "Configure current session",
         icon: <Settings className="size-4 text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
-          const project = state.projects[state.focusedWs]
-          if (project) {
-            onOpenWsSettings(project.id, project.name)
+          const session = state.sessions[state.focusedWs]
+          if (session) {
+            onOpenWsSettings(session.id, session.name)
           }
           setOpen(false)
         },
@@ -1227,7 +1226,7 @@ function CommandPaletteContent({
         value: "admin-settings",
         searchTerms: ["admin settings", "admin", "server settings", "server admin", "server configuration"],
         title: "Admin Settings",
-        description: "Server administration: users, add-ons, workspaces, presets",
+        description: "Server administration: users, add-ons, presets",
         icon: <Settings className="size-4 text-muted-foreground/80" />,
         run: () => {
           onOpenAdmin()
@@ -1237,25 +1236,25 @@ function CommandPaletteContent({
 
     result.push({ value: "navigation", label: "Navigation", items: nav })
 
-    // ── Projects group ────────────────────────────────────────────────
-    if (projects.length > 0) {
-      const wsItems: CommandItemData[] = projects.map((project, i) => ({
+    // ── Sessions group ────────────────────────────────────────────────
+    if (sessions.length > 0) {
+      const wsItems: CommandItemData[] = sessions.map((session, i) => ({
         kind: "action",
-        value: `project:${project.id}`,
-        searchTerms: [project.name, `project ${i + 1}`, `project ${i + 1}`],
-        title: project.name,
-        description: `${getActiveColumns(project).length} column${getActiveColumns(project).length !== 1 ? "s" : ""}`,
+        value: `session:${session.id}`,
+        searchTerms: [session.name, `session ${i + 1}`, `session ${i + 1}`],
+        title: session.name,
+        description: `${getActiveColumns(session).length} column${getActiveColumns(session).length !== 1 ? "s" : ""}`,
         icon: <FolderKanban className="size-4 text-muted-foreground/80" />,
         run: () => {
-          selectProject(i)
+          selectSession(i)
           setOpen(false)
         },
       }))
-      result.push({ value: "projects", label: "Projects", items: wsItems })
+      result.push({ value: "sessions", label: "Sessions", items: wsItems })
     }
 
-    // ── Panes in current project ──────────────────────────────────────
-    const currentWs = projects[focusedWs]
+    // ── Panes in current session ──────────────────────────────────────
+    const currentWs = sessions[focusedWs]
     if (currentWs) {
       const paneItems: CommandItemData[] = getActivePanes(currentWs).map((pane) => {
         const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
@@ -1298,18 +1297,17 @@ function CommandPaletteContent({
 
     return result
   }, [
-    projects,
+    sessions,
     focusedWs,
     focusedPaneId,
     addonOperations,
     focusPaneById,
-    selectProject,
+    selectSession,
     toggleOverview,
     toggleSidebar,
     launchPresets,
     addonActions,
     serverPresets,
-    workspaceId,
     showToast,
     onOpenTools,
     onOpenWsSettings,
@@ -1369,7 +1367,7 @@ function CommandPaletteContent({
           placeholder={
             isActionsOnly
               ? "Search actions..."
-              : "Search commands, projects, and panes..."
+              : "Search commands, sessions, and panes..."
           }
           onKeyDown={handleKeyDown}
         />
@@ -1380,7 +1378,7 @@ function CommandPaletteContent({
                 <span className="py-10 text-center text-sm text-muted-foreground block">
                   {isActionsOnly
                     ? "No matching actions."
-                    : "No matching commands, projects, or panes."}
+                    : "No matching commands, sessions, or panes."}
                 </span>
               </CommandEmpty>
             ) : (

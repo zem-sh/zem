@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { ChevronRight } from '@mynaui/icons-react'
-
-const DEFAULT_WEIGHT = 0.2
 
 export interface SidebarSection {
   id: string
@@ -18,102 +16,29 @@ export interface SidebarSection {
   onToggle: () => void
   /** When false the header is a static row (no chevron, no click-to-collapse). */
   collapsible?: boolean
-  /** Relative starting weight used for sharing vertical space. */
-  initialWeight?: number
 }
 
 /**
- * Vertical list of collapsible, resizable sidebar sections.
- *
- * Open sections share the available height by weight, with a draggable divider
- * between every neighbour (including before the first section) to resize them.
- * Collapsed sections collapse to their header row.
+ * Vertical list of collapsible sidebar sections. Collapsed sections collapse to
+ * their header row; open sections take a default height and shrink (with an
+ * internal scroll) only when the stack would overflow the sidebar.
  */
+const OPEN_HEIGHT = 'h-56'
+
 export function SidebarSections({ sections, className }: { sections: SidebarSection[]; className?: string }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const sectionsRef = useRef(sections)
-  sectionsRef.current = sections
-
-  const [weights, setWeights] = useState<number[]>([])
-  useEffect(() => {
-    setWeights((prev) => {
-      const next = prev.slice(0, sections.length)
-      while (next.length < sections.length) {
-        next.push(sectionsRef.current[next.length]?.initialWeight ?? DEFAULT_WEIGHT)
-      }
-      return next
-    })
-  }, [sections.length])
-
-  const openWeights = sections.map((s, i) => (s.open ? (weights[i] ?? DEFAULT_WEIGHT) : 0))
-  const sumOpen = openWeights.reduce((a, b) => a + b, 0)
-
-  const draggingRef = useRef(false)
-  const shareOf = (i: number) => {
-    const w = openWeights[i] ?? 0
-    if (w <= 0 || sumOpen <= 0) return 0
-    return w / sumOpen
-  }
-
-  const startDrag = (topIdx: number) => (e: React.MouseEvent) => {
-    e.preventDefault()
-    const el = containerRef.current
-    if (!el || topIdx < 0 || topIdx + 1 >= sections.length) return
-    draggingRef.current = true
-    const startY = e.clientY
-    const startTop = weights[topIdx] ?? DEFAULT_WEIGHT
-    const startBottom = weights[topIdx + 1] ?? DEFAULT_WEIGHT
-    const pair = startTop + startBottom
-    document.body.style.cursor = 'row-resize'
-    document.body.style.userSelect = 'none'
-
-    const onMove = (ev: MouseEvent) => {
-      const rect = el.getBoundingClientRect()
-      if (rect.height <= 0) return
-      const d = (ev.clientY - startY) / rect.height
-      const r = Math.max(0.05, Math.min(0.95, startTop / pair + d))
-      setWeights((prev) => {
-        const next = [...prev]
-        next[topIdx] = r * pair
-        next[topIdx + 1] = (1 - r) * pair
-        return next
-      })
-    }
-    const onUp = () => {
-      draggingRef.current = false
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-  }
-
-  const transition = { duration: 0.22, ease: 'easeInOut' } as const
-
   return (
-    <div ref={containerRef} className={cn('flex min-h-0 flex-1 flex-col', className)}>
-      {sections.map((section, i) => (
+    <div className={cn('flex min-h-0 flex-1 flex-col justify-end', className)}>
+      {sections.map((section) => (
         <motion.div
           key={section.id}
-          className="flex min-h-0 flex-col overflow-hidden"
-          animate={{ flexGrow: shareOf(i) }}
-          transition={draggingRef.current ? { duration: 0 } : transition}
+          className={cn('flex min-h-0 flex-col overflow-hidden', section.open ? cn('shrink', OPEN_HEIGHT) : 'shrink-0')}
+          animate={{ flexGrow: 0 }}
         >
-          {i > 0 && (
-            <div className="shrink-0 px-1 pt-0.5 pb-0.5">
-              <div
-                className="h-1 rounded-full cursor-row-resize hover:bg-sidebar-accent active:bg-sidebar-accent/70 transition-colors"
-                onMouseDown={startDrag(i - 1)}
-              />
-            </div>
-          )}
           <SectionHeader section={section} />
           <AnimatePresence initial={false}>
             {section.open && (
               <motion.div
-                className="min-h-0 flex-1 overflow-hidden"
+                className="min-h-0 flex-1 overflow-y-auto scrollbar-none"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

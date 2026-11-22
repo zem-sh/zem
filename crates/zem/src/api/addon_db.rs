@@ -9,7 +9,7 @@ use tokio::net::UnixListener;
 
 use crate::addon_manager::AddonManager;
 use crate::api::context::{AppContext, LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
-use crate::api::helpers::{build_event, resolve_cwd_from_project, resolve_project_cwd};
+use crate::api::helpers::{build_event, resolve_cwd_from_session, resolve_session_cwd};
 use crate::db::Database;
 use crate::types::UserRole;
 use zem_addon_protocol::framing::write_message;
@@ -316,11 +316,10 @@ async fn broadcast_pane_updated(
     pane_id: i32,
 ) {
     if let Ok(Some(pane)) = db.get_pane_summary(pane_id).await {
-        let ws_id = pane.workspace_id;
         let payload = serde_json::json!({
-            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+            "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name,
         });
-        let _ = event_tx.send(build_event("pane_updated", &payload, ws_id));
+        let _ = event_tx.send(build_event("pane_updated", &payload));
     }
 }
 
@@ -342,9 +341,8 @@ async fn handle_set_status(
     }
 
     // A completion acknowledgement belongs to the host, not to individual
-    // addons. If work transitions from running/working to idle while another
-    // pane is focused in the same workspace, retain it as `done` until the
-    // user checks that pane.
+    // addons. If work transitions from running/working to idle, retain it as
+    // `done` until the user checks that pane.
     if requested == "idle" {
         // Preserve an existing acknowledgement: agent cleanup may issue a
         // second idle write after the work transition. Otherwise this update
@@ -552,7 +550,6 @@ async fn handle_set_pane_collection(
     let _ = event_tx.send(build_event(
         "collections_changed",
         &serde_json::json!({ "pane_id": pane_id }),
-        None,
     ));
     Ok(serde_json::Value::Null)
 }
@@ -581,7 +578,7 @@ async fn handle_set_cwd(
     let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
     let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
 
-    // Resolve pane → tab → project once. Every decision below needs this chain,
+    // Resolve pane → tab → session once. Every decision below needs this chain,
     // and repeated navigation to the same directory (prompt redraws, structured
     // `cd` hooks, the explorer re-saving state) is the common case — it should
     // not cost a write plus a fan-out to every addon.
@@ -599,24 +596,24 @@ async fn handle_set_cwd(
         Some(p) if p.tab_id > 0 => db.get_tab(p.tab_id).await.ok().flatten(),
         _ => None,
     };
-    let project_id = tab.as_ref().map(|t| t.project_id).unwrap_or(0);
-    let mut project = if project_id > 0 {
+    let session_id = tab.as_ref().map(|t| t.session_id).unwrap_or(0);
+    let mut session = if session_id > 0 {
         // Read errors must not fail the navigation: the pane write below is the
         // only part of this handler that must succeed.
-        db.get_project(project_id).await.ok().flatten()
+        db.get_session(session_id).await.ok().flatten()
     } else {
         None
     };
-    let project_temp_cwd_matches = project
+    let session_temp_cwd_matches = session
         .as_ref()
         .is_some_and(|p| p.temp_cwd.as_deref() == Some(cwd));
-    // Empty cwds are never recorded on the project (they must not wipe a
+    // Empty cwds are never recorded on the session (they must not wipe a
     // previous value), so a repeated empty value is a no-op there too.
-    let project_cwd_unchanged = cwd.is_empty() || project_id <= 0 || project_temp_cwd_matches;
+    let session_cwd_unchanged = cwd.is_empty() || session_id <= 0 || session_temp_cwd_matches;
 
     // Nothing to write and nothing that could have changed for clients: the
-    // pane already sits here and the project's auto cwd already matches.
-    if pane_cwd_unchanged && project_cwd_unchanged {
+    // pane already sits here and the session's auto cwd already matches.
+    if pane_cwd_unchanged && session_cwd_unchanged {
         return Ok(serde_json::Value::Null);
     }
 
@@ -626,47 +623,42 @@ async fn handle_set_cwd(
             .map_err(|e| e.to_string())?;
     }
 
-    // Also track the dynamically-set cwd on the project itself so consumers
+    // Also track the dynamically-set cwd on the session itself so consumers
     // can fall back to it when no manual cwd is configured (auto working
     // directory). Only record non-empty cwds; never wipe a previously
     // recorded temp_cwd with an empty value.
-    if project_id > 0 && !cwd.is_empty() && !project_temp_cwd_matches {
-        match db.set_project_temp_cwd(project_id, cwd).await {
+    if session_id > 0 && !cwd.is_empty() && !session_temp_cwd_matches {
+        match db.set_session_temp_cwd(session_id, cwd).await {
             Ok(()) => {
                 // Keep the in-memory copy in sync so the resolved cwd below
-                // reflects the write without re-reading the project.
-                if let Some(p) = project.as_mut() {
+                // reflects the write without re-reading the session.
+                if let Some(p) = session.as_mut() {
                     p.temp_cwd = Some(cwd.to_string());
                 }
             }
             Err(e) => tracing::warn!(
-                "Failed to record temp_cwd for project {}: {}",
-                project_id,
+                "Failed to record temp_cwd for session {}: {}",
+                session_id,
                 e
             ),
         }
     }
 
-    // Resolve workspace_id from the pane to scope the cwd_changed event. The
-    // tab → project chain was already loaded above.
-    let ws_id = project.as_ref().map(|p| p.workspace_id);
-
-    // When a project has no manual cwd, its resolved working directory follows
+    // When a session has no manual cwd, its resolved working directory follows
     // the auto (temp) cwd. Notify web clients so the settings dialog's
     // "Current (auto)" directory stays live even while a terminal navigates.
-    // With a manual cwd set, the project's resolved directory is unaffected by
+    // With a manual cwd set, the session's resolved directory is unaffected by
     // pane navigation, so nothing is broadcast.
-    if project_id > 0 && !cwd.is_empty() {
-        let has_manual_cwd = project
+    if session_id > 0 && !cwd.is_empty() {
+        let has_manual_cwd = session
             .as_ref()
             .is_some_and(|p| p.cwd.as_deref().is_some_and(|c| !c.is_empty()));
         if !has_manual_cwd {
             let payload = serde_json::json!({
-                "project_id": project_id,
+                "session_id": session_id,
                 "cwd": cwd,
-                "workspace_id": ws_id,
             });
-            let _ = event_tx.send(build_event("project_cwd_changed", &payload, ws_id));
+            let _ = event_tx.send(build_event("session_cwd_changed", &payload));
         }
     }
 
@@ -677,33 +669,17 @@ async fn handle_set_cwd(
     // the addon that issued the request cannot answer `cwd_changed` until its
     // command completes, which cannot complete until this response is written.
     //
-    // The event carries the project's *resolved* working directory — the manual
+    // The event carries the session's *resolved* working directory — the manual
     // `cwd` when present, otherwise the freshly-recorded `temp_cwd` — so addons
     // (e.g. the status-bar current_dir item or git status) keep showing the
-    // project's directory instead of being hijacked by a pane that navigated
+    // session's directory instead of being hijacked by a pane that navigated
     // elsewhere. Pane-level navigation only drives the displayed directory when
     // no manual cwd is set.
     let addon_manager = addon_manager.clone();
-    let resolved_cwd = if project_id > 0 {
-        match project.as_ref() {
-            Some(p) => {
-                // The workspace base only matters when the project itself has
-                // no directory, so avoid that query in the common case.
-                let needs_workspace_base = p.cwd.as_deref().is_none_or(str::is_empty)
-                    && p.temp_cwd.as_deref().is_none_or(str::is_empty)
-                    && p.base_directory.as_deref().is_none_or(str::is_empty);
-                let workspace_base = if needs_workspace_base {
-                    db.get_workspace(p.workspace_id)
-                        .await
-                        .ok()
-                        .flatten()
-                        .and_then(|w| w.base_directory)
-                } else {
-                    None
-                };
-                resolve_cwd_from_project(p, workspace_base.as_deref()).unwrap_or_default()
-            }
-            None => resolve_project_cwd(db, project_id)
+    let resolved_cwd = if session_id > 0 {
+        match session.as_ref() {
+            Some(p) => resolve_cwd_from_session(p).unwrap_or_default(),
+            None => resolve_session_cwd(db, session_id)
                 .await
                 .unwrap_or_default(),
         }
@@ -713,8 +689,7 @@ async fn handle_set_cwd(
     let payload = serde_json::json!({
         "pane_id": pane_id,
         "cwd": resolved_cwd,
-        "workspace_id": ws_id,
-        "project_id": project_id,
+        "session_id": session_id,
     });
     tokio::spawn(async move {
         addon_manager.fire_app_event("cwd_changed", &payload).await;
@@ -915,7 +890,6 @@ async fn handle_notify(
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64,
-        workspace_id: None,
     });
 
     Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
@@ -935,10 +909,6 @@ async fn handle_update_action(
         .get("action_id")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let workspace_id = params
-        .get("workspace_id")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0) as i32;
     let data = params
         .get("data")
         .cloned()
@@ -1006,28 +976,21 @@ async fn handle_update_action(
         .collect();
 
     addon_manager
-        .update_action(
-            &canonical_id,
-            action_id,
-            workspace_id,
-            view,
-            &options_json,
-            action.as_ref(),
-        )
+        .update_action(&canonical_id, action_id, view, &options_json, action.as_ref())
+        
         .await
         .map_err(|e| e.to_string())?;
 
     let payload_str = serde_json::json!({
         "addon_id": canonical_id,
         "action_id": action_id,
-        "workspace_id": workspace_id,
         "view": view_json,
         "action": action,
     })
     .to_string();
 
-    // Scoped dedup key: include workspace_id so different workspaces don't suppress each other
-    let dedup_key = format!("{}:{}:{}", addon_id, action_id, workspace_id);
+    // Dedup identical successive broadcasts per action.
+    let dedup_key = format!("{}:{}", addon_id, action_id);
     {
         let mut last = last_broadcast.lock().map_err(|e| e.to_string())?;
         if last.get(&dedup_key) == Some(&payload_str) {
@@ -1035,13 +998,6 @@ async fn handle_update_action(
         }
         last.insert(dedup_key, payload_str.clone());
     }
-    // Scope broadcast: global actions (workspace_id 0) go to all clients;
-    // workspace-scoped actions go only to clients viewing that workspace.
-    let ws_scope = if workspace_id == 0 {
-        None
-    } else {
-        Some(workspace_id)
-    };
     let _ = event_tx.send(crate::types::Event {
         event_type: "addon_action_updated".to_string(),
         payload: payload_str,
@@ -1049,7 +1005,6 @@ async fn handle_update_action(
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64,
-        workspace_id: ws_scope,
     });
 
     Ok(serde_json::Value::Null)
@@ -1112,23 +1067,14 @@ mod tests {
         (db, path)
     }
 
-    /// Create a workspace, a project (with optional manual cwd), the project's
-    /// auto-created tab, and a terminal pane. Returns
-    /// `(workspace_id, project_id, pane_id)`.
-    async fn fixture(db: &Database, manual_cwd: Option<&str>) -> (i32, i32, i32) {
-        let user = db
-            .add_user("test-user", UserRole::Admin)
-            .await
-            .expect("add user");
-        let ws = db
-            .create_workspace("test-ws", &user.uuid, None)
-            .await
-            .expect("create workspace");
-        let mut project = crate::Project::new("test-project".to_string(), ws.id);
-        project.cwd = manual_cwd.map(|s| s.to_string());
-        let project = db.upsert_project(&project).await.expect("upsert project");
+    /// Create a session (with optional manual cwd), the session's auto-created
+    /// tab, and a terminal pane. Returns `(session_id, pane_id)`.
+    async fn fixture(db: &Database, manual_cwd: Option<&str>) -> (i32, i32) {
+        let mut session = crate::Session::new("test-session".to_string());
+        session.cwd = manual_cwd.map(|s| s.to_string());
+        let session = db.upsert_session(&session).await.expect("upsert session");
         let tab = db
-            .list_tabs(project.id)
+            .list_tabs(session.id)
             .await
             .expect("list tabs")
             .into_iter()
@@ -1142,7 +1088,7 @@ mod tests {
             ))
             .await
             .expect("upsert pane");
-        (ws.id, project.id, pane.id)
+        (session.id, pane.id)
     }
 
     fn remove_db_files(path: &std::path::Path) {
@@ -1151,13 +1097,13 @@ mod tests {
         let _ = std::fs::remove_file(format!("{}-shm", path.display()));
     }
 
-    /// When the project has a manual cwd, a pane navigating elsewhere must NOT
-    /// hijack the `cwd_changed` event: it carries the resolved project
-    /// directory (the manual cwd), and no `project_cwd_changed` fires.
+    /// When the session has a manual cwd, a pane navigating elsewhere must NOT
+    /// hijack the `cwd_changed` event: it carries the resolved session
+    /// directory (the manual cwd), and no `session_cwd_changed` fires.
     #[tokio::test]
     async fn cwd_changed_carries_manual_cwd_when_set() {
         let (db, path) = test_db().await;
-        let (ws_id, project_id, pane_id) = fixture(&db, Some("/Users/apple/code/zem")).await;
+        let (session_id, pane_id) = fixture(&db, Some("/Users/apple/code/zem")).await;
 
         let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
         let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
@@ -1172,21 +1118,21 @@ mod tests {
         .await
         .expect("set_cwd succeeds");
 
-        // The pane's own cwd and the project's temp_cwd are still recorded.
+        // The pane's own cwd and the session's temp_cwd are still recorded.
         let pane = db
             .get_pane(pane_id)
             .await
             .expect("get pane")
             .expect("pane exists");
         assert_eq!(pane.cwd.as_deref(), Some(nav_cwd));
-        let project = db
-            .get_project(project_id)
+        let session = db
+            .get_session(session_id)
             .await
-            .expect("get project")
-            .expect("project exists");
-        assert_eq!(project.temp_cwd.as_deref(), Some(nav_cwd));
+            .expect("get session")
+            .expect("session exists");
+        assert_eq!(session.temp_cwd.as_deref(), Some(nav_cwd));
 
-        // The addon-facing cwd_changed event must carry the *resolved* project
+        // The addon-facing cwd_changed event must carry the *resolved* session
         // directory — the manual cwd — not the pane's navigation target.
         let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
             .await
@@ -1196,10 +1142,9 @@ mod tests {
         let payload: serde_json::Value =
             serde_json::from_str(&event.payload).expect("parse payload");
         assert_eq!(payload["cwd"].as_str(), Some("/Users/apple/code/zem"));
-        assert_eq!(payload["workspace_id"].as_i64(), Some(ws_id as i64));
 
-        // With a manual cwd set the project's resolved directory did not
-        // change, so no project_cwd_changed event fires for web clients.
+        // With a manual cwd set the session's resolved directory did not
+        // change, so no session_cwd_changed event fires for web clients.
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(200), event_rx.recv())
                 .await
@@ -1216,7 +1161,7 @@ mod tests {
     #[tokio::test]
     async fn set_temp_name_icon_drives_resolved_display() {
         let (db, path) = test_db().await;
-        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
 
         // The fixture creates the pane with a manual name ("Terminal"); clear
         // it so the temp name drives the resolved display name.
@@ -1314,7 +1259,7 @@ mod tests {
     #[tokio::test]
     async fn temp_icon_wins_over_kind_default_but_not_user_icon() {
         let (db, path) = test_db().await;
-        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
 
         // Simulate the auto-applied default: create_pane stores the addon's
         // declared default icon in the user-facing `icon` column.
@@ -1394,12 +1339,12 @@ mod tests {
     }
 
     /// Without a manual cwd, pane navigation IS the resolved directory:
-    /// `cwd_changed` carries the navigation target and `project_cwd_changed`
+    /// `cwd_changed` carries the navigation target and `session_cwd_changed`
     /// notifies web clients of the auto directory change.
     #[tokio::test]
     async fn cwd_changed_carries_navigation_cwd_without_manual_cwd() {
         let (db, path) = test_db().await;
-        let (ws_id, project_id, pane_id) = fixture(&db, None).await;
+        let (session_id, pane_id) = fixture(&db, None).await;
 
         let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
         let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
@@ -1415,7 +1360,7 @@ mod tests {
         .expect("set_cwd succeeds");
 
         let mut saw_cwd_changed = false;
-        let mut saw_project_cwd_changed = false;
+        let mut saw_session_cwd_changed = false;
         for _ in 0..2 {
             let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
                 .await
@@ -1427,11 +1372,10 @@ mod tests {
                 "cwd_changed" => {
                     saw_cwd_changed = true;
                     assert_eq!(payload["cwd"].as_str(), Some(nav_cwd));
-                    assert_eq!(payload["workspace_id"].as_i64(), Some(ws_id as i64));
                 }
-                "project_cwd_changed" => {
-                    saw_project_cwd_changed = true;
-                    assert_eq!(payload["project_id"].as_i64(), Some(project_id as i64));
+                "session_cwd_changed" => {
+                    saw_session_cwd_changed = true;
+                    assert_eq!(payload["session_id"].as_i64(), Some(session_id as i64));
                     assert_eq!(payload["cwd"].as_str(), Some(nav_cwd));
                 }
                 other => panic!("unexpected event type: {other}"),
@@ -1439,20 +1383,20 @@ mod tests {
         }
         assert!(saw_cwd_changed, "expected a cwd_changed event");
         assert!(
-            saw_project_cwd_changed,
-            "expected a project_cwd_changed event"
+            saw_session_cwd_changed,
+            "expected a session_cwd_changed event"
         );
 
         remove_db_files(&path);
     }
 
     /// Repeating a navigation the pane already sits in is a no-op: no DB writes
-    /// and no `cwd_changed` / `project_cwd_changed` fan-out to addons and web
+    /// and no `cwd_changed` / `session_cwd_changed` fan-out to addons and web
     /// clients.
     #[tokio::test]
     async fn repeated_set_cwd_is_a_no_op() {
         let (db, path) = test_db().await;
-        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
 
         let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
         let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
@@ -1467,7 +1411,7 @@ mod tests {
         .await
         .expect("first set_cwd succeeds");
 
-        // Drain the first navigation's `project_cwd_changed` + `cwd_changed`.
+        // Drain the first navigation's `session_cwd_changed` + `cwd_changed`.
         for _ in 0..2 {
             tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
                 .await
@@ -1495,11 +1439,11 @@ mod tests {
     }
 
     /// Repeating an empty cwd is also dropped: empties never touch the
-    /// project's temp cwd and the pane already sits there.
+    /// session's temp cwd and the pane already sits there.
     #[tokio::test]
     async fn repeated_empty_set_cwd_is_a_no_op() {
         let (db, path) = test_db().await;
-        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
 
         let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
         let addon_manager = std::sync::Arc::new(AddonManager::with_event_tap(event_tx.clone()));
@@ -1529,7 +1473,7 @@ mod tests {
     #[tokio::test]
     async fn completion_becomes_done_only_when_unfocused() {
         let (db, path) = test_db().await;
-        let (_workspace_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
         let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
         let second = db
             .upsert_pane(&crate::Pane::new(
@@ -1585,7 +1529,7 @@ mod tests {
     #[tokio::test]
     async fn error_clears_to_idle_on_next_idle_write() {
         let (db, path) = test_db().await;
-        let (_ws_id, _project_id, pane_id) = fixture(&db, None).await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
 
         let (event_tx, _event_rx) = tokio::sync::broadcast::channel(16);
 

@@ -8,8 +8,8 @@ use utoipa::IntoParams;
 
 use super::api_types::{ApiResponse, CreateEnvironmentBody, ListResponse};
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{get_workspace_id_for_project, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::Result;
 use super::middleware::AuthUser;
 
 use crate::db::Environment;
@@ -52,25 +52,19 @@ pub async fn create_environment(
     Json(body): Json<CreateEnvironmentBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Environment>>)> {
     let pid = params.pid.unwrap_or(0);
-    let ws_id = get_workspace_id_for_project(&ctx.db, pid).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
     let env = ctx.db.create_environment(pid, &body.name).await?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, pid).await;
 
     let event_payload =
-        serde_json::json!({ "environment_id": env.id, "project_id": pid, "workspace_id": ws_id });
+        serde_json::json!({ "environment_id": env.id, "session_id": pid });
     ctx.addon_manager
         .fire_app_event("environment_created", &event_payload)
         .await;
-    ctx.broadcast_event("environment_created", &event_payload, ws_id);
+    ctx.broadcast_event("environment_created", &event_payload);
 
     tracing::info!(
         environment_id = env.id,
-        project_id = pid,
+        session_id = pid,
         name = %env.name,
         user = %auth.username,
         "environment created"
@@ -93,7 +87,7 @@ pub async fn delete_environment(
     ctx.addon_manager
         .fire_app_event("environment_deleted", &event_payload)
         .await;
-    ctx.broadcast_event("environment_deleted", &event_payload, None);
+    ctx.broadcast_event("environment_deleted", &event_payload);
 
     tracing::info!(
         environment_id = id,

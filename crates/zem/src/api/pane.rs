@@ -9,8 +9,8 @@ use utoipa::IntoParams;
 use super::api_types::{ApiResponse, ListResponse, UpdatePaneBody, UpdatePaneCollectionsBody};
 use super::collection::CollectionResolver;
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::{not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::addon_manager::CORE_ADDON_ID;
@@ -52,15 +52,6 @@ pub async fn list_panes(
         Vec::new()
     };
 
-    // A tab/project belongs to exactly one workspace, so resolve it once.
-    let list_ws_id = if let Some(tid) = params.tid {
-        get_workspace_id_for_tab(&ctx.db, tid).await
-    } else if let Some(pid) = params.pid {
-        get_workspace_id_for_project(&ctx.db, pid).await
-    } else {
-        None
-    };
-
     let resolver = CollectionResolver::load(&ctx).await?;
     for pane in &mut panes {
         pane.collections = resolver.resolve(
@@ -72,7 +63,6 @@ pub async fn list_panes(
             &pane.status.to_string(),
             &pane.extra,
             pane.collection.as_deref(),
-            list_ws_id,
         );
     }
 
@@ -126,12 +116,7 @@ pub async fn get_pane(
         .get_pane(id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Read).await?;
-        }
-    }
+    check_access(&auth, &Permission::Read)?;
 
     let resolver = CollectionResolver::load(&ctx).await?;
     pane.collections = resolver.resolve(
@@ -143,7 +128,6 @@ pub async fn get_pane(
         &pane.status.to_string(),
         &pane.extra,
         pane.collection.as_deref(),
-        ws_id,
     );
 
     Ok(Json(ApiResponse { data: pane }))
@@ -164,12 +148,7 @@ pub async fn update_pane(
         .get_pane(id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, original.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     let mut pane = original.clone();
     if let Some(name) = body.name {
@@ -200,7 +179,6 @@ pub async fn update_pane(
     }
 
     let mut pane = ctx.db.upsert_pane(&pane).await?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
 
     let resolver = CollectionResolver::load(&ctx).await?;
     pane.collections = resolver.resolve(
@@ -212,20 +190,19 @@ pub async fn update_pane(
         &pane.status.to_string(),
         &pane.extra,
         pane.collection.as_deref(),
-        ws_id,
     );
 
     let event_payload = serde_json::json!({
-        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name, "workspace_id": ws_id,
+        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": pane.kind, "name": pane.name,
     });
     // Addons address panes by bare name; clients use the qualified pane id.
     let addon_payload = serde_json::json!({
-        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
+        "pane_id": pane.id, "tab_id": pane.tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name,
     });
     ctx.addon_manager
         .fire_app_event("pane_updated", &addon_payload)
         .await;
-    ctx.broadcast_event("pane_updated", &event_payload, ws_id);
+    ctx.broadcast_event("pane_updated", &event_payload);
 
     tracing::info!(
         pane_id = pane.id,
@@ -250,12 +227,7 @@ pub async fn delete_pane(
         Ok(Some(pane)) => (pane.kind, pane.tab_id),
         _ => (pane_id(CORE_ADDON_ID, PANE_KIND_TERMINAL), 0),
     };
-    let ws_id = get_workspace_id_for_tab(&ctx.db, tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     let _ = ctx.addon_manager.on_destroy(&pane_kind, id, "user").await;
     ctx.db.delete_pane(id).await?;
@@ -263,12 +235,11 @@ pub async fn delete_pane(
     // The layout engine keeps no empty columns around.
     let _ = ctx.db.delete_empty_columns(tab_id).await;
 
-    let event_payload =
-        serde_json::json!({ "pane_id": id, "tab_id": tab_id, "workspace_id": ws_id });
+    let event_payload = serde_json::json!({ "pane_id": id, "tab_id": tab_id });
     ctx.addon_manager
         .fire_app_event("pane_deleted", &event_payload)
         .await;
-    ctx.broadcast_event("pane_deleted", &event_payload, ws_id);
+    ctx.broadcast_event("pane_deleted", &event_payload);
 
     tracing::info!(
         pane_id = id,
@@ -294,12 +265,7 @@ pub async fn clone_pane(
         .get_pane(id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     let new_id = crate::commands::clone::clone_pane_by_id(&ctx.db, &ctx.addon_manager, id)
         .await
@@ -312,16 +278,16 @@ pub async fn clone_pane(
         .ok_or_else(|| not_found("cloned pane not found"))?;
 
     let event_payload = serde_json::json!({
-        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name, "workspace_id": ws_id,
+        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name,
     });
     // Addons address panes by bare name; clients use the qualified pane id.
     let addon_payload = serde_json::json!({
-        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": crate::types::pane_name(&new_pane.kind), "name": new_pane.name, "workspace_id": ws_id,
+        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": crate::types::pane_name(&new_pane.kind), "name": new_pane.name,
     });
     ctx.addon_manager
         .fire_app_event("pane_created", &addon_payload)
         .await;
-    ctx.broadcast_event("pane_created", &event_payload, ws_id);
+    ctx.broadcast_event("pane_created", &event_payload);
 
     tracing::info!(
         pane_id = new_pane.id,
@@ -354,12 +320,7 @@ pub async fn get_pane_collections(
         .get_pane(id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Read).await?;
-        }
-    }
+    check_access(&auth, &Permission::Read)?;
 
     let collections = ctx.db.get_pane_collections(id).await?;
     Ok(Json(ApiResponse {
@@ -383,15 +344,10 @@ pub async fn update_pane_collections(
         .get_pane(id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     ctx.db.set_pane_collections(id, &body.collections).await?;
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), ws_id);
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     Ok(StatusCode::OK)
 }

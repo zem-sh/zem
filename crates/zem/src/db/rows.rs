@@ -1,6 +1,6 @@
 use crate::types::Tab;
 use crate::{
-    resolve_pane_display_icon, resolve_pane_display_name, Pane, PaneMeta, PaneStatus, Project,
+    resolve_pane_display_icon, resolve_pane_display_name, Pane, PaneMeta, PaneStatus, Session,
     Task, TaskMeta, Variable,
 };
 use anyhow::Result;
@@ -23,22 +23,21 @@ pub(crate) fn user_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<User> {
     })
 }
 
-pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project> {
-    Ok(Project {
+pub(crate) fn session_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Session> {
+    Ok(Session {
         id: row_int(row, 0)?,
         name: row_text(row, 1)?,
-        workspace_id: row_int(row, 2)?,
-        cwd: row_optional_text(row, 3)?,
-        base_directory: row_optional_text(row, 4)?,
-        icon: row_optional_text(row, 5)?,
-        position: row_uint(row, 6)?,
-        pinned: row.try_get::<Option<bool>, _>(7)?.unwrap_or(false),
-        active_environment_id: row_optional_int(row, 8)?,
-        created_at: row_text(row, 9)?,
-        updated_at: row_text(row, 10)?,
-        temp_cwd: row_optional_text(row, 11)?,
-        color: row_optional_text(row, 12)?,
-        focused_tab_id: row_optional_int(row, 13)?,
+        cwd: row_optional_text(row, 2)?,
+        base_directory: row_optional_text(row, 3)?,
+        icon: row_optional_text(row, 4)?,
+        position: row_uint(row, 5)?,
+        pinned: row.try_get::<Option<bool>, _>(6)?.unwrap_or(false),
+        active_environment_id: row_optional_int(row, 7)?,
+        created_at: row_text(row, 8)?,
+        updated_at: row_text(row, 9)?,
+        temp_cwd: row_optional_text(row, 10)?,
+        color: row_optional_text(row, 11)?,
+        focused_tab_id: row_optional_int(row, 12)?,
         resolved_cwd: None,
     })
 }
@@ -46,7 +45,7 @@ pub(crate) fn project_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Project>
 pub(crate) fn environment_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Environment> {
     Ok(Environment {
         id: row_int(row, 0)?,
-        project_id: row_int(row, 1)?,
+        session_id: row_int(row, 1)?,
         name: row_text(row, 2)?,
         created_at: row_text(row, 3)?,
         updated_at: row_text(row, 4)?,
@@ -122,7 +121,7 @@ pub(crate) fn task_run_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<crate::
     let duration_secs = row.try_get::<Option<f32>, _>(8)?;
     Ok(crate::TaskRun {
         id: row_int(row, 0)?,
-        project_id: row_int(row, 1)?,
+        session_id: row_int(row, 1)?,
         task_name: row_text(row, 2)?,
         status: row_text(row, 3)?,
         exit_code,
@@ -137,7 +136,7 @@ pub(crate) fn task_run_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<crate::
 pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
     Ok(Tab {
         id: row_int(row, 0)?,
-        project_id: row_int(row, 1)?,
+        session_id: row_int(row, 1)?,
         name: row_text(row, 2)?,
         icon: row_optional_text(row, 3)?,
         position: row_uint(row, 4)?,

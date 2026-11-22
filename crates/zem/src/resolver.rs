@@ -32,8 +32,8 @@ pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
     Ok((client, url))
 }
 
-/// Resolve a project identifier (ID or name) to a numeric project ID.
-pub async fn resolve_project_id(
+/// Resolve a session identifier (ID or name) to a numeric session ID.
+pub async fn resolve_session_id(
     client: &reqwest::Client,
     base_url: &str,
     input: &str,
@@ -43,7 +43,7 @@ pub async fn resolve_project_id(
     }
 
     let resp = client
-        .get(format!("{}/api/project", base_url))
+        .get(format!("{}/api/session", base_url))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
@@ -52,19 +52,19 @@ pub async fn resolve_project_id(
         .cloned()
         .unwrap_or_default();
 
-    if let Some(project) = items.iter().find(|p| p["name"].as_str() == Some(input)) {
-        return Ok(project["id"].as_i64().unwrap_or(0) as i32);
+    if let Some(session) = items.iter().find(|p| p["name"].as_str() == Some(input)) {
+        return Ok(session["id"].as_i64().unwrap_or(0) as i32);
     }
 
-    anyhow::bail!("project '{}' not found", input)
+    anyhow::bail!("session '{}' not found", input)
 }
 
 /// Resolve an environment name. If provided, use it directly.
-/// Otherwise, look up the project's active environment.
+/// Otherwise, look up the session's active environment.
 pub async fn resolve_environment(
     client: &reqwest::Client,
     base_url: &str,
-    project_id: i32,
+    session_id: i32,
     environment: Option<&str>,
 ) -> anyhow::Result<String> {
     if let Some(name) = environment {
@@ -72,15 +72,15 @@ pub async fn resolve_environment(
     }
 
     let resp = client
-        .get(format!("{}/api/project/{}", base_url, project_id))
+        .get(format!("{}/api/session/{}", base_url, session_id))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
-    let project = &body["data"];
+    let session = &body["data"];
 
-    if let Some(active_id) = project["active_environment_id"].as_i64() {
+    if let Some(active_id) = session["active_environment_id"].as_i64() {
         let resp = client
-            .get(format!("{}/api/environment?wid={}", base_url, project_id))
+            .get(format!("{}/api/environment?wid={}", base_url, session_id))
             .send()
             .await?;
         let body: serde_json::Value = resp.json().await?;
@@ -93,5 +93,5 @@ pub async fn resolve_environment(
         }
     }
 
-    anyhow::bail!("no environment specified and no active environment set for this project")
+    anyhow::bail!("no environment specified and no active environment set for this session")
 }

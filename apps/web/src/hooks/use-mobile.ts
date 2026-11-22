@@ -1,7 +1,7 @@
 import * as React from "react"
 
 // Below the compact desktop width, the docked sidebar leaves too little room
-// for the workspace. Switch to the drawer layout at tablet and phone widths.
+// for the app shell. Switch to the drawer layout at tablet and phone widths.
 export const MOBILE_BREAKPOINT = 1024
 
 /**

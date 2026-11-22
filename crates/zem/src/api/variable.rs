@@ -8,8 +8,8 @@ use utoipa::IntoParams;
 
 use super::api_types::{validate_name, ApiResponse, ListResponse, SetVariableBody, MAX_VALUE_LEN};
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{bad_request, get_workspace_id_for_project, not_found, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::types::Variable;
@@ -97,29 +97,23 @@ pub async fn set_variable(
             MAX_VALUE_LEN
         )));
     }
-    let ws_id = get_workspace_id_for_project(&ctx.db, body.project_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
     let env = body
         .environment
         .unwrap_or_else(|| "development".to_string());
     let var = ctx
         .db
-        .set_variable(body.project_id, &env, &body.key, &body.value)
+        .set_variable(body.session_id, &env, &body.key, &body.value)
         .await?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, body.project_id).await;
 
-    let event_payload = serde_json::json!({ "project_id": body.project_id, "key": body.key, "workspace_id": ws_id });
+    let event_payload = serde_json::json!({ "session_id": body.session_id, "key": body.key });
     ctx.addon_manager
         .fire_app_event("variable_updated", &event_payload)
         .await;
-    ctx.broadcast_event("variable_updated", &event_payload, ws_id);
+    ctx.broadcast_event("variable_updated", &event_payload);
 
     tracing::info!(
-        project_id = body.project_id,
+        session_id = body.session_id,
         key = %body.key,
         environment = %env,
         user = %auth.username,
@@ -142,24 +136,18 @@ pub async fn remove_variable(
     let key = params.key.unwrap_or_default();
     let env = params.environment.as_deref().unwrap_or("development");
 
-    let ws_id = get_workspace_id_for_project(&ctx.db, pid).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     ctx.db.remove_variable(pid, env, &key).await?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, pid).await;
 
-    let event_payload = serde_json::json!({ "project_id": pid, "key": key, "workspace_id": ws_id });
+    let event_payload = serde_json::json!({ "session_id": pid, "key": key });
     ctx.addon_manager
         .fire_app_event("variable_deleted", &event_payload)
         .await;
-    ctx.broadcast_event("variable_deleted", &event_payload, ws_id);
+    ctx.broadcast_event("variable_deleted", &event_payload);
 
     tracing::info!(
-        project_id = pid,
+        session_id = pid,
         key = %key,
         environment = %env,
         user = %auth.username,

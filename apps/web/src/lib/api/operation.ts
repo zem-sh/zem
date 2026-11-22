@@ -1,5 +1,4 @@
 import { apiPost, getCurrentUserUuid } from '../api-client'
-import { useConnectionStore } from '@/store/connection-store'
 import type { AddonError } from './types'
 
 interface OperationResult {
@@ -14,8 +13,7 @@ async function runOperation(
   name: string,
   opts?: { pane?: string; params?: string; paneId?: number },
 ): Promise<OperationResult> {
-  const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
-  let requestParams = opts?.params ?? JSON.stringify({ user_uuid: getCurrentUserUuid(), workspace_id: workspaceId })
+  let requestParams = opts?.params ?? JSON.stringify({ user_uuid: getCurrentUserUuid() })
   if (opts?.params) {
     try {
       const parsed = JSON.parse(opts.params) as unknown
@@ -23,7 +21,6 @@ async function runOperation(
         requestParams = JSON.stringify({
           ...(parsed as Record<string, unknown>),
           user_uuid: getCurrentUserUuid(),
-          workspace_id: workspaceId,
         })
       }
     } catch {
@@ -36,7 +33,6 @@ async function runOperation(
       params: requestParams,
       pane: opts?.pane ?? '',
       pane_id: opts?.paneId ?? null,
-      workspace_id: workspaceId,
     },
   )
   const result = res.data

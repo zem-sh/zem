@@ -173,15 +173,15 @@ async function findProductionDeployment(commitSha: string): Promise<VercelDeploy
   if (cached !== undefined) return cached;
 
   const token = process.env.VERCEL_TOKEN;
-  const projectId = process.env.VERCEL_PROJECT_ID;
+  const sessionId = process.env.VERCEL_PROJECT_ID;
   const teamId = process.env.VERCEL_TEAM_ID;
 
-  if (!token || !projectId) {
+  if (!token || !sessionId) {
     throw new Error('Missing VERCEL_TOKEN or VERCEL_PROJECT_ID environment variable');
   }
 
   const url = new URL('https://api.vercel.com/v6/deployments');
-  url.searchParams.set('projectId', projectId);
+  url.searchParams.set('sessionId', sessionId);
   url.searchParams.set('target', 'production');
   url.searchParams.set('limit', '1');
   url.searchParams.set('meta-githubCommitSha', commitSha);

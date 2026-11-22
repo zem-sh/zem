@@ -101,7 +101,7 @@ cp target/release/addon ~/.zem/addon/hello/
 
 - `.query(name, f)` / `.mutation(name, f)` — request/response operations the
   client calls; handlers receive `(OperationRequest, AddonContext)` and return
-  `serde_json::Value`. The host injects `workspace_id` / `project_id` into the
+  `serde_json::Value`. The host injects `workspace_id` / `session_id` into the
   payload of every operation.
 - `.on_input(f)` — raw user input bytes (a terminal, for example).
 - `.on_create(f)` / `.on_destroy(f)` / `.on_resize(f)` — pane lifecycle.
@@ -109,7 +109,7 @@ cp target/release/addon ~/.zem/addon/hello/
   process output to the pane.
 
 `OperationRequest` carries `pane_id`, `pane`, `cwd` (resolved through
-pane → tab → project), the parsed `payload`, and the raw bytes.
+pane → tab → session), the parsed `payload`, and the raw bytes.
 
 ## Actions
 

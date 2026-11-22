@@ -7,9 +7,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollFade } from '@/components/scroll-fade'
 import { cn } from '@/lib/utils'
 import { tasksApi, type TaskMeta, type TaskRun } from '@/lib/api'
-import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/project-settings/tasks'
+import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/session-settings/tasks'
 
-export function TaskStatusMenu({ projectId }: { projectId: number }) {
+export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   const [tasks, setTasks] = useState<TaskMeta[]>([])
   const [runs, setRuns] = useState<TaskRun[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
@@ -50,19 +50,19 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
 
   const loadTasks = useCallback(async () => {
     try {
-      setTasks(await tasksApi.list(projectId))
+      setTasks(await tasksApi.list(sessionId))
     } catch {
       setTasks([])
     }
-  }, [projectId])
+  }, [sessionId])
 
   const loadRuns = useCallback(async () => {
     try {
-      setRuns(await tasksApi.listRuns(projectId))
+      setRuns(await tasksApi.listRuns(sessionId))
     } catch {
       setRuns([])
     }
-  }, [projectId])
+  }, [sessionId])
 
   useEffect(() => { void loadTasks() }, [loadTasks])
 
@@ -74,8 +74,8 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
 
   useEffect(() => {
     const handleOpenRun = (event: Event) => {
-      const detail = (event as CustomEvent<{ projectId?: number; runId?: number }>).detail
-      if (detail?.projectId !== projectId || detail.runId == null) return
+      const detail = (event as CustomEvent<{ sessionId?: number; runId?: number }>).detail
+      if (detail?.sessionId !== sessionId || detail.runId == null) return
       setSelectedRunDetails(null)
       setSelectedRunId(detail.runId)
       void loadRuns()
@@ -83,14 +83,14 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
     }
     window.addEventListener('task:open-run', handleOpenRun)
     return () => window.removeEventListener('task:open-run', handleOpenRun)
-  }, [projectId, loadRuns])
+  }, [sessionId, loadRuns])
 
   const runTask = async (task: TaskMeta) => {
     if (starting.has(task.name) || activeRuns.some(run => run.task_name === task.name)) return
     setRunError(null)
     setStarting(current => new Set(current).add(task.name))
     try {
-      await tasksApi.run(projectId, task.name)
+      await tasksApi.run(sessionId, task.name)
       await loadRuns()
     } catch (error) {
       setRunError(`${task.name}: ${error instanceof Error ? error.message : String(error)}`)
@@ -117,9 +117,9 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
   }
 
   const saveTask = async (task: TaskDef) => {
-    await tasksApi.add(projectId, task.name, task.script, task.description, task.depends, task.schedule)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
     if (originalTaskName && originalTaskName !== task.name) {
-      await tasksApi.remove(projectId, originalTaskName)
+      await tasksApi.remove(sessionId, originalTaskName)
     }
     await loadTasks()
   }
@@ -137,7 +137,7 @@ export function TaskStatusMenu({ projectId }: { projectId: number }) {
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
             <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2">
               <div className="min-w-0">
-                <PopoverTitle>Project Tasks</PopoverTitle>
+                <PopoverTitle>Session Tasks</PopoverTitle>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">{tasks.length} task{tasks.length === 1 ? '' : 's'} · {activeRuns.length} running</p>
               </div>
               <TabsList className="h-7 w-32 shrink-0 p-0.5">

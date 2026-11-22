@@ -130,11 +130,11 @@ pub async fn add_task(
     .map_err(bad_request)?;
     let deps = body.depends.unwrap_or_default();
     let runners = body.allowed_runners.unwrap_or_default();
-    let project_id = body.project_id;
+    let session_id = body.session_id;
     let task = ctx
         .db
         .upsert_task(
-            project_id,
+            session_id,
             &body.name,
             &body.script,
             body.description.as_deref().unwrap_or(""),
@@ -153,7 +153,7 @@ pub async fn add_task(
     ctx.addon_manager
         .fire_app_event("task_created", &event_payload)
         .await;
-    ctx.broadcast_event("task_created", &event_payload, None);
+    ctx.broadcast_event("task_created", &event_payload);
 
     tracing::info!(
         task_name = %task.name,
@@ -178,11 +178,11 @@ pub async fn update_task(
     if let Some(schedule) = body.schedule.as_ref() {
         validate_schedule(schedule).map_err(bad_request)?;
     }
-    let project_id = params.pid.unwrap_or(0);
+    let session_id = params.pid.unwrap_or(0);
     let name = params.name.unwrap_or_default();
     let existing = ctx
         .db
-        .get_task(project_id, &name)
+        .get_task(session_id, &name)
         .await?
         .ok_or_else(|| not_found("task not found"))?;
     if let Some(script) = body.script.as_deref() {
@@ -197,7 +197,7 @@ pub async fn update_task(
     let task = ctx
         .db
         .upsert_task(
-            project_id,
+            session_id,
             &name,
             body.script.as_deref().unwrap_or(&existing.script),
             body.description.as_deref().unwrap_or(&existing.description),
@@ -251,7 +251,7 @@ pub async fn run_task(
 
     tracing::info!(
         run_id = run.id,
-        project_id = pid,
+        session_id = pid,
         task_name = %name,
         exit_code = task.last_exit_code.unwrap_or(0),
         user = %auth.username,
@@ -306,8 +306,8 @@ pub async fn remove_task(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<RemoveTaskQuery>,
 ) -> Result<StatusCode> {
-    let project_id = params.pid.unwrap_or(0);
+    let session_id = params.pid.unwrap_or(0);
     let name = params.name.unwrap_or_default();
-    ctx.db.remove_task(project_id, &name).await?;
+    ctx.db.remove_task(session_id, &name).await?;
     Ok(StatusCode::NO_CONTENT)
 }

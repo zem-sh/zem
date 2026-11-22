@@ -140,7 +140,7 @@ function ExtensionStatus() {
 }
 
 /**
- * First-run onboarding page, rendered by __root.tsx in place of the workspace
+ * First-run onboarding page, rendered by __root.tsx in place of the app shell
  * shell. Covers the three things a fresh install needs — the core pane
  * extension, a keybinding preset with an editable leader key, and host
  * notification permission — then records `general.onboardingComplete`.
@@ -261,7 +261,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 <ExtensionStatus />
                 <p className="text-xs text-muted-foreground">
                   Zem loads every pane from the core extension, served by this host rather than the
-                  server. Without it a workspace opens but stays empty.
+                  server. Without it the app opens but panes stay empty.
                 </p>
               </>
             )}

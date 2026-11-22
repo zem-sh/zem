@@ -19,13 +19,11 @@ pub struct CollectionRule {
     pub match_key: String,
     pub match_value: String,
     pub priority: i32,
-    /// Optional workspace scope. `None` = applies to all workspaces.
-    pub workspace_id: Option<i32>,
+
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollectionOverride {
-    pub workspace_id: i32,
     pub collection_id: String,
     pub enabled: bool,
 }
@@ -282,8 +280,8 @@ impl super::Database {
     // ── Rules ──────────────────────────────────────────────────────────────
 
     pub async fn list_collection_rules(&self, collection_id: &str) -> Result<Vec<CollectionRule>> {
-        let rows = sqlx::query_as::<_, (i64, String, String, String, String, i32, Option<i32>)>(
-            "SELECT id, collection_id, addon_id, match_key, match_value, priority, workspace_id FROM collection_rules WHERE collection_id = ?1 ORDER BY priority, id",
+        let rows = sqlx::query_as::<_, (i64, String, String, String, String, i32)>(
+            "SELECT id, collection_id, addon_id, match_key, match_value, priority FROM collection_rules WHERE collection_id = ?1 ORDER BY priority, id",
         )
         .bind(collection_id)
         .fetch_all(&self.pool)
@@ -298,14 +296,13 @@ impl super::Database {
                 match_key: r.3,
                 match_value: r.4,
                 priority: r.5,
-                workspace_id: r.6,
             })
             .collect())
     }
 
     pub async fn all_collection_rules(&self) -> Result<Vec<CollectionRule>> {
-        let rows = sqlx::query_as::<_, (i64, String, String, String, String, i32, Option<i32>)>(
-            "SELECT id, collection_id, addon_id, match_key, match_value, priority, workspace_id FROM collection_rules ORDER BY priority, id",
+        let rows = sqlx::query_as::<_, (i64, String, String, String, String, i32)>(
+            "SELECT id, collection_id, addon_id, match_key, match_value, priority FROM collection_rules ORDER BY priority, id",
         )
         .fetch_all(&self.pool)
         .await?;
@@ -319,13 +316,12 @@ impl super::Database {
                 match_key: r.3,
                 match_value: r.4,
                 priority: r.5,
-                workspace_id: r.6,
             })
             .collect())
     }
 
     /// Replace all rules for a collection. `rules` is
-    /// (addon_id, match_key, match_value, workspace_id).
+    /// (addon_id, match_key, match_value).
     pub async fn set_collection_rules(
         &self,
         collection_id: &str,
@@ -338,16 +334,15 @@ impl super::Database {
             .execute(&mut *tx)
             .await?;
 
-        for (i, (addon_id, match_key, match_value, workspace_id)) in rules.iter().enumerate() {
+        for (i, (addon_id, match_key, match_value, _global)) in rules.iter().enumerate() {
             sqlx::query(
-                "INSERT INTO collection_rules (collection_id, addon_id, match_key, match_value, priority, workspace_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO collection_rules (collection_id, addon_id, match_key, match_value, priority) VALUES (?1, ?2, ?3, ?4, ?5)",
             )
             .bind(collection_id)
             .bind(addon_id)
             .bind(match_key)
             .bind(match_value)
             .bind(i as i32)
-            .bind(workspace_id)
             .execute(&mut *tx)
             .await?;
         }
@@ -459,8 +454,6 @@ impl super::Database {
         let rules = self.all_collection_rules().await?;
         let addon_infos = self.addon_collection_infos().await?;
         let explicit = self.get_pane_collections(pane.id).await?;
-        let workspace_id = self.workspace_id_for_tab(pane.tab_id).await?;
-
         let pane_addon_id = crate::types::addon_id(&pane.kind).map(str::to_string);
 
         Ok(resolve_pane_collections(
@@ -471,88 +464,25 @@ impl super::Database {
             &pane.extra,
             pane.collection.as_deref(),
             pane_addon_id.as_deref(),
-            workspace_id,
             &addon_infos,
             &rules,
             &explicit,
         ))
     }
 
-    // ── Workspace overrides ────────────────────────────────────────────────
-
-    pub async fn get_workspace_collection_overrides(
-        &self,
-        workspace_id: i32,
-    ) -> Result<Vec<CollectionOverride>> {
-        let rows = sqlx::query_as::<_, (i32, String, bool)>(
-            "SELECT workspace_id, collection_id, enabled FROM collection_overrides WHERE workspace_id = ?1 ORDER BY collection_id",
-        )
-        .bind(workspace_id)
-        .fetch_all(&self.pool)
-        .await?;
-
-        Ok(rows
-            .into_iter()
-            .map(|r| CollectionOverride {
-                workspace_id: r.0,
-                collection_id: r.1,
-                enabled: r.2,
-            })
-            .collect())
-    }
-
-    pub async fn set_workspace_collection_overrides(
-        &self,
-        workspace_id: i32,
-        overrides: &[CollectionOverride],
-    ) -> Result<()> {
-        let mut tx = self.pool.begin().await?;
-
-        sqlx::query("DELETE FROM collection_overrides WHERE workspace_id = ?1")
-            .bind(workspace_id)
-            .execute(&mut *tx)
-            .await?;
-
-        for o in overrides {
-            sqlx::query(
-                "INSERT INTO collection_overrides (workspace_id, collection_id, enabled) VALUES (?1, ?2, ?3)",
-            )
-            .bind(o.workspace_id)
-            .bind(&o.collection_id)
-            .bind(o.enabled)
-            .execute(&mut *tx)
-            .await?;
-        }
-
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// Effective collections for a workspace: global `enabled` merged with
-    /// per-workspace overrides (override wins).
-    pub async fn list_effective_collections(
-        &self,
-        workspace_id: Option<i32>,
-    ) -> Result<Vec<EffectiveCollection>> {
+    /// All collections with their global `enabled` state.
+    pub async fn list_effective_collections(&self) -> Result<Vec<EffectiveCollection>> {
         let collections = self.list_collections().await?;
-        let overrides = if let Some(ws_id) = workspace_id {
-            self.get_workspace_collection_overrides(ws_id).await?
-        } else {
-            Vec::new()
-        };
 
         Ok(collections
             .into_iter()
-            .map(|c| {
-                let override_item = overrides.iter().find(|o| o.collection_id == c.id);
-                EffectiveCollection {
-                    id: c.id,
-                    name: c.name,
-                    managed_by: c.managed_by,
-                    addon_id: c.addon_id,
-                    enabled: override_item.map(|o| o.enabled).unwrap_or(c.enabled),
-                    is_global: override_item.is_none(),
-                }
+            .map(|c| EffectiveCollection {
+                id: c.id,
+                name: c.name,
+                managed_by: c.managed_by,
+                addon_id: c.addon_id,
+                enabled: c.enabled,
+                is_global: true,
             })
             .collect())
     }
@@ -576,7 +506,6 @@ pub fn resolve_pane_collections(
     extra: &serde_json::Value,
     default_collection: Option<&str>,
     pane_addon_id: Option<&str>,
-    pane_workspace_id: Option<i32>,
     addon_infos: &[(String, String, String)],
     rules: &[CollectionRule],
     explicit: &[String],
@@ -604,13 +533,7 @@ pub fn resolve_pane_collections(
                 Some(aid) => r.addon_id == aid || r.addon_id == pane_kind,
                 None => r.addon_id == pane_kind,
             };
-            let workspace_match = match r.workspace_id {
-                None => true,
-                Some(ws) => pane_workspace_id == Some(ws),
-            };
-            addon_match
-                && workspace_match
-                && rule_matches(r, pane_kind, pane_cwd, pane_name, pane_status, extra)
+            addon_match && rule_matches(r, pane_kind, pane_cwd, pane_name, pane_status, extra)
         })
         .collect();
     matched.sort_by_key(|r| r.priority);

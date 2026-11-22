@@ -37,8 +37,8 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "shortDescription": "Remote project management with terminal panes and addons",
-    "longDescription": "Zem connects to a Zem server to manage projects, terminals, panes and addons, with a system tray that controls the server.",
+    "shortDescription": "Remote session management with terminal panes and addons",
+    "longDescription": "Zem connects to a Zem server to manage sessions, terminals, panes and addons, with a system tray that controls the server.",
     "copyright": "Copyright © 2026 Zem",
     "icon": [
       "icons/32x32.png",

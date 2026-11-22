@@ -17,10 +17,10 @@ export function showPaneContextMenu(
 
   const s = useLayoutStore.getState()
   const wsIdx = s.focusedWs
-  const project = s.projects[wsIdx]
-  if (!project) return
+  const session = s.sessions[wsIdx]
+  if (!session) return
 
-  const focusedTab= project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
+  const focusedTab= session.tabs.find(t => t.id === session.focusedTabId) ?? session.tabs[0]
   if (!focusedTab) return
 
   const paneDescriptor = paneRegistry.get(pane.kind)
@@ -61,8 +61,8 @@ export function showPaneContextMenu(
 
   const collectionsEntry = createCollectionsMenuEntry(pane.id)
 
-  // Other tabs in the focused project (the current one is omitted).
-  const otherTabs = project.tabs.filter(t => t.id !== focusedTab.id)
+  // Other tabs in the focused session (the current one is omitted).
+  const otherTabs = session.tabs.filter(t => t.id !== focusedTab.id)
   const moveToTabChildren = otherTabs.map(t => ({
     type: 'item' as const,
     label: t.name,

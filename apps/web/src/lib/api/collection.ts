@@ -1,10 +1,9 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { Collection, CollectionRule, CollectionOverride } from './types'
+import type { Collection, CollectionRule } from './types'
 
 export const collectionApi = {
-  list: async (workspaceId?: number) => {
-    const qs = workspaceId ? `?workspace_id=${workspaceId}` : ''
-    const res = await apiFetch<{ data: Collection[] }>(`/api/collection${qs}`)
+  list: async () => {
+    const res = await apiFetch<{ data: Collection[] }>('/api/collection')
     return res.data
   },
 
@@ -28,11 +27,7 @@ export const collectionApi = {
 
   updateRules: async (id: string, rules: CollectionRule[]) => {
     await apiPut(`/api/collection/${id}/rules`, {
-      rules: rules.map(r => ({ addon_id: r.addon_id, match_key: r.match_key, match_value: r.match_value, workspace_id: r.workspace_id ?? null })),
+      rules: rules.map(r => ({ addon_id: r.addon_id, match_key: r.match_key, match_value: r.match_value })),
     })
-  },
-
-  updateWorkspaceOverrides: async (workspaceId: number, overrides: CollectionOverride[]) => {
-    await apiPut(`/api/collection/${workspaceId}/overrides`, { overrides })
   },
 }

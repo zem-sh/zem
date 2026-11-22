@@ -23,11 +23,8 @@ version = "1.0.0"
 description = ""
 author = ""
 
-[workspaces]
-# Add workspace configurations here
-
-[projects]
-# Add project configurations here
+[sessions]
+# Add session configurations here
 
 [tabs]
 # Add tab configurations here
@@ -36,11 +33,7 @@ author = ""
 # Add pane configurations here
 `
 
-interface PresetsPanelProps {
-  onNavigateToWorkspaces?: () => void
-}
-
-export function PresetsPanel({ onNavigateToWorkspaces }: PresetsPanelProps) {
+export function PresetsPanel() {
   const { showToast } = useToast()
   const queryClient = useQueryClient()
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -57,8 +50,8 @@ export function PresetsPanel({ onNavigateToWorkspaces }: PresetsPanelProps) {
   const loadMutation = useMutation({
     mutationFn: (name: string) => presetApi.load(name),
     onSuccess: () => {
-      showToast({ title: 'Preset loaded', description: 'New workspace created from preset', status: 'success' })
-      queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+      showToast({ title: 'Preset loaded', description: 'New session created from preset', status: 'success' })
+      queryClient.invalidateQueries({ queryKey: ['sessions'] })
     },
     onError: (e: any) => {
       showToast({

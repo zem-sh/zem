@@ -1,21 +1,21 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::resolver::{api_client, resolve_environment, resolve_project_id};
+use crate::resolver::{api_client, resolve_environment, resolve_session_id};
 use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum VariableCommand {
-    /// List environment variables for project
+    /// List environment variables for session
     Ls {
-        project: String,
+        session: String,
         #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 
     /// Get an environment variable
     Get {
-        project: String,
+        session: String,
         key: String,
         #[arg(long, short = 'e')]
         environment: Option<String>,
@@ -23,7 +23,7 @@ pub enum VariableCommand {
 
     /// Set an environment variable
     Set {
-        project: String,
+        session: String,
         key: String,
         value: String,
         #[arg(long, short = 'e')]
@@ -32,15 +32,15 @@ pub enum VariableCommand {
 
     /// Remove an environment variable
     Remove {
-        project: String,
+        session: String,
         key: String,
         #[arg(long, short = 'e')]
         environment: Option<String>,
     },
 
-    /// Show resolved environment for project
+    /// Show resolved environment for session
     Current {
-        project: String,
+        session: String,
         #[arg(long, short = 'e')]
         environment: Option<String>,
     },
@@ -51,10 +51,10 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
 
     match cmd {
         VariableCommand::Ls {
-            project,
+            session,
             environment,
         } => {
-            let ws_id = resolve_project_id(&client, &url, &project).await?;
+            let ws_id = resolve_session_id(&client, &url, &session).await?;
             let env_name =
                 resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
 
@@ -93,11 +93,11 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
         }
 
         VariableCommand::Get {
-            project,
+            session,
             key,
             environment,
         } => {
-            let ws_id = resolve_project_id(&client, &url, &project).await?;
+            let ws_id = resolve_session_id(&client, &url, &session).await?;
             let env_name =
                 resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
             let resp = client
@@ -124,16 +124,16 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
         }
 
         VariableCommand::Set {
-            project,
+            session,
             key,
             value,
             environment,
         } => {
-            let ws_id = resolve_project_id(&client, &url, &project).await?;
+            let ws_id = resolve_session_id(&client, &url, &session).await?;
             let env_name =
                 resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
             let resp = client.put(format!("{}/api/variable", url))
-                .json(&serde_json::json!({ "project_id": ws_id, "key": key, "value": value, "environment": env_name }))
+                .json(&serde_json::json!({ "session_id": ws_id, "key": key, "value": value, "environment": env_name }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
@@ -153,11 +153,11 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
         }
 
         VariableCommand::Remove {
-            project,
+            session,
             key,
             environment,
         } => {
-            let ws_id = resolve_project_id(&client, &url, &project).await?;
+            let ws_id = resolve_session_id(&client, &url, &session).await?;
             let env_name =
                 resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
             client
@@ -184,10 +184,10 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
         }
 
         VariableCommand::Current {
-            project,
+            session,
             environment,
         } => {
-            let ws_id = resolve_project_id(&client, &url, &project).await?;
+            let ws_id = resolve_session_id(&client, &url, &session).await?;
             let env_name =
                 resolve_environment(&client, &url, ws_id, environment.as_deref()).await?;
             let resp = client

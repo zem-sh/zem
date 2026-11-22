@@ -11,7 +11,7 @@ import {
   ColorPickerFormatSelect,
   ColorPickerInput,
 } from '@/components/ui/color-picker'
-import { updateProject } from '@/lib/queries'
+import { updateSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 
@@ -19,30 +19,30 @@ const FALLBACK_COLOR = '#3b82f6'
 const TRANSPARENT = 'transparent'
 
 /**
- * Project color values:
+ * Session color values:
  * - `null` — the default surface (`bg-foreground/5`)
  * - `"transparent"` — no background at all, the sidebar shows through
  * - anything else — a CSS color, alpha included
  */
-type ProjectColor = string | null
+type SessionColor = string | null
 
 interface AppearanceTabProps {
-  projectId: number
+  sessionId: number
   currentColor: string | null
   onColorChange?: (color: string | null) => void
 }
 
-function colorLabel(value: ProjectColor): string {
+function colorLabel(value: SessionColor): string {
   if (value === null) return 'Default'
   if (value === TRANSPARENT) return 'Transparent'
   return value
 }
 
-function ProjectColorPicker({
+function SessionColorPicker({
   value,
   onChange,
 }: {
-  value: ProjectColor
+  value: SessionColor
   onChange: (value: string) => void
 }) {
   const isColor = value !== null && value !== TRANSPARENT
@@ -96,8 +96,8 @@ function ProjectColorPicker({
   )
 }
 
-export function AppearanceTab({ projectId, currentColor, onColorChange }: AppearanceTabProps) {
-  const [color, setColor] = useState<ProjectColor>(currentColor)
+export function AppearanceTab({ sessionId, currentColor, onColorChange }: AppearanceTabProps) {
+  const [color, setColor] = useState<SessionColor>(currentColor)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
       // An empty string clears the color server-side, which selects the
       // default surface. `"transparent"` is stored as-is and renders no
       // background at all.
-      await updateProject(projectId, undefined, undefined, undefined, undefined, undefined, color ?? '')
+      await updateSession(sessionId, undefined, undefined, undefined, undefined, undefined, color ?? '')
       onColorChange?.(color)
     } finally {
       setSaving(false)
@@ -122,7 +122,7 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
   return (
     <DialogSection
       title="APPEARANCE"
-      description="The project color is used as the background of this project in the sidebar."
+      description="The session color is used as the background of this session in the sidebar."
       actions={
         <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving}>
           {saving ? 'Saving...' : 'Save'}
@@ -134,7 +134,7 @@ export function AppearanceTab({ projectId, currentColor, onColorChange }: Appear
         description="Pick a background color, keep the default surface, or make it transparent"
       >
         <div className="flex items-center gap-2">
-          <ProjectColorPicker value={color} onChange={setColor} />
+          <SessionColorPicker value={color} onChange={setColor} />
           <Button
             variant={color === null ? 'secondary' : 'ghost'}
             size="sm"

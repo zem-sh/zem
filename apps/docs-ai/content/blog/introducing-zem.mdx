@@ -7,7 +7,7 @@ date: 2026-08-01
 
 Zem is a remote workspace management system for developers, nerds, and anyone who wants a
 configurable, extendable place to work. Everything lives in a clean hierarchy —
-**workspaces → projects → tabs → panes** — and all of it runs on a single headless Rust server.
+**workspaces → sessions → tabs → panes** — and all of it runs on a single headless Rust server.
 
 ## One server, any client
 
@@ -19,16 +19,16 @@ connect from anywhere:
 zem server start
 ```
 
-That's it. The server listens on `127.0.0.1:50051`, creates a default workspace and project,
+That's it. The server listens on `127.0.0.1:50051`, creates a default workspace and session,
 and is ready for any client to connect.
 
 ## The workspace
 
 - **Workspaces** — multi-user shared environments with a base directory, focus tracking and
   lock/unlock.
-- **Projects** — working directories with auto-resolved CWD, icons, pinning and per-project
+- **Sessions** — working directories with auto-resolved CWD, icons, pinning and per-session
   environments.
-- **Tabs** — named, pinned layouts within a project, each with its own layout engine.
+- **Tabs** — named, pinned layouts within a session, each with its own layout engine.
 - **Panes** — the unit of work: terminal, explorer, version control, notes, stats, and any
   addon-registered kind.
 

@@ -4,107 +4,36 @@ use crate::addon_manager::AddonManager;
 use crate::db::Database;
 use crate::preset;
 
-pub async fn clone_workspace_by_id(
+pub async fn clone_session_by_id(
     db: &Database,
     addon_manager: &AddonManager,
-    workspace_id: i32,
+    session_id: i32,
 ) -> Result<i32> {
-    let workspace = db
-        .get_workspace(workspace_id)
+    let session = db
+        .get_session(session_id)
         .await?
-        .context(format!("workspace '{}' not found", workspace_id))?;
+        .context(format!("session '{}' not found", session_id))?;
 
-    let owner_user_id = &workspace.owner_user_id;
-    let new_workspace = db
-        .create_workspace(&format!("{} (clone)", workspace.name), owner_user_id, None)
-        .await?;
+    let mut preset_session = preset::build_preset_session(db, &session).await?;
+    preset_session.name = format!("{} (clone)", preset_session.name);
 
-    let projects = db.list_projects().await?;
-    let workspace_projects: Vec<_> = projects
-        .iter()
-        .filter(|p| p.workspace_id == workspace.id)
-        .collect();
+    let new_session = preset::create_session_from_preset(db, addon_manager, &preset_session).await?;
 
-    for project in &workspace_projects {
-        let preset_project = preset::build_preset_project(db, project).await?;
-        preset::create_project_from_preset(db, addon_manager, new_workspace.id, &preset_project)
-            .await?;
-    }
-
-    Ok(new_workspace.id)
+    Ok(new_session.id)
 }
 
-pub async fn clone_workspace(
+pub async fn clone_session(
     db: &Database,
     addon_manager: &AddonManager,
-    workspace_name: &str,
+    session_name: &str,
 ) -> Result<i32> {
-    let workspaces = db.list_workspaces().await?;
-    let workspace = workspaces
+    let all_sessions = db.list_sessions().await?;
+    let session = all_sessions
         .iter()
-        .find(|s| s.name == *workspace_name)
-        .context(format!("workspace '{}' not found", workspace_name))?;
-    clone_workspace_by_id(db, addon_manager, workspace.id).await
-}
+        .find(|p| p.name == *session_name)
+        .context(format!("session '{}' not found", session_name))?;
 
-pub async fn clone_project_by_id(
-    db: &Database,
-    addon_manager: &AddonManager,
-    project_id: i32,
-) -> Result<i32> {
-    let project = db
-        .get_project(project_id)
-        .await?
-        .context(format!("project '{}' not found", project_id))?;
-
-    let mut preset_project = preset::build_preset_project(db, &project).await?;
-    preset_project.name = format!("{} (clone)", preset_project.name);
-
-    let workspace_id = project.workspace_id;
-    let new_project =
-        preset::create_project_from_preset(db, addon_manager, workspace_id, &preset_project)
-            .await?;
-
-    Ok(new_project.id)
-}
-
-pub async fn clone_project(
-    db: &Database,
-    addon_manager: &AddonManager,
-    project_name: &str,
-    target_workspace_id: Option<i32>,
-) -> Result<i32> {
-    let all_projects = db.list_projects().await?;
-    let project = all_projects
-        .iter()
-        .find(|p| p.name == *project_name)
-        .context(format!("project '{}' not found", project_name))?;
-
-    let mut preset_project = preset::build_preset_project(db, project).await?;
-    preset_project.name = format!("{} (clone)", preset_project.name);
-
-    let workspace_id = if let Some(wid) = target_workspace_id {
-        wid
-    } else {
-        let workspaces = db.list_workspaces().await?;
-        let owner_user_id = workspaces
-            .first()
-            .map(|s| s.owner_user_id.as_str())
-            .unwrap_or("default");
-        let ws = db
-            .create_workspace(
-                &format!("{} clone", preset_project.name),
-                owner_user_id,
-                None,
-            )
-            .await?;
-        ws.id
-    };
-
-    preset::create_project_from_preset(db, addon_manager, workspace_id, &preset_project).await?;
-
-    let projects = db.list_projects_by_workspace(workspace_id).await?;
-    Ok(projects.first().map(|p| p.id).unwrap_or(0))
+    clone_session_by_id(db, addon_manager, session.id).await
 }
 
 pub async fn clone_tab_by_id(
@@ -120,7 +49,7 @@ pub async fn clone_tab_by_id(
 
     let new_tab = db
         .create_tab(
-            tab.project_id,
+            tab.session_id,
             &format!("{} (clone)", tab.name),
             tab.icon.as_deref(),
         )
@@ -138,12 +67,12 @@ pub async fn clone_tab(
     db: &Database,
     addon_manager: &AddonManager,
     tab_name: &str,
-    target_project_id: Option<i32>,
+    target_session_id: Option<i32>,
 ) -> Result<i32> {
-    let all_projects = db.list_projects().await?;
+    let all_sessions = db.list_sessions().await?;
     let mut all_tabs = Vec::new();
-    for project in &all_projects {
-        let tabs = db.list_tabs(project.id).await?;
+    for session in &all_sessions {
+        let tabs = db.list_tabs(session.id).await?;
         all_tabs.extend(tabs);
     }
 
@@ -152,12 +81,12 @@ pub async fn clone_tab(
         .find(|t| t.name == *tab_name)
         .context(format!("tab '{}' not found", tab_name))?;
 
-    let project_id = target_project_id.unwrap_or(tab.project_id);
+    let session_id = target_session_id.unwrap_or(tab.session_id);
     let panes = db.list_panes_by_tab(tab.id).await?;
 
     let new_tab = db
         .create_tab(
-            project_id,
+            session_id,
             &format!("{} (clone)", tab.name),
             tab.icon.as_deref(),
         )
@@ -249,10 +178,10 @@ pub async fn clone_pane(
     pane_name: &str,
     target_tab_id: Option<i32>,
 ) -> Result<i32> {
-    let all_projects = db.list_projects().await?;
+    let all_sessions = db.list_sessions().await?;
     let mut all_panes = Vec::new();
-    for project in &all_projects {
-        let panes = db.list_panes(project.id).await?;
+    for session in &all_sessions {
+        let panes = db.list_panes(session.id).await?;
         all_panes.extend(panes);
     }
 

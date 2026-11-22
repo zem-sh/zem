@@ -171,7 +171,7 @@ mod tests {
     use crate::db::Database;
     use crate::layout::tiling;
     use crate::layout::MoveDirection;
-    use crate::types::{Project, UserRole};
+    use crate::types::{Session, UserRole};
 
     /// Unique temp DB per call so parallel tests don't share a file.
     async fn test_db() -> Database {
@@ -184,16 +184,12 @@ mod tests {
         db
     }
 
-    /// Seed a user → workspace → project → tab and return the tab id.
+    /// Seed a user → session → tab and return the tab id.
     async fn seed_tab(db: &Database) -> i32 {
         let user = db.add_user("layout-test", UserRole::User).await.unwrap();
-        let ws = db
-            .create_workspace("Layout Test", &user.uuid, None)
-            .await
-            .unwrap();
-        let mut project = Project::new("P".to_string(), ws.id);
-        let project = db.upsert_project(&mut project).await.unwrap();
-        db.create_tab(project.id, "Tab", None).await.unwrap().id
+        let mut session = Session::new("P".to_string());
+        let session = db.upsert_session(&mut session).await.unwrap();
+        db.create_tab(session.id, "Tab", None).await.unwrap().id
     }
 
     #[tokio::test]
@@ -274,17 +270,13 @@ mod tests {
         assert!(reloaded.panes.is_empty());
     }
 
-    /// Seed a project with two tabs and return both tab ids.
+    /// Seed a session with two tabs and return both tab ids.
     async fn seed_two_tabs(db: &Database) -> (i32, i32) {
         let user = db.add_user("layout-test", UserRole::User).await.unwrap();
-        let ws = db
-            .create_workspace("Layout Test", &user.uuid, None)
-            .await
-            .unwrap();
-        let mut project = Project::new("P".to_string(), ws.id);
-        let project = db.upsert_project(&mut project).await.unwrap();
-        let a = db.create_tab(project.id, "A", None).await.unwrap().id;
-        let b = db.create_tab(project.id, "B", None).await.unwrap().id;
+        let mut session = Session::new("P".to_string());
+        let session = db.upsert_session(&mut session).await.unwrap();
+        let a = db.create_tab(session.id, "A", None).await.unwrap().id;
+        let b = db.create_tab(session.id, "B", None).await.unwrap().id;
         (a, b)
     }
 

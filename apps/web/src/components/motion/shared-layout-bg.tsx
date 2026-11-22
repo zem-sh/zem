@@ -51,7 +51,7 @@ export function SharedLayoutBg({
   const reduce = useReducedMotion();
 
   return (
-    // layoutRoot scopes the pill's layout projection to this list, so fixed or
+    // layoutRoot scopes the pill's layout transform to this list, so fixed or
     // scrolled ancestors can't smear scroll offsets into its movement.
     <motion.div
       layoutRoot

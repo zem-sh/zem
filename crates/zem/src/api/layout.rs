@@ -13,8 +13,8 @@ use super::api_types::{
 };
 use super::collection::CollectionResolver;
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{bad_request, get_workspace_id_for_tab, internal_error, not_found, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::{bad_request, internal_error, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::layout::tiling;
@@ -54,25 +54,17 @@ type LayoutOp = Box<dyn FnOnce(&mut TabLayout) -> LayoutResult<(LayoutDiff, Opti
 
 // ─── Shared helpers ────────────────────────────────────────────────────────
 
-async fn require_workspace_access(
-    ctx: &AppContext,
+async fn require_tab_access(
     auth: &AuthUser,
-    tab_id: i32,
     permission: Permission,
-) -> Result<Option<i32>> {
-    let ws_id = get_workspace_id_for_tab(&ctx.db, tab_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(ctx, ws, auth, &permission).await?;
-        }
-    }
-    Ok(ws_id)
+) -> Result<()> {
+    check_access(auth, &permission)?;
+    Ok(())
 }
 
 async fn snapshot_from_layout(
     ctx: &AppContext,
     layout: &TabLayout,
-    ws_id: Option<i32>,
 ) -> Result<LayoutSnapshot> {
     let tab = ctx
         .db
@@ -105,8 +97,7 @@ async fn snapshot_from_layout(
             &pane.name,
             &pane.status.to_string(),
             &pane.extra,
-            pane.collection.as_deref(),
-            ws_id,
+            pane.collection.as_deref()
         );
     }
 
@@ -124,16 +115,15 @@ async fn snapshot_from_layout(
     })
 }
 
-fn broadcast_layout(ctx: &AppContext, snapshot: &LayoutSnapshot, ws_id: Option<i32>) {
+fn broadcast_layout(ctx: &AppContext, snapshot: &LayoutSnapshot) {
     let payload = serde_json::json!({
         "tab_id": snapshot.tab_id,
-        "workspace_id": ws_id,
         "layout_type": snapshot.layout_type,
         "columns": snapshot.columns,
         "panes": snapshot.panes,
         "focused_pane_id": snapshot.focused_pane_id,
     });
-    ctx.broadcast_event("layout_changed", &payload, ws_id);
+    ctx.broadcast_event("layout_changed", &payload);
 }
 
 async fn emit_addon_events(
@@ -142,7 +132,6 @@ async fn emit_addon_events(
     diff: &LayoutDiff,
     pane_map: &std::collections::HashMap<i32, i32>,
     tab_id: i32,
-    ws_id: Option<i32>,
 ) {
     for pane in &diff.panes_to_insert {
         let pid = pane_map.get(&pane.id).copied().unwrap_or(pane.id);
@@ -150,8 +139,7 @@ async fn emit_addon_events(
             .fire_app_event(
                 "pane_created",
                 &serde_json::json!({
-                    "pane_id": pid, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
-                }),
+                    "pane_id": pid, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, }),
             )
             .await;
     }
@@ -161,8 +149,7 @@ async fn emit_addon_events(
                 .fire_app_event(
                     "pane_updated",
                     &serde_json::json!({
-                        "pane_id": pane.id, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, "workspace_id": ws_id,
-                    }),
+                        "pane_id": pane.id, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, }),
                 )
                 .await;
         }
@@ -171,7 +158,7 @@ async fn emit_addon_events(
         ctx.addon_manager
             .fire_app_event(
                 "pane_deleted",
-                &serde_json::json!({ "pane_id": pid, "tab_id": tab_id, "workspace_id": ws_id }),
+                &serde_json::json!({ "pane_id": pid, "tab_id": tab_id }),
             )
             .await;
     }
@@ -186,7 +173,7 @@ async fn run_mutation(
     tab_id: i32,
     op: LayoutOp,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
-    let ws_id = require_workspace_access(ctx, auth, tab_id, Permission::Write).await?;
+    require_tab_access(auth, Permission::Write).await?;
     let tab = ctx
         .db
         .get_tab(tab_id)
@@ -204,11 +191,11 @@ async fn run_mutation(
     let (diff, temp_pane_id) = op(&mut layout).map_err(|e: LayoutError| bad_request(e.0))?;
 
     // Mirror pane.rs creation behavior for brand-new panes: apply the addon's
-    // default icon and resolve the project's working directory server-side.
+    // default icon and resolve the session's working directory server-side.
     if let Some(temp_id) = temp_pane_id {
         if let Some(pane) = layout.pane_mut(temp_id) {
             pane.icon = ctx.addon_manager.default_pane_icon(&pane.kind);
-            pane.cwd = super::helpers::resolve_project_cwd(&ctx.db, tab.project_id).await;
+            pane.cwd = super::helpers::resolve_session_cwd(&ctx.db, tab.session_id).await;
         }
     }
 
@@ -226,14 +213,13 @@ async fn run_mutation(
         }
         ctx.broadcast_event(
             "pane_focused",
-            &serde_json::json!({ "workspace_id": ws_id, "pane_id": pid }),
-            ws_id,
+            &serde_json::json!({ "pane_id": pid }),
         );
     }
 
-    emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id, ws_id).await;
-    let snapshot = snapshot_from_layout(ctx, &layout, ws_id).await?;
-    broadcast_layout(ctx, &snapshot, ws_id);
+    emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id).await;
+    let snapshot = snapshot_from_layout(ctx, &layout).await?;
+    broadcast_layout(ctx, &snapshot);
     Ok(Json(ApiResponse { data: snapshot }))
 }
 
@@ -248,7 +234,7 @@ pub async fn get_layout(
     Path(tab_id): Path<i32>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
-    let ws_id = require_workspace_access(&ctx, &auth, tab_id, Permission::Read).await?;
+    require_tab_access(&auth, Permission::Read).await?;
     let tab = ctx
         .db
         .get_tab(tab_id)
@@ -261,7 +247,7 @@ pub async fn get_layout(
         )));
     }
     let layout = ctx.db.load_tab_layout(tab_id).await.map_err(internal_error)?;
-    let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
+    let snapshot = snapshot_from_layout(&ctx, &layout).await?;
     Ok(Json(ApiResponse { data: snapshot }))
 }
 
@@ -354,8 +340,7 @@ pub(crate) async fn close_pane_engine(
             tab.layout_type
         )));
     }
-    let ws_id = get_workspace_id_for_tab(&ctx.db, pane.tab_id).await;
-    let was_focused = tab.focused_pane_id == Some(pane_id);
+        let was_focused = tab.focused_pane_id == Some(pane_id);
     let _ = ctx.addon_manager.on_destroy(&pane.kind, pane_id, reason).await;
 
     let mut layout = ctx
@@ -387,15 +372,14 @@ pub(crate) async fn close_pane_engine(
             }
             ctx.broadcast_event(
                 "pane_focused",
-                &serde_json::json!({ "workspace_id": ws_id, "pane_id": next_id }),
-                ws_id,
+                &serde_json::json!({ "pane_id": next_id }),
             );
         }
     }
 
-    emit_addon_events(ctx, &layout, &diff, &pane_map, pane.tab_id, ws_id).await;
-    let snapshot = snapshot_from_layout(ctx, &layout, ws_id).await?;
-    broadcast_layout(ctx, &snapshot, ws_id);
+    emit_addon_events(ctx, &layout, &diff, &pane_map, pane.tab_id).await;
+    let snapshot = snapshot_from_layout(ctx, &layout).await?;
+    broadcast_layout(ctx, &snapshot);
     Ok(snapshot)
 }
 
@@ -415,7 +399,7 @@ pub async fn close_pane(
         .get_pane(pane_id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let _ = require_workspace_access(&ctx, &auth, pane.tab_id, Permission::Write).await?;
+    require_tab_access(&auth, Permission::Write).await?;
 
     let snapshot = close_pane_engine(&ctx, pane_id, "user").await?;
     Ok(Json(ApiResponse { data: snapshot }))
@@ -438,7 +422,7 @@ pub async fn move_pane(
     .await
 }
 
-/// Move a pane to another tab in the same project. The pane leaves the source
+/// Move a pane to another tab in the same session. The pane leaves the source
 /// tab's layout (column compacted/collapsed) and lands in the target tab's
 /// rightmost column. Both tabs broadcast a new `layout_changed` snapshot.
 #[utoipa::path(post, path = "/api/layout/pane/{pane_id}/move-to-tab/{tab_id}", tag = "layout",
@@ -455,7 +439,7 @@ pub async fn move_pane_to_tab(
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let source_tab_id = pane.tab_id;
-    let ws_id = require_workspace_access(&ctx, &auth, source_tab_id, Permission::Write).await?;
+    require_tab_access(&auth, Permission::Write).await?;
 
     // Capture the moved pane's position for the focus successor, mirroring
     // the close path.
@@ -500,8 +484,7 @@ pub async fn move_pane_to_tab(
             }
             ctx.broadcast_event(
                 "pane_focused",
-                &serde_json::json!({ "workspace_id": ws_id, "pane_id": next_id }),
-                ws_id,
+                &serde_json::json!({ "pane_id": next_id }),
             );
         }
     }
@@ -513,8 +496,8 @@ pub async fn move_pane_to_tab(
             .load_tab_layout(t)
             .await
             .map_err(internal_error)?;
-        let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
-        broadcast_layout(&ctx, &snapshot, ws_id);
+        let snapshot = snapshot_from_layout(&ctx, &layout).await?;
+        broadcast_layout(&ctx, &snapshot);
     }
 
     Ok(Json(ApiResponse {
@@ -586,7 +569,6 @@ pub async fn drop_pane(
 /// remote clients follow. Does not broadcast `layout_changed`.
 async fn persist_focus(
     ctx: &AppContext,
-    ws_id: Option<i32>,
     tab_id: i32,
     pane_id: i32,
 ) -> Result<()> {
@@ -600,20 +582,17 @@ async fn persist_focus(
             &serde_json::json!({
                 "pane_id": pane_id,
                 "tab_id": tab_id,
-                "workspace_id": ws_id,
             }),
-            ws_id,
         );
     }
     ctx.broadcast_event(
         "pane_focused",
-        &serde_json::json!({ "workspace_id": ws_id, "pane_id": pane_id }),
-        ws_id,
+        &serde_json::json!({ "pane_id": pane_id }),
     );
     Ok(())
 }
 
-/// Focus a pane (also persists workspace focus so remote clients follow).
+/// Focus a pane and notify remote clients so they follow.
 #[utoipa::path(post, path = "/api/layout/{tab_id}/focus", tag = "layout",
     request_body = LayoutFocusBody,
     responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
@@ -624,7 +603,7 @@ pub async fn focus_pane(
     auth: AuthUser,
     Json(body): Json<LayoutFocusBody>,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
-    let ws_id = require_workspace_access(&ctx, &auth, tab_id, Permission::Write).await?;
+    require_tab_access(&auth, Permission::Write).await?;
     let tab = ctx
         .db
         .get_tab(tab_id)
@@ -640,8 +619,8 @@ pub async fn focus_pane(
     if layout.pane(body.pane_id).is_none() {
         return Err(not_found("pane not found in tab"));
     }
-    persist_focus(&ctx, ws_id, tab_id, body.pane_id).await?;
-    let snapshot = snapshot_from_layout(&ctx, &layout, ws_id).await?;
-    broadcast_layout(&ctx, &snapshot, ws_id);
+    persist_focus(&ctx, tab_id, body.pane_id).await?;
+    let snapshot = snapshot_from_layout(&ctx, &layout).await?;
+    broadcast_layout(&ctx, &snapshot);
     Ok(Json(ApiResponse { data: snapshot }))
 }

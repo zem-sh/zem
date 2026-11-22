@@ -22,12 +22,10 @@ async function fetchPinned(paneId: number): Promise<string[]> {
  * sidebar grouping updates immediately.
  */
 async function buildPaneCollectionsMenu(paneId: number): Promise<ContextMenuItem[]> {
-  const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId
-
   let collections = useCollectionStore.getState().collections
-  if (collections.length === 0 && workspaceId) {
+  if (collections.length === 0) {
     try {
-      collections = await collectionApi.list(workspaceId)
+      collections = await collectionApi.list()
     } catch {
       collections = []
     }

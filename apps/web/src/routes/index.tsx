@@ -9,14 +9,14 @@ import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
 
 export function Index() {
-  const projects = useLayoutStore(s => s.projects)
+  const sessions = useLayoutStore(s => s.sessions)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const tabBarMode = useSettingsStore(s => s.tabBarMode)
   const statusBarMode = useSettingsStore(s => s.statusBarMode)
   const zen = useZenModeStore(s => s.zen)
   const { isMobile } = useSidebar()
 
-  const project = projects[focusedWs]
+  const session = sessions[focusedWs]
   const [hoveredTabBar, setHoveredTabBar] = useState(false)
   const [hoveredStatusBar, setHoveredStatusBar] = useState(false)
 
@@ -29,11 +29,11 @@ export function Index() {
         isMobile ? 'border-l-0' : 'pl-2 border-l border-border',
       )}
     >
-      {project && !zen && (
+      {session && !zen && (
         <TabBar
-          projectId={project.id}
-          tabs={project.tabs}
-          focusedTabId={project.focusedTabId}
+          sessionId={session.id}
+          tabs={session.tabs}
+          focusedTabId={session.focusedTabId}
           mode={tabBarMode}
           hovered={hoveredTabBar}
           onHoverChange={setHoveredTabBar}
@@ -42,7 +42,7 @@ export function Index() {
       <div className="flex-1 min-h-0 mt-2">
         <TilingLayout />
       </div>
-      {project && !zen && (
+      {session && !zen && (
         <StatusBar
           mode={statusBarMode}
           hovered={hoveredStatusBar}

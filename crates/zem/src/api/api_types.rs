@@ -57,20 +57,19 @@ pub struct ListResponse<T> {
     pub items: Vec<T>,
 }
 
-// ─── Project ─────────────────────────────────────────────────────────────
+// ─── Session ─────────────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]
-pub struct CreateProjectBody {
+pub struct CreateSessionBody {
     pub name: String,
     pub cwd: Option<String>,
     pub base_directory: Option<String>,
     pub icon: Option<String>,
     pub color: Option<String>,
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateProjectBody {
+pub struct UpdateSessionBody {
     pub name: Option<String>,
     pub cwd: Option<String>,
     pub base_directory: Option<String>,
@@ -85,7 +84,7 @@ pub struct UpdateProjectBody {
 
 #[derive(Deserialize, ToSchema)]
 pub struct CreateTabBody {
-    pub project_id: i32,
+    pub session_id: i32,
     pub name: String,
     pub icon: Option<String>,
 }
@@ -116,7 +115,7 @@ pub struct UpdatePaneBody {
 
 #[derive(Deserialize, ToSchema)]
 pub struct AddTaskBody {
-    pub project_id: i32,
+    pub session_id: i32,
     pub name: String,
     pub script: String,
     pub description: Option<String>,
@@ -151,7 +150,7 @@ pub struct CreateEnvironmentBody {
 
 #[derive(Deserialize, ToSchema)]
 pub struct SetVariableBody {
-    pub project_id: i32,
+    pub session_id: i32,
     pub key: String,
     pub value: String,
     pub environment: Option<String>,
@@ -192,16 +191,12 @@ pub struct ExecuteAddonOperationBody {
     pub params: Option<String>,
     pub pane_id: Option<i32>,
     pub pane: Option<String>,
-    /// Workspace the query/mutation runs in. Used to enforce role-based access
-    /// (viewers cannot run mutations).
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct ExecuteAddonActionBody {
     pub params: Option<String>,
     pub pane_id: Option<i32>,
-    pub workspace_id: Option<i32>,
 }
 
 /// OpenAPI shape of a coded addon error (matching `zem_addon_protocol::AddonError`).
@@ -259,7 +254,7 @@ pub struct WsPaneOutput {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct WsTaskInput {
-    pub project_id: i32,
+    pub session_id: i32,
     pub task_name: String,
     pub kind: String,
     pub user_id: String,
@@ -267,7 +262,7 @@ pub struct WsTaskInput {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct WsTaskOutput {
-    pub project_id: i32,
+    pub session_id: i32,
     pub task_name: String,
     pub kind: String,
     pub data: Vec<u8>,
@@ -278,7 +273,6 @@ pub struct WsEvent {
     pub event_type: String,
     pub payload: String,
     pub timestamp: i64,
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -372,9 +366,6 @@ pub struct CollectionRuleBody {
     pub match_key: String,
     #[serde(default)]
     pub match_value: String,
-    /// Optional workspace scope; `null` = applies to all workspaces.
-    #[serde(default)]
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -427,20 +418,6 @@ pub struct UpdateActionPositionsBody {
     pub positions: Vec<ActionPositionBody>,
 }
 
-#[derive(Deserialize, ToSchema)]
-pub struct ActionWorkspaceOverrideBody {
-    pub addon_id: String,
-    pub item_type: String,
-    pub item_id: String,
-    pub location: String,
-    pub sort_order: i32,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct UpdateActionWorkspaceOverridesBody {
-    pub overrides: Vec<ActionWorkspaceOverrideBody>,
-}
-
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct EffectiveActionPositionResponse {
     pub addon_id: String,
@@ -451,7 +428,6 @@ pub struct EffectiveActionPositionResponse {
     pub description: String,
     pub location: String,
     pub sort_order: i32,
-    pub is_global: bool,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

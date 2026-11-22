@@ -77,40 +77,12 @@ SELECT
 FROM panes p
 LEFT JOIN columns c ON c.tab_id = p.tab_id AND c.position = p.column_idx;
 
--- workspaces.focused_pane_id references panes(id): back up & restore.
-CREATE TABLE workspaces_focus_backup (
-    workspace_id INTEGER PRIMARY KEY,
-    focused_pane_id INTEGER
-);
-INSERT INTO workspaces_focus_backup (workspace_id, focused_pane_id)
-    SELECT id, focused_pane_id FROM workspaces WHERE focused_pane_id IS NOT NULL;
-
--- pane_collections references panes(id) with ON DELETE CASCADE: back up & restore.
-CREATE TABLE pane_collections_backup (
-    pane_id INTEGER,
-    collection_id TEXT
-);
-INSERT INTO pane_collections_backup (pane_id, collection_id)
-    SELECT pane_id, collection_id FROM pane_collections;
-
-DROP TABLE panes;
-ALTER TABLE panes_new RENAME TO panes;
-
-INSERT INTO pane_collections (pane_id, collection_id)
-    SELECT pane_id, collection_id FROM pane_collections_backup;
-DROP TABLE pane_collections_backup;
-
-UPDATE workspaces
-SET focused_pane_id = (
-    SELECT b.focused_pane_id
-    FROM workspaces_focus_backup b
-    WHERE b.workspace_id = workspaces.id
-)
-WHERE id IN (SELECT workspace_id FROM workspaces_focus_backup);
-DROP TABLE workspaces_focus_backup;
 
 INSERT OR REPLACE INTO sqlite_sequence (name, seq)
     SELECT 'panes', MAX(id) FROM panes;
+
+DROP TABLE panes;
+ALTER TABLE panes_new RENAME TO panes;
 
 CREATE INDEX IF NOT EXISTS idx_panes_tab_column ON panes(tab_id, column_idx);
 CREATE INDEX IF NOT EXISTS idx_panes_tab_column_row ON panes(tab_id, column_idx, row_idx);

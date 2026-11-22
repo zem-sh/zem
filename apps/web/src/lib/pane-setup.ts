@@ -9,7 +9,6 @@ import {
   setPaneTokenProvider,
   setPaneServerUrl,
   setPaneUserUuid,
-  setPaneWorkspaceId,
   setPaneConfigHelpers,
 } from './pane-runtime'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
@@ -23,7 +22,6 @@ import type { AddonError, AddonMeta } from './api/types'
  * web app loads the core bundle at runtime (see pane-runtime.ts).
  */
 let cleanupBaseUrlListeners: (() => void) | undefined
-let cleanupWorkspaceSubscription: (() => void) | undefined
 let paneBootstrapGeneration = 0
 
 function isCurrentGeneration(generation: number): boolean {
@@ -74,7 +72,7 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
 
   // The server treats `sh.zem.base` as its built-in core addon and is the only
   // source of the pane catalog. Without it the server declares no panes, so the
-  // workspace would render empty; surface that instead of failing silently.
+  // layout would render empty; surface that instead of failing silently.
   const coreAddonPresent = addons.some(addon => addon.is_core)
 
   // Inject shared runtime deps first; they are applied to each pane module as
@@ -124,17 +122,6 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
       ? (coreExtensionLoaded ? 'ok' : 'core-extension-missing')
       : 'core-addon-missing',
   )
-
-  // Relay active workspace so panes can send workspace_id with addon commands
-  // (the backend rejects commands from workspace viewers). Replace the old
-  // subscription when the active server/workspace is bootstrapped again.
-  cleanupWorkspaceSubscription?.()
-  const applyWorkspaceId = () => {
-    const ws = useConnectionStore.getState().activeWorkspace
-    setPaneWorkspaceId(ws?.workspaceId ?? null)
-  }
-  applyWorkspaceId()
-  cleanupWorkspaceSubscription = useConnectionStore.subscribe(applyWorkspaceId)
 
   // Re-sync the persisted config to all newly-registered panes. The initial
   // syncStores during initConfig() fires before any panes register, so pane

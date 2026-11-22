@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { cycleFocusedPane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
-import { useConnectionStore } from '@/store/connection-store'
 import { useFlashStore } from '@/store/flash-store'
 import { Button } from './ui/button'
 import { ChevronDown, Globe } from 'lucide-react'
@@ -42,53 +41,47 @@ function StatusBarContent({ className }: {
   useEffect(() => {
     return engine.subscribeActiveScopes((scopes) => setZemxActive(scopes.includes('zemx')))
   }, [engine])
-  const projects = useLayoutStore(s => s.projects)
+  const sessions = useLayoutStore(s => s.sessions)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const { isMobile } = useSidebar()
   // On phones the bar doubles as the pane switcher: swiping left/right steps
   // through the tab's panes, and the grid scrolls the focused pane into view.
   const swipe = useHorizontalSwipe(cycleFocusedPane)
-  const loadedWorkspaceRef = useRef<number | null>(null)
 
   const [environments, setEnvironments] = useState<Environment[]>([])
   const [activeEnv, setActiveEnv] = useState<string>('')
 
-  const currentProject = projects[focusedWs]
-  const projectId = currentProject?.id
-  const workspaceId = activeWorkspace?.workspaceId
+  const currentSession = sessions[focusedWs]
+  const sessionId = currentSession?.id
 
   useEffect(() => {
-    if (!projectId) return
+    if (!sessionId) return
     loadEnvironments()
-  }, [projectId])
+  }, [sessionId])
 
   useEffect(() => {
-    if (workspaceId && loadedWorkspaceRef.current !== workspaceId) {
-      loadedWorkspaceRef.current = workspaceId
-      loadSettings(workspaceId)
-    }
-  }, [workspaceId, loadSettings])
+    loadSettings()
+  }, [loadSettings])
 
   // Listen for UI settings changes
   useEffect(() => {
     const handler = () => {
-      if (workspaceId) loadSettings(workspaceId)
+      loadSettings()
     }
     window.addEventListener('action_positions_changed', handler)
     return () => window.removeEventListener('action_positions_changed', handler)
-  }, [workspaceId, loadSettings])
+  }, [loadSettings])
 
   const loadEnvironments = async () => {
     try {
       const { environmentApi } = await import('@/lib/api')
-      const envs = await environmentApi.list(projectId!)
+      const envs = await environmentApi.list(sessionId!)
       setEnvironments(envs)
 
-      const activeEnvId = currentProject?.activeEnvironmentId
+      const activeEnvId = currentSession?.activeEnvironmentId
       if (activeEnvId) {
         const active = envs.find((e: Environment) => e.id === activeEnvId)
         setActiveEnv(active?.name ?? '')
@@ -106,7 +99,7 @@ function StatusBarContent({ className }: {
   const handleSetEnvironment = async (env: Environment) => {
     try {
       const { environmentApi } = await import('@/lib/api')
-      await environmentApi.setActive(projectId!, env.id)
+      await environmentApi.setActive(sessionId!, env.id)
       setActiveEnv(env.name)
     } catch (e) {
       console.error('Failed to set environment:', e)
@@ -197,7 +190,7 @@ function StatusBarContent({ className }: {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {projectId !== undefined && <TaskStatusMenu key={projectId} projectId={projectId} />}
+        {sessionId !== undefined && <TaskStatusMenu key={sessionId} sessionId={sessionId} />}
         {statusBarLeftItems.map((item) => (
           <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
         ))}

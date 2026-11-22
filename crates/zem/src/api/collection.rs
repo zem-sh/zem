@@ -18,12 +18,6 @@ pub fn router() -> Router<()> {
         .route("/", get(list_collections).post(create_collection))
         .route("/{id}", put(update_collection).delete(delete_collection))
         .route("/{id}/rules", get(get_rules).put(update_rules))
-        .route("/{workspace_id}/overrides", put(update_workspace_overrides))
-}
-
-#[derive(Deserialize)]
-pub struct WorkspaceQuery {
-    pub workspace_id: Option<i32>,
 }
 
 /// Auto-register addon-managed collections from loaded manifests and drop the
@@ -108,14 +102,10 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
 
 pub async fn list_collections(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     sync_addon_collections(&ctx).await?;
 
-    let effective = ctx
-        .db
-        .list_effective_collections(query.workspace_id)
-        .await?;
+    let effective = ctx.db.list_effective_collections().await?;
     let rules = ctx.db.all_collection_rules().await?;
     let mut rule_counts: HashMap<String, usize> = HashMap::new();
     for r in &rules {
@@ -157,7 +147,7 @@ pub async fn create_collection(
     }
 
     let col = ctx.db.create_user_collection(&name).await?;
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     tracing::info!(
         collection_id = col.id,
@@ -191,7 +181,9 @@ pub async fn update_collection(
         .await?
         .ok_or_else(|| not_found("collection not found"))?;
     if col.managed_by != "user" {
-        return Err(forbidden("Addon-managed collections cannot be modified"));
+        if body.name.is_some() {
+            return Err(forbidden("Addon-managed collections cannot be renamed"));
+        }
     }
 
     let name = body
@@ -202,7 +194,7 @@ pub async fn update_collection(
     ctx.db
         .update_collection(&id, name.as_deref(), body.enabled)
         .await?;
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     Ok(StatusCode::OK)
 }
@@ -226,7 +218,7 @@ pub async fn delete_collection(
     }
 
     ctx.db.delete_collection(&id).await?;
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     Ok(StatusCode::OK)
 }
@@ -260,7 +252,6 @@ pub async fn get_rules(
                 "match_key": r.match_key,
                 "match_value": r.match_value,
                 "priority": r.priority,
-                "workspace_id": r.workspace_id,
             })
         })
         .collect();
@@ -292,38 +283,11 @@ pub async fn update_rules(
     let rules: Vec<(String, String, String, Option<i32>)> = body
         .rules
         .into_iter()
-        .map(|r| (r.addon_id, r.match_key, r.match_value, r.workspace_id))
+        .map(|r| (r.addon_id, r.match_key, r.match_value, None))
         .collect();
 
     ctx.db.set_collection_rules(&id, &rules).await?;
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
-
-    Ok(StatusCode::OK)
-}
-
-pub async fn update_workspace_overrides(
-    Extension(ctx): Extension<Arc<AppContext>>,
-    Path(workspace_id): Path<i32>,
-    Json(body): Json<UpdateCollectionOverridesBody>,
-) -> Result<StatusCode> {
-    let overrides: Vec<crate::db::collections::CollectionOverride> = body
-        .overrides
-        .into_iter()
-        .map(|o| crate::db::collections::CollectionOverride {
-            workspace_id,
-            collection_id: o.collection_id,
-            enabled: o.enabled,
-        })
-        .collect();
-
-    ctx.db
-        .set_workspace_collection_overrides(workspace_id, &overrides)
-        .await?;
-    ctx.broadcast_event(
-        "collections_changed",
-        &serde_json::json!({ "workspace_id": workspace_id }),
-        Some(workspace_id),
-    );
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     Ok(StatusCode::OK)
 }
@@ -355,7 +319,6 @@ impl CollectionResolver {
         pane_status: &str,
         extra: &serde_json::Value,
         default_collection: Option<&str>,
-        workspace_id: Option<i32>,
     ) -> Vec<String> {
         let pane_addon_id = ctx
             .addon_manager
@@ -375,7 +338,6 @@ impl CollectionResolver {
             extra,
             default_collection,
             pane_addon_id.as_deref(),
-            workspace_id,
             &self.addon_infos,
             &self.rules,
             &explicit,

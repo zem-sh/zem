@@ -5,7 +5,7 @@ interface CollectionState {
   collections: Collection[]
   loaded: boolean
   lastRefresh: number
-  load: (workspaceId: number) => Promise<void>
+  load: () => Promise<void>
   refresh: () => void
 }
 
@@ -14,9 +14,9 @@ export const useCollectionStore = create<CollectionState>((set) => ({
   loaded: false,
   lastRefresh: 0,
 
-  load: async (workspaceId: number) => {
+  load: async () => {
     try {
-      const items = await collectionApi.list(workspaceId)
+      const items = await collectionApi.list()
       set({ collections: items, loaded: true, lastRefresh: Date.now() })
     } catch {
       set({ collections: [], loaded: true, lastRefresh: Date.now() })

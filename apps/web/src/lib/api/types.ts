@@ -69,10 +69,9 @@ export interface PaneMeta {
   updated_at: string
 }
 
-export interface Project {
+export interface Session {
   id: number
   name: string
-  workspace_id: number
   cwd: string | null
   base_directory: string | null
   /** The effective working directory, resolved server-side (manual cwd → auto → base directories). */
@@ -83,7 +82,7 @@ export interface Project {
   position: number
   pinned: boolean
   active_environment_id: number | null
-  /** The tab this project had focused last. */
+  /** The tab this session had focused last. */
   focused_tab_id: number | null
   created_at: string
   updated_at: string
@@ -91,7 +90,7 @@ export interface Project {
 
 export interface Tab {
   id: number
-  project_id: number
+  session_id: number
   name: string
   icon: string | null
   position: number
@@ -159,7 +158,7 @@ export interface TaskMeta {
 
 export interface TaskRun {
   id: number
-  project_id: number
+  session_id: number
   task_name: string
   status: string
   exit_code: number | null
@@ -180,7 +179,7 @@ export interface Variable {
 
 export interface Environment {
   id: number
-  project_id: number
+  session_id: number
   name: string
   created_at: string
   updated_at: string
@@ -295,7 +294,6 @@ export interface CollectionRule {
   match_key: string
   match_value: string
   priority?: number
-  workspace_id?: number | null
 }
 
 export interface CollectionOverride {
@@ -344,34 +342,16 @@ export interface EffectiveActionPositionGroup {
   actions: EffectiveActionPosition[]
 }
 
-export interface ActionWorkspaceOverride {
-  addon_id: string
-  item_type: 'action'
-  item_id: string
-  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
-  sort_order: number
-}
-
 export interface AdminUser {
   uuid: string
   username: string
   role: string
 }
 
-export interface WorkspaceUser {
-  workspace_id: number
-  user_id: string
-  username: string
-  role: string
-  joined_at: string
-  online: boolean
-}
-
 export interface Event {
   event_type: string
   payload: string
   timestamp: number
-  workspace_id?: number
 }
 
 // ─── Coded addon errors ──────────────────────────────────────────────

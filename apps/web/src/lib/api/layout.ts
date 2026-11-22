@@ -38,7 +38,7 @@ export const layoutApi = {
     return res.data
   },
 
-  /** Move a pane to another tab in the same project. */
+  /** Move a pane to another tab in the same session. */
   movePaneToTab: async (paneId: number, tabId: number): Promise<{ pane_id: number; source_tab_id: number; target_tab_id: number }> => {
     const res = await apiPost<{ data: { pane_id: number; source_tab_id: number; target_tab_id: number } }>(
       `/api/layout/pane/${paneId}/move-to-tab/${tabId}`,
@@ -65,7 +65,7 @@ export const layoutApi = {
     return res.data
   },
 
-  /** Focus a pane (also persists workspace focus so remote clients follow). */
+  /** Focus a pane (persists so remote clients follow). */
   focus: async (tabId: number, paneId: number): Promise<LayoutSnapshot> => {
     const res = await apiPost<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/focus`, { pane_id: paneId })
     return res.data

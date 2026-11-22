@@ -2,13 +2,13 @@ import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
 import type { Tab } from './types'
 
 export const tabApi = {
-  list: async (projectId: number) => {
-    const res = await apiFetch<{ data: { items: Tab[] } }>(`/api/tab?pid=${projectId}`)
+  list: async (sessionId: number) => {
+    const res = await apiFetch<{ data: { items: Tab[] } }>(`/api/tab?pid=${sessionId}`)
     return res.data.items
   },
 
-  create: async (projectId: number, name: string, icon?: string) => {
-    const res = await apiPost<{ data: Tab }>('/api/tab', { project_id: projectId, name, icon })
+  create: async (sessionId: number, name: string, icon?: string) => {
+    const res = await apiPost<{ data: Tab }>('/api/tab', { session_id: sessionId, name, icon })
     return res.data
   },
 

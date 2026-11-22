@@ -8,8 +8,8 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::api_types::{ApiResponse, CreateTabBody, ListResponse, UpdateTabBody};
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{bad_request, get_workspace_id_for_project, get_workspace_id_for_tab, not_found, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::types::Tab;
@@ -51,27 +51,22 @@ pub async fn create_tab(
     auth: AuthUser,
     Json(body): Json<CreateTabBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Tab>>)> {
-    let ws_id = get_workspace_id_for_project(&ctx.db, body.project_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
     let tab = ctx
         .db
-        .create_tab(body.project_id, &body.name, body.icon.as_deref())
+        .create_tab(body.session_id, &body.name, body.icon.as_deref())
         .await?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
 
-    let event_payload = serde_json::json!({ "tab_id": tab.id, "project_id": tab.project_id, "name": tab.name, "workspace_id": ws_id });
+    let event_payload =
+        serde_json::json!({ "tab_id": tab.id, "session_id": tab.session_id, "name": tab.name });
     ctx.addon_manager
         .fire_app_event("tab_created", &event_payload)
         .await;
-    ctx.broadcast_event("tab_created", &event_payload, ws_id);
+    ctx.broadcast_event("tab_created", &event_payload);
 
     tracing::info!(
         tab_id = tab.id,
-        project_id = tab.project_id,
+        session_id = tab.session_id,
         name = %tab.name,
         user = %auth.username,
         "tab created"
@@ -102,12 +97,7 @@ pub async fn set_focused_pane(
         .get_tab(id)
         .await?
         .ok_or_else(|| not_found("tab not found"))?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
     let pane = ctx
         .db
         .get_pane(body.pane_id)
@@ -135,12 +125,7 @@ pub async fn update_tab(
         .get_tab(id)
         .await?
         .ok_or_else(|| not_found("tab not found"))?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, original.project_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     let mut tab = original.clone();
     if let Some(name) = body.name {
@@ -166,14 +151,12 @@ pub async fn update_tab(
             Some(tab.pinned),
         )
         .await?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
 
-    let event_payload =
-        serde_json::json!({ "tab_id": tab.id, "name": tab.name, "workspace_id": ws_id });
+    let event_payload = serde_json::json!({ "tab_id": tab.id, "name": tab.name });
     ctx.addon_manager
         .fire_app_event("tab_updated", &event_payload)
         .await;
-    ctx.broadcast_event("tab_updated", &event_payload, ws_id);
+    ctx.broadcast_event("tab_updated", &event_payload);
 
     Ok(Json(ApiResponse { data: tab }))
 }
@@ -186,19 +169,14 @@ pub async fn delete_tab(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<StatusCode> {
-    let ws_id = get_workspace_id_for_tab(&ctx.db, id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
     ctx.db.delete_tab(id).await?;
 
-    let event_payload = serde_json::json!({ "tab_id": id, "workspace_id": ws_id });
+    let event_payload = serde_json::json!({ "tab_id": id });
     ctx.addon_manager
         .fire_app_event("tab_deleted", &event_payload)
         .await;
-    ctx.broadcast_event("tab_deleted", &event_payload, ws_id);
+    ctx.broadcast_event("tab_deleted", &event_payload);
 
     tracing::info!(
         tab_id = id,
@@ -209,7 +187,7 @@ pub async fn delete_tab(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Clone a tab into the same project (duplicate its layout and panes).
+/// Clone a tab into the same session (duplicate its layout and panes).
 #[utoipa::path(post, path = "/api/tab/{id}/clone", tag = "tabs",
     responses((status = 201, body = ApiResponse<serde_json::Value>), (status = 404))
 )]
@@ -223,12 +201,7 @@ pub async fn clone_tab(
         .get_tab(id)
         .await?
         .ok_or_else(|| not_found("tab not found"))?;
-    let ws_id = get_workspace_id_for_project(&ctx.db, tab.project_id).await;
-    if let Some(ws) = ws_id {
-        if ws > 0 {
-            check_workspace_access(&ctx, ws, &auth, &Permission::Write).await?;
-        }
-    }
+    check_access(&auth, &Permission::Write)?;
 
     let new_id = crate::commands::clone::clone_tab_by_id(&ctx.db, &ctx.addon_manager, id)
         .await
@@ -241,17 +214,17 @@ pub async fn clone_tab(
         .ok_or_else(|| not_found("cloned tab not found"))?;
 
     let event_payload = serde_json::json!({
-        "tab_id": new_tab.id, "project_id": new_tab.project_id, "name": new_tab.name, "workspace_id": ws_id,
+        "tab_id": new_tab.id, "session_id": new_tab.session_id, "name": new_tab.name,
     });
     ctx.addon_manager
         .fire_app_event("tab_created", &event_payload)
         .await;
-    ctx.broadcast_event("tab_created", &event_payload, ws_id);
+    ctx.broadcast_event("tab_created", &event_payload);
 
     tracing::info!(
         tab_id = new_tab.id,
         cloned_from = id,
-        project_id = new_tab.project_id,
+        session_id = new_tab.session_id,
         name = %new_tab.name,
         user = %auth.username,
         "tab cloned"

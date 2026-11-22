@@ -7,12 +7,12 @@ icon: Boxes
 import { Boxes, Braces, Globe, Monitor, Server, Terminal } from 'lucide-react';
 
 Zem is a **remote workspace management system** for developers. It runs as a single headless Rust
-server and exposes everything — workspaces, projects, panes, tasks and addons — through a clean
+server and exposes everything — workspaces, sessions, panes, tasks and addons — through a clean
 REST + WebSocket API. Every client talks to the same server.
 
 <Cards>
   <Card title="Zem Server" href="/docs/server" icon={<Server />}>
-    Install and run the headless server — workspaces, projects, layout, panes, tasks and more.
+    Install and run the headless server — workspaces, sessions, layout, panes, tasks and more.
   </Card>
   <Card title="Zem CLI" href="/docs/cli" icon={<Terminal />}>
     The same feature set from your terminal, with --json output for scripting.
@@ -30,9 +30,9 @@ REST + WebSocket API. Every client talks to the same server.
 
 ## Headless by design
 
-All state and logic lives server-side in Rust: workspaces, projects, panes, tasks, environments,
+All state and logic lives server-side in Rust: workspaces, sessions, panes, tasks, environments,
 addons — exposed through a clean API any client can connect to. Auth is a simple `X-User-UUID`
 header for REST, and one-time WebSocket tokens for streaming. The server serves the complete
 OpenAPI spec at `/api-docs/openapi.json`.
 
-Everything lives in a clean hierarchy: **workspaces → projects → tabs → panes**.
+Everything lives in a clean hierarchy: **workspaces → sessions → tabs → panes**.

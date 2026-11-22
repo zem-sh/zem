@@ -9,7 +9,6 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use super::context::AppContext;
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
@@ -19,8 +18,6 @@ pub struct TokenRequest {
     pub kind: String,
     /// For "pane": pane_id, for "task": run_id
     pub resource_id: Option<i32>,
-    /// For "events": workspace_id
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -34,7 +31,6 @@ pub struct WsToken {
     pub user_uuid: String,
     pub kind: String,
     pub resource_id: Option<i32>,
-    pub workspace_id: Option<i32>,
 }
 
 /// Registry for one-time-use WebSocket tokens
@@ -67,7 +63,6 @@ pub fn router() -> Router<()> {
 
 /// Generate a one-time-use token for WebSocket connections
 pub async fn generate_ws_token(
-    Extension(ctx): Extension<Arc<AppContext>>,
     Extension(token_registry): Extension<TokenRegistry>,
     auth: AuthUser,
     Json(req): Json<TokenRequest>,
@@ -75,70 +70,16 @@ pub async fn generate_ws_token(
     // Validate access based on kind
     match req.kind.as_str() {
         "events" => {
-            if let Some(ws_id) = req.workspace_id {
-                ctx.db
-                    .get_user_workspace_role(ws_id, &auth.uuid)
-                    .await
-                    .map_err(|_| {
-                        (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "Failed to check workspace access",
-                        )
-                            .into_response()
-                    })?
-                    .ok_or_else(|| {
-                        (StatusCode::FORBIDDEN, "No access to workspace").into_response()
-                    })?;
-            }
+            // All events are broadcast server-wide; any authenticated user can listen.
         }
         "pane" => {
-            let pane_id = req.resource_id.ok_or_else(|| {
+            let _pane_id = req.resource_id.ok_or_else(|| {
                 (
                     StatusCode::BAD_REQUEST,
                     "resource_id required for pane token",
                 )
                     .into_response()
             })?;
-
-            // Check pane access via tab -> project -> workspace
-            let pane = ctx
-                .db
-                .get_pane(pane_id)
-                .await
-                .map_err(|_| {
-                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get pane").into_response()
-                })?
-                .ok_or_else(|| (StatusCode::NOT_FOUND, "Pane not found").into_response())?;
-
-            let tab = ctx
-                .db
-                .get_tab(pane.tab_id)
-                .await
-                .map_err(|_| {
-                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get tab").into_response()
-                })?
-                .ok_or_else(|| (StatusCode::NOT_FOUND, "Tab not found").into_response())?;
-
-            let project = ctx
-                .db
-                .get_project(tab.project_id)
-                .await
-                .map_err(|_| {
-                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to get project").into_response()
-                })?
-                .ok_or_else(|| (StatusCode::NOT_FOUND, "Project not found").into_response())?;
-
-            ctx.db
-                .get_user_workspace_role(project.workspace_id, &auth.uuid)
-                .await
-                .map_err(|_| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Failed to check workspace access",
-                    )
-                        .into_response()
-                })?
-                .ok_or_else(|| (StatusCode::FORBIDDEN, "No access to workspace").into_response())?;
         }
         "task" => {
             // Task access is currently open to all authenticated users
@@ -154,13 +95,11 @@ pub async fn generate_ws_token(
     }
 
     let kind = req.kind;
-    let workspace_id = req.workspace_id;
     let resource_id = req.resource_id;
 
     tracing::info!(
         user = %auth.username,
         kind = %kind,
-        workspace_id = workspace_id,
         resource_id = resource_id,
         "ws token issued"
     );
@@ -170,7 +109,6 @@ pub async fn generate_ws_token(
         user_uuid: auth.uuid.clone(),
         kind,
         resource_id,
-        workspace_id,
     };
 
     let token_id = token_registry.insert(token).await;

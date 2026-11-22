@@ -7,7 +7,7 @@ import { Search, X, CornerDownLeft } from 'lucide-react'
 import { Button } from './ui/button'
 
 export function Overview() {
-  const projects = useLayoutStore(s => s.projects)
+  const sessions = useLayoutStore(s => s.sessions)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const overviewOpen = useLayoutStore(s => s.overviewOpen)
   const overviewSelection = useLayoutStore(s => s.overviewSelection)
@@ -15,15 +15,15 @@ export function Overview() {
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
-  // Build a flat list of visible (filtered) project indices
+  // Build a flat list of visible (filtered) session indices
   const visibleWsIndices = useMemo(() => {
-    if (!query.trim()) return projects.map((_, i) => i)
+    if (!query.trim()) return sessions.map((_, i) => i)
     const q = query.toLowerCase()
-    return projects
+    return sessions
       .map((w, i) => ({ w, i }))
       .filter(({ w }) => w.name.toLowerCase().includes(q))
       .map(({ i }) => i)
-  }, [projects, query])
+  }, [sessions, query])
 
   // Focus search input when opening
   useEffect(() => {
@@ -35,28 +35,28 @@ export function Overview() {
     }
   }, [overviewOpen])
 
-  // Clamp selection to visible projects when filtering
+  // Clamp selection to visible sessions when filtering
   useEffect(() => {
     if (!overviewOpen || !overviewSelection || visibleWsIndices.length === 0) return
     const { wsIdx, columnId, rowIdx } = overviewSelection
     if (visibleWsIndices.includes(wsIdx)) {
-      const project = projects[wsIdx]!
-      const columnPanes = getActivePanes(project).filter(p => p.columnId === columnId)
+      const session = sessions[wsIdx]!
+      const columnPanes = getActivePanes(session).filter(p => p.columnId === columnId)
       const newRow = Math.min(rowIdx, columnPanes.length - 1)
       if (newRow !== rowIdx) {
         useLayoutStore.getState().setOverviewSelection({ wsIdx, columnId, rowIdx: newRow })
       }
     } else {
       const newWsIdx = visibleWsIndices[0]!
-      const project = projects[newWsIdx]!
-      const firstColId = getActiveColumns(project)[0]?.id
+      const session = sessions[newWsIdx]!
+      const firstColId = getActiveColumns(session)[0]?.id
       useLayoutStore.getState().setOverviewSelection({
         wsIdx: newWsIdx,
         columnId: firstColId ?? 0,
         rowIdx: 0,
       })
     }
-  }, [overviewOpen, visibleWsIndices, projects, overviewSelection])
+  }, [overviewOpen, visibleWsIndices, sessions, overviewSelection])
 
   // Global keyboard handler
   useEffect(() => {
@@ -89,7 +89,7 @@ export function Overview() {
       const inSearch = document.activeElement === searchRef.current
       if (inSearch) return
 
-      // Project nav: h / l / ArrowLeft / ArrowRight (when no selection yet, or project-level)
+      // Session nav: h / l / ArrowLeft / ArrowRight (when no selection yet, or session-level)
       if (key === 'h' || key === 'l' || key === 'ArrowLeft' || key === 'ArrowRight') {
         e.preventDefault()
         if (visibleWsIndices.length === 0) return
@@ -99,8 +99,8 @@ export function Overview() {
         const next = curIdx + delta
         if (next < 0 || next >= visibleWsIndices.length) return
         const targetWs = visibleWsIndices[next]!
-        const project = projects[targetWs]
-        const firstColId = getActiveColumns(project)[0]?.id ?? 0
+        const session = sessions[targetWs]
+        const firstColId = getActiveColumns(session)[0]?.id ?? 0
         s.setOverviewSelection({ wsIdx: targetWs, columnId: firstColId, rowIdx: 0 })
         return
       }
@@ -116,8 +116,8 @@ export function Overview() {
         e.preventDefault()
         const first = visibleWsIndices[0]
         if (first !== undefined) {
-          const project = projects[first]
-          const firstColId = getActiveColumns(project)[0]?.id ?? 0
+          const session = sessions[first]
+          const firstColId = getActiveColumns(session)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: first, columnId: firstColId, rowIdx: 0 })
         }
         return
@@ -126,21 +126,21 @@ export function Overview() {
         e.preventDefault()
         const last = visibleWsIndices[visibleWsIndices.length - 1]
         if (last !== undefined) {
-          const project = projects[last]
-          const firstColId = getActiveColumns(project)[0]?.id ?? 0
+          const session = sessions[last]
+          const firstColId = getActiveColumns(session)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: last, columnId: firstColId, rowIdx: 0 })
         }
         return
       }
 
-      // 1..9 — select a project in the overview
+      // 1..9 — select a session in the overview
       const num = parseInt(key, 10)
       if (!isNaN(num) && num >= 1 && num <= 9) {
         e.preventDefault()
         const target = visibleWsIndices[num - 1]
         if (target !== undefined) {
-          const project = projects[target]
-          const firstColId = getActiveColumns(project)[0]?.id ?? 0
+          const session = sessions[target]
+          const firstColId = getActiveColumns(session)[0]?.id ?? 0
           s.setOverviewSelection({ wsIdx: target, columnId: firstColId, rowIdx: 0 })
           s.closeOverview(true)
         }
@@ -165,7 +165,7 @@ export function Overview() {
         <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Overview</span>
           <span className="hidden text-muted-foreground/60 sm:inline">·</span>
-          <span className="hidden sm:inline">{projects.length} project{projects.length !== 1 ? 's' : ''}</span>
+          <span className="hidden sm:inline">{sessions.length} session{sessions.length !== 1 ? 's' : ''}</span>
         </div>
         <div className="relative min-w-0 flex-1 max-w-md mx-auto">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground/60" />
@@ -173,12 +173,12 @@ export function Overview() {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects…"
+            placeholder="Search sessions…"
             className="w-full h-8 pl-8 pr-3 rounded-md bg-muted/40 border border-border/40 text-sm outline-none focus:border-ring/50"
           />
         </div>
         <div className="hidden items-center gap-1.5 text-[10px] text-muted-foreground/70 lg:flex">
-          <KeyHint k="h" /><KeyHint k="l" /><span>project</span>
+          <KeyHint k="h" /><KeyHint k="l" /><span>session</span>
           <KeyHint k="j" /><KeyHint k="k" /><span>column</span>
           <KeyHint k="↵" /><span>focus</span>
           <KeyHint k="esc" />
@@ -193,16 +193,16 @@ export function Overview() {
         </Button>
       </div>
 
-      {/* Project grid */}
+      {/* Session grid */}
       <div className="flex-1 overflow-auto p-3 md:p-6">
         {visibleWsIndices.length === 0 ? (
           <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
-            No projects match "{query}"
+            No sessions match "{query}"
           </div>
         ) : (
           <div className="flex gap-4 h-full min-w-min">
             {visibleWsIndices.map((wsIdx) => (
-              <ProjectColumn
+              <SessionColumn
                 key={wsIdx}
                 wsIdx={wsIdx}
                 isFocused={focusedWs === wsIdx}
@@ -238,7 +238,7 @@ function KeyHint({ k }: { k: string }) {
   )
 }
 
-function ProjectColumn({
+function SessionColumn({
   wsIdx,
   isFocused,
   selection,
@@ -251,9 +251,9 @@ function ProjectColumn({
   onSelectPane: (columnId: number, rowIdx: number) => void
   onCommit: () => void
 }) {
-  const project = useLayoutStore(s => s.projects[wsIdx])
-  if (!project) return null
-  const totalPanes = getActivePanes(project).length
+  const session = useLayoutStore(s => s.sessions[wsIdx])
+  if (!session) return null
+  const totalPanes = getActivePanes(session).length
 
   return (
     <div
@@ -268,16 +268,16 @@ function ProjectColumn({
             "size-1.5 rounded-full",
             isFocused ? "bg-primary" : "bg-muted-foreground/30",
           )} />
-          <span className="text-xs font-medium truncate">{project.name}</span>
+          <span className="text-xs font-medium truncate">{session.name}</span>
           <span className="text-[10px] text-muted-foreground/60 tabular-nums">#{wsIdx + 1}</span>
         </div>
         <span className="text-[10px] text-muted-foreground/60">
-          {getActiveColumns(project).length} column{getActiveColumns(project).length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
+          {getActiveColumns(session).length} column{getActiveColumns(session).length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
         </span>
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-auto">
-        {getActiveColumns(project).map((col) => {
-          const colPanes = getActivePanes(project).filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
+        {getActiveColumns(session).map((col) => {
+          const colPanes = getActivePanes(session).filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
           return (
             <div key={col.id} className="space-y-1">
               <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">

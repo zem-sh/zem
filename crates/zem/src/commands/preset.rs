@@ -7,37 +7,24 @@ use crate::commands::get_data_dir;
 use crate::db::Database;
 use crate::preset;
 
-async fn resolve_workspace_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
-    let workspaces = db.list_workspaces().await?;
+async fn resolve_session_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
+    let sessions = db.list_sessions().await?;
     let mut ids = Vec::new();
     for name in names {
-        let ws = workspaces
-            .iter()
-            .find(|s| s.name == *name)
-            .context(format!("workspace '{}' not found", name))?;
-        ids.push(ws.id);
-    }
-    Ok(ids)
-}
-
-async fn resolve_project_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
-    let projects = db.list_projects().await?;
-    let mut ids = Vec::new();
-    for name in names {
-        let p = projects
+        let p = sessions
             .iter()
             .find(|p| p.name == *name)
-            .context(format!("project '{}' not found", name))?;
+            .context(format!("session '{}' not found", name))?;
         ids.push(p.id);
     }
     Ok(ids)
 }
 
 async fn resolve_tab_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
-    let all_projects = db.list_projects().await?;
+    let all_sessions = db.list_sessions().await?;
     let mut all_tabs = Vec::new();
-    for project in &all_projects {
-        let tabs = db.list_tabs(project.id).await?;
+    for session in &all_sessions {
+        let tabs = db.list_tabs(session.id).await?;
         all_tabs.extend(tabs);
     }
     let mut ids = Vec::new();
@@ -52,10 +39,10 @@ async fn resolve_tab_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<
 }
 
 async fn resolve_pane_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec<i32>> {
-    let all_projects = db.list_projects().await?;
+    let all_sessions = db.list_sessions().await?;
     let mut all_panes = Vec::new();
-    for project in &all_projects {
-        let panes = db.list_panes(project.id).await?;
+    for session in &all_sessions {
+        let panes = db.list_panes(session.id).await?;
         all_panes.extend(panes);
     }
     let mut ids = Vec::new();
@@ -71,18 +58,14 @@ async fn resolve_pane_ids(db: &Database, names: &[String]) -> anyhow::Result<Vec
 
 #[derive(Subcommand, Clone)]
 pub enum PresetCommand {
-    /// Save a preset from existing workspaces, projects, tabs, or panes
+    /// Save a preset from existing sessions, tabs, or panes
     Save {
         /// Preset name
         name: String,
 
-        /// Workspace name(s) to include
-        #[arg(long = "workspace")]
-        workspaces: Vec<String>,
-
-        /// Project name(s) to include
-        #[arg(long = "project")]
-        projects: Vec<String>,
+        /// Session name(s) to include
+        #[arg(long = "session")]
+        sessions: Vec<String>,
 
         /// Tab name(s) to include
         #[arg(long = "tab")]
@@ -132,26 +115,24 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
         PresetCommand::Save {
             name,
-            workspaces,
-            projects,
+            sessions,
             tabs,
             panes,
         } => {
             let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
 
-            let has_workspaces = !workspaces.is_empty();
-            let has_projects = !projects.is_empty();
+            let has_sessions = !sessions.is_empty();
             let has_tabs = !tabs.is_empty();
             let has_panes = !panes.is_empty();
 
-            if !has_workspaces && !has_projects && !has_tabs && !has_panes {
-                eprintln!("Error: specify at least one --workspace, --project, --tab, or --pane");
+            if !has_sessions && !has_tabs && !has_panes {
+                eprintln!("Error: specify at least one --session, --tab, or --pane");
                 std::process::exit(1);
             }
 
-            if has_workspaces {
-                let ids = resolve_workspace_ids(&db, &workspaces).await?;
-                let path = preset::save_workspace_preset(&db, &data_dir, &name, &ids).await?;
+            if has_sessions {
+                let ids = resolve_session_ids(&db, &sessions).await?;
+                let path = preset::save_session_preset(&db, &data_dir, &name, &ids).await?;
                 if json {
                     println!(
                         "{}",
@@ -159,26 +140,10 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                     );
                 } else {
                     println!(
-                        "{} Preset '{}' saved (workspaces: {})",
+                        "{} Preset '{}' saved (sessions: {})",
                         "✓".green().bold(),
                         name.cyan(),
-                        workspaces.join(", ")
-                    );
-                }
-            } else if has_projects {
-                let ids = resolve_project_ids(&db, &projects).await?;
-                let path = preset::save_project_preset(&db, &data_dir, &name, &ids).await?;
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::json!({"ok": true, "path": path.to_string_lossy()})
-                    );
-                } else {
-                    println!(
-                        "{} Preset '{}' saved (projects: {})",
-                        "✓".green().bold(),
-                        name.cyan(),
-                        projects.join(", ")
+                        sessions.join(", ")
                     );
                 }
             } else if has_tabs {
@@ -227,18 +192,18 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
                 preset::load_preset_file(&data_dir, &source)?
             };
 
-            let workspace_id = preset::load_preset(&db, &addon_manager, &loaded_preset).await?;
+            let session_id = preset::load_preset(&db, &addon_manager, &loaded_preset).await?;
 
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"ok": true, "workspace_id": workspace_id})
+                    serde_json::json!({"ok": true, "session_id": session_id})
                 );
             } else {
                 println!(
-                    "{} Preset loaded as workspace {}",
+                    "{} Preset loaded as session {}",
                     "✓".green().bold(),
-                    workspace_id.to_string().dimmed()
+                    session_id.to_string().dimmed()
                 );
             }
         }
@@ -284,17 +249,17 @@ pub async fn run(cmd: PresetCommand, json: bool) -> anyhow::Result<()> {
         PresetCommand::Import { path } => {
             let loaded = preset::read_preset_file(std::path::Path::new(&path))?;
             let db = crate::db::open_database(&data_dir.join("zem.db")).await?;
-            let workspace_id = preset::load_preset(&db, &addon_manager, &loaded).await?;
+            let session_id = preset::load_preset(&db, &addon_manager, &loaded).await?;
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"ok": true, "workspace_id": workspace_id})
+                    serde_json::json!({"ok": true, "session_id": session_id})
                 );
             } else {
                 println!(
-                    "{} Preset imported and loaded as workspace {}",
+                    "{} Preset imported and loaded as session {}",
                     "✓".green().bold(),
-                    workspace_id.to_string().dimmed()
+                    session_id.to_string().dimmed()
                 );
             }
         }

@@ -7,7 +7,7 @@ interface ActionState {
   tabBarItems: EffectiveActionPosition[]
   loaded: boolean
   lastRefresh: number
-  loadSettings: (workspaceId: number) => Promise<void>
+  loadSettings: () => Promise<void>
   refresh: () => void
 }
 
@@ -18,9 +18,9 @@ export const useActionStore = create<ActionState>((set) => ({
   loaded: false,
   lastRefresh: 0,
 
-  loadSettings: async (workspaceId: number) => {
+  loadSettings: async () => {
     try {
-      const items = await actionApi.getEffectivePositionsFlat(workspaceId)
+      const items = await actionApi.getEffectivePositionsFlat()
       const statusBarLeftItems = items
         .filter(i => i.location === 'statusbar-left')
         .sort((a, b) => a.sort_order - b.sort_order)

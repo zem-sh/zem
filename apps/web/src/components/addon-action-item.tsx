@@ -3,7 +3,6 @@ import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
-import { useConnectionStore } from '@/store/connection-store'
 import { useLayoutStore } from '@/store/layout-store'
 import type { EffectiveActionPosition } from '@/lib/api'
 import { addonApi } from '@/lib/api'
@@ -47,12 +46,11 @@ export function AddonActionItem({ item, size = 'xs' }: {
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const workspaceId = useConnectionStore(s => s.activeWorkspace?.workspaceId)
 
   const loadAddonAction = useCallback(async () => {
     try {
       const { addonApi } = await import('@/lib/api')
-      const action = await addonApi.getAction(item.addon_id, item.item_id, workspaceId)
+      const action = await addonApi.getAction(item.addon_id, item.item_id)
 
       if (action) {
         setStatusData({
@@ -66,7 +64,7 @@ export function AddonActionItem({ item, size = 'xs' }: {
     } finally {
       setLoading(false)
     }
-  }, [item.addon_id, item.item_id, workspaceId])
+  }, [item.addon_id, item.item_id])
 
   useEffect(() => {
     loadAddonAction()
@@ -75,18 +73,14 @@ export function AddonActionItem({ item, size = 'xs' }: {
   useEffect(() => {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
-      // Only react if the event matches our addon+action, and either the event
-      // is global (workspace_id=0) or matches our current workspace.
+      // Only react if the event matches our addon+action.
       if (payload?.addon_id === item.addon_id && payload?.action_id === item.item_id) {
-        const eventWs = payload.workspace_id ?? 0
-        if (eventWs === 0 || eventWs === workspaceId) {
-          loadAddonAction()
-        }
+        loadAddonAction()
       }
     }
     window.addEventListener('addon_action_updated', handler)
     return () => window.removeEventListener('addon_action_updated', handler)
-  }, [item.addon_id, item.item_id, workspaceId, loadAddonAction])
+  }, [item.addon_id, item.item_id, loadAddonAction])
 
   const handleActionResponse = (data: unknown) => {
     const response = data as { open_pane?: string; params?: Record<string, unknown>; focus_pane_id?: number; error?: string } | null

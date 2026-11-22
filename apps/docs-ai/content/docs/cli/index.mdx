@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: Every Zem command — connections, server, workspaces, projects, tasks, addons and more, with --json output.
+description: Every Zem command — connections, server, workspaces, sessions, tasks, addons and more, with --json output.
 icon: Terminal
 ---
 
@@ -33,7 +33,7 @@ zem server user add <username> --role <admin|user|read_only>
 zem server user rm <user>
 ```
 
-## Workspaces & projects
+## Workspaces & sessions
 
 ```bash
 zem workspace create <name> [--base-directory <dir>]
@@ -44,28 +44,28 @@ zem workspace set-base-directory <id> --directory <dir> [--clear]
 zem workspace lock <id>
 zem workspace unlock <id>
 zem workspace focus get [id]
-zem workspace focus set [id] --project <project> [--tab <tab-id>] [--pane <pane-id>]
+zem workspace focus set [id] --session <session> [--tab <tab-id>] [--pane <pane-id>]
 zem workspace user add <id> <user-id> <owner|editor|viewer>
 zem workspace user ls <id>
 zem workspace user rm <id> <user-id>
 
-zem project create <name> --workspace <workspace-id> [--cwd <dir>] [--base-directory <dir>]
-zem project ls
-zem project get <id>
-zem project update --id <id> [--name <name>] [--icon <icon>]
-zem project rm <id>
-zem project clone <id>
+zem session create <name> --workspace <workspace-id> [--cwd <dir>] [--base-directory <dir>]
+zem session ls
+zem session get <id>
+zem session update --id <id> [--name <name>] [--icon <icon>]
+zem session rm <id>
+zem session clone <id>
 ```
 
 ## Tabs, panes & layout
 
 ```bash
-zem tab create -p <project> -n <name> [-i <icon>]
-zem tab ls -p <project>
+zem tab create -p <session> -n <name> [-i <icon>]
+zem tab ls -p <session>
 zem tab update <tab-id> [-n <name>] [-i <icon>] [-p <position>] [--pinned <bool>]
 zem tab delete <tab-id>
 
-zem pane ls --project-id <project-id>   # or --tab-id <tab-id>
+zem pane ls --session-id <session-id>   # or --tab-id <tab-id>
 zem pane create --tab-id <tab-id> --kind <kind> <name>
 zem pane get <id>
 zem pane rm <id>
@@ -74,22 +74,22 @@ zem pane rm <id>
 ## Tasks, environments & variables
 
 ```bash
-zem task ls --project-id <project-id>
-zem task add --project-id <project-id> --name <name> --command <cmd> [--description <desc>]
-zem task run --project-id <project-id> --name <name>
-zem task runs --project-id <project-id> --name <name>
+zem task ls --session-id <session-id>
+zem task add --session-id <session-id> --name <name> --command <cmd> [--description <desc>]
+zem task run --session-id <session-id> --name <name>
+zem task runs --session-id <session-id> --name <name>
 
-zem environment create <project> <name>
-zem environment ls <project>
-zem environment current <project>
-zem environment change <project> <environment-id>
+zem environment create <session> <name>
+zem environment ls <session>
+zem environment current <session>
+zem environment change <session> <environment-id>
 zem environment delete <id>
 
-zem variable ls <project>
-zem variable get <project> <key>
-zem variable set <project> <key> <value> [-e <environment>]
-zem variable remove <project> <key>
-zem variable current <project>
+zem variable ls <session>
+zem variable get <session> <key>
+zem variable set <session> <key> <value> [-e <environment>]
+zem variable remove <session> <key>
+zem variable current <session>
 ```
 
 ## Addons, presets & notifications
@@ -101,7 +101,7 @@ zem addon update <id>
 zem addon uninstall <id> [--force]
 zem addon info <id>
 
-zem preset save --name <name> [--workspace <name>] [--project <name>] [--tab <name>] [--pane <name>]
+zem preset save --name <name> [--workspace <name>] [--session <name>] [--tab <name>] [--pane <name>]
 zem preset load <name-or-path>
 zem preset ls
 zem preset rm <name>
@@ -128,5 +128,5 @@ Append `-j` to any command to get machine-readable output:
 
 ```bash
 zem workspace ls -j
-zem project ls -j
+zem session ls -j
 ```

@@ -1,21 +1,20 @@
 import { useEffect, useState } from 'react'
-import { useConnectionStore, loadWorkspace, loadWorkspaceIntoStore, setupAutoSave } from '@/store/connection-store'
-import { setBaseUrl, getBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
+import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
 
-interface WorkspaceLoaderProps {
+interface ServerLoaderProps {
   children: React.ReactNode
   /** Run server-dependent bootstrap after the API base URL and user UUID are set. */
   onServerReady?: (server: import('@/store/connection-store').ServerConfig) => Promise<boolean>
 }
 
 /**
- * Handles server health checks, workspace loading, and auto-save setup.
- * Renders nothing until the workspace is ready.
+ * Handles server health checks, focus restoration, and auto-save setup.
+ * Renders nothing until the server connection is ready.
  */
-export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProps) {
+export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const [ready, setReady] = useState(false)
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const activeServerId = useConnectionStore(s => s.activeServerId)
   const activeServer = useConnectionStore(s => s.getActiveServer())
 
@@ -24,13 +23,12 @@ export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProp
     let cleanup: (() => void) | undefined
     void (async () => {
       const selectedServer = useConnectionStore.getState().getActiveServer()
-      const currentWorkspace = useConnectionStore.getState().activeWorkspace
-      if (!selectedServer || !currentWorkspace) {
+      if (!selectedServer) {
         if (!cancelled) setReady(true)
         return
       }
 
-      // Check server health before loading workspace
+      // Check server health before loading anything else
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 3000)
@@ -68,12 +66,12 @@ export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProp
 
       if (cancelled) return
       try {
-        const saved = await loadWorkspace()
+        const saved = await loadFocus()
         if (!cancelled && saved) {
-          await loadWorkspaceIntoStore(saved)
+          await loadFocusIntoStore(saved)
         }
       } catch {
-        // Ignore workspace load errors when no server is connected
+        // Ignore focus load errors when no server is connected
       }
 
       if (!cancelled) {
@@ -86,7 +84,7 @@ export function WorkspaceLoader({ children, onServerReady }: WorkspaceLoaderProp
       cancelled = true
       cleanup?.()
     }
-  }, [activeServerId, activeServer?.address, activeServer?.uuid, activeWorkspace?.workspaceId, onServerReady])
+  }, [activeServerId, activeServer?.address, activeServer?.uuid, onServerReady])
 
   useEffect(() => {
     if (!ready) return

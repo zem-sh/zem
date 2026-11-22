@@ -17,7 +17,7 @@ pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 pub struct OperationRequest<'a> {
     pub pane_id: i32,
     pub pane: &'a str,
-    /// The resolved project working directory for the pane (pane → tab → project).
+    /// The resolved session working directory for the pane (pane → tab → session).
     pub cwd: &'a str,
     /// The request payload parsed as JSON, or `null` when not valid JSON.
     pub payload: &'a serde_json::Value,
@@ -188,7 +188,7 @@ impl Event {
 // Pane
 // ---------------------------------------------------------------------------
 
-/// A pane type that can be created in a project.
+/// A pane type that can be created in a session.
 pub struct Pane {
     pub name: String,
     /// Default icon shown for new panes of this kind, in the same format the

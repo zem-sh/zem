@@ -88,7 +88,7 @@ pub async fn push_notification(
         .await?;
 
     let event_payload = serde_json::json!({ "notification_id": notif.id });
-    ctx.broadcast_event("notification_pushed", &event_payload, None);
+    ctx.broadcast_event("notification_pushed", &event_payload);
 
     tracing::info!(
         notification_id = notif.id,
@@ -134,7 +134,7 @@ pub async fn remove_notification(
     ctx.db.remove_notification(id).await?;
 
     let event_payload = serde_json::json!({ "notification_id": id });
-    ctx.broadcast_event("notification_removed", &event_payload, None);
+    ctx.broadcast_event("notification_removed", &event_payload);
 
     Ok(StatusCode::NO_CONTENT)
 }

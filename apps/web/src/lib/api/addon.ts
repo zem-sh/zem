@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup, ActionWorkspaceOverride } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup } from './types'
 
 export const addonApi = {
   listInstalled: async () => {
@@ -22,23 +22,17 @@ export const addonApi = {
     return res.data
   },
 
-  getAction: async (addonId: string, actionId: string, workspaceId?: number) => {
-    const qs = workspaceId ? `?workspace_id=${workspaceId}` : ''
-    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}${qs}`)
+  getAction: async (addonId: string, actionId: string) => {
+    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}`)
     return res.data
   },
 
   execute: async (addonId: string, actionId: string, params: Record<string, unknown> = {}, paneId?: number) => {
-    const [{ useConnectionStore }, { useLayoutStore }] = await Promise.all([
-      import('@/store/connection-store'),
-      import('@/store/layout-store'),
-    ])
-    const workspaceId = useConnectionStore.getState().activeWorkspace?.workspaceId ?? null
+    const { useLayoutStore } = await import('@/store/layout-store')
     const focusedPaneId = useLayoutStore.getState().focusedPaneId
     const res = await apiPost<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}/execute`, {
       params: JSON.stringify(params),
       pane_id: paneId ?? focusedPaneId ?? null,
-      workspace_id: workspaceId,
     })
     const data = res.data
     return {
@@ -48,9 +42,8 @@ export const addonApi = {
     }
   },
 
-  getAllActions: async (workspaceId?: number) => {
-    const qs = workspaceId ? `?workspace_id=${workspaceId}` : ''
-    const res = await apiFetch<{ data: Record<string, any[]> }>(`/api/addon/actions${qs}`)
+  getAllActions: async () => {
+    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/actions')
     return res.data
   },
 
@@ -93,17 +86,13 @@ export const actionApi = {
     await apiPut('/api/addon/actions/positions', { positions })
   },
 
-  getEffectivePositions: async (workspaceId: number) => {
-    const res = await apiFetch<{ data: EffectiveActionPositionGroup[] }>(`/api/addon/actions/positions/${workspaceId}`)
+  getEffectivePositions: async () => {
+    const res = await apiFetch<{ data: EffectiveActionPositionGroup[] }>('/api/addon/actions/positions/effective')
     return res.data
   },
 
-  getEffectivePositionsFlat: async (workspaceId: number) => {
-    const groups = await actionApi.getEffectivePositions(workspaceId)
+  getEffectivePositionsFlat: async () => {
+    const groups = await actionApi.getEffectivePositions()
     return groups.flatMap(g => g.actions)
-  },
-
-  updateWorkspaceOverrides: async (workspaceId: number, overrides: ActionWorkspaceOverride[]) => {
-    await apiPut(`/api/addon/actions/positions/${workspaceId}/overrides`, { overrides })
   },
 }

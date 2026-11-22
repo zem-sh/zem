@@ -5,7 +5,7 @@ icon: Server
 ---
 
 Zem is a **headless server**. It runs as a single Rust process and exposes everything —
-workspaces, projects, panes, tasks and addons — through a clean REST + WebSocket API. The web
+workspaces, sessions, panes, tasks and addons — through a clean REST + WebSocket API. The web
 client, the desktop app and the CLI all talk to the same server.
 
 ## Install
@@ -30,9 +30,9 @@ That's it. The server:
 - listens on `127.0.0.1:50051` by default (override with `--host` / `--port`),
 - stores its data in `~/.zem` (override with `--dir`),
 - creates a default `local` user (role: admin), a `local` connection, and a default workspace +
-  project on first start.
+  session on first start.
 
-The default workspace starts with a project whose first tab is created automatically, so you land
+The default workspace starts with a session whose first tab is created automatically, so you land
 on something to work with immediately.
 
 ## Connect
@@ -63,12 +63,12 @@ client, the desktop app and the CLI.
 # create a workspace with a base directory
 zem workspace create my-app --base-directory ~/code/my-app
 
-# create a project inside it (workspace id from `zem workspace ls`)
-zem project create my-app --workspace <workspace-id>
+# create a session inside it (workspace id from `zem workspace ls`)
+zem session create my-app --workspace <workspace-id>
 
 # run a task
-zem task add --project-id <project-id> --name build --command "cargo build"
-zem task run --project-id <project-id> --name build
+zem task add --session-id <session-id> --name build --command "cargo build"
+zem task run --session-id <session-id> --name build
 ```
 
 ## What's next

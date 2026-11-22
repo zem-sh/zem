@@ -186,14 +186,6 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         let addr = format!("{}:{}", host, port);
         let _ = super::connection::add_server("local", &addr, &user.uuid);
         tracing::info!("Created default connection 'local' -> {}", addr);
-
-        // Create default workspace
-        let workspace = database.ensure_default_workspace(&user.uuid).await?;
-        tracing::info!(
-            "Created default workspace: {} (id: {})",
-            workspace.name,
-            workspace.id
-        );
     }
 
     let db = Arc::new(database);
@@ -305,27 +297,26 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         .fire_app_event("server_started", &serde_json::json!({}))
         .await;
 
-    // Notify addons about the focused project's CWD so they can update statuses.
-    // Use the fully resolved CWD (project cwd → base_directory → workspace
-    // base_directory) so addons see the same directory the file watcher uses.
-    if let Ok(workspaces) = db.list_workspaces().await {
-        if let Some(ws) = workspaces.first() {
-            if let Some(project_id) = ws.focused_project_id {
-                if let Some(cwd) = crate::api::helpers::resolve_project_cwd(&db, project_id).await {
-                    if !cwd.is_empty() {
-                        addon_manager
-                            .fire_app_event(
-                                "cwd_changed",
-                                &serde_json::json!({
-                                    "pane_id": 0,
-                                    "cwd": cwd,
-                                    "workspace_id": ws.id,
-                                    "project_id": project_id,
-                                }),
-                            )
-                            .await;
-                    }
-                }
+    // Notify addons about the focused session's CWD so they can update statuses.
+    let focused_session_id: Option<i32> = db
+        .get_setting("focused_session_id")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok());
+    if let Some(session_id) = focused_session_id {
+        if let Some(cwd) = crate::api::helpers::resolve_session_cwd(&db, session_id).await {
+            if !cwd.is_empty() {
+                addon_manager
+                    .fire_app_event(
+                        "cwd_changed",
+                        &serde_json::json!({
+                            "pane_id": 0,
+                            "cwd": cwd,
+                            "session_id": session_id,
+                        }),
+                    )
+                    .await;
             }
         }
     }

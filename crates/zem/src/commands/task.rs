@@ -9,18 +9,18 @@ pub enum TaskCommand {
     /// List tasks
     Ls {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
     },
     /// Get task details
     Get {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
     },
     /// Add a new task
     Add {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
         script: String,
         #[arg(long)]
@@ -29,7 +29,7 @@ pub enum TaskCommand {
     /// Update a task
     Update {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
         #[arg(long)]
         script: Option<String>,
@@ -37,19 +37,19 @@ pub enum TaskCommand {
     /// Remove a task
     Rm {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
     },
     /// Run a task
     Run {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
     },
     /// List task runs
     Runs {
         #[arg(long, short = 'p')]
-        project_id: i32,
+        session_id: i32,
         name: String,
     },
 }
@@ -58,9 +58,9 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
     let (client, url) = api_client("local")?;
 
     match cmd {
-        TaskCommand::Ls { project_id } => {
+        TaskCommand::Ls { session_id } => {
             let resp = client
-                .get(format!("{}/api/task?pid={}", url, project_id))
+                .get(format!("{}/api/task?pid={}", url, session_id))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -90,9 +90,9 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
             table.print();
         }
 
-        TaskCommand::Get { project_id, name } => {
+        TaskCommand::Get { session_id, name } => {
             let resp = client
-                .get(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+                .get(format!("{}/api/task?pid={}&name={}", url, session_id, name))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -113,13 +113,13 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TaskCommand::Add {
-            project_id,
+            session_id,
             name,
             script,
             description,
         } => {
             let resp = client.post(format!("{}/api/task", url))
-                .json(&serde_json::json!({ "project_id": project_id, "name": name, "script": script, "description": description }))
+                .json(&serde_json::json!({ "session_id": session_id, "name": name, "script": script, "description": description }))
                 .send().await?;
             let body: serde_json::Value = resp.json().await?;
 
@@ -132,12 +132,12 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TaskCommand::Update {
-            project_id,
+            session_id,
             name,
             script,
         } => {
             let resp = client
-                .put(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+                .put(format!("{}/api/task?pid={}&name={}", url, session_id, name))
                 .json(&serde_json::json!({ "script": script }))
                 .send()
                 .await?;
@@ -151,9 +151,9 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
             println!("{} Task '{}' updated", "✓".green().bold(), name.cyan());
         }
 
-        TaskCommand::Rm { project_id, name } => {
+        TaskCommand::Rm { session_id, name } => {
             client
-                .delete(format!("{}/api/task?pid={}&name={}", url, project_id, name))
+                .delete(format!("{}/api/task?pid={}&name={}", url, session_id, name))
                 .send()
                 .await?;
             if json {
@@ -166,11 +166,11 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
             println!("{} Task '{}' removed", "✓".green().bold(), name.cyan());
         }
 
-        TaskCommand::Run { project_id, name } => {
+        TaskCommand::Run { session_id, name } => {
             let resp = client
                 .post(format!(
                     "{}/api/task/run?pid={}&name={}",
-                    url, project_id, name
+                    url, session_id, name
                 ))
                 .json(&serde_json::json!({ "user_id": "" }))
                 .send()
@@ -206,11 +206,11 @@ pub async fn run(cmd: TaskCommand, json: bool) -> anyhow::Result<()> {
             }
         }
 
-        TaskCommand::Runs { project_id, name } => {
+        TaskCommand::Runs { session_id, name } => {
             let resp = client
                 .get(format!(
                     "{}/api/task/runs?pid={}&name={}",
-                    url, project_id, name
+                    url, session_id, name
                 ))
                 .send()
                 .await?;

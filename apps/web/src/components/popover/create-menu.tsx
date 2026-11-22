@@ -16,9 +16,11 @@ import { Kbd } from '@/components/ui/kbd'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { createProject, useCreateTab } from '@/lib/queries'
-import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
-import { File, FilePlus, Plus, Layout } from '@mynaui/icons-react'
+import { useConnectionStore } from '@/store/connection-store'
+import { useCreateTab } from '@/lib/queries'
+import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
+import { ServerDialog } from '@/components/dialog/server-dialog'
+import { File, Plus, Layout, Servers } from '@mynaui/icons-react'
 
 export function CreateMenu({ size = 'icon-lg', className, icon }: {
   size?: 'icon-sm' | 'icon-lg'
@@ -28,26 +30,23 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
   icon?: ReactNode
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [serverDialogOpen, setServerDialogOpen] = useState(false)
   const createTab = useCreateTab()
 
-  const projects = useLayoutStore(s => s.projects)
+  const sessions = useLayoutStore(s => s.sessions)
   const focusedWs = useLayoutStore(s => s.focusedWs)
   const presets = useLaunchPresetStore(s => s.presets)
 
-  const project = projects[focusedWs]
-  const activeTab = project?.tabs.find(t => t.id === (project.focusedTabId ?? project.tabs[0]?.id)) ?? project?.tabs[0]
-  const defaultProjectName = `Untitled ${projects.length + 1}`
+  const session = sessions[focusedWs]
+  const activeTab = session?.tabs.find(t => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ?? session?.tabs[0]
+  const defaultSessionName = `Untitled ${sessions.length + 1}`
   const allPanes = useRegisteredPanes()
 
-  const handleQuickProject = useCallback(async () => {
-    await createProject(defaultProjectName)
-  }, [defaultProjectName])
-
   const handleNewTab = useCallback(async () => {
-    if (!project) return
-    const tab = await createTab.mutateAsync({ projectId: project.id, name: 'New Tab' })
+    if (!session) return
+    const tab = await createTab.mutateAsync({ sessionId: session.id, name: 'New Tab' })
     useLayoutStore.getState().selectTab(tab.id)
-  }, [project, createTab])
+  }, [session, createTab])
 
   const handleNewPane = useCallback((kind: string) => {
     window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind } }))
@@ -70,15 +69,15 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
           <DropdownMenuItem onClick={() => setDialogOpen(true)}>
             <File className="size-3.5 shrink-0" />
-            <span className="flex-1">New Project...</span>
+            <span className="flex-1">New Session...</span>
             <Kbd>⌘⇧N</Kbd>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleQuickProject}>
-            <FilePlus className="size-3.5 shrink-0" />
-            <span>Quick Project</span>
+          <DropdownMenuItem onClick={() => setServerDialogOpen(true)}>
+            <Servers className="size-3.5 shrink-0" />
+            <span>New Server...</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handleNewTab} disabled={!project}>
+          <DropdownMenuItem onClick={handleNewTab} disabled={!session}>
             <Plus className="size-3.5 shrink-0" />
             <span>New Tab</span>
           </DropdownMenuItem>
@@ -120,11 +119,12 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <CreateProjectDialog
+      <CreateSessionDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        defaultName={defaultProjectName}
+        defaultName={defaultSessionName}
       />
+      <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
     </>
   )
 }

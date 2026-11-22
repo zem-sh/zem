@@ -8,7 +8,7 @@ pub mod logs;
 pub mod notification;
 pub mod pane;
 pub mod preset;
-pub mod project;
+pub mod session;
 pub mod server_user;
 pub mod start;
 pub mod status;
@@ -17,7 +17,6 @@ pub mod tab;
 pub mod task;
 pub mod user;
 pub mod variable;
-pub mod workspace;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -30,7 +29,7 @@ use crate::constant::paths::{get_pid_file, get_server_info_file};
 #[derive(Parser)]
 #[command(
     name = "zem",
-    about = "Zem - Remote project management system",
+    about = "Zem - Remote session management system",
     version
 )]
 pub struct Args {
@@ -59,16 +58,10 @@ pub enum Commands {
         command: ServerCommand,
     },
 
-    /// Workspace management
-    Workspace {
+    /// Session management
+    Session {
         #[command(subcommand)]
-        command: workspace::WorkspaceCommand,
-    },
-
-    /// Project management
-    Project {
-        #[command(subcommand)]
-        command: project::ProjectCommand,
+        command: session::SessionCommand,
     },
 
     /// Notification management
@@ -291,12 +284,11 @@ pub fn run() -> Result<()> {
 
     // For commands that need server connection, resolve connection config
     let connection_name = match &args.command {
-        Commands::Project { command } => match command {
-            project::ProjectCommand::Ls { connection, .. } => connection.clone(),
-            project::ProjectCommand::Create { connection, .. } => connection.clone(),
+        Commands::Session { command } => match command {
+            session::SessionCommand::Ls { connection, .. } => connection.clone(),
+            session::SessionCommand::Create { connection, .. } => connection.clone(),
             _ => connection::get_focused_connection(),
         },
-        Commands::Workspace { .. } => connection::get_focused_connection(),
         Commands::Notification { .. } => connection::get_focused_connection(),
         Commands::Addon { .. } => connection::get_focused_connection(),
         Commands::Event { .. } => connection::get_focused_connection(),
@@ -315,8 +307,7 @@ pub fn run() -> Result<()> {
     let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
     rt.block_on(async {
         match &args.command {
-            Commands::Project { command } => project::run(command.clone(), args.json).await,
-            Commands::Workspace { command } => workspace::run(command.clone(), args.json).await,
+            Commands::Session { command } => session::run(command.clone(), args.json).await,
             Commands::Notification { command } => {
                 notification::run(command.clone(), args.json).await
             }

@@ -22,7 +22,7 @@ impl Default for TaskSchedule {
 
 #[derive(Debug, Clone)]
 pub struct ScheduledTask {
-    pub project_id: i32,
+    pub session_id: i32,
     pub name: String,
     pub schedule: TaskSchedule,
     pub schedule_user_id: String,
@@ -62,7 +62,7 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct TaskRun {
     pub id: i32,
-    pub project_id: i32,
+    pub session_id: i32,
     pub task_name: String,
     pub status: String,
     pub exit_code: Option<i32>,

@@ -6,7 +6,7 @@
 -- Foreign keys are ON on every connection and migrations run inside a
 -- transaction (PRAGMA foreign_keys cannot be toggled in-transaction), so
 -- dropping `panes` cascades `pane_collections` rows and nulls
--- `workspaces.focused_pane_id`. Both are backed up and restored below.
+-- (pane focus now lives on tabs; no workspace rows to preserve.)
 
 CREATE TABLE panes_new (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,6 +39,9 @@ SELECT
     position, column_idx, row_idx, extra, collection, pinned, created_at, updated_at
 FROM panes;
 
+DROP TABLE panes;
+ALTER TABLE panes_new RENAME TO panes;
+
 -- Back up rows the panes drop would cascade/null out.
 CREATE TABLE pane_collections_backup (
     pane_id INTEGER,
@@ -47,29 +50,6 @@ CREATE TABLE pane_collections_backup (
 INSERT INTO pane_collections_backup (pane_id, collection_id)
     SELECT pane_id, collection_id FROM pane_collections;
 
-CREATE TABLE workspaces_focus_backup (
-    workspace_id INTEGER PRIMARY KEY,
-    focused_pane_id INTEGER
-);
-INSERT INTO workspaces_focus_backup (workspace_id, focused_pane_id)
-    SELECT id, focused_pane_id FROM workspaces WHERE focused_pane_id IS NOT NULL;
-
-DROP TABLE panes;
-ALTER TABLE panes_new RENAME TO panes;
-
--- Restore.
-INSERT INTO pane_collections (pane_id, collection_id)
-    SELECT pane_id, collection_id FROM pane_collections_backup;
-DROP TABLE pane_collections_backup;
-
-UPDATE workspaces
-SET focused_pane_id = (
-    SELECT b.focused_pane_id
-    FROM workspaces_focus_backup b
-    WHERE b.workspace_id = workspaces.id
-)
-WHERE id IN (SELECT workspace_id FROM workspaces_focus_backup);
-DROP TABLE workspaces_focus_backup;
 
 -- The DROP removed the AUTOINCREMENT sequence row for panes; restore it from
 -- the copied rows so ids stay monotonic (never reused after a delete).

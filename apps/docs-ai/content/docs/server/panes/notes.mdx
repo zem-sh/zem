@@ -12,12 +12,12 @@ import { PaneImage } from '@/components/pane-image';
 
 ## Features
 
-- **Markdown notes** stored in the database by default (an optional `storage: "disk"` mode writes Markdown files into the project directory).
+- **Markdown notes** stored in the database by default (an optional `storage: "disk"` mode writes Markdown files into the session directory).
 - **Vim editing** — the editor is built around Vim keybindings.
 - **Notes collection** — a pane joins the `Notes` collection exactly while a note is open in it.
 - **Dynamic titles** — the pane header shows the open note's name; closing it falls back to the pane kind, while the last meaningful note name is preserved for command-palette discovery.
-- **Open Note picker** — the `open_note` action surfaces every saved note (scoped per workspace/project) in the command palette and as a status-bar dropdown; executing it opens a notes pane focused on that note.
-- **Context-aware** — the `context` query echoes the pane's cwd, workspace and project so the pane always knows its scope.
+- **Open Note picker** — the `open_note` action surfaces every saved note (scoped per workspace/session) in the command palette and as a status-bar dropdown; executing it opens a notes pane focused on that note.
+- **Context-aware** — the `context` query echoes the pane's cwd, workspace and session so the pane always knows its scope.
 
 <PaneImage label="Notes collection" />
 
@@ -25,7 +25,7 @@ import { PaneImage } from '@/components/pane-image';
 
 | Query | Returns |
 | --- | --- |
-| `context` | `cwd`, `pane_id`, `workspace_id`, `project_id` |
+| `context` | `cwd`, `pane_id`, `workspace_id`, `session_id` |
 | `list_notes` | Notes for the scope (`database` or `disk` storage) |
 | `read_note` | A single note's content |
 

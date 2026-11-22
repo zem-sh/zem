@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { addonQuery } from '@/lib/api-client'
-import { projectApi } from '@/lib/api'
-import { updateProject } from '@/lib/queries'
+import { sessionApi } from '@/lib/api'
+import { updateSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Search, Folder, Check, X } from 'lucide-react'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
@@ -16,13 +16,13 @@ interface DirHit {
 }
 
 interface DirectoryTabProps {
-  projectId: number
+  sessionId: number
   currentCwd: string | null
   resolvedCwd: string | null
   onResolvedCwdChange?: (resolvedCwd: string | null) => void
 }
 
-export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwdChange }: DirectoryTabProps) {
+export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwdChange }: DirectoryTabProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<DirHit[]>([])
   const [isSearching, setIsSearching] = useState(false)
@@ -30,7 +30,7 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
   const [showDropdown, setShowDropdown] = useState(false)
   const [saving, setSaving] = useState(false)
   // The authoritative current directory. Tracks the prop (set when the dialog
-  // opens) and is refreshed live whenever `project_cwd_changed` fires.
+  // opens) and is refreshed live whenever `session_cwd_changed` fires.
   const [liveCwd, setLiveCwd] = useState<string | null>(currentCwd)
   const dirDropdownRef = useRef<HTMLDivElement>(null)
   const inputContainerRef = useRef<HTMLDivElement>(null)
@@ -43,11 +43,11 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
     setSelectedPath(currentCwd)
   }, [currentCwd])
 
-  // Refetch the project and re-sync the displayed directory, search box, and
-  // resolved-cwd callback. Shared by the live `project_cwd_changed` listener
+  // Refetch the session and re-sync the displayed directory, search box, and
+  // resolved-cwd callback. Shared by the live `session_cwd_changed` listener
   // and by `handleClear` so the two paths can't drift.
   const syncFromServer = async () => {
-    const p = await projectApi.get(projectId)
+    const p = await sessionApi.get(sessionId)
     setLiveCwd(p.cwd ?? null)
     setSelectedPath(p.cwd ?? null)
     onResolvedCwdChange?.(p.resolved_cwd ?? null)
@@ -58,14 +58,14 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
   useEffect(() => {
     const handler = async (e: Event) => {
       const payload = (e as CustomEvent).detail
-      if (!payload || payload.project_id !== projectId) return
+      if (!payload || payload.session_id !== sessionId) return
       try {
         await syncFromServer()
       } catch { /* keep current state on failure */ }
     }
-    window.addEventListener('project_cwd_changed', handler)
-    return () => window.removeEventListener('project_cwd_changed', handler)
-  }, [projectId])
+    window.addEventListener('session_cwd_changed', handler)
+    return () => window.removeEventListener('session_cwd_changed', handler)
+  }, [sessionId])
 
   useEffect(() => {
     return () => {
@@ -133,7 +133,7 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
   const handleSave = async () => {
     setSaving(true)
     try {
-      await updateProject(projectId, undefined, selectedPath || undefined)
+      await updateSession(sessionId, undefined, selectedPath || undefined)
     } finally {
       setSaving(false)
     }
@@ -143,11 +143,11 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
   // persists the cleared state (a `undefined` cwd is dropped from the request
   // and would leave the current directory unchanged). Re-sync from the server
   // so the auto directory (temp cwd / base) is shown, mirroring the live
-  // `project_cwd_changed` handler.
+  // `session_cwd_changed` handler.
   const handleClear = async () => {
     setSaving(true)
     try {
-      await updateProject(projectId, undefined, '')
+      await updateSession(sessionId, undefined, '')
       await syncFromServer()
       setShowDropdown(false)
     } finally {
@@ -166,7 +166,7 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
   return (
     <DialogSection
       title="DIRECTORY"
-      description="New panes start here; otherwise Zem uses the last terminal directory or workspace base directory."
+      description="New panes start here; otherwise Zem uses the last terminal directory."
       actions={
         <>
           <Button onClick={handleClear} variant="ghost" disabled={(!selectedPath && !liveCwd) || saving}>
@@ -183,7 +183,7 @@ export function DirectoryTab({ projectId, currentCwd, resolvedCwd, onResolvedCwd
         description="The directory new panes start in"
       >
         <span className="text-xs font-mono text-foreground truncate max-w-[300px]">
-          {liveCwd || (resolvedCwd ? `${resolvedCwd} (auto)` : '(not set — uses workspace base)')}
+          {liveCwd || (resolvedCwd ? `${resolvedCwd} (auto)` : '(not set)')}
         </span>
       </DialogRow>
 

@@ -68,7 +68,7 @@ pub async fn run(ctx: Arc<AppContext>) {
                 let _permit = permit;
                 tokio::spawn(async move { while rx.recv().await.is_some() {} });
                 if let Err(error) = runner
-                    .run_task(&db, task.project_id, &task.name, &task.schedule_user_id, tx)
+                    .run_task(&db, task.session_id, &task.name, &task.schedule_user_id, tx)
                     .await
                 {
                     tracing::error!(task = %task.name, "scheduled task failed: {error:#}");

@@ -6,10 +6,10 @@ use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum PaneCommand {
-    /// List panes in a project or tab
+    /// List panes in a session or tab
     Ls {
         #[arg(long, short = 'p')]
-        project_id: Option<i32>,
+        session_id: Option<i32>,
         #[arg(long, short = 't')]
         tab_id: Option<i32>,
     },
@@ -32,19 +32,19 @@ pub async fn run(cmd: PaneCommand, json: bool) -> anyhow::Result<()> {
     let (client, url) = api_client("local")?;
 
     match cmd {
-        PaneCommand::Ls { project_id, tab_id } => {
+        PaneCommand::Ls { session_id, tab_id } => {
             let resp = if let Some(tid) = tab_id {
                 client
                     .get(format!("{}/api/pane?tid={}", url, tid))
                     .send()
                     .await?
-            } else if let Some(pid) = project_id {
+            } else if let Some(pid) = session_id {
                 client
                     .get(format!("{}/api/pane?pid={}", url, pid))
                     .send()
                     .await?
             } else {
-                anyhow::bail!("must specify either --project-id or --tab-id");
+                anyhow::bail!("must specify either --session-id or --tab-id");
             };
 
             let body: serde_json::Value = resp.json().await?;

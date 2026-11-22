@@ -14,7 +14,7 @@
  *
  * The extension module follows a small convention: it exports optional
  * dependency setters (`setAddonApi`, `setServerUrl`, `setUserUuid`,
- * `setWorkspaceId`, `setTokenProvider`, `setConfigHelpers`, `useTerminalSettings`)
+ * `setTokenProvider`, `setConfigHelpers`, `useTerminalSettings`)
  * and a `register()` function that self-registers its PaneDescriptors into the
  * shared paneRegistry. The app never imports a pane package directly.
  */
@@ -39,7 +39,6 @@ interface RuntimeDeps {
   tokenProvider?: (kind: string, resourceId?: number) => Promise<string>
   serverUrl?: string
   userUuid?: string
-  workspaceId?: number | null
   configHelpers?: {
     update: (section: string, key: string, value: unknown) => void
     get: () => { terminal: Record<string, unknown> }
@@ -88,11 +87,6 @@ export function setPaneUserUuid(uuid: string): void {
   applyToModules('setUserUuid', uuid)
 }
 
-export function setPaneWorkspaceId(workspaceId: number | null): void {
-  deps.workspaceId = workspaceId
-  applyToModules('setWorkspaceId', workspaceId)
-}
-
 export function setPaneConfigHelpers(
   update: (section: string, key: string, value: unknown) => void,
   get: () => { terminal: Record<string, unknown> },
@@ -119,7 +113,6 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
   if (deps.tokenProvider) (m.setTokenProvider as ((t: (k: string, r?: number) => Promise<string>) => void) | undefined)?.(deps.tokenProvider)
   if (deps.serverUrl !== undefined) (m.setServerUrl as ((u: string) => void) | undefined)?.(deps.serverUrl)
   if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
-  if (deps.workspaceId !== undefined) (m.setWorkspaceId as ((w: number | null) => void) | undefined)?.(deps.workspaceId)
   if (deps.configHelpers) {
     ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown> }) => void) | undefined)?.(
       deps.configHelpers.update,

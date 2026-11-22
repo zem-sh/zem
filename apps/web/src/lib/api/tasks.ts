@@ -2,25 +2,25 @@ import { apiFetch, apiPost, apiDelete } from '../api-client'
 import type { Task, TaskMeta, TaskRun, RunTaskResponse, TaskSchedule } from './types'
 
 export const tasksApi = {
-  list: async (projectId: number) => {
-    const res = await apiFetch<{ data: { items: TaskMeta[] } }>(`/api/task?pid=${projectId}`)
+  list: async (sessionId: number) => {
+    const res = await apiFetch<{ data: { items: TaskMeta[] } }>(`/api/task?pid=${sessionId}`)
     return res.data.items
   },
 
-  getOutput: async (projectId: number, name: string) => {
-    const res = await apiFetch<{ data: string }>(`/api/task/${encodeURIComponent(name)}/output?pid=${projectId}`)
+  getOutput: async (sessionId: number, name: string) => {
+    const res = await apiFetch<{ data: string }>(`/api/task/${encodeURIComponent(name)}/output?pid=${sessionId}`)
     return res.data
   },
 
-  add: async (projectId: number, name: string, script: string, description?: string, depends?: string[], schedule?: TaskSchedule) => {
+  add: async (sessionId: number, name: string, script: string, description?: string, depends?: string[], schedule?: TaskSchedule) => {
     const res = await apiPost<{ data: Task }>('/api/task', {
-      project_id: projectId, name, script, description, depends: depends ?? [], schedule: schedule ?? { type: 'manual' },
+      session_id: sessionId, name, script, description, depends: depends ?? [], schedule: schedule ?? { type: 'manual' },
     })
     return res.data
   },
 
-  listRuns: async (projectId: number) => {
-    const res = await apiFetch<{ data: { items: TaskRun[] } }>(`/api/task/runs?pid=${projectId}`)
+  listRuns: async (sessionId: number) => {
+    const res = await apiFetch<{ data: { items: TaskRun[] } }>(`/api/task/runs?pid=${sessionId}`)
     return res.data.items
   },
 
@@ -29,11 +29,11 @@ export const tasksApi = {
     return res.data
   },
 
-  run: async (projectId: number, name: string) => {
-    const res = await apiPost<{ data: RunTaskResponse }>(`/api/task/run?pid=${projectId}&name=${encodeURIComponent(name)}`, { user_id: '' })
+  run: async (sessionId: number, name: string) => {
+    const res = await apiPost<{ data: RunTaskResponse }>(`/api/task/run?pid=${sessionId}&name=${encodeURIComponent(name)}`, { user_id: '' })
     return { exitCode: res.data.exit_code, output: res.data.output, runId: res.data.run_id }
   },
 
-  remove: async (projectId: number, name: string) =>
-    apiDelete(`/api/task?pid=${projectId}&name=${encodeURIComponent(name)}`),
+  remove: async (sessionId: number, name: string) =>
+    apiDelete(`/api/task?pid=${sessionId}&name=${encodeURIComponent(name)}`),
 }

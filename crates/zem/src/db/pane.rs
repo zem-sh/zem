@@ -5,14 +5,13 @@ use sqlx::Row;
 use super::{pane_from_row, pane_meta_from_row, Database};
 
 /// Minimal pane fields needed for a live `pane_updated` broadcast. Resolving
-/// the workspace in the same query avoids the pane → tab → project round-trip
+/// the workspace in the same query avoids the pane → tab → session round-trip
 /// chain that previously ran on every status/extra change.
 pub struct PaneSummary {
     pub id: i32,
     pub tab_id: i32,
     pub kind: String,
     pub name: String,
-    pub workspace_id: Option<i32>,
 }
 
 impl Database {
@@ -88,10 +87,8 @@ impl Database {
     /// `pane_updated` broadcast path.
     pub async fn get_pane_summary(&self, id: i32) -> Result<Option<PaneSummary>> {
         let row = sqlx::query(
-            "SELECT p.id, p.tab_id, p.kind, p.name, pr.workspace_id \
+            "SELECT p.id, p.tab_id, p.kind, p.name \
              FROM panes p \
-             LEFT JOIN tabs t ON t.id = p.tab_id \
-             LEFT JOIN projects pr ON pr.id = t.project_id \
              WHERE p.id = ?1",
         )
         .bind(id)
@@ -102,13 +99,12 @@ impl Database {
             tab_id: row.get("tab_id"),
             kind: row.get("kind"),
             name: row.get("name"),
-            workspace_id: row.get("workspace_id"),
         }))
     }
 
-    pub async fn list_panes(&self, project_id: i32) -> Result<Vec<Pane>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
-            .bind(project_id)
+    pub async fn list_panes(&self, session_id: i32) -> Result<Vec<Pane>> {
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.session_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
+            .bind(session_id)
             .fetch_all(&self.pool)
             .await?;
         let mut panes = Vec::new();
@@ -130,9 +126,9 @@ impl Database {
         Ok(panes)
     }
 
-    pub async fn list_pane_meta(&self, project_id: i32) -> Result<Vec<PaneMeta>> {
-        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.project_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
-            .bind(project_id)
+    pub async fn list_pane_meta(&self, session_id: i32) -> Result<Vec<PaneMeta>> {
+        let rows = sqlx::query("SELECT p.id, p.tab_id, p.kind, p.name, p.icon, p.description, p.cwd, p.status, p.width, p.height, p.position, p.row_idx, p.column_id, p.extra, p.collection, p.pinned, p.created_at, p.updated_at, p.temp_name, p.temp_icon FROM panes p JOIN tabs t ON p.tab_id = t.id WHERE t.session_id = ?1 ORDER BY COALESCE((SELECT position FROM columns WHERE columns.id = p.column_id), 999999), p.row_idx")
+            .bind(session_id)
             .fetch_all(&self.pool)
             .await?;
         let mut panes = Vec::new();
@@ -168,7 +164,7 @@ impl Database {
         Ok(())
     }
 
-    /// Move a pane to another tab in the same project. The pane is removed
+    /// Move a pane to another tab in the same session. The pane is removed
     /// from its source layout (its column is compacted and dropped when empty)
     /// and appended to the target tab's rightmost column, creating a column
     /// when the tab is empty. Returns `(source_tab_id, target_tab_id)`.
@@ -198,21 +194,21 @@ impl Database {
             return Ok((source_tab_id, target_tab_id));
         }
 
-        // Tabs are siblings within a project — a pane can only move between
-        // tabs of the same project.
-        let source_project: i32 = sqlx::query_scalar("SELECT project_id FROM tabs WHERE id = ?1")
+        // Tabs are siblings within a session — a pane can only move between
+        // tabs of the same session.
+        let source_session: i32 = sqlx::query_scalar("SELECT session_id FROM tabs WHERE id = ?1")
             .bind(source_tab_id)
             .fetch_one(&mut *tx)
             .await?;
-        let target_project: Option<i32> =
-            sqlx::query_scalar("SELECT project_id FROM tabs WHERE id = ?1")
+        let target_session: Option<i32> =
+            sqlx::query_scalar("SELECT session_id FROM tabs WHERE id = ?1")
                 .bind(target_tab_id)
                 .fetch_optional(&mut *tx)
                 .await?;
-        let target_project =
-            target_project.ok_or_else(|| anyhow::anyhow!("target tab not found"))?;
-        if target_project != source_project {
-            anyhow::bail!("pane and target tab must belong to the same project");
+        let target_session =
+            target_session.ok_or_else(|| anyhow::anyhow!("target tab not found"))?;
+        if target_session != source_session {
+            anyhow::bail!("pane and target tab must belong to the same session");
         }
 
         // Place the pane in the target tab's rightmost column, creating one

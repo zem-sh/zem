@@ -5,7 +5,7 @@ import { TooltipProvider } from './ui/tooltip'
 import { SidebarProvider } from './ui/sidebar'
 import { PaneProvider } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
-import { ProjectsProvider } from './projects-provider'
+import { SessionsProvider } from './sessions-provider'
 import { ToastProvider } from './toast-provider'
 import { useAutoInstallPanes } from '@/hooks/use-auto-install-panes'
 import { useEventsWatcher, setQueryClient } from '@/lib/queries'
@@ -56,9 +56,9 @@ export function AppProviders({ children }: AppProvidersProps) {
           <ToastProvider>
             <SidebarProvider>
               <PaneProviderWrapper>
-                <ProjectsProvider>
+                <SessionsProvider>
                   {children}
-                </ProjectsProvider>
+                </SessionsProvider>
               </PaneProviderWrapper>
             </SidebarProvider>
           </ToastProvider>

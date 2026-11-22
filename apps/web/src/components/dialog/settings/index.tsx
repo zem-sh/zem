@@ -6,8 +6,6 @@ import { DesktopSettings } from './desktop'
 import { isTauri } from '@/lib/platform'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
-import { WorkspaceActionPanel } from './workspace-action'
-import { WorkspaceCollectionsPanel } from './workspace-collections'
 import { PaneMarketplace } from '@/components/pane-marketplace'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { PaneSettingsView } from './pane-settings'
@@ -15,8 +13,6 @@ import { PaneSettingsView } from './pane-settings'
 const STATIC_NAV: DialogNavItem[] = [
   { value: 'general', label: 'General' },
   { value: 'panes', label: 'Panes' },
-  { value: 'workspace-ui', label: 'Workspace UI' },
-  { value: 'workspace-collections', label: 'Workspace Collections' },
   { value: 'keybindings', label: 'Keybindings' },
   { value: 'about', label: 'About' },
 ]
@@ -73,10 +69,6 @@ export function SettingsDialog() {
         return isTauri() ? <DesktopSettings /> : <GeneralSettings />
       case 'panes':
         return <PaneMarketplace />
-      case 'workspace-ui':
-        return <WorkspaceActionPanel />
-      case 'workspace-collections':
-        return <WorkspaceCollectionsPanel />
       case 'keybindings':
         return <KeybindingsSettings />
       case 'about':

@@ -9,18 +9,18 @@ export {
   useEventsWatcher,
   setQueryClient,
   invalidateQueries,
-  useProjects,
-  useProjectsTree,
-  createProject,
-  updateProject,
-  deleteProject,
+  useSessions,
+  useSessionsTree,
+  createSession,
+  updateSession,
+  deleteSession,
   createPane,
   deletePane,
   updatePane,
   updateTab,
   queryKeys,
 } from './queries'
-export type { TreePane, TreeTile, TreeTab, TreeProject } from './queries'
+export type { TreePane, TreeTile, TreeTab, TreeSession } from './queries'
 
 // ─── Platform ─────────────────────────────────────────────────────────────────
 export * from './platform'

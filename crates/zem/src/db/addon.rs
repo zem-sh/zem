@@ -137,7 +137,7 @@ impl super::Database {
 mod tests {
     use super::*;
     use crate::db::Database;
-    use crate::types::{Project, UserRole};
+    use crate::types::{Session, UserRole};
 
     /// Unique temp DB per call so parallel tests don't share a file.
     async fn test_db() -> Database {
@@ -150,17 +150,13 @@ mod tests {
         db
     }
 
-    /// Seed a user → workspace → project → tab and return (tab_id, workspace_id).
+    /// Seed a user → session → tab and return the tab id.
     async fn seed_tab(db: &Database) -> (i32, i32) {
         let user = db.add_user("addon-test", UserRole::User).await.unwrap();
-        let ws = db
-            .create_workspace("Addon Test", &user.uuid, None)
-            .await
-            .unwrap();
-        let mut project = Project::new("P".to_string(), ws.id);
-        let project = db.upsert_project(&mut project).await.unwrap();
-        let tab = db.create_tab(project.id, "Tab", None).await.unwrap();
-        (tab.id, ws.id)
+        let mut session = Session::new("P".to_string());
+        let session = db.upsert_session(&mut session).await.unwrap();
+        let tab = db.create_tab(session.id, "Tab", None).await.unwrap();
+        (tab.id, session.id)
     }
 
     fn sample_entry(id: &str) -> AddonRegistryEntry {
@@ -184,7 +180,7 @@ mod tests {
     #[tokio::test]
     async fn uninstall_removes_addon_managed_collections() {
         let db = test_db().await;
-        let (tab_id, ws_id) = seed_tab(&db).await;
+        let (tab_id, _session_id) = seed_tab(&db).await;
 
         db.install_addon(&sample_entry("com.example.demo")).await.unwrap();
 
@@ -198,8 +194,7 @@ mod tests {
             .unwrap();
         let user_col = db.create_user_collection("My Stuff").await.unwrap();
 
-        // A rule, a workspace override and a per-pane membership tied to the
-        // addon's collection.
+        // A rule and a per-pane membership tied to the addon's collection.
         db.set_collection_rules(
             "com.example.demo:Demo",
             &[(
@@ -211,14 +206,6 @@ mod tests {
         )
         .await
         .unwrap();
-        let override_item = crate::db::collections::CollectionOverride {
-            workspace_id: ws_id,
-            collection_id: "com.example.demo:Demo".to_string(),
-            enabled: true,
-        };
-        db.set_workspace_collection_overrides(ws_id, &[override_item])
-            .await
-            .unwrap();
 
         // Create a pane with the addon's collection as its legacy default and
         // an explicit pane_collections membership row.
@@ -243,13 +230,6 @@ mod tests {
         // Sanity: everything is present before uninstall.
         assert!(db.get_collection("com.example.demo:Demo").await.unwrap().is_some());
         assert_eq!(db.list_collection_rules("com.example.demo:Demo").await.unwrap().len(), 1);
-        assert_eq!(
-            db.get_workspace_collection_overrides(ws_id)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
         assert_eq!(db.get_pane_collections(pane_id).await.unwrap(), vec!["com.example.demo:Demo"]);
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert_eq!(pane.collection.as_deref(), Some("Demo"));
@@ -263,7 +243,6 @@ mod tests {
         assert!(db.get_collection("com.example.demo:agent").await.unwrap().is_none());
         assert!(db.get_collection(&user_col.id).await.unwrap().is_some());
         assert!(db.list_collection_rules("com.example.demo:Demo").await.unwrap().is_empty());
-        assert!(db.get_workspace_collection_overrides(ws_id).await.unwrap().is_empty());
         assert!(db.get_pane_collections(pane_id).await.unwrap().is_empty());
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert!(pane.collection.is_none());
@@ -310,7 +289,7 @@ mod tests {
     #[tokio::test]
     async fn prune_removes_collections_of_addons_gone_from_disk() {
         let db = test_db().await;
-        let (tab_id, ws_id) = seed_tab(&db).await;
+        let (tab_id, _session_id) = seed_tab(&db).await;
 
         // Two addons installed; only one remains on disk (simulated by the
         // active set passed to the prune — as when the folder was deleted
@@ -336,15 +315,6 @@ mod tests {
         )
         .await
         .unwrap();
-        let override_item = crate::db::collections::CollectionOverride {
-            workspace_id: ws_id,
-            collection_id: "com.example.gone:Gone".to_string(),
-            enabled: true,
-        };
-        db.set_workspace_collection_overrides(ws_id, &[override_item])
-            .await
-            .unwrap();
-
         let mut layout = crate::layout::TabLayout::new(tab_id);
         let (diff, temp_id) =
             crate::layout::tiling::new_pane(&mut layout, "gone", "a", None, serde_json::json!({}), None)
@@ -384,7 +354,6 @@ mod tests {
         );
         assert!(db.get_collection(&user_col.id).await.unwrap().is_some());
         assert!(db.list_collection_rules("com.example.gone:Gone").await.unwrap().is_empty());
-        assert!(db.get_workspace_collection_overrides(ws_id).await.unwrap().is_empty());
         assert!(db.get_pane_collections(pane_id).await.unwrap().is_empty());
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert!(pane.collection.is_none());

@@ -17,8 +17,8 @@ import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { CogFour, Search } from '@mynaui/icons-react'
-import { useProjectsTree, deletePane, togglePanePinned, type TreeProject } from '@/lib/queries'
-import { SidebarProject, PaneItem } from './sidebar-project'
+import { useSessionsTree, deletePane, togglePanePinned, type TreeSession } from '@/lib/queries'
+import { PaneItem, SessionsBody } from './sidebar-session'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
 import { useDesktopStore } from '@/store/desktop-store'
@@ -29,8 +29,8 @@ import { addonApi } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
-import { ServerWorkspaceSelector } from './server-workspace-selector'
-import { CreateMenu, NotificationPopover, PresenceMenu } from './popover'
+import { CreateMenu, NotificationPopover, ServersMenu } from './popover'
+import { SidebarServers } from './sidebar-servers'
 
 export type PinnedPane = CollectionPane
 
@@ -54,10 +54,10 @@ function ShortcutHint({ bindingId }: { bindingId: string }) {
 
 export function PinnedBody({
   panes,
-  projects,
+  sessions,
 }: {
-  panes: (CollectionPane & { projectId: number; projectName: string })[]
-  projects: TreeProject[]
+  panes: (CollectionPane & { sessionId: number; sessionName: string })[]
+  sessions: TreeSession[]
 }) {
   const { focusedPaneId, focusPaneById } = useLayoutStore()
   const { isMobile, setOpen } = useSidebar()
@@ -74,8 +74,8 @@ export function PinnedBody({
               isFocused={focusedPaneId === pane.id}
               isHovered={false}
               onHover={() => { }}
-              showProjectName
-              projectName={pane.projectName}
+              showSessionName
+              sessionName={pane.sessionName}
               onFocusPane={() => {
                 focusPaneById(pane.id)
                 if (isMobile) setOpen(false)
@@ -104,27 +104,22 @@ export function AppSidebar() {
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const toggleCommandPalette = useCommandPaletteStore(s => s.toggleOpen)
 
-  const { tree: projects } = useProjectsTree()
+  const { tree: sessions } = useSessionsTree()
 
-  const activeWorkspace = useConnectionStore(s => s.activeWorkspace)
   const collections = useCollectionStore(s => s.collections)
   const loadCollections = useCollectionStore(s => s.load)
 
   useEffect(() => {
-    if (activeWorkspace?.workspaceId) {
-      loadCollections(activeWorkspace.workspaceId)
-    }
-  }, [activeWorkspace?.workspaceId, loadCollections])
+    loadCollections()
+  }, [loadCollections])
 
   useEffect(() => {
     const handler = () => {
-      if (activeWorkspace?.workspaceId) {
-        loadCollections(activeWorkspace.workspaceId)
-      }
+      loadCollections()
     }
     window.addEventListener('collections_changed', handler)
     return () => window.removeEventListener('collections_changed', handler)
-  }, [activeWorkspace?.workspaceId, loadCollections])
+  }, [loadCollections])
 
   const collectionGroups = useMemo(() => {
     return collections
@@ -135,8 +130,8 @@ export function AppSidebar() {
   const { collectionPanes, groupsWithItems } = useMemo(() => {
     const panesMap = new Map<string, Array<CollectionPane>>()
     const hasItems = new Set<string>()
-    for (const project of projects) {
-      for (const tab of project.tabs) {
+    for (const session of sessions) {
+      for (const tab of session.tabs) {
         for (const tile of tab.tiles) {
           for (const pane of tile.panes) {
             for (const cid of pane.collections) {
@@ -150,7 +145,7 @@ export function AppSidebar() {
       }
     }
     return { collectionPanes: panesMap, groupsWithItems: hasItems }
-  }, [projects])
+  }, [sessions])
 
   const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set())
   const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<number>>(new Set())
@@ -169,14 +164,14 @@ export function AppSidebar() {
 
   const isCollectionCollapsed = (groupIdx: number) => {
     if (collapsedIds.has(groupIdx)) return true
-    const col = collectionGroups[groupIdx - 1]
+    const col = collectionGroups[groupIdx]
     if (!col) return false
     if (!groupsWithItems.has(col.id) && !userExpandedEmpty.has(groupIdx)) return true
     return false
   }
 
   const toggleCollection = (groupIdx: number, open: boolean) => {
-    const col = collectionGroups[groupIdx - 1]
+    const col = collectionGroups[groupIdx]
     if (col && !groupsWithItems.has(col.id)) {
       setUserExpandedEmpty(prev => {
         const next = new Set(prev)
@@ -192,35 +187,26 @@ export function AppSidebar() {
   }
 
   const pinnedPanes = useMemo(() => {
-    const panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; projectId: number; projectName: string }> = []
-    for (const project of projects) {
-      for (const tab of project.tabs) {
+    const panes: Array<{ id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; sessionId: number; sessionName: string }> = []
+    for (const session of sessions) {
+      for (const tab of session.tabs) {
         for (const tile of tab.tiles) {
           for (const pane of tile.panes) {
             if (pane.pinned) {
-              panes.push({ ...pane, projectId: project.id, projectName: project.name })
+              panes.push({ ...pane, sessionId: session.id, sessionName: session.name })
             }
           }
         }
       }
     }
     return panes
-  }, [projects])
+  }, [sessions])
 
   const sections = useMemo<SidebarSection[]>(() => {
-    const list: SidebarSection[] = [
-      {
-        id: 'projects',
-        collapsible: false,
-        open: true,
-        onToggle: () => { },
-        initialWeight: 0.25,
-        body: <SidebarProject className="flex-1" />,
-      },
-    ]
+    const list: SidebarSection[] = []
 
     collectionGroups.forEach((col, idx) => {
-      const groupIdx = idx + 1
+      const groupIdx = idx
       const panes = collectionPanes.get(col.id) ?? []
       const open = !isCollectionCollapsed(groupIdx)
       list.push({
@@ -228,7 +214,6 @@ export function AppSidebar() {
         collapsible: true,
         open,
         onToggle: () => toggleCollection(groupIdx, !open),
-        initialWeight: 0.12,
         label: <span className="truncate">{col.name}</span>,
         trailing: (
           <span className="shrink-0 text-xs text-muted-foreground/70">{panes.length}</span>
@@ -237,14 +222,14 @@ export function AppSidebar() {
           <CollectionBody
             collection={col}
             panes={panes as CollectionPane[]}
-            projects={projects}
+            sessions={sessions}
             isEmpty={!groupsWithItems.has(col.id)}
           />
         ),
       })
     })
     return list
-  }, [projects, collectionGroups, collectionPanes, groupsWithItems, collapsedIds, userExpandedEmpty])
+  }, [sessions, collectionGroups, collectionPanes, groupsWithItems, collapsedIds, userExpandedEmpty])
 
   return (
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
@@ -269,10 +254,9 @@ export function AppSidebar() {
           </div>
         </div>
 
-        <ServerWorkspaceSelector />
 
         <div
-          className="bg-foreground/5 mx-2 mt-2  justify-between flex rounded-lg items-center text-sm px-1.5 py-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+          className="bg-foreground/5 mx-2  justify-between flex rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
           data-flash
           data-flash-action="click"
           data-flash-label="Search"
@@ -287,6 +271,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
+        <SidebarServers />
         {pinnedPanes.length > 0 && (
           <div className="flex shrink-0 flex-col">
             <button
@@ -311,7 +296,7 @@ export function AppSidebar() {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
                 >
-                  <PinnedBody panes={pinnedPanes} projects={projects} />
+                  <PinnedBody panes={pinnedPanes} sessions={sessions} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -329,7 +314,7 @@ export function AppSidebar() {
           <CogFour strokeWidth={2.5} className='size-3' />
           <span>Settings</span>
         </SidebarMenuButton>
-        {activeWorkspace && <PresenceMenu />}
+        <ServersMenu />
       </SidebarFooter>
     </Sidebar>
   )

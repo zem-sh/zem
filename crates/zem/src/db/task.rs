@@ -7,11 +7,11 @@ use crate::util::time::now_rfc3339;
 use super::{task_from_row, task_meta_from_row, task_run_from_row, Database};
 
 impl Database {
-    pub async fn list_tasks(&self, project_id: i32) -> Result<Vec<Task>> {
+    pub async fn list_tasks(&self, session_id: i32) -> Result<Vec<Task>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE project_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE session_id = ?1 ORDER BY name",
         )
-        .bind(project_id)
+        .bind(session_id)
         .fetch_all(&self.pool)
         .await?;
         let mut tasks = Vec::new();
@@ -21,11 +21,11 @@ impl Database {
         Ok(tasks)
     }
 
-    pub async fn list_task_meta(&self, project_id: i32) -> Result<Vec<TaskMeta>> {
+    pub async fn list_task_meta(&self, session_id: i32) -> Result<Vec<TaskMeta>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners, schedule_json FROM tasks WHERE project_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners, schedule_json FROM tasks WHERE session_id = ?1 ORDER BY name",
         )
-        .bind(project_id)
+        .bind(session_id)
         .fetch_all(&self.pool)
         .await?;
         let mut tasks = Vec::new();
@@ -35,11 +35,11 @@ impl Database {
         Ok(tasks)
     }
 
-    pub async fn get_task(&self, project_id: i32, name: &str) -> Result<Option<Task>> {
+    pub async fn get_task(&self, session_id: i32, name: &str) -> Result<Option<Task>> {
         let row = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE project_id = ?1 AND name = ?2",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE session_id = ?1 AND name = ?2",
         )
-        .bind(project_id)
+        .bind(session_id)
         .bind(name)
         .fetch_optional(&self.pool)
         .await?;
@@ -51,7 +51,7 @@ impl Database {
 
     pub async fn upsert_task(
         &self,
-        project_id: i32,
+        session_id: i32,
         name: &str,
         script: &str,
         description: &str,
@@ -64,9 +64,9 @@ impl Database {
         let runners_json = serde_json::to_string(allowed_runners)?;
         let schedule_json = serde_json::to_string(schedule)?;
         let row = sqlx::query(
-            "INSERT INTO tasks (project_id, name, command, description, depends, allowed_runners, schedule_json, schedule_user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(project_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners, schedule_json = excluded.schedule_json, schedule_user_id = excluded.schedule_user_id RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id",
+            "INSERT INTO tasks (session_id, name, command, description, depends, allowed_runners, schedule_json, schedule_user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(session_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners, schedule_json = excluded.schedule_json, schedule_user_id = excluded.schedule_user_id RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id",
         )
-        .bind(project_id)
+        .bind(session_id)
         .bind(name)
         .bind(script)
         .bind(description)
@@ -80,12 +80,12 @@ impl Database {
     }
 
     pub async fn list_scheduled_tasks(&self) -> Result<Vec<ScheduledTask>> {
-        let rows = sqlx::query("SELECT project_id, name, schedule_json, schedule_user_id FROM tasks WHERE schedule_json != '{\"type\":\"manual\"}'")
+        let rows = sqlx::query("SELECT session_id, name, schedule_json, schedule_user_id FROM tasks WHERE schedule_json != '{\"type\":\"manual\"}'")
             .fetch_all(&self.pool).await?;
         rows.iter()
             .map(|row| {
                 Ok(ScheduledTask {
-                    project_id: row.try_get(0)?,
+                    session_id: row.try_get(0)?,
                     name: row.try_get(1)?,
                     schedule: serde_json::from_str(&row.try_get::<String, _>(2)?)?,
                     schedule_user_id: row.try_get(3)?,
@@ -101,25 +101,25 @@ impl Database {
     ) -> Result<bool> {
         let previous = serde_json::to_string(&task.schedule)?;
         let next = serde_json::to_string(schedule)?;
-        let result = sqlx::query("UPDATE tasks SET schedule_json = ?1 WHERE project_id = ?2 AND name = ?3 AND schedule_json = ?4")
-            .bind(next).bind(task.project_id).bind(&task.name).bind(previous).execute(&self.pool).await?;
+        let result = sqlx::query("UPDATE tasks SET schedule_json = ?1 WHERE session_id = ?2 AND name = ?3 AND schedule_json = ?4")
+            .bind(next).bind(task.session_id).bind(&task.name).bind(previous).execute(&self.pool).await?;
         Ok(result.rows_affected() == 1)
     }
 
-    pub async fn remove_task(&self, project_id: i32, name: &str) -> Result<()> {
-        sqlx::query("DELETE FROM tasks WHERE project_id = ?1 AND name = ?2")
-            .bind(project_id)
+    pub async fn remove_task(&self, session_id: i32, name: &str) -> Result<()> {
+        sqlx::query("DELETE FROM tasks WHERE session_id = ?1 AND name = ?2")
+            .bind(session_id)
             .bind(name)
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    pub async fn get_task_cwd(&self, project_id: i32) -> Result<Option<String>> {
+    pub async fn get_task_cwd(&self, session_id: i32) -> Result<Option<String>> {
         let row = sqlx::query(
-            "SELECT COALESCE(NULLIF(cwd, ''), NULLIF(temp_cwd, '')) FROM projects WHERE id = ?1",
+            "SELECT COALESCE(NULLIF(cwd, ''), NULLIF(temp_cwd, '')) FROM sessions WHERE id = ?1",
         )
-        .bind(project_id)
+        .bind(session_id)
         .fetch_optional(&self.pool)
         .await?;
         match row {
@@ -130,7 +130,7 @@ impl Database {
 
     pub async fn update_task_status(
         &self,
-        project_id: i32,
+        session_id: i32,
         name: &str,
         status: &str,
         exit_code: Option<i32>,
@@ -139,14 +139,14 @@ impl Database {
     ) -> Result<()> {
         let now = now_rfc3339();
         sqlx::query(
-            "UPDATE tasks SET status = ?1, last_exit_code = ?2, last_output = ?3, last_run_at = ?4, last_run_by = ?5 WHERE project_id = ?6 AND name = ?7",
+            "UPDATE tasks SET status = ?1, last_exit_code = ?2, last_output = ?3, last_run_at = ?4, last_run_by = ?5 WHERE session_id = ?6 AND name = ?7",
         )
         .bind(status)
         .bind(exit_code)
         .bind(output)
         .bind(&now)
         .bind(run_by)
-        .bind(project_id)
+        .bind(session_id)
         .bind(name)
         .execute(&self.pool)
         .await?;
@@ -155,14 +155,14 @@ impl Database {
 
     pub async fn create_task_run(
         &self,
-        project_id: i32,
+        session_id: i32,
         task_name: &str,
         run_by: &str,
     ) -> Result<TaskRun> {
         let row = sqlx::query(
-            "INSERT INTO task_runs (project_id, task_name, status, run_by) VALUES (?1, ?2, 'running', ?3) RETURNING id, project_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by",
+            "INSERT INTO task_runs (session_id, task_name, status, run_by) VALUES (?1, ?2, 'running', ?3) RETURNING id, session_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by",
         )
-        .bind(project_id)
+        .bind(session_id)
         .bind(task_name)
         .bind(run_by)
         .fetch_one(&self.pool)
@@ -202,24 +202,24 @@ impl Database {
 
     pub async fn list_task_runs(
         &self,
-        project_id: i32,
+        session_id: i32,
         task_name: Option<&str>,
         limit: i32,
     ) -> Result<Vec<TaskRun>> {
         let rows = if let Some(name) = task_name {
             sqlx::query(
-                "SELECT id, project_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE project_id = ?1 AND task_name = ?2 ORDER BY started_at DESC LIMIT ?3",
+                "SELECT id, session_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE session_id = ?1 AND task_name = ?2 ORDER BY started_at DESC LIMIT ?3",
             )
-            .bind(project_id)
+            .bind(session_id)
             .bind(name)
             .bind(limit)
             .fetch_all(&self.pool)
             .await?
         } else {
             sqlx::query(
-                "SELECT id, project_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE project_id = ?1 ORDER BY started_at DESC LIMIT ?2",
+                "SELECT id, session_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE session_id = ?1 ORDER BY started_at DESC LIMIT ?2",
             )
-            .bind(project_id)
+            .bind(session_id)
             .bind(limit)
             .fetch_all(&self.pool)
             .await?
@@ -233,7 +233,7 @@ impl Database {
 
     pub async fn get_task_run(&self, run_id: i32) -> Result<Option<TaskRun>> {
         let row = sqlx::query(
-            "SELECT id, project_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE id = ?1",
+            "SELECT id, session_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE id = ?1",
         )
         .bind(run_id)
         .fetch_optional(&self.pool)
@@ -244,9 +244,9 @@ impl Database {
         }
     }
 
-    pub async fn get_task_output(&self, project_id: i32, name: &str) -> Result<Option<String>> {
-        let row = sqlx::query("SELECT last_output FROM tasks WHERE project_id = ?1 AND name = ?2")
-            .bind(project_id)
+    pub async fn get_task_output(&self, session_id: i32, name: &str) -> Result<Option<String>> {
+        let row = sqlx::query("SELECT last_output FROM tasks WHERE session_id = ?1 AND name = ?2")
+            .bind(session_id)
             .bind(name)
             .fetch_optional(&self.pool)
             .await?;

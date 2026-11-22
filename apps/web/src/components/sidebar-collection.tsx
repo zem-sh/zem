@@ -1,7 +1,7 @@
 import { ScrollFade } from "./scroll-fade"
-import { PaneItem } from './sidebar-project'
+import { PaneItem } from './sidebar-session'
 import { useLayoutStore } from '@/store/layout-store'
-import { deletePane, type TreeProject } from '@/lib/queries'
+import { deletePane, type TreeSession } from '@/lib/queries'
 import { useSidebar } from '@/components/ui/sidebar'
 
 export type CollectionPane = {
@@ -17,12 +17,12 @@ export type CollectionPane = {
 
 export function CollectionBody({
   panes,
-  projects,
+  sessions,
   isEmpty,
 }: {
   collection: { id: string; name: string }
   panes: CollectionPane[]
-  projects: TreeProject[]
+  sessions: TreeSession[]
   isEmpty: boolean
 }) {
   const { focusedPaneId, focusPaneById } = useLayoutStore()
@@ -35,7 +35,7 @@ export function CollectionBody({
       ) : (
         <ScrollFade>
           {panes.map((pane) => {
-            const project = projects.find((w) =>
+            const session = sessions.find((w) =>
               w.tabs.some((t) =>
                 t.tiles.some((tile) => tile.panes.some((p) => p.id === pane.id))
               )
@@ -47,8 +47,8 @@ export function CollectionBody({
                 isFocused={focusedPaneId === pane.id}
                 isHovered={false}
                 onHover={() => { }}
-                showProjectName
-                projectName={project?.name}
+                showSessionName
+                sessionName={session?.name}
                 onFocusPane={() => {
                   focusPaneById(pane.id)
                   if (isMobile) setOpen(false)

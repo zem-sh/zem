@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import type { Pane, Project } from '@/store/layout-store'
+import type { Pane, Session } from '@/store/layout-store'
 import { computePaneLayout, getColumnPanes, type DragInfo, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { getActiveColumns, getActivePanes } from '@/store/layout-store'
@@ -7,7 +7,7 @@ import { PaneItem } from './pane-item'
 import { PaneResizeHandle } from './pane-resize-handle'
 
 /**
- * Narrow-viewport presentation of a tiled project.
+ * Narrow-viewport presentation of a tiled session.
  *
  * Tiling is inherently column-based, so on a phone each column becomes a
  * full-width page in a horizontal snap scroller. Panes inside a column keep
@@ -15,7 +15,7 @@ import { PaneResizeHandle } from './pane-resize-handle'
  * vertically instead of shrinking every pane to an unusable size.
  */
 export function MobileTilingLayout({
-  project,
+  session,
   focusedPaneId,
   theme,
   appTheme,
@@ -25,7 +25,7 @@ export function MobileTilingLayout({
   onFocus,
   viewer,
 }: {
-  project: Project
+  session: Session
   focusedPaneId: number | null | undefined
   theme: PaneTheme
   appTheme: PaneAppTheme
@@ -35,8 +35,8 @@ export function MobileTilingLayout({
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
-  const columns = getActiveColumns(project)
-  const panes = getActivePanes(project)
+  const columns = getActiveColumns(session)
+  const panes = getActivePanes(session)
   const layout = computePaneLayout(columns, panes)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -93,7 +93,7 @@ export function MobileTilingLayout({
                     <PaneItem
                       pane={pane}
                       pos={pos}
-                      wsId={project.id}
+                      wsId={session.id}
                       isActive
                       isFocused={pane.id === focusedPaneId}
                       theme={theme}

@@ -3,11 +3,11 @@ use anyhow::{Context, Result};
 use super::{environment_from_row, Database, Environment};
 
 impl Database {
-    pub async fn list_environments(&self, project_id: i32) -> Result<Vec<Environment>> {
+    pub async fn list_environments(&self, session_id: i32) -> Result<Vec<Environment>> {
         let rows = sqlx::query(
-            "SELECT id, project_id, name, created_at, updated_at FROM environments WHERE project_id = ?1 ORDER BY name",
+            "SELECT id, session_id, name, created_at, updated_at FROM environments WHERE session_id = ?1 ORDER BY name",
         )
-        .bind(project_id)
+        .bind(session_id)
         .fetch_all(&self.pool)
         .await?;
         let mut envs = Vec::new();
@@ -17,11 +17,11 @@ impl Database {
         Ok(envs)
     }
 
-    pub async fn create_environment(&self, project_id: i32, name: &str) -> Result<Environment> {
+    pub async fn create_environment(&self, session_id: i32, name: &str) -> Result<Environment> {
         let row = sqlx::query(
-            "INSERT INTO environments (project_id, name) VALUES (?1, ?2) RETURNING id, project_id, name, created_at, updated_at",
+            "INSERT INTO environments (session_id, name) VALUES (?1, ?2) RETURNING id, session_id, name, created_at, updated_at",
         )
-        .bind(project_id)
+        .bind(session_id)
         .bind(name)
         .fetch_one(&self.pool)
         .await
@@ -37,28 +37,28 @@ impl Database {
         Ok(())
     }
 
-    pub async fn get_or_create_default_env(&self, project_id: i32) -> Result<Environment> {
+    pub async fn get_or_create_default_env(&self, session_id: i32) -> Result<Environment> {
         let row = sqlx::query(
-            "SELECT id, project_id, name, created_at, updated_at FROM environments WHERE project_id = ?1 AND name = 'development'",
+            "SELECT id, session_id, name, created_at, updated_at FROM environments WHERE session_id = ?1 AND name = 'development'",
         )
-        .bind(project_id)
+        .bind(session_id)
         .fetch_optional(&self.pool)
         .await?;
         match row {
             Some(row) => Ok(environment_from_row(&row)?),
-            None => self.create_environment(project_id, "development").await,
+            None => self.create_environment(session_id, "development").await,
         }
     }
 
     pub async fn get_environment_by_name(
         &self,
-        project_id: i32,
+        session_id: i32,
         name: &str,
     ) -> Result<Option<Environment>> {
         let row = sqlx::query(
-            "SELECT id, project_id, name, created_at, updated_at FROM environments WHERE project_id = ?1 AND name = ?2",
+            "SELECT id, session_id, name, created_at, updated_at FROM environments WHERE session_id = ?1 AND name = ?2",
         )
-        .bind(project_id)
+        .bind(session_id)
         .bind(name)
         .fetch_optional(&self.pool)
         .await?;

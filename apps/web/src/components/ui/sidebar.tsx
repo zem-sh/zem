@@ -669,7 +669,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex pb-2 pt-0  flex-col", className)}
+      className={cn("flex flex-col", className)}
       {...props}
     />
   )
@@ -719,7 +719,7 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-group"
       data-sidebar="group"
-      className={cn("relative p-0.5 my-1 flex w-full  min-w-0 flex-col", className)}
+      className={cn("relative flex w-full  min-w-0 flex-col", className)}
       {...props}
     />
   )
@@ -739,7 +739,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex h-8 shrink-0 px-3 py-4 items-center justify-between text-sm text-muted-foreground",
+        "flex shrink-0 items-center justify-between text-sm text-muted-foreground pl-4 pr-2 pt-2",
         className
       )}
       {...props}

@@ -20,7 +20,7 @@ import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
 
 interface TabBarProps {
-  projectId: number
+  sessionId: number
   tabs: Tab[]
   focusedTabId?: number | null
   mode: 'normal' | 'floating'
@@ -28,10 +28,10 @@ interface TabBarProps {
   onHoverChange: (hovered: boolean) => void
 }
 
-function TabBarContent({ tabs, focusedTabId, projectId }: {
+function TabBarContent({ tabs, focusedTabId, sessionId }: {
   tabs: Tab[]
   focusedTabId?: number | null
-  projectId: number
+  sessionId: number
 }) {
   const selectTab = useLayoutStore(s => s.selectTab)
   const createTab = useCreateTab()
@@ -40,10 +40,10 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
   const qc = useQueryClient()
 
   // Pane-cycle navigation (< >): mirror of Cmd+scroll. Track the focused
-  // project's panes to disable the buttons at the ends.
-  const project = useLayoutStore(s => s.projects[s.focusedWs])
+  // session's panes to disable the buttons at the ends.
+  const session = useLayoutStore(s => s.sessions[s.focusedWs])
   const focusedPaneId = useLayoutStore(s => s.focusedPaneId)
-  const paneIds = project ? getActivePanes(project).map(p => p.id) : []
+  const paneIds = session ? getActivePanes(session).map(p => p.id) : []
   const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
@@ -85,7 +85,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
       {
         type: 'item' as const,
         label: 'New Tab',
-        onClick: () => createTab.mutate({ projectId, name: 'New Tab' }),
+        onClick: () => createTab.mutate({ sessionId, name: 'New Tab' }),
       },
       { type: 'separator' as const },
       {
@@ -93,11 +93,11 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
         label: 'Close Tab',
         danger: true,
         onClick: async () => {
-          const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
-          if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+          const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
+          if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
             const confirmed = await showConfirm({
-              title: 'Delete Project',
-              message: `This will delete the project "${project.name}" and all its contents. Continue?`
+              title: 'Delete Session',
+              message: `This will delete the session "${session.name}" and all its contents. Continue?`
             })
             if (confirmed) deleteTab.mutate(tab.id)
           } else {
@@ -127,7 +127,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
   const commitRename = () => {
     if (renamingId != null && renameValue.trim()) {
       tabApi.update(renamingId, renameValue.trim()).then(() => {
-        qc.invalidateQueries({ queryKey: ['tabs', projectId] })
+        qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
       })
     }
     setRenamingId(null)
@@ -165,16 +165,16 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
               onValueChange={(newTabs) => {
                 if (!canEdit) return
                 useLayoutStore.setState(s => ({
-                  projects: s.projects.map(project =>
-                    project.id === projectId
-                      ? { ...project, tabs: newTabs }
-                      : project
+                  sessions: s.sessions.map(session =>
+                    session.id === sessionId
+                      ? { ...session, tabs: newTabs }
+                      : session
                   ),
                 }))
                 Promise.all(
                   newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
                 ).then(() => {
-                  qc.invalidateQueries({ queryKey: ['tabs', projectId] })
+                  qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
                 })
               }}
             >
@@ -221,11 +221,11 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
                       onClick={async (e) => {
                         e.stopPropagation()
                         if (!canEdit) return
-                        const project = useLayoutStore.getState().projects.find(w => w.id === projectId)
-                        if (project && project.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                        const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
+                        if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
                           const confirmed = await showConfirm({
-                            title: 'Delete Project',
-                            message: `This will delete the project "${project.name}" and all its contents. Continue?`
+                            title: 'Delete Session',
+                            message: `This will delete the session "${session.name}" and all its contents. Continue?`
                           })
                           if (confirmed) deleteTab.mutate(tab.id)
                         } else {
@@ -265,7 +265,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
               onClick={(e) => {
                 e.stopPropagation()
                 if (!canEdit) return
-                createTab.mutate({ projectId, name: 'New Tab' })
+                createTab.mutate({ sessionId, name: 'New Tab' })
               }}
               variant="ghost"
               size={"icon-sm"}
@@ -305,7 +305,7 @@ function TabBarContent({ tabs, focusedTabId, projectId }: {
   )
 }
 
-export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
+export function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
   const { sidebarSide, open, state, isMobile } = useSidebar()
 
   // Floating (hover-revealed) bars are a pointer-only affordance; phones and
@@ -315,7 +315,7 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
       <TabBarContent
         tabs={tabs}
         focusedTabId={focusedTabId}
-        projectId={projectId}
+        sessionId={sessionId}
       />
     )
   }
@@ -339,7 +339,7 @@ export function TabBar({ projectId, tabs, focusedTabId, mode, hovered, onHoverCh
         <TabBarContent
           tabs={tabs}
           focusedTabId={focusedTabId}
-          projectId={projectId}
+          sessionId={sessionId}
         />
       </div>
     </div>

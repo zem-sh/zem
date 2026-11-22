@@ -116,9 +116,9 @@ export function NotificationPopover() {
           if (action.pane_id) focusPaneById(action.pane_id)
           break
         case 'task:run':
-          if (action.project_id && action.run_id) {
+          if (action.session_id && action.run_id) {
             window.dispatchEvent(new CustomEvent('task:open-run', {
-              detail: { projectId: action.project_id, runId: action.run_id },
+              detail: { sessionId: action.session_id, runId: action.run_id },
             }))
           }
           break

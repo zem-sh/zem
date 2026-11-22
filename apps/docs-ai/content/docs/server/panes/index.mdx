@@ -26,7 +26,7 @@ This means the workspace UI you see is fully data-driven: the host never hard-co
     Status-bar / command-palette items with icons, colors, dropdowns, click handlers and live badges.
   </Card>
   <Card title="Events">
-    App-event listeners that react to `cwd_changed`, `file_changed`, `pane_*`, `project_*`, `server_started/stopped`, `settings_changed` and more.
+    App-event listeners that react to `cwd_changed`, `file_changed`, `pane_*`, `session_*`, `server_started/stopped`, `settings_changed` and more.
   </Card>
   <Card title="Config">
     Declared settings fields rendered in the UI, applied live through `settings_changed` — no restarts.
@@ -125,7 +125,7 @@ An admin change fires `settings_changed` to the addon process, which reapplies t
 
 ## Addon API reference
 
-Operations are dispatched to the addon with `pane_id`, `workspace_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the project layout.
+Operations are dispatched to the addon with `pane_id`, `workspace_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the session layout.
 
 | Method | Route | Purpose |
 | --- | --- | --- |

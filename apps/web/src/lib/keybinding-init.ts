@@ -3,7 +3,7 @@ import { paneRegistry } from '@zem-sh/pane'
 import type { PaneBinding } from '@zem-sh/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
 import { getActiveTab } from '@/store/layout-helpers'
-import { deletePane, deleteProject, createProject, createTab, deleteTab, movePaneToTab } from '@/lib/queries'
+import { deletePane, deleteSession, createSession, createTab, deleteTab, movePaneToTab } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -76,7 +76,7 @@ const overviewClosed = () => !useLayoutStore.getState().overviewOpen
 // scroll exactly its current overflow — the scroll follows the transition 1:1.
 function scrollFocusedColumnIntoView() {
   const s = useLayoutStore.getState()
-  const w = s.projects[s.focusedWs]
+  const w = s.sessions[s.focusedWs]
   if (!w || s.focusedPaneId == null) return
   const el = document.querySelector<HTMLElement>(`[data-pane-id="${s.focusedPaneId}"]`)
   if (!el) return
@@ -130,15 +130,15 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       action: () => useLayoutStore.getState().toggleOverview(),
     },
     {
-      id: 'global:new-project',
+      id: 'global:new-session',
       scope: 'global',
       keys: L('n'),
-      description: 'New project',
+      description: 'New session',
       group: 'Global',
       when: overviewClosed,
       action: () => {
-        const count = useLayoutStore.getState().projects.length
-        createProject(`untitled ${count + 1}`).catch(() => {})
+        const count = useLayoutStore.getState().sessions.length
+        createSession(`untitled ${count + 1}`).catch(() => {})
       },
     },
     {
@@ -236,17 +236,17 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       when: () => useCommandPaletteStore.getState().open,
       action: () => useCommandPaletteStore.getState().requestMove('previous'),
     },
-    // Tab switching owns plain leader + number. Project switching uses the
+    // Tab switching owns plain leader + number. Session switching uses the
     // Vim-style `g` namespace (`<leader> g 1` … `<leader> g 9`) so it is
     // reliable across keyboard layouts where Shift+1 becomes `!`.
     ...Array.from({ length: 9 }, (_, i) => ({
-      id: `global:jump-project-${i + 1}`,
+      id: `global:jump-session-${i + 1}`,
       scope: 'global' as const,
       keys: [...leader, { key: 'g' }, { key: String(i + 1) }],
-      description: `Jump to project ${i + 1}`,
+      description: `Jump to session ${i + 1}`,
       group: 'Global',
       when: overviewClosed,
-      action: () => useLayoutStore.getState().selectProjectByIndex(i),
+      action: () => useLayoutStore.getState().selectSessionByIndex(i),
     })),
   ]
 }
@@ -281,8 +281,8 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       when: () => canEdit() && overviewClosed(),
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        const tab = project?.tabs[i]
+        const session = s.sessions[s.focusedWs]
+        const tab = session?.tabs[i]
         if (tab) s.selectTab(tab.id)
       },
     })),
@@ -296,8 +296,8 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        const tab = project?.tabs[i]
+        const session = s.sessions[s.focusedWs]
+        const tab = session?.tabs[i]
         if (tab && s.focusedPaneId != null) {
           movePaneToTab(s.focusedPaneId, tab.id).catch(() => {})
         }
@@ -321,7 +321,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (w && s.focusedPaneId) deletePane(s.focusedPaneId).catch(() => {})
       },
     },
@@ -333,8 +333,8 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        if (project) createTab(project.id, 'New Tab').catch(() => {})
+        const session = s.sessions[s.focusedWs]
+        if (session) createTab(session.id, 'New Tab').catch(() => {})
       },
     },
     {
@@ -345,21 +345,21 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        const tab = project ? getActiveTab(project) : undefined
+        const session = s.sessions[s.focusedWs]
+        const tab = session ? getActiveTab(session) : undefined
         if (tab) deleteTab(tab.id).catch(() => {})
       },
     },
     {
-      id: 'layout:close-project',
+      id: 'layout:close-session',
       scope: 'workspace',
       keys: [...leader, { key: 'd' }, { key: 'p' }],
-      description: 'Close project',
+      description: 'Close session',
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        if (project) deleteProject(project.id).catch(() => {})
+        const session = s.sessions[s.focusedWs]
+        if (session) deleteSession(session.id).catch(() => {})
       },
     },
     {
@@ -370,11 +370,11 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const project = s.projects[s.focusedWs]
-        if (!project || !s.focusedPaneId) return
-        const pane = getActivePanes(project).find(p => p.id === s.focusedPaneId)
+        const session = s.sessions[s.focusedWs]
+        if (!session || !s.focusedPaneId) return
+        const pane = getActivePanes(session).find(p => p.id === s.focusedPaneId)
         if (!pane) return
-        const colPanes = getActivePanes(project).filter(p => p.columnId === pane.columnId)
+        const colPanes = getActivePanes(session).filter(p => p.columnId === pane.columnId)
         for (const p of colPanes) {
           deletePane(p.id).catch(() => {})
         }
@@ -388,7 +388,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -412,7 +412,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -436,7 +436,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -446,7 +446,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
           s.focusPaneById(colPanes[ri - 1]!.id)
         } else {
           const prev = s.focusedWs - 1
-          if (prev >= 0) s.selectProject(prev)
+          if (prev >= 0) s.selectSession(prev)
         }
       },
     },
@@ -458,7 +458,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -468,7 +468,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
           s.focusPaneById(colPanes[ri + 1]!.id)
         } else {
           const next = s.focusedWs + 1
-          if (next < s.projects.length) s.selectProject(next)
+          if (next < s.sessions.length) s.selectSession(next)
         }
       },
     },
@@ -524,7 +524,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -543,7 +543,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -584,7 +584,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -609,7 +609,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       group: 'Layout',
       action: () => {
         const s = useLayoutStore.getState()
-        const w = s.projects[s.focusedWs]
+        const w = s.sessions[s.focusedWs]
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
@@ -703,7 +703,7 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
  *
  * Bindings are derived automatically from the layout (and pane) bindings
  * by stripping the leader prefix. Only single-chord-after-leader bindings
- * qualify — multi-chord bindings like `g 1` for project switching don't
+ * qualify — multi-chord bindings like `g 1` for session switching don't
  * make sense in sticky mode.
  */
 /** Strip the leader prefix from single-chord-after-leader bindings to produce

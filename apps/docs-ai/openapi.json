@@ -89,7 +89,7 @@
               "name": {
                 "type": "string"
               },
-              "project_id": {
+              "session_id": {
                 "format": "int32",
                 "type": "integer"
               },
@@ -99,7 +99,7 @@
             },
             "required": [
               "id",
-              "project_id",
+              "session_id",
               "name",
               "created_at",
               "updated_at"
@@ -209,7 +209,7 @@
                     "name": {
                       "type": "string"
                     },
-                    "project_id": {
+                    "session_id": {
                       "format": "int32",
                       "type": "integer"
                     },
@@ -219,7 +219,7 @@
                   },
                   "required": [
                     "id",
-                    "project_id",
+                    "session_id",
                     "name",
                     "created_at",
                     "updated_at"
@@ -466,7 +466,7 @@
         ],
         "type": "object"
       },
-      "ApiResponse_ListResponse_Project": {
+      "ApiResponse_ListResponse_Session": {
         "properties": {
           "data": {
             "properties": {
@@ -591,7 +591,7 @@
                       "minimum": 0,
                       "type": "integer"
                     },
-                    "project_id": {
+                    "session_id": {
                       "format": "int32",
                       "type": "integer"
                     },
@@ -601,7 +601,7 @@
                   },
                   "required": [
                     "id",
-                    "project_id",
+                    "session_id",
                     "name",
                     "position",
                     "pinned",
@@ -732,7 +732,7 @@
                     "output": {
                       "type": "string"
                     },
-                    "project_id": {
+                    "session_id": {
                       "format": "int32",
                       "type": "integer"
                     },
@@ -751,7 +751,7 @@
                   },
                   "required": [
                     "id",
-                    "project_id",
+                    "session_id",
                     "task_name",
                     "status",
                     "output",
@@ -1061,7 +1061,7 @@
         ],
         "type": "object"
       },
-      "ApiResponse_Project": {
+      "ApiResponse_Session": {
         "properties": {
           "data": {
             "properties": {
@@ -1172,7 +1172,7 @@
                 "minimum": 0,
                 "type": "integer"
               },
-              "project_id": {
+              "session_id": {
                 "format": "int32",
                 "type": "integer"
               },
@@ -1182,7 +1182,7 @@
             },
             "required": [
               "id",
-              "project_id",
+              "session_id",
               "name",
               "position",
               "pinned",
@@ -1295,7 +1295,7 @@
               "output": {
                 "type": "string"
               },
-              "project_id": {
+              "session_id": {
                 "format": "int32",
                 "type": "integer"
               },
@@ -1314,7 +1314,7 @@
             },
             "required": [
               "id",
-              "project_id",
+              "session_id",
               "task_name",
               "status",
               "output",
@@ -1462,7 +1462,7 @@
         ],
         "type": "object"
       },
-      "CreateProjectBody": {
+      "CreateSessionBody": {
         "properties": {
           "base_directory": {
             "type": [
@@ -1509,13 +1509,13 @@
           "name": {
             "type": "string"
           },
-          "project_id": {
+          "session_id": {
             "format": "int32",
             "type": "integer"
           }
         },
         "required": [
-          "project_id",
+          "session_id",
           "name"
         ],
         "type": "object"
@@ -1532,7 +1532,7 @@
           "name": {
             "type": "string"
           },
-          "project_id": {
+          "session_id": {
             "format": "int32",
             "type": "integer"
           },
@@ -1542,7 +1542,7 @@
         },
         "required": [
           "id",
-          "project_id",
+          "session_id",
           "name",
           "created_at",
           "updated_at"
@@ -2103,7 +2103,7 @@
         ],
         "type": "string"
       },
-      "Project": {
+      "Session": {
         "properties": {
           "active_environment_id": {
             "format": "int32",
@@ -2252,7 +2252,7 @@
             "type": "array"
           },
           "kind": {
-            "description": "Resource kind to save a preset from: workspace | project | tab | pane",
+            "description": "Resource kind to save a preset from: workspace | session | tab | pane",
             "type": "string"
           },
           "name": {
@@ -2288,7 +2288,7 @@
           "key": {
             "type": "string"
           },
-          "project_id": {
+          "session_id": {
             "format": "int32",
             "type": "integer"
           },
@@ -2297,7 +2297,7 @@
           }
         },
         "required": [
-          "project_id",
+          "session_id",
           "key",
           "value"
         ],
@@ -2353,7 +2353,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "project_id": {
+          "session_id": {
             "format": "int32",
             "type": "integer"
           },
@@ -2363,7 +2363,7 @@
         },
         "required": [
           "id",
-          "project_id",
+          "session_id",
           "name",
           "position",
           "pinned",
@@ -2514,7 +2514,7 @@
           "output": {
             "type": "string"
           },
-          "project_id": {
+          "session_id": {
             "format": "int32",
             "type": "integer"
           },
@@ -2533,7 +2533,7 @@
         },
         "required": [
           "id",
-          "project_id",
+          "session_id",
           "task_name",
           "status",
           "output",
@@ -2624,7 +2624,7 @@
         },
         "type": "object"
       },
-      "UpdateProjectBody": {
+      "UpdateSessionBody": {
         "properties": {
           "active_environment_id": {
             "format": "int32",
@@ -3254,7 +3254,7 @@
             "description": ""
           }
         },
-        "summary": "Move a pane to another tab in the same project. The pane leaves the source\ntab's layout (column compacted/collapsed) and lands in the target tab's\nrightmost column. Both tabs broadcast a new `layout_changed` snapshot.",
+        "summary": "Move a pane to another tab in the same session. The pane leaves the source\ntab's layout (column compacted/collapsed) and lands in the target tab's\nrightmost column. Both tabs broadcast a new `layout_changed` snapshot.",
         "tags": [
           "layout"
         ]
@@ -4089,9 +4089,9 @@
         ]
       }
     },
-    "/api/project": {
+    "/api/session": {
       "get": {
-        "operationId": "list_projects",
+        "operationId": "list_sessions",
         "parameters": [
           {
             "in": "query",
@@ -4108,7 +4108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Project"
+                  "$ref": "#/components/schemas/ApiResponse_ListResponse_Session"
                 }
               }
             },
@@ -4116,16 +4116,16 @@
           }
         },
         "tags": [
-          "projects"
+          "sessions"
         ]
       },
       "post": {
-        "operationId": "create_project",
+        "operationId": "create_session",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateProjectBody"
+                "$ref": "#/components/schemas/CreateSessionBody"
               }
             }
           },
@@ -4136,7 +4136,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Project"
+                  "$ref": "#/components/schemas/ApiResponse_Session"
                 }
               }
             },
@@ -4144,13 +4144,13 @@
           }
         },
         "tags": [
-          "projects"
+          "sessions"
         ]
       }
     },
-    "/api/project/{id}": {
+    "/api/session/{id}": {
       "delete": {
-        "operationId": "delete_project",
+        "operationId": "delete_session",
         "parameters": [
           {
             "in": "path",
@@ -4171,11 +4171,11 @@
           }
         },
         "tags": [
-          "projects"
+          "sessions"
         ]
       },
       "get": {
-        "operationId": "get_project",
+        "operationId": "get_session",
         "parameters": [
           {
             "in": "path",
@@ -4192,7 +4192,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Project"
+                  "$ref": "#/components/schemas/ApiResponse_Session"
                 }
               }
             },
@@ -4203,11 +4203,11 @@
           }
         },
         "tags": [
-          "projects"
+          "sessions"
         ]
       },
       "put": {
-        "operationId": "update_project",
+        "operationId": "update_session",
         "parameters": [
           {
             "in": "path",
@@ -4223,7 +4223,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateProjectBody"
+                "$ref": "#/components/schemas/UpdateSessionBody"
               }
             }
           },
@@ -4234,7 +4234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Project"
+                  "$ref": "#/components/schemas/ApiResponse_Session"
                 }
               }
             },
@@ -4245,13 +4245,13 @@
           }
         },
         "tags": [
-          "projects"
+          "sessions"
         ]
       }
     },
-    "/api/project/{id}/clone": {
+    "/api/session/{id}/clone": {
       "post": {
-        "operationId": "clone_project",
+        "operationId": "clone_session",
         "parameters": [
           {
             "in": "path",
@@ -4278,9 +4278,9 @@
             "description": ""
           }
         },
-        "summary": "Clone a project into the same workspace (duplicate tabs, panes, environments, tasks).",
+        "summary": "Clone a session into the same workspace (duplicate tabs, panes, environments, tasks).",
         "tags": [
-          "projects"
+          "sessions"
         ]
       }
     },
@@ -4441,7 +4441,7 @@
             "description": ""
           }
         },
-        "summary": "Clone a tab into the same project (duplicate its layout and panes).",
+        "summary": "Clone a tab into the same session (duplicate its layout and panes).",
         "tags": [
           "tabs"
         ]
@@ -4840,7 +4840,7 @@
             "description": ""
           }
         },
-        "summary": "Clone a workspace (duplicate its projects, tabs, and panes into a new workspace).",
+        "summary": "Clone a workspace (duplicate its sessions, tabs, and panes into a new workspace).",
         "tags": [
           "workspaces"
         ]
@@ -4858,7 +4858,7 @@
     },
     {
       "name": "environments",
-      "description": "Per-project environment management."
+      "description": "Per-session environment management."
     },
     {
       "name": "layout",
@@ -4874,15 +4874,15 @@
     },
     {
       "name": "presets",
-      "description": "Shareable TOML presets for workspaces, projects, tabs and panes."
+      "description": "Shareable TOML presets for workspaces, sessions, tabs and panes."
     },
     {
-      "name": "projects",
-      "description": "Projects and their working directories."
+      "name": "sessions",
+      "description": "Sessions and their working directories."
     },
     {
       "name": "tabs",
-      "description": "Named tab layouts within a project."
+      "description": "Named tab layouts within a session."
     },
     {
       "name": "tasks",

@@ -26,7 +26,7 @@ export const VIM_KEYMAP: Record<string, string> = {}
  */
 export const EMACS_KEYMAP: Record<string, string> = {
   'global:toggle-overview': 'ctrl+o',
-  'global:new-project': 'ctrl+x n',
+  'global:new-session': 'ctrl+x n',
   'global:settings': 'ctrl+x ,',
   'global:keybindings-help': 'ctrl+x ?',
   'global:command-palette': 'ctrl+x p',
@@ -34,7 +34,7 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'global:command-palette-previous': 'ctrl+p',
 
   ...Object.fromEntries(
-    Array.from({ length: 9 }, (_, i) => [`global:jump-project-${i + 1}`, `ctrl+x g ${i + 1}`]),
+    Array.from({ length: 9 }, (_, i) => [`global:jump-session-${i + 1}`, `ctrl+x g ${i + 1}`]),
   ),
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [`layout:switch-tab-${i + 1}`, `ctrl+x ${i + 1}`]),
@@ -43,7 +43,7 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'layout:split-down': 'ctrl+x 2',
   'layout:close-pane': 'ctrl+x d d',
   'layout:close-tab': 'ctrl+x d t',
-  'layout:close-project': 'ctrl+x d p',
+  'layout:close-session': 'ctrl+x d p',
   'layout:close-column': 'ctrl+x shift+c',
   'layout:focus-prev-col': 'ctrl+x left',
   'layout:focus-next-col': 'ctrl+x right',

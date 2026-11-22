@@ -7,7 +7,7 @@ export const presetApi = {
   },
 
   load: async (name: string) => {
-    const res = await apiPost<{ data: { workspace_id: number } }>('/api/preset/load', { name })
+    const res = await apiPost<{ data: { session_id: number } }>('/api/preset/load', { name })
     return res.data
   },
 

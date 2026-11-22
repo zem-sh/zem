@@ -2,26 +2,22 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { motion } from 'motion/react'
 import { LoaderCircle } from 'lucide-react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
-import {
-  SidebarGroup,
-  SidebarGroupLabel,
-  useSidebar,
-} from "@/components/ui/sidebar"
+import { useSidebar } from '@/components/ui/sidebar'
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
 import { useLayoutStore } from "@/store/layout-store"
-import type { TreeProject } from "@/lib/queries"
+import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { Button } from '@/components/ui/button'
 import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid, Plus } from '@mynaui/icons-react'
-import { useProjectsTree, createProject, deleteProject, deletePane, updateProject, updateTab, updatePane, clonePane, cloneProject, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
+import { useSessionsTree, createSession, deleteSession, deletePane, updateSession, updateTab, updatePane, clonePane, cloneSession, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
-import { ProjectSettingsDialog } from '@/components/dialog'
-import { CreateProjectDialog } from '@/components/dialog/create-project-dialog'
+import { SessionSettingsDialog } from '@/components/dialog'
+import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
@@ -46,7 +42,7 @@ function paneStatusColor(status: string) {
  * own title already carries it (the terminal addon drives the temp name) and
  * the status text (right side of the row) is the single status display. Empty
  * when there is no message to surface. Rendered inside the sidebar pane items
- * (project list + collection groups).
+ * (session list + collection groups).
  */
 export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
   if (!agent.message) return null
@@ -76,8 +72,8 @@ export function PaneItem({
   isFocused,
   isHovered,
   onHover,
-  showProjectName,
-  projectName,
+  showSessionName,
+  sessionName,
   onFocusPane,
   onContextMenu,
   onClose,
@@ -86,8 +82,8 @@ export function PaneItem({
   isFocused: boolean
   isHovered: boolean
   onHover: (hovered: boolean) => void
-  showProjectName?: boolean
-  projectName?: string
+  showSessionName?: boolean
+  sessionName?: string
   onFocusPane: () => void
   onContextMenu?: (e: React.MouseEvent) => void
   /** Close (delete) this pane. Absent when the pane has no close affordance. */
@@ -138,8 +134,8 @@ export function PaneItem({
             {pane.pinned && (
               <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
             )}
-            {showProjectName && projectName && (
-              <span className='text-muted-foreground text-xs shrink-0'>({projectName})</span>
+            {showSessionName && sessionName && (
+              <span className='text-muted-foreground text-xs shrink-0'>({sessionName})</span>
             )}
           </div>
           {agent && <AgentStatusLine agent={agent} />}
@@ -175,7 +171,7 @@ export function PaneItem({
   )
 }
 
-function showProjectContextMenu(
+function showSessionContextMenu(
   e: React.MouseEvent,
   wsIdx: number,
 ) {
@@ -183,36 +179,36 @@ function showProjectContextMenu(
   e.stopPropagation()
 
   const s = useLayoutStore.getState()
-  const project = s.projects[wsIdx]
-  if (!project) return
+  const session = s.sessions[wsIdx]
+  if (!session) return
 
   const items = [
-    { type: 'item' as const, label: 'New Project', onClick: () => createProject(`untitled ${s.projects.length + 1}`).catch(() => { }) },
+    { type: 'item' as const, label: 'New Session', onClick: () => createSession(`untitled ${s.sessions.length + 1}`).catch(() => { }) },
     { type: 'separator' as const },
     {
-      type: 'item' as const, label: 'Rename Project', onClick: () => {
-        const event = new CustomEvent('project:start-rename', { detail: { wsIdx, wsId: project.id, wsName: project.name } })
+      type: 'item' as const, label: 'Rename Session', onClick: () => {
+        const event = new CustomEvent('session:start-rename', { detail: { wsIdx, wsId: session.id, wsName: session.name } })
         window.dispatchEvent(event)
       }
     },
-    { type: 'item' as const, label: 'Focus', onClick: () => s.selectProject(wsIdx) },
+    { type: 'item' as const, label: 'Focus', onClick: () => s.selectSession(wsIdx) },
     {
-      type: 'item' as const, label: 'Duplicate', onClick: () => cloneProject(project.id).catch(() => { }),
+      type: 'item' as const, label: 'Duplicate', onClick: () => cloneSession(session.id).catch(() => { }),
     },
     {
       type: 'item' as const, label: 'Save as Preset…', onClick: async () => {
-        const name = await useDialogStore.getState().showTextEdit({ title: 'Save project as preset', defaultValue: project.name })
-        if (name) savePreset('project', project.id, name).catch(() => { })
+        const name = await useDialogStore.getState().showTextEdit({ title: 'Save session as preset', defaultValue: session.name })
+        if (name) savePreset('session', session.id, name).catch(() => { })
       },
     },
     {
       type: 'item' as const, label: 'Settings', onClick: () => {
-        const event = new CustomEvent('project:open-settings', { detail: { wsId: project.id, wsName: project.name } })
+        const event = new CustomEvent('session:open-settings', { detail: { wsId: session.id, wsName: session.name } })
         window.dispatchEvent(event)
       }
     },
     { type: 'separator' as const },
-    { type: 'item' as const, label: 'Close Project', danger: true, onClick: () => deleteProject(project.id).catch(() => { }) },
+    { type: 'item' as const, label: 'Close Session', danger: true, onClick: () => deleteSession(session.id).catch(() => { }) },
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
@@ -223,15 +219,15 @@ function showPaneContextMenu(
   wsIdx: number,
   paneId: number,
   paneKind: string,
-  treeWs: TreeProject | undefined,
+  treeWs: TreeSession | undefined,
   _tileId: number,
 ) {
   e.preventDefault()
   e.stopPropagation()
 
   const s = useLayoutStore.getState()
-  const project = s.projects[wsIdx]
-  if (!project) return
+  const session = s.sessions[wsIdx]
+  if (!session) return
 
   const allPanes = paneRegistry.getAll()
 
@@ -332,50 +328,50 @@ function showPaneContextMenu(
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
 }
 
-function ProjectItem({
-  project,
+function SessionItem({
+  session,
   origIdx,
   isFocused,
   forcedOpen,
   focusedPaneId,
   hoveredPaneId,
   onHoverPane,
-  onSelectProject,
+  onSelectSession,
   onFocusPane,
-  onProjectContextMenu,
+  onSessionContextMenu,
   onPaneContextMenu,
   onOpenSettings,
 }: {
-  project: TreeProject
+  session: TreeSession
   origIdx: number
   isFocused: boolean
-  /** The project holds the active pane, so it stays expanded. */
+  /** The session holds the active pane, so it stays expanded. */
   forcedOpen: boolean
   focusedPaneId: number | null
   hoveredPaneId: number | null
   onHoverPane: (paneId: number | null) => void
-  onSelectProject: (i: number) => void
+  onSelectSession: (i: number) => void
   onFocusPane: (paneId: number) => void
-  onProjectContextMenu: (e: React.MouseEvent, wsIdx: number) => void
+  onSessionContextMenu: (e: React.MouseEvent, wsIdx: number) => void
   onPaneContextMenu: (e: React.MouseEvent, wsIdx: number, paneId: number, paneKind: string, tileId: number) => void
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
   const [collapseOpen, setCollapseOpen] = useState(isFocused)
   const [sectionHeight, setSectionHeight] = useState(() => {
-    const value = localStorage.getItem(`zem:sidebar-project-height:${project.id}`)
+    const value = localStorage.getItem(`zem:sidebar-session-height:${session.id}`)
     const stored = value === null ? NaN : Number(value)
     return Number.isFinite(stored) && stored >= 0 ? stored : 280
   })
   const resizeStart = useRef<{ y: number; height: number; pointerId: number } | null>(null)
   const paneListRef = useRef<HTMLDivElement>(null)
-  // The project containing the active pane is always expanded, so the sidebar
+  // The session containing the active pane is always expanded, so the sidebar
   // never hides where the user is currently working. Collapsing it is ignored
   // while it stays active.
   const open = forcedOpen || collapseOpen
 
   useEffect(() => {
     if (!open || focusedPaneId == null) return
-    const list = paneListRef.current?.querySelector<HTMLElement>('[data-project-pane-list]')
+    const list = paneListRef.current?.querySelector<HTMLElement>('[data-session-pane-list]')
     if (!list) return
     let frame = 0
     let cleanupObserver = () => { }
@@ -408,44 +404,44 @@ function ProjectItem({
   }, [focusedPaneId, open])
 
   return (
-    <SortableItem value={project.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
+    <SortableItem value={session.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/project rounded-lg m-2  px-2",
+          "relative group/session rounded-lg m-2  px-2",
           isFocused && 'text-sidebar-accent-foreground',
-          !project.color && 'bg-foreground/5'
+          !session.color && 'bg-foreground/5'
         )}
         style={
-          project.color && project.color !== 'transparent'
-            ? { backgroundColor: project.color }
+          session.color && session.color !== 'transparent'
+            ? { backgroundColor: session.color }
             : undefined
         }
-        onContextMenu={e => onProjectContextMenu(e, origIdx)}
+        onContextMenu={e => onSessionContextMenu(e, origIdx)}
       >
         <Accordion
           title={
-            <div className='relative  justify-between w-full flex items-center text-foreground  min-w-0'>
+            <div className='relative px-1 justify-between w-full flex items-center text-foreground  min-w-0'>
               <div className='flex items-center gap-2 '>
                 <IconPicker
-                  value={project.icon}
-                  onSelect={(iconValue) => updateProject(project.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
+                  value={session.icon}
+                  onSelect={(iconValue) => updateSession(session.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
                 >
                   <span
                     className='text-muted-foreground hover:bg-secondary rounded size-4 shrink-0 cursor-pointer flex items-center justify-center'
                   >
-                    {renderIconOrEmoji(project.icon, open ? FolderOne : FolderOneSolid)}
+                    {renderIconOrEmoji(session.icon, open ? FolderOne : FolderOneSolid)}
                   </span>
                 </IconPicker>
                 <span
                   className="truncate min-w-0 flex-1 cursor-pointer"
                   data-flash
                   data-flash-action="click"
-                  data-flash-label={project.name}
+                  data-flash-label={session.name}
                   onClick={(e) => {
                     e.stopPropagation()
-                    onSelectProject(origIdx)
+                    onSelectSession(origIdx)
                   }}
-                >{project.name}</span>
+                >{session.name}</span>
                 <button
                   onClick={(e) => {
                     e.stopPropagation()
@@ -453,7 +449,7 @@ function ProjectItem({
                   }}
                   data-flash
                   data-flash-action="click"
-                  data-flash-label={open ? `Collapse ${project.name}` : `Expand ${project.name}`}
+                  data-flash-label={open ? `Collapse ${session.name}` : `Expand ${session.name}`}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
                   <ChevronRight
@@ -465,12 +461,12 @@ function ProjectItem({
                 <button
                   onClick={e => {
                     e.stopPropagation()
-                    onOpenSettings(project.id, project.name)
+                    onOpenSettings(session.id, session.name)
                   }}
                   data-flash
                   data-flash-action="click"
-                  data-flash-label={`Settings: ${project.name}`}
-                  className="opacity-0  scale-95 group-hover/project:opacity-100 group-hover/project:scale-100 group-hover/project:animate-in group-hover/project:fade-in group-hover/project:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-1 rounded hover:text-foreground text-muted-foreground"
+                  data-flash-label={`Settings: ${session.name}`}
+                  className="opacity-0  scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100  p-1 hover:text-foreground text-muted-foreground -mr-2"
                 >
                   <DotsSolid className="size-7" />
                 </button>
@@ -481,16 +477,16 @@ function ProjectItem({
           onOpenChange={setCollapseOpen}
         >
           {(() => {
-            const focusedTab = project.tabs.find(t => t.id === project.focusedTabId) ?? project.tabs[0]
+            const focusedTab = session.tabs.find(t => t.id === session.focusedTabId) ?? session.tabs[0]
             if (!focusedTab) return null
             return (
               <div ref={paneListRef} className="relative">
                 <ScrollFade
-                  data-project-pane-list
+                  data-session-pane-list
                   className="overscroll-contain"
                   style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
-                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-4'> no panes</div>}
+                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-4 mb-2'> no panes</div>}
                   {focusedTab.tiles.flatMap((tile) =>
                     tile.panes.map((pane) => (
                       <PaneItem
@@ -512,14 +508,14 @@ function ProjectItem({
         </Accordion>
         {open && <div
           role="separator"
-          aria-label={`Resize ${project.name} section`}
+          aria-label={`Resize ${session.name} section`}
           aria-orientation="horizontal"
-          title="Drag to resize project section"
-          className="flex h-2 cursor-row-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/project:opacity-100"
+          title="Drag to resize session section"
+          className="flex h-2 cursor-row-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/session:opacity-100"
           onPointerDown={e => {
             e.preventDefault()
             e.stopPropagation()
-            const paneList = e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-project-pane-list]')
+            const paneList = e.currentTarget.parentElement?.querySelector<HTMLElement>('[data-session-pane-list]')
             resizeStart.current = {
               y: e.clientY,
               height: paneList?.clientHeight ?? sectionHeight,
@@ -532,7 +528,7 @@ function ProjectItem({
             if (!start || start.pointerId !== e.pointerId) return
             const next = Math.max(0, Math.min(window.innerHeight * 0.7, start.height + e.clientY - start.y))
             setSectionHeight(next)
-            localStorage.setItem(`zem:sidebar-project-height:${project.id}`, String(next))
+            localStorage.setItem(`zem:sidebar-session-height:${session.id}`, String(next))
           }}
           onPointerUp={e => {
             if (!resizeStart.current || resizeStart.current.pointerId !== e.pointerId) return
@@ -541,22 +537,24 @@ function ProjectItem({
           }}
           onPointerCancel={() => { resizeStart.current = null }}
         >
-          <span className="h-0.5 w-8 rounded-full bg-border/60 transition-colors group-hover/project:bg-sidebar-foreground/50" />
+          <span className="h-0.5 w-8 rounded-full bg-border/60 transition-colors group-hover/session:bg-sidebar-foreground/50" />
         </div>}
       </div>
     </SortableItem>
   )
 }
 
-export function SidebarProject({
+/**
+ * The session list body (sortable sessions with their panes). Rendered inside
+ * the active server's sidebar section by `SidebarServers`.
+ */
+export function SessionsBody({
   className,
-  style,
 }: {
   className?: string
-  style?: React.CSSProperties
 }) {
-  const { tree: projects } = useProjectsTree()
-  const { focusedWs, focusedPaneId, selectProject, focusPaneById, projects: tilingProjects } = useLayoutStore()
+  const { tree: sessions } = useSessionsTree()
+  const { focusedWs, focusedPaneId, selectSession, focusPaneById, sessions: tilingSessions } = useLayoutStore()
   const { isMobile, setOpen } = useSidebar()
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
@@ -573,9 +571,9 @@ export function SidebarProject({
   const showTextEdit = useDialogStore(s => s.showTextEdit)
 
   useEffect(() => {
-    if (projects.length > 0) {
+    if (sessions.length > 0) {
       setWsOrder(prev => {
-        const currentIds = projects.map((project: TreeProject) => project.id)
+        const currentIds = sessions.map((session: TreeSession) => session.id)
         if (prev.length === 0) return currentIds
         const filtered = prev.filter(id => currentIds.includes(id))
         const newOnes = currentIds.filter((id: number) => !filtered.includes(id))
@@ -583,24 +581,24 @@ export function SidebarProject({
         return [...filtered, ...newOnes]
       })
     }
-  }, [projects])
+  }, [sessions])
 
-  const orderedProjects = wsOrder.length > 0
+  const orderedSessions = wsOrder.length > 0
     ? wsOrder
-      .map((id: number) => projects.find((project: TreeProject) => project.id === id))
-      .filter(Boolean) as typeof projects
-    : projects
+      .map((id: number) => sessions.find((session: TreeSession) => session.id === id))
+      .filter(Boolean) as typeof sessions
+    : sessions
 
-  // The project that owns the active pane stays expanded in the sidebar.
-  const activeProjectId = useMemo(() => {
+  // The session that owns the active pane stays expanded in the sidebar.
+  const activeSessionId = useMemo(() => {
     if (focusedPaneId != null) {
-      const holder = tilingProjects.find(p =>
+      const holder = tilingSessions.find(p =>
         p.tabs.some(t => t.panes.some(pane => pane.id === focusedPaneId))
       )
       if (holder) return holder.id
     }
-    return tilingProjects[focusedWs]?.id ?? null
-  }, [tilingProjects, focusedPaneId, focusedWs])
+    return tilingSessions[focusedWs]?.id ?? null
+  }, [tilingSessions, focusedPaneId, focusedWs])
 
 
   useEffect(() => {
@@ -610,8 +608,8 @@ export function SidebarProject({
         setSettingsDialog({ open: true, wsId: detail.wsId, wsName: detail.wsName })
       }
     }
-    window.addEventListener('project:open-settings', handler)
-    return () => window.removeEventListener('project:open-settings', handler)
+    window.addEventListener('session:open-settings', handler)
+    return () => window.removeEventListener('session:open-settings', handler)
   }, [])
 
   useEffect(() => {
@@ -620,12 +618,12 @@ export function SidebarProject({
       if (detail?.wsId != null && detail?.wsName != null) {
         const newName = await showTextEdit({ defaultValue: detail.wsName, confirmLabel: 'Rename' })
         if (newName && newName !== detail.wsName) {
-          updateProject(detail.wsId, newName).catch(() => { })
+          updateSession(detail.wsId, newName).catch(() => { })
         }
       }
     }
-    window.addEventListener('project:start-rename', handler)
-    return () => window.removeEventListener('project:start-rename', handler)
+    window.addEventListener('session:start-rename', handler)
+    return () => window.removeEventListener('session:start-rename', handler)
   }, [showTextEdit])
 
   useEffect(() => {
@@ -666,14 +664,13 @@ export function SidebarProject({
 
   return (
     <>
-      <SidebarGroup className={cn("min-h-0 p-0 overflow-hidden text-sm t-resize", className)} style={style}>
-        <SidebarGroupLabel className='-mb-2' items={projects.length || undefined}>projects</SidebarGroupLabel>
-        {projects.length === 0 ? (
+      <div className={cn("min-h-0 flex flex-col overflow-hidden text-sm t-resize", className)}>
+        {sessions.length === 0 ? (
           <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
-            <p className="text-xs text-muted-foreground">No projects yet</p>
+            <p className="text-xs text-muted-foreground">No sessions yet</p>
             <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(true)}>
               <Plus className="size-3.5" />
-              New Project
+              New Session
             </Button>
           </div>
         ) : (
@@ -685,33 +682,33 @@ export function SidebarProject({
               onValueChange={setWsOrder}
             >
               <SortableContent>
-                {orderedProjects.map((treeProject: TreeProject) => {
-                  const origIdx = projects.findIndex((p: TreeProject) => p.id === treeProject.id)
-                  const tilingProject = tilingProjects.find(tw => tw.id === treeProject.id)
-                  const focusedTabId = tilingProject?.focusedTabId ?? treeProject.focusedTabId
+                {orderedSessions.map((treeSession: TreeSession) => {
+                  const origIdx = sessions.findIndex((p: TreeSession) => p.id === treeSession.id)
+                  const tilingSession = tilingSessions.find(tw => tw.id === treeSession.id)
+                  const focusedTabId = tilingSession?.focusedTabId ?? treeSession.focusedTabId
                   return (
-                    <ProjectItem
-                      key={treeProject.id}
-                      project={{ ...treeProject, focusedTabId }}
+                    <SessionItem
+                      key={treeSession.id}
+                      session={{ ...treeSession, focusedTabId }}
                       origIdx={origIdx}
                       isFocused={origIdx === focusedWs}
-                      forcedOpen={treeProject.id === activeProjectId}
+                      forcedOpen={treeSession.id === activeSessionId}
                       focusedPaneId={focusedPaneId}
                       hoveredPaneId={hoveredPaneId}
                       onHoverPane={setHoveredPaneId}
-                      onSelectProject={(i) => {
-                        selectProject(i)
+                      onSelectSession={(i) => {
+                        selectSession(i)
                         if (isMobile) setOpen(false)
                       }}
                       onFocusPane={(paneId) => {
                         focusPaneById(paneId)
                         if (isMobile) setOpen(false)
                       }}
-                      onProjectContextMenu={(e, wsIdx) => {
-                        showProjectContextMenu(e, wsIdx)
+                      onSessionContextMenu={(e, wsIdx) => {
+                        showSessionContextMenu(e, wsIdx)
                       }}
                       onPaneContextMenu={(e, wsIdx, paneId, paneKind, tileId) => {
-                        const treeWs = projects[wsIdx]
+                        const treeWs = sessions[wsIdx]
                         showPaneContextMenu(e, wsIdx, paneId, paneKind, treeWs, tileId)
                       }}
                       onOpenSettings={(wsId, wsName) => {
@@ -724,17 +721,17 @@ export function SidebarProject({
             </Sortable>
           </ScrollFade>
         )}
-      </SidebarGroup>
-      <CreateProjectDialog
+      </div>
+      <CreateSessionDialog
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
-        defaultName={`Untitled ${projects.length + 1}`}
+        defaultName={`Untitled ${sessions.length + 1}`}
       />
-      <ProjectSettingsDialog
+      <SessionSettingsDialog
         open={settingsDialog.open}
         onOpenChange={open => setSettingsDialog(prev => ({ ...prev, open }))}
-        projectId={settingsDialog.wsId}
-        projectName={settingsDialog.wsName}
+        sessionId={settingsDialog.wsId}
+        sessionName={settingsDialog.wsName}
       />
     </>
   )

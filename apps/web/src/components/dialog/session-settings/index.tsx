@@ -10,7 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { TrafficLights } from '@/components/traffic-lights'
 import { cn } from '@/lib/utils'
 import { invalidateQueries } from '@/lib/queries'
-import { projectApi } from '@/lib/api'
+import { sessionApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
 import type { TaskSchedule } from '@/lib/api/types'
 
@@ -30,11 +30,11 @@ interface EnvVar {
   updated_at: string
 }
 
-interface ProjectSettingsDialogProps {
+interface SessionSettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  projectId: number
-  projectName: string
+  sessionId: number
+  sessionName: string
 }
 
 const settingsNav = [
@@ -44,12 +44,12 @@ const settingsNav = [
   { value: 'variables', label: 'Variables' },
 ]
 
-export function ProjectSettingsDialog({
+export function SessionSettingsDialog({
   open,
   onOpenChange,
-  projectId,
-  projectName,
-}: ProjectSettingsDialogProps) {
+  sessionId,
+  sessionName,
+}: SessionSettingsDialogProps) {
   const [tab, setTab] = useState('general')
   const [tasks, setTasks] = useState<TaskDef[]>([])
   const [environments, setEnvironments] = useState<Environment[]>([])
@@ -58,50 +58,50 @@ export function ProjectSettingsDialog({
   const [loadingTasks, setLoadingTasks] = useState(true)
   const [loadingEnvironments, setLoadingEnvironments] = useState(true)
   const [loadingEnv, setLoadingEnv] = useState(true)
-  const [projectCwd, setProjectCwd] = useState<string | null>(null)
-  const [projectResolvedCwd, setProjectResolvedCwd] = useState<string | null>(null)
-  const [projectColor, setProjectColor] = useState<string | null>(null)
-  const currentProject = useLayoutStore(s => s.projects.find(w => w.id === projectId))
+  const [sessionCwd, setSessionCwd] = useState<string | null>(null)
+  const [sessionResolvedCwd, setSessionResolvedCwd] = useState<string | null>(null)
+  const [sessionColor, setSessionColor] = useState<string | null>(null)
+  const currentSession = useLayoutStore(s => s.sessions.find(w => w.id === sessionId))
 
   useEffect(() => {
-    if (open && projectId) {
+    if (open && sessionId) {
       setTab('general')
-      loadProject()
+      loadSession()
       loadTasks()
       loadEnvironments()
     }
-  }, [open, projectId])
+  }, [open, sessionId])
 
-  const loadProject = async () => {
+  const loadSession = async () => {
     try {
-      const p = await projectApi.get(projectId)
-      setProjectCwd(p.cwd)
-      setProjectResolvedCwd(p.resolved_cwd)
-      setProjectColor(p.color ?? null)
+      const p = await sessionApi.get(sessionId)
+      setSessionCwd(p.cwd)
+      setSessionResolvedCwd(p.resolved_cwd)
+      setSessionColor(p.color ?? null)
     } catch {
-      setProjectCwd(null)
-      setProjectResolvedCwd(null)
-      setProjectColor(null)
+      setSessionCwd(null)
+      setSessionResolvedCwd(null)
+      setSessionColor(null)
     }
   }
 
   useEffect(() => {
-    if (open && projectId && environments.length > 0) {
+    if (open && sessionId && environments.length > 0) {
       loadActiveEnvironment()
     }
-  }, [open, projectId, environments])
+  }, [open, sessionId, environments])
 
   useEffect(() => {
-    if (open && projectId) {
+    if (open && sessionId) {
       loadEnvVars()
     }
-  }, [open, projectId])
+  }, [open, sessionId])
 
   const loadTasks = async () => {
     setLoadingTasks(true)
     try {
       const { tasksApi } = await import('@/lib/api')
-      const items = await tasksApi.list(projectId)
+      const items = await tasksApi.list(sessionId)
       setTasks(items.map((t: any) => ({
         name: t.name,
         script: t.script,
@@ -120,7 +120,7 @@ export function ProjectSettingsDialog({
     setLoadingEnvironments(true)
     try {
       const { environmentApi } = await import('@/lib/api')
-      const items = await environmentApi.list(projectId)
+      const items = await environmentApi.list(sessionId)
       setEnvironments(items)
     } catch {
       setEnvironments([])
@@ -130,7 +130,7 @@ export function ProjectSettingsDialog({
   }
 
   const loadActiveEnvironment = () => {
-    const activeEnvId = currentProject?.activeEnvironmentId
+    const activeEnvId = currentSession?.activeEnvironmentId
     if (activeEnvId) {
       const env = environments.find(e => e.id === activeEnvId)
       if (env) setSelectedEnvName(env.name)
@@ -143,7 +143,7 @@ export function ProjectSettingsDialog({
     setLoadingEnv(true)
     try {
       const { envApi } = await import('@/lib/api')
-      const items = await envApi.list(projectId)
+      const items = await envApi.list(sessionId)
       setEnvVars(items)
     } catch {
       setEnvVars([])
@@ -154,7 +154,7 @@ export function ProjectSettingsDialog({
 
   const addTask = async (task: TaskDef) => {
     const { tasksApi } = await import('@/lib/api')
-    await tasksApi.add(projectId, task.name, task.script, task.description, task.depends, task.schedule)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
     await loadTasks()
   }
 
@@ -162,7 +162,7 @@ export function ProjectSettingsDialog({
     const task = tasks[idx]
     try {
       const { tasksApi } = await import('@/lib/api')
-      await tasksApi.remove(projectId, task.name)
+      await tasksApi.remove(sessionId, task.name)
       setTasks(tasks.filter((_, i) => i !== idx))
     } catch (e) {
       console.error('Failed to remove task:', e)
@@ -173,20 +173,20 @@ export function ProjectSettingsDialog({
     if (!task.name.trim() || !task.script.trim()) return
     const previous = tasks[idx]
     const { tasksApi } = await import('@/lib/api')
-    await tasksApi.add(projectId, task.name, task.script, task.description, task.depends, task.schedule)
-    if (previous && previous.name !== task.name) await tasksApi.remove(projectId, previous.name)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
+    if (previous && previous.name !== task.name) await tasksApi.remove(sessionId, previous.name)
     await loadTasks()
   }
 
   const runTask = async (name: string) => {
     const { tasksApi } = await import('@/lib/api')
-    await tasksApi.run(projectId, name)
+    await tasksApi.run(sessionId, name)
   }
 
   const addEnvironment = async (name: string) => {
     try {
       const { environmentApi } = await import('@/lib/api')
-      await environmentApi.create(projectId, name)
+      await environmentApi.create(sessionId, name)
       loadEnvironments()
     } catch (e) {
       console.error('Failed to add environment:', e)
@@ -197,7 +197,7 @@ export function ProjectSettingsDialog({
     try {
       const { environmentApi } = await import('@/lib/api')
       await environmentApi.delete(id)
-      if (currentProject?.activeEnvironmentId === id) {
+      if (currentSession?.activeEnvironmentId === id) {
         setSelectedEnvName('')
       }
       loadEnvironments()
@@ -209,10 +209,10 @@ export function ProjectSettingsDialog({
   const setActiveEnvironment = async (id: number) => {
     try {
       const { environmentApi } = await import('@/lib/api')
-      await environmentApi.setActive(projectId, id)
+      await environmentApi.setActive(sessionId, id)
       const env = environments.find(e => e.id === id)
       if (env) setSelectedEnvName(env.name)
-      invalidateQueries({ queryKey: ['projects'] })
+      invalidateQueries({ queryKey: ['sessions'] })
     } catch (e) {
       console.error('Failed to set active environment:', e)
     }
@@ -221,7 +221,7 @@ export function ProjectSettingsDialog({
   const addEnvVar = async (key: string, value: string, environments: string[]) => {
     try {
       const { envApi } = await import('@/lib/api')
-      await Promise.all(environments.map(environment => envApi.set(projectId, key, value, environment)))
+      await Promise.all(environments.map(environment => envApi.set(sessionId, key, value, environment)))
       await loadEnvVars()
     } catch (e) {
       console.error('Failed to add env var:', e)
@@ -238,7 +238,7 @@ export function ProjectSettingsDialog({
     const v = envVars[idx]
     try {
       const { envApi } = await import('@/lib/api')
-      await envApi.remove(projectId, v.key, v.environment)
+      await envApi.remove(sessionId, v.key, v.environment)
       setEnvVars(envVars.filter((_, i) => i !== idx))
     } catch (e) {
       console.error('Failed to remove env var:', e)
@@ -251,9 +251,9 @@ export function ProjectSettingsDialog({
       const { envApi } = await import('@/lib/api')
       const previous = envVars[idx]
       if (previous && (previous.key !== v.key || previous.environment !== v.environment)) {
-        await envApi.remove(projectId, previous.key, previous.environment)
+        await envApi.remove(sessionId, previous.key, previous.environment)
       }
-      await envApi.set(projectId, v.key, v.value, v.environment)
+      await envApi.set(sessionId, v.key, v.value, v.environment)
       await loadEnvVars()
     } catch (e) {
       console.error('Failed to save env var:', e)
@@ -275,7 +275,7 @@ export function ProjectSettingsDialog({
             : 'flex-row sm:max-w-6xl sm:h-[calc(60vh/var(--app-zoom))]',
         )}
       >
-        <DialogTitle className="sr-only">Project Settings — {projectName}</DialogTitle>
+        <DialogTitle className="sr-only">Session Settings — {sessionName}</DialogTitle>
         <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
           <div className={cn(
             'flex items-center border-b border-border py-3 pl-3 pr-10',
@@ -285,8 +285,8 @@ export function ProjectSettingsDialog({
                 window buttons; reserve their area with the shared spacer. */}
             {isMobile && <TrafficLights />}
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold text-foreground truncate">{projectName}</h2>
-              <span className="text-[10px] text-muted-foreground">Project Settings</span>
+              <h2 className="text-sm font-semibold text-foreground truncate">{sessionName}</h2>
+              <span className="text-[10px] text-muted-foreground">Session Settings</span>
             </div>
           </div>
           <nav className={cn(
@@ -310,8 +310,8 @@ export function ProjectSettingsDialog({
         <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
           {tab === 'general' && (
             <>
-              <AppearanceTab projectId={projectId} currentColor={projectColor} onColorChange={setProjectColor} />
-              <DirectoryTab projectId={projectId} currentCwd={projectCwd} resolvedCwd={projectResolvedCwd} onResolvedCwdChange={setProjectResolvedCwd} />
+              <AppearanceTab sessionId={sessionId} currentColor={sessionColor} onColorChange={setSessionColor} />
+              <DirectoryTab sessionId={sessionId} currentCwd={sessionCwd} resolvedCwd={sessionResolvedCwd} onResolvedCwdChange={setSessionResolvedCwd} />
             </>
           )}
           {tab === 'tasks' && (
@@ -327,7 +327,7 @@ export function ProjectSettingsDialog({
           {tab === 'environments' && (
             <EnvironmentsTab
               environments={environments}
-              activeEnvironmentId={currentProject?.activeEnvironmentId ?? null}
+              activeEnvironmentId={currentSession?.activeEnvironmentId ?? null}
               loading={loadingEnvironments}
               onAdd={addEnvironment}
               onDelete={deleteEnvironment}

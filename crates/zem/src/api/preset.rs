@@ -34,7 +34,7 @@ pub struct CreatePresetBody {
 #[derive(Deserialize, ToSchema)]
 pub struct SavePresetBody {
     pub name: String,
-    /// Resource kind to save a preset from: workspace | project | tab | pane
+    /// Resource kind to save a preset from: workspace | session | tab | pane
     pub kind: String,
     pub ids: Vec<i32>,
 }
@@ -111,11 +111,8 @@ pub async fn save_preset(
 
     let data_dir = get_data_dir(None);
     let path = match body.kind.as_str() {
-        "workspace" => {
-            crate::preset::save_workspace_preset(&ctx.db, &data_dir, &body.name, &body.ids).await
-        }
-        "project" => {
-            crate::preset::save_project_preset(&ctx.db, &data_dir, &body.name, &body.ids).await
+        "session" => {
+            crate::preset::save_session_preset(&ctx.db, &data_dir, &body.name, &body.ids).await
         }
         "tab" => crate::preset::save_tab_preset(&ctx.db, &data_dir, &body.name, &body.ids).await,
         "pane" => crate::preset::save_panes_preset(&ctx.db, &data_dir, &body.name, &body.ids).await,

@@ -1,21 +1,21 @@
 use clap::Subcommand;
 use colored::Colorize;
 
-use crate::resolver::{api_client, resolve_project_id};
+use crate::resolver::{api_client, resolve_session_id};
 use crate::table::DockerTable;
 
 #[derive(Subcommand, Clone)]
 pub enum TabCommand {
-    /// List tabs in a project
+    /// List tabs in a session
     Ls {
         #[arg(long, short = 'p')]
-        project: String,
+        session: String,
     },
 
     /// Create a new tab
     Create {
         #[arg(long, short = 'p')]
-        project: String,
+        session: String,
         #[arg(long, short = 'n')]
         name: String,
         #[arg(long, short = 'i')]
@@ -53,8 +53,8 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
     let (client, url) = api_client("local")?;
 
     match cmd {
-        TabCommand::Ls { project } => {
-            let pid = resolve_project_id(&client, &url, &project).await?;
+        TabCommand::Ls { session } => {
+            let pid = resolve_session_id(&client, &url, &session).await?;
             let resp = client
                 .get(format!("{}/api/tab?pid={}", url, pid))
                 .send()
@@ -71,7 +71,7 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
             }
 
             if items.is_empty() {
-                println!("{}", "No tabs in this project.".dimmed());
+                println!("{}", "No tabs in this session.".dimmed());
                 return Ok(());
             }
 
@@ -87,14 +87,14 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
         }
 
         TabCommand::Create {
-            project,
+            session,
             name,
             icon,
         } => {
-            let pid = resolve_project_id(&client, &url, &project).await?;
+            let pid = resolve_session_id(&client, &url, &session).await?;
             let resp = client
                 .post(format!("{}/api/tab", url))
-                .json(&serde_json::json!({ "project_id": pid, "name": name, "icon": icon }))
+                .json(&serde_json::json!({ "session_id": pid, "name": name, "icon": icon }))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;

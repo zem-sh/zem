@@ -43,7 +43,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
     <>
       <DialogSection
         title="ENVIRONMENTS"
-        description="Manage where your project variables are available."
+        description="Manage where your session variables are available."
         loading={loading}
         actions={<Button onClick={() => setShowForm(true)} variant="outline">Add Environment</Button>}
       >
@@ -54,7 +54,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
         {environments.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <p className="text-sm font-medium">No environments yet</p>
-            <p className="text-xs text-muted-foreground">Create an environment to organize project variables.</p>
+            <p className="text-xs text-muted-foreground">Create an environment to organize session variables.</p>
             <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><Plus /> Add Environment</Button>
           </div>
         ) : environments.map(env => {

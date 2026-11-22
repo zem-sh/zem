@@ -6,16 +6,11 @@ use std::sync::Arc;
 
 use super::api_types::*;
 use super::context::AppContext;
-use super::guard::{check_workspace_access, Permission};
-use super::helpers::{forbidden, get_workspace_id_for_pane, Result};
+use super::guard::{check_access, Permission};
+use super::helpers::{forbidden, Result};
 use super::middleware::AuthUser;
 use crate::db::addon::AddonRegistryEntry;
 use crate::types::UserRole;
-
-#[derive(Deserialize)]
-pub struct WorkspaceQuery {
-    pub workspace_id: Option<i32>,
-}
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -26,14 +21,7 @@ pub fn router() -> Router<()> {
             "/actions/positions",
             get(get_global_positions).put(update_global_positions),
         )
-        .route(
-            "/actions/positions/{workspace_id}",
-            get(get_effective_positions),
-        )
-        .route(
-            "/actions/positions/{workspace_id}/overrides",
-            put(update_workspace_overrides),
-        )
+        .route("/actions/positions/effective", get(get_effective_positions))
         .route("/{addon_id}", get(get_addon).delete(uninstall_addon))
         .route("/{addon_id}/manifest", get(get_addon_manifest))
         .route("/{addon_id}/update", post(update_addon))
@@ -101,12 +89,10 @@ pub async fn list_addons(
 pub async fn get_addon_manifest(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
-    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let ws = query.workspace_id.unwrap_or(0);
     let manifest = ctx
         .addon_manager
-        .get_addon_manifest(&addon_id, ws)
+        .get_addon_manifest(&addon_id)
         .await
         .ok_or_else(|| super::helpers::not_found("Addon not found"))?;
 
@@ -171,10 +157,8 @@ pub async fn get_addon_manifest(
 pub async fn get_addon_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
-    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let ws = query.workspace_id.unwrap_or(0);
-    let actions = ctx.addon_manager.get_addon_actions(&addon_id, ws).await;
+    let actions = ctx.addon_manager.get_addon_actions(&addon_id).await;
     let result: Vec<serde_json::Value> = actions
         .into_iter()
         .map(|a| {
@@ -207,12 +191,10 @@ pub async fn get_addon_actions(
 pub async fn get_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
-    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let ws = query.workspace_id.unwrap_or(0);
     let action = ctx
         .addon_manager
-        .get_addon_action(&addon_id, &action_id, ws)
+        .get_addon_action(&addon_id, &action_id)
         .await
         .ok_or_else(|| super::helpers::not_found("Action not found"))?;
 
@@ -242,20 +224,13 @@ pub async fn execute_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
     auth: AuthUser,
-    Query(query): Query<WorkspaceQuery>,
     Json(body): Json<ExecuteAddonActionBody>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let workspace_id = body.workspace_id.or(query.workspace_id);
     let pane_id = body.pane_id.unwrap_or(0);
-    if workspace_id.is_none() && pane_id == 0 {
-        return Err(super::helpers::bad_request(
-            "workspace_id or pane_id is required to execute an addon action",
-        ));
-    }
 
     let action = ctx
         .addon_manager
-        .get_addon_action(&addon_id, &action_id, workspace_id.unwrap_or(0))
+        .get_addon_action(&addon_id, &action_id)
         .await
         .ok_or_else(|| super::helpers::not_found("Action not found"))?;
 
@@ -264,30 +239,7 @@ pub async fn execute_addon_action(
     } else {
         Permission::Read
     };
-
-    let pane_workspace_id = if pane_id > 0 {
-        Some(
-            get_workspace_id_for_pane(&ctx.db, pane_id)
-                .await
-                .ok_or_else(|| {
-                    super::helpers::bad_request("pane does not belong to a workspace")
-                })?,
-        )
-    } else {
-        None
-    };
-    if let Some(ws_id) = workspace_id {
-        if let Some(pane_ws_id) = pane_workspace_id {
-            if pane_ws_id != ws_id {
-                return Err(super::helpers::bad_request(
-                    "pane does not belong to the requested workspace",
-                ));
-            }
-        }
-        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
-    } else if let Some(ws_id) = pane_workspace_id {
-        check_workspace_access(&ctx, ws_id, &auth, &required).await?;
-    }
+    check_access(&auth, &required)?;
 
     let cwd = if pane_id > 0 {
         super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
@@ -374,10 +326,8 @@ pub async fn execute_addon_action(
 
 pub async fn get_all_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Query(query): Query<WorkspaceQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let ws = query.workspace_id.unwrap_or(0);
-    let all_actions = ctx.addon_manager.get_all_actions(ws).await;
+    let all_actions = ctx.addon_manager.get_all_actions().await;
     let result: std::collections::BTreeMap<String, Vec<serde_json::Value>> = all_actions
         .into_iter()
         .map(|(addon_id, actions)| {
@@ -427,7 +377,7 @@ pub async fn execute_addon_query(
     execute_addon_operation(
         &ctx,
         &auth,
-        Permission::Read,
+        &Permission::Read,
         crate::addon_manager::OperationKind::Query,
         &addon_id,
         &query,
@@ -449,7 +399,7 @@ pub async fn execute_addon_mutation(
     execute_addon_operation(
         &ctx,
         &auth,
-        Permission::Write,
+        &Permission::Write,
         crate::addon_manager::OperationKind::Mutation,
         &addon_id,
         &mutation,
@@ -458,50 +408,41 @@ pub async fn execute_addon_mutation(
     .await
 }
 
-/// Resolve workspace access for the operation, then dispatch it to the addon.
-/// The permission is inherent in the endpoint: queries are read-only (Read),
-/// mutations require write access. No manifest lookup is needed — the kind is
-/// self-explanatory.
+/// Enforce the endpoint's permission, then dispatch the operation to the
+/// addon. Queries are read-only (Read); mutations require write access.
 async fn execute_addon_operation(
     ctx: &AppContext,
     auth: &AuthUser,
-    required: Permission,
+    required: &Permission,
     kind: crate::addon_manager::OperationKind,
     addon_id: &str,
     operation: &str,
     body: ExecuteAddonOperationBody,
 ) -> Result<Json<ApiResponse<ExecuteAddonOperationResponse>>> {
     let pane_id = body.pane_id.unwrap_or(0);
-    if let Some(ws_id) = body.workspace_id {
-        check_workspace_access(ctx, ws_id, auth, &required).await?;
-    } else if pane_id > 0 {
-        if let Some(ws_id) = get_workspace_id_for_pane(&ctx.db, pane_id).await {
-            check_workspace_access(ctx, ws_id, auth, &required).await?;
-        }
-    }
+    check_access(auth, required)?;
 
-    // Resolve the working directory for the target pane (pane → tab → project
-    // cwd, falling back to the workspace base directory) and forward it to the
-    // addon so commands can run in the project's working directory without the
-    // client passing a cwd.
+    // Resolve the working directory for the target pane (pane → tab →
+    // session cwd) and forward it to the addon so commands can run in the
+    // session's working directory without the client passing a cwd.
     let resolved_cwd = if pane_id > 0 {
         super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
     } else {
         None
     };
 
-    // Merge the pane's resolved project id into the payload so addons can
-    // scope data per project (e.g. notes visible only in their project)
+    // Merge the pane's resolved session id into the payload so addons can
+    // scope data per session (e.g. notes visible only in their session)
     // without the client having to know or send it. The server is the
-    // authority on which project a pane belongs to.
-    let project_id = if pane_id > 0 {
-        super::helpers::get_project_id_for_pane(&ctx.db, pane_id)
+    // authority on which session a pane belongs to.
+    let session_id = if pane_id > 0 {
+        super::helpers::get_session_id_for_pane(&ctx.db, pane_id)
             .await
             .unwrap_or(0)
     } else {
         0
     };
-    let params = inject_project_id(body.params.as_deref(), project_id)
+    let params = inject_session_id(body.params.as_deref(), session_id)
         .unwrap_or_else(|| body.params.unwrap_or_default());
 
     let result = match kind {
@@ -590,12 +531,12 @@ async fn execute_addon_operation(
     }))
 }
 
-/// Merge `project_id` into a JSON object payload (pane operations send JSON).
+/// Merge `session_id` into a JSON object payload (pane operations send JSON).
 /// Non-JSON or non-object payloads pass through untouched.
-fn inject_project_id(params: Option<&str>, project_id: i32) -> Option<String> {
+fn inject_session_id(params: Option<&str>, session_id: i32) -> Option<String> {
     let mut value: serde_json::Value = serde_json::from_str(params?).ok()?;
     let object = value.as_object_mut()?;
-    object.insert("project_id".to_string(), serde_json::json!(project_id));
+    object.insert("session_id".to_string(), serde_json::json!(session_id));
     Some(value.to_string())
 }
 
@@ -671,10 +612,8 @@ fn parse_addon_error(v: Option<&serde_json::Value>) -> Option<crate::addon_manag
 pub async fn update_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
-    Query(query): Query<WorkspaceQuery>,
     Json(body): Json<UpdateActionBody>,
 ) -> Result<axum::http::StatusCode> {
-    let ws = query.workspace_id.unwrap_or(0);
     let view: Vec<crate::addon_manager::StatusElement> = body
         .view
         .into_iter()
@@ -690,7 +629,6 @@ pub async fn update_action(
         .update_action(
             &addon_id,
             &action_id,
-            ws,
             view,
             &body.options_json.unwrap_or_default(),
             None,
@@ -779,7 +717,6 @@ pub async fn install_addon(
             "action": "installed",
             "addon_id": entry.id,
         }),
-        None,
     );
 
     tracing::info!(
@@ -881,11 +818,10 @@ pub async fn uninstall_addon(
             "action": "uninstalled",
             "addon_id": addon_id,
         }),
-        None,
     );
     // Uninstall removes the addon's managed collections, so clients with the
     // sidebar open must drop them from the grouping immediately.
-    ctx.broadcast_event("collections_changed", &serde_json::json!({}), None);
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     tracing::info!(
         addon_id = %addon_id,
@@ -932,7 +868,6 @@ pub async fn update_addon(
             "action": "updated",
             "addon_id": entry.id,
         }),
-        None,
     );
 
     Ok(Json(ApiResponse {
@@ -979,7 +914,7 @@ pub async fn get_global_positions(
     for meta_entry in &addon_metas {
         if let Some(manifest) = ctx
             .addon_manager
-            .get_addon_manifest(&meta_entry.id, 0)
+            .get_addon_manifest(&meta_entry.id)
             .await
         {
             for action in &manifest.actions {
@@ -1120,16 +1055,15 @@ pub async fn update_global_positions(
 
     ctx.db.set_global_positions(&merged).await?;
 
-    ctx.broadcast_event("action_positions_changed", &serde_json::json!({}), None);
+    ctx.broadcast_event("action_positions_changed", &serde_json::json!({}));
 
     Ok(axum::http::StatusCode::OK)
 }
 
 pub async fn get_effective_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
-    Path(workspace_id): Path<i32>,
 ) -> Result<Json<ApiResponse<Vec<EffectiveActionGroup>>>> {
-    let items = ctx.db.get_effective_positions(Some(workspace_id)).await?;
+    let items = ctx.db.get_effective_positions().await?;
     let addon_metas = ctx.addon_manager.list_addon_meta().await;
 
     let mut addon_meta_map: std::collections::HashMap<String, AddonMetaBody> =
@@ -1153,7 +1087,7 @@ pub async fn get_effective_positions(
     for meta_entry in &addon_metas {
         if let Some(manifest) = ctx
             .addon_manager
-            .get_addon_manifest(&meta_entry.id, 0)
+            .get_addon_manifest(&meta_entry.id)
             .await
         {
             for action in &manifest.actions {
@@ -1199,44 +1133,10 @@ pub async fn get_effective_positions(
             description: m.map(|t| t.2.clone()).unwrap_or_default(),
             location: i.location.clone(),
             sort_order: i.sort_order,
-            is_global: i.is_global,
         });
     }
 
     let result: Vec<EffectiveActionGroup> = groups.into_values().collect();
 
     Ok(Json(ApiResponse { data: result }))
-}
-
-pub async fn update_workspace_overrides(
-    Extension(ctx): Extension<Arc<AppContext>>,
-    Path(workspace_id): Path<i32>,
-    Json(body): Json<UpdateActionWorkspaceOverridesBody>,
-) -> Result<axum::http::StatusCode> {
-    let overrides: Vec<crate::db::action_positions::ActionWorkspaceOverride> = body
-        .overrides
-        .into_iter()
-        .map(|o| crate::db::action_positions::ActionWorkspaceOverride {
-            workspace_id,
-            addon_id: o.addon_id,
-            item_type: o.item_type,
-            item_id: o.item_id,
-            location: o.location,
-            sort_order: o.sort_order,
-        })
-        .collect();
-
-    ctx.db
-        .set_workspace_overrides(workspace_id, &overrides)
-        .await?;
-
-    ctx.broadcast_event(
-        "action_positions_changed",
-        &serde_json::json!({
-            "workspace_id": workspace_id,
-        }),
-        Some(workspace_id),
-    );
-
-    Ok(axum::http::StatusCode::OK)
 }

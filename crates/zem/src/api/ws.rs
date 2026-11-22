@@ -32,109 +32,68 @@ async fn ws_events(
     token: axum::extract::Extension<WsToken>,
 ) -> Result<Response, StatusCode> {
     let user_id = auth.uuid;
-    let ws_id = token.workspace_id;
 
-    Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, ws_id, Some(user_id))))
+    Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, Some(user_id))))
 }
 
-async fn handle_events(
-    socket: WebSocket,
-    ctx: Arc<AppContext>,
-    workspace_id: Option<i32>,
-    user_id: Option<String>,
-) {
+async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, user_id: Option<String>) {
     let mut rx = ctx.event_tx.subscribe();
     let (mut sender, mut receiver) = socket.split();
 
-    // Register presence for this user in the workspace and notify everyone (incl. self).
-    if let (Some(ws_id), Some(uid)) = (workspace_id, user_id.clone()) {
-        let username = ctx
-            .db
-            .get_user(&uid)
-            .await
-            .ok()
-            .flatten()
-            .map(|u| u.username)
+    // Register presence for this user and notify everyone (incl. self).
+    if let Some(uid) = user_id.clone() {
+        let user = ctx.db.get_user(&uid).await.ok().flatten();
+        let username = user
+            .as_ref()
+            .map(|u| u.username.clone())
             .unwrap_or_else(|| uid.clone());
-        tracing::info!(
-            workspace_id = ws_id,
-            user = %username,
-            "user connected"
-        );
-        let role = ctx
-            .db
-            .get_user_workspace_role(ws_id, &uid)
-            .await
-            .ok()
-            .flatten()
-            .map(|r| r.as_str().to_string())
+        tracing::info!(user = %username, "user connected");
+        let role = user
+            .map(|u| u.role.as_str().to_string())
             .unwrap_or_else(|| "viewer".to_string());
-        let users = ctx.presence.register(ws_id, uid, username, role).await;
-        let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
-        ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+        let users = ctx
+            .presence
+            .register(uid, username, role)
+            .await;
+        let payload = serde_json::json!({ "users": users });
+        ctx.broadcast_event("presence_changed", &payload);
 
-        // Start file watching when the first user connects to this workspace.
+        // Start file watching when the first user connects, pointed at the
+        // focused session's working directory.
         if users.len() == 1 {
-            if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
-                if let Some(project_id) = ws.focused_project_id {
-                    if let Some(cwd) =
-                        super::helpers::resolve_project_cwd(&ctx.db, project_id).await
-                    {
-                        ctx.file_watcher.ensure_watching(ws_id, &cwd).await;
-                    }
+            if let Some(session_id) = ctx.get_focused_session_id().await {
+                if let Some(cwd) = super::helpers::resolve_session_cwd(&ctx.db, session_id).await {
+                    ctx.file_watcher.ensure_watching(&cwd).await;
                 }
             }
         }
 
         // Re-sync addon statuses on every connect: fire `cwd_changed` for the
-        // focused project so version-control (and friends) re-run their status
+        // focused session so version-control (and friends) re-run their status
         // after a page refresh, even when no file events fired in between
         // (e.g. git operations that only touched `.git/`).
-        if let Ok(Some(ws)) = ctx.db.get_workspace(ws_id).await {
-            if let Some(project_id) = ws.focused_project_id {
-                let cwd = super::helpers::resolve_project_cwd(&ctx.db, project_id)
-                    .await
-                    .unwrap_or_default();
-                ctx.addon_manager
-                    .fire_app_event(
-                        "cwd_changed",
-                        &serde_json::json!({
-                            "pane_id": 0,
-                            "cwd": cwd,
-                            "workspace_id": ws_id,
-                            "project_id": project_id,
-                        }),
-                    )
-                    .await;
-            }
+        if let Some(session_id) = ctx.get_focused_session_id().await {
+            let cwd = super::helpers::resolve_session_cwd(&ctx.db, session_id)
+                .await
+                .unwrap_or_default();
+            ctx.addon_manager
+                .fire_app_event(
+                    "cwd_changed",
+                    &serde_json::json!({
+                        "pane_id": 0,
+                        "cwd": cwd,
+                        "session_id": session_id,
+                    }),
+                )
+                .await;
         }
     }
 
     let send_task = tokio::spawn(async move {
-        while let Ok(event) = rx.recv().await {
-            if let Some(ws_id) = workspace_id {
-                match event.workspace_id {
-                    Some(id) if id == ws_id => {}
-                    None => {} // Allow events without workspace_id (like addon_action_updated)
-                    _ => continue,
-                }
-            }
-
-            if event.event_type == "workspace_deleted" {
-                if let Some(ws_id) = workspace_id {
-                    if event.workspace_id == Some(ws_id) {
-                        tracing::info!("workspace {} deleted, closing WebSocket", ws_id);
-                        let _ = sender.send(Message::Close(None)).await;
-                        break;
-                    }
-                }
-            }
-
-            let ws_event = super::api_types::WsEvent {
+        while let Ok(event) = rx.recv().await {            let ws_event = super::api_types::WsEvent {
                 event_type: event.event_type,
                 payload: event.payload,
                 timestamp: event.timestamp,
-                workspace_id: event.workspace_id,
             };
             match serde_json::to_string(&ws_event) {
                 Ok(json) => {
@@ -154,19 +113,16 @@ async fn handle_events(
         _ = recv_task => {},
     }
 
-    if let Some(ws_id) = workspace_id {
-        if let Some(uid) = user_id {
-            tracing::info!(workspace_id = ws_id, user_id = %uid, "user disconnected");
-            let users = ctx.presence.unregister(ws_id, &uid).await;
-            let payload = serde_json::json!({ "workspace_id": ws_id, "users": users });
-            ctx.broadcast_event("presence_changed", &payload, Some(ws_id));
+    if let Some(uid) = user_id {
+        tracing::info!(user_id = %uid, "user disconnected");
+        let users = ctx.presence.unregister(&uid).await;
+        let payload = serde_json::json!({ "users": users });
+        ctx.broadcast_event("presence_changed", &payload);
 
-            // Stop file watching when the last user disconnects from this workspace.
-            if users.is_empty() {
-                ctx.file_watcher.stop_watching(ws_id).await;
-            }
+        // Stop file watching when the last user disconnects.
+        if users.is_empty() {
+            ctx.file_watcher.stop_watching().await;
         }
-        let _ = ctx.db.update_last_active(ws_id).await;
     }
 }
 
@@ -213,7 +169,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     }
 
     // Look up pane info
-    let (pane_kind, tab_id, project_id, extra) = {
+    let (pane_kind, tab_id, session_id, extra) = {
         let pane = match ctx.db.get_pane(pane_id).await {
             Ok(Some(p)) => p,
             _ => {
@@ -243,7 +199,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         (
             pane.kind,
             pane.tab_id,
-            tab.project_id,
+            tab.session_id,
             pane.extra.to_string(),
         )
     };
@@ -252,7 +208,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     let init_payload =
         serde_json::from_slice::<serde_json::Value>(&init.data).unwrap_or_default();
 
-    // Resolve the working directory from the project (pane → tab → project),
+    // Resolve the working directory from the session (pane → tab → session),
     // falling back to the frontend-supplied CWD for legacy panes.
     let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id)
         .await
@@ -287,7 +243,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         .on_create(
             pane_id,
             tab_id,
-            project_id,
+            session_id,
             cwd.as_deref(),
             &extra,
             &pane_kind,
@@ -483,18 +439,18 @@ async fn handle_task_stream(
     let task_name = init.task_name.clone();
     let task_name_cancel = init.task_name.clone();
     let user_id = authenticated_user_id;
-    let project_id = init.project_id;
+    let session_id = init.session_id;
     let tx_clone = tx.clone();
 
     // Run task
     tokio::spawn(async move {
         match runner
-            .run_task(&db, project_id, &task_name, &user_id, output_tx)
+            .run_task(&db, session_id, &task_name, &user_id, output_tx)
             .await
         {
             Ok(run) => {
                 let msg = super::api_types::WsTaskOutput {
-                    project_id,
+                    session_id,
                     task_name: task_name.clone(),
                     kind: "exit".to_string(),
                     data: serde_json::json!({
@@ -510,7 +466,7 @@ async fn handle_task_stream(
             }
             Err(e) => {
                 let msg = super::api_types::WsTaskOutput {
-                    project_id,
+                    session_id,
                     task_name,
                     kind: "error".to_string(),
                     data: e.to_string().into_bytes(),
@@ -527,7 +483,7 @@ async fn handle_task_stream(
     let output_relay = tokio::spawn(async move {
         while let Some(line) = output_rx.recv().await {
             let msg = super::api_types::WsTaskOutput {
-                project_id,
+                session_id,
                 task_name: task_name_clone.clone(),
                 kind: "output".to_string(),
                 data: line.into_bytes(),
@@ -543,14 +499,14 @@ async fn handle_task_stream(
     // Input reader (cancel)
     let cancel_ctx = ctx.clone();
     let cancel_task_name = init.task_name.clone();
-    let cancel_project_id = init.project_id;
+    let cancel_session_id = init.session_id;
     let input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
             if let Ok(input) = serde_json::from_str::<super::api_types::WsTaskInput>(&data) {
                 if input.kind == "cancel" {
                     let _ = cancel_ctx
                         .task_runner
-                        .cancel_task(cancel_project_id, &cancel_task_name)
+                        .cancel_task(cancel_session_id, &cancel_task_name)
                         .await;
                     break;
                 }
@@ -576,6 +532,6 @@ async fn handle_task_stream(
     // Cancel task when WebSocket disconnects
     let _ = ctx
         .task_runner
-        .cancel_task(project_id, &task_name_cancel)
+        .cancel_task(session_id, &task_name_cancel)
         .await;
 }

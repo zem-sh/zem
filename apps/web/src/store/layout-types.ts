@@ -34,7 +34,7 @@ export interface Tab {
   focusedPaneId?: number | null
 }
 
-export interface Project {
+export interface Session {
   id: number
   name: string
   customName: boolean

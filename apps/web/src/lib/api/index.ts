@@ -2,7 +2,7 @@
 export * from './types'
 
 // ─── Domain APIs ──────────────────────────────────────────────────────────────
-export { projectApi } from './project'
+export { sessionApi } from './session'
 export { tabApi } from './tab'
 export { paneApi } from './pane'
 export { envApi, environmentApi } from './env'
@@ -15,7 +15,6 @@ export { notificationApi } from './notification'
 export { adminApi } from './admin'
 export { layoutApi } from './layout'
 export { queryApi, mutationApi } from './operation'
-export { workspaceApi } from './workspace'
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 export { WsConnection, requestWsToken, decodeJson, encodeJson } from '../api-client'

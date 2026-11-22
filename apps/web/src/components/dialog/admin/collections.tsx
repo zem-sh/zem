@@ -8,7 +8,6 @@ import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useToast } from '@/components/toast-provider'
 import { useCollectionStore } from '@/store/collection-store'
-import { useWorkspaces } from '@/lib/queries'
 import { Accordion } from '@/components/accordion'
 import { cn } from '@/lib/utils'
 
@@ -190,7 +189,6 @@ function UserCollectionCard({
   const [rules, setRules] = useState<CollectionRule[] | null>(null)
   const [rulesLoading, setRulesLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const { data: workspaces = [] } = useWorkspaces()
 
   useEffect(() => {
     if (expanded && rules === null && !rulesLoading) {
@@ -237,7 +235,6 @@ function UserCollectionCard({
       addon_id: addons[0]?.id ?? '',
       match_key: '',
       match_value: '',
-      workspace_id: null,
     }])
   }
 
@@ -338,22 +335,6 @@ function UserCollectionCard({
                         {addons.map(a => (
                           <SelectItem key={a.id} value={a.id} className="text-xs">
                             {a.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Select
-                      value={rule.workspace_id != null ? String(rule.workspace_id) : '__all__'}
-                      onValueChange={v => updateRule(idx, { workspace_id: v === '__all__' ? null : Number(v) })}
-                    >
-                      <SelectTrigger className="h-7 w-32 text-xs shrink-0" title="Scope">
-                        <SelectValue placeholder="All workspaces" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__all__" className="text-xs">All workspaces</SelectItem>
-                        {(workspaces as any[]).map((w: any) => (
-                          <SelectItem key={w.id} value={String(w.id)} className="text-xs">
-                            {w.name}
                           </SelectItem>
                         ))}
                       </SelectContent>

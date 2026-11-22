@@ -1,9 +1,8 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
-use crate::types::WorkspaceRole;
+use crate::types::UserRole;
 
-use super::context::AppContext;
 use super::middleware::AuthUser;
 
 #[derive(Clone, Debug)]
@@ -11,12 +10,6 @@ pub enum Permission {
     Read,
     Write,
     Manage,
-}
-
-#[derive(Clone, Debug)]
-pub struct WorkspaceContext {
-    pub workspace_id: i32,
-    pub user_role: WorkspaceRole,
 }
 
 pub enum GuardError {
@@ -31,9 +24,7 @@ impl IntoResponse for GuardError {
             GuardError::Unauthorized => {
                 (StatusCode::UNAUTHORIZED, "Missing user authentication").into_response()
             }
-            GuardError::Forbidden => {
-                (StatusCode::FORBIDDEN, "Not a workspace member").into_response()
-            }
+            GuardError::Forbidden => (StatusCode::FORBIDDEN, "Insufficient permissions").into_response(),
             GuardError::InternalError => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to check permissions",
@@ -43,37 +34,25 @@ impl IntoResponse for GuardError {
     }
 }
 
-pub async fn check_workspace_access(
-    ctx: &AppContext,
-    workspace_id: i32,
+/// Check the user's server-wide role against the required permission.
+pub fn check_access(
     auth: &AuthUser,
     required_permission: &Permission,
-) -> Result<WorkspaceContext, GuardError> {
-    let user_uuid = &auth.uuid;
-
-    let role = ctx
-        .db
-        .get_user_workspace_role(workspace_id, user_uuid)
-        .await
-        .map_err(|_| GuardError::InternalError)?
-        .ok_or(GuardError::Forbidden)?;
-
+) -> Result<(), GuardError> {
+    let role = auth.role.clone();
     if role_has_permission(&role, required_permission) {
-        Ok(WorkspaceContext {
-            workspace_id,
-            user_role: role,
-        })
+        Ok(())
     } else {
         Err(GuardError::Forbidden)
     }
 }
 
-pub fn role_has_permission(role: &WorkspaceRole, required: &Permission) -> bool {
+pub fn role_has_permission(role: &UserRole, required: &Permission) -> bool {
     match (role, required) {
-        (WorkspaceRole::Owner, _) => true,
-        (WorkspaceRole::Editor, Permission::Manage) => false,
-        (WorkspaceRole::Editor, _) => true,
-        (WorkspaceRole::Viewer, Permission::Read) => true,
-        (WorkspaceRole::Viewer, _) => false,
+        (UserRole::Admin, _) => true,
+        (UserRole::User, Permission::Manage) => false,
+        (UserRole::User, _) => true,
+        (UserRole::ReadOnly, Permission::Read) => true,
+        (UserRole::ReadOnly, _) => false,
     }
 }

@@ -16,7 +16,6 @@
 --     (`match_key` is a JSON path into the pane `extra` like
 --     `explorer.connection`, or a pane property: `cwd`, `name`, `kind`,
 --     `status`; empty `match_value` = any pane of that addon).
---   * `collection_overrides`     — per-workspace visibility toggles.
 
 DROP TABLE IF EXISTS addon_collection_overrides;
 DROP TABLE IF EXISTS addon_collection_settings;
@@ -46,15 +45,3 @@ CREATE TABLE collection_rules (
 );
 
 CREATE INDEX IF NOT EXISTS idx_collection_rules_collection ON collection_rules(collection_id);
-
-CREATE TABLE collection_overrides (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    workspace_id  INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-    enabled       INTEGER NOT NULL DEFAULT 1,
-    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-    UNIQUE(workspace_id, collection_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_collection_overrides_workspace ON collection_overrides(workspace_id);

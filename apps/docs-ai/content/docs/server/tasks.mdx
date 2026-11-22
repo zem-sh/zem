@@ -1,22 +1,22 @@
 ---
 title: Tasks, environments & variables
-description: Named tasks with dependencies and live output, per-project environments and server-side variables.
+description: Named tasks with dependencies and live output, per-session environments and server-side variables.
 icon: ListChecks
 ---
 
-Tasks, environments and variables are how you run work inside a project without leaving the
+Tasks, environments and variables are how you run work inside a session without leaving the
 workspace.
 
 ## Tasks
 
-A **task** is a named command attached to a project. Tasks can have descriptions, dependencies,
+A **task** is a named command attached to a session. Tasks can have descriptions, dependencies,
 per-task allowed runners, output history and cancellation.
 
 ```bash
-zem task ls --project-id <project-id>
-zem task add --project-id <project-id> --name build --command "cargo build" --description "Production build"
-zem task run --project-id <project-id> --name build
-zem task runs --project-id <project-id> --name build
+zem task ls --session-id <session-id>
+zem task add --session-id <session-id> --name build --command "cargo build" --description "Production build"
+zem task run --session-id <session-id> --name build
+zem task runs --session-id <session-id> --name build
 ```
 
 - Task **output streams live** over a per-run WebSocket: `WS /ws/tasks/{id}/stream`, with exit
@@ -37,15 +37,15 @@ zem task runs --project-id <project-id> --name build
 
 ## Environments
 
-Projects define named **environments** — e.g. `development`, `staging`, `production` — one of
+Sessions define named **environments** — e.g. `development`, `staging`, `production` — one of
 which is active at a time. Tasks run against the active environment, and variables resolve
 per-environment.
 
 ```bash
-zem environment create <project> development
-zem environment ls <project>
-zem environment current <project>
-zem environment change <project> <environment-id>
+zem environment create <session> development
+zem environment ls <session>
+zem environment current <session>
+zem environment change <session> <environment-id>
 ```
 
 ### API
@@ -59,23 +59,23 @@ zem environment change <project> <environment-id>
 ## Variables
 
 Variables are resolved **server-side** inside task commands using `[[KEY]]` syntax, plus the
-special `[[PROJECT_NAME]]` and `[[CWD]]` keys:
+special `[[SESSION_NAME]]` and `[[CWD]]` keys:
 
 ```bash
 # set a variable for the active environment
-zem variable set <project> DATABASE_URL postgres://localhost/db
+zem variable set <session> DATABASE_URL postgres://localhost/db
 
 # resolve it in a task command
-zem task add --project-id <project-id> --name migrate --command "migrate [[DATABASE_URL]]"
+zem task add --session-id <session-id> --name migrate --command "migrate [[DATABASE_URL]]"
 ```
 
 Variables can be scoped per environment with `-e <environment>`.
 
 ```bash
-zem variable ls <project>
-zem variable get <project> DATABASE_URL
-zem variable remove <project> DATABASE_URL
-zem variable current <project>
+zem variable ls <session>
+zem variable get <session> DATABASE_URL
+zem variable remove <session> DATABASE_URL
+zem variable current <session>
 ```
 
 ### API

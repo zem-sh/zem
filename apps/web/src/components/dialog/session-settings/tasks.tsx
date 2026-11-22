@@ -104,7 +104,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
     <>
       <DialogSection
         title="TASKS"
-        description="Bash scripts you can run for this project."
+        description="Bash scripts you can run for this session."
         loading={loading}
         actions={<Button onClick={openAdd} variant="outline">Add Task</Button>}
       >
@@ -115,7 +115,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
           {tasks.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
               <p className="text-sm font-medium">No tasks yet</p>
-              <p className="text-xs text-muted-foreground">Add a Bash script you can run for this project.</p>
+              <p className="text-xs text-muted-foreground">Add a Bash script you can run for this session.</p>
               <Button variant="outline" size="sm" onClick={openAdd} className="mt-1 gap-1.5"><Plus /> Add Task</Button>
             </div>
           ) : tasks.map((item, idx) => (

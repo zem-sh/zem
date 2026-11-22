@@ -7,9 +7,9 @@ import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
 
 /**
- * Floating notice shown when the active server expects panes the workspace
+ * Floating notice shown when the active server expects panes the layout
  * cannot render. Without this, a missing core addon (server side) or a missing
- * core extension (host side) just yields an empty workspace. Clicks outside the
+ * core extension (host side) just yields an empty layout. Clicks outside the
  * card pass through, so the user can still reach the sidebar and settings.
  */
 export function CoreMissingNotice() {
