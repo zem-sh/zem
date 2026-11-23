@@ -50,6 +50,7 @@ pub use context::AppContext;
         task::update_task,
         task::run_task,
         task::list_task_runs,
+        task::clear_task_runs,
         task::get_task_run,
         task::remove_task,
         tab::list_tabs,

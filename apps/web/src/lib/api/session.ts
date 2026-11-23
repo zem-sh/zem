@@ -2,8 +2,8 @@ import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
 import type { Session } from './types'
 
 export const sessionApi = {
-  list: async () => {
-    const res = await apiFetch<{ data: { items: Session[] } }>('/api/session')
+  list: async (serverId?: string) => {
+    const res = await apiFetch<{ data: { items: Session[] } }>('/api/session', undefined, serverId)
     return res.data.items
   },
 

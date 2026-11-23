@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Plus, Power, Server, Settings } from 'lucide-react'
 import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
+import { useSessionsForServer } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { SidebarGroup, SidebarGroupLabel } from '@/components/ui/sidebar'
 import { SessionsBody } from './sidebar-session'
@@ -12,11 +13,10 @@ import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu
 /**
  * Sidebar section for the connected server: its title (with edit/settings/
  * disconnect actions) and its sessions. When no server is connected, shows a
- * placeholder and a button that opens the servers menu. The local server is
- * labelled "this machine".
+ * placeholder and a button that opens the servers menu.
  */
 export function SidebarServers() {
-  const { servers, activeServerId, removeServer, setActiveServer } = useConnectionStore()
+  const { servers, connectedServerIds, activeServerId, removeServer, setActiveServer, connect, disconnect } = useConnectionStore()
   const [editServerOpen, setEditServerOpen] = useState(false)
   const [editServer, setEditServer] = useState<ServerConfig | null>(null)
   const [serverUsername, setServerUsername] = useState<string | null>(null)
@@ -77,12 +77,24 @@ export function SidebarServers() {
         onClick: () => setAdminDialogServer(server),
       }] : []),
       { type: 'separator' as const },
+      ...(connectedServerIds.includes(server.id)
+        ? [{
+            type: 'item' as const,
+            label: 'Disconnect',
+            danger: true,
+            onClick: () => disconnect(server.id),
+          }]
+        : [{
+            type: 'item' as const,
+            label: 'Connect',
+            onClick: () => connect(server.id),
+          }]),
       { type: 'item', label: 'Delete', danger: true, onClick: () => removeServer(server.id) },
     ]
     useContextMenuStore.getState().show(e.clientX, e.clientY, items)
   }
 
-  if (!activeServer) {
+  if (connectedServerIds.length === 0) {
     return (
       <SidebarGroup className="shrink-0">
         <div className="mx-1 flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 px-3 py-5 text-center">
@@ -117,47 +129,69 @@ export function SidebarServers() {
 
   return (
     <>
-      <SidebarGroup className="min-h-0 shrink">
-        <SidebarGroupLabel className="group/label">
-          <span
-            className="flex w-full cursor-default items-center justify-between gap-1"
-            onContextMenu={(e) => serverContextMenu(activeServer, e)}
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate">{activeServer.isLocal ? 'this machine' : activeServer.name}</span>
-            </span>
-            <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
-              {serverRole === 'admin' && (
-                <button
-                  onClick={(e) => { e.stopPropagation(); setAdminDialogServer(activeServer) }}
-                  className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-                  title="Server settings"
-                  aria-label="Server settings"
-                >
-                  <Settings className="size-3" />
-                </button>
-              )}
-              <button
-                onClick={(e) => { e.stopPropagation(); setEditServer(activeServer); setEditServerOpen(true) }}
-                className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-                title="Edit connection"
-                aria-label="Edit connection"
+      {connectedServerIds.map((id) => {
+        const server = servers.find(s => s.id === id)
+        if (!server) return null
+        const isActive = id === activeServerId
+        return (
+          <SidebarGroup key={id} className={isActive ? 'min-h-0 shrink' : 'shrink-0'}>
+            <SidebarGroupLabel className="group/label">
+              <span
+                className="flex w-full cursor-default items-center justify-between gap-1"
+                onContextMenu={(e) => serverContextMenu(server, e)}
+                onClick={() => { if (!isActive) setActiveServer(id) }}
               >
-                <Pencil className="size-3" />
-              </button>
-              <button
-                onClick={(e) => { e.stopPropagation(); setActiveServer(null) }}
-                className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
-                title="Disconnect"
-                aria-label="Disconnect"
-              >
-                <Power className="size-3" />
-              </button>
-            </span>
-          </span>
-        </SidebarGroupLabel>
-        <SessionsBody className="flex-1" />
-      </SidebarGroup>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{server.name}</span>
+                  {connectedServerIds.length > 1 && (
+                    <span
+                      className={
+                        'shrink-0 rounded px-1 text-[9px] uppercase tracking-wide ' +
+                        (isActive ? 'bg-foreground/10 text-foreground' : 'bg-muted/60 text-muted-foreground')
+                      }
+                    >
+                      {isActive ? 'active' : connectedServerIds.length > 1 ? 'connected' : ''}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
+                  {serverRole === 'admin' && isActive && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setAdminDialogServer(server) }}
+                      className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                      title="Server settings"
+                      aria-label="Server settings"
+                    >
+                      <Settings className="size-3" />
+                    </button>
+                  )}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setEditServer(server); setEditServerOpen(true) }}
+                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                    title="Edit connection"
+                    aria-label="Edit connection"
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); disconnect(id) }}
+                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
+                    title="Disconnect"
+                    aria-label="Disconnect"
+                  >
+                    <Power className="size-3" />
+                  </button>
+                </span>
+              </span>
+            </SidebarGroupLabel>
+            {isActive ? (
+              <SessionsBody className="flex-1" />
+            ) : (
+              <ServerSessionList serverId={id} />
+            )}
+          </SidebarGroup>
+        )
+      })}
 
       <ServerDialog open={editServerOpen} onOpenChange={setEditServerOpen} server={editServer} />
       {adminDialogServer && (
@@ -170,5 +204,28 @@ export function SidebarServers() {
         />
       )}
     </>
+  )
+}
+
+/** Sessions of a connected but non-focused server; clicking one focuses it. */
+function ServerSessionList({ serverId }: { serverId: string }) {
+  const { data } = useSessionsForServer(serverId)
+  const setActiveServer = useConnectionStore(s => s.setActiveServer)
+  const sessions = data ?? []
+  return (
+    <div className="flex flex-col text-sm">
+      {sessions.length === 0 ? (
+        <p className="px-2 py-2 text-center text-xs text-muted-foreground">No sessions</p>
+      ) : sessions.map(s => (
+        <button
+          key={s.id}
+          type="button"
+          className="mx-1 truncate rounded px-2 py-1 text-left text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          onClick={() => setActiveServer(serverId)}
+        >
+          {s.name}
+        </button>
+      ))}
+    </div>
   )
 }

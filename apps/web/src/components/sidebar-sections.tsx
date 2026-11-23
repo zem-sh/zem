@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { ChevronRight } from '@mynaui/icons-react'
 
@@ -23,32 +22,37 @@ export interface SidebarSection {
  * their header row; open sections take a default height and shrink (with an
  * internal scroll) only when the stack would overflow the sidebar.
  */
-const OPEN_HEIGHT = 'h-56'
+const OPEN_MAX_HEIGHT = 'max-h-56' // h-56
+const OPEN_MIN_HEIGHT = 'min-h-48' // h-48
 
 export function SidebarSections({ sections, className }: { sections: SidebarSection[]; className?: string }) {
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col justify-end', className)}>
       {sections.map((section) => (
-        <motion.div
+        <div
           key={section.id}
-          className={cn('flex min-h-0 flex-col overflow-hidden', section.open ? cn('shrink', OPEN_HEIGHT) : 'shrink-0')}
-          animate={{ flexGrow: 0 }}
+          className={cn('flex min-h-0 flex-col overflow-hidden', section.open ? 'shrink' : 'shrink-0')}
         >
           <SectionHeader section={section} />
-          <AnimatePresence initial={false}>
-            {section.open && (
-              <motion.div
-                className="min-h-0 flex-1 overflow-y-auto scrollbar-none"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+          <div
+            aria-hidden={!section.open}
+            className="grid transition-[grid-template-rows] duration-200 ease-out"
+            style={{ gridTemplateRows: section.open ? '1fr' : '0fr' }}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div
+                className={cn(
+                  'overflow-y-auto scrollbar-none transition-opacity duration-150',
+                  OPEN_MAX_HEIGHT,
+                  OPEN_MIN_HEIGHT,
+                  section.open ? 'opacity-100' : 'opacity-0'
+                )}
               >
                 {section.body}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+              </div>
+            </div>
+          </div>
+        </div>
       ))}
     </div>
   )

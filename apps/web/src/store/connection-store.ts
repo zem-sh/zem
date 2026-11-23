@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { userApi, sessionApi } from '@/lib/api'
+import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
 import { readConfig } from '@/lib/platform'
@@ -53,6 +54,9 @@ export const useServersMenuStore = create<ServersMenuState>()((set) => ({
 
 interface ConnectionState {
   servers: ServerConfig[]
+  /** Servers currently connected (authed + events socket live). */
+  connectedServerIds: string[]
+  /** The server new/un-scoped requests and the layout editor act on. */
   activeServerId: string | null
   canEdit: boolean
   username: string | null
@@ -66,6 +70,10 @@ interface ConnectionState {
   setActiveServer: (id: string | null) => void
   getActiveServer: () => ServerConfig | null
   setConnected: (id: string, connected: boolean) => void
+  connect: (id: string) => void
+  disconnect: (id: string) => void
+  getServer: (id: string) => ServerConfig | null
+  connectedServers: () => ServerConfig[]
 
   setWsConnected: (connected: boolean) => void
   setReconnecting: (reconnecting: boolean, retryCount?: number) => void
@@ -74,6 +82,7 @@ interface ConnectionState {
 export const useConnectionStore = create<ConnectionState>()(    persist(
     (set, get) => ({
       servers: [],
+      connectedServerIds: [],
       activeServerId: null,
       canEdit: true,
       username: null,
@@ -98,16 +107,40 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
       },
 
       removeServer: (id) => {
-        set((state) => ({
-          servers: state.servers.filter((s) => s.id !== id),
-          activeServerId:
-            state.activeServerId === id
-              ? state.servers.find((s) => s.id !== id)?.id ?? null
-              : state.activeServerId,
-        }))
+        unregisterServerCredentials(id)
+        set((state) => {
+          const servers = state.servers.filter((s) => s.id !== id)
+          const connectedServerIds = state.connectedServerIds.filter((x) => x !== id)
+          return {
+            servers,
+            connectedServerIds,
+            activeServerId:
+              state.activeServerId === id
+                ? connectedServerIds[0] ?? servers[0]?.id ?? null
+                : state.activeServerId,
+          }
+        })
       },
 
-      setActiveServer: (id) => set({ activeServerId: id }),
+      setActiveServer: (id) => {
+        set({ activeServerId: id })
+        // Point the module-global default credentials at the newly focused
+        // server so un-scoped API calls, pane runtimes and late subscribers
+        // resolve against it.
+        if (id == null) {
+          setDefaultServerId(null)
+          setBaseUrl('')
+          setCurrentUserUuid('')
+        } else {
+          const server = get().servers.find(s => s.id === id)
+          if (server) {
+            registerServerCredentials(id, server.address, server.uuid)
+            setDefaultServerId(id)
+            setBaseUrl(server.address)
+            setCurrentUserUuid(server.uuid)
+          }
+        }
+      },
 
       getActiveServer: () => {
         const state = get()
@@ -125,7 +158,27 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
                 }
               : s
           ),
+          connectedServerIds: connected
+            ? state.connectedServerIds.includes(id)
+              ? state.connectedServerIds
+              : [...state.connectedServerIds, id]
+            : state.connectedServerIds.filter((x) => x !== id),
+          activeServerId:
+            !connected && state.activeServerId === id
+              ? state.connectedServerIds.find((x) => x !== id) ?? null
+              : state.activeServerId,
         }))
+      },
+
+      connect: (id) => get().setConnected(id, true),
+      disconnect: (id) => get().setConnected(id, false),
+
+      getServer: (id) => get().servers.find((s) => s.id === id) ?? null,
+      connectedServers: () => {
+        const state = get()
+        return state.connectedServerIds
+          .map((id) => state.servers.find((s) => s.id === id))
+          .filter((s): s is ServerConfig => s != null)
       },
 
       setWsConnected: (connected) => set({ wsConnected: connected }),

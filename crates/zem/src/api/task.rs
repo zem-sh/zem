@@ -45,7 +45,7 @@ pub fn router() -> Router<()> {
                 .delete(remove_task),
         )
         .route("/run", post(run_task))
-        .route("/runs", get(list_task_runs))
+        .route("/runs", get(list_task_runs).delete(clear_task_runs))
         .route("/run/{run_id}", get(get_task_run))
         .route("/{name}/output", get(get_task_output))
 }
@@ -281,6 +281,19 @@ pub async fn list_task_runs(
     Ok(Json(ApiResponse {
         data: ListResponse { items: runs },
     }))
+}
+
+#[utoipa::path(delete, path = "/api/task/runs", tag = "tasks",
+    params(("pid" = Option<i32>, Query)),
+    responses((status = 204))
+)]
+pub async fn clear_task_runs(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<ListTaskRunsQuery>,
+) -> Result<StatusCode> {
+    let pid = params.pid.unwrap_or(0);
+    ctx.db.clear_task_runs(pid).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/api/task/run/{run_id}", tag = "tasks",

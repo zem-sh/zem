@@ -1060,6 +1060,14 @@ function CommandPaletteContent({
         run: () => { useSettingsStore.getState().setBorderSize(3); setOpen(false) },
       },
     ]
+    // ── No server connected: only local (server-independent) groups ──────
+    const hasServer = useConnectionStore.getState().activeServerId != null
+    if (!hasServer) {
+      return [
+        { value: 'settings', label: 'Settings', items: settingsItems },
+      ]
+    }
+
     result.push({ value: "settings", label: "Settings", items: settingsItems })
 
     if (presetItems.length > 0) result.push({ value: 'launch-presets', label: 'Launch Presets', items: presetItems })

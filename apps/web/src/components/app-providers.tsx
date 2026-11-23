@@ -9,6 +9,7 @@ import { SessionsProvider } from './sessions-provider'
 import { ToastProvider } from './toast-provider'
 import { useAutoInstallPanes } from '@/hooks/use-auto-install-panes'
 import { useEventsWatcher, setQueryClient } from '@/lib/queries'
+import { useConnectionStore } from '@/store/connection-store'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
 
@@ -31,11 +32,27 @@ function PaneProviderWrapper({ children }: { children: ReactNode }) {
 
 function EventsWatcher() {
   useEventsWatcher()
+  // One events socket per additional connected server (the focused server's
+  // watcher above runs with no explicit id and drives global UI state).
+  const connectedServerIds = useConnectionStore(s => s.connectedServerIds)
+  const activeServerId = useConnectionStore(s => s.activeServerId)
   useAutoInstallPanes()
   const refreshDesktop = useDesktopStore(s => s.refresh)
   useEffect(() => {
     if (isTauri()) void refreshDesktop()
   }, [refreshDesktop])
+  return (
+    <>
+      {connectedServerIds.filter(id => id !== activeServerId).map(id => (
+        <BackgroundEventsWatcher key={id} serverId={id} />
+      ))}
+    </>
+  )
+}
+
+/** Per-server events socket for a non-focused connected server. */
+function BackgroundEventsWatcher({ serverId }: { serverId: string }) {
+  useEventsWatcher(serverId)
   return null
 }
 

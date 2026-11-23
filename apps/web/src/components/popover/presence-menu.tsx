@@ -96,7 +96,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                       title={isActive ? 'Disconnect' : 'Connect'}
                     >
                       <p className={cn('truncate text-sm', isActive ? 'font-medium text-foreground' : 'text-foreground/90')}>
-                        {server.isLocal ? 'this machine' : server.name}
+                        {server.name}
                       </p>
                       <p className="truncate font-mono text-[10px] text-muted-foreground">{server.address}</p>
                     </button>

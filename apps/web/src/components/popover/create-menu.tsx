@@ -19,8 +19,7 @@ import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-s
 import { useConnectionStore } from '@/store/connection-store'
 import { useCreateTab } from '@/lib/queries'
 import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
-import { ServerDialog } from '@/components/dialog/server-dialog'
-import { File, Plus, Layout, Servers } from '@mynaui/icons-react'
+import { File, Plus, Layout } from '@mynaui/icons-react'
 
 export function CreateMenu({ size = 'icon-lg', className, icon }: {
   size?: 'icon-sm' | 'icon-lg'
@@ -30,7 +29,6 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
   icon?: ReactNode
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [serverDialogOpen, setServerDialogOpen] = useState(false)
   const createTab = useCreateTab()
 
   const sessions = useLayoutStore(s => s.sessions)
@@ -71,10 +69,6 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
             <File className="size-3.5 shrink-0" />
             <span className="flex-1">New Session...</span>
             <Kbd>⌘⇧N</Kbd>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setServerDialogOpen(true)}>
-            <Servers className="size-3.5 shrink-0" />
-            <span>New Server...</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={handleNewTab} disabled={!session}>
@@ -124,7 +118,6 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
         onOpenChange={setDialogOpen}
         defaultName={defaultSessionName}
       />
-      <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
     </>
   )
 }

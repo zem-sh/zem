@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
-import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
 
 interface ServerLoaderProps {
@@ -11,7 +11,7 @@ interface ServerLoaderProps {
 
 /**
  * Handles server health checks, focus restoration, and auto-save setup.
- * Renders nothing until the server connection is ready.
+ * Renders nothing until the focused server connection is ready.
  */
 export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const [ready, setReady] = useState(false)
@@ -53,8 +53,11 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       if (cancelled) return
       const currentServer = useConnectionStore.getState().getActiveServer()
       if (!currentServer || currentServer.id !== selectedServer.id || currentServer.address !== selectedServer.address || currentServer.uuid !== selectedServer.uuid) return
+      registerServerCredentials(selectedServer.id, selectedServer.address, selectedServer.uuid)
+      setDefaultServerId(selectedServer.id)
       setBaseUrl(selectedServer.address)
       setCurrentUserUuid(selectedServer.uuid)
+      useConnectionStore.getState().setConnected(selectedServer.id, true)
 
       if (onServerReady) {
         const panesReady = await onServerReady(selectedServer)
@@ -85,6 +88,20 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       cleanup?.()
     }
   }, [activeServerId, activeServer?.address, activeServer?.uuid, onServerReady])
+
+  // Clean up credentials when the focused server is removed or replaced.
+  useEffect(() => {
+    if (activeServerId == null) {
+      setDefaultServerId(null)
+      return
+    }
+    return () => {
+      const previous = getDefaultServerId()
+      if (previous != null && previous !== activeServerId) {
+        unregisterServerCredentials(previous)
+      }
+    }
+  }, [activeServerId])
 
   useEffect(() => {
     if (!ready) return

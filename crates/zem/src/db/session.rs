@@ -44,7 +44,7 @@ impl Database {
             Ok(self.get_session(id).await?.unwrap_or_else(|| session.clone()))
         } else {
             let row = sqlx::query(
-                "UPDATE sessions SET name = ?1 = ?2, cwd = ?3, base_directory = ?4, icon = ?5, position = ?6, pinned = ?7, active_environment_id = ?8, temp_cwd = ?9, color = ?10 WHERE id = ?11 RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
+                "UPDATE sessions SET name = ?1, cwd = ?2, base_directory = ?3, icon = ?4, position = ?5, pinned = ?6, active_environment_id = ?7, temp_cwd = ?8, color = ?9 WHERE id = ?10 RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
             )
             .bind(session.name.as_str())
             .bind(session.cwd.as_deref())

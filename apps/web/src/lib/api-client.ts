@@ -1,50 +1,96 @@
 import { setPaneUserUuid } from './pane-runtime'
 
-let _baseUrl: string = ''
-let _currentUserUuid: string = ''
+// ─── Per-server credentials ──────────────────────────────────────────────────
+//
+// Every request the web client makes is scoped to one server. Credentials are
+// registered per server id (connection-store ids) as servers connect, and a
+// "default" server id points at the focused server. API helpers without an
+// explicit server id act on the focused server.
+
+interface ServerCredentials {
+  baseUrl: string
+  userUuid: string
+}
+
+const _credentials = new Map<string, ServerCredentials>()
+let _defaultServerId: string | null = null
+
+export function registerServerCredentials(serverId: string, baseUrl: string, userUuid: string) {
+  _credentials.set(serverId, { baseUrl, userUuid })
+}
+
+export function unregisterServerCredentials(serverId: string) {
+  if (_defaultServerId === serverId) _defaultServerId = null
+  _credentials.delete(serverId)
+}
+
+export function setDefaultServerId(serverId: string | null) {
+  _defaultServerId = serverId
+}
+
+export function getDefaultServerId(): string | null {
+  return _defaultServerId
+}
+
+function resolveCredentials(serverId?: string | null): ServerCredentials | null {
+  const id = serverId ?? _defaultServerId
+  return (id != null && _credentials.get(id)) || null
+}
+
+// ─── Focused-server URL / uuid (pane runtime + "is connected" gates) ─────────
 
 type BaseUrlCallback = (url: string) => void
 const _baseUrlCallbacks: BaseUrlCallback[] = []
 
 export function onBaseUrlChange(cb: BaseUrlCallback): () => void {
   _baseUrlCallbacks.push(cb)
-  // Pane packages may register after the active server has already been
+  // Pane packages may register after the focused server has already been
   // selected. Replay the current value so late subscribers (notably the
   // terminal PTY transport) cannot keep an empty/stale WebSocket URL.
-  if (_baseUrl) cb(_baseUrl)
+  const current = resolveCredentials()?.baseUrl ?? ''
+  if (current) cb(current)
   return () => {
     const index = _baseUrlCallbacks.indexOf(cb)
     if (index >= 0) _baseUrlCallbacks.splice(index, 1)
   }
 }
 
+/** Set the focused server's credentials (its URL is relayed to pane modules). */
 export function setBaseUrl(url: string) {
-  _baseUrl = url
+  if (_defaultServerId != null) {
+    const creds = _credentials.get(_defaultServerId)
+    if (creds) creds.baseUrl = url
+  }
   _baseUrlCallbacks.forEach(cb => cb(url))
 }
 
 export function getBaseUrl(): string {
-  return _baseUrl
+  return resolveCredentials()?.baseUrl ?? ''
 }
 
 export function setCurrentUserUuid(uuid: string) {
-  _currentUserUuid = uuid
+  if (_defaultServerId != null) {
+    const creds = _credentials.get(_defaultServerId)
+    if (creds) creds.userUuid = uuid
+  }
   // Relay to loaded pane modules (e.g. the explorer pane) and to modules that
   // load later.
   setPaneUserUuid(uuid)
 }
 
 export function getCurrentUserUuid(): string {
-  return _currentUserUuid
+  return resolveCredentials()?.userUuid ?? ''
 }
+
+// ─── Addon operations ────────────────────────────────────────────────────────
 
 /**
  * Execute a read-only query on an addon. Queries are self-explanatory: the
  * `/queries/{query}` endpoint enforces read access, so no manifest lookup is
  * needed to know a query is safe for viewers.
  */
-export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, pane?: string): Promise<T> {
-  return addonOperation<T>('queries', addonId, query, params, pane)
+export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, pane?: string, serverId?: string): Promise<T> {
+  return addonOperation<T>('queries', addonId, query, params, pane, serverId)
 }
 
 /**
@@ -52,8 +98,8 @@ export async function addonQuery<T>(addonId: string, query: string, params: Reco
  * self-explanatory: the `/mutations/{mutation}` endpoint enforces write access,
  * so no manifest lookup is needed to know a mutation requires an editor.
  */
-export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, pane?: string): Promise<T> {
-  return addonOperation<T>('mutations', addonId, mutation, params, pane)
+export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, pane?: string, serverId?: string): Promise<T> {
+  return addonOperation<T>('mutations', addonId, mutation, params, pane, serverId)
 }
 
 async function addonOperation<T>(
@@ -62,16 +108,19 @@ async function addonOperation<T>(
   name: string,
   params: Record<string, unknown>,
   pane?: string,
+  serverId?: string,
 ): Promise<T> {
+  const creds = resolveCredentials(serverId)
+  if (!creds) throw new Error('no server connected')
   const body: Record<string, unknown> = {
-    params: JSON.stringify({ ...params, user_uuid: _currentUserUuid }),
+    params: JSON.stringify({ ...params, user_uuid: creds.userUuid }),
   }
   if (pane) body.pane = pane
-  const res = await fetch(`${_baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
+  const res = await fetch(`${creds.baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': _currentUserUuid,
+      'X-User-UUID': creds.userUuid,
     },
     body: JSON.stringify(body),
   })
@@ -91,11 +140,15 @@ async function addonOperation<T>(
   }
 }
 
-export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
-  const res = await fetch(`${_baseUrl}${path}`, {
+// ─── REST helpers ────────────────────────────────────────────────────────────
+
+export async function apiFetch<T>(path: string, opts?: RequestInit, serverId?: string): Promise<T> {
+  const creds = resolveCredentials(serverId)
+  if (!creds) throw new Error('no server connected')
+  const res = await fetch(`${creds.baseUrl}${path}`, {
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': _currentUserUuid,
+      'X-User-UUID': creds.userUuid,
       ...opts?.headers,
     },
     ...opts,
@@ -109,22 +162,22 @@ export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> 
   return JSON.parse(text)
 }
 
-export async function apiPost<T>(path: string, body: unknown): Promise<T> {
+export async function apiPost<T>(path: string, body: unknown, serverId?: string): Promise<T> {
   return apiFetch<T>(path, {
     method: 'POST',
     body: JSON.stringify(body),
-  })
+  }, serverId)
 }
 
-export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+export async function apiPut<T>(path: string, body: unknown, serverId?: string): Promise<T> {
   return apiFetch<T>(path, {
     method: 'PUT',
     body: JSON.stringify(body),
-  })
+  }, serverId)
 }
 
-export async function apiDelete<T = void>(path: string): Promise<T> {
-  return apiFetch<T>(path, { method: 'DELETE' })
+export async function apiDelete<T = void>(path: string, serverId?: string): Promise<T> {
+  return apiFetch<T>(path, { method: 'DELETE' }, serverId)
 }
 
 export function decodeJson<T>(data: string): T {
@@ -135,17 +188,21 @@ export function encodeJson(obj: unknown): string {
   return JSON.stringify(obj)
 }
 
+// ─── WebSockets ──────────────────────────────────────────────────────────────
+
 export interface WsTokenRequest {
   kind: 'events' | 'pane' | 'task' | 'admin'
   resource_id?: number
 }
 
-export async function requestWsToken(req: WsTokenRequest): Promise<string> {
-  const res = await fetch(`${_baseUrl}/api/auth/ws-token`, {
+export async function requestWsToken(req: WsTokenRequest, serverId?: string): Promise<string> {
+  const creds = resolveCredentials(serverId)
+  if (!creds) throw new Error('no server connected')
+  const res = await fetch(`${creds.baseUrl}/api/auth/ws-token`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': _currentUserUuid,
+      'X-User-UUID': creds.userUuid,
     },
     body: JSON.stringify(req),
   })
@@ -160,13 +217,16 @@ export class WsConnection {
   private ws: WebSocket | null = null
   private path: string
   private token?: string
+  private serverId?: string
 
-  constructor(path: string) {
+  constructor(path: string, serverId?: string) {
     this.path = path
+    this.serverId = serverId
   }
 
   private getUrl(): string {
-    const base = _baseUrl.replace(/^http/, 'ws')
+    const creds = resolveCredentials(this.serverId)
+    const base = (creds?.baseUrl ?? getBaseUrl()).replace(/^http/, 'ws')
     const url = new URL(`${base}${this.path}`)
     if (this.token) {
       url.searchParams.set('token', this.token)

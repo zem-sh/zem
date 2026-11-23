@@ -74,6 +74,19 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
     }
   }, [])
 
+  // Close the dropdown on any pointer press outside the input and the dropdown.
+  useEffect(() => {
+    if (!showDropdown) return
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (dirDropdownRef.current?.contains(target)) return
+      if (inputContainerRef.current?.contains(target)) return
+      setShowDropdown(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [showDropdown])
+
   const searchDirectories = useCallback(async (query: string) => {
     if (dirAbortRef.current) dirAbortRef.current.abort()
     const controller = new AbortController()
@@ -128,12 +141,17 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
     setTimeout(updateDropdownPosition, 0)
   }
 
-  const hasChanges = selectedPath !== liveCwd
+  // A typed-but-not-selected path lives only in `searchQuery` (selecting from
+  // the dropdown sets `selectedPath`), so Save must fall back to it.
+  const pendingPath = selectedPath ?? (searchQuery.trim() || null)
+
+  const hasChanges = pendingPath !== liveCwd
 
   const handleSave = async () => {
     setSaving(true)
     try {
-      await updateSession(sessionId, undefined, selectedPath || undefined)
+      await updateSession(sessionId, undefined, pendingPath || undefined)
+      await syncFromServer()
     } finally {
       setSaving(false)
     }
@@ -169,7 +187,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
       description="New panes start here; otherwise Zem uses the last terminal directory."
       actions={
         <>
-          <Button onClick={handleClear} variant="ghost" disabled={(!selectedPath && !liveCwd) || saving}>
+          <Button onClick={handleClear} variant="ghost" disabled={(!pendingPath && !liveCwd) || saving}>
             {saving ? 'Clearing...' : 'Clear'}
           </Button>
           <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving} >
@@ -189,25 +207,28 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
 
       <div className="p-2  bg-background rounded-2xl">
         <span className="text-[10px] uppercase text-muted-foreground/60">Search or type a path</span>
-        <div ref={inputContainerRef} className="relative">
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            <Input
-              value={searchQuery || selectedPath || ''}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              onFocus={handleFocus}
-              placeholder="Type a path or search..."
-              className="pl-8 pr-8"
-            />
-            {(searchQuery || selectedPath) && (
-              <button
-                onClick={handleClearSelection}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
+        <div ref={inputContainerRef}>
+          <Input
+            value={searchQuery || selectedPath || ''}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            onFocus={handleFocus}
+            placeholder="Type a path or search..."
+            autoComplete="nope"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            startAddon={<Search />}
+            endAddon={
+              (searchQuery || selectedPath) && (
+                <button
+                  onClick={handleClearSelection}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )
+            }
+          />
         </div>
       </div>
 

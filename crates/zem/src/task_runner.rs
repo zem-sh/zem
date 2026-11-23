@@ -95,6 +95,21 @@ impl TaskRunner {
         runs.insert(run_key, cancel_tx);
         drop(runs);
 
+        let _ = self.event_tx.send(crate::Event {
+            event_type: "task_run_started".to_string(),
+            payload: serde_json::json!({
+                "session_id": session_id,
+                "run_id": run.id,
+                "task_name": task_name,
+                "status": "running",
+            })
+            .to_string(),
+            timestamp: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
+        });
+
         tracing::info!(
             run_id = run.id,
             session_id = session_id,
@@ -225,6 +240,21 @@ impl TaskRunner {
             let completed = db_clone.get_task_run(run_id).await.ok().flatten();
             if let Some(completed) = completed {
                 let succeeded = completed.status == "success";
+                let _ = event_tx.send(crate::Event {
+                    event_type: "task_run_finished".to_string(),
+                    payload: serde_json::json!({
+                        "session_id": session_id_owned,
+                        "run_id": run_id,
+                        "task_name": &task_name_owned,
+                        "status": completed.status,
+                        "exit_code": completed.exit_code,
+                    })
+                    .to_string(),
+                    timestamp: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs() as i64,
+                });
                 let title = if succeeded {
                     format!("Task completed: {task_name_owned}")
                 } else {
@@ -247,7 +277,7 @@ impl TaskRunner {
                         &body,
                         if succeeded { "success" } else { "error" },
                         "Tasks",
-                        "local",
+                        "global",
                         None,
                         None,
                         false,

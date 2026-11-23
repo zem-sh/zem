@@ -168,7 +168,7 @@ function StatusBarContent({ className }: {
           aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
         >{modeLabel_}</button>
         <DropdownMenu>
-          <DropdownMenuTrigger className='flex h-5 w-auto max-w-28 md:w-30 shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
+          <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
             <Globe className='size-3 stroke-3' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
             <ChevronDown className='size-2.5' />

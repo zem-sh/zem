@@ -25,7 +25,8 @@ async function buildPaneCollectionsMenu(paneId: number): Promise<ContextMenuItem
   let collections = useCollectionStore.getState().collections
   if (collections.length === 0) {
     try {
-      collections = await collectionApi.list()
+      const items = await collectionApi.list()
+      collections = items.map(c => ({ ...c, serverIds: [], enabledServerIds: c.enabled ? [] : [] }))
     } catch {
       collections = []
     }

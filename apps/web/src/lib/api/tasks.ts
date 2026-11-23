@@ -36,4 +36,7 @@ export const tasksApi = {
 
   remove: async (sessionId: number, name: string) =>
     apiDelete(`/api/task?pid=${sessionId}&name=${encodeURIComponent(name)}`),
+
+  clearRuns: async (sessionId: number) =>
+    apiDelete(`/api/task/runs?pid=${sessionId}`),
 }

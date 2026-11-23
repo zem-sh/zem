@@ -43,8 +43,11 @@ export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
 
 const MAX_WS_RETRIES = 3
 
-export function useEventsWatcher() {
+export function useEventsWatcher(serverId?: string) {
   const qc = useQueryClient()
+  // Only the focused server's events drive global UI state (presence,
+  // layout focus); background watchers just refresh per-server query data.
+  const isFocusedServer = serverId == null
   useEffect(() => {
     let cancelled = false
     let ws: WsConnection | null = null
@@ -64,7 +67,7 @@ export function useEventsWatcher() {
       }
       console.log(`[events] reconnecting in 2s... (attempt ${retryCount}/${MAX_WS_RETRIES})`)
       setTimeout(() => {
-        if (!cancelled && getBaseUrl()) {
+        if (!cancelled && (serverId != null || getBaseUrl())) {
           tryConnect()
         }
       }, 2000)
@@ -72,18 +75,20 @@ export function useEventsWatcher() {
 
     async function tryConnect() {
       if (cancelled) return
-      const baseUrl = getBaseUrl()
-      if (!baseUrl) {
-        setTimeout(tryConnect, 500)
-        return
+      if (serverId == null) {
+        const baseUrl = getBaseUrl()
+        if (!baseUrl) {
+          setTimeout(tryConnect, 500)
+          return
+        }
       }
 
       try {
-        const token = await requestWsToken({ kind: 'events' })
+        const token = await requestWsToken({ kind: 'events' }, serverId)
 
         if (cancelled) return
 
-        ws = new WsConnection('/ws/events')
+        ws = new WsConnection('/ws/events', serverId)
         ws.connect(
           token,
           (data) => {
@@ -96,6 +101,7 @@ export function useEventsWatcher() {
 
               // Live presence: which users currently have the events socket open
               if (eventType === 'presence_changed') {
+                if (!isFocusedServer) return
                 try {
                   const payload = JSON.parse(event.payload)
                   const users = Array.isArray(payload.users) ? payload.users : []
@@ -106,6 +112,7 @@ export function useEventsWatcher() {
 
               // Remote focus changes (editor focuses a session/tab/pane → viewers follow)
               if (eventType === 'session_focused' || eventType === 'tab_focused' || eventType === 'pane_focused') {
+                if (!isFocusedServer) return
                 try {
                   const payload = JSON.parse(event.payload)
                   const s = useLayoutStore.getState()
@@ -218,6 +225,11 @@ export function useEventsWatcher() {
                 qc.invalidateQueries({ queryKey: ['panes'] })
               }
 
+              // Handle task run lifecycle - refresh the task status menu badge and history
+              if (eventType === 'task_run_started' || eventType === 'task_run_finished') {
+                qc.invalidateQueries({ queryKey: ['task-runs'] })
+              }
+
               // Handle action position changes - refresh status bar and tab bar
               if (eventType === 'action_positions_changed') {
                 try {
@@ -232,12 +244,14 @@ export function useEventsWatcher() {
             }
           },
           () => {
-            useConnectionStore.getState().setWsConnected(true)
-            useConnectionStore.getState().setReconnecting(false, 0)
+            if (isFocusedServer) {
+              useConnectionStore.getState().setWsConnected(true)
+              useConnectionStore.getState().setReconnecting(false, 0)
+            }
             retryCount = 0
           },
           () => {
-            useConnectionStore.getState().setWsConnected(false)
+            if (isFocusedServer) useConnectionStore.getState().setWsConnected(false)
             scheduleRetry()
           },
         )
@@ -255,7 +269,7 @@ export function useEventsWatcher() {
       cancelled = true
       ws?.close()
     }
-  }, [qc])
+  }, [qc, serverId, isFocusedServer])
 }
 
 // ─── Standalone mutation functions (for non-React contexts) ──────────────────
@@ -297,6 +311,7 @@ export async function deleteTab(id: number) {
 export async function updateSession(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) {
   const result = await sessionApi.update(id, name, cwd, icon, pinned, activeEnvironment, color)
   invalidateQueries({ queryKey: ['sessions'] })
+  invalidateQueries({ queryKey: ['panes'] })
   return result
 }
 
@@ -441,6 +456,7 @@ export const queryKeys = {
   layout: (tabId: number) => ['layout', tabId] as const,
   env: (sessionId: number) => ['env', sessionId] as const,
   tasks: (sessionId: number) => ['tasks', sessionId] as const,
+  taskRuns: (sessionId: number) => ['task-runs', sessionId] as const,
   notifications: ['notifications'] as const,
 } as const
 
@@ -454,6 +470,17 @@ export function useSessions() {
       return sessionApi.list()
     },
     enabled: !!getBaseUrl(),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
+/** Sessions of a specific (possibly non-focused) server, for sidebar sections. */
+export function useSessionsForServer(serverId: string | null) {
+  return useQuery({
+    queryKey: ['sessions', serverId],
+    queryFn: () => sessionApi.list(serverId!),
+    enabled: serverId != null,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })

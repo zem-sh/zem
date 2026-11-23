@@ -2,8 +2,8 @@ import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
 import type { Collection, CollectionRule } from './types'
 
 export const collectionApi = {
-  list: async () => {
-    const res = await apiFetch<{ data: Collection[] }>('/api/collection')
+  list: async (serverId?: string) => {
+    const res = await apiFetch<{ data: Collection[] }>('/api/collection', undefined, serverId)
     return res.data
   },
 

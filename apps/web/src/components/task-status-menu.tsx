@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Clipboard, LoaderCircle, Pencil, Play, Plus, Terminal, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/queries'
+import { CheckHexagon } from '@mynaui/icons-react'
+import { Check, Clipboard, LoaderCircle, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -11,7 +14,6 @@ import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/s
 
 export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   const [tasks, setTasks] = useState<TaskMeta[]>([])
-  const [runs, setRuns] = useState<TaskRun[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [tab, setTab] = useState('tasks')
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
@@ -24,6 +26,18 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   const [copiedOutput, setCopiedOutput] = useState(false)
   const outputRef = useRef<HTMLDivElement>(null)
   const followOutput = useRef(true)
+  const queryClient = useQueryClient()
+  const { data: runs = [], refetch: refetchRuns } = useQuery({
+    queryKey: queryKeys.taskRuns(sessionId),
+    queryFn: () => tasksApi.listRuns(sessionId),
+    // Run status changes arrive via the /ws/events socket; the only remaining
+    // poll is streaming output while a run dialog is open on a running task.
+    refetchInterval: query => {
+      if (selectedRunId === null) return false
+      const run = (query.state.data ?? []).find(r => r.id === selectedRunId) ?? selectedRunDetails
+      return run?.status === 'running' ? 1000 : false
+    },
+  })
   const selectedRun = runs.find(run => run.id === selectedRunId) ?? selectedRunDetails
   const activeRuns = runs.filter(run => run.status === 'running')
 
@@ -56,21 +70,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     }
   }, [sessionId])
 
-  const loadRuns = useCallback(async () => {
-    try {
-      setRuns(await tasksApi.listRuns(sessionId))
-    } catch {
-      setRuns([])
-    }
-  }, [sessionId])
-
   useEffect(() => { void loadTasks() }, [loadTasks])
-
-  useEffect(() => {
-    void loadRuns()
-    const timer = setInterval(() => { void loadRuns() }, 1000)
-    return () => clearInterval(timer)
-  }, [loadRuns])
 
   useEffect(() => {
     const handleOpenRun = (event: Event) => {
@@ -78,12 +78,12 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
       if (detail?.sessionId !== sessionId || detail.runId == null) return
       setSelectedRunDetails(null)
       setSelectedRunId(detail.runId)
-      void loadRuns()
+      void refetchRuns()
       void tasksApi.getRun(detail.runId).then(setSelectedRunDetails).catch(() => { })
     }
     window.addEventListener('task:open-run', handleOpenRun)
     return () => window.removeEventListener('task:open-run', handleOpenRun)
-  }, [sessionId, loadRuns])
+  }, [sessionId, refetchRuns])
 
   const runTask = async (task: TaskMeta) => {
     if (starting.has(task.name) || activeRuns.some(run => run.task_name === task.name)) return
@@ -91,7 +91,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     setStarting(current => new Set(current).add(task.name))
     try {
       await tasksApi.run(sessionId, task.name)
-      await loadRuns()
+      await refetchRuns()
     } catch (error) {
       setRunError(`${task.name}: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -124,13 +124,19 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     await loadTasks()
   }
 
+  const clearHistory = async () => {
+    await tasksApi.clearRuns(sessionId)
+    setSelectedRunDetails(null)
+    setSelectedRunId(null)
+    await refetchRuns()
+  }
+
   return (
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground">
-          <Terminal className="size-3.5" />
+          {activeRuns.length > 0 ? <LoaderCircle className="size-3.5 animate-spin" /> : <CheckHexagon className="size-3.5" />}
           <span>Tasks</span>
-          {activeRuns.length > 0 && <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] leading-none text-primary">{activeRuns.length}</span>}
         </PopoverTrigger>
         <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-72 flex-col gap-0 p-0">
           <PopoverArrow className="top-auto -bottom-2 border-t-0 border-r border-b" />
@@ -204,8 +210,8 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               </Button>
             </TabsContent>
 
-            <TabsContent value="history" className="min-h-0 flex-1">
-              <ScrollFade className="h-full space-y-0.5 p-1.5">
+            <TabsContent value="history" className="relative min-h-0 flex-1">
+              <ScrollFade className="h-full space-y-0.5 p-1.5 pb-12">
                 {runs.length === 0 ? <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">No task history</div> : runs.map(run => (
                   <button key={run.id} type="button" onClick={() => { setSelectedRunDetails(null); setSelectedRunId(run.id) }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50">
                     {run.status === 'running' ? <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <Check className="size-3.5 shrink-0 text-emerald-500" /> : <X className="size-3.5 shrink-0 text-destructive" />}
@@ -216,6 +222,19 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                   </button>
                 ))}
               </ScrollFade>
+              {runs.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="icon-lg"
+                  className="absolute bottom-2 right-2 z-10 size-9 rounded-full shadow-md"
+                  onClick={() => void clearHistory()}
+                  disabled={activeRuns.length > 0}
+                  aria-label="Clear history"
+                  title={activeRuns.length > 0 ? 'Wait for running tasks to finish' : 'Clear history'}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
             </TabsContent>
           </Tabs>
         </PopoverContent>

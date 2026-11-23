@@ -231,6 +231,14 @@ impl Database {
         Ok(runs)
     }
 
+    pub async fn clear_task_runs(&self, session_id: i32) -> Result<u64> {
+        let result = sqlx::query("DELETE FROM task_runs WHERE session_id = ?1 AND status != 'running'")
+            .bind(session_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn get_task_run(&self, run_id: i32) -> Result<Option<TaskRun>> {
         let row = sqlx::query(
             "SELECT id, session_id, task_name, status, exit_code, output, started_at, finished_at, duration_secs, run_by FROM task_runs WHERE id = ?1",

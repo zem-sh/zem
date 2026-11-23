@@ -2,8 +2,8 @@ import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
 import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup } from './types'
 
 export const addonApi = {
-  listInstalled: async () => {
-    const res = await apiFetch<{ data: AddonMeta[] }>('/api/addon')
+  listInstalled: async (serverId?: string) => {
+    const res = await apiFetch<{ data: AddonMeta[] }>('/api/addon', undefined, serverId)
     return res.data
   },
 
