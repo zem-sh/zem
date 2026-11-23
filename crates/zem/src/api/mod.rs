@@ -165,7 +165,9 @@ pub async fn serve(
             header::REFERRER_POLICY,
             HeaderValue::from_static("strict-origin-when-cross-origin"),
         ))
-        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        // Addon mutations carry base64 file uploads (up to ~25 MB files), so allow
+        // larger bodies than the default 1 MB.
+        .layer(RequestBodyLimitLayer::new(64 * 1024 * 1024))
         .layer(cors);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;

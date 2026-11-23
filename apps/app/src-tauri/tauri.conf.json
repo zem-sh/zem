@@ -16,6 +16,7 @@
         "title": "Zem",
         "width": 2000,
         "height": 1600,
+        "dragDropEnabled": false,
         "decorations": true,
         "titleBarStyle": "Overlay",
         "trafficLightPosition": { "x": 12, "y": 22 },

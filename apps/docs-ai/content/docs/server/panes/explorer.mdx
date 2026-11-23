@@ -37,6 +37,8 @@ import { PaneImage } from '@/components/pane-image';
 | Mutation | Effect |
 | --- | --- |
 | `write_file` | Write text contents to a path |
+| `write_file_bytes` | Write binary contents (base64 `data`) to a path |
+| `stage_upload` | Write uploaded bytes (base64 `data`) to the addon's temp dir and return the staged `path` (used e.g. by terminal drops) |
 | `create_directory` | Create a directory (local / SFTP / S3 marker) |
 | `delete_entry` | Delete a file or directory (recursive for S3 prefixes) |
 | `rename_entry` | Rename / move an entry |

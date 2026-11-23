@@ -41,6 +41,12 @@ name = "get_saved_connections"
 name = "write_file"
 
 [[pane.mutation]]
+name = "write_file_bytes"
+
+[[pane.mutation]]
+name = "stage_upload"
+
+[[pane.mutation]]
 name = "create_directory"
 
 [[pane.mutation]]
