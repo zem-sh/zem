@@ -177,7 +177,13 @@ async function loadCoreExtension(entryUrl: string): Promise<boolean> {
 
   injectDeps(CORE_EXTENSION_ID, mod)
   modulesByExtension.set(CORE_EXTENSION_ID, mod)
-  paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () => (register as () => void).call(mod))
+  try {
+    paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () => (register as () => void).call(mod))
+  } catch (err) {
+    coreExtensionLoaded = false
+    console.warn(`[pane-runtime] core extension "${entryUrl}" failed to register:`, err)
+    return false
+  }
 
   if (activeTerminalTheme !== undefined) {
     ;(mod as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } })

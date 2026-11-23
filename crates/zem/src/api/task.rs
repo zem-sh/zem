@@ -293,6 +293,7 @@ pub async fn clear_task_runs(
 ) -> Result<StatusCode> {
     let pid = params.pid.unwrap_or(0);
     ctx.db.clear_task_runs(pid).await?;
+    ctx.db.clear_task_notifications(pid).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

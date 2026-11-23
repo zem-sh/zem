@@ -5,6 +5,7 @@ export { paneRendererRegistry } from './renderer-registry'
 export { paneMetaRegistry } from './pane-meta'
 export { usePane } from './use-pane'
 export { PaneViewRenderer } from './pane-view-renderer'
+export { PaneErrorBoundary } from './pane-error-boundary'
 export { parseManifest } from './pane-manifest'
 export type {
   PaneDescriptor,

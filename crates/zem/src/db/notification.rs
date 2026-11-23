@@ -129,6 +129,16 @@ impl Database {
         Ok(())
     }
 
+    pub async fn clear_task_notifications(&self, session_id: i32) -> Result<u64> {
+        let result = sqlx::query(
+            "DELETE FROM notifications WHERE source = 'Tasks' AND json_extract(action, '$.type') = 'task:run' AND json_extract(action, '$.session_id') = ?1 AND NOT EXISTS (SELECT 1 FROM task_runs WHERE task_runs.id = CAST(json_extract(action, '$.run_id') AS INTEGER))",
+        )
+        .bind(session_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn remove_notification(&self, id: i32) -> Result<()> {
         sqlx::query("DELETE FROM notifications WHERE id = ?1")
             .bind(id)
