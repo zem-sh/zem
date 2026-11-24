@@ -230,11 +230,44 @@ impl FileWatcher {
         tracing::info!("Started file watcher for {}", canonical.display());
     }
 
-    /// Move the global watcher to `cwd`, stopping any previous watch.
+    /// Move the global watcher to `cwd`, stopping any watch of another
+    /// directory. Watching the directory that is already watched is a no-op,
+    /// so a reconnect or a re-focus does not tear the watcher down and lose
+    /// events in the gap.
     pub async fn update_cwd(&self, cwd: &str) {
-        self.stop_watching().await;
-        if !cwd.is_empty() {
-            self.ensure_watching(cwd).await;
+        let canonical = match std::fs::canonicalize(cwd) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("Cannot canonicalize file watch path {}: {}", cwd, e);
+                self.stop_watching().await;
+                return;
+            }
+        };
+
+        let already_watching = {
+            let watches = self.watches.read().await;
+            watches
+                .get(&canonical)
+                .is_some_and(|state| !state.cancelled.load(Ordering::SeqCst))
+        };
+        if already_watching {
+            return;
+        }
+
+        self.stop_watching_except(&canonical).await;
+        self.ensure_watching(cwd).await;
+    }
+
+    /// Stop every watch except the one for `keep`.
+    async fn stop_watching_except(&self, keep: &Path) {
+        let mut watches = self.watches.write().await;
+        for (key, state) in watches.iter_mut() {
+            if key == keep {
+                continue;
+            }
+            state.cancelled.store(true, Ordering::SeqCst);
+            state.cancel.notify_one();
+            tracing::info!("Stopped file watcher for {}", key.display());
         }
     }
 

@@ -220,6 +220,11 @@ export async function saveFocus(): Promise<void> {
     const sessionId = s.sessions[s.focusedWs]?.id ?? null
     if (sessionId == null) return
     await sessionApi.setFocus(sessionId)
+    // The user may have switched again while the request was in flight; make
+    // sure the server ends up on the session that is actually on screen.
+    const latest = useLayoutStore.getState()
+    const current = latest.sessions[latest.focusedWs]?.id ?? null
+    if (current != null && current !== sessionId) await sessionApi.setFocus(current)
   } catch (e) {
     console.warn('[focus] save failed:', e)
   }
@@ -306,29 +311,27 @@ function applyFocus(data: FocusData): boolean {
 }
 
 // ─── Auto-save ────────────────────────────────────────────────────────────────
-
-const SAVE_DEBOUNCE_MS = 500
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
-
-export function scheduleSave(): void {
-  if (debounceTimer) clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => {
-    debounceTimer = null
-    saveFocus()
-  }, SAVE_DEBOUNCE_MS)
-}
+//
+// Only the focused *session* is persisted here (tabs and panes have their own
+// endpoints). Saving immediately on a session switch matters: focusing a
+// session is what makes its working directory active for the addons, the file
+// watcher and the status bar, so debouncing would leave the UI showing the
+// previous directory for the whole debounce window.
 
 export function setupAutoSave(): () => void {
-  const unsub = useLayoutStore.subscribe(() => {
-    scheduleSave()
-  })
-  return () => {
-    unsub()
-    if (debounceTimer) {
-      clearTimeout(debounceTimer)
-      debounceTimer = null
-    }
+  const focusedSessionId = () => {
+    const s = useLayoutStore.getState()
+    return s.sessions[s.focusedWs]?.id ?? null
   }
+  let lastSaved = focusedSessionId()
+  const unsub = useLayoutStore.subscribe(() => {
+    const id = focusedSessionId()
+    if (id === lastSaved) return
+    lastSaved = id
+    if (id == null) return
+    void saveFocus()
+  })
+  return () => unsub()
 }
 
 // ── Connections bridge (host-injected, shared with CLI) ─────────────────────

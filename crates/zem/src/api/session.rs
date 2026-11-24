@@ -173,30 +173,22 @@ pub async fn update_session(
         "session updated"
     );
 
-    // If the effective working directory changed, fire a dedicated
-    // `session_cwd_changed` event (distinct from the generic `session_updated`)
-    // so addons like the current_dir / git status items can react live, and
-    // retarget the file watcher. Only the focused session drives these, since
-    // that's the directory addons display and watch.
+    // If the effective working directory changed, propagate it. The focused
+    // session drives the addons (status items, version control) and the file
+    // watcher, since that is the directory they display and watch; any other
+    // session only needs clients showing its directory to update.
     let new_cwd = super::helpers::resolve_session_cwd(&ctx.db, id).await;
     if old_cwd != new_cwd {
-        let focused = ctx.get_focused_session_id().await;
-        let is_focused = focused == Some(session.id);
-        let cwd = new_cwd.unwrap_or_default();
-        let cwd_payload = serde_json::json!({
-            "session_id": session.id,
-            "cwd": cwd,
-        });
-        // Broadcast to frontend clients too so open session settings dialogs
-        // (and any other UI showing the session's directory) update live.
-        ctx.broadcast_event("session_cwd_changed", &cwd_payload);
-        if is_focused {
-            ctx.addon_manager
-                .fire_app_event("session_cwd_changed", &cwd_payload)
-                .await;
-            if ctx.presence.has_any_connections().await && !cwd.is_empty() {
-                ctx.file_watcher.update_cwd(&cwd).await;
-            }
+        if ctx.get_focused_session_id().await == Some(session.id) {
+            ctx.activate_session_cwd(session.id).await;
+        } else {
+            ctx.broadcast_event(
+                "session_cwd_changed",
+                &serde_json::json!({
+                    "session_id": session.id,
+                    "cwd": new_cwd.unwrap_or_default(),
+                }),
+            );
         }
     }
 
@@ -329,6 +321,11 @@ pub async fn get_focus(
 
 /// Mark a session as the focused one (server-wide). Previously stored on the
 /// workspace; with a single implicit workspace it lives in app settings.
+///
+/// Focusing a session is what makes its working directory the active one:
+/// addons (status items, version control), the file watcher and every client
+/// follow it. Re-focusing the already focused session is a no-op so clients
+/// that mirror `session_focused` cannot bounce events back and forth.
 #[utoipa::path(put, path = "/api/session/{id}/focus", tag = "sessions",
     responses((status = 200), (status = 404))
 )]
@@ -342,8 +339,13 @@ pub async fn focus_session(
         .get_session(id)
         .await?
         .ok_or_else(|| not_found("session not found"))?;
+    if ctx.get_focused_session_id().await == Some(id) {
+        return Ok(StatusCode::OK);
+    }
     ctx.db
         .set_setting("focused_session_id", &id.to_string())
         .await?;
+    ctx.broadcast_event("session_focused", &serde_json::json!({ "session_id": id }));
+    ctx.activate_session_cwd(id).await;
     Ok(StatusCode::OK)
 }

@@ -118,7 +118,10 @@ export function useEventsWatcher(serverId?: string) {
                   const s = useLayoutStore.getState()
                   if (eventType === 'session_focused' && payload.session_id != null) {
                     const idx = s.sessions.findIndex(p => p.id === payload.session_id)
-                    if (idx >= 0) s.selectSession(idx)
+                    // Only act on a real change: selecting the session we are
+                    // already on would re-trigger the layout auto-save that
+                    // persists focus, bouncing a write back to the server.
+                    if (idx >= 0 && idx !== s.focusedWs) s.selectSession(idx)
                   } else if (eventType === 'tab_focused' && payload.tab_id != null) {
                     s.selectTab(payload.tab_id)
                   } else if (eventType === 'pane_focused' && payload.pane_id != null) {

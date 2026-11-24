@@ -143,6 +143,7 @@ export function PaneItem({
               kind={pane.kind}
               paneId={pane.id}
               isFocused={isFocused}
+              isActive={isActive}
               sessionId={String(wsId)}
               params={pane.extra}
               theme={appTheme}

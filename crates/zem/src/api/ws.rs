@@ -58,34 +58,13 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, user_id: Option<
         let payload = serde_json::json!({ "users": users });
         ctx.broadcast_event("presence_changed", &payload);
 
-        // Start file watching when the first user connects, pointed at the
-        // focused session's working directory.
-        if users.len() == 1 {
-            if let Some(session_id) = ctx.get_focused_session_id().await {
-                if let Some(cwd) = super::helpers::resolve_session_cwd(&ctx.db, session_id).await {
-                    ctx.file_watcher.ensure_watching(&cwd).await;
-                }
-            }
-        }
-
-        // Re-sync addon statuses on every connect: fire `cwd_changed` for the
-        // focused session so version-control (and friends) re-run their status
-        // after a page refresh, even when no file events fired in between
-        // (e.g. git operations that only touched `.git/`).
+        // Re-sync the focused session's working directory on every connect:
+        // retarget the file watcher and fire `cwd_changed` so addons such as
+        // version-control re-run their status after a page refresh, even when
+        // no file events fired in between (e.g. git operations that only
+        // touched `.git/`).
         if let Some(session_id) = ctx.get_focused_session_id().await {
-            let cwd = super::helpers::resolve_session_cwd(&ctx.db, session_id)
-                .await
-                .unwrap_or_default();
-            ctx.addon_manager
-                .fire_app_event(
-                    "cwd_changed",
-                    &serde_json::json!({
-                        "pane_id": 0,
-                        "cwd": cwd,
-                        "session_id": session_id,
-                    }),
-                )
-                .await;
+            ctx.activate_session_cwd(session_id).await;
         }
     }
 

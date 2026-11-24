@@ -20,12 +20,13 @@ interface PaneViewRendererProps {
   kind: string
   paneId: number
   isFocused: boolean
+  isActive?: boolean
   sessionId?: string
   params?: Record<string, unknown>
   theme?: PaneAppTheme
 }
 
-export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, sessionId, params, theme }: PaneViewRendererProps) {
+export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, isFocused, isActive = true, sessionId, params, theme }: PaneViewRendererProps) {
   // Panes register asynchronously (the core extension is imported after boot),
   // so the renderer must observe the registry rather than read it once.
   const descriptor = useRegisteredPane(kind)
@@ -44,7 +45,7 @@ export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, i
     const Component = descriptor.component
     return (
       <PaneErrorBoundary kind={kind}>
-        <Component key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} params={params} theme={theme} />
+        <Component key={componentKey} paneId={paneId} isFocused={isFocused} isActive={isActive} sessionId={sessionId} params={params} theme={theme} />
       </PaneErrorBoundary>
     )
   }
@@ -55,7 +56,7 @@ export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, i
     return (
       <PaneErrorBoundary kind={kind}>
         <Suspense fallback={<PaneLoading />}>
-          <LazyComponent key={componentKey} paneId={paneId} isFocused={isFocused} sessionId={sessionId} params={params} theme={theme} />
+          <LazyComponent key={componentKey} paneId={paneId} isFocused={isFocused} isActive={isActive} sessionId={sessionId} params={params} theme={theme} />
         </Suspense>
       </PaneErrorBoundary>
     )

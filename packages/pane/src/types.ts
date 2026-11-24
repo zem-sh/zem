@@ -16,6 +16,12 @@ export interface PaneAppTheme {
 export interface PaneComponentProps {
   paneId: number
   isFocused: boolean
+  /**
+   * Whether this pane's session is the one on screen. Panes of other sessions
+   * stay mounted but hidden, so they must not fetch or react to events while
+   * inactive — only the visible session's panes should consume their data.
+   */
+  isActive?: boolean
   sessionId?: string
   params?: Record<string, unknown>
   /** Live app theme; re-renders the pane whenever it changes. */

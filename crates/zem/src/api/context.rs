@@ -146,4 +146,35 @@ impl AppContext {
             .flatten()
             .and_then(|v| v.parse().ok())
     }
+
+    /// Make a session's resolved working directory the active one everywhere:
+    /// fire `cwd_changed` for addons (status items, version control, notes),
+    /// retarget the file watcher at it, and tell clients so any UI showing a
+    /// session's directory converges. Focus changes must go through here —
+    /// without it addons keep operating on the previously focused directory.
+    pub async fn activate_session_cwd(&self, session_id: i32) {
+        let cwd = super::helpers::resolve_session_cwd(&self.db, session_id)
+            .await
+            .unwrap_or_default();
+
+        self.broadcast_event(
+            "session_cwd_changed",
+            &serde_json::json!({ "session_id": session_id, "cwd": cwd }),
+        );
+
+        self.addon_manager
+            .fire_app_event(
+                "cwd_changed",
+                &serde_json::json!({
+                    "pane_id": 0,
+                    "cwd": cwd,
+                    "session_id": session_id,
+                }),
+            )
+            .await;
+
+        if !cwd.is_empty() && self.presence.has_any_connections().await {
+            self.file_watcher.update_cwd(&cwd).await;
+        }
+    }
 }
