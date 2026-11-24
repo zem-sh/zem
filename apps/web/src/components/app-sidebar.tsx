@@ -147,8 +147,23 @@ export function AppSidebar() {
     return { collectionPanes: panesMap, groupsWithItems: hasItems }
   }, [sessions])
 
-  const [collapsedIds, setCollapsedIds] = useState<Set<number>>(new Set())
-  const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<number>>(new Set())
+  const readStoredIds = (key: string): Set<string> => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
+    } catch {
+      return new Set()
+    }
+  }
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => readStoredIds('zem:sidebar-collapsed-collections'))
+  const [userExpandedEmpty, setUserExpandedEmpty] = useState<Set<string>>(() => readStoredIds('zem:sidebar-expanded-empty-collections'))
+
+  useEffect(() => {
+    localStorage.setItem('zem:sidebar-collapsed-collections', JSON.stringify([...collapsedIds]))
+  }, [collapsedIds])
+  useEffect(() => {
+    localStorage.setItem('zem:sidebar-expanded-empty-collections', JSON.stringify([...userExpandedEmpty]))
+  }, [userExpandedEmpty])
   const [pinnedOpen, setPinnedOpen] = useState(true)
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
@@ -163,25 +178,26 @@ export function AppSidebar() {
   }, [sidebarSide, setSidebarSide])
 
   const isCollectionCollapsed = (groupIdx: number) => {
-    if (collapsedIds.has(groupIdx)) return true
     const col = collectionGroups[groupIdx]
-    if (!col) return false
-    if (!groupsWithItems.has(col.id) && !userExpandedEmpty.has(groupIdx)) return true
+    if (col && collapsedIds.has(col.id)) return true
+    if (col && !groupsWithItems.has(col.id) && !userExpandedEmpty.has(col.id)) return true
     return false
   }
 
   const toggleCollection = (groupIdx: number, open: boolean) => {
     const col = collectionGroups[groupIdx]
-    if (col && !groupsWithItems.has(col.id)) {
+    if (!col) return
+    const key = col.id
+    if (!groupsWithItems.has(key)) {
       setUserExpandedEmpty(prev => {
         const next = new Set(prev)
-        open ? next.add(groupIdx) : next.delete(groupIdx)
+        open ? next.add(key) : next.delete(key)
         return next
       })
     }
     setCollapsedIds(prev => {
       const next = new Set(prev)
-      open ? next.delete(groupIdx) : next.add(groupIdx)
+      open ? next.delete(key) : next.add(key)
       return next
     })
   }

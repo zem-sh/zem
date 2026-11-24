@@ -125,21 +125,27 @@ export function SessionsProvider({ children }: { children: React.ReactNode }) {
       prevTreeJsonRef.current = nextJson
       const store = useLayoutStore.getState()
       const next = treeToStore(tree, store.sessions)
-      const currentFocused = store.focusedPaneId
-      let focusedWs = store.focusedWs
+
+      // A focus restored before the tree existed (web refresh) asks for its
+      // session to be focused on first load.
+      const pendingFocusIdx = store.pendingFocusSessionId != null
+        ? next.findIndex(p => p.id === store.pendingFocusSessionId)
+        : -1
+      let focusedWs = pendingFocusIdx >= 0 ? pendingFocusIdx : store.focusedWs
       let focusedPaneId: number | null = null
 
       if (next.length > 0) {
         if (focusedWs >= next.length) focusedWs = 0
         const session = next[focusedWs]
-        if (session) {
-          focusedPaneId = currentFocused != null && getActivePanes(session).some(p => p.id === currentFocused)
-            ? currentFocused
-            : focusedPaneFor(session)
-        }
+        if (session) focusedPaneId = focusedPaneFor(session)
       }
 
-      useLayoutStore.setState({ sessions: next, focusedWs, focusedPaneId })
+      useLayoutStore.setState({
+        sessions: next,
+        focusedWs,
+        focusedPaneId,
+        pendingFocusSessionId: pendingFocusIdx >= 0 ? null : store.pendingFocusSessionId,
+      })
       return
     }
 

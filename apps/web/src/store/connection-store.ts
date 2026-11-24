@@ -261,18 +261,11 @@ export async function loadFocusIntoStore(data: FocusData): Promise<void> {
     return
   }
 
-  // Sessions not loaded yet — poll until they are (max 5s)
-  await new Promise<void>(resolve => {
-    let attempts = 0
-    const interval = setInterval(() => {
-      attempts++
-      if (applyFocus(data) || attempts > 50) {
-        clearInterval(interval)
-        resolve()
-      }
-    }, 100)
-  })
-
+  // Sessions not loaded yet (the tree arrives after ServerLoader lets children
+  // render). Stash the focused session so the first tree load focuses it.
+  if (data.focusedSessionId != null) {
+    useLayoutStore.setState({ pendingFocusSessionId: data.focusedSessionId })
+  }
   await loadAppearanceFromConfig()
 }
 

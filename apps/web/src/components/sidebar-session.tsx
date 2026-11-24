@@ -378,7 +378,10 @@ function SessionItem({
   onPaneContextMenu: (e: React.MouseEvent, wsIdx: number, paneId: number, paneKind: string, tileId: number) => void
   onOpenSettings: (wsId: number, wsName: string) => void
 }) {
-  const [collapseOpen, setCollapseOpen] = useState(isFocused)
+  const [collapseOpen, setCollapseOpen] = useState(() => {
+    const stored = localStorage.getItem(`zem:sidebar-session-open:${session.id}`)
+    return stored === null ? isFocused : stored === '1'
+  })
   const [sectionHeight, setSectionHeight] = useState(() => {
     const value = localStorage.getItem(`zem:sidebar-session-height:${session.id}`)
     const stored = value === null ? NaN : Number(value)
@@ -390,6 +393,10 @@ function SessionItem({
   // never hides where the user is currently working. Collapsing it is ignored
   // while it stays active.
   const open = forcedOpen || collapseOpen
+
+  useEffect(() => {
+    localStorage.setItem(`zem:sidebar-session-open:${session.id}`, collapseOpen ? '1' : '0')
+  }, [session.id, collapseOpen])
 
   useEffect(() => {
     if (!open || focusedPaneId == null) return
