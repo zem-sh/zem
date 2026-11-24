@@ -123,7 +123,7 @@ export function NotificationPopover() {
           }
           break
       }
-    } catch {}
+    } catch { }
     setOpen(false)
   }
 

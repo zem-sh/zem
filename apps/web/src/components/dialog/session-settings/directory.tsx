@@ -213,10 +213,6 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
             onChange={(e) => handleSearchChange(e.target.value)}
             onFocus={handleFocus}
             placeholder="Type a path or search..."
-            autoComplete="nope"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
             startAddon={<Search />}
             endAddon={
               (searchQuery || selectedPath) && (

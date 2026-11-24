@@ -365,11 +365,11 @@ function FloatingSidebar({
         data-slot="sidebar-container"
         data-side={effectiveSide}
         className={cn(
-          "fixed top-0 bottom-0 z-50 p-2",
+          "fixed top-0 bottom-0 z-50",
           "flex flex-col",
           "will-change-transform",
           isMobile
-            ? "w-[min(var(--sidebar-width),calc(85vw/var(--app-zoom)))] min-w-0 max-w-[calc(85vw/var(--app-zoom))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+            ? "w-[min(var(--sidebar-width),calc(85vw/var(--app-zoom)))] min-w-0 max-w-[calc(85vw/var(--app-zoom))]"
             : "w-(--sidebar-width) min-w-56",
           effectiveSide === 'right' ? 'right-0' : 'left-0',
           className
@@ -386,10 +386,11 @@ function FloatingSidebar({
       >
         <div
           className={cn(
-            "relative ring ring-border z-40 bg-background",
-            "shadow-2xl rounded-xl text-sidebar-foreground",
-            "flex flex-col w-full h-full overflow-hidden",
+            "relative z-40 bg-background text-sidebar-foreground",
+            effectiveSide === 'right' ? 'border-l border-sidebar-border' : 'border-r border-sidebar-border',
+            "shadow-2xl flex flex-col w-full h-full overflow-hidden",
             "backdrop-blur-xl",
+            isMobile && "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
             className
           )}
           {...props}
@@ -402,14 +403,15 @@ function FloatingSidebar({
             {children}
           </div>
         </div>
-        <SidebarResizeHandle />
+        <SidebarResizeHandle side={effectiveSide} />
       </div>
     </>
   )
 }
 
-function SidebarResizeHandle() {
+function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
   const { setSidebarWidth, sidebarWidth, sidebarSide, isMobile } = useSidebar()
+  const effectiveSide = side ?? sidebarSide
   const dragging = React.useRef(false)
   const wasDrag = React.useRef(false)
   const ref = React.useRef<HTMLDivElement>(null)
@@ -439,7 +441,7 @@ function SidebarResizeHandle() {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
       wasDrag.current = true
-      const delta = sidebarSide === 'right'
+      const delta = effectiveSide === 'right'
         ? (startX.current - e.clientX) / 16
         : (e.clientX - startX.current) / 16
       const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + delta))
@@ -470,7 +472,7 @@ function SidebarResizeHandle() {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [setSidebarWidth, sidebarSide])
+  }, [setSidebarWidth, effectiveSide])
 
   if (isMobile) return null
 
@@ -479,8 +481,8 @@ function SidebarResizeHandle() {
       ref={ref}
       data-sidebar-resize-handle
       className={cn(
-        "absolute top-2 bottom-2 w-1.5 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50 rounded",
-        sidebarSide === 'right' ? 'left-2' : 'right-2'
+        "absolute inset-y-0 w-2 cursor-col-resize hover:bg-sidebar-border/50 active:bg-sidebar-border transition-colors z-50",
+        effectiveSide === 'right' ? '-left-1' : '-right-1'
       )}
     />
   )

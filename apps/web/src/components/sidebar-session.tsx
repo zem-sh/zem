@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { motion } from 'motion/react'
-import { LoaderCircle } from 'lucide-react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Accordion } from "./accordion"
@@ -22,6 +21,7 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
+import { LoadingIndicator } from './loading-indicator'
 
 function paneStatusColor(status: string) {
   switch (status) {
@@ -78,7 +78,18 @@ export function PaneItem({
   onContextMenu,
   onClose,
 }: {
-  pane: { id: number; title: string; kind: string; icon: string | null; cwd: string | null; status: string; collections: string[]; pinned?: boolean; extra?: Record<string, unknown> }
+  pane: {
+    id: number
+    title: string
+    kind: string
+    icon: string | null
+    cwd: string | null
+    status: string
+    collections: string[]
+    pinned?: boolean
+    extra?: Record<string, unknown>
+    description?: string | null
+  }
   isFocused: boolean
   isHovered: boolean
   onHover: (hovered: boolean) => void
@@ -95,6 +106,7 @@ export function PaneItem({
   useRegisteredPanes()
   const title = resolvePaneTitle(pane)
   const agent = getPaneAgent(pane.extra)
+  const description = agent?.message || pane.description
   return (
     <div
       data-pane-id={pane.id}
@@ -105,7 +117,7 @@ export function PaneItem({
       {isHovered && (
         <motion.div
           layoutId="pane-hover-indicator"
-          className="absolute inset-0 my-px rounded-lg bg-secondary/15"
+          className="absolute inset-0 my-px rounded-lg bg-primary/10"
           transition={{ type: "spring", stiffness: 500, damping: 35 }}
         />
       )}
@@ -116,56 +128,68 @@ export function PaneItem({
         data-flash-action="click"
         data-flash-label={title}
         className={cn(
-          'group/pane relative z-10 p-3 flex rounded-lg items-center justify-between gap-2 cursor-pointer transition-all duration-200',
-          isFocused ? 'text-foreground bg-secondary/30' : 'text-muted-foreground'
+          'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
+          isFocused ? 'text-foreground bg-card' : 'text-muted-foreground'
         )}
       >
-        <div className='relative z-10 flex min-w-0 flex-1 flex-col'>
-          <div className='flex items-center gap-2 min-w-0'>
+        <div className="relative z-10 flex items-center justify-between gap-2 min-w-0 w-full">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <IconPicker
               value={pane.icon}
               onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => { })}
             >
-              <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
-                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={Square} className='size-4' />
+              <div className="size-4 shrink-0 hover:bg-secondary rounded cursor-pointer">
+                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? Square} className="size-4" />
               </div>
             </IconPicker>
-            <span className="truncate">{title}</span>
-            {pane.pinned && (
-              <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
-            )}
-            {showSessionName && sessionName && (
-              <span className='text-muted-foreground text-xs shrink-0'>({sessionName})</span>
+            <div className="flex flex-col justify-center min-w-0 flex-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="truncate">{title}</span>
+                {pane.pinned && (
+                  <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
+                )}
+                {showSessionName && sessionName && (
+                  <span className="text-muted-foreground text-xs shrink-0">({sessionName})</span>
+                )}
+              </div>
+              {description && (
+                <div className="mt-0.5 flex min-w-0 items-center text-[10px] leading-none">
+                  <span className="truncate text-muted-foreground/50" title={description}>
+                    {description}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="relative z-10 flex items-center gap-1.5 px-1 shrink-0 self-stretch">
+            <div className="flex items-center gap-1.5 group-hover/pane:opacity-0 transition-opacity">
+              {pane.status === 'working' ? (
+                <LoadingIndicator size="xs" className="shrink-0 text-yellow-400" />
+              ) : (
+                <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
+              )}
+              {(pane.status === 'blocked' || pane.status === 'done') && (
+                <span className={cn(
+                  'text-xs leading-none',
+                  paneStatusColor(pane.status)
+                )}>{pane.status}</span>
+              )}
+            </div>
+            {onClose && (
+              <button
+                onClick={e => {
+                  e.stopPropagation()
+                  onClose()
+                }}
+                title="Close pane"
+                aria-label="Close pane"
+                className="absolute right-0 top-1/2 -translate-y-1/2 z-20 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 px-1.5 py-1 -mr-1 rounded hover:text-foreground text-muted-foreground transition-none"
+              >
+                <X className="size-4" />
+              </button>
             )}
           </div>
-          {agent && <AgentStatusLine agent={agent} />}
         </div>
-        <div className='relative z-10 flex items-center gap-1.5 px-1 h-full shrink-0 group-hover/pane:opacity-0'>
-          {pane.status === 'working' ? (
-            <LoaderCircle className="size-3 shrink-0 animate-spin text-yellow-400" />
-          ) : (
-            <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
-          )}
-          {(pane.status === 'blocked' || pane.status === 'done') &&
-            <span className={cn(
-              'text-xs leading-none',
-              paneStatusColor(pane.status)
-            )}>{pane.status}</span>
-          }
-        </div>
-        {onClose && (
-          <button
-            onClick={e => {
-              e.stopPropagation()
-              onClose()
-            }}
-            title="Close pane"
-            aria-label="Close pane"
-            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 p-0.5 rounded hover:text-foreground text-muted-foreground transition-none"
-          >
-            <X className="size-4" />
-          </button>
-        )}
       </div>
     </div>
   )
@@ -183,8 +207,6 @@ function showSessionContextMenu(
   if (!session) return
 
   const items = [
-    { type: 'item' as const, label: 'New Session', onClick: () => createSession(`untitled ${s.sessions.length + 1}`).catch(() => { }) },
-    { type: 'separator' as const },
     {
       type: 'item' as const, label: 'Rename Session', onClick: () => {
         const event = new CustomEvent('session:start-rename', { detail: { wsIdx, wsId: session.id, wsName: session.name } })
@@ -461,11 +483,12 @@ function SessionItem({
                 <button
                   onClick={e => {
                     e.stopPropagation()
-                    onOpenSettings(session.id, session.name)
+                    e.preventDefault()
+                    onSessionContextMenu(e, origIdx)
                   }}
                   data-flash
                   data-flash-action="click"
-                  data-flash-label={`Settings: ${session.name}`}
+                  data-flash-label={`Session menu: ${session.name}`}
                   className="opacity-0  scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100  p-1 hover:text-foreground text-muted-foreground -mr-2"
                 >
                   <DotsSolid className="size-7" />
@@ -483,7 +506,7 @@ function SessionItem({
               <div ref={paneListRef} className="relative">
                 <ScrollFade
                   data-session-pane-list
-                  className="overscroll-contain"
+                  className="overscroll-contain space-y-2"
                   style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
                   {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-4 mb-2'> no panes</div>}

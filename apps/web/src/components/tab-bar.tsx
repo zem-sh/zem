@@ -188,7 +188,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                       data-flash-action="click"
                       data-flash-label={tab.name}
                       className={cn(
-                        'h-8 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                        'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
                         isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         tab.id === focusedTabId
                           ? `text-foreground`
@@ -269,7 +269,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               }}
               variant="ghost"
               size={"icon-sm"}
-              className="ml-1 shrink-0 rounded-full border-border bg-pane"
+              className="ml-1 shrink-0 rounded-full"
             >
               <Plus />
             </Button>
@@ -277,7 +277,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         </div>
         <div className='flex shrink-0 items-center gap-1'>
           {!isMobile && <TabbarActions />}
-          <div className='ml-2 flex items-center gap-0.5 rounded-full border border-border bg-pane p-px'>
+          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full border border-border bg-card'>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"

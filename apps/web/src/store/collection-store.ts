@@ -68,3 +68,13 @@ export const useCollectionStore = create<CollectionState>((set) => ({
     set({ loaded: false })
   },
 }))
+
+// Keep collections in step with connectivity wherever a connect/disconnect
+// happens (servers popover, sidebar, host bridge sync): reload whenever the
+// connected set changes. Compared by joined ids because zustand hands a new
+// array on every set.
+useConnectionStore.subscribe((state, prev) => {
+  if (state.connectedServerIds.join(',') !== prev.connectedServerIds.join(',')) {
+    useCollectionStore.getState().load()
+  }
+})

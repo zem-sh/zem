@@ -125,6 +125,8 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
 
 /** The core extension bundle is imported (and registered) at most once. */
 let coreExtensionLoaded = false
+/** The loaded core module, kept so a bootstrap wipe can re-register its panes. */
+let coreModule: PaneModule | null = null
 /** Number of import attempts, used to bypass a cached failed fetch on retry. */
 let loadAttempts = 0
 
@@ -138,10 +140,23 @@ let loadAttempts = 0
  * signal the UI uses to offer an install/retry.
  */
 export async function loadPaneExtensions(): Promise<boolean> {
-  if (coreExtensionLoaded) return true
-
   const serverIds = paneRegistry.getServerIds() ?? []
   if (!CORE_PANE_IDS.some((id) => serverIds.includes(id))) return true
+
+  if (coreModule) {
+    // A bootstrap re-run (server switch, reconnect, addon_list_changed) clears
+    // the server catalog via setServerIds([]), which drops every registered
+    // pane descriptor. The bundle is cached, so re-register its panes instead
+    // of re-importing it.
+    try {
+      paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () =>
+        (coreModule!.register as () => void).call(coreModule))
+    } catch (err) {
+      console.warn('[pane-runtime] failed to re-register the core extension:', err)
+      return false
+    }
+    return true
+  }
 
   coreExtensionLoaded = true
   const url = coreExtensionEntryUrl()
@@ -175,6 +190,7 @@ async function loadCoreExtension(entryUrl: string): Promise<boolean> {
   // The bundle registers bare pane kinds; the registry stamps them with the
   // extension id so the resulting pane ids match the server's catalog.
 
+  coreModule = mod
   injectDeps(CORE_EXTENSION_ID, mod)
   modulesByExtension.set(CORE_EXTENSION_ID, mod)
   try {

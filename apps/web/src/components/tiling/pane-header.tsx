@@ -70,7 +70,7 @@ export function PaneHeader({
           }}
         >
           <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
-            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={Square} className='size-4' />
+            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={paneRegistry.getIcon(pane.kind) ?? Square} className='size-4' />
           </div>
         </IconPicker>
 

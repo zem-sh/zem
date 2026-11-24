@@ -13,6 +13,7 @@ export type CollectionPane = {
   status: string
   collections: string[]
   extra?: Record<string, unknown>
+  description?: string | null
 }
 
 export function CollectionBody({

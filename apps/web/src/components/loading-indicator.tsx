@@ -7,6 +7,7 @@ interface LoadingIndicatorProps {
 }
 
 const sizeMap = {
+  xs: { size: 12, dotSize: 2 },
   sm: { size: 16, dotSize: 3 },
   md: { size: 24, dotSize: 4 },
   lg: { size: 32, dotSize: 6 },

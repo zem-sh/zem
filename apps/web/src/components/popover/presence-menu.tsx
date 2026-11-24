@@ -25,7 +25,7 @@ interface ServersMenuProps {
  * add/edit/delete, per-server admin settings.
  */
 export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align = 'center' }: ServersMenuProps) {
-  const { servers, activeServerId, removeServer, setActiveServer } = useConnectionStore()
+  const { servers, activeServerId, connectedServerIds, removeServer, setActiveServer, disconnect } = useConnectionStore()
   const storeMenu = useServersMenuStore()
   const menuOpen = open ?? storeMenu.open
   const setMenuOpen = onOpenChange ?? storeMenu.setOpen
@@ -40,6 +40,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
   }
 
   const handleDisconnect = (server: ServerConfig) => {
+    disconnect(server.id)
     if (server.id === activeServerId) {
       setActiveServer(null)
       setMenuOpen(false)
@@ -72,21 +73,17 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                 : 'top-auto -bottom-2 border-t-0 border-r border-b'
             }
           />
-          <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2">
-            <div className="min-w-0">
-              <PopoverTitle>Servers</PopoverTitle>
-              <p className="mt-0.5 text-[10px] text-muted-foreground">
-                {activeCount} connected · {servers.length} total
-              </p>
-            </div>
+          <PopoverHeader className='p-2 bg-background'>
+            <PopoverTitle>Servers</PopoverTitle>
           </PopoverHeader>
 
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <ScrollFade className="space-y-0.5 p-1.5 pb-12">
+            <ScrollFade className="space-y-0.5 px-1.5 pt-2 pb-12">
               {servers.length === 0 ? (
                 <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">No servers configured</div>
               ) : servers.map(server => {
                 const isActive = server.id === activeServerId
+                const isConnected = connectedServerIds.includes(server.id)
                 return (
                   <div key={server.id} className={cn('group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/50', isActive && 'bg-accent/30')}>
                     <button
@@ -141,6 +138,14 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         <Power className="size-3.5" />
                       </button>
                     </div>
+                    <span
+                      className={cn(
+                        'size-2 shrink-0 mx-2 rounded-full transition-colors',
+                        isConnected ? 'bg-emerald-500' : 'bg-muted-foreground/30',
+                      )}
+                      aria-label={isConnected ? 'Connected' : 'Disconnected'}
+                      title={isConnected ? 'Connected' : 'Disconnected'}
+                    />
                   </div>
                 )
               })}

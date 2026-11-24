@@ -494,6 +494,7 @@ export interface TreePane {
   kind: string
   icon: string | null
   cwd: string | null
+  description?: string | null
   collections: string[]
   pinned: boolean
   status: string
@@ -625,6 +626,7 @@ export function useSessionsTree() {
         title: resolvePaneTitle({ title: p.resolved_name, kind: p.kind }),
         icon: p.resolved_icon ?? p.icon ?? null,
         cwd: p.cwd || null,
+        description: p.description ?? null,
         collections: p.collections ?? [],
         pinned: p.pinned ?? false,
         status: p.status || 'unknown',

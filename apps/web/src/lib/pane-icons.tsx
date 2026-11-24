@@ -53,7 +53,7 @@ export function renderIconOrEmoji(
   className?: string,
 ): React.ReactNode {
   const emoji = resolvePaneEmoji(iconText)
-  if (emoji) return <span className={cn('size-full flex items-center justify-center text-lg leading-none', className)}>{emoji}</span>
+  if (emoji) return <span className={cn('size-full flex items-center justify-center text-sm leading-none', className)}>{emoji}</span>
 
   const nerdCode = resolvePaneIcon(iconText)
   if (nerdCode) return (

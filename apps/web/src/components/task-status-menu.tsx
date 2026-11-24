@@ -141,7 +141,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
         <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-72 flex-col gap-0 p-0">
           <PopoverArrow className="top-auto -bottom-2 border-t-0 border-r border-b" />
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-            <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2">
+            <PopoverHeader className="flex-row items-center justify-between bg-background p-2">
               <div className="min-w-0">
                 <PopoverTitle>Session Tasks</PopoverTitle>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">{tasks.length} task{tasks.length === 1 ? '' : 's'} · {activeRuns.length} running</p>
