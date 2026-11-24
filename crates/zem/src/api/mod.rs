@@ -83,6 +83,7 @@ pub use context::AppContext;
         environment::delete_environment,
         variable::list_variables,
         variable::resolve_variables,
+        variable::render_variables,
         variable::set_variable,
         variable::remove_variable,
         notification::list_notifications,

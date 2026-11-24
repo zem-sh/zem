@@ -24,6 +24,22 @@ export const envApi = {
     if (environment) params.set('environment', environment)
     await apiDelete(`/api/variable?${params}`)
   },
+
+  // Pane-scoped: the server derives the session from the pane itself, so a
+  // pane can only ever read the variables of its own session.
+  resolveForPane: async (paneId: number, environment?: string) => {
+    const params = new URLSearchParams({ pane: paneId.toString() })
+    if (environment) params.set('environment', environment)
+    const res = await apiFetch<{ data: Record<string, string> }>(`/api/variable/resolve?${params}`)
+    return res.data
+  },
+
+  renderForPane: async (paneId: number, text: string, environment?: string) => {
+    const res = await apiPost<{
+      data: { text: string; session_id: number; environment: string; unresolved: string[] }
+    }>('/api/variable/render', { pane_id: paneId, text, environment })
+    return res.data
+  },
 }
 
 export const environmentApi = {

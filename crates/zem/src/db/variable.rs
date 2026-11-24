@@ -1,5 +1,5 @@
 use crate::Variable;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
 use crate::util::time::now_rfc3339;
 
@@ -99,6 +99,27 @@ impl Database {
         Ok(())
     }
 
+    /// Environment name a session resolves to: its active environment, or the
+    /// `development` default when none is set.
+    pub async fn resolve_environment_for_session(&self, session_id: i32) -> Result<String> {
+        let session = self
+            .get_session(session_id)
+            .await?
+            .context("session not found")?;
+        if let Some(env_id) = session.active_environment_id {
+            let row: Option<(String,)> =
+                sqlx::query_as("SELECT name FROM environments WHERE id = ?1 AND session_id = ?2")
+                    .bind(env_id)
+                    .bind(session_id)
+                    .fetch_optional(self.pool())
+                    .await?;
+            if let Some((name,)) = row {
+                return Ok(name);
+            }
+        }
+        Ok("development".to_string())
+    }
+
     pub async fn resolve_variable(
         &self,
         session_id: i32,
@@ -107,5 +128,77 @@ impl Database {
         let vars = self.list_variables(session_id, Some(environment)).await?;
         let map = vars.into_iter().map(|v| (v.key, v.value)).collect();
         Ok(map)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Database;
+    use crate::types::Session;
+
+    /// Unique temp DB per call so parallel tests don't share a file.
+    async fn test_db() -> Database {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = format!("/tmp/zem_variable_test_{}_{}.db", std::process::id(), seq);
+        let _ = std::fs::remove_file(&path);
+        let db = Database::new(&path).await.unwrap();
+        db.migrate().await.unwrap();
+        db
+    }
+
+    async fn seed_session(db: &Database) -> crate::types::Session {
+        let mut session = Session::new("P".to_string());
+        db.upsert_session(&mut session).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn environment_falls_back_to_development_without_active_env() {
+        let db = test_db().await;
+        let session = seed_session(&db).await;
+        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        assert_eq!(name, "development");
+    }
+
+    #[tokio::test]
+    async fn environment_resolves_to_session_active_env() {
+        let db = test_db().await;
+        let session = seed_session(&db).await;
+        let env = db.create_environment(session.id, "staging").await.unwrap();
+        let mut session = session.clone();
+        session.active_environment_id = Some(env.id);
+        db.upsert_session(&mut session).await.unwrap();
+        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        assert_eq!(name, "staging");
+    }
+
+    #[tokio::test]
+    async fn environment_falls_back_when_active_env_deleted() {
+        let db = test_db().await;
+        let session = seed_session(&db).await;
+        let env = db.create_environment(session.id, "staging").await.unwrap();
+        let mut session = session.clone();
+        session.active_environment_id = Some(env.id);
+        db.upsert_session(&mut session).await.unwrap();
+        db.delete_environment(env.id).await.unwrap();
+        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        assert_eq!(name, "development");
+    }
+
+    #[tokio::test]
+    async fn resolve_variable_returns_only_requested_environment() {
+        let db = test_db().await;
+        let session = seed_session(&db).await;
+        db.set_variable(session.id, "development", "A", "dev-a")
+            .await
+            .unwrap();
+        db.set_variable(session.id, "staging", "A", "staging-a")
+            .await
+            .unwrap();
+        let dev = db.resolve_variable(session.id, "development").await.unwrap();
+        assert_eq!(dev.get("A").unwrap(), "dev-a");
+        let staging = db.resolve_variable(session.id, "staging").await.unwrap();
+        assert_eq!(staging.get("A").unwrap(), "staging-a");
     }
 }

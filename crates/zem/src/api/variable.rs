@@ -1,6 +1,6 @@
 use axum::extract::{Extension, Query};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -23,13 +23,137 @@ pub fn router() -> Router<()> {
                 .delete(remove_variable),
         )
         .route("/resolve", get(resolve_variables))
+        .route("/render", post(render_variables))
 }
 
 #[derive(Deserialize, IntoParams)]
 pub struct VarQuery {
     pid: Option<i32>,
+    pane: Option<i32>,
     key: Option<String>,
     environment: Option<String>,
+}
+
+/// Resolve the session and environment a variable lookup targets. When a pane
+/// id is given, both are derived from the pane itself (pane → tab → session,
+/// session's active environment) so a pane can never read another session's
+/// variables; an explicit `environment` name may still override the env.
+async fn resolve_scope(
+    ctx: &AppContext,
+    pid: Option<i32>,
+    pane: Option<i32>,
+    environment: Option<String>,
+) -> Result<(i32, String)> {
+    let (session_id, env) = if let Some(pane_id) = pane {
+        let session_id = super::helpers::get_session_id_for_pane(&ctx.db, pane_id)
+            .await
+            .ok_or_else(|| not_found("pane not found"))?;
+        let env = match environment {
+            Some(name) => name,
+            None => ctx
+                .db
+                .resolve_environment_for_session(session_id)
+                .await
+                .map_err(|_| not_found("session not found"))?,
+        };
+        (session_id, env)
+    } else {
+        (
+            pid.unwrap_or(0),
+            environment.unwrap_or_else(|| "development".to_string()),
+        )
+    };
+    Ok((session_id, env))
+}
+
+/// Replace `[[KEY]]` placeholders with resolved values. Unresolved keys are
+/// left verbatim and reported so callers can show them.
+pub(crate) fn render_text(text: &str, vars: &std::collections::HashMap<String, String>) -> (String, Vec<String>) {
+    let mut out = String::with_capacity(text.len());
+    let mut unresolved = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        match after.find("]]") {
+            Some(end) => {
+                let key = after[..end].trim();
+                match vars.get(key) {
+                    Some(value) => out.push_str(value),
+                    None => {
+                        if !unresolved.iter().any(|k: &String| k == key) {
+                            unresolved.push(key.to_string());
+                        }
+                        out.push_str(&rest[start..start + 2 + end + 2]);
+                    }
+                }
+                rest = &after[end + 2..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    (out, unresolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_text;
+    use std::collections::HashMap;
+
+    fn vars(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn substitutes_known_keys() {
+        let (out, unresolved) = render_text(
+            "env is [[ENV]] on [[HOST]]",
+            &vars(&[("ENV", "staging"), ("HOST", "db-1")]),
+        );
+        assert_eq!(out, "env is staging on db-1");
+        assert!(unresolved.is_empty());
+    }
+
+    #[test]
+    fn leaves_unknown_keys_verbatim_and_reports_them() {
+        let (out, unresolved) = render_text("hello [[MISSING]] [[A]]", &vars(&[("A", "1")]));
+        assert_eq!(out, "hello [[MISSING]] 1");
+        assert_eq!(unresolved, vec!["MISSING".to_string()]);
+    }
+
+    #[test]
+    fn reports_each_unresolved_key_once() {
+        let (_, unresolved) = render_text("[[X]] and [[X]]", &HashMap::new());
+        assert_eq!(unresolved, vec!["X".to_string()]);
+    }
+
+    #[test]
+    fn trims_whitespace_inside_brackets() {
+        let (out, _) = render_text("[[ ENV ]]", &vars(&[("ENV", "staging")]));
+        assert_eq!(out, "staging");
+    }
+
+    #[test]
+    fn unterminated_bracket_is_left_alone() {
+        let (out, unresolved) = render_text("no closing [[here", &HashMap::new());
+        assert_eq!(out, "no closing [[here");
+        assert!(unresolved.is_empty());
+    }
+
+    #[test]
+    fn plain_text_is_untouched() {
+        let (out, unresolved) = render_text("nothing special", &HashMap::new());
+        assert_eq!(out, "nothing special");
+        assert!(unresolved.is_empty());
+    }
 }
 
 #[utoipa::path(get, path = "/api/variable", tag = "variables",
@@ -64,20 +188,63 @@ pub async fn list_variables(
 }
 
 #[utoipa::path(get, path = "/api/variable/resolve", tag = "variables",
-    params(("pid" = Option<i32>, Query), ("environment" = Option<String>, Query)),
+    params(("pid" = Option<i32>, Query), ("pane" = Option<i32>, Query), ("environment" = Option<String>, Query)),
     responses((status = 200, body = ApiResponse<serde_json::Value>))
 )]
 pub async fn resolve_variables(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<VarQuery>,
+    auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let pid = params.pid.unwrap_or(0);
-    let vars = ctx
-        .db
-        .resolve_variable(pid, params.environment.as_deref().unwrap_or("development"))
-        .await?;
+    check_access(&auth, &Permission::Read)?;
+    let (session_id, env) = resolve_scope(&ctx, params.pid, params.pane, params.environment).await?;
+    let vars = ctx.db.resolve_variable(session_id, &env).await?;
     Ok(Json(ApiResponse {
         data: serde_json::to_value(vars)?,
+    }))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct RenderBody {
+    pub pane_id: i32,
+    pub text: String,
+    pub environment: Option<String>,
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct RenderResponse {
+    pub text: String,
+    pub session_id: i32,
+    pub environment: String,
+    pub unresolved: Vec<String>,
+}
+
+#[utoipa::path(post, path = "/api/variable/render", tag = "variables",
+    request_body = RenderBody,
+    responses((status = 200, body = ApiResponse<RenderResponse>))
+)]
+pub async fn render_variables(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<RenderBody>,
+) -> Result<Json<ApiResponse<RenderResponse>>> {
+    check_access(&auth, &Permission::Read)?;
+    let (session_id, env) = resolve_scope(
+        &ctx,
+        None,
+        Some(body.pane_id),
+        body.environment.clone(),
+    )
+    .await?;
+    let vars = ctx.db.resolve_variable(session_id, &env).await?;
+    let (text, unresolved) = render_text(&body.text, &vars);
+    Ok(Json(ApiResponse {
+        data: RenderResponse {
+            text,
+            session_id,
+            environment: env,
+            unresolved,
+        },
     }))
 }
 

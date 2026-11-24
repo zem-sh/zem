@@ -2,6 +2,7 @@ pub mod addon;
 pub mod clone;
 pub mod connection;
 pub mod environment;
+pub mod env;
 pub mod event;
 pub mod focus;
 pub mod logs;
@@ -99,6 +100,9 @@ pub enum Commands {
         #[command(subcommand)]
         command: focus::FocusCommand,
     },
+
+    /// Print or run with a session's environment variables
+    Env(env::EnvArgs),
 }
 
 #[derive(Subcommand, Clone)]
@@ -292,6 +296,7 @@ pub fn run() -> Result<()> {
         Commands::Notification { .. } => connection::get_focused_connection(),
         Commands::Addon { .. } => connection::get_focused_connection(),
         Commands::Event { .. } => connection::get_focused_connection(),
+        Commands::Env { .. } => connection::get_focused_connection(),
         Commands::User { .. } => connection::get_focused_connection(),
         _ => unreachable!(),
     };
@@ -313,6 +318,7 @@ pub fn run() -> Result<()> {
             }
             Commands::Addon { command } => addon::run(command.clone(), args.json).await,
             Commands::Event { command } => event::run(command.clone(), args.json).await,
+            Commands::Env(env_args) => env::run(env_args.clone(), args.json).await,
             _ => unreachable!(),
         }
     })
