@@ -12,6 +12,7 @@ import { useEventsWatcher, setQueryClient } from '@/lib/queries'
 import { useConnectionStore } from '@/store/connection-store'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
+import { useClientFocus } from '@/lib/client-focus'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +32,7 @@ function PaneProviderWrapper({ children }: { children: ReactNode }) {
 }
 
 function EventsWatcher() {
+  useClientFocus()
   useEventsWatcher()
   // One events socket per additional connected server (the focused server's
   // watcher above runs with no explicit id and drives global UI state).

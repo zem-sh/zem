@@ -39,6 +39,12 @@ export const sessionApi = {
     await apiPut(`/api/session/${id}/focus`, {})
   },
 
+  /** The session a client had focused when it last saved (null if none). */
+  getFocus: async () => {
+    const res = await apiFetch<{ data: { focused_session_id: number | null } }>('/api/session/focus')
+    return res.data.focused_session_id
+  },
+
   delete: (id: number) =>
     apiDelete(`/api/session/${id}`),
 }

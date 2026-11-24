@@ -298,14 +298,6 @@ icon = "nerd:note-sticky"
 description = "Open a saved note"
 location = "statusbar-right"
 
-[[action]]
-id = "agents"
-requires_write = false
-title = "Agents"
-icon = "nerd:robot"
-description = "Running coding agents — click to jump to the pane"
-location = "statusbar-left"
-
 [[config]]
 name = "time_format"
 label = "Time Format"

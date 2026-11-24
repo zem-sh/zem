@@ -1,5 +1,7 @@
 import { isTauri } from './platform'
 
+import { windowIsFocused } from './window-focus'
+
 export interface HostNotification {
   title: string
   body?: string
@@ -12,7 +14,7 @@ export type HostNotificationPermission = 'granted' | 'denied' | 'default' | 'uns
  * front of the user. A focused window already shows the in-app toast.
  */
 function appIsInForeground(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus()
+  return document.visibilityState === 'visible' && windowIsFocused()
 }
 
 function tauriNotifications() {

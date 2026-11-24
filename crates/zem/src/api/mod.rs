@@ -2,6 +2,7 @@ pub(crate) mod addon;
 pub(crate) mod addon_db;
 pub(crate) mod admin;
 pub mod api_types;
+pub(crate) mod client;
 pub(crate) mod collection;
 pub(crate) mod context;
 mod environment;
@@ -45,6 +46,9 @@ pub use context::AppContext;
         session::clone_session,
         session::set_focused_tab,
         session::focus_session,
+        session::get_focus,
+        client::get_client_focus,
+        client::set_client_focus,
         task::list_tasks,
         task::add_task,
         task::update_task,
@@ -127,6 +131,7 @@ pub async fn serve(
 
     let app = Router::new()
         .nest("/api/session", session::router())
+        .nest("/api/client", client::router())
         .nest("/api/tab", tab::router())
         .nest("/api/pane", pane::router())
         .nest("/api/task", task::router())

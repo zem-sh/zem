@@ -24,6 +24,7 @@ pub fn router() -> Router<()> {
         )
         .route("/{id}/clone", post(clone_session))
         .route("/{id}/focused-tab", put(set_focused_tab))
+        .route("/focus", get(get_focus))
         .route("/{id}/focus", put(focus_session))
 }
 
@@ -308,6 +309,22 @@ pub async fn set_focused_tab(
     }
     ctx.db.set_focused_tab(id, Some(body.tab_id)).await?;
     Ok(StatusCode::OK)
+}
+
+/// The session a client had focused when it last saved (restored on load).
+#[utoipa::path(get, path = "/api/session/focus", tag = "sessions",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn get_focus(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    let _ = &auth;
+    let stored = ctx.db.get_setting("focused_session_id").await?;
+    let focused_session_id = stored.and_then(|s| s.parse::<i32>().ok());
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "focused_session_id": focused_session_id }),
+    }))
 }
 
 /// Mark a session as the focused one (server-wide). Previously stored on the

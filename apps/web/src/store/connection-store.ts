@@ -236,13 +236,19 @@ export async function loadFocus(): Promise<FocusData | null> {
   _focusLoaded = true
   try {
     const result = await userApi.getUserInfo()
-    if (!result) return null
-
-    useConnectionStore.setState({ username: result.username })
-    return null
+    if (result) useConnectionStore.setState({ username: result.username })
   } catch {
-    return null
+    // The user name is cosmetic here — focus restore should still go ahead.
   }
+  try {
+    const focusedSessionId = await sessionApi.getFocus()
+    if (focusedSessionId != null) {
+      return { focusedSessionId, focusedTabId: null, focusedPaneId: null }
+    }
+  } catch (e) {
+    console.warn('[focus] load failed:', e)
+  }
+  return null
 }
 
 export async function loadFocusIntoStore(data: FocusData): Promise<void> {

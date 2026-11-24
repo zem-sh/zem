@@ -842,7 +842,9 @@ async fn handle_notify(
             .await
             .map_err(|e| e.to_string())?
             .is_some_and(|tab| tab.focused_pane_id == Some(pane_id));
-        if focused {
+        // A focused pane still counts as "unfocused" when no client is looking
+        // at the app at all (minimized window, background browser tab).
+        if focused && super::client::is_client_active(db).await {
             return Ok(serde_json::json!({ "delivered": false }));
         }
     }
