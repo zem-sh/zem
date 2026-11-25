@@ -44,7 +44,7 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between bg-card mx-2 mt-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
+        'flex justify-between bg-muted mx-2 mt-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}

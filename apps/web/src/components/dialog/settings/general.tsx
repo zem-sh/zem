@@ -7,10 +7,11 @@ import { DialogSection, DialogRow, DialogSeparator, ColorPickerField, borderSize
 import { useThemeVariantStore } from '@/store/theme-store'
 import { getThemeColors, themeVariants } from '@/lib/theme'
 import { Button } from '@/components/ui/button'
-import { Minus, Plus, RotateCcw } from 'lucide-react'
+import { Minus, Plus, RotateCcw, Volume2 } from 'lucide-react'
 import { getConfig, updateConfig } from '@/lib/config'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, setZoom, useZoom, zoomBy } from '@/lib/zoom'
 import { getHostNotificationPermission, requestHostNotificationPermission, sendHostNotification, type HostNotificationPermission } from '@/lib/notifications'
+import { DEFAULT_NOTIFICATION_SOUND, notificationSounds, playNotificationSound } from '@/lib/notification-sound'
 import { isTauri } from '@/lib/platform'
 import { useEffect, useState } from 'react'
 
@@ -30,6 +31,8 @@ export function GeneralSettings() {
   const [notificationPermission, setNotificationPermission] = useState<HostNotificationPermission | null>(null)
   const [inAppNotifications, setInAppNotifications] = useState(getConfig().general.inAppNotifications !== false)
   const [systemNotifications, setSystemNotifications] = useState(getConfig().general.systemNotifications !== false)
+  const [notificationSound, setNotificationSound] = useState(getConfig().general.notificationSound !== false)
+  const [notificationSoundId, setNotificationSoundId] = useState(getConfig().general.notificationSoundId ?? DEFAULT_NOTIFICATION_SOUND)
   const checkNotificationPermission = async () => setNotificationPermission(await getHostNotificationPermission())
   useEffect(() => { void checkNotificationPermission() }, [])
   const enableSystemNotifications = async () => {
@@ -212,6 +215,54 @@ export function GeneralSettings() {
         <DialogRow label="In app notifications" description="Show notification toasts while Zem is open">
           <Switch checked={inAppNotifications} onCheckedChange={value => { setInAppNotifications(value); updateConfig('general', 'inAppNotifications', value) }} />
         </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Notification sound" description="Play a sound when a new notification arrives">
+          <Switch
+            checked={notificationSound}
+            onCheckedChange={value => {
+              setNotificationSound(value)
+              updateConfig('general', 'notificationSound', value)
+              if (value) playNotificationSound(notificationSoundId)
+            }}
+          />
+        </DialogRow>
+        {notificationSound && (
+          <>
+            <DialogSeparator />
+            <DialogRow label="Sound" description="Sound played for new notifications">
+              <div className="flex items-center gap-2">
+                <Select
+                  value={notificationSoundId}
+                  onValueChange={value => {
+                    const soundId = String(value)
+                    setNotificationSoundId(soundId)
+                    updateConfig('general', 'notificationSoundId', soundId)
+                    playNotificationSound(soundId)
+                  }}
+                >
+                  <SelectTrigger className="w-40">
+                    <SelectValue placeholder="Notification sound" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {notificationSounds.map(sound => (
+                        <SelectItem key={sound.id} value={sound.id}>{sound.name}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Preview notification sound"
+                  onClick={() => playNotificationSound(notificationSoundId)}
+                >
+                  <Volume2 />
+                </Button>
+              </div>
+            </DialogRow>
+          </>
+        )}
         <DialogSeparator />
         <DialogRow label={isTauri() ? 'System notifications' : 'Browser notifications'} description={isTauri() ? 'Show alerts in the macOS notification center while Zem is in the background' : 'Show browser alerts while Zem is in the background'}>
           <div className="flex items-center gap-2">

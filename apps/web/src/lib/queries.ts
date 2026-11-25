@@ -17,6 +17,7 @@ import {
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { showHostNotification } from './notifications'
+import { playNotificationSound } from './notification-sound'
 import { getConfig } from './config'
 import { resolvePaneTitle } from './pane-title'
 import { registerPanes } from './pane-setup'
@@ -169,6 +170,11 @@ export function useEventsWatcher(serverId?: string) {
                   qc.invalidateQueries({ queryKey: queryKeys.notifications })
                   // Show a toast for real-time notification (only when full details are present)
                   if (eventType === 'notification_pushed' && payload.title) {
+                    // Silent notifications are muted: no sound and no native
+                    // alert. They still land in the notification list.
+                    if (!payload.silent && getConfig().general.notificationSound !== false) {
+                      playNotificationSound(getConfig().general.notificationSoundId)
+                    }
                     if (getConfig().general.inAppNotifications !== false) window.dispatchEvent(new CustomEvent('show-toast', {
                       detail: {
                         title: payload.title,

@@ -884,6 +884,7 @@ async fn handle_notify(
         "body": body,
         "level": level,
         "pane_id": pane_id,
+        "silent": silent,
     });
     let _ = event_tx.send(crate::types::Event {
         event_type: "notification_pushed".to_string(),

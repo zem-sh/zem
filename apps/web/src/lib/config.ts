@@ -25,6 +25,10 @@ export interface ZemConfig {
     inAppNotifications?: boolean
     /** Show browser or OS notifications while Zem is in the background. Defaults to true. */
     systemNotifications?: boolean
+    /** Play a sound for new, non-silent notifications. Defaults to true. */
+    notificationSound?: boolean
+    /** Which notification sound preset to play. Defaults to "ding". */
+    notificationSoundId?: string
   }
   layout: {
     padding: number
@@ -74,7 +78,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true },
+  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
   layout: {
     padding: 2,
     border_size: 1,

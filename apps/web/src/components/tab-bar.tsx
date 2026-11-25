@@ -277,7 +277,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         </div>
         <div className='flex shrink-0 items-center gap-1'>
           {!isMobile && <TabbarActions />}
-          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full border border-border bg-card'>
+          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full border border-border bg-pane'>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"
