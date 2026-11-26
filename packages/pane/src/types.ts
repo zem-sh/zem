@@ -11,6 +11,14 @@ export interface PaneAppTheme {
   mode: 'dark' | 'light'
   /** Active theme variant id, e.g. `'default'`, `'catppuccin'`, `'dracula'`. */
   variant: string
+  /**
+   * The host's resolved color scheme — the same CSS custom properties the app
+   * sets on `document.documentElement` (`--background`, `--card`, `--pane`,
+   * `--primary`, …), already overlaid with the user's custom color overrides.
+   * Panes should drive their editor palettes, terminal colors and other
+   * chrome from these instead of hardcoding or name-mapping their own themes.
+   */
+  colors: Record<string, string>
 }
 
 export interface PaneComponentProps {

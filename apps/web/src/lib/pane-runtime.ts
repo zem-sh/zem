@@ -48,8 +48,6 @@ interface RuntimeDeps {
 const deps: RuntimeDeps = {}
 const modulesByExtension = new Map<string, PaneModule>()
 
-let activeTerminalTheme: string | undefined
-
 // ── Shared dependency injection ─────────────────────────────────────────────
 
 function applyToModules(name: string, ...args: unknown[]): void {
@@ -93,18 +91,6 @@ export function setPaneConfigHelpers(
 ): void {
   deps.configHelpers = { update, get }
   applyToModules('setConfigHelpers', update, get)
-}
-
-/**
- * Bridge for the app → terminal pane theme. The terminal pane owns its theme
- * store; this forwards the active theme (also stashing it so a terminal pane
- * that loads later starts with the right theme). No-op until it loads.
- */
-export function setTerminalActiveTheme(theme: string): void {
-  activeTerminalTheme = theme
-  const terminal = modulesByExtension.get(CORE_EXTENSION_ID)
-  ;(terminal as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } } | undefined)
-    ?.useTerminalSettings?.getState?.()?.setActiveTheme(theme)
 }
 
 function injectDeps(extensionId: string, mod: PaneModule): void {
@@ -199,11 +185,6 @@ async function loadCoreExtension(entryUrl: string): Promise<boolean> {
     coreExtensionLoaded = false
     console.warn(`[pane-runtime] core extension "${entryUrl}" failed to register:`, err)
     return false
-  }
-
-  if (activeTerminalTheme !== undefined) {
-    ;(mod as { useTerminalSettings?: { getState?: () => { setActiveTheme?: (t: string) => void } } })
-      .useTerminalSettings?.getState?.()?.setActiveTheme(activeTerminalTheme)
   }
 
   return true

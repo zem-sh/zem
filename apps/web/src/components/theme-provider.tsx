@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react"
-import { applyTheme, applyCustomColors, themeVariantToTerminalTheme } from "@/lib/theme"
-import { setTerminalActiveTheme } from "@/lib/pane-runtime"
+import { applyTheme, applyCustomColors } from "@/lib/theme"
 import { updateConfig, getConfig } from "@/lib/config"
 import { useThemeVariantStore } from "@/store/theme-store"
 
@@ -52,11 +51,6 @@ export function ThemeProvider({
 
     applyTheme(variant, resolved)
     applyCustomColors(useThemeVariantStore.getState().customColors)
-
-    const terminalTheme = themeVariantToTerminalTheme[variant]?.[resolved]
-    if (terminalTheme !== undefined) {
-      setTerminalActiveTheme(terminalTheme)
-    }
   }, [theme, variant])
 
   useEffect(() => {
@@ -72,11 +66,6 @@ export function ThemeProvider({
       const v = useThemeVariantStore.getState()
       applyTheme(v.variant, resolved)
       applyCustomColors(v.customColors)
-
-      const terminalTheme = themeVariantToTerminalTheme[v.variant]?.[resolved]
-      if (terminalTheme !== undefined) {
-        setTerminalActiveTheme(terminalTheme)
-      }
     }
     mq.addEventListener("change", handler)
     return () => mq.removeEventListener("change", handler)
