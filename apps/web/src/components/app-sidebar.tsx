@@ -17,10 +17,11 @@ import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { CogFour, Search } from '@mynaui/icons-react'
-import { useSessionsTree, deletePane, togglePanePinned, type TreeSession } from '@/lib/queries'
-import { PaneItem, SessionsBody } from './sidebar-session'
+import { useSessionsTree, type TreeSession } from '@/lib/queries'
+import { SessionsBody } from './sidebar-session'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
+import { PinnedBody } from './sidebar-pinned'
 import { useDesktopStore } from '@/store/desktop-store'
 import { ScrollFade } from './scroll-fade'
 import { useLayoutStore } from '@/store/layout-store'
@@ -49,51 +50,6 @@ function ShortcutHint({ bindingId }: { bindingId: string }) {
         <Kbd key={i}>{formatChord(chord, { mac }).join(mac ? '' : '+')}</Kbd>
       ))}
     </KbdGroup>
-  )
-}
-
-export function PinnedBody({
-  panes,
-  sessions,
-}: {
-  panes: (CollectionPane & { sessionId: number; sessionName: string })[]
-  sessions: TreeSession[]
-}) {
-  const { focusedPaneId, focusPaneById } = useLayoutStore()
-  const { isMobile, setOpen } = useSidebar()
-  return (
-    <div className="flex min-h-0 flex-1 flex-col text-sm">
-      {panes.length === 0 ? (
-        <p className="px-2 py-3 text-center text-xs text-muted-foreground">No pinned panes</p>
-      ) : (
-        <ScrollFade>
-          {panes.map((pane) => (
-            <PaneItem
-              key={pane.id}
-              pane={pane}
-              isFocused={focusedPaneId === pane.id}
-              isHovered={false}
-              onHover={() => { }}
-              showSessionName
-              sessionName={pane.sessionName}
-              onFocusPane={() => {
-                focusPaneById(pane.id)
-                if (isMobile) setOpen(false)
-              }}
-              onClose={() => deletePane(pane.id).catch(() => { })}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                useContextMenuStore.getState().show(e.clientX, e.clientY, [
-                  { type: 'item', label: 'Unpin', onClick: () => togglePanePinned(pane.id, false).catch(() => { }) },
-                  { type: 'item', label: 'Focus', onClick: () => focusPaneById(pane.id) },
-                ])
-              }}
-            />
-          ))}
-        </ScrollFade>
-      )}
-    </div>
   )
 }
 
@@ -287,37 +243,8 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
+        <PinnedBody panes={pinnedPanes} sessions={sessions} />
         <SidebarServers />
-        {pinnedPanes.length > 0 && (
-          <div className="flex shrink-0 flex-col">
-            <button
-              type="button"
-              onClick={() => setPinnedOpen(open => !open)}
-              data-flash
-              data-flash-action="click"
-              data-flash-label="Pinned"
-              className="flex w-full max-h-8 shrink-0 cursor-pointer items-center gap-1 px-3 text-sm text-muted-foreground hover:text-sidebar-foreground"
-            >
-              <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
-                <span className="truncate">Pinned</span>
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground/70">{pinnedPanes.length}</span>
-            </button>
-            <AnimatePresence initial={false}>
-              {pinnedOpen && (
-                <motion.div
-                  className="min-h-0 flex flex-col overflow-hidden"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                >
-                  <PinnedBody panes={pinnedPanes} sessions={sessions} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        )}
         <SidebarSections sections={sections} />
       </SidebarContent>
 

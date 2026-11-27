@@ -21,7 +21,7 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
-import { LoadingIndicator } from './loading-indicator'
+import { Classic } from '@/components/loading-ui/classic'
 
 function paneStatusColor(status: string) {
   switch (status) {
@@ -30,6 +30,7 @@ function paneStatusColor(status: string) {
     case 'blocked': return 'text-amber-500'
     // Completed work that has not been checked yet.
     case 'done': return 'text-violet-500'
+    case 'working': return 'text-yellow-500'
     case 'success': return 'text-blue-500'
     case 'error': return 'text-red-500'
     default: return 'text-muted-foreground/40'
@@ -55,10 +56,10 @@ export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
   )
 }
 
-function paneDotColor(status: string) {
+export function paneDotColor(status: string) {
   switch (status) {
     case 'running': return 'bg-green-500'
-    case 'working': return 'bg-yellow-400'
+    case 'working': return 'bg-yellow-500'
     case 'blocked': return 'bg-amber-500'
     case 'done': return 'bg-violet-500'
     case 'success': return 'bg-blue-500'
@@ -161,33 +162,39 @@ export function PaneItem({
               )}
             </div>
           </div>
-          <div className="relative z-10 flex items-center gap-1.5 px-1 shrink-0 self-stretch">
-            <div className="flex items-center gap-1.5 group-hover/pane:opacity-0 transition-opacity">
-              {pane.status === 'working' ? (
-                <LoadingIndicator size="xs" className="shrink-0 text-yellow-400" />
-              ) : (
-                <span className={cn('size-1.5 rounded-full shrink-0 relative top-px', paneDotColor(pane.status))} />
-              )}
-              {(pane.status === 'blocked' || pane.status === 'done') && (
-                <span className={cn(
-                  'text-xs leading-none',
-                  paneStatusColor(pane.status)
-                )}>{pane.status}</span>
+          <div className="relative z-10 flex items-center gap-1.5 shrink-0 self-stretch">
+            {(pane.status === 'blocked' || pane.status === 'done') && (
+              <span className={cn(
+                'text-xs leading-none group-hover/pane:opacity-0 transition-opacity',
+                paneStatusColor(pane.status)
+              )}>{pane.status}</span>
+            )}
+            <div className="relative flex size-4 items-center justify-center shrink-0">
+              <div className={cn(
+                'flex size-full items-center justify-center transition-opacity',
+                onClose && 'group-hover/pane:opacity-0'
+              )}>
+                {pane.status === 'working' ? (
+                  <Classic className="size-4 text-yellow-500" />
+                ) : (
+                  <span className={cn('size-1.5 rounded-full', paneDotColor(pane.status))} />
+                )}
+              </div>
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation()
+                    onClose()
+                  }}
+                  title="Close pane"
+                  aria-label="Close pane"
+                  className="absolute inset-0 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary opacity-0 group-hover/pane:opacity-100 pointer-coarse:opacity-100 transition-opacity"
+                >
+                  <X className="size-4" />
+                </button>
               )}
             </div>
-            {onClose && (
-              <button
-                onClick={e => {
-                  e.stopPropagation()
-                  onClose()
-                }}
-                title="Close pane"
-                aria-label="Close pane"
-                className="absolute right-0 top-1/2 -translate-y-1/2 z-20 opacity-0 scale-95 group-hover/pane:opacity-100 group-hover/pane:scale-100 group-hover/pane:animate-in group-hover/pane:fade-in group-hover/pane:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 px-1.5 py-1 -mr-1 rounded hover:text-foreground text-muted-foreground transition-none"
-              >
-                <X className="size-4" />
-              </button>
-            )}
           </div>
         </div>
       </div>

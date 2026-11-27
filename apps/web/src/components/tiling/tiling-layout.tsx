@@ -395,7 +395,7 @@ export default function TilingLayout() {
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <div className="relative h-full w-full overflow-hidden" ref={containerRef}>
+    <div className="relative h-full w-full overflow-clip" ref={containerRef}>
       {sessions.map((w, wsIdx) => {
         const isActive = wsIdx === focusedWs
         const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
@@ -423,7 +423,10 @@ export default function TilingLayout() {
                 viewer={viewer}
               />
             ) : (
-            <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-hidden">
+            <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-x-hidden overflow-y-clip">
+              {/* overflow-y-clip (not hidden): hidden boxes are still scrollable
+                  programmatically, so a pane's scrollIntoView could move the grid.
+                  x stays scrollable for scrollFocusedColumnIntoView. */}
               {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                   <span>no panes in this tab.</span>

@@ -39,7 +39,12 @@
     "@zem-sh/keybinding": "^0.1.0"
   },
   "peerDependencies": {
-    "react": "^19.1.0"
+    "@base-ui/react": "*",
+    "class-variance-authority": "*",
+    "clsx": "*",
+    "lucide-react": "*",
+    "react": "^19.1.0",
+    "tailwind-merge": "*"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",

@@ -2,6 +2,32 @@ import { memo, Suspense, lazy } from 'react'
 import { useRegisteredPane } from './use-registry'
 import { PaneErrorBoundary } from './pane-error-boundary'
 import type { PaneAppTheme } from './types'
+import './ui/theme.css'
+
+/**
+ * Applies the host theme to a pane root: the host's resolved CSS custom
+ * properties as inline variables plus the shared `@theme` mapping from
+ * `ui/theme.css` (imported once above) and the color scheme.
+ */
+function paneThemeStyle(theme?: PaneAppTheme): React.CSSProperties | undefined {
+  if (!theme) return undefined
+  const vars: Record<string, string> = { colorScheme: theme.mode }
+  for (const [name, value] of Object.entries(theme.colors)) {
+    vars[name.startsWith('--') ? name : `--${name}`] = value
+  }
+  return vars as React.CSSProperties
+}
+
+function withPaneTheme<P extends { theme?: PaneAppTheme }>(
+  children: React.ReactNode,
+  theme?: PaneAppTheme,
+) {
+  return (
+    <div data-pane-root="" style={paneThemeStyle(theme)} className="contents">
+      {children}
+    </div>
+  )
+}
 
 // A lazy component must be created once per loader function; creating it in
 // render remounts the pane on every re-render and drops its state.
@@ -43,22 +69,24 @@ export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, i
   // Direct component (built-in panes)
   if (descriptor.component) {
     const Component = descriptor.component
-    return (
+    return withPaneTheme(
       <PaneErrorBoundary kind={kind}>
         <Component key={componentKey} paneId={paneId} isFocused={isFocused} isActive={isActive} sessionId={sessionId} params={params} theme={theme} />
-      </PaneErrorBoundary>
+      </PaneErrorBoundary>,
+      theme,
     )
   }
 
   // Lazy component (installed extensions)
   if (descriptor.lazyComponent) {
     const LazyComponent = lazyComponent(descriptor.lazyComponent)
-    return (
+    return withPaneTheme(
       <PaneErrorBoundary kind={kind}>
         <Suspense fallback={<PaneLoading />}>
           <LazyComponent key={componentKey} paneId={paneId} isFocused={isFocused} isActive={isActive} sessionId={sessionId} params={params} theme={theme} />
         </Suspense>
-      </PaneErrorBoundary>
+      </PaneErrorBoundary>,
+      theme,
     )
   }
 
