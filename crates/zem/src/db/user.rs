@@ -32,27 +32,20 @@ impl Database {
         Ok(user)
     }
 
-    pub async fn remove_user_by_username(&self, username: &str) -> Result<super::User> {
-        let user = {
-            let row = sqlx::query("SELECT uuid, username, role FROM users WHERE username = ?1")
-                .bind(username)
-                .fetch_optional(&self.pool)
-                .await?;
-            match row {
-                Some(row) => user_from_row(&row)?,
-                None => anyhow::bail!("user not found: {}", username),
-            }
-        };
-        sqlx::query("DELETE FROM users WHERE username = ?1")
-            .bind(username)
-            .execute(&self.pool)
-            .await?;
-        Ok(user)
-    }
-
     pub async fn get_user(&self, uuid: &str) -> Result<Option<super::User>> {
         let row = sqlx::query("SELECT uuid, username, role FROM users WHERE uuid = ?1")
             .bind(uuid)
+            .fetch_optional(&self.pool)
+            .await?;
+        match row {
+            Some(row) => Ok(Some(user_from_row(&row)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn find_user_by_username(&self, username: &str) -> Result<Option<super::User>> {
+        let row = sqlx::query("SELECT uuid, username, role FROM users WHERE username = ?1")
+            .bind(username)
             .fetch_optional(&self.pool)
             .await?;
         match row {

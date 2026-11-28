@@ -3,7 +3,7 @@
  * the Base UI dropdown menus so every menu in the app looks the same.
  */
 export const menuRowClass =
-  "relative flex w-full cursor-default select-none items-center gap-2 rounded-md px-3 py-3 text-left text-sm outline-hidden"
+  "relative flex w-full cursor-default select-none items-center gap-2 rounded-md p-2 text-left text-sm outline-hidden"
 
 /** Background used while a row is hovered / keyboard-focused. */
 export const menuRowActiveClass = "bg-secondary/35"

@@ -6,17 +6,27 @@ import { setPaneUserUuid } from './pane-runtime'
 // registered per server id (connection-store ids) as servers connect, and a
 // "default" server id points at the focused server. API helpers without an
 // explicit server id act on the focused server.
+//
+// A server connection carries at most one thing: a bearer `token`, and only when
+// the server is not on this machine. There is no configured user id. `uuid` is
+// what the server *answered* with when the client asked who it is, kept purely
+// so per-user UI (notification read state, addon params) has something to key on.
 
 interface ServerCredentials {
   baseUrl: string
-  userUuid: string
+  token?: string
+  uuid: string
 }
 
 const _credentials = new Map<string, ServerCredentials>()
 let _defaultServerId: string | null = null
 
-export function registerServerCredentials(serverId: string, baseUrl: string, userUuid: string) {
-  _credentials.set(serverId, { baseUrl, userUuid })
+export function registerServerCredentials(
+  serverId: string,
+  baseUrl: string,
+  opts?: { token?: string; uuid?: string },
+) {
+  _credentials.set(serverId, { baseUrl, token: opts?.token, uuid: opts?.uuid ?? '' })
 }
 
 export function unregisterServerCredentials(serverId: string) {
@@ -68,10 +78,19 @@ export function getBaseUrl(): string {
   return resolveCredentials()?.baseUrl ?? ''
 }
 
+export function getCurrentToken(serverId?: string | null): string | undefined {
+  return resolveCredentials(serverId)?.token
+}
+
+/**
+ * Record the identity the server assigned to us, from `GET /api/auth/whoami`.
+ * This replaces the old configured UUID: nothing asks the user for it, and a
+ * stale value cannot survive a server restart because it is re-read on connect.
+ */
 export function setCurrentUserUuid(uuid: string) {
   if (_defaultServerId != null) {
     const creds = _credentials.get(_defaultServerId)
-    if (creds) creds.userUuid = uuid
+    if (creds) creds.uuid = uuid
   }
   // Relay to loaded pane modules (e.g. the explorer pane) and to modules that
   // load later.
@@ -79,7 +98,16 @@ export function setCurrentUserUuid(uuid: string) {
 }
 
 export function getCurrentUserUuid(): string {
-  return resolveCredentials()?.userUuid ?? ''
+  return resolveCredentials()?.uuid ?? ''
+}
+
+/**
+ * Auth headers for a server. Empty for a local server, which the host
+ * recognises by the socket it came from.
+ */
+export function authHeaders(serverId?: string | null): Record<string, string> {
+  const token = resolveCredentials(serverId)?.token
+  return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
 // ─── Addon operations ────────────────────────────────────────────────────────
@@ -113,14 +141,14 @@ async function addonOperation<T>(
   const creds = resolveCredentials(serverId)
   if (!creds) throw new Error('no server connected')
   const body: Record<string, unknown> = {
-    params: JSON.stringify({ ...params, user_uuid: creds.userUuid }),
+    params: JSON.stringify({ ...params, user_uuid: creds.uuid }),
   }
   if (pane) body.pane = pane
   const res = await fetch(`${creds.baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': creds.userUuid,
+      ...authHeaders(serverId),
     },
     body: JSON.stringify(body),
   })
@@ -146,12 +174,12 @@ export async function apiFetch<T>(path: string, opts?: RequestInit, serverId?: s
   const creds = resolveCredentials(serverId)
   if (!creds) throw new Error('no server connected')
   const res = await fetch(`${creds.baseUrl}${path}`, {
+    ...opts,
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': creds.userUuid,
+      ...authHeaders(serverId),
       ...opts?.headers,
     },
-    ...opts,
   })
   if (!res.ok) {
     const text = await res.text()
@@ -202,7 +230,7 @@ export async function requestWsToken(req: WsTokenRequest, serverId?: string): Pr
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-User-UUID': creds.userUuid,
+      ...authHeaders(serverId),
     },
     body: JSON.stringify(req),
   })

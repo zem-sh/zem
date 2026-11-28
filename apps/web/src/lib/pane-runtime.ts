@@ -14,7 +14,8 @@
  *
  * The extension module follows a small convention: it exports optional
  * dependency setters (`setAddonApi`, `setServerUrl`, `setUserUuid`,
- * `setTokenProvider`, `setConfigHelpers`, `useTerminalSettings`)
+ * `setAuthHeaders`, `setTokenProvider`, `setConfigHelpers`,
+ * `useTerminalSettings`)
  * and a `register()` function that self-registers its PaneDescriptors into the
  * shared paneRegistry. The app never imports a pane package directly.
  */
@@ -39,6 +40,13 @@ interface RuntimeDeps {
   tokenProvider?: (kind: string, resourceId?: number) => Promise<string>
   serverUrl?: string
   userUuid?: string
+  /**
+   * Headers a pane must attach to its own `fetch` calls. Empty for a local
+   * server, which recognises the socket; a `Bearer` header for a paired one.
+   * A provider rather than a string so a token that changes on re-pair is
+   * picked up without re-injecting every module.
+   */
+  authHeaders?: () => Record<string, string>
   configHelpers?: {
     update: (section: string, key: string, value: unknown) => void
     get: () => { terminal: Record<string, unknown> }
@@ -85,6 +93,18 @@ export function setPaneUserUuid(uuid: string): void {
   applyToModules('setUserUuid', uuid)
 }
 
+/**
+ * Hand pane modules the credential for the focused server.
+ *
+ * Panes issue some requests themselves (the explorer's remote connections, the
+ * notes variable resolve), and those requests need the same authentication the
+ * host's API client uses — otherwise a paired remote server answers them 401.
+ */
+export function setPaneAuthHeaders(provider: () => Record<string, string>): void {
+  deps.authHeaders = provider
+  applyToModules('setAuthHeaders', provider)
+}
+
 export function setPaneConfigHelpers(
   update: (section: string, key: string, value: unknown) => void,
   get: () => { terminal: Record<string, unknown> },
@@ -99,6 +119,7 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
   if (deps.tokenProvider) (m.setTokenProvider as ((t: (k: string, r?: number) => Promise<string>) => void) | undefined)?.(deps.tokenProvider)
   if (deps.serverUrl !== undefined) (m.setServerUrl as ((u: string) => void) | undefined)?.(deps.serverUrl)
   if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
+  if (deps.authHeaders) (m.setAuthHeaders as ((f: () => Record<string, string>) => void) | undefined)?.(deps.authHeaders)
   if (deps.configHelpers) {
     ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown> }) => void) | undefined)?.(
       deps.configHelpers.update,

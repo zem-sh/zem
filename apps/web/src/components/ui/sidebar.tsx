@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Sidebar as SidebarIcon } from "@mynaui/icons-react";
+import { HugeiconsIcon } from '@hugeicons/react'
+import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Slot } from "@/lib/slot"
 
 import { cn } from "@/lib/utils"
@@ -511,7 +512,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <SidebarIcon strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
+      <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

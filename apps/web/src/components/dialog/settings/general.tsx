@@ -7,7 +7,8 @@ import { DialogSection, DialogRow, DialogSeparator, ColorPickerField, borderSize
 import { useThemeVariantStore } from '@/store/theme-store'
 import { getThemeColors, themeVariants } from '@/lib/theme'
 import { Button } from '@/components/ui/button'
-import { Minus, Plus, RotateCcw, Volume2 } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MinusIcon, PlusIcon, RotateCcwIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { getConfig, updateConfig } from '@/lib/config'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, setZoom, useZoom, zoomBy } from '@/lib/zoom'
 import { getHostNotificationPermission, requestHostNotificationPermission, sendHostNotification, type HostNotificationPermission } from '@/lib/notifications'
@@ -114,7 +115,7 @@ export function GeneralSettings() {
         title="GENERAL"
         actions={generalSettingsChanged ? (
           <Button variant="ghost" size="sm" onClick={resetGeneralSettings} className="h-7 gap-1.5 px-2 text-[11px]">
-            <RotateCcw className="size-3.5" /> Reset to default
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" /> Reset to default
           </Button>
         ) : undefined}
       >
@@ -179,7 +180,7 @@ export function GeneralSettings() {
               disabled={zoom <= ZOOM_MIN}
               aria-label="Zoom out"
             >
-              <Minus />
+              <HugeiconsIcon icon={MinusIcon} />
             </Button>
             <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
             <Button
@@ -189,7 +190,7 @@ export function GeneralSettings() {
               disabled={zoom >= ZOOM_MAX}
               aria-label="Zoom in"
             >
-              <Plus />
+              <HugeiconsIcon icon={PlusIcon} />
             </Button>
           </div>
         </DialogRow>
@@ -257,7 +258,7 @@ export function GeneralSettings() {
                   aria-label="Preview notification sound"
                   onClick={() => playNotificationSound(notificationSoundId)}
                 >
-                  <Volume2 />
+                  <HugeiconsIcon icon={VolumeHighIcon} />
                 </Button>
               </div>
             </DialogRow>
@@ -301,7 +302,7 @@ export function GeneralSettings() {
             onClick={resetPaneSettings}
             className="h-7 gap-1.5 px-2 text-[11px]"
           >
-            <RotateCcw className="size-3.5" /> Reset to default
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" /> Reset to default
           </Button>
         ) : undefined}
       >

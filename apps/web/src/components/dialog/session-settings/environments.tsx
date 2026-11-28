@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Plus, MoreHorizontal, Check } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { CheckIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo, type Environment } from '@/lib/api'
 import {
   DropdownMenu,
@@ -55,16 +57,19 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <p className="text-sm font-medium">No environments yet</p>
             <p className="text-xs text-muted-foreground">Create an environment to organize session variables.</p>
-            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><Plus /> Add Environment</Button>
+            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Environment</Button>
           </div>
         ) : environments.map(env => {
           const active = env.id === activeEnvironmentId
           return <div key={env.id} className="grid grid-cols-[minmax(140px,1fr)_100px_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
             <span className="truncate font-mono text-xs">{env.name}</span>
-            <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>{active && <Check className="size-3.5" />}{active ? 'Active' : '—'}</span>
+            <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>{active && <Icon
+                                                                                                                                                              icon={CheckIcon}
+                                                                                                                                                              size="md"
+                                                                                                                                                            />}{active ? 'Active' : '—'}</span>
             <span className="text-[11px] text-muted-foreground">{timeAgo(env.updated_at)}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {!active && <DropdownMenuItem onClick={() => onSetActive(env.id)}>Set as Active</DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">Delete</DropdownMenuItem>

@@ -8,7 +8,9 @@ import {
 } from "react-day-picker"
 
 import { Button, buttonVariants } from "@/components/ui/button"
-import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from "lucide-react"
+
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@hugeicons/core-free-icons'
 
 function Calendar({
   className,
@@ -145,18 +147,18 @@ function Calendar({
         Chevron: ({ className, orientation, ...props }) => {
           if (orientation === "left") {
             return (
-              <ChevronLeftIcon className={cn("size-4", className)} {...props} />
+              <HugeiconsIcon icon={ChevronLeftIcon} className={cn(className)} {...props} />
             )
           }
 
           if (orientation === "right") {
             return (
-              <ChevronRightIcon className={cn("size-4", className)} {...props} />
+              <HugeiconsIcon icon={ChevronRightIcon} className={cn(className)} {...props} />
             )
           }
 
           return (
-            <ChevronDownIcon className={cn("size-4", className)} {...props} />
+            <HugeiconsIcon icon={ChevronDownIcon} className={cn(className)} {...props} />
           )
         },
         DayButton: ({ ...props }) => (

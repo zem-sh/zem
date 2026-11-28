@@ -1,25 +1,88 @@
 ---
 title: Remote access
-description: Reach a Zem server on another machine through an encrypted tunnel with tailcat or Tailscale.
+description: Reach a Zem server on another machine, with Tailscale for per-user identity or tailcat for a shared secret.
 icon: Shield
 ---
 
 Zem listens on `127.0.0.1:50051`, so it is not reachable from your network. Keep it that way: the
-API runs shell commands and edits files, and its only credential is a user UUID. Instead of
-starting the server with `--host 0.0.0.0`, put an encrypted tunnel in front of it.
+API runs shell commands and edits files. Instead of starting the server with `--host 0.0.0.0`, put
+an encrypted tunnel in front of it and let the tunnel decide who may connect.
 
-Both options below leave the server on loopback and make it reachable only from machines you
-authorize.
+## How zem decides who you are
+
+There is no user id to configure. The server classifies every request by the socket it arrived on
+and by headers only a trusted proxy can set:
+
+| How you reach it | What the server sees | You act as |
+| --- | --- | --- |
+| Directly, on the server's machine | loopback, no identity header | the server's owner |
+| Through `tailscale serve` | loopback, plus `Tailscale-User-Login` | your approved tailnet login |
+| Anything else | a non-loopback peer address | your bearer token, or nothing |
+
+This is why the two options below are not equally good. Tailscale tells zem *who* is calling, so
+access is per person and revocable. tailcat only proves someone holds a shared address, so everyone
+using it is the owner.
+
+## Tailscale (recommended)
+
+Install Tailscale on both machines, run `tailscale up`, then publish the server:
+
+```bash
+zem server remote enable
+# ✓ Published on the tailnet
+#   URL:   https://buildbox.<tailnet>.ts.net
+#   Code:  ABCDE-FGHIJ
+```
+
+That runs `tailscale serve --bg --https=443 http://127.0.0.1:50051`. Serve proxies to the backend
+over loopback and **removes any `Tailscale-*` header a client sends before adding its own**, which
+is what makes the identity trustworthy. It also provisions the certificate, so the address is
+proper HTTPS and the web client can be served over HTTPS without mixed-content problems.
+
+The printed code is single-use and expires in minutes. On the other machine:
+
+```bash
+zem connection connect https://buildbox.<tailnet>.ts.net --code ABCDE-FGHIJ
+```
+
+Or open that URL in the app and enter the code when asked.
+
+Tailscale requires HTTPS certificates to be enabled in the tailnet; `tailscale serve` offers to turn
+them on if they are not. Use ACLs in the [admin console](https://tailscale.com/admin/acls) to decide
+which devices may reach the port at all.
+
+### Approving a tailnet login
+
+A login zem has not seen before is refused, and recorded as a request. The owner sees it under
+**Server Settings → Access**, where it can be approved (which creates a `user`-role account) or
+denied. From the CLI the same list is behind the admin API:
+
+```bash
+curl http://127.0.0.1:50051/api/admin/tailnet
+```
+
+Anyone in your tailnet whom the ACLs let through can *attempt* to connect; only approved logins get
+in. Tagged devices send no identity headers, so pair them with a token instead.
+
+### Turning it off
+
+```bash
+zem server remote disable     # runs `tailscale serve reset`
+```
+
+Devices keep their tokens, so anything that was using the `ts.net` URL needs `zem server remote enable` again.
 
 ## tailcat
 
-[tailcat](https://tailscale.com/tailcat) is Tailscale's netcat: the Tailscale data plane —
-WireGuard, NAT traversal and DERP relays — without the control plane. No account, no tailnet, no IP
-addresses. The listening side prints a `tc…` address, and anyone holding that address can connect.
-Addresses are ephemeral by default, so each run prints a new one.
+[tailcat](https://tailscale.com/tailcat) is Tailscale's netcat: the WireGuard data plane, NAT
+traversal and DERP relays without the control plane. No account, no tailnet, no per-user identity.
+
+Because the tunnel delivers traffic to the server over loopback and carries no identity header, the
+server treats **everyone who holds the address as its owner** — with admin rights. Use this for a
+machine only you can reach, not for sharing.
 
 Install it on both machines (see [tailcat's install guide](https://github.com/tailscale/tailcat/blob/main/INSTALL.md)),
-then leave the server exactly as it is and serve its port:
+leave the server exactly as it is, and serve its port:
 
 ```bash
 zem server start
@@ -40,19 +103,16 @@ If port 50051 is already taken locally — by a local Zem server, for example �
 tailcat forward tcXXXXXXXXX 18080:50051
 ```
 
-Then add a connection pointing at the local end of the tunnel, from the web client, the desktop
-app, or the CLI:
+Then add a connection pointing at the local end of the tunnel. It is a loopback address, so there is
+no credential to supply:
 
 ```bash
-zem connection add -n buildbox -a 127.0.0.1:50051 -u <uuid>
+zem connection connect 127.0.0.1:18080 -n buildbox
 ```
-
-`zem server user ls` on the server prints the UUIDs.
 
 ### Pin the client key
 
-The address is the credential. To make a server that only accepts your machine, give the client a
-persistent identity and allowlist its public key:
+The address is the credential, so restrict which keys may connect:
 
 ```bash
 # Once on the client. Prints the client's public key.
@@ -78,23 +138,20 @@ ephemeral key that cannot be allowlisted. `--allow=none` refuses every client.
   desktop app.
 - The address is a secret. Do not log it or commit it, and stop `tailcat forward` when you are done.
 
-## Tailscale
+## Binding a reachable port directly
 
-If you want identities, ACLs and auditability instead of a shared secret, use Tailscale itself.
-Install it on both machines, run `tailscale up`, and expose the loopback port over HTTPS:
+`zem server start --host 0.0.0.0` (what `Dockerfile.server` does) makes the listener reachable, and
+every request then arrives from a non-loopback peer, so nothing is trusted automatically:
 
-```bash
-zem server start
-tailscale serve --bg 50051
-```
-
-`tailscale serve` proxies to `http://127.0.0.1:50051` and serves it at the machine's tailnet DNS
-name, with a certificate provisioned automatically (HTTPS certificates must be enabled in the
-tailnet). Add the connection with that HTTPS address:
-
-```bash
-zem connection add -n buildbox -a https://buildbox.<tailnet>.ts.net -u <uuid>
-```
-
-Because the client talks HTTPS, the web client can be served over HTTPS too without hitting mixed
-content. Use ACLs in the admin console to decide which devices may reach the port.
+- Each caller needs a token. Mint codes locally, where you own the files:
+  ```bash
+  zem server pair --dir /data          # prints ABCDE-FGHIJ
+  ```
+  `zem server pair` opens the database directly rather than calling the API, precisely so it still works
+  when loopback trust is unavailable.
+- Pairing over an unencrypted listener is refused unless you opt in with
+  `ZEM_ALLOW_INSECURE_PAIRING=1`. Only do that behind TLS you are sure of, since both the code and
+  the resulting token would otherwise cross the network in the clear.
+- If the server sits behind a reverse proxy, add its public name so the `Host` check accepts it:
+  `ZEM_ALLOWED_HOSTS=zem.example.com`, and the web client's origin if it differs:
+  `ZEM_ALLOWED_ORIGINS=https://zem.example.com`.

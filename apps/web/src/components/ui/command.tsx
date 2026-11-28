@@ -1,7 +1,9 @@
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
-import { SearchIcon } from "lucide-react";
+import { Icon } from '@zem-sh/pane'
+
+import { Search01Icon } from '@hugeicons/core-free-icons'
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -114,7 +116,7 @@ function CommandInput({
         placeholder={placeholder}
         size="lg"
         showClear
-        startAddon={<SearchIcon />}
+        startAddon={<Icon icon={Search01Icon} />}
         {...props}
       />
     </div>

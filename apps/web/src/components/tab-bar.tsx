@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
@@ -8,7 +9,8 @@ import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { SidebarTrigger, useSidebar } from './ui/sidebar'
 import { Button } from './ui/button'
 import { Sortable, SortableContent, SortableItem } from './ui/sortable'
-import { ChevronLeft, ChevronRight, Plus, X } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -244,7 +246,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                           : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
                       )}
                     >
-                      <X className='size-3.5' />
+                      <HugeiconsIcon icon={Cancel01Icon} className='size-3.5' />
                     </button>
                   </SortableItem>
                 ))}
@@ -259,7 +261,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               <CreateMenu
                 size="icon-sm"
                 className="ml-1 shrink-0 rounded-full border-border bg-pane"
-                icon={<Plus />}
+                icon={<Icon icon={PlusIcon} />}
               />
             )
           ) : (
@@ -273,7 +275,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size={"icon-sm"}
               className="ml-1 shrink-0 rounded-full"
             >
-              <Plus />
+              <HugeiconsIcon icon={PlusIcon} />
             </Button>
           )}
         </div>
@@ -288,7 +290,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <ChevronLeft />
+              <HugeiconsIcon icon={ChevronLeftIcon} />
             </Button>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
@@ -298,7 +300,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <ChevronRight />
+              <HugeiconsIcon icon={ChevronRightIcon} />
             </Button>
           </div>
         </div>

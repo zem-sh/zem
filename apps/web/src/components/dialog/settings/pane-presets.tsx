@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Minus, Plus, X, Trash2, Pencil, Check } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, CheckIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -17,7 +18,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.max(field.min, value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Minus size={14} />
+        <HugeiconsIcon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -38,7 +39,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.min(field.max, value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Plus size={14} />
+        <HugeiconsIcon icon={PlusIcon} size={14} />
       </button>
     </div>
   )
@@ -135,12 +136,12 @@ function CustomParamEditor({ rows, onChange }: { rows: ParamRow[]; onChange: (ro
             className="h-8 text-xs flex-1"
           />
           <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
-            <X size={13} />
+            <HugeiconsIcon icon={Cancel01Icon} size={13} />
           </Button>
         </div>
       ))}
       <Button variant="outline" size="sm" onClick={addRow} className="w-full">
-        <Plus size={13} className="mr-1" />
+        <HugeiconsIcon icon={PlusIcon} size={13} className="mr-1" />
         Add parameter
       </Button>
     </div>
@@ -249,7 +250,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
       className="p-1"
       actions={
         <Button variant="ghost" onClick={() => setShowCreate(v => !v)}>
-          {showCreate ? <X size={13} /> : <Plus size={13} />}
+          {showCreate ? <HugeiconsIcon icon={Cancel01Icon} size={13} /> : <HugeiconsIcon icon={PlusIcon} size={13} />}
           Create preset
         </Button>
       }
@@ -271,10 +272,10 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(preset)}>
-                    <Pencil size={13} />
+                    <HugeiconsIcon icon={PencilIcon} size={13} />
                   </Button>
                   <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-400" onClick={() => removePreset(preset.id)}>
-                    <Trash2 size={13} />
+                    <HugeiconsIcon icon={TrashIcon} size={13} />
                   </Button>
                 </div>
               </div>
@@ -311,7 +312,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                     Cancel
                   </Button>
                   <Button size="sm" onClick={handleSave} disabled={!name.trim()}>
-                    <Check size={13} className="mr-1" />
+                    <HugeiconsIcon icon={CheckIcon} size={13} className="mr-1" />
                     {editingId ? 'Save changes' : 'Save preset'}
                   </Button>
                 </div>

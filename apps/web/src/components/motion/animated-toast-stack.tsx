@@ -1,15 +1,9 @@
 "use client";
 // beui.dev/components/motion/animated-toast-stack
 
-import {
-  AlertCircle,
-  Bell,
-  Check,
-  Info,
-  LoaderCircle,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { Icon } from '@zem-sh/pane'
+import { AlertCircleIcon, BellIcon, Cancel01Icon, CheckIcon, InfoIcon, Loading01Icon } from '@hugeicons/core-free-icons'
 import {
   AnimatePresence,
   motion,
@@ -105,12 +99,12 @@ const CONTENT_TRANSITION = {
   ease: EASE_OUT,
 } as const;
 
-const STATUS_ICON: Record<ToastStatus, LucideIcon> = {
-  neutral: Bell,
-  info: Info,
-  loading: LoaderCircle,
-  success: Check,
-  error: AlertCircle,
+const STATUS_ICON: Record<ToastStatus, IconSvgElement> = {
+  neutral: BellIcon,
+  info: InfoIcon,
+  loading: Loading01Icon,
+  success: CheckIcon,
+  error: AlertCircleIcon,
 };
 
 const STATUS_CLASS: Record<ToastStatus, string> = {
@@ -337,8 +331,7 @@ const ToastItem = memo(function ToastItem({
 }) {
   const reduce = useReducedMotion();
   const status = toast.status ?? "neutral";
-  const Icon = STATUS_ICON[status];
-  const iconNode = icons?.[status] ?? toast.icon ?? <Icon className="h-3.5 w-3.5" />;
+  const iconNode = icons?.[status] ?? toast.icon ?? <Icon icon={STATUS_ICON[status]} size="md" />;
   const canDismiss = toast.dismissible !== false && Boolean(onDismiss);
 
   return (
@@ -492,7 +485,7 @@ const ToastItem = memo(function ToastItem({
                   classNames?.close,
                 )}
               >
-                <X className="h-3.5 w-3.5" />
+                <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
               </button>
             ) : null}
           </div>

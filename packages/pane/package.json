@@ -40,9 +40,10 @@
   },
   "peerDependencies": {
     "@base-ui/react": "*",
+    "@hugeicons/core-free-icons": "*",
+    "@hugeicons/react": "*",
     "class-variance-authority": "*",
     "clsx": "*",
-    "lucide-react": "*",
     "react": "^19.1.0",
     "tailwind-merge": "*"
   },

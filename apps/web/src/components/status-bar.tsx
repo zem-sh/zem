@@ -5,8 +5,8 @@ import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useFlashStore } from '@/store/flash-store'
 import { Button } from './ui/button'
-import { ChevronDown, Globe } from 'lucide-react'
-import { CogFour, GitBranch } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,6 +21,7 @@ import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { TaskStatusMenu } from '@/components/task-status-menu'
 import { useSidebar } from './ui/sidebar'
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe'
+import { Icon } from '@zem-sh/pane'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -147,7 +148,7 @@ function StatusBarContent({ className }: {
   return (
     <div
       className={cn(
-        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none px-2.5 text-xs text-muted-foreground",
+        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground",
         isMobile ? "touch-pan-y" : "touch-pan-x",
         isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
         className,
@@ -169,9 +170,9 @@ function StatusBarContent({ className }: {
         >{modeLabel_}</button>
         <DropdownMenu>
           <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
-            <Globe className='size-3 stroke-3' />
+            <Icon icon={InternetIcon} size='md' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
-            <ChevronDown className='size-2.5' />
+            <HugeiconsIcon icon={ChevronDownIcon} className='size-2.5' />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-35">
             {environments.length === 0 ? (
@@ -200,15 +201,15 @@ function StatusBarContent({ className }: {
             title="Settings"
             aria-label="Settings"
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             className="ml-auto shrink-0"
           >
-            <CogFour strokeWidth={2.5} />
+            <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} />
           </Button>
         )}
       </div>
       {statusBarRightItems.length > 0 && (
-        <div className={cn('flex shrink-0 items-center gap-1', isMobile && 'w-full justify-end')}>
+        <div className={cn('flex shrink-0 items-center gap-1 px-2', isMobile && 'w-full justify-end')}>
           {statusBarRightItems.map((item) => (
             <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
           ))}

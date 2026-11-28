@@ -1,5 +1,6 @@
 pub mod addon;
 pub mod clone;
+pub mod connect;
 pub mod connection;
 pub mod environment;
 pub mod env;
@@ -9,8 +10,8 @@ pub mod logs;
 pub mod notification;
 pub mod pane;
 pub mod preset;
+pub mod remote;
 pub mod session;
-pub mod server_user;
 pub mod start;
 pub mod status;
 pub mod stop;
@@ -47,13 +48,17 @@ pub enum Commands {
     /// Show version information
     Version,
 
-    /// Connection management (local commands, no server connection needed)
+    /// Servers this machine knows about, and which one is focused
+    #[command(long_about = "Servers this machine knows about, and which one is focused.\n\
+`ls`, `add`, `delete` and `status` are local bookkeeping of ~/.zem/connections.json; `connect` and `focus` reach a server.")]
     Connection {
         #[command(subcommand)]
         command: connection::ConnectionCommand,
     },
 
-    /// Server management
+    /// Running the server, and who may reach it
+    #[command(long_about = "Running the server, and who may reach it.\n\
+`remote` publishes it on the tailnet, `pair` mints a single-use code, `devices` lists and revokes the tokens it has handed out.")]
     Server {
         #[command(subcommand)]
         command: ServerCommand,
@@ -93,12 +98,6 @@ pub enum Commands {
     User {
         #[command(subcommand)]
         command: user::UserCommand,
-    },
-
-    /// Show or set the focused connection
-    Focus {
-        #[command(subcommand)]
-        command: focus::FocusCommand,
     },
 
     /// Print or run with a session's environment variables
@@ -146,29 +145,17 @@ pub enum ServerCommand {
         follow: bool,
     },
 
-    /// User management (admin)
-    User {
+    /// Publish this server on the tailnet via Tailscale
+    Remote {
         #[command(subcommand)]
-        command: ServerUserCommand,
+        command: remote::RemoteCommand,
     },
-}
 
-#[derive(Subcommand, Clone)]
-pub enum ServerUserCommand {
-    /// Add a new user
-    Add {
-        username: String,
-        /// User role (admin, user, read_only)
-        #[arg(long, default_value = "user")]
-        role: String,
-    },
-    /// Remove a user by UUID or username
-    Rm {
-        /// UUID or username
-        user: String,
-    },
-    /// List all users
-    Ls,
+    /// Mint a single-use pairing code for another device or person
+    Pair(connect::PairArgs),
+
+    /// List or revoke devices holding a token on a server
+    Devices(connect::DevicesArgs),
 }
 
 pub(crate) fn get_default_data_dir() -> PathBuf {
@@ -266,10 +253,20 @@ pub fn run() -> Result<()> {
                 return rt.block_on(start::handle_start(&data_dir, &host, port));
             }
             ServerCommand::Logs { follow } => return logs::handle_logs(*follow),
-            ServerCommand::User { command } => {
+            ServerCommand::Remote { command } => {
                 let rt =
                     tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
-                return rt.block_on(server_user::handle_user_command(command, args.json));
+                return rt.block_on(remote::run(command.clone(), args.json));
+            }
+            ServerCommand::Pair(inner) => {
+                let rt =
+                    tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+                return rt.block_on(connect::pair_run(inner.clone(), args.json));
+            }
+            ServerCommand::Devices(inner) => {
+                let rt =
+                    tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
+                return rt.block_on(connect::devices_run(inner.clone(), args.json));
             }
         },
         Commands::Preset { command } => {
@@ -279,9 +276,6 @@ pub fn run() -> Result<()> {
         Commands::User { command } => {
             let rt = tokio::runtime::Runtime::new().context("failed to create Tokio runtime")?;
             return rt.block_on(user::run(command.clone(), args.json));
-        }
-        Commands::Focus { command } => {
-            return focus::run(command.clone(), args.json);
         }
         _ => {}
     }

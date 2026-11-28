@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Bell, Check, Download, Pencil } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { BellIcon, CheckIcon, Download01Icon, PencilIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useToast } from '@/components/toast-provider'
@@ -95,7 +97,7 @@ function ExtensionStatus() {
               status === 'ok' ? 'bg-green-500/15 text-green-500' : 'bg-muted text-muted-foreground',
             )}
           >
-            {status === 'ok' ? <Check className="size-4" /> : <Download className="size-4" />}
+            {status === 'ok' ? <Icon icon={CheckIcon} /> : <Icon icon={Download01Icon} />}
           </div>
           <div>
             <div className="text-sm font-medium">sh.zem.base</div>
@@ -111,7 +113,7 @@ function ExtensionStatus() {
           onClick={() => void installCoreExtensionAndReload()}
           disabled={installing}
         >
-          <Download className={cn('size-3.5', installing && 'animate-pulse')} />
+          <HugeiconsIcon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
           {installing ? 'Installing…' : 'Install core extension'}
         </Button>
       )}
@@ -282,7 +284,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium">{option.label}</span>
-                        {profile === option.id && <Check className="size-3.5 text-green-500" />}
+                        {profile === option.id && <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-500" />}
                       </div>
                       <div className="mt-1 text-[11px] leading-snug text-muted-foreground">
                         {option.description}
@@ -314,7 +316,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                         onClick={editLeader}
                         title="Change leader key"
                       >
-                        <Pencil className="size-3 text-muted-foreground" />
+                        <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground" />
                       </Button>
                     </div>
                   </div>
@@ -332,7 +334,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center gap-3">
                     <div className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <Bell className="size-4" />
+                      <Icon icon={BellIcon} />
                     </div>
                     <div>
                       <div className="text-sm font-medium">System notifications</div>
@@ -358,7 +360,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
                 {permission !== 'granted' && permission !== 'unsupported' && (
                   <Button className="w-full" onClick={() => void enableNotifications()}>
-                    <Bell className="size-3.5" />
+                    <HugeiconsIcon icon={BellIcon} className="size-3.5" />
                     Enable notifications
                   </Button>
                 )}

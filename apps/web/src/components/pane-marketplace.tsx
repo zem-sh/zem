@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Plus, Trash2, Package, Terminal, FolderTree, BarChart3, Square } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChartColumnIncreasingIcon, FolderTreeIcon, PackageIcon, PlusIcon, SquareIcon, TerminalIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { useRegisteredPanes } from '@zem-sh/pane'
+import { useRegisteredPanes, Icon } from '@zem-sh/pane'
 import { installPane, uninstallPane, getInstalledPanes, getPersistedPanes, type PersistedPane } from '@/lib/pane-loader'
 import { useToast } from '@/components/toast-provider'
 import { corePaneId } from '@/lib/core-extension'
@@ -29,10 +30,10 @@ import {
 } from '@/components/ui/dialog'
 
 const BUILT_IN_PANES = [
-  { id: corePaneId('terminal'), title: 'Terminal', icon: Terminal },
-  { id: corePaneId('explorer'), title: 'Explorer', icon: FolderTree },
-  { id: corePaneId('stats'), title: 'Stats', icon: BarChart3 },
-  { id: corePaneId('general'), title: 'Empty', icon: Square },
+  { id: corePaneId('terminal'), title: 'Terminal', icon: TerminalIcon },
+  { id: corePaneId('explorer'), title: 'Explorer', icon: FolderTreeIcon },
+  { id: corePaneId('stats'), title: 'Stats', icon: ChartColumnIncreasingIcon },
+  { id: corePaneId('general'), title: 'Empty', icon: SquareIcon },
 ] as const
 
 const BUILT_IN_IDS: Set<string> = new Set(BUILT_IN_PANES.map(p => p.id))
@@ -112,7 +113,7 @@ export function PaneMarketplace() {
             <Popover open={installOpen} onOpenChange={setInstallOpen}>
               <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
                 <Button variant="ghost">
-                  <Plus className="size-3.5 " /> Install
+                  <HugeiconsIcon icon={PlusIcon} className="size-3.5 " /> Install
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-80 p-0 gap-0">
@@ -163,14 +164,13 @@ export function PaneMarketplace() {
         >
           {/* Default built-in panes */}
           {BUILT_IN_PANES.map((pane) => {
-            const Icon = pane.icon
             const isRegistered = registeredPanes.some(p => p.id === pane.id)
             return (
               <div
                 key={pane.id}
                 className="flex items-center gap-3 rounded-lg border border-border p-2.5"
               >
-                <Icon className="size-4 shrink-0 text-foreground" />
+                <Icon icon={pane.icon} className="shrink-0 text-foreground" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-medium text-foreground truncate">
@@ -196,7 +196,6 @@ export function PaneMarketplace() {
         {extraPanes.length > 0 && (
           <DialogSection title="INSTALLED" className="p-1">
             {extraPanes.map((desc) => {
-              const Icon = desc.icon
           const userInstalled = persistedPanes.find(
             p => loadedPaneNames.has(p.packageName) || p.packageName === paneName(desc.id),
           )
@@ -205,11 +204,7 @@ export function PaneMarketplace() {
                   key={desc.id}
                   className="flex items-center gap-3 rounded-lg border border-border p-2.5"
                 >
-                  {Icon ? (
-                    <Icon className="size-4 shrink-0 text-foreground" />
-                  ) : (
-                    <Package className="size-4 text-muted-foreground shrink-0" />
-                  )}
+                  <Icon icon={desc.icon} className="shrink-0 text-foreground" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-medium text-foreground truncate">
@@ -239,7 +234,7 @@ export function PaneMarketplace() {
                   key={pane.packageName}
                   className="flex items-center gap-3 rounded-lg border border-border p-2.5"
                 >
-                  <Package className="size-4 text-muted-foreground shrink-0" />
+                  <Icon icon={PackageIcon} className="text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-medium text-foreground truncate">
@@ -259,7 +254,7 @@ export function PaneMarketplace() {
                     className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
                     onClick={() => setUninstallTarget(pane.packageName)}
                   >
-                    <Trash2 className="size-3.5" />
+                    <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
                   </Button>
                 </div>
               )

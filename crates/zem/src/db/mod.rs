@@ -7,6 +7,7 @@ use crate::types::UserRole;
 
 pub(crate) mod action_positions;
 pub(crate) mod addon;
+pub(crate) mod auth;
 pub(crate) mod collections;
 pub(crate) mod column;
 pub(crate) mod environment;
@@ -180,3 +181,5 @@ impl Notification {
 }
 
 pub(crate) use rows::*;
+
+pub use auth::{PairingCodeInfo, TailnetIdentity, TokenInfo, TokenPrincipal};

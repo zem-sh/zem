@@ -8,6 +8,7 @@ export { PaneViewRenderer } from './pane-view-renderer'
 export { PaneErrorBoundary } from './pane-error-boundary'
 export { parseManifest } from './pane-manifest'
 export { Button, buttonVariants } from './ui/button'
+export { Icon, type IconProps } from './ui/icon'
 export * from './ui/dropdown-menu'
 export { Popover, PopoverTrigger, PopoverContent } from './ui/popover'
 export { PaneScrollArea } from './ui/scroll-area'
@@ -31,6 +32,7 @@ export type {
   PaneDropHandlers,
 } from './upload'
 export type {
+  PaneIcon,
   PaneDescriptor,
   RegisteredPaneDescriptor,
   PaneComponentProps,

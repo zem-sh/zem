@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { IconSvgElement } from '@hugeicons/react'
 import type { Binding, Scope } from '@zem-sh/keybinding'
 
 /**
@@ -148,6 +149,9 @@ export interface PaneLaunchSchema {
   fields: PaneLaunchField[]
 }
 
+/** A pane icon: Hugeicons glyph data, or a component for panes that draw their own. */
+export type PaneIcon = IconSvgElement | ComponentType<{ className?: string }>
+
 export interface PaneDescriptor {
   /**
    * Canonical pane id, `<extension id>:<kind>` (e.g. `sh.zem.base:terminal`).
@@ -161,7 +165,9 @@ export interface PaneDescriptor {
   title: string
   /** Short human-readable summary shown in new-pane menus and the palette. */
   description?: string
-  icon: ComponentType<{ className?: string }>
+  /** Hugeicons glyph (from `@hugeicons/core-free-icons`) or a component that
+   *  draws its own glyph, rendered by the host. */
+  icon: PaneIcon
   /** Direct component reference (for built-in panes) or undefined when using lazy loading. */
   component?: ComponentType<PaneComponentProps>
   /** Lazy-loaded component from a renderer package (for installed extensions). */

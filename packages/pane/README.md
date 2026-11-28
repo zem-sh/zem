@@ -33,7 +33,7 @@ paneRegistry.setServerKinds(['kanban'])
 paneRegistry.register({
   kind: 'kanban',
   title: 'Kanban',
-  icon: KanbanIcon,                                  // a component taking { className }
+  icon: Kanban01Icon,                                 // a Hugeicons glyph (@hugeicons/core-free-icons)
   component: Kanban,                                 // PaneComponentProps => ReactNode
   registerBindings: () => [
     { keys: parseSpec('g k'), description: 'New board', action: () => openKanban() },

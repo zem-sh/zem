@@ -9,6 +9,7 @@ pub mod layout;
 pub mod pane_addon;
 pub mod preset;
 pub mod registry;
+pub mod remote;
 pub mod resolver;
 pub mod shell_integration;
 pub mod table;

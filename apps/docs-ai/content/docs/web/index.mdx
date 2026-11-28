@@ -9,9 +9,18 @@ WebSocket API as every other client — no local setup, no server-side plugins.
 
 ## Connect
 
-Start the server, then open `http://localhost:50051` in any browser and sign in with your user
-UUID (from `zem server user ls`). If you're viewing from another machine, point the browser at
-the server's address and port.
+Start the server, then open the web client. There is nothing to sign in with: the client asks the
+server who it thinks you are, and the server answers from the connection.
+
+- **On the server's machine** — add `http://127.0.0.1:50051` as a server and you are in. No
+  credential, no id to copy.
+- **From another machine** — publish the server first with `zem server remote enable`, then add the
+  `https://<device>.<tailnet>.ts.net` address it prints and enter the pairing code shown beside it.
+
+The web client is served separately (the desktop app, a static host, or `Dockerfile.web`) — the
+zem server itself only exposes the API. Because the client and server are different origins, a
+browser loading the client from an address the server does not already accept needs that address in
+`ZEM_ALLOWED_ORIGINS`.
 
 ## The workspace
 

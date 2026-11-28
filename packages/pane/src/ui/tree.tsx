@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { ChevronRight, LoaderCircle } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+
+import { ChevronRightIcon, Loading01Icon } from '@hugeicons/core-free-icons'
 
 import { cn } from './cn'
 
@@ -34,7 +36,7 @@ interface TreeViewProps<T extends TreeEntry> extends Omit<TreeNodeProps<T>, 'ent
 function statusRow(label: string, spinner: boolean) {
   return (
     <div className="flex items-center gap-2 py-1 pl-5 pr-2 text-xs text-muted-foreground">
-      {spinner && <LoaderCircle className="size-3 animate-spin" />}
+      {spinner && <Icon icon={Loading01Icon} size="sm" className="animate-spin" />}
       <span className="truncate">{label}</span>
     </div>
   )
@@ -125,7 +127,10 @@ export function TreeNode<T extends TreeEntry>({
               toggle()
             }}
           >
-            <ChevronRight className={cn('size-4 transition-transform duration-200', expanded && 'rotate-90')} />
+            <Icon
+              icon={ChevronRightIcon}
+              className={cn('transition-transform duration-200', expanded && 'rotate-90')}
+            />
           </span>
         )}
         {renderRowStart?.(entry, expanded) ?? <span className="truncate">{entry.name}</span>}

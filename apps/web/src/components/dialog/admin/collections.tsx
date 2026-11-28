@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Plus, Trash2, Pencil, Lock, Save, X, ChevronRight } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, ChevronRightIcon, LockIcon, PencilIcon, PlusIcon, SaveIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -105,7 +107,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
             onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
           />
           <Button size="sm" className="h-7 text-xs" onClick={handleCreate} disabled={!newName.trim() || creating}>
-            {creating ? <LoadingIndicator size="sm" className="mr-1" /> : <Plus className="size-3 mr-1" />}
+            {creating ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={PlusIcon} className="size-3 mr-1" />}
             Create
           </Button>
         </div>
@@ -131,7 +133,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
         {addonCollections.length > 0 && (
           <>
             <div className="flex items-center gap-1.5 pt-3 pb-1">
-              <Lock className="size-3 text-muted-foreground/60" />
+              <Icon icon={LockIcon} size="sm" className="text-muted-foreground/60" />
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                 Add-on managed
               </span>
@@ -139,7 +141,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
             {addonCollections.map(c => (
               <div key={c.id} className="flex items-center justify-between py-1.5 px-2 rounded-md bg-muted/30">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Lock className="size-3 text-muted-foreground/40 shrink-0" />
+                  <Icon icon={LockIcon} size="sm" className="text-muted-foreground/40 shrink-0" />
                   <span className="text-sm truncate">{c.name}</span>
                   <span className="text-[10px] text-muted-foreground/60 truncate">{c.id}</span>
                 </div>
@@ -254,7 +256,7 @@ function UserCollectionCard({
             onClick={onToggle}
             className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
           >
-            <ChevronRight className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')} />
+            <HugeiconsIcon icon={ChevronRightIcon} className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')} />
             {renaming ? (
               <Input
                 value={nameDraft}
@@ -279,19 +281,19 @@ function UserCollectionCard({
           {renaming ? (
             <>
               <Button variant="ghost" size="icon-xs" onClick={commitRename} title="Save name">
-                <Save className="size-3" />
+                <HugeiconsIcon icon={SaveIcon} className="size-3" />
               </Button>
               <Button variant="ghost" size="icon-xs" onClick={() => { setRenaming(false); setNameDraft(collection.name) }} title="Cancel">
-                <X className="size-3" />
+                <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
               </Button>
             </>
           ) : (
             <>
               <Button variant="ghost" size="icon-xs" onClick={() => setRenaming(true)} title="Rename">
-                <Pencil className="size-3" />
+                <HugeiconsIcon icon={PencilIcon} className="size-3" />
               </Button>
               <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={onDelete} title="Delete">
-                <Trash2 className="size-3" />
+                <HugeiconsIcon icon={TrashIcon} className="size-3" />
               </Button>
             </>
           )}
@@ -352,17 +354,17 @@ function UserCollectionCard({
                       className="h-7 w-32 shrink-0 text-xs"
                     />
                     <Button variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-destructive shrink-0" onClick={() => removeRule(idx)}>
-                      <X className="size-3" />
+                      <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="flex items-center justify-between pt-1">
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={addRule}>
-                  <Plus className="size-3 mr-1" /> Add rule
+                  <HugeiconsIcon icon={PlusIcon} className="size-3 mr-1" /> Add rule
                 </Button>
                 <Button size="sm" className="h-7 text-xs" onClick={handleSaveRules} disabled={saving}>
-                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <Save className="size-3 mr-1" />}
+                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={SaveIcon} className="size-3 mr-1" />}
                   Save rules
                 </Button>
               </div>

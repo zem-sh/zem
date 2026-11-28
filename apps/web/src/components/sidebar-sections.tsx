@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { ChevronRight } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 
 export interface SidebarSection {
   id: string
@@ -60,7 +61,7 @@ export function SidebarSections({ sections, className }: { sections: SidebarSect
 
 function SectionHeader({ section }: { section: SidebarSection }) {
   const collapsible = section.collapsible !== false
-  const rowClass = 'flex w-full shrink-0 items-center px-3 text-sm text-muted-foreground'
+  const rowClass = 'flex w-full shrink-0 items-center px-3 py-2 text-sm text-muted-foreground'
 
   if (!collapsible) {
     if (!section.label) return null
@@ -80,7 +81,7 @@ function SectionHeader({ section }: { section: SidebarSection }) {
     >
       <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
         <span className="truncate">{section.label}</span>
-        <ChevronRight
+        <HugeiconsIcon icon={ChevronRightIcon}
           className={cn('size-4 shrink-0 transition-transform duration-200', section.open && 'rotate-90')}
         />
       </span>

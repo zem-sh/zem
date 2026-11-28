@@ -1,12 +1,65 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
-import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId } from '@/lib/api-client'
+import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId, authHeaders } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
+import { useToast } from '@/components/toast-provider'
 
 interface ServerLoaderProps {
   children: React.ReactNode
-  /** Run server-dependent bootstrap after the API base URL and user UUID are set. */
+  /** Run server-dependent bootstrap after the API base URL and identity are set. */
   onServerReady?: (server: import('@/store/connection-store').ServerConfig) => Promise<boolean>
+}
+
+/** Why a connection did not come up, so the UI can say something instead of
+ *  rendering a blank page. */
+export interface ConnectFailure {
+  reason: 'unreachable' | 'unauthorized' | 'forbidden' | 'outdated' | 'error'
+  detail: string
+  address: string
+}
+
+function isLocalAddress(address: string): boolean {
+  try {
+    const host = new URL(address).hostname
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1'
+  } catch {
+    return address.includes('127.0.0.1') || address.includes('localhost')
+  }
+}
+
+/**
+ * `detail` never repeats the address: the banner already shows it, and
+ * "http://host — Could not reach http://host" says the same thing twice.
+ */
+function describeFailure(status: number, address: string): ConnectFailure {
+  if (status === 401) {
+    return {
+      reason: 'unauthorized',
+      address,
+      detail: isLocalAddress(address)
+        ? 'The server did not recognise this machine. Check the port, and that this is a zem server.'
+        : 'Needs a pairing code. Run `zem pair` on the server, then reconnect.',
+    }
+  }
+  if (status === 403) {
+    return {
+      reason: 'forbidden',
+      address,
+      detail: 'The server refused this page. Either this browser origin is not allowed, or your tailnet login has not been approved.',
+    }
+  }
+  if (status === 421) {
+    return { reason: 'forbidden', address, detail: 'The server is not configured to answer at this address.' }
+  }
+  if (status === 404) {
+    // `/api/auth/whoami` is new; a server without it predates the rebuild.
+    return {
+      reason: 'outdated',
+      address,
+      detail: 'This server is older than the client. Rebuild and restart it (`cargo build -p zem`).',
+    }
+  }
+  return { reason: 'error', address, detail: `The server responded with ${status}.` }
 }
 
 /**
@@ -17,10 +70,37 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const [ready, setReady] = useState(false)
   const activeServerId = useConnectionStore(s => s.activeServerId)
   const activeServer = useConnectionStore(s => s.getActiveServer())
+  const { showToast, dismissToast } = useToast()
+
+  // One connect-failure toast at a time. Switching servers, or a retry that
+  // finally succeeds, must not leave the previous explanation on screen, and the
+  // toast stack appends by id rather than replacing — so the old one is cleared
+  // explicitly.
+  const failureToastId = useRef<string | null>(null)
+  const reportFailure = useCallback(
+    (failure: ConnectFailure) => {
+      if (failureToastId.current) dismissToast(failureToastId.current)
+      failureToastId.current = showToast({
+        title: `Cannot connect to ${failure.address}`,
+        description: failure.detail,
+        status: 'error',
+        // Longer than the 4s default: this is the reason the app looks empty,
+        // and it needs to be readable while the user decides what to do.
+        duration: 10_000,
+      })
+    },
+    [showToast, dismissToast],
+  )
 
   useEffect(() => {
     let cancelled = false
     let cleanup: (() => void) | undefined
+    // A retry, or a switch to a working server, supersedes whatever the last
+    // attempt said.
+    if (failureToastId.current) {
+      dismissToast(failureToastId.current)
+      failureToastId.current = null
+    }
     void (async () => {
       const selectedServer = useConnectionStore.getState().getActiveServer()
       if (!selectedServer) {
@@ -28,35 +108,84 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         return
       }
 
-      // Check server health before loading anything else
+      // Check the server and ask who we are in one round trip. There is no
+      // configured identity: a local server answers as the owner, a tailnet or
+      // token connection answers as whatever was approved for it.
+      let res: Response
       try {
         const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 3000)
-        const res = await fetch(`${selectedServer.address}/api/user/info`, {
+        const timeout = setTimeout(() => controller.abort(), 5000)
+        res = await fetch(`${selectedServer.address}/api/auth/whoami`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
-            'X-User-UUID': selectedServer.uuid,
+            ...authHeaders(selectedServer.id),
           },
           signal: controller.signal,
         })
         clearTimeout(timeout)
-        if (!res.ok) throw new Error('not ok')
-      } catch {
-        if (!cancelled) setReady(true)
+      } catch (e) {
+        if (!cancelled) {
+          const aborted = (e as Error)?.name === 'AbortError'
+          reportFailure({
+            reason: 'unreachable',
+            address: selectedServer.address,
+            // A rejected `fetch` is ambiguous: a browser reports a blocked
+            // cross-origin request the same way it reports a dead socket, so
+            // say both rather than sending the user to look for a stopped
+            // server when the real answer is an origin the server rejects.
+            detail: aborted
+              ? 'Timed out — no answer within 5s. Is the server running?'
+              : 'No response. Either the server is not running on this port, or it refused this page as a cross-origin request and the browser hid the reason.',
+          })
+          setReady(true)
+        }
         return
       }
 
+      if (!res.ok) {
+        if (!cancelled) {
+          reportFailure(describeFailure(res.status, selectedServer.address))
+          setReady(true)
+        }
+        return
+      }
+
+      // Connected: the previous failure (if any) is no longer true.
+      if (failureToastId.current) {
+        dismissToast(failureToastId.current)
+        failureToastId.current = null
+      }
+
+      const whoami = await res.json().then(b => b?.data).catch(() => null)
+
       // Establish the API client credentials before any server-dependent
       // bootstrap runs. Calling /api/addon before this point sends the request
-      // to the current origin with an empty UUID.
+      // to the current origin with no identity.
       if (cancelled) return
       const currentServer = useConnectionStore.getState().getActiveServer()
-      if (!currentServer || currentServer.id !== selectedServer.id || currentServer.address !== selectedServer.address || currentServer.uuid !== selectedServer.uuid) return
-      registerServerCredentials(selectedServer.id, selectedServer.address, selectedServer.uuid)
+      if (
+        !currentServer ||
+        currentServer.id !== selectedServer.id ||
+        currentServer.address !== selectedServer.address ||
+        currentServer.token !== selectedServer.token
+      ) {
+        return
+      }
+      const uuid = typeof whoami?.uuid === 'string' ? whoami.uuid : ''
+      registerServerCredentials(selectedServer.id, selectedServer.address, {
+        token: selectedServer.token,
+        uuid,
+      })
       setDefaultServerId(selectedServer.id)
       setBaseUrl(selectedServer.address)
-      setCurrentUserUuid(selectedServer.uuid)
+      setCurrentUserUuid(uuid)
+      useConnectionStore.getState().updateServer(selectedServer.id, {
+        uuid,
+        // Remember how the server sees us, so the UI can explain why a control
+        // is or is not available (a local connection has no token to revoke).
+        transport: typeof whoami?.transport === 'string' ? whoami.transport : undefined,
+      })
       useConnectionStore.getState().setConnected(selectedServer.id, true)
 
       if (onServerReady) {
@@ -87,7 +216,7 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       cancelled = true
       cleanup?.()
     }
-  }, [activeServerId, activeServer?.address, activeServer?.uuid, onServerReady])
+  }, [activeServerId, activeServer?.address, activeServer?.token, onServerReady, reportFailure, dismissToast])
 
   // Clean up credentials when the focused server is removed or replaced.
   useEffect(() => {
@@ -117,3 +246,4 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
 
   return <>{children}</>
 }
+

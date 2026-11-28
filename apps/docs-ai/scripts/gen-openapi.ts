@@ -4,10 +4,10 @@
  * Usage: start the server, then:
  *   node ./scripts/gen-openapi.ts [url]
  *
- * Defaults to http://127.0.0.1:50051/api-docs/openapi.json. The raw spec needs
- * a `X-User-UUID` header — pass it via the ZEM_SPEC_USER env var, or use
- * `--user <uuid>`:
- *   ZEM_SPEC_USER=<uuid> node ./scripts/gen-openapi.ts
+ * Defaults to http://127.0.0.1:50051/api-docs/openapi.json. The route is
+ * reachable without a credential from the server's own machine, so running this
+ * locally needs nothing. Against a remote server, pass a bearer token:
+ *   ZEM_SPEC_TOKEN=zem_… node ./scripts/gen-openapi.ts https://host.ts.net
  *
  * The server's raw spec lacks a top-level `tags` array and a `servers` entry,
  * which fumadocs-openapi needs to group and render the reference, so this
@@ -17,7 +17,8 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:50051/api-docs/openapi.json';
-const user = process.env.ZEM_SPEC_USER;
+// Only needed for a remote server; a local one authenticates the socket itself.
+const token = process.env.ZEM_SPEC_TOKEN;
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   addons: 'Install, configure and drive server-side addons.',
@@ -37,7 +38,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
 
 async function main() {
   const res = await fetch(url, {
-    headers: user ? { 'X-User-UUID': user } : undefined,
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
   if (!res.ok) throw new Error(`GET ${url} failed: ${res.status} ${res.statusText}`);
   const doc = (await res.json()) as Record<string, unknown> & {

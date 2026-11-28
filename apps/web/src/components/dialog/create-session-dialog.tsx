@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { createPortal } from 'react-dom'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,8 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { createSession } from '@/lib/queries'
 import { apiFetch, addonQuery } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
-import { Search, Folder, X, Check } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
 
 interface DirHit {
@@ -147,7 +149,11 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
           <FieldLabel>Working Directory (optional)</FieldLabel>
           <div ref={inputContainerRef} className="relative">
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Icon
+                icon={Search01Icon}
+                size="md"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
               <Input
                 value={searchQuery || selectedPath || ''}
                 onChange={(e) => handleSearchChange(e.target.value)}
@@ -165,7 +171,7 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
                   }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  <X className="size-3.5" />
+                  <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
                 </button>
               )}
             </div>
@@ -202,13 +208,13 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
                     selectedPath === entry.path && "bg-accent"
                   )}
                 >
-                  <Folder className="size-3.5 text-muted-foreground shrink-0" />
+                  <HugeiconsIcon icon={Folder01Icon} className="size-3.5 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{entry.name}</div>
                     <div className="text-[10px] text-muted-foreground truncate">{entry.path}</div>
                   </div>
                   {selectedPath === entry.path && (
-                    <Check className="size-3.5 text-primary shrink-0" />
+                    <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-primary shrink-0" />
                   )}
                 </button>
               ))}

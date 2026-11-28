@@ -60,3 +60,8 @@ regex = "1"
 ignore = "0.4"
 dirs = "6"
 notify = { version = "7", features = ["macos_fsevent"] }
+# Connection credentials are stored hashed (see db/auth.rs) and compared in
+# constant time, so this is a hard dependency rather than a convenience.
+sha2 = "0.10"
+# OS CSPRNG, for minting bearer tokens and pairing codes.
+getrandom = "0.4"

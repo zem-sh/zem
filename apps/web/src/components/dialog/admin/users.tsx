@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { Plus, MoreHorizontal } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -60,7 +61,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
       actions={
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<Button variant="ghost" />}>
-            <Plus className="size-3.5" /> Add User
+            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add User
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0 gap-0">
             <PopoverArrow />
@@ -142,7 +143,9 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
           <div className="flex items-center px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
             <span className="w-32">Name</span>
             <span className="w-20">Role</span>
-            <span className="flex-1">UUID</span>
+            <span className="flex-1 text-[10px] font-normal normal-case tracking-normal">
+              Devices and pairing live under Access
+            </span>
             <span className="w-10" />
           </div>
           {users.map((user, i) => (
@@ -156,12 +159,14 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
                   )}
                 </span>
                 <span className="w-20 text-xs text-muted-foreground">{user.role}</span>
-                <span className="flex-1 text-[10px] text-muted-foreground font-mono truncate">{user.uuid}</span>
+                <span className="flex-1 text-[10px] text-muted-foreground font-mono truncate opacity-60">
+                  {user.uuid}
+                </span>
                 <span className="w-10 flex justify-end">
                   <DropdownMenu>
                     <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon-xs">
-                        <MoreHorizontal className="size-3" />
+                        <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

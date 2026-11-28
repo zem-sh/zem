@@ -7,7 +7,7 @@ import { useContextMenuStore } from '@/store/context-menu-store'
 import { AgentPaneIcon, getPaneAgent } from './agent-icon'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { paneDotColor } from './sidebar-session'
-import { Square } from '@mynaui/icons-react'
+import { SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 
 type PinnedPaneWithSession = CollectionPane & { sessionId: number; sessionName: string }
@@ -46,7 +46,7 @@ export function PinnedPaneItem({
       )}
     >
       <div className="size-10 flex justify-center items-center rounded-lg shrink-0 bg-card">
-        <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? Square} className="size-5" />
+        <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-5" />
 
       </div>
       <span className="absolute bottom-2 right-2 size-1.5">

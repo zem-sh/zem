@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
@@ -6,10 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel, FieldError } from '@/components/ui/field'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
-import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { setBaseUrl, setCurrentUserUuid, registerServerCredentials, setDefaultServerId } from '@/lib/api-client'
 import { useToast } from '@/components/toast-provider'
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const serverSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -21,20 +19,123 @@ const serverSchema = z.object({
       (url) => url.startsWith('http://') || url.startsWith('https://'),
       'Must start with http:// or https://'
     ),
-  uuid: z
-    .string()
-    .min(1, 'UUID is required')
-    .regex(UUID_REGEX, 'Must be a valid UUID format (e.g. 550e8400-e29b-41d4-a716-446655440000)'),
+  code: z.string().optional(),
+  token: z.string().optional(),
 })
 
 type ServerFormValues = z.infer<typeof serverSchema>
 
-function validateForm(values: { name: string; address: string; uuid: string }) {
-  return (
-    serverSchema.shape.name.safeParse(values.name).success &&
-    serverSchema.shape.address.safeParse(values.address).success &&
-    serverSchema.shape.uuid.safeParse(values.uuid).success
-  )
+/**
+ * Loopback is the whole of what makes a connection credential-free: the server
+ * sees the socket came from its own machine and answers as its owner.
+ */
+function isLocalAddress(address: string): boolean {
+  try {
+    const host = new URL(address).hostname
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1'
+  } catch {
+    return false
+  }
+}
+
+/** A `*.ts.net` name is Tailscale Serve, which authenticates the caller itself. */
+function isTailnetAddress(address: string): boolean {
+  try {
+    return new URL(address).hostname.endsWith('.ts.net')
+  } catch {
+    return false
+  }
+}
+
+interface Validation {
+  valid: boolean
+  error?: string
+}
+
+/**
+ * Ask the server who we are. This both proves reachability and, for a remote
+ * server, proves the credential — there is no separate "user UUID" to check.
+ */
+async function probe(address: string, token?: string): Promise<Validation & { transport?: string; username?: string }> {
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 5000)
+
+    const res = await fetch(`${address}/api/auth/whoami`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal: controller.signal,
+    })
+
+    clearTimeout(timeout)
+
+    if (res.status === 401) {
+      return {
+        valid: false,
+        error: isLocalAddress(address)
+          ? 'The server did not recognise this machine. Check the port, and that this is a zem server.'
+          : 'This server needs a pairing code. Run `zem pair` there, then enter the code.',
+      }
+    }
+    if (res.status === 403) {
+      return {
+        valid: false,
+        error: 'The server refused this connection. Your tailnet login may not be approved yet — ask the owner to approve it.',
+      }
+    }
+    if (res.status === 421) {
+      return { valid: false, error: 'The server is not configured to answer at this address.' }
+    }
+    if (!res.ok) {
+      return { valid: false, error: `Server returned ${res.status}. Check the address.` }
+    }
+
+    const body = await res.json().catch(() => null)
+    const data = body?.data
+    if (!data?.username) {
+      return { valid: false, error: 'Not a zem server (unexpected response).' }
+    }
+    return { valid: true, transport: data.transport, username: data.username }
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') {
+      return { valid: false, error: 'Connection timed out. Check the address.' }
+    }
+    return { valid: false, error: `Cannot reach the server: ${(e as Error)?.message || 'unknown error'}` }
+  }
+}
+
+/** Redeem a pairing code for a durable bearer token. */
+async function redeem(address: string, code: string, label: string): Promise<{ token?: string; error?: string }> {
+  try {
+    const res = await fetch(`${address}/api/auth/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, label }),
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      // The server's message is specific (expired / already used / needs
+      // Tailscale), so pass it through rather than inventing one.
+      return { error: text || `Pairing failed (${res.status}).` }
+    }
+    const body = await res.json().catch(() => null)
+    const token = body?.data?.token
+    return token ? { token } : { error: 'The server did not return a token.' }
+  } catch (e) {
+    return { error: `Cannot reach the server: ${(e as Error)?.message || 'unknown error'}` }
+  }
+}
+
+/** Form validators here return a plain string; normalise anything else. */
+function messageOf(error: unknown): { message?: string } {
+  if (typeof error === 'string') return { message: error }
+  if (error && typeof error === 'object' && 'message' in error) {
+    return { message: String((error as { message: unknown }).message) }
+  }
+  return {}
 }
 
 interface ServerDialogProps {
@@ -55,13 +156,14 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
     defaultValues: {
       name: '',
       address: 'http://127.0.0.1:50051',
-      uuid: '',
+      code: '',
+      token: '',
     } as ServerFormValues,
     validators: {
       onChange: ({ value }) => {
         const result = serverSchema.safeParse(value)
         if (result.success) return undefined
-        return result.error.errors[0]?.message
+        return result.error.issues[0]?.message
       },
     },
     onSubmit: async ({ value }) => {
@@ -69,78 +171,66 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
     },
   })
 
+  const [address, setAddress] = useState('http://127.0.0.1:50051')
+  const local = isLocalAddress(address)
+  const tailnet = isTailnetAddress(address)
+
+  const hint = useMemo(() => {
+    if (local) return 'This is a server on this machine. zem recognises the connection and needs no credential.'
+    if (tailnet) return 'A Tailscale address. You can pair with a code, and the server will also know your tailnet login.'
+    return 'A network address. Pair with a code from `zem pair` to get a revocable token.'
+  }, [local, tailnet])
+
   useEffect(() => {
     if (open) {
       if (server) {
         form.reset({
           name: server.name,
           address: server.address,
-          uuid: server.uuid,
+          code: '',
+          token: server.token ?? '',
         })
+        setAddress(server.address)
       } else {
         form.reset()
+        setAddress('http://127.0.0.1:50051')
       }
       setTimeout(() => {
         nameRef.current?.focus()
       }, 0)
     }
+    // form is stable enough for this purpose; re-running on it would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, server])
-
-  const validateServer = async (
-    serverAddress: string,
-    userUuid: string
-  ): Promise<{ valid: boolean; error?: string }> => {
-    try {
-      const controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 5000)
-
-      const res = await fetch(`${serverAddress}/api/user/info`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-UUID': userUuid,
-        },
-        signal: controller.signal,
-      })
-
-      clearTimeout(timeout)
-
-      if (!res.ok) {
-        if (res.status === 401) {
-          return { valid: false, error: 'Invalid user UUID. Please check your UUID and try again.' }
-        }
-        if (res.status === 403) {
-          return { valid: false, error: 'Access denied. Your UUID is not authorized for this server.' }
-        }
-        return { valid: false, error: `Server returned error ${res.status}. Please check the address.` }
-      }
-
-      const data = await res.json()
-      if (!data?.data?.uuid) {
-        return { valid: false, error: 'Invalid server response. Please check the address.' }
-      }
-
-      return { valid: true }
-    } catch (e: any) {
-      console.error('[validateServer] fetch error:', e)
-      if (e?.name === 'AbortError') {
-        return { valid: false, error: 'Connection timed out. Please check the server address.' }
-      }
-      return { valid: false, error: `Cannot connect to server: ${e?.message || 'Unknown error'}` }
-    }
-  }
 
   const handleSubmit = useCallback(
     async (values: ServerFormValues) => {
       setIsConnecting(true)
+      const address = values.address.replace(/\/$/, '')
 
       try {
-        const validation = await validateServer(values.address, values.uuid)
+        // Editing a connection keeps its token unless a new code is entered.
+        let token = isEdit ? (values.token || server?.token) : values.token
+        let paired = false
 
-        if (!validation.valid) {
+        if (!isEdit && !local && values.code?.trim()) {
+          const result = await redeem(address, values.code.trim(), 'zem web app')
+          if (result.error || !result.token) {
+            showToast({ title: 'Pairing Failed', description: result.error, status: 'error' })
+            setIsConnecting(false)
+            return
+          }
+          token = result.token
+          paired = true
+        }
+
+        // Prove the connection before storing it. A local server needs nothing;
+        // a remote one is checked with the token we just obtained.
+        const check = await probe(address, local ? undefined : token || undefined)
+        if (!check.valid) {
           showToast({
             title: 'Connection Failed',
-            description: validation.error || 'Failed to validate server',
+            description: check.error || 'Failed to validate server',
             status: 'error',
           })
           setIsConnecting(false)
@@ -150,25 +240,38 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
         if (isEdit && server) {
           updateServer(server.id, {
             name: values.name,
-            address: values.address,
-            uuid: values.uuid,
-            isLocal: values.address.includes('127.0.0.1') || values.address.includes('localhost'),
+            address,
+            token: local ? undefined : token || undefined,
+            isLocal: local,
+            transport: check.transport,
           })
         } else {
-          setBaseUrl(values.address)
-          setCurrentUserUuid(values.uuid)
-
+          // Register before adding so the first requests after this point —
+          // including the pane catalog load — carry the right credential.
+          setBaseUrl(address)
           const serverId = addServer({
             name: values.name,
-            address: values.address,
-            uuid: values.uuid,
-            isLocal: values.address.includes('127.0.0.1') || values.address.includes('localhost'),
+            address,
+            token: local ? undefined : token || undefined,
+            // Filled in by ServerLoader from `/api/auth/whoami` once connected.
+            uuid: '',
+            isLocal: local,
+            transport: check.transport,
           })
-
+          registerServerCredentials(serverId, address, { token: local ? undefined : token })
+          setDefaultServerId(serverId)
+          setCurrentUserUuid('')
           setActiveServer(serverId)
           onServerAdded?.(serverId)
         }
 
+        if (paired) {
+          showToast({
+            title: 'Paired',
+            description: `Connected to ${address} as ${check.username ?? 'your account'}.`,
+            status: 'success',
+          })
+        }
         onOpenChange(false)
       } catch (e) {
         console.error('Failed to connect:', e)
@@ -181,7 +284,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
         setIsConnecting(false)
       }
     },
-    [isEdit, server, addServer, setActiveServer, updateServer, onOpenChange, onServerAdded, showToast]
+    [isEdit, server, local, addServer, setActiveServer, updateServer, onOpenChange, onServerAdded, showToast]
   )
 
   const handleCancel = useCallback(() => {
@@ -217,7 +320,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                     }}
                     aria-invalid={field.state.meta.errors.length > 0}
                   />
-                  <FieldError errors={field.state.meta.errors.map(e => ({ message: e }))} />
+                  <FieldError errors={field.state.meta.errors.map(messageOf)} />
                 </>
               )}
             />
@@ -232,40 +335,80 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                   <Input
                     placeholder="http://127.0.0.1:50051"
                     value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
+                    onChange={(e) => {
+                      field.handleChange(e.target.value)
+                      setAddress(e.target.value)
+                    }}
                     onBlur={field.handleBlur}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') form.handleSubmit()
                     }}
                     aria-invalid={field.state.meta.errors.length > 0}
                   />
-                  <FieldError errors={field.state.meta.errors.map(e => ({ message: e }))} />
+                  <FieldError errors={field.state.meta.errors.map(messageOf)} />
+                  <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
                 </>
               )}
             />
           </Field>
 
-          <Field orientation="vertical">
-            <FieldLabel>User</FieldLabel>
-            <form.Field
-              name="uuid"
-              children={(field) => (
-                <>
-                  <Input
-                    placeholder="550e8400-e29b-41d4-a716-446655440000"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') form.handleSubmit()
-                    }}
-                    aria-invalid={field.state.meta.errors.length > 0}
+          {/* A local server has nothing to configure — say so rather than
+              leaving an unexplained empty gap where the old UUID field was. */}
+          {local ? (
+            !isEdit && (
+              <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
+                No credential needed. zem identifies this browser by the
+                connection itself.
+              </div>
+            )
+          ) : (
+            <>
+              <Field orientation="vertical">
+                <FieldLabel>Pairing code</FieldLabel>
+                <form.Field
+                  name="code"
+                  children={(field) => (
+                    <>
+                      <Input
+                        placeholder="ABCDE-FGHIJ"
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value.toUpperCase())}
+                        onBlur={field.handleBlur}
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono tracking-widest"
+                      />
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        Run <span className="font-mono">zem pair</span> on the server, or{' '}
+                        <span className="font-mono">zem remote enable</span> to publish it on
+                        your Tailscale network first.
+                      </p>
+                    </>
+                  )}
+                />
+              </Field>
+
+              {isEdit && (
+                <Field orientation="vertical">
+                  <FieldLabel>Token</FieldLabel>
+                  <form.Field
+                    name="token"
+                    children={(field) => (
+                      <Input
+                        placeholder={server?.token ? 'paired — leave blank to keep' : 'zem_…'}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono"
+                      />
+                    )}
                   />
-                  <FieldError errors={field.state.meta.errors.map(e => ({ message: e }))} />
-                </>
+                </Field>
               )}
-            />
-          </Field>
+            </>
+          )}
 
           <DialogFooter>
             <Button
@@ -283,10 +426,10 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                 <Button
                   type="button"
                   className="flex-1"
-                  disabled={isConnecting || !validateForm(values)}
+                  disabled={isConnecting || !serverSchema.safeParse(values).success}
                   onClick={() => handleSubmit(values)}
                 >
-                  {isConnecting ? 'Validating...' : isEdit ? 'Save' : 'Connect'}
+                  {isConnecting ? 'Connecting...' : isEdit ? 'Save' : 'Connect'}
                 </Button>
               )}
             />

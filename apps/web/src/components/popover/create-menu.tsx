@@ -9,13 +9,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { MenuItem, MenuSub } from '@/components/ui/menu-item'
-import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
+import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useCreateTab } from '@/lib/queries'
 import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
-import { File, Plus, Layout } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { File01Icon, Layout01Icon, PlusIcon } from '@hugeicons/core-free-icons'
 
 export function CreateMenu({ size = 'icon-lg', className, icon }: {
   size?: 'icon-sm' | 'icon-lg'
@@ -58,24 +59,24 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" className={className} />}>
-          {icon ?? <Plus strokeWidth={2.5} />}
+          {icon ?? <HugeiconsIcon icon={PlusIcon} strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
           <MenuItem
-            icon={<File className="size-3.5 shrink-0" />}
+            icon={<Icon icon={File01Icon} size="md" className="shrink-0" />}
             label="New Session..."
             shortcut="⌘⇧N"
             onClick={() => setDialogOpen(true)}
           />
           <DropdownMenuSeparator />
           <MenuItem
-            icon={<Plus className="size-3.5 shrink-0" />}
+            icon={<Icon icon={PlusIcon} size="md" className="shrink-0" />}
             label="New Tab"
             disabled={!session}
             onClick={handleNewTab}
           />
           <MenuSub
-            icon={<Layout className="size-3.5 shrink-0" />}
+            icon={<Icon icon={Layout01Icon} size="md" className="shrink-0" />}
             label="New Pane"
             disabled={!activeTab}
             contentClassName="w-72"
@@ -83,7 +84,7 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
             {allPanes.map(p => (
               <MenuItem
                 key={p.id}
-                icon={<p.icon />}
+                icon={<Icon icon={p.icon} />}
                 label={p.title}
                 description={p.description}
                 onClick={() => handleNewPane(p.id)}
@@ -96,11 +97,11 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Presets</DropdownMenuLabel>
                 {presets.map(preset => {
-                  const Icon = presetIcon(preset.kind)
+                  const paneIcon = presetIcon(preset.kind)
                   return (
                     <MenuItem
                       key={preset.id}
-                      icon={Icon ? <Icon /> : undefined}
+                      icon={paneIcon ? <Icon icon={paneIcon} /> : undefined}
                       label={preset.name}
                       disabled={!activeTab}
                       onClick={() => handleNewPaneWithPreset(preset)}

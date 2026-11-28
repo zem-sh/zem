@@ -44,18 +44,24 @@ zem server status
 zem workspace ls
 ```
 
-To connect from another machine, add a connection:
+To reach a server on another machine, pair with it. Publish it with Tailscale, then spend the
+code the command prints:
 
 ```bash
-zem connection add -n prod -a 203.0.113.5:50051 -u <uuid>
-zem connection status
+zem server remote enable                                   # prints the ts.net URL and a pairing code
+zem connection connect https://prod.<tailnet>.ts.net --code ABCDE-FGHIJ -n prod
+zem connection status -s prod
 ```
+
+A server on this machine needs no code at all — `zem connection connect 127.0.0.1:50051` is enough, because
+the loopback socket is the credential. See [Remote access](/docs/server/remote-access).
 
 ## Open a client
 
-Point any browser at `http://localhost:50051` (or use the desktop app) and connect with the admin
-user's UUID — `zem server user ls` shows all users. The same workspace is available from the web
-client, the desktop app and the CLI.
+Start the web client (desktop app, static host, or `Dockerfile.web`) and add the server's address.
+Nothing is typed in to identify yourself: the client calls `/api/auth/whoami` and the server
+answers with the identity it derived from the connection. The same sessions are available from the
+web client, the desktop app and the CLI.
 
 ## Your first workspace
 

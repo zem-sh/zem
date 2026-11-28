@@ -19,23 +19,67 @@ WS   ws://127.0.0.1:50051/ws/events
 
 ## Authentication
 
-- **REST** — send your user UUID in the `X-User-UUID` header:
+Zem decides who you are from **where the request comes from**, not from an id you present. A user
+UUID names a person; it does not prove anything, so it is not accepted as a credential.
+
+| You are | How you prove it | What you send |
+| --- | --- | --- |
+| On the server's machine | The loopback socket | Nothing |
+| On the same Tailscale network | `Tailscale-User-Login`, added by Tailscale Serve | Nothing |
+| Elsewhere | A bearer token from a pairing code | `Authorization: Bearer zem_…` |
+
+Ask a server what it thinks you are:
+
+```bash
+curl http://127.0.0.1:50051/api/auth/whoami
+# {"data":{"username":"local","role":"admin","transport":"local","revocable":false}}
+```
+
+- **Local** — a request from `127.0.0.1` acts as the server's owner. There is nothing to configure,
+  and no id to paste into a client:
 
   ```bash
-  curl -H "X-User-UUID: <uuid>" http://127.0.0.1:50051/api/workspace
+  curl http://127.0.0.1:50051/api/session
   ```
 
-- **WebSocket** — request a one-time token, scoped to the resources it can access:
+- **Remote over Tailscale** — publish the server with `zem server remote enable` (which runs
+  `tailscale serve`) and connect to `https://<device>.<tailnet>.ts.net`. Serve strips any
+  `Tailscale-*` header a client sends and adds its own, so the login the server sees is the one
+  Tailscale authenticated. The first call from an unknown login appears in the owner's pending list
+  rather than being admitted.
+
+- **Remote with a token** — mint a single-use code on the server and exchange it for a durable,
+  revocable token:
 
   ```bash
-  curl -X POST -H "X-User-UUID: <uuid>" http://127.0.0.1:50051/api/auth/ws-token
+  zem server pair                                 # prints ABCDE-FGHIJ, valid 10 minutes
+  curl -X POST https://host.tailnet.ts.net/api/auth/pair \
+       -H 'Content-Type: application/json' \
+       -d '{"code":"ABCDE-FGHIJ","label":"laptop"}'
+  # {"data":{"token":"zem_…","username":"local","role":"admin"}}
+
+  curl -H "Authorization: Bearer zem_…" https://host.tailnet.ts.net/api/session
   ```
 
-  Then stream with it:
+  Pairing from a non-local address is refused unless the server is reached over Tailscale, so the
+  code and the token never travel in the clear. Set `ZEM_ALLOW_INSECURE_PAIRING=1` only behind a
+  link you have secured yourself.
+
+- **WebSocket** — a socket additionally needs a one-time token, scoped to the resource it may
+  stream. Browsers apply no CORS to a WebSocket handshake, so this is what stops an arbitrary page
+  from attaching to a trusted local server.
 
   ```bash
-  wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"
+  curl -X POST http://127.0.0.1:50051/api/auth/ws-token \
+       -H 'Content-Type: application/json' -d '{"kind":"pane","resource_id":12}'
+  wscat -c "ws://127.0.0.1:50051/ws/panes/12/stream?token=<ws-token>"
   ```
+
+  A token minted for pane 12 cannot open pane 13, and cannot be replayed.
+
+Two headers keep a trusted loopback server from being reached by surprise: the request's `Host`
+must be a name the server answers for (defence against DNS rebinding), and a browser `Origin` must
+be one of the app's own. Extra names go in `ZEM_ALLOWED_HOSTS` and `ZEM_ALLOWED_ORIGINS`.
 
 ## Permissions
 

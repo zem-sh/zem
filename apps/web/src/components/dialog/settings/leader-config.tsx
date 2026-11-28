@@ -5,7 +5,8 @@ import { useLeaderStore } from '@/store/leader-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
 import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
-import { Pencil, RotateCcw } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { PencilIcon, RotateCcwIcon } from '@hugeicons/core-free-icons'
 
 const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
@@ -91,7 +92,7 @@ export function LeaderConfig() {
           title={isRecording ? 'Listening...' : 'Change leader key'}
           className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
         >
-          <Pencil className="size-3 text-muted-foreground hover:text-foreground" />
+          <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground hover:text-foreground" />
         </Button>
         {!isDefault && (
           <Button
@@ -101,7 +102,7 @@ export function LeaderConfig() {
             title="Reset to default (Ctrl+A)"
             className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
           >
-            <RotateCcw className="size-3 text-muted-foreground hover:text-foreground" />
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3 text-muted-foreground hover:text-foreground" />
           </Button>
         )}
       </div>

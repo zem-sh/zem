@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Minus, Plus, Trash2 } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MinusIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { paneRegistry, type PaneLaunchField } from '@zem-sh/pane'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { DialogSeparator } from './shared'
@@ -18,7 +19,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.max(field.min, value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Minus size={14} />
+        <HugeiconsIcon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -39,7 +40,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.min(field.max, value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Plus size={14} />
+        <HugeiconsIcon icon={PlusIcon} size={14} />
       </button>
     </div>
   )
@@ -224,7 +225,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                         onClick={() => removePreset(preset.id)}
                         className="p-1 text-muted-foreground hover:text-red-400"
                       >
-                        <Trash2 size={12} />
+                        <HugeiconsIcon icon={TrashIcon} size={12} />
                       </button>
                     </div>
                   ))}

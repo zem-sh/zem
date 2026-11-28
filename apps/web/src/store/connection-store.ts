@@ -32,8 +32,19 @@ export interface ServerConfig {
   id: string
   name: string
   address: string
+  /**
+   * Bearer token, and only for a server that is not on this machine. A local
+   * server recognises the connection by its socket, so it needs no credential.
+   */
+  token?: string
+  /** Identity the server reported for us (`/api/auth/whoami`). Never typed in. */
   uuid: string
   isLocal: boolean
+  /**
+   * How the server classified us: `local`, `tailnet` or `token`. Drives which
+   * controls make sense — there is no credential to revoke on a local one.
+   */
+  transport?: string
   connected: boolean
   lastConnected?: string
 }
@@ -134,7 +145,7 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         } else {
           const server = get().servers.find(s => s.id === id)
           if (server) {
-            registerServerCredentials(id, server.address, server.uuid)
+            registerServerCredentials(id, server.address, { token: server.token, uuid: server.uuid })
             setDefaultServerId(id)
             setBaseUrl(server.address)
             setCurrentUserUuid(server.uuid)

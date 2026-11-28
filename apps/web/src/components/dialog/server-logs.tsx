@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Search, Pause, Play, Trash2 } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { PauseIcon, PlayIcon, Search01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -174,7 +176,7 @@ export function ServerLogs() {
             onClick={() => setPaused(!paused)}
             className="h-7 text-xs"
           >
-            {paused ? <Play className="size-3 mr-1" /> : <Pause className="size-3 mr-1" />}
+            {paused ? <HugeiconsIcon icon={PlayIcon} className="size-3 mr-1" /> : <HugeiconsIcon icon={PauseIcon} className="size-3 mr-1" />}
             {paused ? 'Resume' : 'Pause'}
           </Button>
           <Button
@@ -183,7 +185,7 @@ export function ServerLogs() {
             onClick={() => setLogs([])}
             className="h-7 text-xs"
           >
-            <Trash2 className="size-3 mr-1" />
+            <HugeiconsIcon icon={TrashIcon} className="size-3 mr-1" />
             Clear
           </Button>
         </>
@@ -191,7 +193,11 @@ export function ServerLogs() {
     >
       <div className="flex items-center shrink-0">
         <div className="relative flex-1">
-          <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+          <Icon
+            icon={Search01Icon}
+            size="md"
+            className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}

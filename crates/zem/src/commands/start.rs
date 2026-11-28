@@ -177,15 +177,40 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let db_path = data_dir.join(DATABASE_FILE);
     let database = open_database(&db_path).await?;
 
-    // On fresh start: create default "local" user and connection
+    // On fresh start: create the owner identity. A local client needs no
+    // credential at all — the loopback socket *is* the credential — so this row
+    // exists to have something to name and to grant roles to, not to be typed
+    // into a connect form.
     let users = database.list_users().await.unwrap_or_default();
     if users.is_empty() {
         let user = database.add_user("local", UserRole::Admin).await?;
-        tracing::info!("Created default user: {} (role: admin)", user.username);
+        database.set_owner_user(&user.uuid).await?;
+        tracing::info!("Created owner identity: {} (role: admin)", user.username);
 
         let addr = format!("{}:{}", host, port);
-        let _ = super::connection::add_server("local", &addr, &user.uuid);
+        // Recorded without a user field: the CLI reaches this server over
+        // loopback and is recognised as the owner.
+        let _ = super::connection::add_server("local", &addr, None);
         tracing::info!("Created default connection 'local' -> {}", addr);
+    } else if database
+        .get_setting("owner_user_uuid")
+        .await
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        // Upgrading a server that predates the owner concept: adopt its admin.
+        if let Some(owner) = database.owner_user().await? {
+            database.set_owner_user(&owner.uuid).await?;
+            tracing::info!("Adopted owner identity: {}", owner.username);
+        }
+    }
+
+    // Pairing codes are short-lived by design; clear out the ones nobody used.
+    match database.purge_expired_credentials().await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!("Purged {n} expired credential rows"),
+        Err(e) => tracing::debug!("credential purge failed: {e}"),
     }
 
     let db = Arc::new(database);
@@ -266,9 +291,36 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
             event_tx.clone(),
             addon_manager.clone(),
         ),
+        access: api::AccessPolicy::new(host, port),
+        tailscale: Arc::new(tokio::sync::RwLock::new(
+            crate::remote::TailscaleStatus::default(),
+        )),
+        data_dir: data_dir.to_path_buf(),
     });
 
     tokio::spawn(crate::task_scheduler::run(ctx.clone()));
+
+    // Learn whether this server is already published on the tailnet. If it is,
+    // its tailnet name has to be an accepted Host and Origin before the first
+    // remote request can be served, so this runs before anything can connect
+    // meaningfully and again on demand from `zem server remote status`.
+    {
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            let status = crate::remote::detect().await;
+            let published = status.connected
+                && crate::remote::serving_port(ctx.access.bind_port()).await;
+            let dns_name = status.dns_name.clone().filter(|_| published);
+            *ctx.tailscale.write().await = crate::remote::TailscaleStatus {
+                serve_url: dns_name.as_ref().map(|d| format!("https://{d}")),
+                ..status
+            };
+            if let Some(dns_name) = dns_name {
+                tracing::info!("remote access is published on the tailnet as {dns_name}");
+                ctx.set_tailnet_published(Some(dns_name)).await;
+            }
+        });
+    }
 
     // Now create addon_db_service with addon_manager
     let addon_db_service = AddonDbServiceImpl::new(

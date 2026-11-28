@@ -1,8 +1,10 @@
 import * as React from 'react'
+import { Icon } from '@zem-sh/pane'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 
 import { cn } from './cn'
-import { ChevronRight, Check } from 'lucide-react'
+
+import { CheckIcon, ChevronRightIcon } from '@hugeicons/core-free-icons'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -117,7 +119,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRight className="ml-auto" />
+      <Icon icon={ChevronRightIcon} className="ml-auto" />
     </MenuPrimitive.SubmenuTrigger>
   )
 }
@@ -168,7 +170,7 @@ function DropdownMenuCheckboxItem({
         data-slot="dropdown-menu-checkbox-item-indicator"
       >
         <MenuPrimitive.CheckboxItemIndicator>
-          <Check />
+          <Icon icon={CheckIcon} />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -208,7 +210,7 @@ function DropdownMenuRadioItem({
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>
-          <Check />
+          <Icon icon={CheckIcon} />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}

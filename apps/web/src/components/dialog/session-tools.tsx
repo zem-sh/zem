@@ -20,7 +20,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Play, Plus, MoreHorizontal } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
 
 interface SessionToolsDialogProps {
@@ -44,11 +45,11 @@ export function SessionToolsDialog({ open, onOpenChange, tab: initialTab = 'task
           <div className="flex items-center justify-between shrink-0">
             <TabsList>
               <TabsTrigger value="tasks" className="gap-1.5">
-                <Play className="size-3.5" />
+                <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
                 Tasks
               </TabsTrigger>
               <TabsTrigger value="env" className="gap-1.5">
-                <Plus className="size-3.5" />
+                <HugeiconsIcon icon={PlusIcon} className="size-3.5" />
                 Env Vars
               </TabsTrigger>
             </TabsList>
@@ -136,7 +137,7 @@ function TasksTab() {
                 disabled={running === task.name}
                 className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md hover:bg-accent transition-opacity"
               >
-                <Play className="size-3.5" />
+                <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
               </button>
             </div>
           ))}
@@ -214,7 +215,7 @@ function EnvVarsTab() {
     <div className="space-y-3 p-2">
       <div className="flex justify-end">
         <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
-          <Plus className="size-3.5" /> Add Variable
+          <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add Variable
         </Button>
       </div>
       {vars.length === 0 ? (
@@ -244,7 +245,7 @@ function EnvVarsTab() {
                     <DropdownMenu>
                       <DropdownMenuTrigger>
                         <Button variant="ghost" size="icon" className="size-6">
-                          <MoreHorizontal className="size-3" />
+                          <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">

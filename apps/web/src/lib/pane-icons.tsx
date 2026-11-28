@@ -1,4 +1,6 @@
 import React from 'react'
+import { Icon, type PaneIcon } from '@zem-sh/pane'
+import { type IconSvgElement } from '@hugeicons/react'
 import { cn } from '@/lib/utils'
 import { nerdIconMap, nerdIconCategories } from '@/lib/nerd-icons'
 import { devIconMap } from '@/lib/dev-icons'
@@ -47,9 +49,12 @@ export function resolvePaneEmoji(iconText: string | null): string | null {
   return null
 }
 
+/** Hugeicons glyph data (a list of SVG elements), as opposed to a node to render. */
+const isIconData = (value: unknown): value is IconSvgElement => Array.isArray(value)
+
 export function renderIconOrEmoji(
   iconText: string | null,
-  fallback?: React.ComponentType<{ className?: string }> | React.ReactNode,
+  fallback?: PaneIcon | React.ReactNode,
   className?: string,
 ): React.ReactNode {
   const emoji = resolvePaneEmoji(iconText)
@@ -66,14 +71,8 @@ export function renderIconOrEmoji(
   )
 
   if (!fallback) return null
-  if (typeof fallback === 'function') {
-    const FallbackIcon = fallback as React.ComponentType<{ className?: string }>
-    return <FallbackIcon className={cn('size-full stroke-2', className)} />
-  }
-  if (typeof fallback === 'object' && fallback !== null && '$$typeof' in fallback) {
-    if ('type' in fallback) return fallback
-    const FallbackIcon = fallback as React.ComponentType<{ className?: string }>
-    return <FallbackIcon className={cn('size-full stroke-2', className)} />
+  if (isIconData(fallback) || typeof fallback === 'function') {
+    return <Icon icon={fallback} className={cn('size-full', className)} />
   }
   return fallback
 }

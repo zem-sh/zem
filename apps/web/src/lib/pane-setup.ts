@@ -2,13 +2,14 @@ import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
 import { addonApi, queryApi, mutationApi } from './api'
 import { paneRegistry } from '@zem-sh/pane'
-import { requestWsToken, onBaseUrlChange, getCurrentUserUuid } from './api-client'
+import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
 import {
   loadPaneExtensions,
   setPaneAddonApi,
   setPaneTokenProvider,
   setPaneServerUrl,
   setPaneUserUuid,
+  setPaneAuthHeaders,
   setPaneConfigHelpers,
 } from './pane-runtime'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
@@ -104,6 +105,10 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
 
   setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
   setPaneUserUuid(getCurrentUserUuid())
+  // Panes make some requests themselves. They need the focused server's
+  // credential — none for a local server, a bearer token for a paired one —
+  // or those requests 401 against a remote server.
+  setPaneAuthHeaders(() => authHeaders())
 
   // Relay base URL changes to pane modules (WebSocket connections etc.). The
   // listener replays the current URL immediately, so the pane runtime knows the

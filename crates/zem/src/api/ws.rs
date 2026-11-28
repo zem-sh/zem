@@ -1,7 +1,7 @@
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Extension, Path};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::{routing::get, Router};
 use futures_util::{SinkExt, StreamExt};
 use std::sync::Arc;
@@ -29,8 +29,15 @@ async fn ws_events(
     ws: WebSocketUpgrade,
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
-    token: axum::extract::Extension<WsToken>,
+    token: WsToken,
 ) -> Result<Response, StatusCode> {
+    // The events feed is not scoped to a resource, but the token still has to be
+    // one that was minted as `events` — otherwise a pane token could be replayed
+    // here to read every broadcast.
+    if token.kind != "events" {
+        tracing::warn!(user = %auth.username, kind = %token.kind, "wrong token kind for events stream");
+        return Err(StatusCode::FORBIDDEN);
+    }
     let user_id = auth.uuid;
 
     Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, Some(user_id))))
@@ -109,9 +116,23 @@ async fn ws_pane_stream(
     ws: WebSocketUpgrade,
     Path(pane_id): Path<i32>,
     Extension(ctx): Extension<Arc<AppContext>>,
-    _auth: AuthUser,
-) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_pane_stream(socket, pane_id, ctx))
+    auth: AuthUser,
+    token: WsToken,
+) -> Result<Response, StatusCode> {
+    // A pane stream carries raw terminal I/O — keystrokes in, screen out. The
+    // token must have been minted for *this* pane, so one leaked token cannot be
+    // pointed at another user's shell.
+    if !token.for_resource("pane", pane_id) {
+        tracing::warn!(
+            user = %auth.username,
+            requested = pane_id,
+            minted_for = ?token.resource_id,
+            "pane stream token does not match the pane"
+        );
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(ws.on_upgrade(move |socket| handle_pane_stream(socket, pane_id, ctx)))
 }
 
 async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext>) {
@@ -434,8 +455,19 @@ async fn ws_task_stream(
     Path(run_id): Path<i32>,
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
-) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth.uuid))
+    token: WsToken,
+) -> Result<Response, StatusCode> {
+    if !token.for_resource("task", run_id) {
+        tracing::warn!(
+            user = %auth.username,
+            requested = run_id,
+            minted_for = ?token.resource_id,
+            "task stream token does not match the run"
+        );
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth.uuid)))
 }
 
 async fn handle_task_stream(

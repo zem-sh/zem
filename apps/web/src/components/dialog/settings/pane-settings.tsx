@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MinusIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem-sh/pane'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -18,7 +19,7 @@ function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'n
         onClick={() => field.onChange(Math.max(field.min, field.value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Minus size={14} />
+        <HugeiconsIcon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -39,7 +40,7 @@ function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'n
         onClick={() => field.onChange(Math.min(field.max, field.value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Plus size={14} />
+        <HugeiconsIcon icon={PlusIcon} size={14} />
       </button>
     </div>
   )

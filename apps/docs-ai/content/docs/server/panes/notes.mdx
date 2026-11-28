@@ -42,7 +42,6 @@ import { PaneImage } from '@/components/pane-image';
 
 ```bash
 curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/mutations/save_note \
-  -H "X-User-UUID: <uuid>" \
   -H "Content-Type: application/json" \
   -d '{"pane_id": 8, "params": "{\"storage\": \"database\", \"noteId\": \"abc\", \"name\": \"Ideas\", \"content\": \"# Ideas\\n\\n- ship it\"}"}'
 ```

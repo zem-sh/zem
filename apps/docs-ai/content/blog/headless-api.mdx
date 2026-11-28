@@ -12,12 +12,15 @@ client can connect to.
 ## REST API
 
 Every resource is a clean JSON API: workspaces, sessions, tabs, panes, layout, tasks,
-environments, variables, addons, collections, presets, notifications and admin. Authenticate
-with the `X-User-UUID` header, and every endpoint enforces server-side permissions.
+environments, variables, addons, collections, presets, notifications and admin. Identity comes
+from the connection rather than an id you send, and every endpoint enforces server-side permissions.
 
 ```bash
-curl -H "X-User-UUID: <uuid>" \
-  http://127.0.0.1:50051/api/workspace
+# From the server's own machine — no credential to configure.
+curl http://127.0.0.1:50051/api/session
+
+# From elsewhere, with a token obtained by redeeming a pairing code.
+curl -H "Authorization: Bearer zem_…" https://host.tailnet.ts.net/api/session
 ```
 
 ## WebSocket event stream

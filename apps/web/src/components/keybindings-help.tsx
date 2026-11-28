@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord } from '@zem-sh/keybinding'
-import { Search } from 'lucide-react'
+
+import { Search01Icon } from '@hugeicons/core-free-icons'
 
 function KeybindingRow({ binding }: { binding: { keys: string[]; description: string } }) {
   return (
@@ -68,7 +70,11 @@ export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenC
 
           <div className='flex-1 flex justify-end mr-8'>
             <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Icon
+                icon={Search01Icon}
+                size="md"
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
               <input
                 value={search}
                 onChange={e => setSearch(e.target.value)}

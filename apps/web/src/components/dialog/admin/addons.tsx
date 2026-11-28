@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Settings, ChevronRight, RotateCcw, Plus, MoreHorizontal, Trash2, RefreshCw } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -96,12 +98,12 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
             disabled={refreshing}
             title="Refresh addons"
           >
-            <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
+            <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
           </Button>
           <Popover open={installOpen} onOpenChange={setInstallOpen}>
             <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
               <Button variant='ghost'  >
-                <Plus className="size-3.5 mr-1" /> Install
+                <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" /> Install
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-0 gap-0">
@@ -191,7 +193,7 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
           className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
           title="Addon settings"
         >
-          <Settings className="size-3.5" />
+          <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="center" className="w-80 p-0 gap-0" onClick={(e) => e.stopPropagation()}>
@@ -204,7 +206,7 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
             onClick={handleReset}
             className="h-6 w-6"
           >
-            <RotateCcw className="size-3" />
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3" />
           </Button>
         </PopoverHeader>
         <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
@@ -302,9 +304,10 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
         className="bg-card rounded-2xl border border-border"
         title={
           <div className="flex items-center gap-3 w-full px-3 py-1 text-left hover:bg-accent/50 transition-colors rounded-xl">
-            <ChevronRight
+            <Icon
+              icon={ChevronRightIcon}
               className={cn(
-                "size-4 text-muted-foreground transition-transform duration-200 shrink-0",
+                "text-muted-foreground transition-transform duration-200 shrink-0",
                 expanded && "rotate-90"
               )}
             />
@@ -327,12 +330,12 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <DropdownMenu>
                 <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
                   <Button variant="ghost" size="icon-xs" className="shrink-0">
-                    <MoreHorizontal className="size-3" />
+                    <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={handleUpdate} disabled={updating}>
-                    <RefreshCw className={cn("size-3 mr-2", updating && "animate-spin")} />
+                    <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
                     Update
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -340,7 +343,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                     className="text-destructive"
                     disabled={uninstalling}
                   >
-                    <Trash2 className="size-3 mr-2" />
+                    <HugeiconsIcon icon={TrashIcon} className="size-3 mr-2" />
                     Uninstall
                   </DropdownMenuItem>
                 </DropdownMenuContent>

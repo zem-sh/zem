@@ -1,4 +1,6 @@
-import { Check } from 'lucide-react'
+
+import { Icon } from '@zem-sh/pane'
+import { CheckIcon } from '@hugeicons/core-free-icons'
 import { paneApi, collectionApi } from '@/lib/api'
 import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -44,7 +46,7 @@ async function buildPaneCollectionsMenu(paneId: number): Promise<ContextMenuItem
     return {
       type: 'item' as const,
       label: c.name,
-      icon: isPinned ? <Check className="size-3.5 text-primary shrink-0" /> : <span className="size-3.5 shrink-0" />,
+      icon: isPinned ? <Icon icon={CheckIcon} size="md" className="text-primary shrink-0" /> : <span className="size-3.5 shrink-0" />,
       onClick: async () => {
         // Re-fetch so rapid toggles never clobber each other from a stale base.
         const current = await fetchPinned(paneId)

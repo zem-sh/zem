@@ -12,12 +12,13 @@ use super::api_types::{
     AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogField, WsLogRecord,
 };
 use super::context::AppContext;
-use super::helpers::Result;
+use super::helpers::{bad_request, internal_error, not_found, Result};
 use super::middleware::AuthUser;
 use serde::Deserialize;
+use utoipa::ToSchema;
 
 use crate::commands::get_data_dir;
-use crate::db::User;
+use crate::db::{PairingCodeInfo, TailnetIdentity, TokenInfo, User};
 use crate::types::UserRole;
 
 static START_TIME: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
@@ -36,6 +37,18 @@ pub fn router() -> Router<()> {
         .route("/database", get(get_database_info))
         .route("/database/export", post(export_database))
         .route("/database/cleanup", post(cleanup_database))
+        // Paired devices and their credentials.
+        .route("/tokens", get(list_tokens).post(create_token))
+        .route("/tokens/{id}", delete(revoke_token))
+        .route("/pairing-codes", get(list_pairing_codes).post(create_pairing_code))
+        .route("/pairing-codes/{id}", delete(revoke_pairing_code))
+        // Who the tailnet may speak as.
+        .route("/tailnet", get(list_tailnet_identities).delete(deny_tailnet_login))
+        .route("/tailnet/approve", post(approve_tailnet_login))
+        // Tailscale Serve publishing.
+        .route("/remote", get(remote_status))
+        .route("/remote/enable", post(remote_enable))
+        .route("/remote/disable", post(remote_disable))
 }
 
 async fn require_admin(auth: &AuthUser) -> Result<()> {
@@ -211,10 +224,15 @@ pub async fn set_log_level(
     Ok(Json(serde_json::json!({ "data": { "level": body.level } })))
 }
 
-pub async fn get_server_info(auth: AuthUser) -> Result<Json<serde_json::Value>> {
+pub async fn get_server_info(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<serde_json::Value>> {
     require_admin(&auth).await?;
 
-    let data_dir = get_data_dir(None);
+    // The live data directory the server opened, not whatever `--dir` would
+    // resolve to for this process.
+    let data_dir = ctx.data_dir().to_path_buf();
     let uptime = std::time::Instant::now().duration_since(*START_TIME);
     let uptime_str = format!(
         "{}h {}m {}s",
@@ -242,7 +260,7 @@ pub async fn get_server_info(auth: AuthUser) -> Result<Json<serde_json::Value>> 
             "data_dir": data_dir.to_string_lossy(),
             "platform": std::env::consts::OS,
             "pid": std::process::id(),
-            "address": "127.0.0.1:50051",
+            "address": format!("{}:{}", ctx.access.bind_host(), ctx.access.bind_port()),
             "base_directory": base_directory,
         }
     })))
@@ -451,4 +469,341 @@ pub async fn cleanup_database(
             "deleted": deleted,
         }
     })))
+}
+
+// ─── Connection credentials ────────────────────────────────────────────────
+//
+// The old admin surface had one identity control: a user list with a UUID column
+// that an operator copied into each client. These routes replace that. A device
+// gets a revocable token by redeeming a pairing code, a tailnet login is approved
+// or denied by name, and nothing here ever hands a stored secret back out.
+
+#[utoipa::path(get, path = "/api/admin/tokens", tag = "admin",
+    responses((status = 200, body = ApiResponse<ListResponse<TokenInfo>>))
+)]
+pub async fn list_tokens(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<ListResponse<TokenInfo>>>> {
+    require_admin(&auth).await?;
+    Ok(Json(ApiResponse {
+        data: ListResponse {
+            items: ctx.db.list_tokens().await?,
+        },
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreateTokenBody {
+    /// Name shown in the device list, e.g. "work laptop".
+    pub label: String,
+    /// Minutes until the token stops working. Omitted means it does not expire.
+    pub ttl_minutes: Option<i64>,
+}
+
+#[utoipa::path(post, path = "/api/admin/tokens", tag = "admin",
+    request_body = CreateTokenBody,
+    responses((status = 201, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn create_token(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<CreateTokenBody>,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    require_admin(&auth).await?;
+    let issued = ctx
+        .db
+        .create_token(&auth.uuid, &body.label, body.ttl_minutes)
+        .await?;
+    tracing::info!(label = %body.label, actor = %auth.username, "token created");
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({
+                // Returned once. The server keeps only a digest.
+                "token": issued.secret,
+                "id": issued.info.id,
+                "label": issued.info.label,
+                "hint": issued.info.hint,
+                "expires_at": issued.info.expires_at,
+            }),
+        }),
+    ))
+}
+
+#[utoipa::path(delete, path = "/api/admin/tokens/{id}", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn revoke_token(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    if !ctx.db.revoke_token(&id).await? {
+        return Err(not_found("token not found"));
+    }
+    tracing::info!(token = %id, actor = %auth.username, "token revoked");
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "revoked": true, "id": id }),
+    }))
+}
+
+#[utoipa::path(get, path = "/api/admin/pairing-codes", tag = "admin",
+    responses((status = 200, body = ApiResponse<ListResponse<PairingCodeInfo>>))
+)]
+pub async fn list_pairing_codes(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<ListResponse<PairingCodeInfo>>>> {
+    require_admin(&auth).await?;
+    Ok(Json(ApiResponse {
+        data: ListResponse {
+            items: ctx.db.list_pairing_codes().await?,
+        },
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CreatePairingCodeBody {
+    /// Minutes the code stays redeemable. Defaults to 10.
+    pub ttl_minutes: Option<i64>,
+    /// Free text so several outstanding codes can be told apart.
+    #[serde(default)]
+    pub note: Option<String>,
+    /// Grant the code the caller's own identity. A different user requires an
+    /// admin, so an ordinary user cannot mint access for someone else.
+    #[serde(default)]
+    pub user_uuid: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/admin/pairing-codes", tag = "admin",
+    request_body = CreatePairingCodeBody,
+    responses((status = 201, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn create_pairing_code(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<CreatePairingCodeBody>,
+) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
+    let target = match body.user_uuid.as_deref() {
+        Some(uuid) if uuid != auth.uuid => {
+            require_admin(&auth).await?;
+            ctx.db
+                .get_user(uuid)
+                .await?
+                .ok_or_else(|| not_found("user not found"))?
+                .uuid
+        }
+        _ => auth.uuid.clone(),
+    };
+
+    let (code, info) = ctx
+        .db
+        .create_pairing_code(
+            &target,
+            &auth.username,
+            body.note.as_deref().unwrap_or(""),
+            body.ttl_minutes,
+        )
+        .await?;
+
+    tracing::info!(actor = %auth.username, "pairing code created");
+    Ok((
+        StatusCode::CREATED,
+        Json(ApiResponse {
+            data: serde_json::json!({
+                // The code itself, shown once.
+                "code": code,
+                "id": info.id,
+                "expires_at": info.expires_at,
+            }),
+        }),
+    ))
+}
+
+#[utoipa::path(delete, path = "/api/admin/pairing-codes/{id}", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn revoke_pairing_code(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    if !ctx.db.revoke_pairing_code(&id).await? {
+        return Err(not_found("pairing code not found"));
+    }
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "revoked": true }),
+    }))
+}
+
+#[utoipa::path(get, path = "/api/admin/tailnet", tag = "admin",
+    responses((status = 200, body = ApiResponse<ListResponse<TailnetIdentity>>))
+)]
+pub async fn list_tailnet_identities(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<ListResponse<TailnetIdentity>>>> {
+    require_admin(&auth).await?;
+    Ok(Json(ApiResponse {
+        data: ListResponse {
+            items: ctx.db.list_tailnet_identities().await?,
+        },
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ApproveTailnetBody {
+    pub login: String,
+    /// Attach the login to an existing user instead of creating one.
+    #[serde(default)]
+    pub user_uuid: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/admin/tailnet/approve", tag = "admin",
+    request_body = ApproveTailnetBody,
+    responses((status = 200, body = ApiResponse<User>))
+)]
+pub async fn approve_tailnet_login(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<ApproveTailnetBody>,
+) -> Result<Json<ApiResponse<User>>> {
+    require_admin(&auth).await?;
+    let known = ctx.db.tailnet_identity(&body.login).await?;
+    let display = known
+        .as_ref()
+        .map(|identity| identity.display_name.clone())
+        .unwrap_or_default();
+
+    let user = ctx
+        .db
+        .approve_tailnet_login(&body.login, &display, body.user_uuid.as_deref())
+        .await?;
+
+    tracing::info!(login = %body.login, user = %user.username, actor = %auth.username, "tailnet login approved");
+    ctx.broadcast_event(
+        "access_approved",
+        &serde_json::json!({ "login": body.login, "username": user.username }),
+    );
+    Ok(Json(ApiResponse { data: user }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TailnetLoginBody {
+    pub login: String,
+}
+
+#[utoipa::path(delete, path = "/api/admin/tailnet", tag = "admin",
+    request_body = TailnetLoginBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
+pub async fn deny_tailnet_login(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<TailnetLoginBody>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    if !ctx.db.remove_tailnet_identity(&body.login).await? {
+        return Err(not_found("tailnet login not known"));
+    }
+    tracing::info!(login = %body.login, actor = %auth.username, "tailnet login removed");
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "removed": true, "login": body.login }),
+    }))
+}
+
+// ─── Remote access (Tailscale) ─────────────────────────────────────────────
+
+#[utoipa::path(get, path = "/api/admin/remote", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn remote_status(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    let mut status = crate::remote::detect().await;
+    if status.connected && crate::remote::serving_port(ctx.access.bind_port()).await {
+        if let Some(dns_name) = status.dns_name.clone() {
+            status.serve_url = Some(format!("https://{dns_name}"));
+        }
+    } else {
+        status.serve_url = None;
+    }
+    ctx
+        .set_tailnet_published(status.dns_name.clone().filter(|_| status.serve_url.is_some()))
+        .await;
+    Ok(Json(ApiResponse {
+        data: serde_json::to_value(status).map_err(internal_error)?,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RemoteEnableBody {
+    /// Port to publish. Defaults to the port the server is listening on.
+    #[serde(default)]
+    pub port: Option<u16>,
+}
+
+#[utoipa::path(post, path = "/api/admin/remote/enable", tag = "admin",
+    request_body = RemoteEnableBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn remote_enable(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<RemoteEnableBody>,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    let port = body.port.unwrap_or_else(|| ctx.access.bind_port());
+
+    let status = crate::remote::enable_serve(&ctx.access.bind_host().to_string(), port)
+        .await
+        .map_err(bad_request)?;
+
+    // The tailnet name becomes a permitted Host and Origin, so the app can be
+    // loaded from it and still call the API.
+    ctx.set_tailnet_published(status.dns_name.clone()).await;
+
+    // A freshly published server has no way in yet, so hand back a code with the
+    // status rather than making the operator run a second command.
+    let (code, info) = ctx
+        .db
+        .create_pairing_code(&auth.uuid, &auth.username, "tailscale", None)
+        .await?;
+
+    tracing::info!(
+        actor = %auth.username,
+        url = status.serve_url.as_deref().unwrap_or(""),
+        "remote access enabled"
+    );
+
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({
+            "status": status,
+            "pairing_code": code,
+            "code_expires_at": info.expires_at,
+            "instruction": "Open the URL above on another device that is on the same \
+                            Tailscale network, and enter this code when asked.",
+        }),
+    }))
+}
+
+#[utoipa::path(post, path = "/api/admin/remote/disable", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn remote_disable(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    require_admin(&auth).await?;
+    crate::remote::disable_serve().await.map_err(bad_request)?;
+    ctx.set_tailnet_published(None).await;
+    tracing::info!(actor = %auth.username, "remote access disabled");
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "published": false }),
+    }))
 }

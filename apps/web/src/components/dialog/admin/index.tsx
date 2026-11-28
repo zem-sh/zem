@@ -5,6 +5,7 @@ import { useToast } from '@/components/toast-provider'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { ServerLogs } from '../server-logs'
 import { UsersPanel } from './users'
+import { AccessPanel } from './access'
 import { AddonsPanel } from './addons'
 import { PresetsPanel } from './presets'
 import { ServerInfoPanel } from './server-info'
@@ -17,11 +18,14 @@ interface AdminDialogProps {
   onOpenChange: (open: boolean) => void
   serverAddress: string
   serverUuid: string
+  /** How the server sees this connection, shown on the Access tab. */
+  transport?: string
   initialTab?: string
 }
 
 const STATIC_NAV: DialogNavItem[] = [
   { value: 'info', label: 'Server' },
+  { value: 'access', label: 'Access' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
   { value: 'actions', label: 'Actions' },
@@ -31,7 +35,7 @@ const STATIC_NAV: DialogNavItem[] = [
   { value: 'logs', label: 'Logs' },
 ]
 
-export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, initialTab }: AdminDialogProps) {
+export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, transport, initialTab }: AdminDialogProps) {
   const { showToast } = useToast()
   const [tab, setTab] = useState<string>(initialTab || 'info')
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -107,7 +111,9 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, ini
       onTabChange={setTab}
       loading={loading || addonsPending}
     >
-      {tab === 'users' ? (
+      {tab === 'access' ? (
+        <AccessPanel transport={transport} />
+      ) : tab === 'users' ? (
         <UsersPanel
           users={users}
           currentUserUuid={serverUuid}

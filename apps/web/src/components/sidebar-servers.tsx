@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Pencil, Plus, Power, Server, Settings } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { PencilIcon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
+import { authHeaders } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { SidebarGroup, SidebarGroupLabel } from '@/components/ui/sidebar'
 import { SessionsBody } from './sidebar-session'
@@ -43,9 +46,12 @@ export function SidebarServers() {
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 3000)
-        const res = await fetch(`${activeServer.address}/api/user/info`, {
+        const res = await fetch(`${activeServer.address}/api/auth/whoami`, {
           method: 'GET',
-          headers: { 'Content-Type': 'application/json', 'X-User-UUID': activeServer.uuid },
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders(activeServer.id),
+          },
           signal: controller.signal,
         })
         clearTimeout(timeout)
@@ -99,7 +105,7 @@ export function SidebarServers() {
       <SidebarGroup className="shrink-0">
         <div className="mx-1 flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 px-3 py-5 text-center">
           <span className="flex size-9 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
-            <Server className="size-4" />
+            <Icon icon={ServerIcon} />
           </span>
           <div className="space-y-0.5">
             <p className="text-xs font-medium text-foreground">No server connected</p>
@@ -117,7 +123,7 @@ export function SidebarServers() {
                 type="button"
                 className="inline-flex items-center gap-1.5 rounded-md bg-foreground/5 px-2.5 py-1.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring active:bg-foreground/15"
               >
-                <Plus className="size-3" />
+                <HugeiconsIcon icon={PlusIcon} className="size-3" />
                 Connect a server
               </button>
             }
@@ -162,7 +168,7 @@ export function SidebarServers() {
                       title="Server settings"
                       aria-label="Server settings"
                     >
-                      <Settings className="size-3" />
+                      <HugeiconsIcon icon={Settings01Icon} className="size-3" />
                     </button>
                   )}
                   <button
@@ -171,7 +177,7 @@ export function SidebarServers() {
                     title="Edit connection"
                     aria-label="Edit connection"
                   >
-                    <Pencil className="size-3" />
+                    <HugeiconsIcon icon={PencilIcon} className="size-3" />
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); disconnect(id) }}
@@ -179,7 +185,7 @@ export function SidebarServers() {
                     title="Disconnect"
                     aria-label="Disconnect"
                   >
-                    <Power className="size-3" />
+                    <HugeiconsIcon icon={PowerIcon} className="size-3" />
                   </button>
                 </span>
               </span>
@@ -200,6 +206,7 @@ export function SidebarServers() {
           onOpenChange={(open) => { if (!open) setAdminDialogServer(null) }}
           serverAddress={adminDialogServer.address}
           serverUuid={adminDialogServer.uuid}
+          transport={adminDialogServer.transport}
           initialTab="info"
         />
       )}

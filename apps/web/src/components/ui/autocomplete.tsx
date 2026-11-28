@@ -1,7 +1,9 @@
 "use client";
 
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
-import { ChevronsUpDownIcon, XIcon } from "lucide-react";
+import { Icon } from '@zem-sh/pane'
+
+import { ArrowUpDownIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -59,7 +61,7 @@ function AutocompleteInput({
           )}
         >
           <AutocompletePrimitive.Icon data-slot="autocomplete-icon">
-            <ChevronsUpDownIcon />
+            <Icon icon={ArrowUpDownIcon} />
           </AutocompletePrimitive.Icon>
         </AutocompleteTrigger>
       )}
@@ -70,7 +72,7 @@ function AutocompleteInput({
             sizeValue === "sm" ? "end-0" : "end-0.5",
           )}
         >
-          <XIcon />
+          <Icon icon={Cancel01Icon} />
         </AutocompleteClear>
       )}
     </div>
@@ -193,7 +195,7 @@ function AutocompleteValue({ ...props }: AutocompletePrimitive.Value.Props) {
 
 function AutocompleteList({ className, ...props }: AutocompletePrimitive.List.Props) {
   return (
-    <ScrollArea className={"p-0"} scrollbarGutter scrollFade>
+    <ScrollArea className="p-0" scrollbarGutter scrollFade>
       <AutocompletePrimitive.List
         className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
         data-slot="autocomplete-list"
@@ -213,7 +215,7 @@ function AutocompleteClear({ className, ...props }: AutocompletePrimitive.Clear.
       data-slot="autocomplete-clear"
       {...props}
     >
-      <XIcon />
+      <Icon icon={Cancel01Icon} />
     </AutocompletePrimitive.Clear>
   );
 }

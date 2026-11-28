@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from '@/store/context-menu-store'
-import { ChevronRight } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useBindingShortcuts } from '@/lib/keybinding-format'
 import {
@@ -89,7 +90,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
               {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
             </>
           )}
-          {hasChildren && <ChevronRight className={menuChevronClass} />}
+          {hasChildren && <HugeiconsIcon icon={ChevronRightIcon} className={menuChevronClass} />}
         </button>
       </div>
       {hasChildren && submenuOpen && (

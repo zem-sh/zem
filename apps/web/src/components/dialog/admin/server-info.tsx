@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DialogSection } from '../shared'
 import { apiFetch, apiPut, addonQuery } from '@/lib/api-client'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/toast-provider'
-import { Search, Folder, Check, X } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useRef, useEffect, useCallback } from 'react'
 import { DotmSquare17 } from '@/components/ui/dotm-square-17'
@@ -213,7 +215,11 @@ export function ServerInfoPanel() {
           {/* Search input with dropdown */}
           <div className="relative" ref={dropdownRef}>
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <Icon
+                icon={Search01Icon}
+                size="md"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
               <Input
                 ref={inputRef}
                 value={searchQuery || selectedPath || ''}
@@ -239,7 +245,7 @@ export function ServerInfoPanel() {
                   }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  <X className="size-3.5" />
+                  <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
                 </button>
               )}
             </div>
@@ -266,13 +272,13 @@ export function ServerInfoPanel() {
                           selectedPath === entry.path && "bg-accent"
                         )}
                       >
-                        <Folder className="size-3.5 text-muted-foreground shrink-0" />
+                        <HugeiconsIcon icon={Folder01Icon} className="size-3.5 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-xs font-medium truncate">{entry.name}</div>
                           <div className="text-[10px] text-muted-foreground truncate">{entry.path}</div>
                         </div>
                         {selectedPath === entry.path && (
-                          <Check className="size-3.5 text-primary shrink-0" />
+                          <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-primary shrink-0" />
                         )}
                       </button>
                     ))}

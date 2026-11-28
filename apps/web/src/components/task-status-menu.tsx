@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/queries'
-import { CheckHexagon } from '@mynaui/icons-react'
-import { Check, Clipboard, LoaderCircle, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading01Icon, PencilIcon, PlayIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -135,7 +136,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground">
-          {activeRuns.length > 0 ? <LoaderCircle className="size-3.5 animate-spin" /> : <CheckHexagon className="size-3.5" />}
+          {activeRuns.length > 0 ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 animate-spin" /> : <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-3.5" />}
           <span>Tasks</span>
         </PopoverTrigger>
         <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-72 flex-col gap-0 p-0">
@@ -173,7 +174,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                     )}
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <button type="button" onClick={() => openTaskEditor(task)} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label={`Edit ${task.name}`} title="Edit task">
-                        <Pencil className="size-3.5" />
+                        <HugeiconsIcon icon={PencilIcon} className="size-3.5" />
                       </button>
                       {running ? (
                         <button
@@ -186,11 +187,11 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                           aria-label={`View output for ${task.name}`}
                           title="View live output"
                         >
-                          <LoaderCircle className="size-3.5 animate-spin" />
+                          <HugeiconsIcon icon={Loading01Icon} className="size-3.5 animate-spin" />
                         </button>
                       ) : (
                         <button type="button" onClick={() => void runTask(task)} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label={`Run ${task.name}`} title="Run task">
-                          <Play className="size-3.5" />
+                          <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
                         </button>
                       )}
                     </div>
@@ -206,7 +207,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                 aria-label="Add task"
                 title="Add task"
               >
-                <Plus className="size-4" />
+                <HugeiconsIcon icon={PlusIcon} className="size-4" />
               </Button>
             </TabsContent>
 
@@ -214,7 +215,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               <ScrollFade className="h-full space-y-0.5 p-1.5 pb-12">
                 {runs.length === 0 ? <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">No task history</div> : runs.map(run => (
                   <button key={run.id} type="button" onClick={() => { setSelectedRunDetails(null); setSelectedRunId(run.id) }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50">
-                    {run.status === 'running' ? <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <Check className="size-3.5 shrink-0 text-emerald-500" /> : <X className="size-3.5 shrink-0 text-destructive" />}
+                    {run.status === 'running' ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <HugeiconsIcon icon={CheckIcon} className="size-3.5 shrink-0 text-emerald-500" /> : <HugeiconsIcon icon={Cancel01Icon} className="size-3.5 shrink-0 text-destructive" />}
                     <span className="min-w-0 flex-1 truncate text-sm text-foreground">{run.task_name}</span>
                     <span className={cn('shrink-0 text-[10px]', run.status === 'running' ? 'text-primary' : 'text-muted-foreground')}>
                       {run.status === 'running' ? 'Running' : new Date(run.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -232,7 +233,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                   aria-label="Clear history"
                   title={activeRuns.length > 0 ? 'Wait for running tasks to finish' : 'Clear history'}
                 >
-                  <Trash2 className="size-4" />
+                  <HugeiconsIcon icon={TrashIcon} className="size-4" />
                 </Button>
               )}
             </TabsContent>
@@ -263,7 +264,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               aria-label="Copy output"
               title={copiedOutput ? 'Copied' : 'Copy output'}
             >
-              {copiedOutput ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
+              {copiedOutput ? <HugeiconsIcon icon={CheckIcon} className="size-3.5" /> : <HugeiconsIcon icon={ClipboardIcon} className="size-3.5" />}
             </Button>
             <div
               ref={outputRef}
@@ -278,7 +279,11 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                 <pre className="m-0 whitespace-pre-wrap break-words font-mono">{selectedRun.output}{selectedRun.status === 'running' && <span className="animate-pulse text-emerald-400">▍</span>}</pre>
               ) : (
                 <div className="flex items-center gap-2 py-1 text-[#a1a1aa]">
-                  {selectedRun?.status === 'running' && <LoaderCircle className="size-3 animate-spin" />}
+                  {selectedRun?.status === 'running' && <Icon
+                                                          icon={Loading01Icon}
+                                                          size="sm"
+                                                          className="animate-spin"
+                                                        />}
                   <span>{selectedRun?.status === 'running' ? 'Waiting for script output…' : 'No output captured.'}</span>
                 </div>
               )}

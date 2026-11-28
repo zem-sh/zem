@@ -1,30 +1,39 @@
 use crate::commands::connection;
 
 /// Get the base URL for a connection name.
+///
+/// A `*.ts.net` address defaults to https, because that is where `tailscale
+/// serve` terminates TLS; anything else is treated as a plain local or LAN
+/// listener.
 pub fn base_url(conn: &str) -> anyhow::Result<String> {
     let entry = connection::get_server_by_name(conn)
         .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
-    Ok(format!("http://{}", entry.address))
+    Ok(connection::connect_url(&entry.address))
 }
 
-/// Get the user UUID for a connection name.
-pub fn user_uuid(conn: &str) -> anyhow::Result<String> {
+/// The bearer token configured for a connection, if it has one.
+///
+/// Local connections deliberately have none: the server recognises the loopback
+/// socket as its owner, so there is nothing to configure or to leak.
+pub fn token(conn: &str) -> anyhow::Result<Option<String>> {
     let entry = connection::get_server_by_name(conn)
         .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
-    entry
-        .user
-        .ok_or_else(|| anyhow::anyhow!("no user configured for connection '{}'", conn))
+    Ok(entry.token.filter(|t| !t.trim().is_empty()))
 }
 
-/// Create a reqwest client with the X-User-UUID header for a connection.
+/// Create a reqwest client for a connection, attaching a bearer token only when
+/// the connection actually needs one.
 pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
     let url = base_url(conn)?;
-    let uuid = user_uuid(conn)?;
     let mut headers = reqwest::header::HeaderMap::new();
-    headers.insert(
-        "X-User-UUID",
-        uuid.parse().map_err(|_| anyhow::anyhow!("invalid UUID"))?,
-    );
+    if let Some(token) = token(conn)? {
+        headers.insert(
+            reqwest::header::AUTHORIZATION,
+            format!("Bearer {token}")
+                .parse()
+                .map_err(|_| anyhow::anyhow!("invalid token for connection '{conn}'"))?,
+        );
+    }
     let client = reqwest::Client::builder()
         .default_headers(headers)
         .build()

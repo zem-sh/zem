@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useDeferredValue, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { Icon } from '@zem-sh/pane'
 import {
   Command,
   CommandCollection,
@@ -37,42 +38,8 @@ import { SessionToolsDialog } from "@/components/dialog"
 import { SessionSettingsDialog } from "@/components/dialog"
 import { AdminDialog } from "@/components/dialog/admin-dialog"
 import { PaneLaunchDialog } from "@/components/dialog/pane-launch-dialog"
-import {
-  ArrowUpFromLine,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  FolderKanban,
-  Settings,
-  Keyboard,
-  Sparkles,
-  Info,
-  SquareSplitHorizontal,
-  PanelRightClose,
-  Plus,
-  X,
-  FolderTree,
-  LayoutGrid,
-  Pencil,
-  Trash2,
-  Play,
-  Terminal,
-  Zap,
-  Database,
-  Layers,
-  Focus,
-  Check,
-  ToggleLeft,
-  ToggleRight,
-  Monitor,
-  Sun,
-  Moon,
-  Palette,
-  AlignLeft,
-  GripHorizontal,
-  RectangleHorizontal,
-} from "lucide-react"
+
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUpFromLineIcon, Cancel01Icon, DatabaseIcon, FocusIcon, FolderKanbanIcon, FolderTreeIcon, GripHorizontalIcon, InfoIcon, KeyboardIcon, Layers01Icon, LayoutGridIcon, MonitorIcon, Moon01Icon, PaletteIcon, PanelRightCloseIcon, PencilIcon, PlayIcon, PlusIcon, RectangleHorizontalIcon, Settings01Icon, SparklesIcon, SquareSplitHorizontalIcon, Sun01Icon, TerminalIcon, TextAlignLeftIcon, ToggleLeftIcon, ToggleRightIcon, TrashIcon, ZapIcon } from '@hugeicons/core-free-icons'
 import { cn } from "@/lib/utils"
 import { renderIconOrEmoji } from "@/lib/pane-icons"
 import { useTheme } from './theme-provider'
@@ -225,6 +192,7 @@ export function CommandPalette() {
         onOpenChange={setAdminOpen}
         serverAddress={useConnectionStore.getState().getActiveServer()?.address ?? ''}
         serverUuid={useConnectionStore.getState().getActiveServer()?.uuid ?? ''}
+        transport={useConnectionStore.getState().getActiveServer()?.transport}
       />
       <SessionToolsDialog open={toolsOpen} onOpenChange={setToolsOpen} tab={toolsTab} />
       <SessionSettingsDialog
@@ -446,10 +414,7 @@ function CommandPaletteContent({
       searchTerms: [preset.name, preset.kind, 'preset', 'launch', 'open pane'],
       title: preset.name,
       description: `Open ${paneRegistry.getTitle(preset.kind)} with saved parameters`,
-      icon: (() => {
-        const Icon = paneRegistry.getIcon(preset.kind)
-        return Icon ? <Icon className="size-4 text-muted-foreground/80" /> : <Layers className="size-4 text-muted-foreground/80" />
-      })(),
+      icon: <Icon icon={paneRegistry.getIcon(preset.kind) ?? Layers01Icon} className="text-muted-foreground/80" />,
       badge: 'Preset',
       run: () => {
         launchPane(preset.kind, preset.params, preset.name).catch(() => showToast({ title: 'Could not open preset', status: 'error' }))
@@ -487,8 +452,8 @@ function CommandPaletteContent({
 
     const actionItems: CommandItemData[] = addonActions.flatMap(action => {
       const icon = action.icon
-        ? <span className="size-4 shrink-0">{renderIconOrEmoji(action.icon, <Zap className="size-4" />)}</span>
-        : <Zap className="size-4 text-muted-foreground/80" />
+        ? <span className="size-4 shrink-0">{renderIconOrEmoji(action.icon, <Icon icon={ZapIcon} />)}</span>
+        : <Icon icon={ZapIcon} className="text-muted-foreground/80" />
       const isSelect = action.uiAction?.type === 'select'
       const options = isSelect ? (action.uiAction?.options ?? []) : []
 
@@ -534,7 +499,7 @@ function CommandPaletteContent({
       searchTerms: [`new ${p.title.toLowerCase()} pane`, `new ${p.title.toLowerCase()} tile`, p.title.toLowerCase(), `add ${p.title.toLowerCase()}`],
       title: `New ${p.title} pane`,
       description: p.description ?? `Add a ${p.title.toLowerCase()} pane`,
-      icon: <p.icon className="size-4 text-muted-foreground/80" />,
+      icon: <Icon icon={p.icon} className="text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
         setOpen(false)
@@ -547,7 +512,7 @@ function CommandPaletteContent({
       searchTerms: [`split ${p.title.toLowerCase()} down`, `new ${p.title.toLowerCase()} split`, p.title.toLowerCase(), `split down`],
       title: `New ${p.title} pane (split down)`,
       description: `Split focused pane down with ${p.title.toLowerCase()}`,
-      icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+      icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
         setOpen(false)
@@ -560,7 +525,7 @@ function CommandPaletteContent({
       searchTerms: [`new ${p.title.toLowerCase()} to the right`, `new ${p.title.toLowerCase()} beside`, `${p.title.toLowerCase()} side`, `new column`],
       title: `New ${p.title} pane (to the right)`,
       description: `Insert a new column to the right of the focused pane`,
-      icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
+      icon: <Icon icon={ArrowRight01Icon} className="text-muted-foreground/80" />,
       run: () => {
         window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
         setOpen(false)
@@ -580,7 +545,7 @@ function CommandPaletteContent({
           searchTerms: ['move pane to tab', `move to ${t.name}`, t.name, 'move pane', 'reassign pane', 'relocate pane'],
           title: `Move pane to ${t.name}`,
           description: `Move focused pane to the "${t.name}" tab`,
-          icon: <FolderTree className="size-4 text-muted-foreground/80" />,
+          icon: <Icon icon={FolderTreeIcon} className="text-muted-foreground/80" />,
           run: () => {
             const s = useLayoutStore.getState()
             if (s.focusedPaneId) movePaneToTab(s.focusedPaneId, t.id).catch(() => { })
@@ -597,7 +562,7 @@ function CommandPaletteContent({
         searchTerms: ["new session", "create session", "add session"],
         title: "New session",
         description: "Create a new session",
-        icon: <Plus className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PlusIcon} className="text-muted-foreground/80" />,
         run: () => {
           createSession(`untitled ${sessions.length + 1}`).catch(() => { })
           setOpen(false)
@@ -609,7 +574,7 @@ function CommandPaletteContent({
         searchTerms: ["rename session", "change session name"],
         title: "Rename session",
         description: "Rename the current session",
-        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
         run: () => {
           const session = sessions[focusedWs]
           if (session) {
@@ -634,7 +599,7 @@ function CommandPaletteContent({
         searchTerms: ["rename pane", "change pane name", "rename focused pane"],
         title: "Rename pane",
         description: "Rename the focused pane",
-        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -662,7 +627,7 @@ function CommandPaletteContent({
         searchTerms: ["rename tab", "change tab name", "rename current tab"],
         title: "Rename tab",
         description: "Rename the current tab",
-        icon: <Pencil className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -689,7 +654,7 @@ function CommandPaletteContent({
         searchTerms: ["delete tab", "remove tab", "close tab", "close current tab"],
         title: "Delete tab",
         description: "Delete the current tab and all its panes",
-        icon: <Trash2 className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={TrashIcon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -723,7 +688,7 @@ function CommandPaletteContent({
         searchTerms: ["delete session", "remove session", "close session"],
         title: "Delete session",
         description: "Delete the current session",
-        icon: <Trash2 className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={TrashIcon} className="text-muted-foreground/80" />,
         run: () => {
           const session = sessions[focusedWs]
           if (session) {
@@ -749,7 +714,7 @@ function CommandPaletteContent({
         searchTerms: [`new ${p.title.toLowerCase()} with parameters`, `open ${p.title.toLowerCase()} with parameters`, `launch ${p.title.toLowerCase()}`, p.title.toLowerCase()],
         title: `New ${p.title} with parameters`,
         description: p.description ? `${p.description} — with saved parameters` : `Open a ${p.title.toLowerCase()} with saved launch parameters`,
-        icon: <Play className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PlayIcon} className="text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
           onOpenLaunch(p.id)
@@ -761,7 +726,7 @@ function CommandPaletteContent({
         searchTerms: ["split pane", "split down", "split terminal", "horizontal split"],
         title: "Split pane down",
         description: "Split focused pane horizontally",
-        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:split-down'),
         run: () => {
           window.dispatchEvent(new CustomEvent('pane:split-down', { detail: {} }))
@@ -774,7 +739,7 @@ function CommandPaletteContent({
         searchTerms: ["close pane", "remove pane", "delete pane"],
         title: "Close pane",
         description: "Close the focused pane",
-        icon: <X className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Cancel01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:close-pane'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -788,7 +753,7 @@ function CommandPaletteContent({
         searchTerms: ["close column", "remove column", "delete column", "close session tab"],
         title: "Delete column",
         description: "Delete the focused column and all its panes",
-        icon: <ArrowUpFromLine className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ArrowUpFromLineIcon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:close-column'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -810,7 +775,7 @@ function CommandPaletteContent({
         searchTerms: ["move pane up", "pane up", "reorder pane"],
         title: "Move pane up",
         description: "Move focused pane up in the tile",
-        icon: <ArrowUp className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ArrowUp01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:move-pane-up'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -824,7 +789,7 @@ function CommandPaletteContent({
         searchTerms: ["move pane down", "pane down", "reorder pane"],
         title: "Move pane down",
         description: "Move focused pane down in the tile",
-        icon: <ArrowDown className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ArrowDown01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:move-pane-down'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -838,7 +803,7 @@ function CommandPaletteContent({
         searchTerms: ["move pane left", "pane left", "reorder pane"],
         title: "Move pane left",
         description: "Move focused pane to the left tile",
-        icon: <ArrowLeft className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ArrowLeft01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:move-pane-left'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -852,7 +817,7 @@ function CommandPaletteContent({
         searchTerms: ["move pane right", "pane right", "reorder pane"],
         title: "Move pane right",
         description: "Move focused pane to the right tile",
-        icon: <ArrowRight className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ArrowRight01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('layout:move-pane-right'),
         run: () => {
           const state = useLayoutStore.getState()
@@ -866,7 +831,7 @@ function CommandPaletteContent({
         value: "toggle-sidebar",
         searchTerms: ["toggle sidebar", "sidebar", "panel", "toggle panel"],
         title: "Toggle sidebar",
-        icon: <PanelRightClose className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PanelRightCloseIcon} className="text-muted-foreground/80" />,
         run: () => {
           toggleSidebar()
           setOpen(false)
@@ -878,7 +843,7 @@ function CommandPaletteContent({
         searchTerms: ["zen mode", "zen", "focus", "distraction free", "hide sidebar", "minimal"],
         title: "Toggle zen mode",
         description: "Hide sidebar, tab bar and status bar",
-        icon: <Focus className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={FocusIcon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('global:zen-mode'),
         run: () => {
           useZenModeStore.getState().toggleZen()
@@ -891,7 +856,7 @@ function CommandPaletteContent({
         searchTerms: ["overview", "mission control", "zoom out", "all sessions", "niri"],
         title: "Open overview",
         description: "Zoomed-out view of all sessions",
-        icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={LayoutGridIcon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('global:toggle-overview'),
         run: () => {
           toggleOverview()
@@ -911,7 +876,7 @@ function CommandPaletteContent({
         searchTerms: ["pane headers", "show headers", "toggle headers", "header bar"],
         title: "Pane Headers",
         description: "Show header bar on each pane",
-        icon: <RectangleHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={RectangleHorizontalIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().showPaneHeaders ? 'On' : 'Off',
         run: () => {
           const s = useSettingsStore.getState()
@@ -925,7 +890,7 @@ function CommandPaletteContent({
         searchTerms: ["tab bar", "tab bar mode", "floating tabs", "toggle tab bar"],
         title: "Tab Bar",
         description: `Tab bar display mode`,
-        icon: <AlignLeft className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={TextAlignLeftIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().tabBarMode === 'floating' ? 'Floating' : 'Normal',
         run: () => {
           useSettingsStore.getState().toggleTabBarMode()
@@ -938,7 +903,7 @@ function CommandPaletteContent({
         searchTerms: ["status bar", "status bar mode", "floating status", "toggle status bar"],
         title: "Status Bar",
         description: `Status bar display mode`,
-        icon: <GripHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={GripHorizontalIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().statusBarMode === 'floating' ? 'Floating' : 'Normal',
         run: () => {
           useSettingsStore.getState().toggleStatusBarMode()
@@ -951,7 +916,7 @@ function CommandPaletteContent({
         searchTerms: ["layout animations", "animations", "disable animations", "toggle animations", "transition"],
         title: "Layout Animations",
         description: "Animate pane resize, split, and move transitions",
-        icon: <LayoutGrid className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={LayoutGridIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().layoutAnimations ? 'On' : 'Off',
         run: () => {
           const s = useSettingsStore.getState()
@@ -966,7 +931,7 @@ function CommandPaletteContent({
         searchTerms: ["theme", "light", "light mode", "appearance"],
         title: "Theme: Light",
         description: "Switch to light appearance",
-        icon: <Sun className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Sun01Icon} className="text-muted-foreground/80" />,
         badge: theme === 'light' ? 'Active' : undefined,
         run: () => { setTheme('light'); setOpen(false) },
       },
@@ -976,7 +941,7 @@ function CommandPaletteContent({
         searchTerms: ["theme", "dark", "dark mode", "appearance"],
         title: "Theme: Dark",
         description: "Switch to dark appearance",
-        icon: <Moon className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Moon01Icon} className="text-muted-foreground/80" />,
         badge: theme === 'dark' ? 'Active' : undefined,
         run: () => { setTheme('dark'); setOpen(false) },
       },
@@ -987,7 +952,7 @@ function CommandPaletteContent({
         searchTerms: ["variant", "theme variant", "color scheme", v.name.toLowerCase()],
         title: `Theme: ${v.name}`,
         description: `Use the ${v.name} color preset`,
-        icon: <Palette className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PaletteIcon} className="text-muted-foreground/80" />,
         badge: themeVariant === v.id ? 'Active' : undefined,
         run: () => { setThemeVariant(v.id); setOpen(false) },
       })),
@@ -998,7 +963,7 @@ function CommandPaletteContent({
         searchTerms: ["leader hints", "leader disabled", "hints off", "keybinding hints"],
         title: "Leader Hints: Off",
         description: "Hide keybinding sequence hints",
-        icon: <ToggleLeft className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ToggleLeftIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().leaderHintMode === 'disabled' ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setLeaderHintMode('disabled'); setOpen(false) },
       },
@@ -1008,7 +973,7 @@ function CommandPaletteContent({
         searchTerms: ["leader hints", "leader compact", "hints compact", "keybinding hints"],
         title: "Leader Hints: Compact",
         description: "Show compact keybinding hints",
-        icon: <Monitor className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={MonitorIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().leaderHintMode === 'compact' ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setLeaderHintMode('compact'); setOpen(false) },
       },
@@ -1018,7 +983,7 @@ function CommandPaletteContent({
         searchTerms: ["leader hints", "leader full", "hints full", "keybinding hints"],
         title: "Leader Hints: Full",
         description: "Show detailed keybinding hints",
-        icon: <ToggleRight className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={ToggleRightIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().leaderHintMode === 'full' ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setLeaderHintMode('full'); setOpen(false) },
       },
@@ -1029,7 +994,7 @@ function CommandPaletteContent({
         searchTerms: ["border", "border size", "border none", "no border"],
         title: "Border Size: None",
         description: "No pane borders",
-        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80 opacity-50" />,
+        icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80 opacity-50" />,
         badge: useSettingsStore.getState().borderSize === 0 ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setBorderSize(0); setOpen(false) },
       },
@@ -1038,7 +1003,7 @@ function CommandPaletteContent({
         value: "setting-border-thin",
         searchTerms: ["border", "border size", "border thin", "thin border"],
         title: "Border Size: Thin",
-        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().borderSize === 1 ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setBorderSize(1); setOpen(false) },
       },
@@ -1047,7 +1012,7 @@ function CommandPaletteContent({
         value: "setting-border-normal",
         searchTerms: ["border", "border size", "border normal", "normal border"],
         title: "Border Size: Normal",
-        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().borderSize === 2 ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setBorderSize(2); setOpen(false) },
       },
@@ -1056,7 +1021,7 @@ function CommandPaletteContent({
         value: "setting-border-thick",
         searchTerms: ["border", "border size", "border thick", "thick border"],
         title: "Border Size: Thick",
-        icon: <SquareSplitHorizontal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={SquareSplitHorizontalIcon} className="text-muted-foreground/80" />,
         badge: useSettingsStore.getState().borderSize === 3 ? 'Active' : undefined,
         run: () => { useSettingsStore.getState().setBorderSize(3); setOpen(false) },
       },
@@ -1083,7 +1048,7 @@ function CommandPaletteContent({
           searchTerms: [operation.name, operation.title ?? '', operation.description, operation.pane, operation.addonId, "addon", operation.kind],
           title: (operation.title || operation.name).replace(/_/g, ' '),
           description: operation.description || `${operation.addonId} / ${operation.pane}`,
-          icon: <Zap className="size-4 text-muted-foreground/80" />,
+          icon: <Icon icon={ZapIcon} className="text-muted-foreground/80" />,
           badge: operation.kind === 'mutation' ? 'Write' : 'Read',
           run: async () => {
             const state = useLayoutStore.getState()
@@ -1121,7 +1086,7 @@ function CommandPaletteContent({
         searchTerms: ["tasks", "run task", "task runner", "scripts"],
         title: "Run task...",
         description: "Open task runner",
-        icon: <Play className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={PlayIcon} className="text-muted-foreground/80" />,
         run: () => {
           onOpenTools('tasks')
           setOpen(false)
@@ -1133,7 +1098,7 @@ function CommandPaletteContent({
         searchTerms: ["env", "environment variables", "env vars", "environment"],
         title: "Manage env vars",
         description: "Open environment variables manager",
-        icon: <Terminal className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={TerminalIcon} className="text-muted-foreground/80" />,
         run: () => {
           onOpenTools('env')
           setOpen(false)
@@ -1152,7 +1117,7 @@ function CommandPaletteContent({
           searchTerms: [name, 'preset', 'load'],
           title: name,
           description: 'Create a session from this server preset',
-          icon: <Database className="size-4 text-muted-foreground/80" />,
+          icon: <Icon icon={DatabaseIcon} className="text-muted-foreground/80" />,
           badge: 'Server',
           run: () => {
             presetApi.load(name).then(() => showToast({ title: 'Preset loaded', description: `Created session from ${name}`, status: 'success' })).catch(error => showToast({ title: 'Could not load preset', description: String(error), status: 'error' }))
@@ -1170,7 +1135,7 @@ function CommandPaletteContent({
         searchTerms: ["settings", "preferences", "general", "configuration"],
         title: "Settings",
         description: "General settings",
-        icon: <Settings className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Settings01Icon} className="text-muted-foreground/80" />,
         shortcut: bindingShortcut('global:settings'),
         run: () => {
           setOpen(false)
@@ -1183,7 +1148,7 @@ function CommandPaletteContent({
         value: "settings-keybindings",
         searchTerms: ["keybindings", "shortcuts", "keys", "hotkeys"],
         title: "Keybindings settings",
-        icon: <Keyboard className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={KeyboardIcon} className="text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
           setSettingsOpen(true)
@@ -1196,7 +1161,7 @@ function CommandPaletteContent({
         searchTerms: ["welcome", "onboarding", "tour", "intro", "setup", "getting started"],
         title: "Welcome tour",
         description: "Extension, shortcuts and notifications",
-        icon: <Sparkles className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={SparklesIcon} className="text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
           window.dispatchEvent(new CustomEvent('show-onboarding'))
@@ -1207,7 +1172,7 @@ function CommandPaletteContent({
         value: "settings-about",
         searchTerms: ["about", "info", "version"],
         title: "About",
-        icon: <Info className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={InfoIcon} className="text-muted-foreground/80" />,
         run: () => {
           setOpen(false)
           setSettingsOpen(true)
@@ -1220,7 +1185,7 @@ function CommandPaletteContent({
         searchTerms: ["session settings", "session config", "session configuration"],
         title: "Session Settings",
         description: "Configure current session",
-        icon: <Settings className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Settings01Icon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -1236,7 +1201,7 @@ function CommandPaletteContent({
         searchTerms: ["admin settings", "admin", "server settings", "server admin", "server configuration"],
         title: "Admin Settings",
         description: "Server administration: users, add-ons, presets",
-        icon: <Settings className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={Settings01Icon} className="text-muted-foreground/80" />,
         run: () => {
           onOpenAdmin()
         },
@@ -1253,7 +1218,7 @@ function CommandPaletteContent({
         searchTerms: [session.name, `session ${i + 1}`, `session ${i + 1}`],
         title: session.name,
         description: `${getActiveColumns(session).length} column${getActiveColumns(session).length !== 1 ? "s" : ""}`,
-        icon: <FolderKanban className="size-4 text-muted-foreground/80" />,
+        icon: <Icon icon={FolderKanbanIcon} className="text-muted-foreground/80" />,
         run: () => {
           selectSession(i)
           setOpen(false)
@@ -1266,7 +1231,7 @@ function CommandPaletteContent({
     const currentWs = sessions[focusedWs]
     if (currentWs) {
       const paneItems: CommandItemData[] = getActivePanes(currentWs).map((pane) => {
-        const Icon = paneRegistry.getIcon(pane.kind) ?? FolderTree
+        const paneIcon = paneRegistry.getIcon(pane.kind) ?? FolderTreeIcon
         const isFocused = pane.id === focusedPaneId
         const colIdx = getActiveColumns(currentWs).findIndex(c => c.id === pane.columnId) + 1
         const paneTitle = resolvePaneTitle(pane)
@@ -1292,7 +1257,7 @@ function CommandPaletteContent({
             </span>
           ),
           description: `${currentWs.name} / Column ${colIdx}`,
-          icon: <Icon className="size-4 text-muted-foreground/80" />,
+          icon: <Icon icon={paneIcon} className="text-muted-foreground/80" />,
           run: () => {
             focusPaneById(pane.id)
             setOpen(false)

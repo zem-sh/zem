@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Sidebar,
@@ -16,7 +17,8 @@ import { TrafficLights } from "./traffic-lights"
 import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { CogFour, Search } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, type TreeSession } from '@/lib/queries'
 import { SessionsBody } from './sidebar-session'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
@@ -206,7 +208,7 @@ export function AppSidebar() {
   return (
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader>
-        <div data-tauri-drag-region className='flex  py-1.25  justify-between'>
+        <div data-tauri-drag-region className='flex  p-1.25  justify-between'>
           <div className='flex items-center  gap-2.5'>
             {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
             {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
@@ -235,7 +237,7 @@ export function AppSidebar() {
           onClick={toggleCommandPalette}
         >
           <div className='flex items-center gap-2'>
-            <Search strokeWidth={2.5} className='size-5' />
+            <Icon icon={Search01Icon} strokeWidth={2.5} />
             <span>Search</span>
           </div>
           <ShortcutHint bindingId="global:command-palette" />
@@ -254,7 +256,7 @@ export function AppSidebar() {
           data-flash-label="Settings"
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
-          <CogFour strokeWidth={2.5} className='size-3' />
+          <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} className='size-4' />
           <span>Settings</span>
         </SidebarMenuButton>
         <ServersMenu />

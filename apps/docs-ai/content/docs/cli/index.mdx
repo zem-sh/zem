@@ -17,21 +17,26 @@ zem version
 ## Connection & server
 
 ```bash
-zem connection add -n local -a 127.0.0.1:50051 -u <uuid>
+zem connection connect <address> [--code <CODE>] [-n <name>] [-f]   # pair; no code needed for a local server
 zem connection ls
-zem connection status
+zem connection status [--connection <server>]
 zem connection delete <server>
-zem connection status --connection <server>
+
+zem server pair [--ttl <minutes>] [-N <note>] [--dir <data-dir>]   # mint a single-use code
+zem server devices [-s <server>] [--revoke <id>]           # list or revoke paired tokens
+zem server remote enable | disable | status                       # publish on the tailnet via Tailscale
 
 zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [--force]
 zem server status
 zem server stop
 zem server restart
 zem server logs [-f]
-zem server user ls
-zem server user add <username> --role <admin|user|read_only>
-zem server user rm <user>
 ```
+
+Users and roles are managed through the server API (`/api/admin/users`) or Server Settings →
+Users in the app. There is no CLI for the roster: identity is assigned by the server from the
+connection, so a local `curl` is already admin, and `zem server pair` covers the one case that needed
+direct database access — getting a first code onto a server that isn't reachable over loopback.
 
 ## Workspaces & sessions
 

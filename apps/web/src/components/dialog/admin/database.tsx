@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Download, Upload, Trash2 } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Download01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { DialogSection } from '../shared'
 import { apiFetch, apiPost } from '@/lib/api-client'
@@ -75,7 +76,7 @@ export function DatabasePanel() {
             disabled={exporting}
             className="h-7 text-xs"
           >
-            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <Download className="size-3 mr-1" />}
+            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={Download01Icon} className="size-3 mr-1" />}
             Export
           </Button>
           <Button
@@ -85,7 +86,7 @@ export function DatabasePanel() {
             disabled={cleaning}
             className="h-7 text-xs"
           >
-            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <Trash2 className="size-3 mr-1" />}
+            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={TrashIcon} className="size-3 mr-1" />}
             Cleanup
           </Button>
         </>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Icon } from '@zem-sh/pane'
 import * as ReactDOM from 'react-dom'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -6,7 +7,8 @@ import {
   type DragStartEvent, type DragEndEvent,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
-import { Globe, ChevronDown, ChevronUp, Plus, Package } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ChevronDownIcon, ChevronUpIcon, GlobeIcon, PackageIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { actionApi, type ActionPosition, type ActionPositionGroup } from '@/lib/api'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
@@ -160,7 +162,7 @@ export function ActionPanel() {
               return (
                 <div key={group.addon.id} className="mb-3 last:mb-0">
                   <div className="flex items-center gap-1.5 px-1 py-1">
-                    <Package className="size-3 text-muted-foreground/60" />
+                    <Icon icon={PackageIcon} size="sm" className="text-muted-foreground/60" />
                     <span className="text-xs font-medium text-muted-foreground/80">{meta?.name || group.addon.id}</span>
                     {meta?.description && <span className="text-[10px] text-muted-foreground/40 ml-1">— {meta.description}</span>}
                   </div>
@@ -178,7 +180,10 @@ export function ActionPanel() {
           <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
             <span className="shrink-0">NORMAL</span>
             <div className="flex items-center gap-1 shrink-0">
-              <Globe className="size-3" /><span className="text-foreground">dev</span><ChevronDown className="size-2.5" />
+              <Icon icon={GlobeIcon} size="sm" /><span className="text-foreground">dev</span><Icon
+                                                                                                                 icon={ChevronDownIcon}
+                                                                                                                 size="xs"
+                                                                                                               />
             </div>
             {left.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:l:${i}`}><DragItem item={item} zone="left" /></Slot>)}
             {left.length === 0 && <span className="text-[10px] flex-1 text-center text-muted-foreground italic">Drop here</span>}
@@ -187,7 +192,7 @@ export function ActionPanel() {
           <DropZone id="drop:right" className="flex bg-background mt-2 h-10 items-center gap-2 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50 justify-end">
             {right.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:r:${i}`}><DragItem item={item} zone="right" /></Slot>)}
             {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
-            <ChevronDown className="size-3 text-muted-foreground/60 shrink-0" />
+            <Icon icon={ChevronDownIcon} size="sm" className="text-muted-foreground/60 shrink-0" />
           </DropZone>
         </DialogSection>
 
@@ -197,10 +202,10 @@ export function ActionPanel() {
               <div className="flex-1 flex items-center gap-2">
                 <div className="px-4 py-0.5 border border-border bg-pane rounded-sm text-foreground">Tab 1</div>
                 <div className="px-4 py-0.5 border border-border bg-pane rounded-sm opacity-75">Tab 2</div>
-                <Button variant="ghost" size="icon-sm"><Plus className="size-3" /></Button>
+                <Button variant="ghost" size="icon-sm"><HugeiconsIcon icon={PlusIcon} className="size-3" /></Button>
               </div>
               {tab.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:t:${i}`}><DragItem item={item} zone="tab" /></Slot>)}
-              <Button variant="ghost" size="icon-xs"><ChevronUp className="size-3" /></Button>
+              <Button variant="ghost" size="icon-xs"><HugeiconsIcon icon={ChevronUpIcon} className="size-3" /></Button>
             </div>
           </DropZone>
         </DialogSection>

@@ -1,10 +1,12 @@
 import * as React from "react"
+import { Icon } from '@zem-sh/pane'
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useRestorePaneFocus } from "@/lib/pane-focus"
-import { XIcon } from "lucide-react"
+
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -71,8 +73,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon
-            />
+            <Icon icon={Cancel01Icon} />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

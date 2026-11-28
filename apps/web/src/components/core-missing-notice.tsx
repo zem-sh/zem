@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { AlertTriangle, RefreshCw, Download } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Download01Icon, RefreshCwIcon, TriangleAlertIcon } from '@hugeicons/core-free-icons'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { canInstallCoreExtension } from '@/lib/platform'
 import { retryCorePaneSystem, installCoreExtensionAndReload } from '@/lib/pane-setup'
@@ -43,7 +45,7 @@ export function CoreMissingNotice() {
     <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-background/50">
       <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-lg">
         <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertTriangle className="size-5" />
+          <Icon icon={TriangleAlertIcon} size="2xl" />
         </div>
 
         <div className="text-sm font-medium">
@@ -64,12 +66,12 @@ export function CoreMissingNotice() {
         <div className="mt-5 flex items-center justify-center gap-2">
           {extensionMissing && installable && (
             <Button variant="default" onClick={handleInstall} disabled={busy}>
-              <Download className={cn('size-3.5', installing && 'animate-pulse')} />
+              <HugeiconsIcon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
               {installing ? 'Installing\u2026' : 'Install extension'}
             </Button>
           )}
           <Button variant={extensionMissing && installable ? 'outline' : 'default'} onClick={handleRetry} disabled={busy}>
-            <RefreshCw className={cn('size-3.5', retrying && 'animate-spin')} />
+            <HugeiconsIcon icon={RefreshCwIcon} className={cn('size-3.5', retrying && 'animate-spin')} />
             Retry
           </Button>
         </div>

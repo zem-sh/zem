@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
-import { useRegisteredPane } from '@zem-sh/pane'
+import { useRegisteredPane, Icon } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { Search, X, CornerDownLeft } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, CornerDownLeftIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { Button } from './ui/button'
 
 export function Overview() {
@@ -168,7 +169,11 @@ export function Overview() {
           <span className="hidden sm:inline">{sessions.length} session{sessions.length !== 1 ? 's' : ''}</span>
         </div>
         <div className="relative min-w-0 flex-1 max-w-md mx-auto">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground/60" />
+          <Icon
+            icon={Search01Icon}
+            size="md"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/60"
+          />
           <input
             ref={searchRef}
             value={query}
@@ -189,7 +194,7 @@ export function Overview() {
           onClick={() => closeOverview(false)}
           className="shrink-0 text-muted-foreground"
         >
-          <X className="size-3.5" />
+          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
         </Button>
       </div>
 
@@ -219,7 +224,7 @@ export function Overview() {
 
       {/* Footer hint */}
       <div className="px-4 py-2 border-t border-border/40 text-[11px] text-muted-foreground/70 flex items-center gap-3 md:px-6">
-        <CornerDownLeft className="size-3" />
+        <Icon icon={CornerDownLeftIcon} size="sm" />
         <span>select pane</span>
         <span className="hidden text-muted-foreground/30 sm:inline">·</span>
         <span className="hidden sm:inline">type / to search</span>
@@ -319,7 +324,7 @@ function PaneCard({
   onClick: () => void
   onHover: () => void
 }) {
-  const Icon = useRegisteredPane(pane.kind)?.icon
+  const paneIcon = useRegisteredPane(pane.kind)?.icon
   return (
     <button
       type="button"
@@ -333,7 +338,7 @@ function PaneCard({
       )}
     >
       <div className="flex items-center gap-2 min-w-0">
-        {Icon && <Icon className={cn("size-3.5 shrink-0", selected ? "text-primary" : "text-muted-foreground/70")} />}
+        {paneIcon && <Icon icon={paneIcon} size="md" className={cn("shrink-0", selected ? "text-primary" : "text-muted-foreground/70")} />}
         <span className="text-xs font-medium truncate flex-1">{resolvePaneTitle(pane)}</span>
         <span className="text-[9px] font-mono text-muted-foreground/40 tabular-nums shrink-0">#{pane.id}</span>
       </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { motion } from 'motion/react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -9,7 +10,8 @@ import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
 import { Button } from '@/components/ui/button'
-import { FolderOne, X, FolderOneSolid, Square, DotsSolid, ChevronRight, PinSolid, Plus } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, ChevronRightIcon, Folder01Icon, FolderOpenIcon, MoreHorizontalIcon, PinIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, createSession, deleteSession, deletePane, updateSession, updateTab, updatePane, clonePane, cloneSession, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
@@ -140,14 +142,14 @@ export function PaneItem({
               onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => { })}
             >
               <div className="size-4 shrink-0 hover:bg-secondary rounded cursor-pointer">
-                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? Square} className="size-4" />
+                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-4" />
               </div>
             </IconPicker>
             <div className="flex flex-col justify-center min-w-0 flex-1">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="truncate">{title}</span>
                 {pane.pinned && (
-                  <PinSolid className="size-3 shrink-0 text-muted-foreground/50" />
+                  <Icon icon={PinIcon} size="sm" className="shrink-0 text-muted-foreground/50" />
                 )}
                 {showSessionName && sessionName && (
                   <span className="text-muted-foreground text-xs shrink-0">({sessionName})</span>
@@ -191,7 +193,7 @@ export function PaneItem({
                   aria-label="Close pane"
                   className="absolute inset-0 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary opacity-0 group-hover/pane:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                 >
-                  <X className="size-4" />
+                  <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
                 </button>
               )}
             </div>
@@ -457,7 +459,7 @@ function SessionItem({
         <Accordion
           title={
             <div className='relative px-1 justify-between w-full flex items-center text-foreground  min-w-0'>
-              <div className='flex items-center gap-2 '>
+              <div className='flex items-center gap-2 py-2'>
                 <IconPicker
                   value={session.icon}
                   onSelect={(iconValue) => updateSession(session.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
@@ -465,7 +467,7 @@ function SessionItem({
                   <span
                     className='text-muted-foreground hover:bg-secondary rounded size-4 shrink-0 cursor-pointer flex items-center justify-center'
                   >
-                    {renderIconOrEmoji(session.icon, open ? FolderOne : FolderOneSolid)}
+                    {renderIconOrEmoji(session.icon, open ? Folder01Icon : FolderOpenIcon)}
                   </span>
                 </IconPicker>
                 <span
@@ -488,7 +490,7 @@ function SessionItem({
                   data-flash-label={open ? `Collapse ${session.name}` : `Expand ${session.name}`}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
-                  <ChevronRight
+                  <HugeiconsIcon icon={ChevronRightIcon}
                     className={cn('size-4 transition-transform duration-200', open && 'rotate-90')}
                   />
                 </button>
@@ -505,7 +507,7 @@ function SessionItem({
                   data-flash-label={`Session menu: ${session.name}`}
                   className="opacity-0  scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100  p-1 hover:text-foreground text-muted-foreground -mr-2"
                 >
-                  <DotsSolid className="size-7" />
+                  <HugeiconsIcon icon={MoreHorizontalIcon} className='size-6' />
                 </button>
               </div>
             </div>
@@ -706,7 +708,7 @@ export function SessionsBody({
           <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
             <p className="text-xs text-muted-foreground">No sessions yet</p>
             <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(true)}>
-              <Plus className="size-3.5" />
+              <HugeiconsIcon icon={PlusIcon} className="size-3.5" />
               New Session
             </Button>
           </div>

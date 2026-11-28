@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Pencil, Plus, Power, Server, Settings, Trash2 } from 'lucide-react'
+import { Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { CloudServerIcon, ConnectIcon, PencilIcon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { ScrollFade } from '../scroll-fade'
@@ -34,8 +36,8 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
   const [adminServer, setAdminServer] = useState<ServerConfig | null>(null)
 
   const handleConnect = (server: ServerConfig) => {
-    setBaseUrl(server.address)
-    setCurrentUserUuid(server.uuid)
+    // setActiveServer registers the address and token and relays the URL to the
+    // pane runtime; there is no identity to set by hand any more.
     setActiveServer(server.id)
   }
 
@@ -60,7 +62,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                 className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground"
                 title="Servers"
               >
-                <Server className="size-3.5" />
+                <Icon icon={ServerIcon} size='xl' />
               </span>
             )
           }
@@ -105,7 +107,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Open ${server.name} settings`}
                         title="Server settings"
                       >
-                        <Settings className="size-3.5" />
+                        <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
                       </button>
                       <button
                         type="button"
@@ -114,7 +116,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Edit ${server.name}`}
                         title="Edit server"
                       >
-                        <Pencil className="size-3.5" />
+                        <HugeiconsIcon icon={PencilIcon} className="size-3.5" />
                       </button>
                       <button
                         type="button"
@@ -123,7 +125,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Remove ${server.name}`}
                         title="Remove server"
                       >
-                        <Trash2 className="size-3.5" />
+                        <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
                       </button>
                       <button
                         type="button"
@@ -135,7 +137,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={isActive ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
                         title={isActive ? 'Disconnect' : 'Connect'}
                       >
-                        <Power className="size-3.5" />
+                        <HugeiconsIcon icon={PowerIcon} className="size-3.5" />
                       </button>
                     </div>
                     <span
@@ -158,7 +160,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
               aria-label="Add server"
               title="Add server"
             >
-              <Plus className="size-4" />
+              <HugeiconsIcon icon={PlusIcon} className="size-4" />
             </Button>
           </div>
         </PopoverContent>
@@ -171,6 +173,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
           onOpenChange={(open) => { if (!open) setAdminServer(null) }}
           serverAddress={adminServer.address}
           serverUuid={adminServer.uuid}
+          transport={adminServer.transport}
           initialTab="info"
         />
       )}

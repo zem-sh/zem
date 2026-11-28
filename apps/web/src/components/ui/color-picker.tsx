@@ -1,7 +1,8 @@
 "use client";
 
 import { cva, type VariantProps } from "class-variance-authority";
-import { PipetteIcon } from "lucide-react";
+import { HugeiconsIcon } from '@hugeicons/react'
+import { PipetteIcon } from '@hugeicons/core-free-icons'
 import {
   Direction as DirectionPrimitive,
   Slider as SliderPrimitive,
@@ -1157,7 +1158,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
       onClick={onEyeDropper}
       disabled={isDisabled}
     >
-      {children ?? <PipetteIcon />}
+      {children ?? <HugeiconsIcon icon={PipetteIcon} />}
     </Button>
   );
 }

@@ -1,5 +1,6 @@
 import { apiFetch, apiPost, apiPut, apiDelete, WsConnection } from '../api-client'
 import type { AdminUser } from './types'
+import type { AccessDevice, AccessTailnetIdentity, AccessPairingCode, AccessRemoteStatus } from './types'
 
 export const adminApi = {
   listUsers: async () => {
@@ -38,5 +39,87 @@ export const adminApi = {
   setLogLevel: async (level: string) => {
     const res = await apiPost<{ data: { level: string } }>('/api/admin/log-level', { level })
     return res.data.level
+  },
+
+  // ── Access: devices, pairing codes, tailnet approvals, remote ────────────
+  //
+  // These replace the old "read the UUID out of the users table and paste it
+  // into the client" flow. A device gets a revocable token by redeeming a code;
+  // a tailnet login is approved by name.
+
+  listDevices: async () => {
+    const res = await apiFetch<{ data: { items: AccessDevice[] } }>('/api/admin/tokens')
+    return res.data.items
+  },
+
+  createDeviceToken: async (label: string, ttlMinutes?: number) => {
+    const res = await apiPost<{
+      data: { token: string; id: string; label: string; hint: string; expires_at?: string }
+    }>('/api/admin/tokens', { label, ttl_minutes: ttlMinutes })
+    return res.data
+  },
+
+  revokeDevice: async (id: string) => {
+    await apiDelete(`/api/admin/tokens/${id}`)
+  },
+
+  listPairingCodes: async () => {
+    const res = await apiFetch<{ data: { items: AccessPairingCode[] } }>('/api/admin/pairing-codes')
+    return res.data.items
+  },
+
+  createPairingCode: async (note?: string, ttlMinutes?: number) => {
+    const res = await apiPost<{ data: { code: string; id: string; expires_at: string } }>(
+      '/api/admin/pairing-codes',
+      { note, ttl_minutes: ttlMinutes },
+    )
+    return res.data
+  },
+
+  revokePairingCode: async (id: string) => {
+    await apiDelete(`/api/admin/pairing-codes/${id}`)
+  },
+
+  listTailnetIdentities: async () => {
+    const res = await apiFetch<{ data: { items: AccessTailnetIdentity[] } }>('/api/admin/tailnet')
+    return res.data.items
+  },
+
+  approveTailnetLogin: async (login: string, userUuid?: string) => {
+    const res = await apiPost<{ data: AdminUser }>('/api/admin/tailnet/approve', {
+      login,
+      user_uuid: userUuid,
+    })
+    return res.data
+  },
+
+  denyTailnetLogin: async (login: string) => {
+    await apiFetch('/api/admin/tailnet', {
+      method: 'DELETE',
+      body: JSON.stringify({ login }),
+    })
+  },
+
+  remoteStatus: async () => {
+    const res = await apiFetch<{ data: AccessRemoteStatus }>('/api/admin/remote')
+    return res.data
+  },
+
+  remoteEnable: async () => {
+    const res = await apiPost<{
+      data: { status: AccessRemoteStatus; pairing_code: string; code_expires_at: string }
+    }>('/api/admin/remote/enable', {})
+    return res.data
+  },
+
+  remoteDisable: async () => {
+    await apiPost('/api/admin/remote/disable', {})
+  },
+
+  whoami: async () => {
+    const res = await apiFetch<{
+      data: { uuid: string; username: string; role: string; transport: string; revocable: boolean }
+    }>('/api/auth/whoami')
+    return res.data
   },
 }

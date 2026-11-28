@@ -182,7 +182,7 @@ export default function Page() {
             items={[
               'Server roles: admin / user / read_only.',
               'Workspace membership roles: owner / editor / viewer, with per-endpoint enforcement.',
-              'Auth via X-User-UUID header for REST and one-time WebSocket tokens for streaming.',
+              'Identity from the connection: no credential locally, Tailscale for the tailnet, revocable tokens elsewhere.',
             ]}
           />
         </FeatureCard>
@@ -294,11 +294,12 @@ zem addon install owner/repo`}
         server: (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             <ServerCodeBlock
-              code={`curl -H "X-User-UUID: <uuid>" \\
-  http://127.0.0.1:50051/api/workspace
+              code={`# local: the connection is the credential
+curl http://127.0.0.1:50051/api/session
 
-# stream live events with a one-time ws token
-wscat -c "ws://127.0.0.1:50051/ws/events?token=<ws-token>"`}
+# remote: a token from a pairing code
+curl -H "Authorization: Bearer zem_…" \\
+  https://host.tailnet.ts.net/api/session`}
               lang="bash"
             />
             <div className="max-lg:row-start-1">

@@ -1,8 +1,10 @@
 import { useMemo, useState, useCallback } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
-import { Search, Pencil, RotateCcw, Download, Upload, Undo2, TriangleAlert } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Download01Icon, PencilIcon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDialogStore } from '@/store/dialog-store'
@@ -75,7 +77,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
-          <Pencil className="size-3 text-muted-foreground hover:text-foreground" />
+          <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground hover:text-foreground" />
         </Button>
         <div className="bg-background/40 rounded border border-border/40">
           <ChordView binding={binding} />
@@ -83,7 +85,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
         {overridden && (
 
           <Button variant="ghost" size="icon-sm" onClick={handleReset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
-            <RotateCcw className="size-3 text-muted-foreground hover:text-foreground" />
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3 text-muted-foreground hover:text-foreground" />
           </Button>
         )}
       </div>
@@ -174,16 +176,20 @@ export function KeybindingsSettings() {
   const actions = (
     <div className="flex items-center gap-2">
       <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
-        <Download className="size-3.5" /> Export
+        <HugeiconsIcon icon={Download01Icon} className="size-3.5" /> Export
       </Button>
       <Button variant="ghost" size="sm" onClick={importKeymap} className="gap-1.5 text-[11px]">
-        <Upload className="size-3.5" /> Import
+        <HugeiconsIcon icon={Upload01Icon} className="size-3.5" /> Import
       </Button>
       <Button variant="ghost" size="sm" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5 text-[11px]">
-        <Undo2 className="size-3.5" /> Reset all
+        <HugeiconsIcon icon={Undo02Icon} className="size-3.5" /> Reset all
       </Button>
       <div className="relative">
-        <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+        <Icon
+          icon={Search01Icon}
+          size="md"
+          className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+        />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
@@ -225,7 +231,7 @@ export function KeybindingsSettings() {
       {conflicts.length > 0 && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
           <h3 className="flex items-center gap-1.5 text-[11px] font-semibold text-red-400 mb-1.5">
-            <TriangleAlert className="size-3.5" />
+            <Icon icon={TriangleAlertIcon} size="md" />
             {conflicts.length} conflicting shortcut{conflicts.length === 1 ? '' : 's'}
           </h3>
           <ul className="space-y-1">

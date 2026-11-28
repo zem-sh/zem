@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Search } from 'lucide-react'
+
+import { Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { resolvePaneEmoji } from '@/lib/pane-icons'
 import { nerdIconMap, nerdIconCategories } from '@/lib/nerd-icons'
@@ -142,7 +144,7 @@ export function IconPicker({ value, onSelect, children, align = 'center', side =
       >
         <div className="flex flex-col">
           <div className="flex items-center gap-2 px-2.5 py-2 border-b border-border">
-            <Search className="size-3.5 text-muted-foreground shrink-0" />
+            <Icon icon={Search01Icon} size="md" className="text-muted-foreground shrink-0" />
             <input
               autoFocus
               placeholder="Search icons..."

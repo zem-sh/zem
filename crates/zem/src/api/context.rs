@@ -130,6 +130,38 @@ pub struct AppContext {
     pub task_semaphore: Arc<Semaphore>,
     pub presence: PresenceRegistry,
     pub file_watcher: FileWatcher,
+    /// Which hosts and origins may call, and how callers are classified. Owned
+    /// here because `tailscale serve` changes it while the server runs.
+    pub access: crate::api::trust::AccessPolicy,
+    /// Last known `tailscale` state, refreshed by `zem server remote status` and when
+    /// remote access is toggled.
+    pub tailscale: Arc<tokio::sync::RwLock<crate::remote::TailscaleStatus>>,
+    /// Where the server keeps its files, reported by `GET /api/info`.
+    pub data_dir: std::path::PathBuf,
+}
+
+impl AppContext {
+    /// A snapshot of the Tailscale view of this machine.
+    pub async fn tailnet_status(&self) -> crate::remote::TailscaleStatus {
+        self.tailscale.read().await.clone()
+    }
+
+    /// Publish (or unpublish) on the tailnet and keep the access policy, the
+    /// cached status and the API listeners consistent in one step.
+    pub async fn set_tailnet_published(&self, dns_name: Option<String>) {
+        self.access.set_tailnet(
+            dns_name
+                .clone()
+                .map(|dns_name| crate::api::trust::TailnetPublish { dns_name }),
+        );
+        let mut status = self.tailscale.write().await;
+        status.dns_name = dns_name.clone();
+        status.serve_url = dns_name.map(|dns_name| format!("https://{dns_name}"));
+    }
+
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.data_dir
+    }
 }
 
 impl AppContext {

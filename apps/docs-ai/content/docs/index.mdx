@@ -31,8 +31,9 @@ REST + WebSocket API. Every client talks to the same server.
 ## Headless by design
 
 All state and logic lives server-side in Rust: workspaces, sessions, panes, tasks, environments,
-addons — exposed through a clean API any client can connect to. Auth is a simple `X-User-UUID`
-header for REST, and one-time WebSocket tokens for streaming. The server serves the complete
-OpenAPI spec at `/api-docs/openapi.json`.
+addons — exposed through a clean API any client can connect to. Identity comes from the
+connection: a request from the server's own machine needs no credential, one from your Tailscale
+network is authenticated by Tailscale, and anything else presents a bearer token from a pairing
+code. The server serves the complete OpenAPI spec at `/api-docs/openapi.json`.
 
 Everything lives in a clean hierarchy: **workspaces → sessions → tabs → panes**.

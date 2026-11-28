@@ -61,6 +61,13 @@ pub fn forbidden(msg: impl std::fmt::Display) -> AppError {
     }
 }
 
+pub fn unauthorized(msg: impl std::fmt::Display) -> AppError {
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::UNAUTHORIZED,
+    }
+}
+
 pub fn bad_request(msg: impl std::fmt::Display) -> AppError {
     AppError {
         error: anyhow::anyhow!(msg.to_string()),

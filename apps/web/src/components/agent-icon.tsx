@@ -1,4 +1,5 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import type { PaneIcon } from '@zem-sh/pane'
 import { cn } from '@/lib/utils'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -222,7 +223,7 @@ export function AgentPaneIcon({
 }: {
   icon: string | null | undefined
   agent?: AgentInfo | null
-  fallback?: ComponentType<{ className?: string }> | ReactNode
+  fallback?: PaneIcon | ReactNode
   className?: string
 }) {
   const isAgentIcon = typeof icon === 'string' && icon.startsWith('agent:')

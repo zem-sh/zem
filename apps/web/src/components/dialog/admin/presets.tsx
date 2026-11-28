@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Settings, Trash2, Plus, ArrowLeft } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowLeft01Icon, PlusIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { presetApi } from '@/lib/api'
 import { DialogSection } from '../shared'
@@ -129,7 +130,7 @@ export function PresetsPanel() {
             onClick={handleCancel}
             disabled={creating}
           >
-            <ArrowLeft className="size-3.5 mr-1" />
+            <HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5 mr-1" />
             Back
           </Button>
           <Button
@@ -160,7 +161,7 @@ export function PresetsPanel() {
           variant="ghost"
           onClick={() => setIsCreating(true)}
         >
-          <Plus className="size-3.5 mr-1" />
+          <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" />
           Add Preset
         </Button>
       }
@@ -183,7 +184,7 @@ export function PresetsPanel() {
                   {loadMutation.isPending ? (
                     <LoadingIndicator size="sm" className="mr-1" />
                   ) : (
-                    <Settings className="size-3 mr-1" />
+                    <HugeiconsIcon icon={Settings01Icon} className="size-3 mr-1" />
                   )}
                   Load
                 </Button>
@@ -193,7 +194,7 @@ export function PresetsPanel() {
                   onClick={() => setDeleteTarget(preset)}
                   className="text-muted-foreground hover:text-destructive"
                 >
-                  <Trash2 className="size-3" />
+                  <HugeiconsIcon icon={TrashIcon} className="size-3" />
                 </Button>
               </div>
             </div>

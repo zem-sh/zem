@@ -2,6 +2,7 @@ pub(crate) mod addon;
 pub(crate) mod addon_db;
 pub(crate) mod admin;
 pub mod api_types;
+mod auth;
 pub(crate) mod client;
 pub(crate) mod collection;
 pub(crate) mod context;
@@ -20,20 +21,22 @@ mod task;
 mod token;
 mod user;
 mod variable;
+pub mod trust;
 mod ws;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::http::{header, HeaderValue};
 use axum::middleware as axum_middleware;
 use axum::routing::get;
 use axum::{Extension, Router};
-use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa::OpenApi;
 
 pub use context::AppContext;
+pub use trust::{AccessPolicy, Transport};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -106,6 +109,22 @@ pub use context::AppContext;
         admin::remove_user,
         admin::get_log_level,
         admin::set_log_level,
+        admin::list_tokens,
+        admin::create_token,
+        admin::revoke_token,
+        admin::list_pairing_codes,
+        admin::create_pairing_code,
+        admin::revoke_pairing_code,
+        admin::list_tailnet_identities,
+        admin::approve_tailnet_login,
+        admin::deny_tailnet_login,
+        admin::remote_status,
+        admin::remote_enable,
+        admin::remote_disable,
+        auth::server_info,
+        auth::pair,
+        auth::whoami,
+        auth::logout,
     ),
     info(
         title = "Zem API",
@@ -119,18 +138,14 @@ pub async fn serve(
     ctx: Arc<AppContext>,
     addr: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let addr: std::net::SocketAddr = addr.parse()?;
+    let addr: SocketAddr = addr.parse()?;
     // The context is shared with the addon DB service (see start.rs) so addon
     // RPCs like `close_pane` run against the same state as the HTTP API.
-
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
 
     let token_registry = token::TokenRegistry::new();
 
     let app = Router::new()
+        .route("/api/info", get(auth::server_info))
         .nest("/api/session", session::router())
         .nest("/api/client", client::router())
         .nest("/api/tab", tab::router())
@@ -145,12 +160,12 @@ pub async fn serve(
         .nest("/api/preset", preset::router())
         .nest("/api/layout", layout::router())
         .nest("/api/admin", admin::router())
-        .nest("/api/auth", token::router())
+        .nest("/api/auth", auth::router().merge(token::router()))
         .nest("/ws", ws::router())
         .route("/api-docs/openapi.json", get(openapi_handler))
         .layer(axum_middleware::from_fn(middleware::auth_middleware))
         .layer(Extension(token_registry))
-        .layer(Extension(ctx))
+        .layer(Extension(ctx.clone()))
         .layer(SetResponseHeaderLayer::overriding(
             header::STRICT_TRANSPORT_SECURITY,
             HeaderValue::from_static("max-age=31536000; includeSubDomains"),
@@ -173,16 +188,20 @@ pub async fn serve(
         ))
         // Addon mutations carry base64 file uploads (up to ~25 MB files), so allow
         // larger bodies than the default 1 MB.
-        .layer(RequestBodyLimitLayer::new(64 * 1024 * 1024))
-        .layer(cors);
+        .layer(RequestBodyLimitLayer::new(64 * 1024 * 1024));
 
+    // `ConnectInfo` is what lets the auth layer see the real peer address, which
+    // is the only unspoofable signal that a caller is on this machine.
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("REST server listening on {}", addr);
 
     let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
 
     tokio::select! {
-        result = axum::serve(listener, app) => {
+        result = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        ) => {
             if let Err(e) = result {
                 tracing::error!("Server error: {}", e);
             }

@@ -3,9 +3,9 @@ import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { IconPicker } from '@/components/ui/icon-picker'
-import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
-import { GripVertical, X, ChevronDown, Columns, Rows } from 'lucide-react'
-import { Square } from '@mynaui/icons-react'
+import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import {
   DropdownMenu,
@@ -58,7 +58,7 @@ export function PaneHeader({
           className="cursor-grab"
           disabled={viewer}
         >
-          <GripVertical className="size-3" />
+          <HugeiconsIcon icon={GripVerticalIcon} className="size-3" />
         </Button>
 
         {/* Icon */}
@@ -70,7 +70,7 @@ export function PaneHeader({
           }}
         >
           <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
-            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={paneRegistry.getIcon(pane.kind) ?? Square} className='size-4' />
+            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className='size-4' />
           </div>
         </IconPicker>
 
@@ -89,18 +89,18 @@ export function PaneHeader({
             title="New Pane"
             disabled={viewer}
           >
-            <Columns className="size-4" />
+            <HugeiconsIcon icon={Layout2ColumnIcon} className="size-4" />
           </button>
           <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
-              <ChevronDown className="size-3" />
+              <HugeiconsIcon icon={ChevronDownIcon} className="size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <MenuItem
                   key={p.id}
-                  icon={<p.icon />}
+                  icon={<Icon icon={p.icon} />}
                   label={p.title}
                   description={p.description}
                   onClick={(e) => {
@@ -125,18 +125,18 @@ export function PaneHeader({
             title="Split Down"
             disabled={viewer}
           >
-            <Rows className='size-4' />
+            <HugeiconsIcon icon={Layout2RowIcon} className='size-4' />
           </button>
           <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
-              <ChevronDown className="size-2.5" />
+              <HugeiconsIcon icon={ChevronDownIcon} className="size-2.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
                 <MenuItem
                   key={p.id}
-                  icon={<p.icon />}
+                  icon={<Icon icon={p.icon} />}
                   label={p.title}
                   description={p.description}
                   onClick={(e) => {
@@ -164,7 +164,7 @@ export function PaneHeader({
           }}
           title="Close Pane"
         >
-          <X className="size-4" />
+          <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
         </Button>
       </div>
     </div>

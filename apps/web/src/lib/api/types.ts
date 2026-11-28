@@ -348,6 +348,55 @@ export interface AdminUser {
   role: string
 }
 
+// ── Access / connection credentials ────────────────────────────────────────
+
+/** A paired device. The token itself is only ever shown at creation. */
+export interface AccessDevice {
+  id: string
+  user_uuid: string
+  username?: string
+  label: string
+  hint: string
+  created_at: string
+  last_used_at?: string
+  expires_at?: string
+  revoked_at?: string
+}
+
+export interface AccessPairingCode {
+  id: string
+  user_uuid: string
+  username?: string
+  created_by: string
+  note: string
+  created_at: string
+  expires_at: string
+  used_at?: string
+  active: boolean
+}
+
+/** A tailnet login, approved or waiting for approval. */
+export interface AccessTailnetIdentity {
+  login: string
+  user_uuid?: string
+  username?: string
+  display_name: string
+  allowed: boolean
+  added_at: string
+  last_seen_at?: string
+}
+
+export interface AccessRemoteStatus {
+  installed: boolean
+  connected: boolean
+  https_enabled: boolean
+  tailnet?: string
+  device_name?: string
+  dns_name?: string
+  serve_url?: string
+  error?: string
+}
+
 export interface Event {
   event_type: string
   payload: string

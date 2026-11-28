@@ -1,4 +1,5 @@
-import { Bell } from '@mynaui/icons-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { BellIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { ScrollFade } from '../scroll-fade'
 import {
@@ -131,9 +132,9 @@ export function NotificationPopover() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button size="icon-lg" variant="ghost" aria-label="Notifications" />}>
         <div className="relative">
-          <Bell strokeWidth={2.5} />
+          <HugeiconsIcon icon={BellIcon} strokeWidth={2.5} />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
+            <span className="absolute -top-2 -right-2 flex size-4.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
               {unreadCount}
             </span>
           )}

@@ -4,7 +4,10 @@
  * reads that bridge on app start. Nothing is persisted client-side.
  *
  * The global shape matches ~/.zem/connections.json:
- *   { focused: string | null, servers: Array<{ name, address, user }> }
+ *   { focused: string | null, servers: Array<{ name, address, token? }> }
+ *
+ * `user` is still accepted when present so an older file parses, but it is
+ * ignored: identity comes from the server, not from a configured value.
  */
 
 import type { ServerConfig } from '@/store/connection-store'
@@ -13,7 +16,10 @@ import { isTauri } from './platform'
 interface HostServerEntry {
   name: string
   address: string
-  user?: string | null
+  /** Bearer token for a server reached over the network. */
+  token?: string | null
+  // Older files also carry a `user` UUID. Nothing reads it — identity comes from
+  // the server — and JS ignores unlisted keys, so it needs no declaration here.
 }
 
 interface HostConnections {
@@ -53,12 +59,16 @@ export function getHostConnections(): {
     focusedId: raw.focused ?? raw.servers[0].name,
     servers: raw.servers.map((e) => {
       const address = normalizeAddress(e.address)
+      const isLocal = isLocalAddress(address)
       return {
         id: e.name,
         name: e.name,
         address,
-        uuid: e.user ?? '',
-        isLocal: isLocalAddress(address),
+        // A local server needs no credential, and a stored token is not even
+        // sent to one — the socket is the proof.
+        token: isLocal ? undefined : e.token ?? undefined,
+        uuid: '',
+        isLocal,
         connected: false,
       }
     }),

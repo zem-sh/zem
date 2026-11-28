@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
+import { Icon } from '@zem-sh/pane'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Plus, MoreHorizontal, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { EyeIcon, EyeOffIcon, KeyRoundIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
 import {
   Combobox,
@@ -129,10 +131,10 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
         </div>
         {visibleVars.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-            <KeyRound className="size-5 text-muted-foreground" />
+            <Icon icon={KeyRoundIcon} size="2xl" className="text-muted-foreground" />
             <p className="text-sm font-medium">No variables yet</p>
             <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
-            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><Plus /> Add Variable</Button>
+            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Variable</Button>
           </div>
         ) : visibleVars.map(variable => {
           const idx = vars.indexOf(variable)
@@ -141,11 +143,11 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <span className="truncate font-mono text-xs">{variable.key}</span>
             <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <span className="truncate">{!variable.value ? <span className="italic">Empty</span> : revealed.has(`${variable.environment}:${variable.key}`) ? variable.value : '••••••••••••'}</span>
-              {variable.value && <button type="button" aria-label={revealed.has(`${variable.environment}:${variable.key}`) ? 'Hide value' : 'Show value'} onClick={() => setRevealed(current => { const next = new Set(current); const id = `${variable.environment}:${variable.key}`; next.has(id) ? next.delete(id) : next.add(id); return next })} className="shrink-0 text-muted-foreground hover:text-foreground">{revealed.has(`${variable.environment}:${variable.key}`) ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}</button>}
+              {variable.value && <button type="button" aria-label={revealed.has(`${variable.environment}:${variable.key}`) ? 'Hide value' : 'Show value'} onClick={() => setRevealed(current => { const next = new Set(current); const id = `${variable.environment}:${variable.key}`; next.has(id) ? next.delete(id) : next.add(id); return next })} className="shrink-0 text-muted-foreground hover:text-foreground">{revealed.has(`${variable.environment}:${variable.key}`) ? <HugeiconsIcon icon={EyeOffIcon} className="size-3.5" /> : <HugeiconsIcon icon={EyeIcon} className="size-3.5" />}</button>}
             </span>
             <span className="truncate text-xs text-muted-foreground">{variable.environment}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => openEdit(idx, variable)}>Edit</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>
@@ -164,7 +166,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={key} onChange={event => setKey(event.target.value)} placeholder="e.g. DATABASE_URL" className="font-mono" /></Field>
             <Field>
               <FieldLabel>Value</FieldLabel>
-              <div className="relative"><Input type={secret ? 'password' : 'text'} value={value} onChange={event => setValue(event.target.value)} placeholder="Enter a value" className="pr-9 font-mono" /><button type="button" aria-label={secret ? 'Show value' : 'Hide value'} onClick={() => setSecret(!secret)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{secret ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</button></div>
+              <div className="relative"><Input type={secret ? 'password' : 'text'} value={value} onChange={event => setValue(event.target.value)} placeholder="Enter a value" className="pr-9 font-mono" /><button type="button" aria-label={secret ? 'Show value' : 'Hide value'} onClick={() => setSecret(!secret)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{secret ? <HugeiconsIcon icon={EyeIcon} className="size-4" /> : <HugeiconsIcon icon={EyeOffIcon} className="size-4" />}</button></div>
             </Field>
             {editingIdx === null ? (
               <Field>
