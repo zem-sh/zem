@@ -28,7 +28,7 @@ const buttonVariants = cva(
         icon: "size-7 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-xs": "size-6 rounded-sm [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8 [&_svg:not([class*='size-'])]:size-4",
-        "icon-lg": "size-10 [&_svg:not([class*='size-'])]:size-5",
+        "icon-lg": "size-11 [&_svg:not([class*='size-'])]:size-6",
         "icon-xl": "size-12 [&_svg:not([class*='size-'])]:size-6",
         "icon-2xl": "size-14 [&_svg:not([class*='size-'])]:size-7",
       },

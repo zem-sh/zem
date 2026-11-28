@@ -9,6 +9,7 @@
     "clean": "rimraf .next",
     "dev": "next dev",
     "lint": "node ./scripts/lint.entry.ts",
+    "lint:code": "oxlint",
     "start": "next start"
   },
   "dependencies": {
@@ -72,6 +73,7 @@
     "@modelcontextprotocol/server": "^2.0.0",
     "@next/bundle-analyzer": "16.3.0",
     "@next/env": "16.3.0",
+    "@shadcn/lint": "^0.2.5",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/d3-force": "^3.0.10",
     "@types/estree": "^1.0.9",
@@ -85,6 +87,7 @@
     "algoliasearch": "5.56.0",
     "browserslist-config-baseline": "^0.5.0",
     "next-validate-link": "^1.6.7",
+    "oxlint": "^1.95.0",
     "postcss": "^8.5.25",
     "shadcn": "4.16.1",
     "tailwindcss": "^4.3.3",

@@ -114,12 +114,12 @@ export function showPaneContextMenu(
     ...(otherTabs.length > 0
       ? [{ type: 'item' as const, label: 'Move to Tab', children: moveToTabChildren }]
       : []),
-    { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
+    { type: 'item' as const, label: 'Close Pane', binding: 'layout:close-pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
     { type: 'separator' as const },
-    { type: 'item' as const, label: 'Move Up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Down', binding: 'layout:move-pane-down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Left', binding: 'layout:move-pane-left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
+    { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)

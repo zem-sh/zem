@@ -301,6 +301,12 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     let input_reader_stream_mgr = ctx.addon_manager.stream_manager().clone();
     let input_reader_stream_id = stream_id;
 
+    // Clones for the teardown below: this client must leave the pane's stream
+    // set when the WebSocket goes away (see the cleanup after the select).
+    let cleanup_stream_mgr = input_reader_stream_mgr.clone();
+    let cleanup_addon_mgr = addon_mgr.clone();
+    let cleanup_pane_kind = pane_kind_clone.clone();
+
     // Input reader: WebSocket -> addon
     let input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
@@ -316,12 +322,33 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                     }
                     "resize" => {
                         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&input.data) {
-                            let cols = v.get("cols").and_then(|c| c.as_u64()).unwrap_or(80) as u16;
-                            let rows = v.get("rows").and_then(|r| r.as_u64()).unwrap_or(24) as u16;
-                            let width_px =
-                                v.get("width_px").and_then(|w| w.as_u64()).unwrap_or(640) as u16;
-                            let height_px =
-                                v.get("height_px").and_then(|h| h.as_u64()).unwrap_or(384) as u16;
+                            // A resize without a usable grid is dropped rather
+                            // than defaulted. Guessing 80x24 for a pane that
+                            // never reported is what made every reattached
+                            // terminal look pinned to a fake default size.
+                            let cols = v.get("cols").and_then(|c| c.as_u64());
+                            let rows = v.get("rows").and_then(|r| r.as_u64());
+                            let (cols, rows) = match (cols, rows) {
+                                (Some(c), Some(r)) if c > 0 && r > 0 => {
+                                    (c.min(u16::MAX as u64) as u16, r.min(u16::MAX as u64) as u16)
+                                }
+                                _ => {
+                                    tracing::debug!(
+                                        "pane {} resize dropped: no usable grid in payload",
+                                        pane_id
+                                    );
+                                    continue;
+                                }
+                            };
+                            let field = |name: &str| {
+                                v.get(name).and_then(|x| x.as_u64()).map(|n| {
+                                    n.min(u16::MAX as u64) as u16
+                                })
+                            };
+                            let width_px = field("width_px").unwrap_or(0);
+                            let height_px = field("height_px").unwrap_or(0);
+                            let cell_w = field("cell_w").unwrap_or(0);
+                            let cell_h = field("cell_h").unwrap_or(0);
                             if let Some(size) = input_reader_stream_mgr
                                 .record_resize(
                                     pane_id,
@@ -330,6 +357,8 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                                     rows,
                                     width_px,
                                     height_px,
+                                    cell_w,
+                                    cell_h,
                                 )
                                 .await
                             {
@@ -377,6 +406,26 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         _ = output_relay => {},
         _ = input_reader => {},
         _ = ws_sender => {},
+    }
+
+    // Unregister this client's stream before handing the connection back.
+    // `record_resize` takes the minimum grid over every registered stream, so
+    // an entry left behind by a closed connection keeps counting with the last
+    // size it reported: the pane can then never grow past it again, which
+    // presents as every reattached terminal pinned to a stale, too-small grid.
+    // Removing the stream recomputes that minimum, and the addon is told about
+    // the recovered size so the PTY's winsize follows.
+    if let Some(size) = cleanup_stream_mgr.unregister(pane_id, stream_id).await {
+        let _ = cleanup_addon_mgr
+            .on_resize(
+                &cleanup_pane_kind,
+                pane_id,
+                size.cols,
+                size.rows,
+                size.width_px,
+                size.height_px,
+            )
+            .await;
     }
 }
 

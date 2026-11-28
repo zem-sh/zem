@@ -138,16 +138,14 @@ export function FlashMode() {
 
 function FlashLabel({ label, typed }: { label: string; typed: string }) {
   const typedPart = label.slice(0, typed.length)
-  const next = label[typed.length] ?? ''
-  const rest = label.slice(typed.length + 1)
+  const rest = label.slice(typed.length)
 
   return (
     <span className="inline-flex items-center rounded px-1 py-0.5 font-mono leading-none shadow-lg ring-1 ring-black/40 bg-primary text-primary-foreground">
       {typedPart && (
-        <span className="text-[9px] font-medium line-through opacity-50">{typedPart}</span>
+        <span className="text-[15px] font-bold line-through opacity-50">{typedPart}</span>
       )}
-      <span className="text-[13px] font-bold">{next}</span>
-      {rest && <span className="text-[9px] opacity-60">{rest}</span>}
+      <span className="text-[15px] font-bold">{rest}</span>
     </span>
   )
 }

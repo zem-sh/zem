@@ -29,7 +29,8 @@ import { useRestorePaneFocus } from "@/lib/pane-focus"
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
-import { useRegistrySnapshot, formatChord } from "@zem-sh/keybinding"
+import { useRegistrySnapshot } from "@zem-sh/keybinding"
+import { formatShortcut } from "@/lib/keybinding-format"
 import { createSession, updateSession, deleteSession, createPane, deletePane, updatePane, updateTab, movePaneToTab, useDeleteTab } from "@/lib/queries"
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
 import { SessionToolsDialog } from "@/components/dialog"
@@ -422,7 +423,7 @@ function CommandPaletteContent({
     const result: CommandGroupData[] = []
     const bindingShortcut = (id: string) => {
       const binding = bindings.find(candidate => candidate.id === id)
-      return binding?.keys.map(chord => formatChord(chord).join('')).join(' › ')
+      return binding ? formatShortcut(binding.keys) : undefined
     }
     const launchPane = async (kind: string, params: Record<string, unknown>, name: string) => {
       const state = useLayoutStore.getState()

@@ -3,16 +3,12 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
-import { Kbd } from '@/components/ui/kbd'
+import { MenuItem, MenuSub } from '@/components/ui/menu-item'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
@@ -65,35 +61,35 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
           {icon ?? <Plus strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
-          <DropdownMenuItem onClick={() => setDialogOpen(true)}>
-            <File className="size-3.5 shrink-0" />
-            <span className="flex-1">New Session...</span>
-            <Kbd>⌘⇧N</Kbd>
-          </DropdownMenuItem>
+          <MenuItem
+            icon={<File className="size-3.5 shrink-0" />}
+            label="New Session..."
+            shortcut="⌘⇧N"
+            onClick={() => setDialogOpen(true)}
+          />
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handleNewTab} disabled={!session}>
-            <Plus className="size-3.5 shrink-0" />
-            <span>New Tab</span>
-          </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={!activeTab}>
-              <Layout className="size-3.5 shrink-0" />
-              <span>New Pane</span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-72">
-              {allPanes.map(p => (
-                <DropdownMenuItem key={p.id} onClick={() => handleNewPane(p.id)} className="py-2">
-                  <p.icon className="size-3.5 shrink-0 self-start mt-0.5" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{p.title}</span>
-                    {p.description && (
-                      <span className="truncate text-xs text-muted-foreground">{p.description}</span>
-                    )}
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+          <MenuItem
+            icon={<Plus className="size-3.5 shrink-0" />}
+            label="New Tab"
+            disabled={!session}
+            onClick={handleNewTab}
+          />
+          <MenuSub
+            icon={<Layout className="size-3.5 shrink-0" />}
+            label="New Pane"
+            disabled={!activeTab}
+            contentClassName="w-72"
+          >
+            {allPanes.map(p => (
+              <MenuItem
+                key={p.id}
+                icon={<p.icon />}
+                label={p.title}
+                description={p.description}
+                onClick={() => handleNewPane(p.id)}
+              />
+            ))}
+          </MenuSub>
           {presets.length > 0 && (
             <>
               <DropdownMenuSeparator />
@@ -102,10 +98,13 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
                 {presets.map(preset => {
                   const Icon = presetIcon(preset.kind)
                   return (
-                    <DropdownMenuItem key={preset.id} onClick={() => handleNewPaneWithPreset(preset)} disabled={!activeTab}>
-                      {Icon && <Icon className="size-3.5 shrink-0" />}
-                      <span className="truncate">{preset.name}</span>
-                    </DropdownMenuItem>
+                    <MenuItem
+                      key={preset.id}
+                      icon={Icon ? <Icon /> : undefined}
+                      label={preset.name}
+                      disabled={!activeTab}
+                      onClick={() => handleNewPaneWithPreset(preset)}
+                    />
                   )
                 })}
               </DropdownMenuGroup>

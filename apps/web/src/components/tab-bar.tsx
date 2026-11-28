@@ -85,12 +85,14 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
       {
         type: 'item' as const,
         label: 'New Tab',
+        binding: 'layout:new-tab',
         onClick: () => createTab.mutate({ sessionId, name: 'New Tab' }),
       },
       { type: 'separator' as const },
       {
         type: 'item' as const,
         label: 'Close Tab',
+        binding: 'layout:close-tab',
         danger: true,
         onClick: async () => {
           const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)

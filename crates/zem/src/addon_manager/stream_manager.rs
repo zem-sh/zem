@@ -13,6 +13,11 @@ pub(crate) struct StreamEntry {
     pub rows: u16,
     pub width_px: u16,
     pub height_px: u16,
+    /// The client's measured cell width, in the same space as `width_px`.
+    /// Zero when the client did not report one.
+    pub cell_w: u16,
+    /// The client's measured cell height. Zero when not reported.
+    pub cell_h: u16,
 }
 
 /// The PTY grid size for a pane.
@@ -53,6 +58,8 @@ impl PaneStreamManager {
                 rows: 0,
                 width_px: 0,
                 height_px: 0,
+                cell_w: 0,
+                cell_h: 0,
             },
         );
         stream_id
@@ -60,6 +67,12 @@ impl PaneStreamManager {
 
     /// Record a client's reported grid size and return the new minimum size
     /// across all attached clients if it differs from the last applied size.
+    ///
+    /// `cell_w`/`cell_h` are the client's measured cell metrics. They let the
+    /// pixel extent be rebuilt from the grid that actually wins the minimum,
+    /// instead of forwarding a `width_px` that was measured against a
+    /// different (possibly stale) grid.
+    #[allow(clippy::too_many_arguments)]
     pub async fn record_resize(
         &self,
         pane_id: i32,
@@ -68,6 +81,8 @@ impl PaneStreamManager {
         rows: u16,
         width_px: u16,
         height_px: u16,
+        cell_w: u16,
+        cell_h: u16,
     ) -> Option<PaneSize> {
         {
             let mut streams = self.active_streams.lock().await;
@@ -79,6 +94,8 @@ impl PaneStreamManager {
                 entry.rows = rows;
                 entry.width_px = width_px;
                 entry.height_px = height_px;
+                entry.cell_w = cell_w;
+                entry.cell_h = cell_h;
             }
         }
         self.recompute_min(pane_id).await
@@ -112,18 +129,43 @@ impl PaneStreamManager {
     /// Recompute the minimum grid size across all attached clients for a pane
     /// and, if it changed, persist it and return it so the caller can apply it.
     async fn recompute_min(&self, pane_id: i32) -> Option<PaneSize> {
-        let clients: Vec<PaneSize> = {
-            let streams = self.active_streams.lock().await;
+        // Snapshot the fields the decision needs. The entries live behind the
+        // mutex, so the borrow cannot outlive the guard.
+        #[derive(Clone, Copy)]
+        struct Client {
+            stream_id: u64,
+            cols: u16,
+            rows: u16,
+            width_px: u16,
+            height_px: u16,
+            cell_w: u16,
+            cell_h: u16,
+        }
+
+        let clients: Vec<Client> = {
+            let mut streams = self.active_streams.lock().await;
+            // Drop clients whose output relay is gone: they can never report
+            // again, but their last size would still count towards the minimum
+            // below and pin the pane to a stale grid forever.
+            if let Some(entries) = streams.get_mut(&pane_id) {
+                entries.retain(|_, entry| !entry.tx.is_closed());
+            }
+            if streams.get(&pane_id).is_some_and(|m| m.is_empty()) {
+                streams.remove(&pane_id);
+            }
             streams
                 .get(&pane_id)
                 .map(|m| {
-                    m.values()
-                        .filter(|e| e.cols > 0 && e.rows > 0)
-                        .map(|e| PaneSize {
+                    m.iter()
+                        .filter(|(_, e)| e.cols > 0 && e.rows > 0)
+                        .map(|(id, e)| Client {
+                            stream_id: *id,
                             cols: e.cols,
                             rows: e.rows,
                             width_px: e.width_px,
                             height_px: e.height_px,
+                            cell_w: e.cell_w,
+                            cell_h: e.cell_h,
                         })
                         .collect()
                 })
@@ -134,18 +176,42 @@ impl PaneStreamManager {
             return None;
         }
 
-        let min_cols = clients.iter().map(|s| s.cols).min().unwrap();
-        let min_rows = clients.iter().map(|s| s.rows).min().unwrap();
-        let width_px = clients
+        // Each dimension is decided by one client, and that client also supplies
+        // the pixel extent for it. Taking `cols` from one client and
+        // `width_px` from another produces a grid no view ever had: the pane
+        // then renders, say, 66 columns inside the 733px that belonged to a
+        // 38-column measurement. The stream id is the tie-break because
+        // `HashMap` iteration order is unstable and an oscillating winner would
+        // make the pane flip between two sizes on every event.
+        let width_client = clients
             .iter()
-            .find(|s| s.cols == min_cols)
-            .map(|s| s.width_px)
-            .unwrap_or(0);
-        let height_px = clients
+            .min_by_key(|c| (c.cols, c.stream_id))
+            .copied();
+        let height_client = clients
             .iter()
-            .find(|s| s.rows == min_rows)
-            .map(|s| s.height_px)
-            .unwrap_or(0);
+            .min_by_key(|c| (c.rows, c.stream_id))
+            .copied();
+
+        let min_cols = width_client.map(|c| c.cols).unwrap_or(0);
+        let min_rows = height_client.map(|c| c.rows).unwrap_or(0);
+
+        // Prefer rebuilding the extent from the cell metrics: a client's
+        // reported `width_px` can lag one frame behind its own grid, whereas
+        // `cols * cell_w` is always consistent with the `cols` that won.
+        let width_px = match width_client {
+            Some(c) if c.cell_w > 0 => {
+                (min_cols as u32 * c.cell_w as u32).min(u16::MAX as u32) as u16
+            }
+            Some(c) => c.width_px,
+            None => 0,
+        };
+        let height_px = match height_client {
+            Some(c) if c.cell_h > 0 => {
+                (min_rows as u32 * c.cell_h as u32).min(u16::MAX as u32) as u16
+            }
+            Some(c) => c.height_px,
+            None => 0,
+        };
 
         let size = PaneSize {
             cols: min_cols,
@@ -198,5 +264,109 @@ impl PaneStreamManager {
 impl Default for PaneStreamManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Attach a client and keep its receiver alive, returning the stream id.
+    async fn attach(mgr: &PaneStreamManager, pane_id: i32) -> (u64, mpsc::Receiver<PaneOutputEvent>) {
+        let (tx, rx) = mpsc::channel(1);
+        let id = mgr.register(pane_id, tx).await;
+        (id, rx)
+    }
+
+    /// A client whose reported pixel extent disagrees with its own grid must not
+    /// get that extent applied. This is the shape that pinned panes: 66 columns
+    /// arriving with the 733px a 38-column grid had measured.
+    #[tokio::test]
+    async fn resize_extent_is_rebuilt_from_the_winning_grid() {
+        let mgr = PaneStreamManager::new();
+        let (id, _rx) = attach(&mgr, 1).await;
+
+        let size = mgr
+            .record_resize(1, id, 66, 11, 733, 347, 19, 31)
+            .await
+            .expect("first resize applies");
+
+        assert_eq!(size.cols, 66);
+        assert_eq!(size.width_px, 66 * 19, "stale 733px must not survive");
+        assert_eq!(size.height_px, 11 * 31);
+    }
+
+    /// With several clients attached the grid is the smallest one, and the
+    /// extent must describe *that* grid rather than a larger sibling's.
+    #[tokio::test]
+    async fn minimum_grid_keeps_a_matching_extent() {
+        let mgr = PaneStreamManager::new();
+        let (big_id, _big_rx) = attach(&mgr, 1).await;
+        let (small_id, _small_rx) = attach(&mgr, 1).await;
+
+        mgr.record_resize(1, big_id, 66, 11, 1254, 341, 19, 31)
+            .await;
+        let size = mgr
+            .record_resize(1, small_id, 38, 11, 722, 341, 19, 31)
+            .await
+            .expect("smaller client changes the minimum");
+
+        assert_eq!(size.cols, 38);
+        assert_eq!(size.width_px, 38 * 19);
+    }
+
+    /// A client that goes away must stop pinning the pane. Its receiver being
+    /// dropped is what marks the stream dead.
+    #[tokio::test]
+    async fn dropped_client_releases_the_pinned_size() {
+        let mgr = PaneStreamManager::new();
+        let (live_id, _live_rx) = attach(&mgr, 1).await;
+        let (ghost_id, ghost_rx) = attach(&mgr, 1).await;
+
+        mgr.record_resize(1, live_id, 66, 11, 1254, 341, 19, 31)
+            .await;
+        let pinned = mgr
+            .record_resize(1, ghost_id, 20, 11, 380, 341, 19, 31)
+            .await
+            .expect("ghost shrinks the pane");
+        assert_eq!(pinned.cols, 20);
+
+        // The ghost's socket closes.
+        drop(ghost_rx);
+
+        let recovered = mgr
+            .record_resize(1, live_id, 67, 11, 1273, 341, 19, 31)
+            .await
+            .expect("pane grows back once the ghost is gone");
+        assert_eq!(recovered.cols, 67);
+    }
+
+    /// Exact ties must resolve to one client deterministically, otherwise the
+    /// pane oscillates between two sizes as `HashMap` order shifts.
+    #[tokio::test]
+    async fn tied_clients_resolve_deterministically() {
+        for _ in 0..32 {
+            let mgr = PaneStreamManager::new();
+            let (a, _arx) = attach(&mgr, 1).await;
+            let (b, _brx) = attach(&mgr, 1).await;
+
+            // Both report 40 columns but disagree on the cell width, so the
+            // winner decides between 800px and 760px.
+            let first = mgr
+                .record_resize(1, a, 40, 11, 800, 341, 20, 31)
+                .await
+                .expect("first resize applies");
+            assert_eq!(first.width_px, 40 * 20);
+
+            // The lower stream id (`a`) must win the tie every time. If the
+            // choice ever landed on `b`, the recomputed size would differ and
+            // the call would return Some — which is exactly the flip-flop that
+            // makes a pane resize underneath a stable layout.
+            let second = mgr.record_resize(1, b, 40, 11, 760, 341, 19, 31).await;
+            assert_eq!(
+                second, None,
+                "tie resolved away from the lower stream id: the pane would oscillate"
+            );
+        }
     }
 }

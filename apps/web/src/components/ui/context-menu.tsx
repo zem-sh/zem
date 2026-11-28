@@ -3,40 +3,99 @@ import { motion } from 'motion/react'
 import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from '@/store/context-menu-store'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useBindingShortcuts } from '@/lib/keybinding-format'
+import {
+  menuChevronClass,
+  menuDescriptionClass,
+  menuIconClass,
+  menuIconTopClass,
+  menuRowActiveClass,
+  menuRowClass,
+  menuSeparatorClass,
+  menuShortcutClass,
+} from './menu-styles'
 
-function ContextMenuSubmenu({ item, hoveredLabel, onHover }: { item: ContextMenuItem; hoveredLabel: string | null; onHover: (label: string | null) => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const close = useContextMenuStore(s => s.close)
+/** Binding id → formatted shortcut, resolved once per registry snapshot. */
+type ShortcutMap = Map<string, string>
+
+interface MenuContext {
+  onClose: () => void
+  hoveredLabel: string | null
+  onHover: (label: string | null) => void
+  shortcuts: ShortcutMap
+}
+
+/**
+ * The single row used by every context menu entry, whether it runs an action or
+ * opens a submenu. Submenus are just rows with `children`: hovering opens the
+ * nested panel, clicking does nothing.
+ */
+function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext }) {
+  const [submenuOpen, setSubmenuOpen] = useState(false)
+  const hasChildren = !!item.children?.length
+  const shortcut = item.binding ? ctx.shortcuts.get(item.binding) : item.shortcut
 
   return (
     <div
-      ref={ref}
       className="relative"
-      onMouseEnter={() => { setOpen(true); onHover(item.label) }}
-      onMouseLeave={() => { setOpen(false); onHover(null) }}
+      onMouseEnter={() => {
+        if (hasChildren) setSubmenuOpen(true)
+        ctx.onHover(item.label)
+      }}
+      onMouseLeave={() => {
+        if (hasChildren) setSubmenuOpen(false)
+        ctx.onHover(null)
+      }}
     >
       <div className="relative flex items-center">
-        {hoveredLabel === item.label && (
+        {ctx.hoveredLabel === item.label && (
           <motion.div
             layoutId="context-menu-indicator"
-            className="absolute inset-0 rounded-md bg-secondary/15"
+            className={cn("absolute inset-0 rounded-md", menuRowActiveClass)}
             transition={{ type: "spring", stiffness: 500, damping: 35 }}
           />
         )}
         <button
-          className="relative z-10 flex items-center gap-2 w-full p-2  text-xs outline-none text-left cursor-default"
-          onClick={(e) => { e.stopPropagation() }}
+          type="button"
+          className={cn(
+            menuRowClass,
+            "z-10",
+            item.danger && "text-destructive",
+            item.disabled && "pointer-events-none opacity-50",
+          )}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (hasChildren) return
+            item.onClick?.()
+            ctx.onClose()
+          }}
         >
-          {item.icon && <span className="size-3.5 shrink-0">{item.icon}</span>}
-          <span className="flex-1">{item.label}</span>
-          <ChevronRight className="size-3 shrink-0 ml-auto" />
+          {item.icon && (
+            <span className={cn(menuIconClass, item.description && menuIconTopClass)}>
+              {item.icon}
+            </span>
+          )}
+          {item.description ? (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-center gap-2">
+                <span className="flex-1 truncate">{item.label}</span>
+                {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
+              </span>
+              <span className={menuDescriptionClass}>{item.description}</span>
+            </span>
+          ) : (
+            <>
+              <span className="flex-1">{item.label}</span>
+              {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
+            </>
+          )}
+          {hasChildren && <ChevronRight className={menuChevronClass} />}
         </button>
       </div>
-      {open && item.children && item.children.length > 0 && (
-        <div className="absolute left-full top-0 min-w-56 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 z-50">
-          {item.children.map((child, i) => (
-            <ContextMenuItemComponent key={i} item={child} onClose={close} hoveredLabel={hoveredLabel} onHover={onHover} />
+      {hasChildren && submenuOpen && (
+        <div className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
+          {item.children!.map((child, i) => (
+            <ContextMenuEntryRow key={i} entry={child} ctx={ctx} />
           ))}
         </div>
       )}
@@ -44,63 +103,18 @@ function ContextMenuSubmenu({ item, hoveredLabel, onHover }: { item: ContextMenu
   )
 }
 
-function ContextMenuItemComponent({ item, onClose, hoveredLabel, onHover }: { item: ContextMenuItem; onClose: () => void; hoveredLabel: string | null; onHover: (label: string | null) => void }) {
-  if (item.children && item.children.length > 0) {
-    return <ContextMenuSubmenu item={item} hoveredLabel={hoveredLabel} onHover={onHover} />
-  }
-
-  return (
-    <div
-      className="relative"
-      onMouseEnter={() => onHover(item.label)}
-      onMouseLeave={() => onHover(null)}
-    >
-      {hoveredLabel === item.label && (
-        <motion.div
-          layoutId="context-menu-indicator"
-          className="absolute inset-0 rounded-md bg-secondary/15"
-          transition={{ type: "spring", stiffness: 500, damping: 35 }}
-        />
-      )}
-      <button
-        className={cn(
-          "relative z-10 flex items-center gap-2 w-full p-2 text-xs outline-none text-left cursor-default",
-          item.danger && "text-destructive",
-          item.disabled && "opacity-50 pointer-events-none"
-        )}
-        onClick={() => { item.onClick?.(); onClose() }}
-      >
-        {item.icon && <span className="size-3.5 shrink-0 self-start mt-0.5">{item.icon}</span>}
-        {item.description ? (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex items-center gap-2">
-              <span className="flex-1 truncate">{item.label}</span>
-              {item.shortcut && <span className="ml-auto text-muted-foreground text-[10px]">{item.shortcut}</span>}
-            </span>
-            <span className="truncate text-muted-foreground/80 text-[10px]">{item.description}</span>
-          </span>
-        ) : (
-          <>
-            <span className="flex-1">{item.label}</span>
-            {item.shortcut && <span className="ml-auto text-muted-foreground text-[10px]">{item.shortcut}</span>}
-          </>
-        )}
-      </button>
-    </div>
-  )
-}
-
-function ContextMenuEntryComponent({ entry, onClose, hoveredLabel, onHover }: { entry: ContextMenuEntry; onClose: () => void; hoveredLabel: string | null; onHover: (label: string | null) => void }) {
+function ContextMenuEntryRow({ entry, ctx }: { entry: ContextMenuEntry; ctx: MenuContext }) {
   if (entry.type === 'separator') {
-    return <div className="my-1 h-px bg-border" />
+    return <div className={menuSeparatorClass} />
   }
-  return <ContextMenuItemComponent item={entry} onClose={onClose} hoveredLabel={hoveredLabel} onHover={onHover} />
+  return <ContextMenuRow item={entry} ctx={ctx} />
 }
 
 export function ContextMenu() {
   const { open, x, y, items, close } = useContextMenuStore()
   const ref = useRef<HTMLDivElement>(null)
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null)
+  const shortcuts = useBindingShortcuts()
 
   useEffect(() => {
     if (!open) return
@@ -152,12 +166,16 @@ export function ContextMenu() {
   return (
     <div
       ref={ref}
-      className="fixed z-9999 min-w-56 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
+      className="fixed z-9999 min-w-72 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
       style={{ left: x, top: y }}
       onContextMenu={(e) => { e.preventDefault(); close() }}
     >
       {items.map((entry, i) => (
-        <ContextMenuEntryComponent key={i} entry={entry} onClose={close} hoveredLabel={hoveredLabel} onHover={setHoveredLabel} />
+        <ContextMenuEntryRow
+          key={i}
+          entry={entry}
+          ctx={{ onClose: close, hoveredLabel, onHover: setHoveredLabel, shortcuts }}
+        />
       ))}
     </div>
   )

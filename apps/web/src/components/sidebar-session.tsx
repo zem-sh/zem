@@ -237,7 +237,7 @@ function showSessionContextMenu(
       }
     },
     { type: 'separator' as const },
-    { type: 'item' as const, label: 'Close Session', danger: true, onClick: () => deleteSession(session.id).catch(() => { }) },
+    { type: 'item' as const, label: 'Close Session', binding: 'layout:close-session', danger: true, onClick: () => deleteSession(session.id).catch(() => { }) },
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
@@ -351,7 +351,7 @@ function showPaneContextMenu(
       }]
       : []),
     { type: 'separator' as const },
-    { type: 'item' as const, label: 'Close Pane', danger: true, onClick: () => deletePane(paneId).catch(() => { }) },
+    { type: 'item' as const, label: 'Close Pane', binding: 'layout:close-pane', danger: true, onClick: () => deletePane(paneId).catch(() => { }) },
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)

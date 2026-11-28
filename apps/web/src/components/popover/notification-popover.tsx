@@ -133,7 +133,7 @@ export function NotificationPopover() {
         <div className="relative">
           <Bell strokeWidth={2.5} />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-white">
+            <span className="absolute -top-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
               {unreadCount}
             </span>
           )}

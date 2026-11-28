@@ -5,7 +5,14 @@ export interface ContextMenuItem {
   label: string
   /** Optional second line shown under the label (e.g. pane descriptions). */
   description?: string
+  /** Literal shortcut hint, for actions with no keybinding in the registry. */
   shortcut?: string
+  /**
+   * Id of the keybinding that runs this action. The menu resolves it live from
+   * the registry, so the hint follows the configured leader, user overrides and
+   * platform. Takes precedence over `shortcut`.
+   */
+  binding?: string
   icon?: React.ReactNode
   danger?: boolean
   disabled?: boolean

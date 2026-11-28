@@ -1,12 +1,13 @@
-// Flash labeling for interactive targets — a web port of flash.nvim's labeler
-// (lua/flash/labeler.lua). Every opted-in element (`data-flash`) in the view is a
-// candidate; candidates are ranked spatially (top→bottom, left→right) and each
-// gets the first unused label from a home-row alphabet, exactly like flash picks
-// `labels[1]` for each match. When there are more candidates than letters the
-// labels grow in length (`f`, `j`, … then `ff`, `jf`, …) so every target keeps a
-// unique, prefix-unambiguous combination.
+// Flash labeling for interactive targets — a web port of flash.nvim's labeler.
+// Every opted-in element (`data-flash`) in the view is a candidate; candidates
+// are ranked spatially (top→bottom, left→right) and the best-ranked ones get the
+// shortest labels from a home-row alphabet. Up to one label per letter, a single
+// key is enough; beyond that, labels grow to the shortest length that covers
+// everyone while keeping as many one-key labels as still fit. Labels are
+// prefix-free (no label starts another), so a typed key is never ambiguous and a
+// unique prefix can fire immediately.
 
-export const FLASH_ALPHABET = 'fjdkslaghewourtwnmczyxbv'
+export const FLASH_ALPHABET = 'fjdkslaghewiourtypnmczqxbv'
 
 export interface FlashTarget {
   el: HTMLElement
@@ -22,32 +23,50 @@ export interface FlashTarget {
   h: number
 }
 
-/** Minimum label length that can cover `count` candidates with `alphabet`. */
-export function labelLengthFor(count: number, alphabet: string): number {
-  let len = 1
-  let capacity = alphabet.length
-  while (count > capacity) {
-    capacity *= alphabet.length
-    len += 1
+/**
+ * Deterministic index → suffix mapping. Little-endian mixed radix over the
+ * alphabet, so the first char cycles fastest and every suffix is unique.
+ */
+function labelForIndex(index: number, length: number, alphabet: string): string {
+  const k = alphabet.length
+  let label = ''
+  let n = index
+  for (let d = 0; d < length; d++) {
+    label += alphabet[n % k]!
+    n = Math.floor(n / k)
   }
-  return len
+  return label
 }
 
 /**
- * Deterministic index → label mapping. Little-endian mixed radix over the
- * alphabet, so the first char cycles for consecutive candidates (adjacent
- * targets get distinct first letters) and every label of a given length is
- * unique.
+ * Labels for `count` candidates, shortest first. One key per candidate while
+ * they fit in the alphabet; beyond that, labels grow to the shortest uniform
+ * length that covers everyone, and as many one-key labels as still fit are kept.
+ * Every label is prefix-free, so a typed key is never ambiguous.
  */
-export function labelForIndex(index: number, length: number, alphabet: string): string {
+export function flashLabels(count: number, alphabet: string): string[] {
   const k = alphabet.length
-  const digits: number[] = []
-  let n = index
-  for (let d = 0; d < length; d++) {
-    digits.push(n % k)
-    n = Math.floor(n / k)
+  if (count <= 0) return []
+  if (count <= k) return [...alphabet.slice(0, count)]
+
+  // Smallest uniform length that fits, then keep one-key labels while the
+  // remaining (k - singles) prefixes can still hold the rest at that length.
+  let length = 1
+  let capacity = k
+  while (capacity < count) {
+    capacity *= k
+    length += 1
   }
-  return digits.map((d) => alphabet[d]!).join('')
+  const perPrefix = capacity / k
+  const singles = Math.min(k, Math.floor((capacity - count) / (perPrefix - 1)))
+
+  const labels = [...alphabet.slice(0, singles)]
+  for (let p = singles; p < k && labels.length < count; p++) {
+    for (let i = 0; i < perPrefix && labels.length < count; i++) {
+      labels.push(alphabet[p]! + labelForIndex(i, length - 1, alphabet))
+    }
+  }
+  return labels
 }
 
 const CLICKABLE_ROLES = new Set([
@@ -92,11 +111,11 @@ export function collectFlashTargets(root: ParentNode = document): FlashTarget[] 
   }
 
   // Rank candidates like flash's labeler filter(): closest to the top of the
-  // view first, then left-to-right. The first candidates win the home-row keys.
+  // view first, then left-to-right. The first candidates win the shortest keys.
   targets.sort((a, b) => a.y - b.y || a.x - b.x)
 
-  const length = labelLengthFor(targets.length, FLASH_ALPHABET)
-  targets.forEach((t, i) => { t.label = labelForIndex(i, length, FLASH_ALPHABET) })
+  const labels = flashLabels(targets.length, FLASH_ALPHABET)
+  targets.forEach((t, i) => { t.label = labels[i]! })
 
   return targets
 }
