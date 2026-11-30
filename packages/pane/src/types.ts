@@ -160,7 +160,7 @@ export interface PaneDescriptor {
    */
   id?: string
   /** Pane name, unique within its extension (the `[[pane]] kind` in the
-   *  extension's pane-manifest.toml). */
+   *  extension's extension-manifest.toml). */
   kind: string
   title: string
   /** Short human-readable summary shown in new-pane menus and the palette. */

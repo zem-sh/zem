@@ -1,15 +1,16 @@
 /**
- * Types for the pane-manifest.toml file that ships with every web pane package.
+ * Types for the extension-manifest.toml file that ships with every web pane package.
  *
  * This mirrors the server's addon manifest.toml structure but is focused on
  * client-side UI rendering — no binary, no operations (those are server-side).
  *
- * Example pane-manifest.toml:
+ * Example extension-manifest.toml:
  * ```toml
  * id          = "com.example.kanban-pane"
  * name        = "kanban-pane"
  * version     = "1.0.0"
  * description = "Kanban board pane renderer for Zem"
+ * repository  = "https://github.com/example/kanban-pane"
  *
  * [[pane]]
  * kind        = "kanban"
@@ -20,7 +21,7 @@
  * ```
  */
 
-export interface PaneManifestPane {
+export interface ExtensionManifestPane {
   /** Matches the server's pane kind exactly. */
   kind: string
   /** Human-readable title for menus and tab headers. */
@@ -35,7 +36,7 @@ export interface PaneManifestPane {
   style?: string
 }
 
-export interface PaneManifest {
+export interface ExtensionManifest {
   /** Reverse-domain identifier (e.g. "com.example.kanban-pane"). */
   id: string
   /** Short machine name (e.g. "kanban-pane"). */
@@ -44,17 +45,19 @@ export interface PaneManifest {
   version: string
   description?: string
   author?: string
+  /** Source repository (e.g. `https://github.com/owner/repo`) — shown in the extensions tab and used for update checks. */
+  repository?: string
   homepage?: string
   license?: string
   /** One package can render multiple pane kinds. */
-  pane: PaneManifestPane[]
+  pane: ExtensionManifestPane[]
 }
 
 /**
- * Parse a TOML string into a PaneManifest.
+ * Parse a TOML string into an ExtensionManifest.
  * Uses a minimal inline TOML parser to avoid a dependency.
  */
-export function parseManifest(toml: string): PaneManifest {
+export function parseManifest(toml: string): ExtensionManifest {
   const lines = toml.split('\n')
   const root: Record<string, unknown> = {}
   const panes: Record<string, unknown>[] = []
@@ -111,6 +114,7 @@ export function parseManifest(toml: string): PaneManifest {
     version: root.version as string,
     description: root.description as string | undefined,
     author: root.author as string | undefined,
+    repository: root.repository as string | undefined,
     homepage: root.homepage as string | undefined,
     license: root.license as string | undefined,
     pane: panes.map(p => ({

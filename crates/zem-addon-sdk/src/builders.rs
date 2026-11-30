@@ -527,6 +527,9 @@ pub struct Addon {
     pub version: String,
     pub description: String,
     pub author: String,
+    /// Source repository (e.g. `https://github.com/owner/repo`), declared in
+    /// the generated manifest.
+    pub repository: String,
     pub min_zem_version: String,
     pub min_zem_protocol_version: u32,
     pub platforms: Vec<String>,
@@ -553,6 +556,7 @@ impl Addon {
             version: "1.0.0".to_string(),
             description: String::new(),
             author: String::new(),
+            repository: String::new(),
             min_zem_version: "0.1.0".to_string(),
             min_zem_protocol_version: 1,
             platforms: vec!["macos".into(), "linux".into()],
@@ -584,6 +588,10 @@ impl Addon {
     }
     pub fn author(mut self, a: &str) -> Self {
         self.author = a.to_string();
+        self
+    }
+    pub fn repository(mut self, url: &str) -> Self {
+        self.repository = url.to_string();
         self
     }
     pub fn min_zem_version(mut self, v: &str) -> Self {

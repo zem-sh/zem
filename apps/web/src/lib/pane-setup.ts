@@ -14,7 +14,7 @@ import {
 } from './pane-runtime'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
 import { usePaneStatusStore } from '@/store/pane-status-store'
-import { canInstallCoreExtension, installCoreExtension } from './platform'
+import { canManageExtensions, installCoreExtension } from './platform'
 import type { AddonError, AddonMeta } from './api/types'
 
 /**
@@ -154,7 +154,7 @@ export async function installCoreExtensionAndReload(): Promise<void> {
   const store = usePaneStatusStore.getState()
   store.setError(null)
 
-  if (!canInstallCoreExtension()) {
+  if (!canManageExtensions()) {
     store.setError('This host cannot install extensions. Place the core bundle in ~/.zem/extensions/sh.zem.base.')
     return
   }

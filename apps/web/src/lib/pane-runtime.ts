@@ -1,10 +1,11 @@
 /**
  * Runtime pane loader + shared dependency bridge.
  *
- * The panes are provided by the core extension (`sh.zem.base`, see
- * core-extension.ts); zem itself ships no pane sources. Its single bundle is
- * loaded once and self-registers every pane into the shared registry, so the
- * host only injects the shared runtime dependencies and calls `register()`.
+ * The panes are provided by extensions (the core one is `sh.zem.base`, see
+ * core-extension.ts); zem itself ships no pane sources. Each extension's
+ * bundle is loaded once and self-registers every pane it ships into the shared
+ * registry, so the host only injects the shared runtime dependencies and calls
+ * `register()`.
  *
  * The bundle is served by the host's extension gateway (see
  * extensions-bridge.ts): Vite serves ~/.zem/extensions in dev (so react /
@@ -20,7 +21,8 @@
  * shared paneRegistry. The app never imports a pane package directly.
  */
 import { paneRegistry } from '@zem-sh/pane'
-import { CORE_EXTENSION_ID, CORE_PANE_IDS, coreExtensionEntryUrl } from './core-extension'
+import { CORE_EXTENSION_ID, CORE_PANE_IDS } from './core-extension'
+import { extensionEntryUrl } from './extensions-bridge'
 
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
@@ -128,83 +130,94 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
   }
 }
 
-// ── Core extension loading ──────────────────────────────────────────────────
+// ── Extension loading ───────────────────────────────────────────────────────
 
-/** The core extension bundle is imported (and registered) at most once. */
-let coreExtensionLoaded = false
-/** The loaded core module, kept so a bootstrap wipe can re-register its panes. */
-let coreModule: PaneModule | null = null
-/** Number of import attempts, used to bypass a cached failed fetch on retry. */
-let loadAttempts = 0
+/** Per-extension import attempts, used to bypass a cached failed fetch on retry. */
+const loadAttempts = new Map<string, number>()
 
 /**
- * Load the core extension bundle when the active server declares any of the
- * pane kinds it provides. The bundle self-registers every pane it ships.
+ * Load every extension the active server's catalog needs — one bundle per
+ * extension id (the `<extension id>:` prefix of the catalog's pane ids). Each
+ * bundle self-registers every pane it ships.
  *
- * Returns whether the bundle is loaded (`true` also when there is nothing to
- * load because the server declares none of the core kinds). `false` means the
- * server expects the core panes but the host could not serve the bundle — the
- * signal the UI uses to offer an install/retry.
+ * Returns whether the CORE bundle is loaded (`true` also when there is nothing
+ * to load because the server declares none of the core kinds). `false` means
+ * the server expects the core panes but the host could not serve the bundle —
+ * the signal the UI uses to offer an install/retry. A non-core extension that
+ * fails to load is logged only; its panes simply do not appear.
  */
 export async function loadPaneExtensions(): Promise<boolean> {
   const serverIds = paneRegistry.getServerIds() ?? []
-  if (!CORE_PANE_IDS.some((id) => serverIds.includes(id))) return true
+  const needed = new Set<string>()
+  for (const paneId of serverIds) {
+    const separator = paneId.lastIndexOf(':')
+    if (separator > 0) needed.add(paneId.slice(0, separator))
+  }
+  if (needed.size === 0) return true
 
-  if (coreModule) {
+  const coreNeeded = CORE_PANE_IDS.some(id => serverIds.includes(id))
+  const ordered = [...needed].sort((a, b) =>
+    (a === CORE_EXTENSION_ID ? -1 : b === CORE_EXTENSION_ID ? 1 : a.localeCompare(b)))
+  let coreLoaded = !coreNeeded
+  for (const extensionId of ordered) {
+    const loaded = await loadExtension(extensionId)
+    if (extensionId === CORE_EXTENSION_ID) coreLoaded = loaded
+  }
+  return coreLoaded
+}
+
+async function loadExtension(extensionId: string): Promise<boolean> {
+  const cached = modulesByExtension.get(extensionId)
+  if (cached) {
     // A bootstrap re-run (server switch, reconnect, addon_list_changed) clears
     // the server catalog via setServerIds([]), which drops every registered
     // pane descriptor. The bundle is cached, so re-register its panes instead
     // of re-importing it.
     try {
-      paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () =>
-        (coreModule!.register as () => void).call(coreModule))
+      paneRegistry.registerFromExtension(extensionId, () =>
+        (cached.register as () => void).call(cached))
+      return true
     } catch (err) {
-      console.warn('[pane-runtime] failed to re-register the core extension:', err)
+      console.warn(`[pane-runtime] failed to re-register the ${extensionId} extension:`, err)
       return false
     }
-    return true
   }
 
-  coreExtensionLoaded = true
-  const url = coreExtensionEntryUrl()
-  // The first attempt uses the clean URL so the host can cache the ~4 MB bundle;
+  const url = extensionEntryUrl(extensionId)
+  // The first attempt uses the clean URL so the host can cache the bundle;
   // a retry appends a token so a previously failed fetch is not reused.
-  const entry = loadAttempts === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${loadAttempts}`
-  loadAttempts += 1
-  return loadCoreExtension(entry)
-}
+  const attempts = loadAttempts.get(extensionId) ?? 0
+  loadAttempts.set(extensionId, attempts + 1)
+  const entry = attempts === 0 ? url : `${url}${url.includes('?') ? '&' : '?'}retry=${attempts}`
 
-async function loadCoreExtension(entryUrl: string): Promise<boolean> {
   let mod: PaneModule
   try {
-    mod = (await import(/* @vite-ignore */ entryUrl)) as PaneModule
+    mod = (await import(/* @vite-ignore */ entry)) as PaneModule
   } catch (err) {
     // Allow a later registerPanes() to retry (e.g. after the extension is
     // installed, or the server URL becomes available).
-    coreExtensionLoaded = false
-    const hint = import.meta.env.DEV ? ' — is the sh.zem.base extension installed?' : ''
-    console.warn(`[pane-runtime] failed to import the core extension "${entryUrl}"${hint}:`, err)
+    const hint = extensionId === CORE_EXTENSION_ID && import.meta.env.DEV
+      ? ' — is the sh.zem.base extension installed?'
+      : ''
+    console.warn(`[pane-runtime] failed to import the ${extensionId} extension "${entry}"${hint}:`, err)
     return false
   }
 
   const register = mod.register
   if (typeof register !== 'function') {
-    coreExtensionLoaded = false
-    console.warn(`[pane-runtime] core extension "${entryUrl}" exports no register()`)
+    console.warn(`[pane-runtime] ${extensionId} extension "${entry}" exports no register()`)
     return false
   }
 
   // The bundle registers bare pane kinds; the registry stamps them with the
   // extension id so the resulting pane ids match the server's catalog.
-
-  coreModule = mod
-  injectDeps(CORE_EXTENSION_ID, mod)
-  modulesByExtension.set(CORE_EXTENSION_ID, mod)
+  injectDeps(extensionId, mod)
+  modulesByExtension.set(extensionId, mod)
   try {
-    paneRegistry.registerFromExtension(CORE_EXTENSION_ID, () => (register as () => void).call(mod))
+    paneRegistry.registerFromExtension(extensionId, () => (register as () => void).call(mod))
   } catch (err) {
-    coreExtensionLoaded = false
-    console.warn(`[pane-runtime] core extension "${entryUrl}" failed to register:`, err)
+    modulesByExtension.delete(extensionId)
+    console.warn(`[pane-runtime] ${extensionId} extension "${entry}" failed to register:`, err)
     return false
   }
 

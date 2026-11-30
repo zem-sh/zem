@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { InfoIcon, KeyboardIcon, LayoutGridIcon, MonitorIcon, PackageIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSettingsStore } from '@/store/settings-store'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { GeneralSettings } from './general'
@@ -6,15 +7,15 @@ import { DesktopSettings } from './desktop'
 import { isTauri } from '@/lib/platform'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
-import { PaneMarketplace } from '@/components/pane-marketplace'
+import { ExtensionsSettings } from './extensions'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { PaneSettingsView } from './pane-settings'
 
 const STATIC_NAV: DialogNavItem[] = [
-  { value: 'general', label: 'General' },
-  { value: 'panes', label: 'Panes' },
-  { value: 'keybindings', label: 'Keybindings' },
-  { value: 'about', label: 'About' },
+  { value: 'general', label: 'General', icon: Settings01Icon },
+  { value: 'extensions', label: 'Extensions', icon: PackageIcon },
+  { value: 'keybindings', label: 'Keybindings', icon: KeyboardIcon },
+  { value: 'about', label: 'About', icon: InfoIcon },
 ]
 
 export function SettingsDialog() {
@@ -29,6 +30,7 @@ export function SettingsDialog() {
     return registeredPanes.map(p => ({
       value: `pane-settings:${p.id}`,
       label: p.title,
+      icon: Array.isArray(p.icon) ? p.icon : LayoutGridIcon,
       section: 'Pane Settings',
     }))
   }, [registeredPanes])
@@ -36,7 +38,7 @@ export function SettingsDialog() {
   const settingsNav = useMemo(() => {
     const items = [...STATIC_NAV]
     // Desktop (Tauri) settings only exist inside the desktop shell.
-    if (isTauri()) items.splice(1, 0, { value: 'desktop', label: 'Desktop' })
+    if (isTauri()) items.splice(1, 0, { value: 'desktop', label: 'Desktop', icon: MonitorIcon })
     return [...items, ...paneSettingsNav]
   }, [paneSettingsNav])
 
@@ -67,8 +69,8 @@ export function SettingsDialog() {
         return <GeneralSettings />
       case 'desktop':
         return isTauri() ? <DesktopSettings /> : <GeneralSettings />
-      case 'panes':
-        return <PaneMarketplace />
+      case 'extensions':
+        return <ExtensionsSettings onOpenPaneSettings={paneId => setTab(`pane-settings:${paneId}`)} />
       case 'keybindings':
         return <KeybindingsSettings />
       case 'about':

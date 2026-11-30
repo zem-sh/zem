@@ -1,4 +1,4 @@
-import type { PaneManifest } from './pane-manifest'
+import type { ExtensionManifest } from './extension-manifest'
 
 /**
  * Metadata about an installed extension (one pane package).
@@ -28,7 +28,7 @@ export interface StorageBackend {
   listExtensions(): Promise<InstalledExtension[]>
 
   /** Get the full pane manifest for an extension. */
-  getManifest(extensionId: string): Promise<PaneManifest>
+  getManifest(extensionId: string): Promise<ExtensionManifest>
 
   /** Get a file from an extension's directory as a blob URL. */
   getFile(extensionId: string, filePath: string): Promise<string>

@@ -57,7 +57,7 @@ The host wraps its panes in `<PaneProvider>`; focus is logical and DOM focus is 
 - **Registries** — `paneRegistry` (`register`, `unregister`, `get`, `getAll`, `getTitle`, `getIcon`, `defaultKind`, `setServerKinds`, `subscribe`), `paneRendererRegistry` (renderers for installed extensions), `paneMetaRegistry` (per-pane live metadata, e.g. the terminal's cwd)
 - **React** — `PaneProvider`, `usePaneContext`, `usePane`, `PaneViewRenderer`
 - **Extensions** — `parseManifest`, `StorageBackend` / `InstalledExtension` (the host implements storage: filesystem for a desktop shell, server API + OPFS for the web app)
-- **Types** — `PaneDescriptor`, `PaneComponentProps`, `PaneAppTheme`, `PaneContextMenuAction`, `PaneBinding` (a `Binding` minus the ids the app stamps), `PaneSettings*`, `PaneLaunch*`, `PaneManifest`, `PaneRendererDescriptor`
+- **Types** — `PaneDescriptor`, `PaneComponentProps`, `PaneAppTheme`, `PaneContextMenuAction`, `PaneBinding` (a `Binding` minus the ids the app stamps), `PaneSettings*`, `PaneLaunch*`, `ExtensionManifest`, `PaneRendererDescriptor`
 
 Settings and launch schemas are plain data (`PaneSettingsSchema`, `PaneLaunchSchema`) so the host renders the dialogs; the pane only supplies fields and their `onChange` handlers.
 

@@ -15,6 +15,8 @@ pub struct AddonMeta {
     pub version: String,
     pub description: String,
     pub author: String,
+    /// Source repository declared in the addon manifest, if any.
+    pub repository: String,
     pub panes: Vec<AddonPaneInfo>,
 }
 
@@ -294,6 +296,7 @@ impl AddonManager {
                 version: entry.manifest.version.clone(),
                 description: entry.manifest.description.clone(),
                 author: entry.manifest.author.clone(),
+                repository: entry.manifest.repository.clone(),
                 panes: entry
                     .manifest
                     .pane

@@ -164,6 +164,10 @@ pub struct AddonManifest {
     pub description: String,
     #[serde(default)]
     pub author: String,
+    /// Source repository (e.g. `https://github.com/owner/repo`) from the addon
+    /// declaration; absent on older manifests.
+    #[serde(default)]
+    pub repository: String,
     #[serde(default)]
     pub homepage: String,
     #[serde(default)]

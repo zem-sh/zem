@@ -11,7 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
-} from '@/components/ui/dropdown-menu'
+} from '@zem-sh/pane'
 import { MenuItem } from '@/components/ui/menu-item'
 import { Button } from '@/components/ui/button'
 
@@ -44,7 +44,7 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between bg-muted mx-2 mt-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
+        'flex justify-between bg-muted m-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
@@ -66,7 +66,7 @@ export function PaneHeader({
           value={pane.icon ?? null}
           onSelect={(iconValue) => {
             if (viewer) return
-            updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => {})
+            updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => { })
           }}
         >
           <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>

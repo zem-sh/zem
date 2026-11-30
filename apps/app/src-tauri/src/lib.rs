@@ -14,8 +14,25 @@ use tauri::Manager;
 
 /// Reinstall the core pane extension from GitHub (invoked by the UI).
 #[tauri::command(async)]
-fn install_core_extension() -> Result<(), String> {
-    extension_install::install()
+fn install_core_extension() -> Result<extension_install::InstalledExtension, String> {
+    extension_install::install_core()
+}
+
+/// Install (or update) an extension from a GitHub release, `owner/repo` with an
+/// optional explicit tag. The extension id comes from the release's
+/// `extension-manifest.toml`.
+#[tauri::command(async)]
+fn install_extension(
+    source: String,
+    tag: Option<String>,
+) -> Result<extension_install::InstalledExtension, String> {
+    extension_install::install_source(&source, tag.as_deref())
+}
+
+/// Remove an installed extension from `~/.zem/extensions`.
+#[tauri::command(async)]
+fn uninstall_extension(extension_id: String) -> Result<(), String> {
+    extension_install::uninstall(&extension_id)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -47,6 +64,8 @@ pub fn run() {
             desktop::open_server_log,
             desktop::open_server_dir,
             install_core_extension,
+            install_extension,
+            uninstall_extension,
             home_dir,
             list_directory,
             open_path,

@@ -214,6 +214,8 @@ export interface AddonMeta {
   version: string
   description: string
   author: string
+  /** Source repository declared in the addon manifest (e.g. a github.com URL). */
+  repository?: string
   panes: AddonPaneRef[]
   /** The addon the server treats as built-in core; cannot be removed. */
   is_core: boolean

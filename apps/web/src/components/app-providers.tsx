@@ -7,7 +7,6 @@ import { PaneProvider } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { SessionsProvider } from './sessions-provider'
 import { ToastProvider } from './toast-provider'
-import { useAutoInstallPanes } from '@/hooks/use-auto-install-panes'
 import { useEventsWatcher, setQueryClient } from '@/lib/queries'
 import { useConnectionStore } from '@/store/connection-store'
 import { useDesktopStore } from '@/store/desktop-store'
@@ -38,7 +37,6 @@ function EventsWatcher() {
   // watcher above runs with no explicit id and drives global UI state).
   const connectedServerIds = useConnectionStore(s => s.connectedServerIds)
   const activeServerId = useConnectionStore(s => s.activeServerId)
-  useAutoInstallPanes()
   const refreshDesktop = useDesktopStore(s => s.refresh)
   useEffect(() => {
     if (isTauri()) void refreshDesktop()

@@ -1,5 +1,28 @@
 use crate::builders::Addon;
 
+#[cfg(test)]
+mod tests {
+    use super::generate_manifest;
+    use crate::builders::Addon;
+
+    #[test]
+    fn repository_is_written_when_set() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .repository("https://github.com/zem-sh/base"),
+        );
+        assert!(toml.contains("repository       = \"https://github.com/zem-sh/base\""));
+    }
+
+    #[test]
+    fn repository_line_is_omitted_when_unset() {
+        let toml = generate_manifest(&Addon::new().id("sh.zem.base").name("base"));
+        assert!(!toml.contains("repository"));
+    }
+}
+
 fn toml_string(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -31,16 +54,27 @@ pub fn generate_manifest(addon: &Addon) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     let mut toml = format!(
-        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\nauthor           = \"{}\"\nmin_zem_version = \"{}\"\nmin_zem_protocol_version = {}\nplatforms        = [{}]\n",
+        "id               = \"{}\"\nname             = \"{}\"\nversion          = \"{}\"\ndescription      = \"{}\"\n",
         toml_string(&addon.id),
         toml_string(&addon.name),
         toml_string(&addon.version),
         toml_string(&addon.description),
-        toml_string(&addon.author),
+    );
+    if !addon.author.is_empty() {
+        toml.push_str(&format!("author           = \"{}\"\n", toml_string(&addon.author)));
+    }
+    if !addon.repository.is_empty() {
+        toml.push_str(&format!(
+            "repository       = \"{}\"\n",
+            toml_string(&addon.repository)
+        ));
+    }
+    toml.push_str(&format!(
+        "min_zem_version = \"{}\"\nmin_zem_protocol_version = {}\nplatforms        = [{}]\n",
         toml_string(&addon.min_zem_version),
         addon.min_zem_protocol_version,
         platforms,
-    );
+    ));
     if !addon.required_zem_capabilities.is_empty() {
         let capabilities = addon
             .required_zem_capabilities

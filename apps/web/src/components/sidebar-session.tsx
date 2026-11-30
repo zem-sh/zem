@@ -459,7 +459,7 @@ function SessionItem({
         <Accordion
           title={
             <div className='relative px-1 justify-between w-full flex items-center text-foreground  min-w-0'>
-              <div className='flex items-center gap-2 py-2'>
+              <div className='flex items-center gap-2 py-3'>
                 <IconPicker
                   value={session.icon}
                   onSelect={(iconValue) => updateSession(session.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}

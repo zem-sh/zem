@@ -20,20 +20,15 @@ import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, type TreeSession } from '@/lib/queries'
-import { SessionsBody } from './sidebar-session'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
 import { PinnedBody } from './sidebar-pinned'
 import { useDesktopStore } from '@/store/desktop-store'
-import { ScrollFade } from './scroll-fade'
-import { useLayoutStore } from '@/store/layout-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
-import { addonApi } from '@/lib/api'
-import { useQuery } from '@tanstack/react-query'
 import { useCollectionStore } from '@/store/collection-store'
-import { useConnectionStore } from '@/store/connection-store'
 import { CreateMenu, NotificationPopover, ServersMenu } from './popover'
 import { SidebarServers } from './sidebar-servers'
+import { Button } from './ui/button'
 
 export type PinnedPane = CollectionPane
 
@@ -250,15 +245,16 @@ export function AppSidebar() {
         <SidebarSections sections={sections} />
       </SidebarContent>
 
-      <SidebarFooter className='flex-row justify-between items-center text-muted-foreground '>
-        <SidebarMenuButton
+      <SidebarFooter className='flex-row justify-between items-center text-muted-foreground'>
+        <Button
           data-flash
           data-flash-label="Settings"
+          variant='ghost'
+          size='icon-sm'
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
         >
           <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} className='size-4' />
-          <span>Settings</span>
-        </SidebarMenuButton>
+        </Button>
         <ServersMenu />
       </SidebarFooter>
     </Sidebar>

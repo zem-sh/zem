@@ -1,13 +1,49 @@
-import { GHOSTTY_VERSION } from '@zem-sh/terminal'
+import { Button } from '@/components/ui/button'
+import { useSettingsStore } from '@/store/settings-store'
 
 export function AboutSettings() {
+  const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
+
+  const showOnboarding = () => {
+    setSettingsOpen(false)
+    window.dispatchEvent(new CustomEvent('show-onboarding'))
+  }
+
   return (
-    <div className="space-y-3">
-      <h2 className="text-lg font-semibold mb-4">About</h2>
-      <div className="text-sm text-muted-foreground space-y-1">
-        <p>zem v0.1.0</p>
-        <p>Ghostty {GHOSTTY_VERSION}</p>
+    <div className="flex min-h-full flex-col items-center justify-center px-6 py-10 text-center">
+      <img
+        src="/icon-192.png"
+        alt="ZeM app icon"
+        width={80}
+        height={80}
+        className="size-20 object-contain"
+      />
+      <h2 className="mt-5 text-2xl font-semibold tracking-tight">ZeM</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Version 0.1.0</p>
+      <p className="mt-4 text-sm text-muted-foreground">
+        Your workspace, pane by pane.
+      </p>
+      <div className="mt-6 flex items-center gap-5 text-xs">
+        <a
+          href="https://zem.sh"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-ring"
+        >
+          zem.sh
+        </a>
+        <a
+          href="https://github.com/zem-sh/zem"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-ring"
+        >
+          GitHub
+        </a>
       </div>
+      <Button type="button" variant="outline" className="mt-6" onClick={showOnboarding}>
+        Show onboarding
+      </Button>
     </div>
   )
 }

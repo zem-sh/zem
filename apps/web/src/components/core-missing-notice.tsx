@@ -3,7 +3,7 @@ import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, RefreshCwIcon, TriangleAlertIcon } from '@hugeicons/core-free-icons'
 import { usePaneStatusStore } from '@/store/pane-status-store'
-import { canInstallCoreExtension } from '@/lib/platform'
+import { canManageExtensions } from '@/lib/platform'
 import { retryCorePaneSystem, installCoreExtensionAndReload } from '@/lib/pane-setup'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
@@ -25,7 +25,7 @@ export function CoreMissingNotice() {
   if (!addonMissing && !extensionMissing) return null
 
   const busy = installing || retrying
-  const installable = canInstallCoreExtension()
+  const installable = canManageExtensions()
 
   const handleRetry = async () => {
     setRetrying(true)

@@ -58,12 +58,14 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
         <PopoverTrigger
           render={
             trigger ?? (
-              <span
-                className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground"
-                title="Servers"
+              <Button
+                data-flash
+                data-flash-label="Settings"
+                variant='ghost'
+                size='icon-sm'
               >
-                <Icon icon={ServerIcon} size='xl' />
-              </span>
+                <HugeiconsIcon icon={ServerIcon} strokeWidth={2.5} className='size-4' />
+              </Button>
             )
           }
         />

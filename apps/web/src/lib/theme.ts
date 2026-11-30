@@ -39,7 +39,7 @@ export const themes: ThemeDefinition[] = [
       dark: {
         '--background': 'hsl(0, 0%, 0%)',
         '--foreground': 'hsl(0deg 0% 100%)',
-        '--card': 'hsl(0, 0%, 9%)',
+        '--card': 'hsl(0, 0%, 14%)',
         '--card-foreground': 'hsl(0deg 0% 98%)',
         '--popover': 'hsl(0, 0%, 12%)',
         '--popover-foreground': 'hsl(0deg 0% 98%)',

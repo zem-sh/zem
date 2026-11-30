@@ -17,10 +17,10 @@ export function PaneWelcome({ ref, title, description, actions, error, innerClas
   return (
     <div ref={ref} data-slot="pane-welcome" className={cn('h-full overflow-y-auto outline-none', className)} tabIndex={-1} {...props}>
       <div className={cn('flex w-full max-w-md mx-auto flex-col gap-5 px-5 py-8 sm:px-6', innerClassName)}>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-          <div className="min-w-0 space-y-1">
+        <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+          <div className="min-w-0 flex-1 space-y-1">
             <h2 className="text-sm font-semibold leading-tight tracking-tight">{title}</h2>
-            {description && <p className="whitespace-nowrap text-xs leading-relaxed text-muted-foreground">{description}</p>}
+            {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>

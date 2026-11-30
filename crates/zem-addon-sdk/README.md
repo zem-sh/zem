@@ -33,6 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .version("1.0.0")
         .description("A minimal zem addon")
         .author("you")
+        .repository("https://github.com/you/hello")
         .pane(
             Pane::new("hello")
                 .icon("nerd:hand-wave")

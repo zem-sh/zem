@@ -12,7 +12,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu'
+} from '@zem-sh/pane'
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
 import { cn } from '@/lib/utils'

@@ -21,6 +21,7 @@ interface TreeNodeProps<T extends TreeEntry> {
   onSelect?: (entry: T) => void
   onActivate?: (entry: T) => void
   onToggle?: (entry: T, expanded: boolean) => void
+  expandOnClick?: boolean
   renderRowStart?: (entry: T, expanded: boolean) => ReactNode
   renderRowEnd?: (entry: T, expanded: boolean) => ReactNode
   rowClassName?: (entry: T, expanded: boolean) => string | undefined
@@ -59,6 +60,7 @@ export function TreeNode<T extends TreeEntry>({
   onSelect,
   onActivate,
   onToggle,
+  expandOnClick = false,
   renderRowStart,
   renderRowEnd,
   rowClassName,
@@ -100,7 +102,8 @@ export function TreeNode<T extends TreeEntry>({
   const selected = isSelected?.(entry) ?? false
   const handleRowClick = () => {
     onSelect?.(entry)
-    onActivate?.(entry)
+    if (entry.isDir && expandOnClick) toggle()
+    else onActivate?.(entry)
   }
 
   return (
@@ -155,6 +158,7 @@ export function TreeNode<T extends TreeEntry>({
                 onSelect={onSelect}
                 onActivate={onActivate}
                 onToggle={onToggle}
+                expandOnClick={expandOnClick}
                 renderRowStart={renderRowStart}
                 renderRowEnd={renderRowEnd}
                 rowClassName={rowClassName}

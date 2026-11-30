@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { Icon, type IconProps } from '@zem-sh/pane'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -8,6 +9,7 @@ import { cn } from '@/lib/utils'
 export interface DialogNavItem {
   value: string
   label: string
+  icon?: IconProps['icon']
   section?: string
 }
 
@@ -68,7 +70,7 @@ export function DialogLayout({
             aria-label={`${title} sections`}
             className={cn(
               'flex min-h-0 gap-1 scrollbar-none',
-              isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-1',
+              isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-2 space-y-1',
             )}
           >
             {navItems.map((item, index) => {
@@ -89,12 +91,14 @@ export function DialogLayout({
                     onClick={() => onTabChange(item.value)}
                     aria-current={activeTab === item.value ? 'page' : undefined}
                     className={cn(
-                      'shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer',
+                      'shrink-0 whitespace-nowrap rounded-lg p-2.5 text-left text-xs transition-colors cursor-pointer',
+                      item.icon && 'flex items-center gap-2',
                       activeTab === item.value
                         ? 'text-foreground font-medium bg-foreground/5'
                         : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
                     )}
                   >
+                    {item.icon && <Icon icon={item.icon} size="lg" className="shrink-0" aria-hidden="true" />}
                     {item.label}
                   </button>
                 </Fragment>

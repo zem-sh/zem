@@ -683,7 +683,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex border-t p-1 mt-2 border-border flex-col gap-2 ", className)}
+      className={cn("flex p-1 border-t mt-2 border-border flex-col gap-2 ", className)}
       {...props}
     />
   )

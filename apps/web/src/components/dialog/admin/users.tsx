@@ -12,7 +12,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@zem-sh/pane'
 import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import {

@@ -143,7 +143,7 @@ Operations are dispatched to the addon with `pane_id`, `workspace_id` and a reso
 
 ### Client-side extensions
 
-Pane renderers are **client-side extensions** — JavaScript bundles (plus optional assets) declared in a `pane-manifest.toml`. They are **not** an addon/API concern: the host that serves the web app exposes the extensions directory (`~/.zem/extensions/<id>/…`) to the client, and the client loads the bundle from there. In dev the Vite gateway serves that directory under `/__zem/extensions/`; the Tauri desktop shell serves it over its own protocol. The core panes come from the `sh.zem.base` extension, installed alongside the addon.
+Pane renderers are **client-side extensions** — JavaScript bundles (plus optional assets) declared in a `extension-manifest.toml`. They are **not** an addon/API concern: the host that serves the web app exposes the extensions directory (`~/.zem/extensions/<id>/…`) to the client, and the client loads the bundle from there. In dev the Vite gateway serves that directory under `/__zem/extensions/`; the Tauri desktop shell serves it over its own protocol. The core panes come from the `sh.zem.base` extension, installed alongside the addon.
 
 Because the server only declares panes and the host only serves them, the two can go missing independently. When the active server expects the core panes but the workspace cannot render them — the server has no core addon, or the host has no core extension — the app shows a notice with a **Retry** action (plus **Install extension** in the desktop app) instead of an empty workspace.
 

@@ -1,14 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Layers01Icon, Settings01Icon, Task01Icon, VariableIcon } from '@hugeicons/core-free-icons'
+import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { TasksTab } from './tasks'
 import { EnvVarsTab } from './env'
 import { EnvironmentsTab } from './environments'
 import { DirectoryTab } from './directory'
 import { AppearanceTab } from './appearance'
 import { useLayoutStore } from '@/store/layout-store'
-import { useIsMobile } from '@/hooks/use-mobile'
-import { TrafficLights } from '@/components/traffic-lights'
-import { cn } from '@/lib/utils'
 import { invalidateQueries } from '@/lib/queries'
 import { sessionApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
@@ -37,11 +35,11 @@ interface SessionSettingsDialogProps {
   sessionName: string
 }
 
-const settingsNav = [
-  { value: 'general', label: 'General' },
-  { value: 'tasks', label: 'Tasks' },
-  { value: 'environments', label: 'Environments' },
-  { value: 'variables', label: 'Variables' },
+const settingsNav: DialogNavItem[] = [
+  { value: 'general', label: 'General', icon: Settings01Icon },
+  { value: 'tasks', label: 'Tasks', icon: Task01Icon },
+  { value: 'environments', label: 'Environments', icon: Layers01Icon },
+  { value: 'variables', label: 'Variables', icon: VariableIcon },
 ]
 
 export function SessionSettingsDialog({
@@ -260,98 +258,58 @@ export function SessionSettingsDialog({
     }
   }
 
-  const isMobile = useIsMobile()
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className={cn(
-          'w-full h-[calc(var(--app-vh)_-_1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
-          // Direction comes from the app breakpoint, not a `sm:` variant: the
-          // popup base sets `flex-col`, so a media override of the same
-          // property would depend on utility emit order to win.
-          isMobile
-            ? 'flex-col !top-0 !left-0 !h-[var(--app-vh)] !w-[var(--app-vw)] !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
-            : 'flex-row sm:max-w-6xl sm:h-[calc(60vh/var(--app-zoom))]',
-        )}
-      >
-        <DialogTitle className="sr-only">Session Settings — {sessionName}</DialogTitle>
-        <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
-          <div className={cn(
-            'flex items-center border-b border-border py-3 pl-3 pr-10',
-            !isMobile && 'sm:py-4 sm:pr-3',
-          )}>
-            {/* The mobile dialog is edge-to-edge, so it passes under the native
-                window buttons; reserve their area with the shared spacer. */}
-            {isMobile && <TrafficLights />}
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold text-foreground truncate">{sessionName}</h2>
-              <span className="text-[10px] text-muted-foreground">Session Settings</span>
-            </div>
-          </div>
-          <nav className={cn(
-            'flex min-h-0 gap-1 scrollbar-none',
-            isMobile ? 'flex-row overflow-x-auto overscroll-x-contain p-1 touch-pan-x' : 'flex-1 flex-col overflow-y-auto px-1',
-          )}>
-          {settingsNav.map(item => (
-            <button
-              key={item.value}
-              onClick={() => setTab(item.value)}
-              className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs transition-colors cursor-pointer ${tab === item.value
-                ? 'text-foreground font-medium'
-                : 'text-muted-foreground hover:text-foreground'
-                }`}
-            >
-              {item.label}
-            </button>
-          ))}
-          </nav>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto scrollbar-none">
-          {tab === 'general' && (
-            <>
-              <AppearanceTab sessionId={sessionId} currentColor={sessionColor} onColorChange={setSessionColor} />
-              <DirectoryTab sessionId={sessionId} currentCwd={sessionCwd} resolvedCwd={sessionResolvedCwd} onResolvedCwdChange={setSessionResolvedCwd} />
-            </>
-          )}
-          {tab === 'tasks' && (
-            <TasksTab
-              tasks={tasks}
-              loading={loadingTasks}
-              onAdd={addTask}
-              onRemove={removeTask}
-              onSave={saveTask}
-              onRun={runTask}
-            />
-          )}
-          {tab === 'environments' && (
-            <EnvironmentsTab
-              environments={environments}
-              activeEnvironmentId={currentSession?.activeEnvironmentId ?? null}
-              loading={loadingEnvironments}
-              onAdd={addEnvironment}
-              onDelete={deleteEnvironment}
-              onSetActive={setActiveEnvironment}
-            />
-          )}
-          {tab === 'variables' && (
-            environments.length > 0 ? (
-                <EnvVarsTab
-                  vars={envVars}
-                  loading={loadingEnv}
-                  onAdd={addEnvVar}
-                  onUpdate={updateEnvVar}
-                  onRemove={removeEnvVar}
-                  onSave={saveEnvVar}
-                  environment={selectedEnvName}
-                  environments={environments.map(env => env.name)}
-                />
-              ) : (
-                <p className="text-xs text-muted-foreground p-2">Create an environment first.</p>
-              )
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={sessionName}
+      subtitle="Session Settings"
+      navItems={settingsNav}
+      activeTab={tab}
+      onTabChange={setTab}
+    >
+      {tab === 'general' && (
+        <>
+          <AppearanceTab sessionId={sessionId} currentColor={sessionColor} onColorChange={setSessionColor} />
+          <DirectoryTab sessionId={sessionId} currentCwd={sessionCwd} resolvedCwd={sessionResolvedCwd} onResolvedCwdChange={setSessionResolvedCwd} />
+        </>
+      )}
+      {tab === 'tasks' && (
+        <TasksTab
+          tasks={tasks}
+          loading={loadingTasks}
+          onAdd={addTask}
+          onRemove={removeTask}
+          onSave={saveTask}
+          onRun={runTask}
+        />
+      )}
+      {tab === 'environments' && (
+        <EnvironmentsTab
+          environments={environments}
+          activeEnvironmentId={currentSession?.activeEnvironmentId ?? null}
+          loading={loadingEnvironments}
+          onAdd={addEnvironment}
+          onDelete={deleteEnvironment}
+          onSetActive={setActiveEnvironment}
+        />
+      )}
+      {tab === 'variables' && (
+        environments.length > 0 ? (
+          <EnvVarsTab
+            vars={envVars}
+            loading={loadingEnv}
+            onAdd={addEnvVar}
+            onUpdate={updateEnvVar}
+            onRemove={removeEnvVar}
+            onSave={saveEnvVar}
+            environment={selectedEnvName}
+            environments={environments.map(env => env.name)}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground p-2">Create an environment first.</p>
+        )
+      )}
+    </DialogLayout>
   )
 }

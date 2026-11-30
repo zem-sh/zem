@@ -171,7 +171,7 @@ export default function PanesPage() {
           >
             <FeatureList
               items={[
-                'JavaScript pane bundles (plus optional CSS) declared in a pane-manifest.toml.',
+                'JavaScript pane bundles (plus optional CSS) declared in an extension-manifest.toml.',
                 'Install from npm (via esm.sh) or GitHub.',
                 'Served by the server so every client gets them without local setup.',
               ]}

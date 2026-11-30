@@ -7,7 +7,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@zem-sh/pane'
 import { MenuItem, MenuSub } from '@/components/ui/menu-item'
 import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'

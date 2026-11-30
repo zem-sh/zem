@@ -14,7 +14,7 @@ import {
   menuRowClass,
   menuSeparatorClass,
   menuShortcutClass,
-} from './menu-styles'
+} from '@zem-sh/pane'
 
 /** Binding id → formatted shortcut, resolved once per registry snapshot. */
 type ShortcutMap = Map<string, string>

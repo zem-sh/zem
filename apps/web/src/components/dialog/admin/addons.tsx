@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
+import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -24,7 +24,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@zem-sh/pane'
 import {
   Dialog,
   DialogContent,
@@ -322,6 +322,20 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                   <>
                     <span className="text-muted-foreground">·</span>
                     <span className="text-[11px] text-muted-foreground">by {addon.author}</span>
+                  </>
+                )}
+                {(addon.repository ?? addon.source_url) && (
+                  <>
+                    <span className="text-muted-foreground">·</span>
+                    <a
+                      href={addon.repository ?? addon.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <Icon icon={GithubIcon} size="xs" />
+                      {(addon.repository ?? addon.source_url)!.replace(/^https:\/\/(www\.)?/, '')}
+                    </a>
                   </>
                 )}
               </div>

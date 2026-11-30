@@ -24,12 +24,7 @@ dist-ssr
 *.sln
 *.sw?
 
-
-
-.mimocode
-.mimocode-project-id
-# Freebuff's local project state
-/.freebuff/
+.agents
 
 # TypeScript incremental build cache (docs, docs-ai, …)
 *.tsbuildinfo
