@@ -129,7 +129,7 @@ function TasksTab() {
                 <div className="text-sm font-medium">{task.name}</div>
                 <div className="text-xs text-muted-foreground truncate">{task.script.split('\n')[0]}</div>
                 {task.description && (
-                  <div className="text-xs text-muted-foreground/70">{task.description}</div>
+                  <div className="text-xs text-muted-foreground">{task.description}</div>
                 )}
               </div>
               <button
@@ -144,7 +144,7 @@ function TasksTab() {
         </div>
       )}
       {result && (
-        <div className={`p-3 rounded-lg text-xs font-mono ${result.exitCode === 0 ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'}`}>
+        <div className={`p-3 rounded-lg text-xs font-mono ${result.exitCode === 0 ? 'bg-green-500/10 text-green-800 dark:text-green-400' : 'bg-red-500/10 text-red-700 dark:text-red-400'}`}>
           <div className="font-semibold mb-1">{result.name} (exit {result.exitCode})</div>
           <pre className="whitespace-pre-wrap max-h-32 overflow-auto">{result.output}</pre>
         </div>

@@ -60,7 +60,8 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
             trigger ?? (
               <Button
                 data-flash
-                data-flash-label="Settings"
+                data-flash-label="Servers"
+                aria-label="Servers"
                 variant='ghost'
                 size='icon-sm'
               >
@@ -145,8 +146,9 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                     <span
                       className={cn(
                         'size-2 shrink-0 mx-2 rounded-full transition-colors',
-                        isConnected ? 'bg-emerald-500' : 'bg-muted-foreground/30',
+                        isConnected ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-muted-foreground/30',
                       )}
+                      role="img"
                       aria-label={isConnected ? 'Connected' : 'Disconnected'}
                       title={isConnected ? 'Connected' : 'Disconnected'}
                     />

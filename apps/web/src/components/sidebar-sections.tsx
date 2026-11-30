@@ -77,6 +77,7 @@ function SectionHeader({ section }: { section: SidebarSection }) {
     <button
       type="button"
       onClick={section.onToggle}
+      aria-expanded={section.open}
       className={cn(rowClass, 'max-h-8 cursor-pointer gap-1 hover:text-sidebar-foreground')}
     >
       <span className="flex min-w-0 flex-1 items-center gap-1 text-left">

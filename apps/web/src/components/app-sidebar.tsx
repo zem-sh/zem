@@ -185,7 +185,7 @@ export function AppSidebar() {
         onToggle: () => toggleCollection(groupIdx, !open),
         label: <span className="truncate">{col.name}</span>,
         trailing: (
-          <span className="shrink-0 text-xs text-muted-foreground/70">{panes.length}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{panes.length}</span>
         ),
         body: (
           <CollectionBody
@@ -224,8 +224,9 @@ export function AppSidebar() {
         </div>
 
 
-        <div
-          className="bg-foreground/5 mx-2  justify-between flex rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+        <button
+          type="button"
+          className="bg-foreground/5 mx-2 justify-between flex w-[calc(100%-1rem)] rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
           data-flash
           data-flash-action="click"
           data-flash-label="Search"
@@ -236,7 +237,7 @@ export function AppSidebar() {
             <span>Search</span>
           </div>
           <ShortcutHint bindingId="global:command-palette" />
-        </div>
+        </button>
       </SidebarHeader>
 
       <SidebarContent>
@@ -249,6 +250,7 @@ export function AppSidebar() {
         <Button
           data-flash
           data-flash-label="Settings"
+          aria-label="Settings"
           variant='ghost'
           size='icon-sm'
           onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}

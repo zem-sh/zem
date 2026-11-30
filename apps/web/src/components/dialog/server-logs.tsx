@@ -20,11 +20,11 @@ interface LogEntry {
 }
 
 const LEVEL_COLORS: Record<string, string> = {
-  INFO: 'text-blue-400',
-  WARN: 'text-yellow-400',
-  ERROR: 'text-red-400',
-  DEBUG: 'text-gray-400',
-  TRACE: 'text-gray-500',
+  INFO: 'text-blue-700 dark:text-blue-400',
+  WARN: 'text-yellow-800 dark:text-yellow-400',
+  ERROR: 'text-red-700 dark:text-red-400',
+  DEBUG: 'text-muted-foreground',
+  TRACE: 'text-muted-foreground',
 }
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -212,7 +212,7 @@ export function ServerLogs() {
               onClick={() => toggleLevel(level)}
               className={`h-8 px-2 text-[10px] rounded-md border transition-colors cursor-pointer ${levelFilter.size === 0 || levelFilter.has(level)
                 ? 'bg-muted border-border text-foreground'
-                : 'bg-transparent border-transparent text-muted-foreground/50'
+                : 'bg-transparent border-transparent text-muted-foreground'
                 }`}
             >
               {level}
@@ -226,7 +226,7 @@ export function ServerLogs() {
               onClick={() => toggleSource(source)}
               className={`h-8 px-2 text-[10px] rounded-md border transition-colors cursor-pointer ${sourceFilter.size === 0 || sourceFilter.has(source)
                 ? 'bg-muted border-border text-foreground'
-                : 'bg-transparent border-transparent text-muted-foreground/50'
+                : 'bg-transparent border-transparent text-muted-foreground'
                 }`}
             >
               {source}
@@ -266,7 +266,7 @@ export function ServerLogs() {
                 <span className="text-foreground break-all">
                   {log.message}
                   {log.fields && log.fields.length > 0 && (
-                    <span className="text-muted-foreground/70 ml-1">
+                    <span className="text-muted-foreground ml-1">
                       {'{ '}
                       {log.fields.map((f, fi) => (
                         <span key={f.name}>
@@ -286,11 +286,11 @@ export function ServerLogs() {
       </div>
 
       <div className="flex items-center gap-2 text-[10px] text-muted-foreground  shrink-0">
-        <span className={`size-1.5 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
+        <span className={`size-1.5 rounded-full ${connected ? 'bg-green-600 dark:bg-green-400' : 'bg-red-600 dark:bg-red-400'}`} />
         <span>{connected ? 'Connected' : 'Disconnected'}</span>
         <span>·</span>
         <span>{filteredLogs.length} entries</span>
-        {paused && <span className="text-yellow-500">· Paused</span>}
+        {paused && <span className="text-yellow-800 dark:text-yellow-400">· Paused</span>}
         <span className="ml-auto">
           <Select value={currentLevel} onValueChange={handleLevelChange} disabled={changingLevel}>
             <SelectTrigger className="w-24 h-6 text-[10px]">

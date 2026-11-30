@@ -1250,7 +1250,7 @@ function CommandPaletteContent({
           title: (
             <span className="flex items-center gap-2">
               <span>{paneTitle}</span>
-              <span className="text-muted-foreground/50 text-[10px] tabular-nums font-mono">#{pane.id}</span>
+              <span className="text-muted-foreground text-[10px] tabular-nums font-mono">#{pane.id}</span>
               {isFocused && (
                 <span className="text-[10px] bg-accent text-accent-foreground px-1 rounded">active</span>
               )}
@@ -1374,7 +1374,7 @@ function CommandPaletteContent({
                             <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground">
                               <span className="truncate">{item.title}</span>
                             </span>
-                            <span className="truncate text-muted-foreground/70 text-xs">
+                            <span className="truncate text-muted-foreground text-xs">
                               {item.description}
                             </span>
                           </span>

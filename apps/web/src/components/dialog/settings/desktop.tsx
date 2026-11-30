@@ -109,7 +109,7 @@ export function DesktopSettings() {
           <span
             className={cn(
               'size-2 rounded-full',
-              server?.running ? 'bg-green-500' : 'bg-muted-foreground/40',
+              server?.running ? 'bg-green-600 dark:bg-green-400' : 'bg-muted-foreground/40',
             )}
           />
         </DialogRow>

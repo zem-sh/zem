@@ -109,7 +109,7 @@ function ExtensionStatus() {
           <div
             className={cn(
               'flex size-8 items-center justify-center rounded-full',
-              status === 'ok' ? 'bg-green-500/15 text-green-500' : 'bg-muted text-muted-foreground',
+              status === 'ok' ? 'bg-green-500/15 text-green-800 dark:text-green-400' : 'bg-muted text-muted-foreground',
             )}
           >
             {status === 'ok' ? <Icon icon={CheckIcon} /> : <Icon icon={Download01Icon} />}
@@ -297,6 +297,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       <button
                         key={option.id}
                         onClick={() => selectPreset(option.id)}
+                        aria-pressed={profile === option.id}
                         className={cn(
                           'rounded-xl border p-3 text-left transition-colors',
                           profile === option.id
@@ -306,7 +307,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium">{option.label}</span>
-                          {profile === option.id && <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-500" />}
+                          {profile === option.id && <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />}
                         </div>
                         <div className="mt-1 text-[11px] leading-snug text-muted-foreground">
                           {option.description}

@@ -195,7 +195,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
               >
                 <span className="truncate">{remote.serve_url}</span>
                 {copied === 'url' ? (
-                  <HugeiconsIcon icon={CheckIcon} className="size-3 shrink-0 text-green-500" />
+                  <HugeiconsIcon icon={CheckIcon} className="size-3 shrink-0 text-green-800 dark:text-green-400" />
                 ) : (
                   <HugeiconsIcon icon={CopyIcon} className="size-3 shrink-0 text-muted-foreground" />
                 )}
@@ -216,7 +216,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
       {/* ── A code that was just minted ───────────────────────────────────── */}
       {newCode && (
         <div className="mx-2 mb-2 rounded-lg border border-green-500/30 bg-green-500/10 p-3">
-          <div className="text-[11px] font-medium text-green-500">
+          <div className="text-[11px] font-medium text-green-800 dark:text-green-400">
             Pairing code — shown once
           </div>
           <div className="mt-1.5 flex items-center gap-2">
@@ -225,7 +225,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
             </code>
             <Button variant="ghost" size="icon-sm" onClick={() => copy(newCode.code, 'code')}>
               {copied === 'code' ? (
-                <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-500" />
+                <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />
               ) : (
                 <HugeiconsIcon icon={CopyIcon} className="size-3.5" />
               )}
@@ -294,7 +294,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
             <div className="flex items-center gap-3 px-2 py-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-medium">{identity.login}</div>
-                <div className="text-[10px] text-amber-500">
+                <div className="text-[10px] text-amber-800 dark:text-amber-400">
                   Requested access{identity.last_seen_at ? ` · ${identity.last_seen_at.slice(0, 16)}Z` : ''}
                 </div>
               </div>

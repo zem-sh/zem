@@ -230,7 +230,7 @@ export function KeybindingsSettings() {
       </div>
       {conflicts.length > 0 && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
-          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold text-red-400 mb-1.5">
+          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700 dark:text-red-400 mb-1.5">
             <Icon icon={TriangleAlertIcon} size="md" />
             {conflicts.length} conflicting shortcut{conflicts.length === 1 ? '' : 's'}
           </h3>
@@ -241,9 +241,9 @@ export function KeybindingsSettings() {
               return (
                 <li key={i} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span className="text-foreground">{a}</span>
-                  <span className="text-muted-foreground/60">clashes with</span>
+                  <span className="text-muted-foreground">clashes with</span>
                   <span className="text-foreground">{b}</span>
-                  <span className="text-muted-foreground/60">on</span>
+                  <span className="text-muted-foreground">on</span>
                   <div className="bg-background/60 px-1.5 py-0.5 rounded border border-border/40">
                     <KbdGroup>
                       {c.keys.map((chord, j) => (

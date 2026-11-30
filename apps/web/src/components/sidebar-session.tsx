@@ -27,16 +27,24 @@ import { Classic } from '@/components/loading-ui/classic'
 
 function paneStatusColor(status: string) {
   switch (status) {
-    case 'running': return 'text-green-500'
+    case 'running': return 'text-green-800 dark:text-green-400'
     // Agent waiting for user input (permission prompt, etc.).
-    case 'blocked': return 'text-amber-500'
+    case 'blocked': return 'text-amber-800 dark:text-amber-400'
     // Completed work that has not been checked yet.
-    case 'done': return 'text-violet-500'
-    case 'working': return 'text-yellow-500'
-    case 'success': return 'text-blue-500'
-    case 'error': return 'text-red-500'
-    default: return 'text-muted-foreground/40'
+    case 'done': return 'text-violet-700 dark:text-violet-400'
+    case 'working': return 'text-yellow-800 dark:text-yellow-400'
+    case 'success': return 'text-blue-700 dark:text-blue-400'
+    case 'error': return 'text-red-700 dark:text-red-400'
+    default: return 'text-muted-foreground'
   }
+}
+
+/** Screen-reader text for the status dot, which has no visible label. */
+export const PANE_STATUS_LABEL: Partial<Record<string, string>> = {
+  running: 'Running',
+  working: 'Working',
+  success: 'Success',
+  error: 'Error',
 }
 
 /**
@@ -51,7 +59,7 @@ export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
   if (!agent.message) return null
   return (
     <div className="mt-0.5 flex min-w-0 items-center pl-6 text-[10px] leading-none">
-      <span className="truncate text-muted-foreground/50" title={agent.message}>
+      <span className="truncate text-muted-foreground" title={agent.message}>
         {agent.message}
       </span>
     </div>
@@ -60,12 +68,12 @@ export function AgentStatusLine({ agent }: { agent: AgentInfo }) {
 
 export function paneDotColor(status: string) {
   switch (status) {
-    case 'running': return 'bg-green-500'
-    case 'working': return 'bg-yellow-500'
-    case 'blocked': return 'bg-amber-500'
-    case 'done': return 'bg-violet-500'
-    case 'success': return 'bg-blue-500'
-    case 'error': return 'bg-red-500'
+    case 'running': return 'bg-green-600 dark:bg-green-400'
+    case 'working': return 'bg-yellow-700 dark:bg-yellow-400'
+    case 'blocked': return 'bg-amber-600 dark:bg-amber-400'
+    case 'done': return 'bg-violet-600 dark:bg-violet-400'
+    case 'success': return 'bg-blue-600 dark:bg-blue-400'
+    case 'error': return 'bg-red-600 dark:bg-red-400'
     default: return 'bg-muted-foreground/40'
   }
 }
@@ -149,7 +157,7 @@ export function PaneItem({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="truncate">{title}</span>
                 {pane.pinned && (
-                  <Icon icon={PinIcon} size="sm" className="shrink-0 text-muted-foreground/50" />
+                  <Icon icon={PinIcon} size="sm" className="shrink-0 text-muted-foreground" />
                 )}
                 {showSessionName && sessionName && (
                   <span className="text-muted-foreground text-xs shrink-0">({sessionName})</span>
@@ -157,7 +165,7 @@ export function PaneItem({
               </div>
               {description && (
                 <div className="mt-0.5 flex min-w-0 items-center text-[10px] leading-none">
-                  <span className="truncate text-muted-foreground/50" title={description}>
+                  <span className="truncate text-muted-foreground" title={description}>
                     {description}
                   </span>
                 </div>
@@ -177,9 +185,13 @@ export function PaneItem({
                 onClose && 'group-hover/pane:opacity-0'
               )}>
                 {pane.status === 'working' ? (
-                  <Classic className="size-4 text-yellow-500" />
-                ) : (
-                  <span className={cn('size-1.5 rounded-full', paneDotColor(pane.status))} />
+                  <Classic className="size-4 text-yellow-800 dark:text-yellow-400" />
+                ) : pane.status !== 'idle' && (
+                  <span className={cn('size-1.5 rounded-full', paneDotColor(pane.status))}>
+                    {PANE_STATUS_LABEL[pane.status] && (
+                      <span className="sr-only">{PANE_STATUS_LABEL[pane.status]}</span>
+                    )}
+                  </span>
                 )}
               </div>
               {onClose && (
@@ -488,6 +500,8 @@ function SessionItem({
                   data-flash
                   data-flash-action="click"
                   data-flash-label={open ? `Collapse ${session.name}` : `Expand ${session.name}`}
+                  aria-label={open ? `Collapse ${session.name}` : `Expand ${session.name}`}
+                  aria-expanded={open}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
                   <HugeiconsIcon icon={ChevronRightIcon}
@@ -505,6 +519,7 @@ function SessionItem({
                   data-flash
                   data-flash-action="click"
                   data-flash-label={`Session menu: ${session.name}`}
+                  aria-label={`Session menu: ${session.name}`}
                   className="opacity-0  scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100  p-1 hover:text-foreground text-muted-foreground -mr-2"
                 >
                   <HugeiconsIcon icon={MoreHorizontalIcon} className='size-6' />

@@ -215,7 +215,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               <ScrollFade className="h-full space-y-0.5 p-1.5 pb-12">
                 {runs.length === 0 ? <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">No task history</div> : runs.map(run => (
                   <button key={run.id} type="button" onClick={() => { setSelectedRunDetails(null); setSelectedRunId(run.id) }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50">
-                    {run.status === 'running' ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <HugeiconsIcon icon={CheckIcon} className="size-3.5 shrink-0 text-emerald-500" /> : <HugeiconsIcon icon={Cancel01Icon} className="size-3.5 shrink-0 text-destructive" />}
+                    {run.status === 'running' ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <HugeiconsIcon icon={CheckIcon} className="size-3.5 shrink-0 text-emerald-800 dark:text-emerald-400" /> : <HugeiconsIcon icon={Cancel01Icon} className="size-3.5 shrink-0 text-destructive" />}
                     <span className="min-w-0 flex-1 truncate text-sm text-foreground">{run.task_name}</span>
                     <span className={cn('shrink-0 text-[10px]', run.status === 'running' ? 'text-primary' : 'text-muted-foreground')}>
                       {run.status === 'running' ? 'Running' : new Date(run.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -292,14 +292,14 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
 
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-1 text-[10px] text-muted-foreground" style={{ backgroundColor: 'var(--secondary)' }}>
             <span className="flex items-center gap-1.5">
-              <span className={cn('size-1.5 rounded-full', selectedRun?.status === 'running' ? 'animate-pulse bg-blue-400' : selectedRun?.status === 'success' ? 'bg-emerald-400' : 'bg-red-400')} />
+              <span className={cn('size-1.5 rounded-full', selectedRun?.status === 'running' ? 'animate-pulse bg-blue-600 dark:bg-blue-400' : selectedRun?.status === 'success' ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-red-600 dark:bg-red-400')} />
               {selectedRun?.status === 'running' ? 'Running' : selectedRun?.status === 'success' ? 'Completed successfully' : selectedRun ? 'Failed' : 'Loading run'}
             </span>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               {selectedRun && <>
                 <span>Run <span className="font-mono text-foreground">#{selectedRun.id}</span></span>
                 <span>Started <span className="text-foreground">{new Date(selectedRun.started_at).toLocaleString()}</span></span>
-                {selectedRun.exit_code !== null && <span>Exit <span className={selectedRun.exit_code === 0 ? 'font-mono text-emerald-400' : 'font-mono text-red-400'}>{selectedRun.exit_code}</span></span>}
+                {selectedRun.exit_code !== null && <span>Exit <span className={selectedRun.exit_code === 0 ? 'font-mono text-emerald-800 dark:text-emerald-400' : 'font-mono text-red-700 dark:text-red-400'}>{selectedRun.exit_code}</span></span>}
                 {selectedRun.duration_secs !== null && <span>Duration <span className="font-mono text-foreground">{selectedRun.duration_secs.toFixed(2)}s</span></span>}
               </>}
               <span>{selectedRun?.output ? `${selectedRun.output.split('\n').length} lines` : '0 lines'}</span>

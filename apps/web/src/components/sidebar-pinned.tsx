@@ -6,7 +6,7 @@ import type { CollectionPane } from './sidebar-collection'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { AgentPaneIcon, getPaneAgent } from './agent-icon'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { paneDotColor } from './sidebar-session'
+import { PANE_STATUS_LABEL, paneDotColor } from './sidebar-session'
 import { SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 
@@ -32,7 +32,8 @@ export function PinnedPaneItem({
   const title = resolvePaneTitle(pane)
   const agent = getPaneAgent(pane.extra)
   return (
-    <div
+    <button
+      type="button"
       data-pane-id={pane.id}
       data-flash
       data-flash-action="click"
@@ -50,11 +51,12 @@ export function PinnedPaneItem({
 
       </div>
       <span className="absolute bottom-2 right-2 size-1.5">
-        {pane.status === "idle"
-          ? <></>
-          : <span className={cn('block size-1.5 rounded-full', paneDotColor(pane.status))} />}
+        {pane.status !== "idle" && (
+          <span className={cn('block size-1.5 rounded-full', paneDotColor(pane.status))} />
+        )}
       </span>
-    </div>
+      {PANE_STATUS_LABEL[pane.status] && <span className="sr-only">{PANE_STATUS_LABEL[pane.status]}</span>}
+    </button>
   )
 }
 

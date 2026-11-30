@@ -165,24 +165,25 @@ export function Overview() {
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border/40 md:px-6">
         <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Overview</span>
-          <span className="hidden text-muted-foreground/60 sm:inline">·</span>
+          <span className="hidden text-muted-foreground sm:inline">·</span>
           <span className="hidden sm:inline">{sessions.length} session{sessions.length !== 1 ? 's' : ''}</span>
         </div>
         <div className="relative min-w-0 flex-1 max-w-md mx-auto">
           <Icon
             icon={Search01Icon}
             size="md"
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/60"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
           <input
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search sessions…"
-            className="w-full h-8 pl-8 pr-3 rounded-md bg-muted/40 border border-border/40 text-sm outline-none focus:border-ring/50"
+            aria-label="Search sessions"
+            className="w-full h-8 pl-8 pr-3 rounded-md bg-muted/40 border border-border/40 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
           />
         </div>
-        <div className="hidden items-center gap-1.5 text-[10px] text-muted-foreground/70 lg:flex">
+        <div className="hidden items-center gap-1.5 text-[10px] text-muted-foreground lg:flex">
           <KeyHint k="h" /><KeyHint k="l" /><span>session</span>
           <KeyHint k="j" /><KeyHint k="k" /><span>column</span>
           <KeyHint k="↵" /><span>focus</span>
@@ -192,6 +193,7 @@ export function Overview() {
           variant="ghost"
           size="icon-sm"
           onClick={() => closeOverview(false)}
+          aria-label="Close overview"
           className="shrink-0 text-muted-foreground"
         >
           <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
@@ -223,12 +225,12 @@ export function Overview() {
       </div>
 
       {/* Footer hint */}
-      <div className="px-4 py-2 border-t border-border/40 text-[11px] text-muted-foreground/70 flex items-center gap-3 md:px-6">
+      <div className="px-4 py-2 border-t border-border/40 text-[11px] text-muted-foreground flex items-center gap-3 md:px-6">
         <Icon icon={CornerDownLeftIcon} size="sm" />
         <span>select pane</span>
-        <span className="hidden text-muted-foreground/30 sm:inline">·</span>
+        <span className="hidden text-muted-foreground sm:inline">·</span>
         <span className="hidden sm:inline">type / to search</span>
-        <span className="hidden text-muted-foreground/30 sm:inline">·</span>
+        <span className="hidden text-muted-foreground sm:inline">·</span>
         <span className="hidden sm:inline">1–9 to jump</span>
       </div>
     </div>
@@ -237,7 +239,7 @@ export function Overview() {
 
 function KeyHint({ k }: { k: string }) {
   return (
-    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-border/60 bg-muted/40 text-[10px] font-mono text-muted-foreground/80">
+    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-border/60 bg-muted/40 text-[10px] font-mono text-muted-foreground">
       {k}
     </kbd>
   )
@@ -274,9 +276,9 @@ function SessionColumn({
             isFocused ? "bg-primary" : "bg-muted-foreground/30",
           )} />
           <span className="text-xs font-medium truncate">{session.name}</span>
-          <span className="text-[10px] text-muted-foreground/60 tabular-nums">#{wsIdx + 1}</span>
+          <span className="text-[10px] text-muted-foreground tabular-nums">#{wsIdx + 1}</span>
         </div>
-        <span className="text-[10px] text-muted-foreground/60">
+        <span className="text-[10px] text-muted-foreground">
           {getActiveColumns(session).length} column{getActiveColumns(session).length !== 1 ? 's' : ''} · {totalPanes} pane{totalPanes !== 1 ? 's' : ''}
         </span>
       </div>
@@ -285,7 +287,7 @@ function SessionColumn({
           const colPanes = getActivePanes(session).filter(p => p.columnId === col.id).sort((a, b) => a.rowIndex - b.rowIndex)
           return (
             <div key={col.id} className="space-y-1">
-              <div className="text-[9px] text-muted-foreground/50 uppercase tracking-wider px-1">
+              <div className="text-[9px] text-muted-foreground uppercase tracking-wider px-1">
                 {`column ${col.id}`}
               </div>
               <div className="grid grid-cols-1 gap-1">
@@ -331,16 +333,16 @@ function PaneCard({
       onClick={onClick}
       onMouseEnter={onHover}
       className={cn(
-        "group relative w-full text-left rounded-md border bg-background/40 px-2 py-1.5 transition-all outline-none",
+        "group relative w-full text-left rounded-md border bg-background/40 px-2 py-1.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         selected
           ? "border-primary bg-primary/10 ring-1 ring-primary/30 scale-[1.02]"
           : "border-border/40 hover:border-border/70 hover:bg-background/60",
       )}
     >
       <div className="flex items-center gap-2 min-w-0">
-        {paneIcon && <Icon icon={paneIcon} size="md" className={cn("shrink-0", selected ? "text-primary" : "text-muted-foreground/70")} />}
+        {paneIcon && <Icon icon={paneIcon} size="md" className={cn("shrink-0", selected ? "text-primary" : "text-muted-foreground")} />}
         <span className="text-xs font-medium truncate flex-1">{resolvePaneTitle(pane)}</span>
-        <span className="text-[9px] font-mono text-muted-foreground/40 tabular-nums shrink-0">#{pane.id}</span>
+        <span className="text-[9px] font-mono text-muted-foreground tabular-nums shrink-0">#{pane.id}</span>
       </div>
     </button>
   )

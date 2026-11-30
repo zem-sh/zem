@@ -123,7 +123,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
                       if (e.key === 'Enter') handleInstall()
                     }}
                   />
-                  <p className="text-[10px] text-muted-foreground/70">
+                  <p className="text-[10px] text-muted-foreground">
                     GitHub: owner/repo or owner/repo@version
                   </p>
                 </div>
@@ -521,7 +521,7 @@ function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addo
         />
       ))}
       {!isAdmin && (
-        <p className="text-[10px] text-muted-foreground/70 italic">Only admin users can change addon settings.</p>
+        <p className="text-[10px] text-muted-foreground italic">Only admin users can change addon settings.</p>
       )}
     </div>
   )
@@ -538,7 +538,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
       <div className="space-y-1">
         <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
         {field.description && (
-          <p className="text-[10px] text-muted-foreground/70">{field.description}</p>
+          <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
         <Select value={String(displayValue)} onValueChange={onChange} disabled={disabled}>
           <SelectTrigger className="h-7 text-xs">
@@ -561,7 +561,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
       <div className="space-y-1">
         <Label className="text-[11px] text-muted-foreground">{labelWithoutUnit}</Label>
         {field.description && (
-          <p className="text-[10px] text-muted-foreground/70">{field.description}</p>
+          <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
         <div className="relative">
           <Input
@@ -593,7 +593,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
         />
         <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
         {field.description && (
-          <p className="text-[10px] text-muted-foreground/70">{field.description}</p>
+          <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
       </div>
     )
@@ -603,7 +603,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
     <div className="space-y-1">
       <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
       {field.description && (
-        <p className="text-[10px] text-muted-foreground/70">{field.description}</p>
+        <p className="text-[10px] text-muted-foreground">{field.description}</p>
       )}
       <Input
         type="text"

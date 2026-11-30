@@ -133,7 +133,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
         {addonCollections.length > 0 && (
           <>
             <div className="flex items-center gap-1.5 pt-3 pb-1">
-              <Icon icon={LockIcon} size="sm" className="text-muted-foreground/60" />
+              <Icon icon={LockIcon} size="sm" className="text-muted-foreground" />
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
                 Add-on managed
               </span>
@@ -141,13 +141,13 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
             {addonCollections.map(c => (
               <div key={c.id} className="flex items-center justify-between py-1.5 px-2 rounded-md bg-muted/30">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Icon icon={LockIcon} size="sm" className="text-muted-foreground/40 shrink-0" />
+                  <Icon icon={LockIcon} size="sm" className="text-muted-foreground shrink-0" />
                   <span className="text-sm truncate">{c.name}</span>
-                  <span className="text-[10px] text-muted-foreground/60 truncate">{c.id}</span>
+                  <span className="text-[10px] text-muted-foreground truncate">{c.id}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {c.rule_count > 0 && (
-                    <span className="text-[10px] text-muted-foreground/60">{c.rule_count} rule{c.rule_count === 1 ? '' : 's'}</span>
+                    <span className="text-[10px] text-muted-foreground">{c.rule_count} rule{c.rule_count === 1 ? '' : 's'}</span>
                   )}
                   <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -274,7 +274,7 @@ function UserCollectionCard({
             )}
           </button>
           {collection.rule_count > 0 && (
-            <span className="text-[10px] text-muted-foreground/60">{collection.rule_count} rule{collection.rule_count === 1 ? '' : 's'}</span>
+            <span className="text-[10px] text-muted-foreground">{collection.rule_count} rule{collection.rule_count === 1 ? '' : 's'}</span>
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">

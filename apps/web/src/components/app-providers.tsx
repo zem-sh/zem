@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from 'react'
+import { MotionConfig } from 'motion/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from './theme-provider'
 import { TooltipProvider } from './ui/tooltip'
@@ -66,21 +67,23 @@ interface AppProvidersProps {
  */
 export function AppProviders({ children }: AppProvidersProps) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <EventsWatcher />
-      <ThemeProvider defaultTheme="dark">
-        <TooltipProvider>
-          <ToastProvider>
-            <SidebarProvider>
-              <PaneProviderWrapper>
-                <SessionsProvider>
-                  {children}
-                </SessionsProvider>
-              </PaneProviderWrapper>
-            </SidebarProvider>
-          </ToastProvider>
-        </TooltipProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <EventsWatcher />
+        <ThemeProvider defaultTheme="dark">
+          <TooltipProvider>
+            <ToastProvider>
+              <SidebarProvider>
+                <PaneProviderWrapper>
+                  <SessionsProvider>
+                    {children}
+                  </SessionsProvider>
+                </PaneProviderWrapper>
+              </SidebarProvider>
+            </ToastProvider>
+          </TooltipProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </MotionConfig>
   )
 }

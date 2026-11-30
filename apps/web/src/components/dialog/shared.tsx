@@ -49,7 +49,7 @@ export function DialogSection({
         <div className="min-w-0">
           <h2 className="text-muted-foreground text-[11px] py-1.5">{title}</h2>
           {description && (
-            <p className="text-[10px] text-muted-foreground/70 -mt-0.5">{description}</p>
+            <p className="text-[10px] text-muted-foreground -mt-0.5">{description}</p>
           )}
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}

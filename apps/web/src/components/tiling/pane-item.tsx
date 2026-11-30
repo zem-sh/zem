@@ -170,7 +170,7 @@ export function PaneItem({
                 }}
                 onWheel={e => e.stopPropagation()}
               >
-                <span className="absolute top-1 right-1 text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1.5 py-0.5 rounded bg-pane/80 pointer-events-none">
+                <span className="absolute top-1 right-1 text-[10px] uppercase tracking-wider text-muted-foreground px-1.5 py-0.5 rounded bg-pane/80 pointer-events-none">
                   Read-only
                 </span>
               </div>

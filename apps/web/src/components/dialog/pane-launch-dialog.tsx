@@ -223,7 +223,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                       <button
                         type="button"
                         onClick={() => removePreset(preset.id)}
-                        className="p-1 text-muted-foreground hover:text-red-400"
+                        className="p-1 text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
                       >
                         <HugeiconsIcon icon={TrashIcon} size={12} />
                       </button>

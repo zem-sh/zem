@@ -143,15 +143,15 @@ function ExtensionGroup({ ext, canManage, onUpdate, onUninstall, updating, unins
             v{stripV(installedVersion)}
           </span>
         )}
-        {ext.core && <span className="text-[10px] text-muted-foreground/50 shrink-0">core</span>}
+        {ext.core && <span className="text-[10px] text-muted-foreground shrink-0">core</span>}
         {updateAvailable && meta?.githubVersion && (
           meta.githubReleaseUrl ? (
             <a href={meta.githubReleaseUrl} target="_blank" rel="noreferrer"
-              className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md transition-colors hover:bg-amber-400/20 shrink-0">
+              className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md transition-colors hover:bg-amber-400/20 shrink-0">
               update available · v{meta.githubVersion}
             </a>
           ) : (
-            <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md shrink-0">
+            <span className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md shrink-0">
               update available · v{meta.githubVersion}
             </span>
           )
@@ -215,7 +215,7 @@ function ExtensionGroup({ ext, canManage, onUpdate, onUninstall, updating, unins
             <Icon icon={pane.icon} size="lg" className="shrink-0 text-muted-foreground" />
             <span className="text-xs text-foreground truncate flex-1">{pane.title}</span>
             {pane.settingsSchema && (
-              <Icon icon={Settings01Icon} size="lg" className="shrink-0 text-muted-foreground/70" />
+              <Icon icon={Settings01Icon} size="lg" className="shrink-0 text-muted-foreground" />
             )}
           </button>
         ))}
@@ -425,7 +425,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
                           if (e.key === 'Enter') handleInstall()
                         }}
                       />
-                      <p className="text-[10px] text-muted-foreground/70">
+                      <p className="text-[10px] text-muted-foreground">
                         owner/repo or owner/repo@version — installs the server addon and the pane bundle from its releases
                       </p>
                     </div>

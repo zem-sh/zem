@@ -80,7 +80,7 @@ export function DialogLayout({
                 <Fragment key={item.value}>
                   {showSection && (
                     <div className={cn(
-                      'px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70',
+                      'px-3 pt-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground',
                       isMobile && 'hidden',
                     )}>
                       {item.section}

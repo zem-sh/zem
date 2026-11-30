@@ -89,9 +89,6 @@
   --color-sidebar-accent-foreground: var(--accent-foreground);
   --color-sidebar-border: var(--border);
   --color-sidebar-ring: var(--ring);
-  --color-success: oklch(73.04% 0.1945 147.44);
-  --color-warning: oklch(85.24% 0.1742 90.45);
-  --color-danger: oklch(69.15% 0.1983 22.89);
 }
 
 

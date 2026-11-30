@@ -748,7 +748,7 @@ function SidebarGroupLabel({
       {...props}
     >
       {children}
-      {items && <span className="shrink-0 text-xs text-muted-foreground/70">{items}</span>}
+      {items && <span className="shrink-0 text-xs text-muted-foreground">{items}</span>}
     </Comp>
   )
 }

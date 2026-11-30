@@ -60,10 +60,10 @@ export function PendingSequenceIndicator() {
         className="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full border border-red-500/30 bg-background/95 px-3 py-1.5 text-left shadow-lg backdrop-blur-sm"
         aria-label="Dismiss keybinding sequence"
       >
-        <span className="text-[10px] font-medium text-red-400 uppercase tracking-wider">Unknown sequence</span>
+        <span className="text-[10px] font-medium text-red-700 dark:text-red-400 uppercase tracking-wider">Unknown sequence</span>
         <KbdGroup>
           {unknown!.map((chord, i) => (
-            <Kbd key={i} className="border border-red-500/30 bg-red-500/10 text-red-400">
+            <Kbd key={i} className="border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400">
               {formatChord(chord).join('')}
             </Kbd>
           ))}

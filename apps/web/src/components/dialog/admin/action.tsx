@@ -162,9 +162,9 @@ export function ActionPanel() {
               return (
                 <div key={group.addon.id} className="mb-3 last:mb-0">
                   <div className="flex items-center gap-1.5 px-1 py-1">
-                    <Icon icon={PackageIcon} size="sm" className="text-muted-foreground/60" />
+                    <Icon icon={PackageIcon} size="sm" className="text-muted-foreground" />
                     <span className="text-xs font-medium text-muted-foreground/80">{meta?.name || group.addon.id}</span>
-                    {meta?.description && <span className="text-[10px] text-muted-foreground/40 ml-1">— {meta.description}</span>}
+                    {meta?.description && <span className="text-[10px] text-muted-foreground ml-1">— {meta.description}</span>}
                   </div>
                   <div className="flex flex-wrap gap-1.5 bg-background p-2 rounded-lg">
                     {groupPool.map(item => <DragItem key={`${item.addon_id}::${item.item_id}`} item={item} zone="pool" />)}
@@ -176,7 +176,7 @@ export function ActionPanel() {
         </DialogSection>
 
         <DialogSection title="STATUS BAR" className="p-1">
-          <span className="text-xs px-2 uppercase text-muted-foreground/60">Left</span>
+          <span className="text-xs px-2 uppercase text-muted-foreground">Left</span>
           <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
             <span className="shrink-0">NORMAL</span>
             <div className="flex items-center gap-1 shrink-0">
@@ -188,11 +188,11 @@ export function ActionPanel() {
             {left.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:l:${i}`}><DragItem item={item} zone="left" /></Slot>)}
             {left.length === 0 && <span className="text-[10px] flex-1 text-center text-muted-foreground italic">Drop here</span>}
           </DropZone>
-          <span className="text-xs px-2 uppercase text-muted-foreground/60">Right</span>
+          <span className="text-xs px-2 uppercase text-muted-foreground">Right</span>
           <DropZone id="drop:right" className="flex bg-background mt-2 h-10 items-center gap-2 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50 justify-end">
             {right.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:r:${i}`}><DragItem item={item} zone="right" /></Slot>)}
             {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
-            <Icon icon={ChevronDownIcon} size="sm" className="text-muted-foreground/60 shrink-0" />
+            <Icon icon={ChevronDownIcon} size="sm" className="text-muted-foreground shrink-0" />
           </DropZone>
         </DialogSection>
 

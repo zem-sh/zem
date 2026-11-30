@@ -185,42 +185,49 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               <SortableContent className="flex w-max items-center gap-1">
                 {tabs.map(tab => (
                   <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
-                      onContextMenu={(e) => showTabContextMenu(e, tab)}
-                      data-flash
-                      data-flash-action="click"
-                      data-flash-label={tab.name}
-                      className={cn(
-                        'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
-                        isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
-                        tab.id === focusedTabId
-                          ? `text-foreground`
-                          : 'text-muted-foreground hover:text-foreground opacity-75',
-                      )}
-                    >
-                      {renamingId === tab.id ? (
+                    {renamingId === tab.id ? (
+                      <div
+                        className={cn(
+                          'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
+                        )}
+                      >
                         <input
                           ref={inputRef}
                           value={renameValue}
+                          aria-label={`Rename ${tab.name}`}
                           onChange={e => setRenameValue(e.target.value)}
                           onBlur={commitRename}
                           onKeyDown={e => {
                             if (e.key === 'Enter') commitRename()
                             if (e.key === 'Escape') setRenamingId(null)
                           }}
-                          onClick={e => e.stopPropagation()}
                           className="w-full bg-transparent outline-none"
                         />
-                      ) : (
+                      </div>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
+                        onContextMenu={(e) => showTabContextMenu(e, tab)}
+                        data-flash
+                        data-flash-action="click"
+                        data-flash-label={tab.name}
+                        className={cn(
+                          'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
+                          tab.id === focusedTabId
+                            ? `text-foreground`
+                            : 'text-muted-foreground hover:text-foreground opacity-75',
+                        )}
+                      >
                         <span
                           className="block truncate"
                           onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
                         >
                           {tab.name}
                         </span>
-                      )}
-                    </button>
+                      </button>
+                    )}
                     <button
                       onClick={async (e) => {
                         e.stopPropagation()
@@ -239,6 +246,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                       data-flash
                       data-flash-action="click"
                       data-flash-label={`Close ${tab.name}`}
+                      aria-label={`Close ${tab.name}`}
                       className={cn(
                         'absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
                         isMobile
@@ -273,6 +281,8 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               }}
               variant="ghost"
               size={"icon-sm"}
+              aria-label="New tab"
+              title="New tab"
               className="ml-1 shrink-0 rounded-full"
             >
               <HugeiconsIcon icon={PlusIcon} />

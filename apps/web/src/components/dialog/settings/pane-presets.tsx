@@ -135,7 +135,7 @@ function CustomParamEditor({ rows, onChange }: { rows: ParamRow[]; onChange: (ro
             placeholder="value"
             className="h-8 text-xs flex-1"
           />
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
             <HugeiconsIcon icon={Cancel01Icon} size={13} />
           </Button>
         </div>
@@ -274,7 +274,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                   <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(preset)}>
                     <HugeiconsIcon icon={PencilIcon} size={13} />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-400" onClick={() => removePreset(preset.id)}>
+                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400" onClick={() => removePreset(preset.id)}>
                     <HugeiconsIcon icon={TrashIcon} size={13} />
                   </Button>
                 </div>

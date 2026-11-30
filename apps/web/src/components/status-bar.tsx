@@ -113,7 +113,7 @@ function StatusBarContent({ className }: {
   }
   const appModeColor: Record<typeof appMode, string> = {
     NORMAL: 'text-foreground',
-    DRAGGING: 'text-orange-500',
+    DRAGGING: 'text-orange-700 dark:text-orange-400',
   }
   const isZemMode = pending !== null && pending.length > 0
   const visualMode = selectModeState?.paneId === focusedPaneId ? selectModeState.mode : null
@@ -136,13 +136,13 @@ function StatusBarContent({ className }: {
   const modeColor = flashActive
     ? 'text-primary font-semibold tracking-wider'
     : zemxActive
-      ? 'text-red-500 font-semibold tracking-wider'
+      ? 'text-red-700 dark:text-red-400 font-semibold tracking-wider'
       : isZemMode
-        ? 'text-amber-400 font-semibold tracking-wider'
+        ? 'text-amber-800 dark:text-amber-400 font-semibold tracking-wider'
         : terminalModeLabel === 'VISUAL' || terminalModeLabel === 'VISUAL_LINE'
-          ? 'text-purple-400 font-semibold tracking-wider'
+          ? 'text-violet-700 dark:text-violet-400 font-semibold tracking-wider'
           : terminalModeLabel === 'NORMAL'
-            ? 'text-blue-400 font-semibold tracking-wider'
+            ? 'text-blue-700 dark:text-blue-400 font-semibold tracking-wider'
             : appModeColor[appMode]
 
   return (
@@ -185,7 +185,7 @@ function StatusBarContent({ className }: {
                   className={env.name === activeEnv ? 'font-medium' : ''}
                 >
                   {env.name}
-                  {env.name === activeEnv && <span className="ml-auto text-green-500">✓</span>}
+                  {env.name === activeEnv && <span className="ml-auto text-green-800 dark:text-green-400">✓</span>}
                 </DropdownMenuItem>
               ))
             )}

@@ -303,7 +303,7 @@ export function ServerInfoPanel() {
           </div>
 
           {/* Info section */}
-          <div className="text-[10px] text-muted-foreground/70 space-y-1">
+          <div className="text-[10px] text-muted-foreground space-y-1">
             <p>• Non-admin users will be restricted to this directory</p>
             <p>• Admin users can access any path on the filesystem</p>
             <p>• Leave empty to allow unrestricted access</p>

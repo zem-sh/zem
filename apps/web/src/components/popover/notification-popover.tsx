@@ -27,10 +27,10 @@ const levelIcon: Record<string, string> = {
 }
 
 const levelColor: Record<string, string> = {
-  info: 'text-blue-400',
-  success: 'text-emerald-400',
-  warning: 'text-amber-400',
-  error: 'text-red-400',
+  info: 'text-blue-700 dark:text-blue-400',
+  success: 'text-emerald-800 dark:text-emerald-400',
+  warning: 'text-amber-800 dark:text-amber-400',
+  error: 'text-red-700 dark:text-red-400',
 }
 
 function NotificationItem({ notification, onMarkRead, onAction }: {
@@ -86,7 +86,7 @@ function NotificationItem({ notification, onMarkRead, onAction }: {
           {timeAgo(notification.created_at)}
         </span>
         {notification.source && (
-          <span className="text-[10px] text-muted-foreground/60">
+          <span className="text-[10px] text-muted-foreground">
             {notification.source}
           </span>
         )}

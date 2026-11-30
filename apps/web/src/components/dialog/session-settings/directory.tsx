@@ -208,7 +208,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
       </DialogRow>
 
       <div className="p-2  bg-background rounded-2xl">
-        <span className="text-[10px] uppercase text-muted-foreground/60">Search or type a path</span>
+        <span className="text-[10px] uppercase text-muted-foreground">Search or type a path</span>
         <div ref={inputContainerRef}>
           <Input
             value={searchQuery || selectedPath || ''}
