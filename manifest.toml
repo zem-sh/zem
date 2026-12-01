@@ -3,6 +3,7 @@ name             = "base"
 version          = "1.0.1"
 description      = "Zem base panes: terminal, explorer, stats, version control, notes and status items"
 author           = "zem"
+repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.1.0"
 min_zem_protocol_version = 1
 platforms        = ["macos", "linux"]
@@ -35,10 +36,19 @@ name = "search_dirs"
 name = "get_home_dir"
 
 [[pane.query]]
+name = "get_initial_dir"
+
+[[pane.query]]
 name = "get_saved_connections"
 
 [[pane.mutation]]
 name = "write_file"
+
+[[pane.mutation]]
+name = "write_file_bytes"
+
+[[pane.mutation]]
+name = "stage_upload"
 
 [[pane.mutation]]
 name = "create_directory"
@@ -278,9 +288,10 @@ location = "statusbar-right"
 
 [[action]]
 id = "git_remote_status"
+executable = true
 title = "Remote Status"
 icon = "nerd:cloud-upload-alt"
-description = "Ahead/behind vs upstream branch"
+description = "Ahead/behind vs upstream branch; click to sync"
 location = "statusbar-right"
 
 [[action]]
@@ -291,14 +302,6 @@ title = "Open Note"
 icon = "nerd:note-sticky"
 description = "Open a saved note"
 location = "statusbar-right"
-
-[[action]]
-id = "agents"
-requires_write = false
-title = "Agents"
-icon = "nerd:robot"
-description = "Running coding agents — click to jump to the pane"
-location = "statusbar-left"
 
 [[config]]
 name = "time_format"

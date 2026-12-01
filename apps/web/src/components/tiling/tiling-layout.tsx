@@ -130,7 +130,7 @@ export default function TilingLayout() {
   // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
     const onNewTile = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown; wsId?: unknown } | undefined
       const kind = detail?.kind
       if (typeof kind !== 'string' || !kind) return
       const isPlainOpen = !detail?.params && !detail?.name
@@ -140,7 +140,11 @@ export default function TilingLayout() {
       const name = typeof detail?.name === 'string' ? detail.name : ''
 
       const state = useLayoutStore.getState()
-      const session = state.sessions[state.focusedWs]
+      // An optional wsId targets a specific session (e.g. the sidebar's
+      // per-session new-pane button); otherwise the focused one.
+      const session = typeof detail?.wsId === 'number'
+        ? state.sessions.find(s => s.id === detail.wsId)
+        : state.sessions[state.focusedWs]
       if (!session) return
 
       const tabId = session.focusedTabId ?? session.tabs[0]?.id

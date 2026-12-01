@@ -5,6 +5,8 @@ import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@zem-sh/pane'
+import { MenuItem } from '@/components/ui/menu-item'
 import { useLayoutStore } from "@/store/layout-store"
 import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
@@ -371,6 +373,47 @@ function showPaneContextMenu(
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
 }
 
+/**
+ * Hover-revealed "+" button on a sidebar session row. Opens a popover listing
+ * every registered pane kind and creates the chosen one in that session's
+ * focused tab (same pattern as the CreateMenu popover).
+ */
+function SessionNewPaneButton({ wsId, sessionName }: { wsId: number; sessionName: string }) {
+  const allPanes = useRegisteredPanes()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            data-flash
+            data-flash-action="click"
+            data-flash-label={`New pane in ${sessionName}`}
+            aria-label={`New pane in ${sessionName}`}
+            className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100"
+          />
+        }
+      >
+        <HugeiconsIcon icon={PlusIcon} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent sideOffset={10} align="end" className="w-72">
+        {allPanes.map(p => (
+          <MenuItem
+            key={p.id}
+            icon={<Icon icon={p.icon} />}
+            label={p.title}
+            description={p.description}
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id, wsId } }))
+            }}
+          />
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function SessionItem({
   session,
   origIdx,
@@ -509,8 +552,11 @@ function SessionItem({
                   />
                 </button>
               </div>
-              <div>
-                <button
+              <div className='flex items-center'>
+                <SessionNewPaneButton wsId={session.id} sessionName={session.name} />
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
                   onClick={e => {
                     e.stopPropagation()
                     e.preventDefault()
@@ -520,10 +566,10 @@ function SessionItem({
                   data-flash-action="click"
                   data-flash-label={`Session menu: ${session.name}`}
                   aria-label={`Session menu: ${session.name}`}
-                  className="opacity-0  scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100  p-1 hover:text-foreground text-muted-foreground -mr-2"
+                  className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-2"
                 >
                   <HugeiconsIcon icon={MoreHorizontalIcon} className='size-6' />
-                </button>
+                </Button>
               </div>
             </div>
           }

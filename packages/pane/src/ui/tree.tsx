@@ -115,11 +115,30 @@ export function TreeNode<T extends TreeEntry>({
         className={cn(
           'flex items-center py-2 pr-2 cursor-pointer rounded mx-1 transition-colors duration-150',
           'hover:bg-accent/50',
+          'focus-visible:bg-accent/50 focus-visible:outline-none',
           selected && 'bg-accent/50',
           rowClassName?.(entry, expanded),
         )}
         style={{ paddingLeft: `${4 + depth * 16}px` }}
+        tabIndex={0}
         onClick={handleRowClick}
+        onDoubleClick={() => {
+          // Files already activate on single click; a double click must not
+          // fire the activation twice, so only directories use it (open).
+          if (entry.isDir) onActivate?.(entry)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            onActivate?.(entry)
+          } else if (entry.isDir && e.key === 'ArrowRight' && !expanded) {
+            e.preventDefault()
+            toggle()
+          } else if (entry.isDir && e.key === 'ArrowLeft' && expanded) {
+            e.preventDefault()
+            toggle()
+          }
+        }}
         {...rowProps?.(entry)}
       >
         {entry.isDir && (

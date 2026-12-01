@@ -192,3 +192,56 @@ pub fn copy_files_to_directory(sources: Vec<String>, destination: String) -> Res
     }
     Ok(())
 }
+
+/// Put plain text on the system clipboard. Panes run inside a WKWebView that
+/// rejects programmatic `navigator.clipboard` writes, so they route copy
+/// actions through this command instead.
+#[command]
+pub fn set_clipboard_text(text: String) -> Result<(), String> {
+    arboard::Clipboard::new()
+        .map_err(|e| format!("Clipboard error: {e}"))?
+        .set_text(text)
+        .map_err(|e| format!("Clipboard error: {e}"))
+}
+
+/// Show a native save dialog and write `data` to the chosen path. WebKit
+/// webviews drop programmatic `<a download>` clicks, so panes hand downloads
+/// to the shell instead. `base64_encoded` data is decoded before writing.
+#[command]
+pub async fn save_file(
+    app: tauri::AppHandle,
+    data: String,
+    base64_encoded: Option<bool>,
+    default_name: Option<String>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let (tx, rx) = std::sync::mpsc::channel::<Option<tauri_plugin_dialog::FilePath>>();
+    let mut builder = app.dialog().file();
+    if let Some(name) = default_name {
+        builder = builder.set_file_name(name);
+    }
+    builder.save_file(move |path| {
+        let _ = tx.send(path);
+    });
+    // The dialog callback fires on the main thread; never block it waiting.
+    let path = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| format!("Dialog error: {e}"))?
+        .map_err(|e| format!("Dialog error: {e}"))?;
+    let Some(path) = path else {
+        return Ok(None); // user cancelled
+    };
+
+    let bytes: Vec<u8> = if base64_encoded.unwrap_or(false) {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD
+            .decode(&data)
+            .map_err(|e| format!("Invalid base64 data: {e}"))?
+    } else {
+        data.into_bytes()
+    };
+    let path_buf = path.into_path().map_err(|e| format!("{e}"))?;
+    std::fs::write(&path_buf, bytes).map_err(|e| format!("Failed to write file: {e}"))?;
+    Ok(Some(path_buf.to_string_lossy().to_string()))
+}

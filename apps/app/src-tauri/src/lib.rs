@@ -70,6 +70,8 @@ pub fn run() {
             list_directory,
             open_path,
             copy_to_clipboard,
+            set_clipboard_text,
+            save_file,
             cut_to_clipboard,
             paste_clipboard,
             delete_entry,

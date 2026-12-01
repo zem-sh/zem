@@ -31,6 +31,7 @@ reqwest = { version = "0.12", features = ["blocking", "json"] }
 dirs = "6"
 opener = "0.7"
 arboard = "3"
+base64 = "0.22"
 libc = "0.2"
 toml = "0.8"
 sqlx = { workspace = true }

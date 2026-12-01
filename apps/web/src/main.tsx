@@ -16,6 +16,7 @@ import { registerServiceWorker } from './lib/pwa'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
 import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
+import { isTauri } from './lib/platform'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -62,6 +63,41 @@ if (!(window as any).__zemReactRoot) {
   }
   ;(window as any).__zemTextEditDialog = (opts: { title?: string; label?: string; defaultValue: string; confirmLabel?: string }): Promise<string | null> => {
     return useDialogStore.getState().showTextEdit(opts)
+  }
+
+  // Clipboard + file-save bridges for pane extensions. The desktop webview
+  // (WKWebView) rejects programmatic `navigator.clipboard` writes and ignores
+  // `<a download>` clicks, so panes route through these; on the web both fall
+  // back to the browser APIs. See platform.ts for the Tauri detection.
+  ;(window as any).__zemCopyText = async (text: string): Promise<void> => {
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core')
+      await invoke('set_clipboard_text', { text })
+      return
+    }
+    await navigator.clipboard.writeText(text)
+  }
+  ;(window as any).__zemSaveFile = async (
+    data: string,
+    defaultName?: string,
+    opts?: { base64?: boolean },
+  ): Promise<string | null> => {
+    if (isTauri()) {
+      const { invoke } = await import('@tauri-apps/api/core')
+      return invoke('save_file', {
+        data,
+        base64Encoded: opts?.base64 ?? false,
+        defaultName: defaultName ?? null,
+      })
+    }
+    const href = opts?.base64
+      ? `data:application/octet-stream;base64,${data}`
+      : `data:text/plain;charset=utf-8,${encodeURIComponent(data)}`
+    const anchor = document.createElement('a')
+    anchor.href = href
+    anchor.download = defaultName || 'download'
+    anchor.click()
+    return null
   }
 
   // Wire config sync/fallbacks BEFORE initConfig so the persisted config is

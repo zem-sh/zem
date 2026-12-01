@@ -85,16 +85,16 @@ export function SidebarServers() {
       { type: 'separator' as const },
       ...(connectedServerIds.includes(server.id)
         ? [{
-            type: 'item' as const,
-            label: 'Disconnect',
-            danger: true,
-            onClick: () => disconnect(server.id),
-          }]
+          type: 'item' as const,
+          label: 'Disconnect',
+          danger: true,
+          onClick: () => disconnect(server.id),
+        }]
         : [{
-            type: 'item' as const,
-            label: 'Connect',
-            onClick: () => connect(server.id),
-          }]),
+          type: 'item' as const,
+          label: 'Connect',
+          onClick: () => connect(server.id),
+        }]),
       { type: 'item', label: 'Delete', danger: true, onClick: () => removeServer(server.id) },
     ]
     useContextMenuStore.getState().show(e.clientX, e.clientY, items)
@@ -103,7 +103,7 @@ export function SidebarServers() {
   if (connectedServerIds.length === 0) {
     return (
       <SidebarGroup className="shrink-0">
-        <div className="mx-1 flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 px-3 py-5 text-center">
+        <div className="mx-1 flex flex-col items-center gap-3 rounded-lg px-3 py-5 text-center">
           <span className="flex size-9 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
             <Icon icon={ServerIcon} />
           </span>
