@@ -1,9 +1,16 @@
 import { readConfig as platformReadConfig, writeConfig as platformWriteConfig } from './platform'
+import type { ThemeDefinition } from './theme'
 
 export interface ZemConfig {
   general: {
+    /** Appearance mode: `'dark' | 'light' | 'system'`. */
     theme: string
-    theme_variant: string
+    /** Active theme id; see lib/theme.ts for the theme format. */
+    theme_id: string
+    /** Themes the user imported from JSON files. */
+    custom_themes?: ThemeDefinition[]
+    /** Per-CSS-variable color overrides layered on top of the active theme. */
+    color_overrides?: Record<string, string>
     /**
      * User keybinding overrides: binding id -> spec string ("cmd+shift+[").
      * An empty record (the default) means no overrides. Spec strings are
@@ -78,7 +85,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_variant: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
+  general: { theme: 'dark', theme_id: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
   layout: {
     padding: 2,
     border_size: 1,

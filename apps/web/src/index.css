@@ -172,3 +172,31 @@ body {
     box-shadow: 0 3px rgb(27, 89, 245) inset
   }
 }
+
+/* Frosted glass for floating surfaces. A theme may use translucent surface
+   colors (a glass theme paints the page background itself and sets
+   semi-transparent surfaces, see lib/theme.ts); the blur keeps those surfaces
+   readable over whatever is behind them. With an opaque theme the blur falls
+   on an opaque color and is invisible. The -webkit- prefix is required by the
+   macOS WebKit webview. */
+[data-slot='dialog-content'],
+[data-slot='command-dialog-popup'] {
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+[data-slot='popover-content'],
+[data-slot='popover-arrow'],
+[data-slot='dropdown-menu-content'],
+[data-slot='dropdown-menu-sub-content'],
+[data-slot='select-content'],
+[data-slot='combobox-content'],
+[data-slot='autocomplete-popup'],
+[data-slot='tooltip-content'],
+[data-slot='tooltip-arrow'],
+[data-slot='sheet-content'],
+[data-slot='context-menu-content'],
+[data-slot='color-picker-content'] {
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}

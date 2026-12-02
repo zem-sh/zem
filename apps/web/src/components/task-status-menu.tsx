@@ -3,7 +3,7 @@ import { Icon } from '@zem-sh/pane'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/queries'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading01Icon, PencilIcon, PlayIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading01Icon, Edit03Icon, PlayIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -174,7 +174,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                     )}
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <button type="button" onClick={() => openTaskEditor(task)} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label={`Edit ${task.name}`} title="Edit task">
-                        <HugeiconsIcon icon={PencilIcon} className="size-3.5" />
+                        <HugeiconsIcon icon={Edit03Icon} className="size-3.5" />
                       </button>
                       {running ? (
                         <button

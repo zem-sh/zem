@@ -1,62 +1,102 @@
 import { create } from 'zustand'
-import { updateConfig, getConfig, saveConfig } from '@/lib/config'
-import { applyTheme } from '@/lib/theme'
+import { updateConfig, getConfig } from '@/lib/config'
+import {
+  builtinThemes,
+  findThemes,
+  normalizeTheme,
+  themeChoices,
+  type ThemeDefinition,
+} from '@/lib/theme'
 
-const CUSTOM_STORAGE_KEY = 'zem-custom-theme'
+export type ThemeModeSetting = 'dark' | 'light' | 'system'
 
-interface ThemeVariantState {
-  variant: string
-  customColors: Record<string, string>
-  setVariant: (id: string) => void
-  setCustomColor: (varName: string, value: string) => void
-  resetCustomColor: (varName: string) => void
+interface ThemeState {
+  mode: ThemeModeSetting
+  /** Active theme id. */
+  theme: string
+  /** Themes imported from JSON files. */
+  customThemes: ThemeDefinition[]
+  /** Per-CSS-variable color overrides layered on top of the theme. */
+  overrides: Record<string, string>
+  setMode: (mode: ThemeModeSetting) => void
+  setTheme: (id: string) => void
+  /** Adds themes, replacing existing custom ones that share an id. Throws if an id belongs to a built-in; nothing is saved then. */
+  addCustomThemes: (themes: ThemeDefinition[]) => void
+  deleteCustomTheme: (id: string) => void
+  setOverride: (cssVar: string, value: string) => void
+  resetOverride: (cssVar: string) => void
+  reset: () => void
 }
 
-function loadCustomColors(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(CUSTOM_STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
+/** Config files are hand-editable, so stored themes may be malformed: keep only the valid ones. */
+export function loadCustomThemes(raw: unknown): ThemeDefinition[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap(t => {
+    try { return [normalizeTheme(t)] } catch { return [] }
+  })
 }
 
-function saveCustomColors(colors: Record<string, string>) {
-  localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(colors))
-}
+const initial = () => getConfig().general
+const storedMode = initial().theme
 
-/** Resolved mode, kept on the root element by the ThemeProvider. */
-function currentMode(): 'dark' | 'light' {
-  return document.documentElement.classList.contains('light') ? 'light' : 'dark'
-}
+export const useThemeStore = create<ThemeState>((set, get) => ({
+  mode: storedMode === 'light' || storedMode === 'system' ? storedMode : 'dark',
+  theme: initial().theme_id || 'default',
+  customThemes: loadCustomThemes(initial().custom_themes),
+  overrides: initial().color_overrides ?? {},
 
-export const useThemeVariantStore = create<ThemeVariantState>((set, get) => ({
-  variant: getConfig().general.theme_variant || 'default',
-  customColors: loadCustomColors(),
+  setMode: (mode) => {
+    updateConfig('general', 'theme', mode)
+    set({ mode })
+  },
 
-  setVariant: (id: string) => {
-    updateConfig('general', 'theme_variant', id)
-    if (id !== get().variant) {
-      // A variant is a full color scheme: drop manual overrides so they don't
-      // leak into the new one, and apply it now so render-time CSS var reads
-      // in the settings dialog see the new values.
-      saveCustomColors({})
-      applyTheme(id, currentMode())
-      set({ variant: id, customColors: {} })
+  setTheme: (id) => {
+    if (!themeChoices(get().customThemes).some(t => t.id === id)) return
+    // A theme pinned to one mode brings that mode with it, so its colors are
+    // never shown under the opposite `dark:`/`light:` variants.
+    const entries = findThemes(id, get().customThemes)
+    const pinned = entries.length === 1 ? entries[0].appearance : undefined
+    updateConfig('general', 'theme_id', id)
+    if (pinned) updateConfig('general', 'theme', pinned)
+    set({ theme: id, ...(pinned ? { mode: pinned } : {}) })
+  },
+
+  addCustomThemes: (themes) => {
+    for (const theme of themes) {
+      if (builtinThemes.some(t => t.id === theme.id)) {
+        throw new Error(`"${theme.id}" is a built-in theme id. Rename the id in the file to import it as a custom theme.`)
+      }
     }
-    saveConfig()
+    const ids = new Set(themes.map(t => t.id))
+    const customThemes = [...get().customThemes.filter(t => !ids.has(t.id)), ...themes]
+    updateConfig('general', 'custom_themes', customThemes)
+    set({ customThemes })
   },
 
-  setCustomColor: (varName: string, value: string) => {
-    const customColors = { ...get().customColors, [varName]: value }
-    saveCustomColors(customColors)
-    set({ customColors })
+  deleteCustomTheme: (id) => {
+    const customThemes = get().customThemes.filter(t => t.id !== id)
+    updateConfig('general', 'custom_themes', customThemes)
+    set({ customThemes })
+    if (get().theme === id) get().setTheme('default')
   },
 
-  resetCustomColor: (varName: string) => {
-    const customColors = { ...get().customColors }
-    delete customColors[varName]
-    saveCustomColors(customColors)
-    set({ customColors })
+  setOverride: (cssVar, value) => {
+    const overrides = { ...get().overrides, [cssVar]: value }
+    updateConfig('general', 'color_overrides', overrides)
+    set({ overrides })
+  },
+
+  resetOverride: (cssVar) => {
+    const overrides = { ...get().overrides }
+    delete overrides[cssVar]
+    updateConfig('general', 'color_overrides', overrides)
+    set({ overrides })
+  },
+
+  reset: () => {
+    updateConfig('general', 'color_overrides', {})
+    set({ overrides: {} })
+    get().setMode('dark')
+    get().setTheme('default')
   },
 }))

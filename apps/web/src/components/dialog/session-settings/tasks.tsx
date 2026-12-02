@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { CalendarDaysIcon, Loading01Icon, MoreHorizontalIcon, PencilIcon, PlayIcon, PlusIcon, TerminalIcon } from '@hugeicons/core-free-icons'
+import { CalendarDaysIcon, Loading01Icon, MoreHorizontalIcon, Edit03Icon, PlayIcon, PlusIcon, TerminalIcon } from '@hugeicons/core-free-icons'
 import { DialogSection } from '../shared'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { TaskSchedule } from '@/lib/api/types'
@@ -127,7 +127,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
               <span className="truncate text-xs text-muted-foreground" title={item.depends.join(', ')}>{item.depends.length ? item.depends.join(', ') : '—'}</span>
               <span className="truncate text-xs text-muted-foreground" title={scheduleLabel(item.schedule)}>{scheduleLabel(item.schedule)}</span>
               <div className="flex items-center justify-end gap-0.5">
-                <Button variant="ghost" size="icon-xs" aria-label={`Edit ${item.name}`} title="Edit task" onClick={() => openEdit(idx)}><HugeiconsIcon icon={PencilIcon} /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`Edit ${item.name}`} title="Edit task" onClick={() => openEdit(idx)}><HugeiconsIcon icon={Edit03Icon} /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label={`Run ${item.name}`} title="Run task" disabled={runningTask !== null} onClick={() => void runTask(item.name)}>
                   {runningTask === item.name ? <HugeiconsIcon icon={Loading01Icon} className="animate-spin" /> : <HugeiconsIcon icon={PlayIcon} />}
                 </Button>

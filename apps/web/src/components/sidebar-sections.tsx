@@ -61,7 +61,7 @@ export function SidebarSections({ sections, className }: { sections: SidebarSect
 
 function SectionHeader({ section }: { section: SidebarSection }) {
   const collapsible = section.collapsible !== false
-  const rowClass = 'flex w-full shrink-0 items-center px-3 py-2 text-sm text-muted-foreground'
+  const rowClass = 'flex w-full shrink-0 items-center pl-1 pr-2.5 py-2 text-sm text-muted-foreground'
 
   if (!collapsible) {
     if (!section.label) return null

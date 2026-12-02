@@ -71,7 +71,7 @@ export function PinnedBody({
 
   if (panes.length === 0) return <></>;
   return (
-    <div className="flex flex-wrap gap-2 px-2 pt-2 text-sm">
+    <div className="flex flex-wrap gap-2 text-sm">
       {panes.map((pane) => (
         <PinnedPaneItem
           key={pane.id}

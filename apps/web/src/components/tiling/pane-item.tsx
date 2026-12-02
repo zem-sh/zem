@@ -104,7 +104,7 @@ export function PaneItem({
       <div
         className={cn(
           'overflow-hidden relative',
-          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : 'w-full h-full pr-2 pb-2',
+          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : 'w-full h-full pr-2.5 pb-2.5',
         )}
         data-flash
         data-flash-action="click"

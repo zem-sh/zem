@@ -140,7 +140,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   return (
     <div
       className={cn(
-        'flex items-center gap-1 pr-2.5 pt-2',
+        'flex items-center gap-1 pr-2.5 py-2.5',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
         isMobile
@@ -213,7 +213,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         data-flash-action="click"
                         data-flash-label={tab.name}
                         className={cn(
-                          'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                          'h-9 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                           tab.id === focusedTabId
                             ? `text-foreground`

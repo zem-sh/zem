@@ -4,11 +4,12 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Download01Icon, PencilIcon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
+import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
+import { useSettingsStore } from '@/store/settings-store'
 import { useToast } from '@/components/toast-provider'
 import { useKeymapPorting } from './keymap-import'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
@@ -77,7 +78,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
-          <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground hover:text-foreground" />
+          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground hover:text-foreground" />
         </Button>
         <div className="bg-background/40 rounded border border-border/40">
           <ChordView binding={binding} />
@@ -116,6 +117,7 @@ export function KeybindingsSettings() {
   const bindingById = useMemo(() => new Map<string, Binding>(bindings.map(b => [b.id, b])), [bindings])
   const profile = useKeymapStore(s => s.profile)
   const setProfile = useKeymapStore(s => s.setProfile)
+  const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
   const resetAll = useKeymapStore(s => s.resetAll)
   const showConfirm = useDialogStore(s => s.showConfirm)
   const { showToast } = useToast()
@@ -227,6 +229,21 @@ export function KeybindingsSettings() {
         <div className="pt-2">
           <LeaderConfig />
         </div>
+        <DialogSeparator />
+        <DialogRow label="Leader Hints" description="How keybinding sequences are shown after the leader key">
+          <Select value={leaderHintMode} onValueChange={(value) => useSettingsStore.getState().setLeaderHintMode(value as typeof leaderHintMode)}>
+            <SelectTrigger className="w-45">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="disabled">Disabled</SelectItem>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="full">Full</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </DialogRow>
       </div>
       {conflicts.length > 0 && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">

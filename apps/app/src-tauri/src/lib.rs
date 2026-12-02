@@ -67,6 +67,7 @@ pub fn run() {
             install_extension,
             uninstall_extension,
             home_dir,
+            read_text_file,
             list_directory,
             open_path,
             copy_to_clipboard,

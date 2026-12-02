@@ -21,34 +21,29 @@ export async function writeConfig(data: string): Promise<void> {
   localStorage.setItem('zem-config', data)
 }
 
-export async function openFileDialog(options?: {
-  multiple?: boolean
-  filters?: Array<{ name: string; extensions: string[] }>
-}): Promise<string | null> {
+/**
+ * Read one or more UTF-8 text files the user picks. Resolves null if they
+ * cancel; the file order matches the selection.
+ */
+export async function openTextFiles(filters?: Array<{ name: string; extensions: string[] }>): Promise<string[] | null> {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog')
-    const file = await open({
-      multiple: options?.multiple ?? false,
-      filters: options?.filters,
-    })
-    return file as string | null
+    const picked = await open({ multiple: true, filters })
+    if (!picked) return null
+    const paths = Array.isArray(picked) ? picked : [picked]
+    const { invoke } = await import('@tauri-apps/api/core')
+    return Promise.all(paths.map(path => invoke<string>('read_text_file', { path })))
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input')
     input.type = 'file'
-    if (options?.filters) {
-      input.accept = options.filters
-        .flatMap((f) => f.extensions.map((e) => `.${e}`))
-        .join(',')
-    }
+    input.multiple = true
+    input.accept = filters?.flatMap((f) => f.extensions.map((e) => `.${e}`)).join(',') ?? ''
     input.onchange = () => {
-      const file = input.files?.[0]
-      if (file) {
-        resolve(URL.createObjectURL(file))
-      } else {
-        resolve(null)
-      }
+      const files = Array.from(input.files ?? [])
+      if (files.length === 0) resolve(null)
+      else void Promise.all(files.map(file => file.text())).then(resolve, reject)
     }
     input.click()
   })

@@ -228,7 +228,7 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
       <StatusBarContent
         // The pane grid keeps its own gutter on every side; the docked bar sits
         // below it with the same 8px inset the tab bar has at the top.
-        className={isMobile ? 'py-1' : 'pb-2'}
+        className={isMobile ? 'py-1' : 'pb-2.5'}
       />
     )
   }

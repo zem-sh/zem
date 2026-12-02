@@ -6,7 +6,7 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
 import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { PencilIcon, RotateCcwIcon } from '@hugeicons/core-free-icons'
+import { Edit03Icon, RotateCcwIcon } from '@hugeicons/core-free-icons'
 
 const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
@@ -92,7 +92,7 @@ export function LeaderConfig() {
           title={isRecording ? 'Listening...' : 'Change leader key'}
           className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
         >
-          <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground hover:text-foreground" />
+          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground hover:text-foreground" />
         </Button>
         {!isDefault && (
           <Button

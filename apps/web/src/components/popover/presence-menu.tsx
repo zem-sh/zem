@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { CloudServerIcon, ConnectIcon, PencilIcon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
+import { CloudServerIcon, ConnectIcon, Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { ScrollFade } from '../scroll-fade'
@@ -63,9 +63,9 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                 data-flash-label="Servers"
                 aria-label="Servers"
                 variant='ghost'
-                size='icon-sm'
+                size='icon-lg'
               >
-                <HugeiconsIcon icon={ServerIcon} strokeWidth={2.5} className='size-4' />
+                <Icon icon={ServerIcon} />
               </Button>
             )
           }
@@ -119,7 +119,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Edit ${server.name}`}
                         title="Edit server"
                       >
-                        <HugeiconsIcon icon={PencilIcon} className="size-3.5" />
+                        <HugeiconsIcon icon={Edit03Icon} className="size-3.5" />
                       </button>
                       <button
                         type="button"

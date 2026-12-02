@@ -14,8 +14,8 @@ import { useActiveScopes, useFocusedPaneSync } from '@zem-sh/keybinding'
 import { paneRegistry, type PaneAppTheme } from '@zem-sh/pane'
 import { corePaneId } from '@/lib/core-extension'
 import { useTheme } from '../theme-provider'
-import { useThemeVariantStore } from '@/store/theme-store'
-import { getThemeColors, terminalPaletteToVars, themeVariantToTerminalPalette } from '@/lib/theme'
+import { useThemeStore } from '@/store/theme-store'
+import { themeForMode, themeVariables } from '@/lib/theme'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 import { useSidebar } from '../ui/sidebar'
@@ -36,8 +36,9 @@ export default function TilingLayout() {
     layoutAnimations,
   } = useSettingsStore()
   const { resolvedTheme } = useTheme()
-  const themeVariant = useThemeVariantStore(s => s.variant)
-  const customColors = useThemeVariantStore(s => s.customColors)
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const overrides = useThemeStore(s => s.overrides)
   const viewer = !useConnectionStore((s) => s.canEdit)
   const { isMobile } = useSidebar()
 
@@ -60,19 +61,14 @@ export default function TilingLayout() {
   }), [activePaneOpacity, inactivePaneOpacity, borderSize, activeBorderColor, inactiveBorderColor])
 
   // The live app theme, handed to every pane so they can react to changes.
-  // `colors` carries the fully resolved scheme — active variant variables with
-  // the user's custom color overrides on top — so panes can match the app
-  // chrome exactly without maintaining their own theme tables.
+  // `colors` carries the fully resolved scheme — the theme's CSS variables with
+  // the user's color overrides on top — so panes can match the app chrome
+  // exactly without maintaining their own theme tables.
   const appTheme: PaneAppTheme = useMemo(() => ({
     mode: resolvedTheme,
-    variant: themeVariant,
-    colors: {
-      ...getThemeColors(themeVariant, resolvedTheme),
-      ...customColors,
-      ...(terminalPaletteToVars(themeVariantToTerminalPalette[themeVariant]?.[resolvedTheme]
-        ?? themeVariantToTerminalPalette.default[resolvedTheme])),
-    },
-  }), [resolvedTheme, themeVariant, customColors])
+    variant: themeId,
+    colors: themeVariables(themeForMode(themeId, resolvedTheme, customThemes), overrides),
+  }), [resolvedTheme, themeId, customThemes, overrides])
 
   const drag: DragInfo = useMemo(() => ({
     dragState,

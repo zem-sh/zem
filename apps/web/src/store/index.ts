@@ -10,7 +10,7 @@ export type { ServerConfig, FocusData } from './connection-store'
 export { useSettingsStore } from './settings-store'
 
 // ─── Theme Store ─────────────────────────────────────────────────────────────
-export { useThemeVariantStore } from './theme-store'
+export { useThemeStore } from './theme-store'
 
 // ─── Command Palette Store ───────────────────────────────────────────────────
 export { useCommandPaletteStore } from './command-palette-store'

@@ -94,7 +94,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         </button>
       </div>
       {hasChildren && submenuOpen && (
-        <div className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
+        <div data-slot="context-menu-content" className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
           {item.children!.map((child, i) => (
             <ContextMenuEntryRow key={i} entry={child} ctx={ctx} />
           ))}
@@ -167,6 +167,7 @@ export function ContextMenu() {
   return (
     <div
       ref={ref}
+      data-slot="context-menu-content"
       className="fixed z-9999 min-w-72 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
       style={{ left: x, top: y }}
       onContextMenu={(e) => { e.preventDefault(); close() }}

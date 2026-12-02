@@ -683,7 +683,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex p-1 border-t mt-2 border-border flex-col gap-2 ", className)}
+      className={cn("flex p-1 mt-2 flex-col gap-2 ", className)}
       {...props}
     />
   )
@@ -709,7 +709,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-50 shrink-0 group-data-[collapsible=icon]:overflow-hidden",
+        "no-scrollbar p-2.5 flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-50 shrink-0 group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}
@@ -742,7 +742,7 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        "flex shrink-0 items-center justify-between text-sm text-muted-foreground pl-4 pr-2 pt-2",
+        "flex shrink-0 items-center justify-between text-sm text-muted-foreground",
         className
       )}
       {...props}

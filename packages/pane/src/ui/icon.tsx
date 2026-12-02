@@ -40,7 +40,7 @@ export function Icon({ icon, size = 'xl', className, ...rest }: IconProps) {
   const classes = cn(ICON_SIZES[size], className)
   // Pane extensions may ship a component instead of Hugeicons glyph data.
   if (isIconData(icon)) {
-    return <HugeiconsIcon icon={icon} className={classes} {...rest} />
+    return <HugeiconsIcon icon={icon} strokeWidth={2.5} className={classes} {...rest} />
   }
   const IconComponent = icon
   return <IconComponent className={classes} />

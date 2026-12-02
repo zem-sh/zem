@@ -70,7 +70,7 @@ export function AppProviders({ children }: AppProvidersProps) {
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
         <EventsWatcher />
-        <ThemeProvider defaultTheme="dark">
+        <ThemeProvider>
           <TooltipProvider>
             <ToastProvider>
               <SidebarProvider>

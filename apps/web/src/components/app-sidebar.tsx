@@ -18,7 +18,7 @@ import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { Download01Icon, Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, type TreeSession } from '@/lib/queries'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
 import { CollectionBody, type CollectionPane } from './sidebar-collection'
@@ -202,8 +202,8 @@ export function AppSidebar() {
 
   return (
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
-      <SidebarHeader>
-        <div data-tauri-drag-region className='flex  p-1.25  justify-between'>
+      <SidebarHeader className='flex flex-col items-center px-2.5'>
+        <div data-tauri-drag-region className='flex  w-full py-1.25  justify-between'>
           <div className='flex items-center  gap-2.5'>
             {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
             {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
@@ -226,14 +226,14 @@ export function AppSidebar() {
 
         <button
           type="button"
-          className="bg-foreground/5 mx-2 justify-between flex w-[calc(100%-1rem)] rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+          className="bg-foreground/5 justify-between flex w-full rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
           data-flash
           data-flash-action="click"
           data-flash-label="Search"
           onClick={toggleCommandPalette}
         >
           <div className='flex items-center gap-2'>
-            <Icon icon={Search01Icon} strokeWidth={2.5} />
+            <Icon icon={Search01Icon} />
             <span>Search</span>
           </div>
           <ShortcutHint bindingId="global:command-palette" />
@@ -247,17 +247,31 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className='flex-row justify-between items-center text-muted-foreground'>
-        <Button
-          data-flash
-          data-flash-label="Settings"
-          aria-label="Settings"
-          variant='ghost'
-          size='icon-sm'
-          onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
-        >
-          <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} className='size-4' />
-        </Button>
-        <ServersMenu />
+        <div className='flex gap-2'>
+          <Button
+            data-flash
+            data-flash-label="Settings"
+            aria-label="Settings"
+            variant='ghost'
+            size='icon-lg'
+            onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
+          >
+            <Icon icon={Settings01Icon} />
+          </Button>
+          <ServersMenu />
+        </div>
+        <div>
+
+          <Button
+            data-flash
+            data-flash-label="Update"
+            aria-label="Update"
+            variant='ghost'
+            size='icon-lg'
+          >
+            <Icon icon={Download01Icon} />
+          </Button>
+        </div>
       </SidebarFooter>
     </Sidebar>
   )

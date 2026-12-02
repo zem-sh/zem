@@ -8,6 +8,12 @@ pub fn home_dir() -> Result<String, String> {
         .ok_or_else(|| "Could not determine home directory".to_string())
 }
 
+/// Read a UTF-8 text file the user picked in a native dialog.
+#[command]
+pub fn read_text_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("Failed to read file: {e}"))
+}
+
 #[command]
 pub fn list_directory(path: String) -> Result<Vec<serde_json::Value>, String> {
     let dir = Path::new(&path);

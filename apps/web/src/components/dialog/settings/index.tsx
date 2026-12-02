@@ -1,18 +1,22 @@
 import { useMemo } from 'react'
-import { InfoIcon, KeyboardIcon, LayoutGridIcon, MonitorIcon, PackageIcon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { InfoIcon, KeyboardIcon, LayoutGridIcon, MonitorIcon, PackageIcon, PaletteIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSettingsStore } from '@/store/settings-store'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { GeneralSettings } from './general'
+import { AppearanceSettings } from './appearance'
 import { DesktopSettings } from './desktop'
 import { isTauri } from '@/lib/platform'
 import { KeybindingsSettings } from './keybindings'
 import { AboutSettings } from './about'
 import { ExtensionsSettings } from './extensions'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
+import { PaneSettings } from './pane'
 import { PaneSettingsView } from './pane-settings'
 
 const STATIC_NAV: DialogNavItem[] = [
   { value: 'general', label: 'General', icon: Settings01Icon },
+  { value: 'appearance', label: 'Appearance', icon: PaletteIcon },
+  { value: 'pane', label: 'Pane', icon: LayoutGridIcon },
   { value: 'extensions', label: 'Extensions', icon: PackageIcon },
   { value: 'keybindings', label: 'Keybindings', icon: KeyboardIcon },
   { value: 'about', label: 'About', icon: InfoIcon },
@@ -67,6 +71,10 @@ export function SettingsDialog() {
     switch (tab) {
       case 'general':
         return <GeneralSettings />
+      case 'appearance':
+        return <AppearanceSettings />
+      case 'pane':
+        return <PaneSettings />
       case 'desktop':
         return isTauri() ? <DesktopSettings /> : <GeneralSettings />
       case 'extensions':

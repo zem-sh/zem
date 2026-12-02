@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, ChevronRightIcon, LockIcon, PencilIcon, PlusIcon, SaveIcon, TrashIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, ChevronRightIcon, LockIcon, Edit03Icon, PlusIcon, SaveIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -290,7 +290,7 @@ function UserCollectionCard({
           ) : (
             <>
               <Button variant="ghost" size="icon-xs" onClick={() => setRenaming(true)} title="Rename">
-                <HugeiconsIcon icon={PencilIcon} className="size-3" />
+                <HugeiconsIcon icon={Edit03Icon} className="size-3" />
               </Button>
               <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={onDelete} title="Delete">
                 <HugeiconsIcon icon={TrashIcon} className="size-3" />

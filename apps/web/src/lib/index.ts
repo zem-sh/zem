@@ -29,7 +29,7 @@ export * from './platform'
 export * from './config'
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
-export { getThemeColors } from './theme'
+export * from './theme'
 
 // ─── Keybindings ──────────────────────────────────────────────────────────────
 export * from './keybinding-init'

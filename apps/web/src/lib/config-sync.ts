@@ -2,10 +2,10 @@ import { paneRegistry } from '@zem-sh/pane'
 import { useSettingsStore } from '@/store/settings-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
-import { useThemeVariantStore } from '@/store/theme-store'
+import { loadCustomThemes, useThemeStore } from '@/store/theme-store'
 import { getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
 import { applyZoom, clampZoom, updatePaneConfig } from './zoom'
-import { getThemeColors } from './theme'
+import { defaultTheme, resolveThemeVars, themeForMode } from './theme'
 import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem-sh/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
@@ -30,10 +30,9 @@ export function setupConfigSync(): void {
   setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
 
   // ── Theme-derived config fallbacks ──────────────────────────────────────────
-  registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) => {
-    const colors = getThemeColors('default', resolveThemeMode(config))
-    return colors?.['--pane'] ?? ''
-  })
+  registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) =>
+    resolveThemeVars(themeForMode(config.general.theme_id, resolveThemeMode(config), config.general.custom_themes))['--pane'] ?? '',
+  )
 
   // ── Store sync ──────────────────────────────────────────────────────────────
   registerStoreSync((config: ZemConfig) => {
@@ -66,7 +65,12 @@ export function setupConfigSync(): void {
       : 'compact'
 
     useSettingsStore.setState(updates)
-    useThemeVariantStore.setState({ variant: config.general.theme_variant || 'default' })
+    useThemeStore.setState({
+      mode: config.general.theme === 'light' || config.general.theme === 'system' ? config.general.theme : 'dark',
+      theme: config.general.theme_id || 'default',
+      overrides: config.general.color_overrides ?? {},
+      customThemes: loadCustomThemes(config.general.custom_themes),
+    })
     // setState rather than replaceKeymap: this is the disk -> store direction, and
     // going through the store's setter would bounce straight back to updateConfig.
     const configuredKeymap = config.general.keymap ?? {}

@@ -798,7 +798,7 @@ function ColorPickerContent(
 
     return (
       <ContentPrimitive
-        data-slot="color-picker-content"
+        data-slot="color-picker-content-inline"
         {...(popoverContentProps as React.HTMLAttributes<HTMLDivElement>)}
         className={cn("flex w-[340px] flex-col gap-4 p-4", className)}
       >

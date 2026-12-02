@@ -1,88 +1,53 @@
-import { createContext, useContext, useEffect, useState } from "react"
-import { applyTheme, applyCustomColors } from "@/lib/theme"
-import { updateConfig, getConfig } from "@/lib/config"
-import { useThemeVariantStore } from "@/store/theme-store"
-
-type Theme = "dark" | "light" | "system"
-
-type ThemeProviderProps = {
-  children: React.ReactNode
-  defaultTheme?: Theme
-}
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { applyTheme, applyThemeCss, themeForMode, type ThemeMode } from "@/lib/theme"
+import { useThemeStore, type ThemeModeSetting } from "@/store/theme-store"
 
 type ThemeProviderState = {
-  theme: Theme
+  theme: ThemeModeSetting
   /** Concrete `'dark' | 'light'` mode, resolved from `theme` (and the OS for `'system'`). */
-  resolvedTheme: 'dark' | 'light'
-  setTheme: (theme: Theme) => void
+  resolvedTheme: ThemeMode
+  setTheme: (theme: ThemeModeSetting) => void
 }
 
 const ThemeProviderContext = createContext<ThemeProviderState>({
-  theme: "system",
+  theme: "dark",
   resolvedTheme: "dark",
   setTheme: () => null,
 })
 
-function resolveTheme(theme: Theme): 'dark' | 'light' {
-  if (theme === 'system') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return theme
+function useSystemPrefersDark(): boolean {
+  const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const handler = () => setDark(mq.matches)
+    mq.addEventListener('change', handler)
+    return () => mq.removeEventListener('change', handler)
+  }, [])
+  return dark
 }
 
-export function ThemeProvider({
-  children,
-  defaultTheme = "system",
-  ...props
-}: ThemeProviderProps) {
-  const initialTheme = (getConfig().general.theme as Theme) || defaultTheme
-  const [theme, setTheme] = useState<Theme>(initialTheme)
-  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() => resolveTheme(initialTheme))
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const mode = useThemeStore(s => s.mode)
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const overrides = useThemeStore(s => s.overrides)
+  const systemDark = useSystemPrefersDark()
 
-  const variant = useThemeVariantStore(s => s.variant)
+  const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
+  const active = useMemo(() => themeForMode(themeId, resolved, customThemes), [themeId, resolved, customThemes])
+  // A theme pinned to one mode always shows that mode's `dark:` variants.
+  const resolvedTheme = active.appearance ?? resolved
 
   useEffect(() => {
     const root = document.documentElement
-    const resolved = resolveTheme(theme)
-
-    setResolvedTheme(resolved)
     root.classList.remove("light", "dark")
-    root.classList.add(resolved)
-
-    applyTheme(variant, resolved)
-    applyCustomColors(useThemeVariantStore.getState().customColors)
-  }, [theme, variant])
-
-  useEffect(() => {
-    if (theme !== "system") return
-    const mq = window.matchMedia("(prefers-color-scheme: dark)")
-    const handler = () => {
-      const resolved = mq.matches ? 'dark' : 'light'
-      setResolvedTheme(resolved)
-      const root = document.documentElement
-      root.classList.remove("dark", "light")
-      root.classList.add(resolved)
-
-      const v = useThemeVariantStore.getState()
-      applyTheme(v.variant, resolved)
-      applyCustomColors(v.customColors)
-    }
-    mq.addEventListener("change", handler)
-    return () => mq.removeEventListener("change", handler)
-  }, [theme])
+    root.classList.add(resolvedTheme)
+    applyTheme(active, overrides)
+    applyThemeCss(active.css)
+  }, [active, resolvedTheme, overrides])
 
   return (
-    <ThemeProviderContext.Provider
-      {...props}
-      value={{
-        theme,
-        resolvedTheme,
-        setTheme: (t) => {
-          updateConfig('general', 'theme', t)
-          setTheme(t)
-        },
-      }}
-    >
+    <ThemeProviderContext.Provider value={{ theme: mode, resolvedTheme, setTheme: useThemeStore.getState().setMode }}>
       {children}
     </ThemeProviderContext.Provider>
   )

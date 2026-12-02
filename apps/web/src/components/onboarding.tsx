@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { BellIcon, CheckIcon, Download01Icon, PencilIcon } from '@hugeicons/core-free-icons'
+import { BellIcon, CheckIcon, Download01Icon, Edit03Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useTheme } from '@/components/theme-provider'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useThemeVariantStore } from '@/store/theme-store'
-import { themeVariants } from '@/lib/theme'
+import { useThemeStore } from '@/store/theme-store'
+import { themeChoices } from '@/lib/theme'
 import { useToast } from '@/components/toast-provider'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { useLeaderStore } from '@/store/leader-store'
@@ -164,8 +164,9 @@ function ExtensionStatus() {
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(0)
   const { theme, setTheme } = useTheme()
-  const variant = useThemeVariantStore(s => s.variant)
-  const setVariant = useThemeVariantStore(s => s.setVariant)
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const setThemeId = useThemeStore(s => s.setTheme)
   const leaderKey = useLeaderStore(s => s.leaderKey)
   const setLeaderKey = useLeaderStore(s => s.setLeaderKey)
   const showKeyCapture = useDialogStore(s => s.showKeyCapture)
@@ -336,7 +337,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                           onClick={editLeader}
                           title="Change leader key"
                         >
-                          <HugeiconsIcon icon={PencilIcon} className="size-3 text-muted-foreground" />
+                          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground" />
                         </Button>
                       </div>
                     </div>
@@ -376,10 +377,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       <label htmlFor="onboarding-theme" className="text-sm font-medium">Color scheme</label>
                       <p className="mt-1 text-xs text-muted-foreground">The same presets available in Settings.</p>
                     </div>
-                    <Select value={variant} onValueChange={setVariant}>
+                    <Select value={themeId} onValueChange={setThemeId}>
                       <SelectTrigger id="onboarding-theme" className="w-45"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {themeVariants.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
+                        {themeChoices(customThemes).map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>

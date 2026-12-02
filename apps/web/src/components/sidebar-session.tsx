@@ -87,6 +87,7 @@ export function PaneItem({
   onHover,
   showSessionName,
   sessionName,
+  className,
   onFocusPane,
   onContextMenu,
   onClose,
@@ -108,6 +109,7 @@ export function PaneItem({
   onHover: (hovered: boolean) => void
   showSessionName?: boolean
   sessionName?: string
+  className?: string
   onFocusPane: () => void
   onContextMenu?: (e: React.MouseEvent) => void
   /** Close (delete) this pane. Absent when the pane has no close affordance. */
@@ -143,6 +145,7 @@ export function PaneItem({
         className={cn(
           'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
           isFocused ? 'text-foreground bg-card' : 'text-muted-foreground'
+          , className
         )}
       >
         <div className="relative z-10 flex items-center justify-between gap-2 min-w-0 w-full">
@@ -500,7 +503,7 @@ function SessionItem({
     <SortableItem value={session.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/session rounded-lg m-2  px-2",
+          "relative group/session rounded-lg my-2.5 px-2",
           isFocused && 'text-sidebar-accent-foreground',
           !session.color && 'bg-foreground/5'
         )}
@@ -513,8 +516,8 @@ function SessionItem({
       >
         <Accordion
           title={
-            <div className='relative px-1 justify-between w-full flex items-center text-foreground  min-w-0'>
-              <div className='flex items-center gap-2 py-3'>
+            <div className='relative justify-between w-full flex items-center text-foreground  min-w-0'>
+              <div className='flex items-center gap-2 px-1.5 py-3'>
                 <IconPicker
                   value={session.icon}
                   onSelect={(iconValue) => updateSession(session.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
@@ -566,7 +569,7 @@ function SessionItem({
                   data-flash-action="click"
                   data-flash-label={`Session menu: ${session.name}`}
                   aria-label={`Session menu: ${session.name}`}
-                  className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-2"
+                  className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-1"
                 >
                   <HugeiconsIcon icon={MoreHorizontalIcon} className='size-6' />
                 </Button>

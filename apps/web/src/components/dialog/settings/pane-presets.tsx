@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, CheckIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -272,7 +272,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(preset)}>
-                    <HugeiconsIcon icon={PencilIcon} size={13} />
+                    <HugeiconsIcon icon={Edit03Icon} size={13} />
                   </Button>
                   <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400" onClick={() => removePreset(preset.id)}>
                     <HugeiconsIcon icon={TrashIcon} size={13} />

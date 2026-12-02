@@ -39,12 +39,12 @@ import { SessionSettingsDialog } from "@/components/dialog"
 import { AdminDialog } from "@/components/dialog/admin-dialog"
 import { PaneLaunchDialog } from "@/components/dialog/pane-launch-dialog"
 
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUpFromLineIcon, Cancel01Icon, DatabaseIcon, FocusIcon, FolderKanbanIcon, FolderTreeIcon, GripHorizontalIcon, InfoIcon, KeyboardIcon, Layers01Icon, LayoutGridIcon, MonitorIcon, Moon01Icon, PaletteIcon, PanelRightCloseIcon, PencilIcon, PlayIcon, PlusIcon, RectangleHorizontalIcon, Settings01Icon, SparklesIcon, SquareSplitHorizontalIcon, Sun01Icon, TerminalIcon, TextAlignLeftIcon, ToggleLeftIcon, ToggleRightIcon, TrashIcon, ZapIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUpFromLineIcon, Cancel01Icon, DatabaseIcon, FocusIcon, FolderKanbanIcon, FolderTreeIcon, GripHorizontalIcon, InfoIcon, KeyboardIcon, Layers01Icon, LayoutGridIcon, MonitorIcon, Moon01Icon, PaletteIcon, PanelRightCloseIcon, Edit03Icon, PlayIcon, PlusIcon, RectangleHorizontalIcon, Settings01Icon, SparklesIcon, SquareSplitHorizontalIcon, Sun01Icon, TerminalIcon, TextAlignLeftIcon, ToggleLeftIcon, ToggleRightIcon, TrashIcon, ZapIcon } from '@hugeicons/core-free-icons'
 import { cn } from "@/lib/utils"
 import { renderIconOrEmoji } from "@/lib/pane-icons"
 import { useTheme } from './theme-provider'
-import { useThemeVariantStore } from '@/store/theme-store'
-import { themeVariants } from '@/lib/theme'
+import { useThemeStore } from '@/store/theme-store'
+import { themeChoices } from '@/lib/theme'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -258,8 +258,9 @@ function CommandPaletteContent({
   const setSettingsOpen = useSettingsStore((s) => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore((s) => s.setSettingsTab)
   const { theme, setTheme } = useTheme()
-  const themeVariant = useThemeVariantStore(s => s.variant)
-  const setThemeVariant = useThemeVariantStore(s => s.setVariant)
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const setThemeId = useThemeStore(s => s.setTheme)
   const launchPresets = useLaunchPresetStore((s) => s.presets)
   // Rebuild the pane commands when panes register late (core extension install).
   const registeredPanes = useRegisteredPanes()
@@ -574,7 +575,7 @@ function CommandPaletteContent({
         searchTerms: ["rename session", "change session name"],
         title: "Rename session",
         description: "Rename the current session",
-        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
+        icon: <Icon icon={Edit03Icon} className="text-muted-foreground/80" />,
         run: () => {
           const session = sessions[focusedWs]
           if (session) {
@@ -599,7 +600,7 @@ function CommandPaletteContent({
         searchTerms: ["rename pane", "change pane name", "rename focused pane"],
         title: "Rename pane",
         description: "Rename the focused pane",
-        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
+        icon: <Icon icon={Edit03Icon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -627,7 +628,7 @@ function CommandPaletteContent({
         searchTerms: ["rename tab", "change tab name", "rename current tab"],
         title: "Rename tab",
         description: "Rename the current tab",
-        icon: <Icon icon={PencilIcon} className="text-muted-foreground/80" />,
+        icon: <Icon icon={Edit03Icon} className="text-muted-foreground/80" />,
         run: () => {
           const state = useLayoutStore.getState()
           const session = state.sessions[state.focusedWs]
@@ -946,15 +947,15 @@ function CommandPaletteContent({
         run: () => { setTheme('dark'); setOpen(false) },
       },
       // ── Theme Variant ────────────────────────────────────────────────
-      ...themeVariants.map(v => ({
+      ...themeChoices(customThemes).map(v => ({
         kind: "action" as const,
         value: `setting-variant-${v.id}`,
-        searchTerms: ["variant", "theme variant", "color scheme", v.name.toLowerCase()],
+        searchTerms: ["theme", "variant", "color scheme", v.name.toLowerCase()],
         title: `Theme: ${v.name}`,
-        description: `Use the ${v.name} color preset`,
+        description: `Use the ${v.name} color theme`,
         icon: <Icon icon={PaletteIcon} className="text-muted-foreground/80" />,
-        badge: themeVariant === v.id ? 'Active' : undefined,
-        run: () => { setThemeVariant(v.id); setOpen(false) },
+        badge: themeId === v.id ? 'Active' : undefined,
+        run: () => { setThemeId(v.id); setOpen(false) },
       })),
       // ── Leader Hints ─────────────────────────────────────────────────
       {
@@ -1292,8 +1293,9 @@ function CommandPaletteContent({
     setSettingsTab,
     theme,
     setTheme,
-    themeVariant,
-    setThemeVariant,
+    themeId,
+    setThemeId,
+    customThemes,
     bindings,
     keybindingEngine,
     deleteTab,

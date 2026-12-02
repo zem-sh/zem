@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { PencilIcon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
 import { authHeaders } from '@/lib/api-client'
@@ -148,7 +148,7 @@ export function SidebarServers() {
                 onClick={() => { if (!isActive) setActiveServer(id) }}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate">{server.name}</span>
+                  <span className="truncate px-2">{server.name}</span>
                   {connectedServerIds.length > 1 && (
                     <span
                       className={
@@ -177,7 +177,7 @@ export function SidebarServers() {
                     title="Edit connection"
                     aria-label="Edit connection"
                   >
-                    <HugeiconsIcon icon={PencilIcon} className="size-3" />
+                    <HugeiconsIcon icon={Edit03Icon} className="size-3" />
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); disconnect(id) }}
@@ -227,7 +227,7 @@ function ServerSessionList({ serverId }: { serverId: string }) {
         <button
           key={s.id}
           type="button"
-          className="mx-1 truncate rounded px-2 py-1 text-left text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          className="mx-1 truncate rounded py-1 text-left text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
           onClick={() => setActiveServer(serverId)}
         >
           {s.name}
