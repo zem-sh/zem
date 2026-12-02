@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useLayoutStore } from '@/store/layout-store'
@@ -36,10 +37,12 @@ interface StatusData {
   requires_write?: boolean
 }
 
-export function AddonActionItem({ item, size = 'xs' }: {
+export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   item: EffectiveActionPosition
   /** `xs` fits the 20px status bar; `md` matches the 32px tab bar. */
   size?: 'xs' | 'md'
+  /** The bar the item lives in: the status bar docks at the bottom edge, the tab bar at the top. */
+  tooltipSide?: 'top' | 'bottom'
 }) {
   const isTall = size === 'md'
   const { showToast } = useToast()
@@ -154,7 +157,7 @@ export function AddonActionItem({ item, size = 'xs' }: {
             e.stopPropagation()
             useLayoutStore.getState().focusPaneById(paneId)
           }}
-          className="rounded px-1 py-0.5 text-[11px] bg-transparent cursor-pointer hover:bg-accent/25 transition-colors"
+          className="rounded px-1 py-0.5 text-[11px] bg-transparent cursor-pointer"
           style={{ color: element.color || undefined }}
         >
           {element.value}
@@ -195,8 +198,27 @@ export function AddonActionItem({ item, size = 'xs' }: {
   const isClickable = statusData.action?.type === 'click'
   const isSelect = statusData.action?.type === 'select'
 
-  if (isSelect && statusData.action?.options) {
+  // Every action shows its manifest title on hover; `item_id` covers addons
+  // that declare no title so the tooltip is never blank.
+  const withTooltip = (node: ReactNode) => {
+    const label = item.title || item.item_id
+    if (!label) return node
     return (
+      <Tooltip>
+        <TooltipTrigger
+          render={<span className="inline-flex items-center" tabIndex={-1} />}
+        >
+          {node}
+        </TooltipTrigger>
+        <TooltipContent side={tooltipSide} sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
+
+  if (isSelect && statusData.action?.options) {
+    return withTooltip(
       <Select
         value={statusData.action.current_value || ''}
         onValueChange={(val) => handleSelect(String(val))}
@@ -204,7 +226,7 @@ export function AddonActionItem({ item, size = 'xs' }: {
         <SelectTrigger
           chevron={false}
           size="sm"
-          className="min-w-0 gap-1 border-none bg-transparent text-[11px] hover:opacity-80"
+          className="min-w-0 gap-1 border-none bg-transparent text-[11px]"
           // The trigger's base styles set their own height, padding, radius and
           // background; inline values keep status-bar items on the same compact
           // 20px rhythm and transparent against the bar.
@@ -232,12 +254,12 @@ export function AddonActionItem({ item, size = 'xs' }: {
   }
 
   if (statusData.view.length > 0 || statusData.badge) {
-    return (
+    return withTooltip(
       <div
         className={cn(
-          "flex items-center gap-1 rounded text-xs transition-colors",
+          "flex items-center gap-1 rounded text-xs",
           isTall ? "h-8 px-2" : "h-5 px-1",
-          isClickable && "cursor-pointer hover:bg-accent/20",
+          isClickable && "cursor-pointer",
         )}
         onClick={statusData.action?.type === 'click' ? handleClick : undefined}
       >

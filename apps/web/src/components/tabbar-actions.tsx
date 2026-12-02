@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useActionStore } from '@/store/action-store'
-import { useConnectionStore } from '@/store/connection-store'
 import { AddonActionItem } from '@/components/addon-action-item'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +22,12 @@ export function TabbarActions({ className }: Props) {
   return (
     <div className={cn("flex items-center gap-1", className)}>
       {tabBarItems.map(item => (
-        <AddonActionItem key={`${item.addon_id}::${item.item_id}`} item={item} size="md" />
+        <AddonActionItem
+          key={`${item.addon_id}::${item.item_id}`}
+          item={item}
+          size="md"
+          tooltipSide="bottom"
+        />
       ))}
     </div>
   )
