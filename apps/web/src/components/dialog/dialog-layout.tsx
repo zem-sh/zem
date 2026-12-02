@@ -61,9 +61,9 @@ export function DialogLayout({
             {/* The mobile dialog is edge-to-edge, so it passes under the native
                 window buttons; reserve their area with the shared spacer. */}
             {isMobile && <TrafficLights />}
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold text-foreground truncate">{title}</h2>
-              {subtitle && <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subtitle}</p>}
+            <div className="min-w-0  px-1 flex-1">
+              <h2 className="text-lg font-semibold text-foreground truncate">{title}</h2>
+              {subtitle && <p className="text-xs text-muted-foreground truncate mt-0.5">{subtitle}</p>}
             </div>
           </div>
           <nav
@@ -91,7 +91,7 @@ export function DialogLayout({
                     onClick={() => onTabChange(item.value)}
                     aria-current={activeTab === item.value ? 'page' : undefined}
                     className={cn(
-                      'shrink-0 whitespace-nowrap rounded-lg p-2.5 text-left text-xs transition-colors cursor-pointer',
+                      'shrink-0 whitespace-nowrap rounded-lg p-2.5 text-left text-sm transition-colors cursor-pointer',
                       item.icon && 'flex items-center gap-2',
                       activeTab === item.value
                         ? 'text-foreground font-medium bg-foreground/5'
