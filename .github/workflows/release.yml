@@ -136,7 +136,10 @@ jobs:
       matrix:
         include:
           - label: macOS arm64
-            runner: macos-latest
+            # Pinned rather than macos-latest: the latest arm64 image pool is
+            # the most contended and repeatedly failed to hand out a runner
+            # within GitHub's acquisition window.
+            runner: macos-15
             artifact: darwin-arm64
           - label: Windows x64
             runner: windows-latest
