@@ -5,9 +5,10 @@ name: Release
 # tag's GitHub Release (a prerelease when the tag has a hyphen). Nightly
 # channel: every push to `dev` cuts its own tagged prerelease,
 # `v<base>-nightly.<date>.<run>`, titled and noted like a nightly changelog.
-# The release is created only after every build succeeds. Each target is its
-# own job in release-desktop.yml; signing secrets are optional, and missing
-# secrets produce unsigned builds instead of failing.
+# The release is created only after every build succeeds. This line also ships
+# the standalone server binaries — there is no separate server release
+# workflow. Each target is its own job in release-desktop.yml; signing secrets
+# are optional, and missing secrets produce unsigned builds instead of failing.
 on:
   push:
     branches: [dev]
@@ -89,6 +90,10 @@ jobs:
           - label: Linux amd64
             runner: ubuntu-24.04
             asset: linux-amd64
+            launch_check: true
+          - label: Linux arm64
+            runner: ubuntu-24.04-arm
+            asset: linux-arm64
             launch_check: true
     uses: ./.github/workflows/release-desktop.yml
     with:
