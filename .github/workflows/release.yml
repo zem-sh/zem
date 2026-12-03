@@ -1,11 +1,13 @@
 name: Release
 
-# Release channel: every `v*` tag builds versioned installers and the server
-# binary and attaches them to that tag's GitHub Release (a prerelease when the
-# tag has a hyphen). Nightly channel: every push to `dev` cuts its own tagged
-# prerelease, `v<base>-nightly.<date>.<run>`, titled and noted like a nightly
-# changelog. Each target is its own job in release-desktop.yml; signing secrets
-# are optional, and missing secrets produce unsigned builds instead of failing.
+# Release channel: every `v*` tag builds versioned installers (plus the server
+# binary on macOS and Linux; Windows is client-only) and attaches them to that
+# tag's GitHub Release (a prerelease when the tag has a hyphen). Nightly
+# channel: every push to `dev` cuts its own tagged prerelease,
+# `v<base>-nightly.<date>.<run>`, titled and noted like a nightly changelog.
+# The release is created only after every build succeeds. Each target is its
+# own job in release-desktop.yml; signing secrets are optional, and missing
+# secrets produce unsigned builds instead of failing.
 on:
   push:
     branches: [dev]
@@ -24,46 +26,51 @@ env:
 
 jobs:
   release:
-    name: Prepare release
+    name: Resolve version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.prepare.outputs.version }}
       ref: ${{ steps.prepare.outputs.ref }}
+      title: ${{ steps.prepare.outputs.title }}
+      prerelease: ${{ steps.prepare.outputs.prerelease }}
+      # Nightly releases are cut at the dev SHA; tag releases verify the tag.
+      target: ${{ steps.prepare.outputs.target }}
     steps:
       - uses: actions/checkout@v6
 
-      - name: Resolve version and create the release
+      # The release itself is created in `publish`, after every build has
+      # succeeded, so a failed build never leaves a source-code-only release.
+      - name: Resolve version
         id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           base="$(node -p "require('./apps/app/src-tauri/tauri.conf.json').version")"
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
             release_ref="$GITHUB_REF_NAME"
-            extra=""
+            title="$release_ref"
             if [[ "$version" == *-* ]]; then
-              echo "Prerelease tag detected; marking the release as a prerelease."
-              extra="--prerelease"
-            fi
-            if gh release view "$release_ref" >/dev/null 2>&1; then
-              echo "Release $release_ref already exists; assets will be replaced."
+              echo "Prerelease tag detected; the release will be marked as a prerelease."
+              prerelease=true
             else
-              gh release create "$release_ref" --title "$release_ref" --generate-notes --verify-tag $extra
+              prerelease=false
             fi
+            target=""
           else
             # Nightly channel: one tagged prerelease per dev push, titled
             # "Zem (Alpha) Nightly <version> (<sha>)" with generated notes.
             version="$base-nightly.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
             release_ref="v$version"
-            gh release create "$release_ref" \
-              --title "Zem (Alpha) Nightly $version (${GITHUB_SHA:0:12})" \
-              --generate-notes --prerelease --target "$GITHUB_SHA"
+            title="Zem (Alpha) Nightly $version (${GITHUB_SHA:0:12})"
+            prerelease=true
+            target="$GITHUB_SHA"
           fi
           {
             echo "version=$version"
             echo "ref=$release_ref"
+            echo "title=$title"
+            echo "prerelease=$prerelease"
+            echo "target=$target"
           } >> "$GITHUB_OUTPUT"
 
   desktop:
@@ -102,6 +109,27 @@ jobs:
           pattern: desktop-*
           path: assets
           merge-multiple: true
+
+      # Reached only when every desktop build succeeded (needs gates this job),
+      # so a failed build never produces a source-code-only release.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.release.outputs.ref }}
+          RELEASE_TITLE: ${{ needs.release.outputs.title }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+          TARGET: ${{ needs.release.outputs.target }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_REF" >/dev/null 2>&1; then
+            echo "Release $RELEASE_REF already exists; assets will be replaced."
+          else
+            args=(--title "$RELEASE_TITLE" --generate-notes)
+            if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
+            if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); else args+=(--verify-tag); fi
+            gh release create "$RELEASE_REF" "${args[@]}"
+          fi
 
       - name: Upload to the release
         env:

@@ -15,7 +15,8 @@ on:
       runner:
         required: true
         type: string
-      # Short name for the attached server binary, e.g. darwin-arm64.
+      # Short name for the attached server binary, e.g. darwin-arm64. Unused on
+      # Windows, which is client-only and ships no server binary.
       asset:
         required: true
         type: string
@@ -207,15 +208,15 @@ jobs:
             echo "::error::No installers were produced"
             exit 1
           fi
-          server=target/release/zem
-          if [ -f "$server.exe" ]; then server="$server.exe"; fi
-          if [ ! -f "$server" ]; then
-            echo "::error::Server binary was not produced"
-            exit 1
+          # Windows is client-only: no zem server binary is shipped at all.
+          if [[ "$RUNNER_OS" != "Windows" ]]; then
+            server=target/release/zem
+            if [ ! -f "$server" ]; then
+              echo "::error::Server binary was not produced"
+              exit 1
+            fi
+            cp "$server" "release-assets/zem-server-${{ inputs.asset }}"
           fi
-          uploaded="zem-server-${{ inputs.asset }}"
-          if [[ "$server" == *.exe ]]; then uploaded="$uploaded.exe"; fi
-          cp "$server" "release-assets/$uploaded"
 
       - uses: actions/upload-artifact@v6
         with:
