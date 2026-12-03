@@ -15,9 +15,8 @@ on:
       runner:
         required: true
         type: string
-      # Short name for the attached server binary, e.g. darwin-arm64. Unused on
-      # Windows, which is client-only and ships no server binary.
-      asset:
+      # Short name for the artifact, e.g. darwin-arm64.
+      artifact:
         required: true
         type: string
       # Semver version stamped into the bundle, e.g. 0.0.2-alpha or
@@ -208,19 +207,10 @@ jobs:
             echo "::error::No installers were produced"
             exit 1
           fi
-          # Windows is client-only: no zem server binary is shipped at all.
-          if [[ "$RUNNER_OS" != "Windows" ]]; then
-            server=target/release/zem
-            if [ ! -f "$server" ]; then
-              echo "::error::Server binary was not produced"
-              exit 1
-            fi
-            cp "$server" "release-assets/zem-server-${{ inputs.asset }}"
-          fi
 
       - uses: actions/upload-artifact@v6
         with:
-          name: desktop-${{ inputs.asset }}
+          name: desktop-${{ inputs.artifact }}
           path: release-assets/*
           if-no-files-found: error
           # Installers are already compressed; deflating again saves nothing.
