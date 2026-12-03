@@ -156,9 +156,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          # Windows is client-only: no zem server sidecar is built, so drop
-          # bundle.externalBin (config merges replace arrays wholesale).
-          bundle="{\"externalBin\":[]"
+          # Windows ships no sidecar: tauri.windows.conf.json drops externalBin.
           # The MSI (WiX) bundler rejects non-numeric pre-release identifiers,
           # so nightlies ship the NSIS installer only; stable tags keep both.
           bundles_arg=()
@@ -166,14 +164,14 @@ jobs:
             echo "Prerelease version: building the NSIS installer only."
             bundles_arg+=(--bundles nsis)
           fi
+          config="{\"version\":\"$VERSION\"}"
           if [[ -n "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" ]]; then
             echo "Windows signing enabled (thumbprint $WINDOWS_CERTIFICATE_THUMBPRINT)."
-            bundle="$bundle,\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}"
+            config="{\"version\":\"$VERSION\",\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
           else
             echo "Windows signing disabled (no WINDOWS_CERTIFICATE); the installer will be unsigned."
-            bundle="$bundle}"
           fi
-          bash scripts/build-app.sh --config "{\"version\":\"$VERSION\",\"bundle\":$bundle}" ${bundles_arg[@]+"${bundles_arg[@]}"}
+          bash scripts/build-app.sh --config "$config" ${bundles_arg[@]+"${bundles_arg[@]}"}
 
       - name: Build the app (Linux)
         if: runner.os == 'Linux'

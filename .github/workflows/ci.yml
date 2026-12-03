@@ -35,6 +35,10 @@ jobs:
         if: github.ref_type != 'tag'
         continue-on-error: true
         with:
+          # Diff against the previous commit on the pushed branch. The default
+          # base is the default branch, which re-reports the whole dev→main
+          # delta on every push while main lags behind.
+          base: ${{ github.event.before }}
           filters: |
             rust:
               - "crates/**"
