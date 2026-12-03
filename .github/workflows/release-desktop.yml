@@ -49,16 +49,6 @@ on:
 permissions:
   contents: read
 
-env:
-  APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-  APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-  APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-  APPLE_ID: ${{ secrets.APPLE_ID }}
-  APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-  WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-  WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-
 jobs:
   build:
     name: Build ${{ inputs.label }}
@@ -66,6 +56,30 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
+
+      # Export only the secrets that are actually set: an empty
+      # APPLE_CERTIFICATE would still make Tauri attempt a (failing) keychain
+      # import, which is why these are not mapped at job level.
+      - name: Resolve signing environment
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+                      APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID \
+                      WINDOWS_CERTIFICATE WINDOWS_CERTIFICATE_PASSWORD; do
+            value="${!name}"
+            if [[ -n "$value" ]]; then
+              echo "$name=$value" >> "$GITHUB_ENV"
+            fi
+          done
 
       - name: Install Tauri system dependencies
         if: runner.os == 'Linux'
@@ -141,14 +155,17 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          config="{\"version\":\"$VERSION\"}"
+          # Windows is client-only: no zem server sidecar is built, so drop
+          # bundle.externalBin (config merges replace arrays wholesale).
+          bundle="{\"externalBin\":[]"
           if [[ -n "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" ]]; then
             echo "Windows signing enabled (thumbprint $WINDOWS_CERTIFICATE_THUMBPRINT)."
-            config="${config%?},\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
+            bundle="$bundle,\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}"
           else
             echo "Windows signing disabled (no WINDOWS_CERTIFICATE); the installer will be unsigned."
+            bundle="$bundle}"
           fi
-          bash scripts/build-app.sh --config "$config"
+          bash scripts/build-app.sh --config "{\"version\":\"$VERSION\",\"bundle\":$bundle}"
 
       - name: Build the app (Linux)
         if: runner.os == 'Linux'

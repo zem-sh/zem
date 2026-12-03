@@ -22,8 +22,10 @@ SERVER_BIN="target/$PROFILE/zem"
 SIDECAR="$BIN_DIR/zem-$TRIPLE"
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
-    SERVER_BIN="$SERVER_BIN.exe"
-    SIDECAR="$SIDECAR.exe"
+    # Windows is client-only: no zem server is built or bundled, and the
+    # desktop build overrides `bundle.externalBin` to drop the sidecar.
+    echo "==> Windows is client-only; skipping the zem server sidecar"
+    exit 0
     ;;
 esac
 

@@ -1,0 +1,7 @@
+# Local workflow verification with `act` (Docker). Linux jobs run in the
+# catthehacker Ubuntu images; macOS/Windows jobs cannot run locally and are
+# left unmapped, so select Linux jobs explicitly with `act -j <job>`.
+-P ubuntu-latest=catthehacker/ubuntu:act-24.04
+-P ubuntu-24.04=catthehacker/ubuntu:act-24.04
+-P ubuntu-24.04-arm=catthehacker/ubuntu:act-24.04
+--action-offline-mode

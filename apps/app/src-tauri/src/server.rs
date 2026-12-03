@@ -2,10 +2,13 @@
 //!
 //! The desktop app does not host the server itself: it drives the `zem` CLI
 //! (`zem server start --dir ~/.zem`) and reads the PID/info files the server
-//! writes, exactly like the CLI does.
+//! writes, exactly like the CLI does. Windows is client-only: there is no
+//! local server, the sidecar is not bundled, and these controls are inert.
 
 use std::path::PathBuf;
+#[cfg(not(target_os = "windows"))]
 use std::process::{Command, Stdio};
+#[cfg(not(target_os = "windows"))]
 use std::time::Duration;
 
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -34,77 +37,102 @@ pub struct ServerStatus {
 
 /// Status of a running server, if the PID file points at a live process.
 pub fn status() -> Option<ServerStatus> {
-    let pid = read_pid()?;
-    if !is_process_running(pid) {
+    // Windows is a client-only platform: there is no local server status.
+    #[cfg(target_os = "windows")]
+    {
         return None;
     }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let pid = read_pid()?;
+        if !is_process_running(pid) {
+            return None;
+        }
 
-    let info = std::fs::read_to_string(data_dir().join(SERVER_INFO_FILE))
-        .ok()
-        .and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
-    let host = info
-        .as_ref()
-        .and_then(|value| value.get("host"))
-        .and_then(|value| value.as_str())
-        .unwrap_or(DEFAULT_HOST)
-        .to_string();
-    let port = info
-        .as_ref()
-        .and_then(|value| value.get("port"))
-        .and_then(|value| value.as_u64())
-        .map(|value| value as u16)
-        .unwrap_or(DEFAULT_PORT);
+        let info = std::fs::read_to_string(data_dir().join(SERVER_INFO_FILE))
+            .ok()
+            .and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
+        let host = info
+            .as_ref()
+            .and_then(|value| value.get("host"))
+            .and_then(|value| value.as_str())
+            .unwrap_or(DEFAULT_HOST)
+            .to_string();
+        let port = info
+            .as_ref()
+            .and_then(|value| value.get("port"))
+            .and_then(|value| value.as_u64())
+            .map(|value| value as u16)
+            .unwrap_or(DEFAULT_PORT);
 
-    Some(ServerStatus { pid, host, port })
+        Some(ServerStatus { pid, host, port })
+    }
 }
 
 pub fn start() {
-    let spawned = server_command()
-        .args(["server", "start", "--dir"])
-        .arg(data_dir())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Err(error) = spawned {
-        eprintln!("Failed to start zem server: {error}");
+    // Windows is a client-only platform: there is no local zem server.
+    #[cfg(target_os = "windows")]
+    {
+        eprintln!("Local zem server is not supported on Windows; connect to a remote server instead.");
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let spawned = server_command()
+            .args(["server", "start", "--dir"])
+            .arg(data_dir())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        if let Err(error) = spawned {
+            eprintln!("Failed to start zem server: {error}");
+        }
     }
 }
 
 pub fn stop() {
-    let Some(status) = status() else {
-        return;
-    };
-
-    signal(status.pid, libc::SIGTERM);
-    // Give the server a moment to shut down gracefully, then force-kill.
-    for _ in 0..50 {
-        if !is_process_running(status.pid) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let Some(status) = status() else {
             return;
+        };
+
+        signal(status.pid, libc::SIGTERM);
+        // Give the server a moment to shut down gracefully, then force-kill.
+        for _ in 0..50 {
+            if !is_process_running(status.pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    if is_process_running(status.pid) {
-        signal(status.pid, libc::SIGKILL);
-        std::thread::sleep(Duration::from_millis(200));
+        if is_process_running(status.pid) {
+            signal(status.pid, libc::SIGKILL);
+            std::thread::sleep(Duration::from_millis(200));
+        }
     }
 }
 
 pub fn restart() {
-    stop();
-    start();
+    #[cfg(not(target_os = "windows"))]
+    {
+        stop();
+        start();
+    }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn read_pid() -> Option<u32> {
     std::fs::read_to_string(data_dir().join(PID_FILE))
         .ok()
         .and_then(|value| value.trim().parse().ok())
 }
 
+#[cfg(not(target_os = "windows"))]
 fn is_process_running(pid: u32) -> bool {
     unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn signal(pid: u32, signal: i32) {
     unsafe {
         libc::kill(pid as i32, signal);
@@ -113,6 +141,7 @@ fn signal(pid: u32, signal: i32) {
 
 /// Resolve the `zem` CLI: `ZEM_SERVER_BIN`, a sibling of the app binary, or
 /// `zem` from `PATH`.
+#[cfg(not(target_os = "windows"))]
 fn server_command() -> Command {
     if let Ok(path) = std::env::var("ZEM_SERVER_BIN") {
         return Command::new(path);
