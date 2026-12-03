@@ -1,41 +1,71 @@
 name: Release
 
-# Builds the desktop installers and the server binary for every `v*` tag and
-# attaches them to the GitHub Release for that tag. Each target is its own job
-# in release-desktop.yml; signing secrets are optional, and missing secrets
-# produce unsigned builds instead of failing.
+# Release channel: every `v*` tag builds versioned installers and the server
+# binary and attaches them to that tag's GitHub Release (a prerelease when the
+# tag has a hyphen). Dev channel: every push to `dev` rebuilds the app with a
+# per-run version and overwrites a single rolling `dev` prerelease. Each target
+# is its own job in release-desktop.yml; signing secrets are optional, and
+# missing secrets produce unsigned builds instead of failing.
 on:
   push:
+    branches: [dev]
     tags: ["v*"]
 
 permissions:
   contents: write
+
+# Dev pushes supersede each other; a tag build is never cancelled.
+concurrency:
+  group: release-${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'dev' }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   release:
-    name: Create release
+    name: Prepare release
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      ref: ${{ steps.prepare.outputs.ref }}
     steps:
       - uses: actions/checkout@v6
 
-      - name: Create the release for this tag
+      - name: Resolve version and create the release
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          extra=""
-          if [[ "$TAG" == *-* ]]; then
-            echo "Prerelease tag detected; marking the release as a prerelease."
-            extra="--prerelease"
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; assets will be replaced."
+          set -euo pipefail
+          base="$(node -p "require('./apps/app/src-tauri/tauri.conf.json').version")"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            release_ref="$GITHUB_REF_NAME"
+            extra=""
+            if [[ "$version" == *-* ]]; then
+              echo "Prerelease tag detected; marking the release as a prerelease."
+              extra="--prerelease"
+            fi
+            if gh release view "$release_ref" >/dev/null 2>&1; then
+              echo "Release $release_ref already exists; assets will be replaced."
+            else
+              gh release create "$release_ref" --title "$release_ref" --generate-notes --verify-tag $extra
+            fi
           else
-            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag $extra
+            version="$base-dev.$GITHUB_RUN_NUMBER"
+            release_ref="dev"
+            notes="Rolling prerelease of the \`dev\` branch. Latest build: $GITHUB_SHA (run $GITHUB_RUN_NUMBER)."
+            if gh release view "$release_ref" >/dev/null 2>&1; then
+              gh release edit "$release_ref" --prerelease --title "Dev builds" --notes "$notes"
+            else
+              gh release create "$release_ref" --title "Dev builds" --prerelease --target "$GITHUB_SHA" --notes "$notes"
+            fi
           fi
+          {
+            echo "version=$version"
+            echo "ref=$release_ref"
+          } >> "$GITHUB_OUTPUT"
 
   desktop:
     name: ${{ matrix.label }}
@@ -59,6 +89,7 @@ jobs:
       label: ${{ matrix.label }}
       runner: ${{ matrix.runner }}
       asset: ${{ matrix.asset }}
+      version: ${{ needs.release.outputs.version }}
       launch_check: ${{ matrix.launch_check || false }}
     secrets: inherit
 
@@ -76,4 +107,5 @@ jobs:
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" assets/* --clobber
+          RELEASE_REF: ${{ needs.release.outputs.ref }}
+        run: gh release upload "$RELEASE_REF" assets/* --clobber

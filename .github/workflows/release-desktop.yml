@@ -19,6 +19,11 @@ on:
       asset:
         required: true
         type: string
+      # Semver version stamped into the bundle, e.g. 0.0.2-alpha or
+      # 0.0.2-alpha-dev.42 for a dev-channel build.
+      version:
+        required: true
+        type: string
       launch_check:
         required: false
         default: false
@@ -110,13 +115,15 @@ jobs:
       - name: Build the app (macOS)
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
             echo "macOS signing enabled ($APPLE_SIGNING_IDENTITY)."
           else
             echo "macOS signing disabled (no APPLE_CERTIFICATE or APPLE_SIGNING_IDENTITY); the bundle will be unsigned."
           fi
-          bash scripts/build-app.sh
+          bash scripts/build-app.sh --config "{\"version\":\"$VERSION\"}"
 
       - name: Import Windows certificate
         if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != '' && env.WINDOWS_CERTIFICATE_PASSWORD != ''
@@ -131,19 +138,24 @@ jobs:
       - name: Build the app (Windows)
         if: runner.os == 'Windows'
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          config="{\"version\":\"$VERSION\"}"
           if [[ -n "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" ]]; then
             echo "Windows signing enabled (thumbprint $WINDOWS_CERTIFICATE_THUMBPRINT)."
-            bash scripts/build-app.sh --config "{\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
+            config="${config%?},\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
           else
             echo "Windows signing disabled (no WINDOWS_CERTIFICATE); the installer will be unsigned."
-            bash scripts/build-app.sh
           fi
+          bash scripts/build-app.sh --config "$config"
 
       - name: Build the app (Linux)
         if: runner.os == 'Linux'
         shell: bash
-        run: bash scripts/build-app.sh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/build-app.sh --config "{\"version\":\"$VERSION\"}"
 
       # A build can package fine and still not open; the shared launch check
       # extracts the shipped AppImage and starts it under xvfb.
