@@ -30,15 +30,22 @@ jobs:
     name: Create release
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Create the release for this tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          extra=""
+          if [[ "$TAG" == *-* ]]; then
+            echo "Prerelease tag detected; marking the release as a prerelease."
+            extra="--prerelease"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; assets will be replaced."
           else
-            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag $extra
           fi
 
   build:
@@ -51,10 +58,21 @@ jobs:
         include:
           - name: macOS arm64
             os: macos-14
+            asset: darwin-arm64
           - name: Windows x64
             os: windows-latest
+            asset: windows-x64
+          - name: Linux amd64
+            os: ubuntu-24.04
+            asset: linux-amd64
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -162,15 +180,24 @@ jobs:
         run: |
           bash scripts/build-app.sh --config "{\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
 
-      - name: Attach installers to the release
+      - name: Attach installers and the server binary to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          installers=(target/release/bundle/dmg/*.dmg target/release/bundle/macos/*.dmg target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi)
+          installers=(target/release/bundle/dmg/*.dmg target/release/bundle/macos/*.dmg target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm target/release/bundle/appimage/*.AppImage)
+          server=target/release/zem
+          if [ -f "$server.exe" ]; then server="$server.exe"; fi
           if (( ${#installers[@]} == 0 )); then
             echo "::error::No installers were produced"
             exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" "${installers[@]}" --clobber
+          if [ ! -f "$server" ]; then
+            echo "::error::Server binary was not produced"
+            exit 1
+          fi
+          uploaded="zem-server-${{ matrix.asset }}"
+          if [[ "$server" == *.exe ]]; then uploaded="$uploaded.exe"; fi
+          cp "$server" "$uploaded"
+          gh release upload "$GITHUB_REF_NAME" "${installers[@]}" "$uploaded" --clobber

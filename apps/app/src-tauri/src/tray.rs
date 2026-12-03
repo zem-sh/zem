@@ -93,7 +93,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     )?;
 
     TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Zem")
+        .tooltip("Zem (Alpha)")
         .menu(&menu)
         .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         // Menu bar icons are template images: macOS tints them to match the
