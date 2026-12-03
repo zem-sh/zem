@@ -30,7 +30,7 @@ jobs:
     name: Create release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Create the release for this tag
         env:
@@ -66,7 +66,7 @@ jobs:
             os: ubuntu-24.04
             asset: linux-amd64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Tauri system dependencies
         if: runner.os == 'Linux'
@@ -74,16 +74,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@v1
         with:
           version: 11
-
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+          runtime: node@22
+          cache: true
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
