@@ -9,9 +9,7 @@
     "app:bundle": "bash scripts/build-app.sh",
     "dev:docs": "pnpm --filter docs dev",
     "build:docs": "pnpm --filter docs build",
-    "dev:docs-ai": "pnpm --filter docs-ai dev",
-    "build:docs-ai": "pnpm --filter docs-ai build",
-    "lint": "pnpm --filter zem lint && pnpm --filter docs-ai lint:code"
+    "lint": "pnpm --filter zem lint && pnpm --filter docs lint:code"
   },
   "dependencies": {
     "typescript": "^6.0.3"

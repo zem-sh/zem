@@ -4,7 +4,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/package.json
 COPY apps/app/package.json ./apps/app/package.json
-COPY apps/docs-ai/package.json ./apps/docs-ai/package.json
+COPY apps/docs/package.json ./apps/docs/package.json
 COPY packages ./packages
 COPY scripts ./scripts
 COPY shared-runtime.json ./shared-runtime.json

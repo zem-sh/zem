@@ -5,6 +5,7 @@
 **/target
 **/dist
 apps/app/src-tauri/binaries/zem-*
-apps/docs-ai
+apps/docs
+!apps/docs/package.json
 packages/*/node_modules
 *.log

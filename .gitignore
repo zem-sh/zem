@@ -26,7 +26,7 @@ dist-ssr
 
 .agents
 
-# TypeScript incremental build cache (docs, docs-ai, …)
+# TypeScript incremental build cache (docs, …)
 *.tsbuildinfo
 
 # Scratch entry files written by scripts/build-vendor.mjs (removed on success,
