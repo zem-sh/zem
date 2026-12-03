@@ -145,41 +145,12 @@ jobs:
         shell: bash
         run: bash scripts/build-app.sh
 
-      # A build can package fine and still not open. This extracts the shipped
-      # AppImage, starts it under xvfb, and only passes if it stays up; an app
-      # that dies on startup fails the job with its output.
+      # A build can package fine and still not open; the shared launch check
+      # extracts the shipped AppImage and starts it under xvfb.
       - name: Launch check
         if: inputs.launch_check && runner.os == 'Linux'
         shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get install -y xvfb
-          shopt -s nullglob
-          appimages=(target/release/bundle/appimage/*.AppImage)
-          if (( ${#appimages[@]} == 0 )); then
-            echo "::error::No AppImage was produced"
-            exit 1
-          fi
-          chmod +x "${appimages[0]}"
-          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/${appimages[0]}" --appimage-extract >/dev/null)
-          exe="$(find "$RUNNER_TEMP/squashfs-root" -maxdepth 1 -type f -executable ! -name AppRun | head -n 1)"
-          if [[ -z "$exe" ]]; then
-            echo "::error::No executable found in the extracted AppImage"
-            exit 1
-          fi
-          set +e
-          xvfb-run -a "$exe" >"$RUNNER_TEMP/launch.log" 2>&1 &
-          pid=$!
-          sleep 12
-          if ! kill -0 "$pid" 2>/dev/null; then
-            wait "$pid"
-            echo "::error::The packaged app exited early (code $?):"
-            cat "$RUNNER_TEMP/launch.log"
-            exit 1
-          fi
-          pkill -TERM -P "$pid" 2>/dev/null
-          kill "$pid" 2>/dev/null
-          echo "Launch check passed: the app stayed up for 12 seconds."
+        run: bash scripts/launch-check.sh
 
       - name: Collect release assets
         shell: bash
@@ -196,7 +167,7 @@ jobs:
                    target/release/bundle/appimage/*.AppImage; do
             cp "$f" release-assets/
           done
-          if (( $(ls release-assets | wc -l) == 0 )); then
+          if (( $(find release-assets -maxdepth 1 -type f | wc -l) == 0 )); then
             echo "::error::No installers were produced"
             exit 1
           fi
