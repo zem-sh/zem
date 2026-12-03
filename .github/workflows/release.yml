@@ -74,7 +74,7 @@ jobs:
       matrix:
         include:
           - label: macOS arm64
-            runner: macos-14
+            runner: macos-latest
             asset: darwin-arm64
           - label: Windows x64
             runner: windows-latest

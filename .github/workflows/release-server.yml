@@ -78,11 +78,8 @@ jobs:
             runner: ubuntu-24.04-arm
             asset: linux-arm64
           - label: macOS arm64
-            runner: macos-14
+            runner: macos-latest
             asset: darwin-arm64
-          - label: Windows x64
-            runner: windows-latest
-            asset: windows-x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -99,7 +96,7 @@ jobs:
         run: |
           sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem/Cargo.toml
           rm -f crates/zem/Cargo.toml.bak
-          cargo update -p zem --offline
+          cargo update -p zem
 
       - run: cargo build --release --locked -p zem
 
