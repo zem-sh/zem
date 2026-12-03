@@ -589,7 +589,7 @@ function SessionItem({
                   className="overscroll-contain space-y-2"
                   style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
-                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground p-4 mb-2'> no panes</div>}
+                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground pb-6'>no panes</div>}
                   {focusedTab.tiles.flatMap((tile) =>
                     tile.panes.map((pane) => (
                       <PaneItem

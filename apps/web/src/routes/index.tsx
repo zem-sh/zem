@@ -23,7 +23,7 @@ export function Index() {
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col h-full bg-secondary',
+        'flex min-w-0 flex-col border-border/70 h-full bg-secondary',
         // The docked sidebar owns the left edge and inset on desktop. On
         // mobile the sidebar is an overlay drawer, so content goes edge to edge.
         isMobile ? 'border-l-0' :
