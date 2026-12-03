@@ -114,9 +114,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Tauri system dependencies
+        # xdg-utils provides xdg-open, which the AppImage bundler requires and
+        # the arm64 runner image does not ship.
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev xdg-utils
       - run: pnpm install --frozen-lockfile
       - run: bash scripts/build-app.sh
       # A bundle can package fine and still not open; run the shipped AppImage.
