@@ -39,14 +39,12 @@ jobs:
               - "crates/**"
               - "Cargo.toml"
               - "Cargo.lock"
-              - ".github/workflows/ci.yml"
             web:
               - "apps/web/**"
               - "packages/**"
               - "pnpm-lock.yaml"
               - "package.json"
               - "pnpm-workspace.yaml"
-              - ".github/workflows/ci.yml"
             desktop:
               - "apps/app/**"
               - "apps/web/**"
@@ -58,7 +56,6 @@ jobs:
               - "scripts/stage-server.sh"
               - "scripts/launch-check.sh"
               - "apps/app/src-tauri/tauri.conf.json"
-              - ".github/workflows/ci.yml"
 
   rust:
     name: Rust checks
@@ -93,7 +90,9 @@ jobs:
   desktop-linux:
     name: Linux desktop production build
     needs: changes
-    if: needs.changes.outputs.desktop != 'false'
+    # Pull requests get the full packaging + launch validation; branch pushes
+    # leave packaging to the release flow (nightlies on dev, tags on main).
+    if: github.event_name == 'pull_request' && needs.changes.outputs.desktop != 'false'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -136,13 +135,18 @@ jobs:
       - name: Require every job to pass
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$RESULTS" | jq -e '
+          # A job may skip when its gate said it was not needed, or because it
+          # is the PR-only desktop packaging that branch pushes leave to the
+          # release flow.
+          echo "$RESULTS" | jq -e --arg event "$EVENT" '
             .changes.outputs as $gates
             | {"rust": "rust", "web": "web", "desktop-linux": "desktop"} as $job_gates
             | all(to_entries[];
                 .key == "changes"
                 or .value.result == "success"
                 or (.value.result == "skipped"
-                    and $gates[$job_gates[.key]] == "false"))' > /dev/null
+                    and ($gates[$job_gates[.key]] == "false"
+                         or ($event != "pull_request" and .key == "desktop-linux"))))' > /dev/null
