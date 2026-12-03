@@ -17,8 +17,48 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      web: ${{ steps.filter.outputs.web }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.ref_type != 'tag'
+        with:
+          filters: |
+            rust:
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - ".github/workflows/ci.yml"
+            web:
+              - "apps/web/**"
+              - "packages/**"
+              - "pnpm-lock.yaml"
+              - "package.json"
+              - "pnpm-workspace.yaml"
+              - ".github/workflows/ci.yml"
+            desktop:
+              - "apps/app/**"
+              - "apps/web/**"
+              - "packages/**"
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "scripts/build-app.sh"
+              - "scripts/stage-server.sh"
+              - "apps/app/src-tauri/tauri.conf.json"
+              - ".github/workflows/ci.yml"
+
   rust:
     name: Rust checks
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -31,6 +71,8 @@ jobs:
 
   web:
     name: Web production build
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -44,6 +86,8 @@ jobs:
 
   desktop-linux:
     name: Linux desktop production build
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -65,4 +109,3 @@ jobs:
           name: zem-linux-bundles
           path: target/release/bundle/**
           if-no-files-found: error
-
