@@ -2,10 +2,10 @@ name: Release
 
 # Release channel: every `v*` tag builds versioned installers and the server
 # binary and attaches them to that tag's GitHub Release (a prerelease when the
-# tag has a hyphen). Dev channel: every push to `dev` rebuilds the app with a
-# per-run version and overwrites a single rolling `dev` prerelease. Each target
-# is its own job in release-desktop.yml; signing secrets are optional, and
-# missing secrets produce unsigned builds instead of failing.
+# tag has a hyphen). Nightly channel: every push to `dev` cuts its own tagged
+# prerelease, `v<base>-nightly.<date>.<run>`, titled and noted like a nightly
+# changelog. Each target is its own job in release-desktop.yml; signing secrets
+# are optional, and missing secrets produce unsigned builds instead of failing.
 on:
   push:
     branches: [dev]
@@ -53,14 +53,13 @@ jobs:
               gh release create "$release_ref" --title "$release_ref" --generate-notes --verify-tag $extra
             fi
           else
-            version="$base-dev.$GITHUB_RUN_NUMBER"
-            release_ref="dev"
-            notes="Rolling prerelease of the \`dev\` branch. Latest build: $GITHUB_SHA (run $GITHUB_RUN_NUMBER)."
-            if gh release view "$release_ref" >/dev/null 2>&1; then
-              gh release edit "$release_ref" --prerelease --title "Dev builds" --notes "$notes"
-            else
-              gh release create "$release_ref" --title "Dev builds" --prerelease --target "$GITHUB_SHA" --notes "$notes"
-            fi
+            # Nightly channel: one tagged prerelease per dev push, titled
+            # "Zem (Alpha) Nightly <version> (<sha>)" with generated notes.
+            version="$base-nightly.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+            release_ref="v$version"
+            gh release create "$release_ref" \
+              --title "Zem (Alpha) Nightly $version (${GITHUB_SHA:0:12})" \
+              --generate-notes --prerelease --target "$GITHUB_SHA"
           fi
           {
             echo "version=$version"
