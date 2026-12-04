@@ -1,10 +1,11 @@
-import { useRef, useEffect, useCallback, useMemo } from 'react'
+import { useRef, useEffect, useCallback, useMemo, memo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@/lib/utils'
-import { useLayoutStore, type DropZone, type Pane, getActivePanes, getActiveColumns, cycleFocusedPane } from '@/store/layout-store'
+import { useLayoutStore, type DragState, type DropZone, type Pane, type PaneDragTarget, type Session, getActivePanes, getActiveColumns, cycleFocusedPane } from '@/store/layout-store'
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
-import { getColumnPanes, computePaneLayout } from '@/types/tiling'
+import { getColumnPanes, computePaneLayout, paneDropState } from '@/types/tiling'
 import { PaneItem } from './pane-item'
 import { ColumnResizeHandle } from './column-resize-handle'
 import { useSettingsStore } from '@/store/settings-store'
@@ -16,19 +17,35 @@ import { corePaneId } from '@/lib/core-extension'
 import { useTheme } from '../theme-provider'
 import { useThemeStore } from '@/store/theme-store'
 import { themeForMode, themeVariables } from '@/lib/theme'
-import type { PaneTheme, DragInfo } from '@/types/tiling'
+import type { PaneTheme } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 import { MobileTilingLayout } from './mobile-tiling-layout'
 import { useSidebar } from '@/components/sidebar'
 
 export default function TilingLayout() {
+  // Select only what this component reads: unrelated store writes (presence,
+  // overview, other sessions' focus) no longer re-render the layout.
   const {
     sessions, focusedWs, focusedPaneId,
     paneResizeDrag, columnResizeDrag,
+    dragState, dragTarget,
     focusPaneById,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize, commitResize,
-    dragState, dragTarget,
-  } = useLayoutStore()
+  } = useLayoutStore(useShallow(s => ({
+    sessions: s.sessions,
+    focusedWs: s.focusedWs,
+    focusedPaneId: s.focusedPaneId,
+    paneResizeDrag: s.paneResizeDrag,
+    columnResizeDrag: s.columnResizeDrag,
+    dragState: s.dragState,
+    dragTarget: s.dragTarget,
+    focusPaneById: s.focusPaneById,
+    setPaneResizeDrag: s.setPaneResizeDrag,
+    setColumnResizeDrag: s.setColumnResizeDrag,
+    applyPaneResize: s.applyPaneResize,
+    applyColumnResize: s.applyColumnResize,
+    commitResize: s.commitResize,
+  })))
   const {
     activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity,
@@ -70,17 +87,21 @@ export default function TilingLayout() {
     colors: themeVariables(themeForMode(themeId, resolvedTheme, customThemes), overrides),
   }), [resolvedTheme, themeId, customThemes, overrides])
 
-  const drag: DragInfo = useMemo(() => ({
-    dragState,
-    dragTarget,
-    paneResizeDrag,
-    columnResizeDrag,
-  }), [dragState, dragTarget, paneResizeDrag, columnResizeDrag])
+  const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
 
   // ── Pointer resize (mouse, pen and touch) ───────────────────────────────────
+  // Pointer moves are coalesced to one store write per animation frame; the
+  // release flushes whatever is still pending before committing.
   useEffect(() => {
     if (!paneResizeDrag && !columnResizeDrag) return
-    const onMove = (e: PointerEvent) => {
+    let frame = 0
+    let pending: PointerEvent | null = null
+
+    const flush = () => {
+      frame = 0
+      const e = pending
+      pending = null
+      if (!e) return
       if (paneResizeDrag) {
         const { wsIdx, paneId, columnId, startY, startHeights } = paneResizeDrag
         const state = useLayoutStore.getState()
@@ -96,8 +117,7 @@ export default function TilingLayout() {
         const a = startHeights[pi]! + deltaRatio
         const b = startHeights[pi + 1]! - deltaRatio
         if (a > minRatio && b > minRatio) {
-          applyPaneResize(wsIdx, paneId, a)
-          applyPaneResize(wsIdx, colPanes[pi + 1]!.id, b)
+          applyPaneResize(wsIdx, paneId, a, colPanes[pi + 1]!.id, b)
         }
       }
       if (columnResizeDrag) {
@@ -108,7 +128,16 @@ export default function TilingLayout() {
         applyColumnResize(wsIdx, columnId, width)
       }
     }
+
+    const onMove = (e: PointerEvent) => {
+      pending = e
+      if (!frame) frame = requestAnimationFrame(flush)
+    }
     const onUp = () => {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        flush()
+      }
       commitResize()
       setPaneResizeDrag(null)
       setColumnResizeDrag(null)
@@ -117,6 +146,7 @@ export default function TilingLayout() {
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -267,6 +297,8 @@ export default function TilingLayout() {
   }, [])
 
   // ── Custom pane drag (Cmd+click, drag handle, move, drop) ─────────────────
+  // Hit-testing reads layout, so it runs at most once per animation frame;
+  // the release flushes the last move so the drop lands on the final target.
   useEffect(() => {
     const startDrag = (paneId: number) => {
       if (!useConnectionStore.getState().canEdit) return
@@ -292,7 +324,14 @@ export default function TilingLayout() {
       startDrag(parseInt(paneEl.dataset.paneId!))
     }
 
-    const onMove = (e: PointerEvent) => {
+    let frame = 0
+    let pending: PointerEvent | null = null
+
+    const flush = () => {
+      frame = 0
+      const e = pending
+      pending = null
+      if (!e) return
       const s = useLayoutStore.getState()
       if (!s.dragState) return
 
@@ -334,7 +373,17 @@ export default function TilingLayout() {
       }
     }
 
+    const onMove = (e: PointerEvent) => {
+      if (!useLayoutStore.getState().dragState) return
+      pending = e
+      if (!frame) frame = requestAnimationFrame(flush)
+    }
+
     const onUp = () => {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        flush()
+      }
       const s = useLayoutStore.getState()
       if (!s.dragState) return
       s.dropPane()
@@ -345,6 +394,7 @@ export default function TilingLayout() {
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
@@ -396,115 +446,183 @@ export default function TilingLayout() {
 
   return (
     <div className="relative h-full w-full overflow-clip" ref={containerRef}>
-      {sessions.map((w, wsIdx) => {
-        const isActive = wsIdx === focusedWs
-        const layout = computePaneLayout(getActiveColumns(w), getActivePanes(w))
-
-        return (
-          <div
-            key={w.id}
-            data-p-idx={wsIdx}
-            className={cn(
-              'w-full h-full relative',
-              layoutAnimations && 'transition-all duration-200',
-              !isActive && 'pointer-events-none hidden',
-            )}
-          >
-            {isMobile ? (
-              <MobileTilingLayout
-                session={w}
-                focusedPaneId={focusedPaneId}
-                theme={theme}
-                appTheme={appTheme}
-                drag={drag}
-                onContextMenu={handleContextMenu}
-                onPaneResizeStart={handlePaneResizeStart}
-                onFocus={focusPaneById}
-                viewer={viewer}
-              />
-            ) : (
-            <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-x-hidden overflow-y-clip">
-              {/* overflow-y-clip (not hidden): hidden boxes are still scrollable
-                  programmatically, so a pane's scrollIntoView could move the grid.
-                  x stays scrollable for scrollFocusedColumnIntoView. */}
-              {getActiveColumns(w).length < 1 && getActivePanes(w).length === 0 && (
-                <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                  <span>no panes in this tab.</span>
-                </div>
-              )}
-
-              {getActivePanes(w).map(pane => {
-                const pos = layout.get(pane.id)
-                if (!pos) return null
-
-                return (
-                  <PaneItem
-                    key={pane.id}
-                    pane={pane}
-                    pos={pos}
-                    wsId={w.id}
-                    isActive={isActive}
-                    isFocused={pane.id === focusedPaneId}
-                    theme={theme}
-                    appTheme={appTheme}
-                    drag={drag}
-                    showHeader={showPaneHeaders}
-                    onContextMenu={handleContextMenu}
-                    onPaneResizeStart={handlePaneResizeStart}
-                    onFocus={focusPaneById}
-                    viewer={viewer}
-                  />
-                )
-              })}
-
-              {/* Full-height left/right drop zone indicators */}
-              {dragState && dragTarget && dragTarget.wsIdx === wsIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (() => {
-                const cols = getActiveColumns(w)
-                const targetColIdx = cols.findIndex(c => c.id === dragTarget.columnId)
-                const targetColPanes = getActivePanes(w).filter(p => p.columnId === dragTarget.columnId)
-                if (targetColPanes.length === 0) return null
-                const targetPos = layout.get(targetColPanes[0]!.id)
-                if (!targetPos) return null
-                const xStart = cols.slice(0, targetColIdx).reduce((s, c) => s + c.width, 0) * 100
-                const xEnd = xStart + targetPos.width
-
-                return (
-                  <div
-                    key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
-                    className={cn(
-                      cn(
-                        'absolute top-0 bottom-0 z-30 pointer-events-none bg-primary/5',
-                        layoutAnimations && 'transition-all duration-100',
-                      ),
-                      dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
-                    )}
-                    style={{
-                      left: dragTarget.zone === 'left' ? `${xStart}%` : undefined,
-                      right: dragTarget.zone === 'right' ? `${100 - xEnd}%` : undefined,
-                    }}
-                  />
-                )
-              })()}
-
-              {/* Column resize handles */}
-              {getActiveColumns(w).map((col, i) => {
-                const x = getActiveColumns(w).slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
-                return (
-                  <ColumnResizeHandle
-                    key={`resize-${col.id}`}
-                    leftPct={x}
-                    wsIdx={wsIdx}
-                    columnId={col.id}
-                    startWidth={col.width}
-                    onResizeStart={handleColumnResizeStart}
-                  />
-                )
-              })}
-            </div>
-            )}
-          </div>
-        )
-      })}
+      {sessions.map((w, wsIdx) => (
+        <SessionTiling
+          key={w.id}
+          session={w}
+          wsIdx={wsIdx}
+          isActive={wsIdx === focusedWs}
+          focusedPaneId={focusedPaneId}
+          theme={theme}
+          appTheme={appTheme}
+          dragState={dragState}
+          dragTarget={dragTarget}
+          isResizing={isResizing}
+          showPaneHeaders={showPaneHeaders}
+          layoutAnimations={layoutAnimations}
+          isMobile={isMobile}
+          viewer={viewer}
+          onContextMenu={handleContextMenu}
+          onPaneResizeStart={handlePaneResizeStart}
+          onColumnResizeStart={handleColumnResizeStart}
+          onFocus={focusPaneById}
+        />
+      ))}
     </div>
   )
 }
+
+/**
+ * One session's tiles. Memoized so a drag or resize in the focused session
+ * leaves every other session's subtree alone, and the tile rects are computed
+ * once per (columns, panes) pair instead of on every render.
+ */
+const SessionTiling = memo(function SessionTiling({
+  session,
+  wsIdx,
+  isActive,
+  focusedPaneId,
+  theme,
+  appTheme,
+  dragState,
+  dragTarget,
+  isResizing,
+  showPaneHeaders,
+  layoutAnimations,
+  isMobile,
+  viewer,
+  onContextMenu,
+  onPaneResizeStart,
+  onColumnResizeStart,
+  onFocus,
+}: {
+  session: Session
+  wsIdx: number
+  isActive: boolean
+  focusedPaneId: number | null
+  theme: PaneTheme
+  appTheme: PaneAppTheme
+  dragState: DragState | null
+  dragTarget: PaneDragTarget | null
+  isResizing: boolean
+  showPaneHeaders: boolean
+  layoutAnimations: boolean
+  isMobile: boolean
+  viewer: boolean
+  onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
+  onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
+  onColumnResizeStart: (e: React.PointerEvent, wsIdx: number, columnId: number, startWidth: number) => void
+  onFocus: (paneId: number) => void
+}) {
+  const columns = useMemo(() => getActiveColumns(session), [session])
+  const panes = useMemo(() => getActivePanes(session), [session])
+  const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
+
+  return (
+    <div
+      data-p-idx={wsIdx}
+      className={cn(
+        'w-full h-full relative',
+        layoutAnimations && 'transition-all duration-200',
+        !isActive && 'pointer-events-none hidden',
+      )}
+    >
+      {isMobile ? (
+        <MobileTilingLayout
+          session={session}
+          focusedPaneId={focusedPaneId}
+          theme={theme}
+          appTheme={appTheme}
+          dragState={dragState}
+          dragTarget={dragTarget}
+          isResizing={isResizing}
+          onContextMenu={onContextMenu}
+          onPaneResizeStart={onPaneResizeStart}
+          onFocus={onFocus}
+          viewer={viewer}
+        />
+      ) : (
+        <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-x-hidden overflow-y-clip">
+          {/* overflow-y-clip (not hidden): hidden boxes are still scrollable
+              programmatically, so a pane's scrollIntoView could move the grid.
+              x stays scrollable for scrollFocusedColumnIntoView. */}
+          {columns.length < 1 && panes.length === 0 && (
+            <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+              <span>no panes in this tab.</span>
+            </div>
+          )}
+
+          {panes.map(pane => {
+            const pos = layout.get(pane.id)
+            if (!pos) return null
+            const drop = paneDropState(pane, dragState, dragTarget)
+
+            return (
+              <PaneItem
+                key={pane.id}
+                pane={pane}
+                pos={pos}
+                wsId={session.id}
+                isActive={isActive}
+                isFocused={pane.id === focusedPaneId}
+                theme={theme}
+                appTheme={appTheme}
+                showDropIndicators={drop.showIndicators}
+                dropZone={drop.dropZone}
+                isResizing={isResizing}
+                showHeader={showPaneHeaders}
+                onContextMenu={onContextMenu}
+                onPaneResizeStart={onPaneResizeStart}
+                onFocus={onFocus}
+                viewer={viewer}
+              />
+            )
+          })}
+
+          {/* Full-height left/right drop zone indicators */}
+          {dragState && dragTarget && dragTarget.wsIdx === wsIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (() => {
+            const targetColIdx = columns.findIndex(c => c.id === dragTarget.columnId)
+            const targetColPanes = panes.filter(p => p.columnId === dragTarget.columnId)
+            if (targetColPanes.length === 0) return null
+            const targetPos = layout.get(targetColPanes[0]!.id)
+            if (!targetPos) return null
+            const xStart = columns.slice(0, targetColIdx).reduce((s, c) => s + c.width, 0) * 100
+            const xEnd = xStart + targetPos.width
+
+            return (
+              <div
+                key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
+                className={cn(
+                  cn(
+                    'absolute top-0 bottom-0 z-30 pointer-events-none bg-primary/5',
+                    layoutAnimations && 'transition-all duration-100',
+                  ),
+                  dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
+                )}
+                style={{
+                  left: dragTarget.zone === 'left' ? `${xStart}%` : undefined,
+                  right: dragTarget.zone === 'right' ? `${100 - xEnd}%` : undefined,
+                }}
+              />
+            )
+          })()}
+
+          {/* Column resize handles */}
+          {columns.map((col, i) => {
+            const x = columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+            return (
+              <ColumnResizeHandle
+                key={`resize-${col.id}`}
+                leftPct={x}
+                wsIdx={wsIdx}
+                columnId={col.id}
+                startWidth={col.width}
+                onResizeStart={onColumnResizeStart}
+              />
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+})

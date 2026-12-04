@@ -1,5 +1,4 @@
-import type { Pane } from '@/store/layout-store'
-import { useLayoutStore } from '@/store/layout-store'
+import type { DragState, DropZone, Pane, PaneDragTarget } from '@/store/layout-store'
 
 export type PaneRect = { left: number; top: number; width: number; height: number; isLastInColumn: boolean }
 
@@ -11,17 +10,26 @@ export type PaneTheme = {
   inactiveBorderColor: string
 }
 
-export type DragInfo = {
-  dragState: ReturnType<typeof useLayoutStore.getState>['dragState']
-  dragTarget: ReturnType<typeof useLayoutStore.getState>['dragTarget']
-  paneResizeDrag: ReturnType<typeof useLayoutStore.getState>['paneResizeDrag']
-  columnResizeDrag: ReturnType<typeof useLayoutStore.getState>['columnResizeDrag']
-}
-
 export function getColumnPanes(panes: Pane[], columnId: number): Pane[] {
   return panes
     .filter(p => p.columnId === columnId)
     .sort((a, b) => a.rowIndex - b.rowIndex)
+}
+
+/**
+ * Drop-zone highlight state for one pane while a pane drag is in flight.
+ * `showIndicators` draws the top/bottom strips (the pane shares the target
+ * column); `dropZone` is the active zone on this exact pane, or null. Both are
+ * primitives, so a memoized tile only re-renders when its own state changes.
+ */
+export function paneDropState(
+  pane: Pane,
+  dragState: DragState | null,
+  dragTarget: PaneDragTarget | null,
+): { showIndicators: boolean; dropZone: DropZone | null } {
+  const showIndicators = dragState !== null && dragTarget?.columnId === pane.columnId
+  const dropZone = showIndicators && dragTarget!.rowIdx === pane.rowIndex ? dragTarget!.zone : null
+  return { showIndicators, dropZone }
 }
 
 export function computePaneLayout(
