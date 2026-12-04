@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from '@/store/context-menu-store'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useBindingShortcuts } from '@/lib/keybinding-format'
-import {
-  menuChevronClass,
-  menuDescriptionClass,
-  menuIconClass,
-  menuIconTopClass,
-  menuRowActiveClass,
-  menuRowClass,
-  menuSeparatorClass,
-  menuShortcutClass,
-} from '@zem-sh/ui'
+import { Icon, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowActiveClass, menuRowClass, menuSeparatorClass, menuShortcutClass } from '@zem-sh/ui'
 
 /** Binding id → formatted shortcut, resolved once per registry snapshot. */
 type ShortcutMap = Map<string, string>
@@ -90,7 +80,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
               {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
             </>
           )}
-          {hasChildren && <HugeiconsIcon icon={ChevronRightIcon} className={menuChevronClass} />}
+          {hasChildren && <Icon icon={ChevronRightIcon} className={menuChevronClass} />}
         </button>
       </div>
       {hasChildren && submenuOpen && (

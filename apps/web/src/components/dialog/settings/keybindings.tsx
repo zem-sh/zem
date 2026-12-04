@@ -1,7 +1,6 @@
 import { useMemo, useState, useCallback } from 'react'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
@@ -86,7 +85,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
-          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground hover:text-foreground" />
+          <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
         </Button>
         <div className="bg-background/40 rounded border border-border/40">
           <ChordView binding={binding} />
@@ -94,7 +93,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
         {overridden && (
 
           <Button variant="ghost" size="icon-sm" onClick={handleReset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3 text-muted-foreground hover:text-foreground" />
+            <Icon icon={RotateCcwIcon} size="sm" className="text-muted-foreground hover:text-foreground" />
           </Button>
         )}
       </div>
@@ -186,13 +185,13 @@ export function KeybindingsSettings() {
   const actions = (
     <div className="flex items-center gap-2">
       <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Download01Icon} className="size-3.5" /> Export
+        <Icon icon={Download01Icon} size="md" /> Export
       </Button>
       <Button variant="ghost" size="sm" onClick={importKeymap} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Upload01Icon} className="size-3.5" /> Import
+        <Icon icon={Upload01Icon} size="md" /> Import
       </Button>
       <Button variant="ghost" size="sm" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Undo02Icon} className="size-3.5" /> Reset all
+        <Icon icon={Undo02Icon} size="md" /> Reset all
       </Button>
       <div className="relative">
         <Icon

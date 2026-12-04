@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, CopyIcon, GlobeIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { adminApi } from '@/lib/api'
 import type {
@@ -193,9 +192,9 @@ export function AccessPanel({ transport }: AccessPanelProps) {
               >
                 <span className="truncate">{remote.serve_url}</span>
                 {copied === 'url' ? (
-                  <HugeiconsIcon icon={CheckIcon} className="size-3 shrink-0 text-green-800 dark:text-green-400" />
+                  <Icon icon={CheckIcon} size="sm" className="shrink-0 text-green-800 dark:text-green-400" />
                 ) : (
-                  <HugeiconsIcon icon={CopyIcon} className="size-3 shrink-0 text-muted-foreground" />
+                  <Icon icon={CopyIcon} size="sm" className="shrink-0 text-muted-foreground" />
                 )}
               </button>
             )}
@@ -222,9 +221,9 @@ export function AccessPanel({ transport }: AccessPanelProps) {
             </code>
             <Button variant="ghost" size="icon" onClick={() => copy(newCode.code, 'code')}>
               {copied === 'code' ? (
-                <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />
+                <Icon icon={CheckIcon} size="md" className="text-green-800 dark:text-green-400" />
               ) : (
-                <HugeiconsIcon icon={CopyIcon} className="size-3.5" />
+                <Icon icon={CopyIcon} size="md" />
               )}
             </Button>
           </div>
@@ -245,7 +244,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
         title="PAIRING CODES"
         actions={
           <Button variant="ghost" onClick={() => void createCode()} disabled={busy}>
-            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> New code
+            <Icon icon={PlusIcon} size="md" /> New code
           </Button>
         }
       >
@@ -270,7 +269,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                   size="icon"
                   onClick={() => void adminApi.revokePairingCode(code.id).then(load)}
                 >
-                  <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
+                  <Icon icon={TrashIcon} size="md" />
                 </Button>
               </div>
             </div>
@@ -296,10 +295,10 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                 </div>
               </div>
               <Button variant="outline" onClick={() => void approve(identity.login)} disabled={busy}>
-                <HugeiconsIcon icon={CheckIcon} className="size-4" /> Allow
+                <Icon icon={CheckIcon} size="lg" /> Allow
               </Button>
               <Button size="icon" variant="ghost" onClick={() => void deny(identity.login)}>
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+                <Icon icon={Cancel01Icon} size="md" />
               </Button>
             </div>
           </div>
@@ -322,7 +321,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                 onClick={() => void deny(identity.login)}
                 title="Revoke access"
               >
-                <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
+                <Icon icon={TrashIcon} size="md" />
               </Button>
             </div>
           </div>
@@ -368,7 +367,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                     onClick={() => void revokeDevice(device.id)}
                     title="Revoke this device"
                   >
-                    <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
+                    <Icon icon={TrashIcon} size="md" />
                   </Button>
                 )}
               </div>

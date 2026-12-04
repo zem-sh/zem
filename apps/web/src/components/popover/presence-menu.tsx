@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CloudServerIcon, ConnectIcon, Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { ScrollFade } from '../scroll-fade'
 import { useConnectionStore, useServersMenuStore, type ServerConfig } from '@/store/connection-store'
@@ -85,7 +84,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                 : 'top-auto -bottom-2 border-t-0 border-r border-b'
             }
           />
-          <PopoverHeader className='p-2 bg-background'>
+          <PopoverHeader>
             <PopoverTitle>Servers</PopoverTitle>
           </PopoverHeader>
 
@@ -117,7 +116,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Open ${server.name} settings`}
                         title="Server settings"
                       >
-                        <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
+                        <Icon icon={Settings01Icon} size="md" />
                       </button>
                       <button
                         type="button"
@@ -126,7 +125,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Edit ${server.name}`}
                         title="Edit server"
                       >
-                        <HugeiconsIcon icon={Edit03Icon} className="size-3.5" />
+                        <Icon icon={Edit03Icon} size="md" />
                       </button>
                       <button
                         type="button"
@@ -135,7 +134,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Remove ${server.name}`}
                         title="Remove server"
                       >
-                        <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
+                        <Icon icon={TrashIcon} size="md" />
                       </button>
                       <button
                         type="button"
@@ -147,7 +146,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={isActive ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
                         title={isActive ? 'Disconnect' : 'Connect'}
                       >
-                        <HugeiconsIcon icon={PowerIcon} className="size-3.5" />
+                        <Icon icon={PowerIcon} size="md" />
                       </button>
                     </div>
                     <span
@@ -171,7 +170,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
               aria-label="Add server"
               title="Add server"
             >
-              <HugeiconsIcon icon={PlusIcon} className="size-4" />
+              <Icon icon={PlusIcon} size="lg" />
             </Button>
           </div>
         </PopoverContent>

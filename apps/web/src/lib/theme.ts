@@ -186,7 +186,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Default',
     dark: {
       '--background': 'hsl(0, 0%, 0%)', '--foreground': 'hsl(0deg 0% 100%)', '--card': 'hsl(0, 0%, 14%)', '--card-foreground': 'hsl(0deg 0% 98%)',
-      '--popover': 'hsl(0, 0%, 12%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(217, 92%, 60%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
+      '--popover': 'hsl(0, 0%, 5.49%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(217, 92%, 60%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
       '--secondary': 'hsl(0, 0%, 4%)', '--secondary-foreground': 'hsl(0deg 0% 98%)', '--muted': 'hsl(300deg 0% 14.1%)', '--muted-foreground': 'hsl(240deg 0% 60.8%)',
       '--accent': 'hsl(300deg 0% 14.9%)', '--accent-foreground': 'hsl(270deg 0% 60.7%)', '--destructive': 'hsl(358.8deg 100% 69.8%)', '--destructive-foreground': 'hsl(0deg 0% 98%)',
       '--border': 'hsl(0, 0.5%, 13.43%)', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': 'hsl(300deg 0% 45.2%)', '--pane': 'hsl(0, 0%, 9%)',

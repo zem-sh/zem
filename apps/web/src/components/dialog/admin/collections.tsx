@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronRightIcon, LockIcon, MoreHorizontalIcon, PlusIcon, SaveIcon } from '@hugeicons/core-free-icons'
 import { collectionApi, type Collection, type CollectionRule, type AddonMeta } from '@/lib/api'
 import { DialogSection, DialogSeparator } from '../shared'
@@ -122,11 +121,11 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
       actions={
         <Popover open={createOpen} onOpenChange={setCreateOpen}>
           <PopoverTrigger render={<Button variant="ghost" />}>
-            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add Collection
+            <Icon icon={PlusIcon} size="md" /> Add Collection
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0 gap-0">
             <PopoverArrow />
-            <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+            <PopoverHeader>
               <PopoverTitle>New Collection</PopoverTitle>
             </PopoverHeader>
             <div className="p-2">
@@ -303,7 +302,7 @@ function UserCollectionCard({
             onClick={onToggle}
             className="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
           >
-            <HugeiconsIcon icon={ChevronRightIcon} className={cn('size-3.5 shrink-0 transition-transform duration-200', expanded && 'rotate-90')} />
+            <Icon icon={ChevronRightIcon} className={cn('size-3.5 shrink-0 transition-transform duration-200', expanded && 'rotate-90')} />
             {!renaming && <span className="text-xs font-medium truncate">{collection.name}</span>}
           </button>
           {renaming && (
@@ -319,10 +318,10 @@ function UserCollectionCard({
                 }}
               />
               <Button variant="ghost" size="icon" onClick={commitRename} title="Save name">
-                <HugeiconsIcon icon={SaveIcon} className="size-3.5" />
+                <Icon icon={SaveIcon} size="md" />
               </Button>
               <Button variant="ghost" size="icon" onClick={() => { setRenaming(false); setNameDraft(collection.name) }} title="Cancel">
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+                <Icon icon={Cancel01Icon} size="md" />
               </Button>
             </>
           )}
@@ -337,7 +336,7 @@ function UserCollectionCard({
           <DropdownMenu>
             <DropdownMenuTrigger>
               <Button variant="ghost" size="icon">
-                <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
+                <Icon icon={MoreHorizontalIcon} size="md" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -393,17 +392,17 @@ function UserCollectionCard({
                       className="w-40 shrink-0"
                     />
                     <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive shrink-0" onClick={() => removeRule(idx)}>
-                      <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+                      <Icon icon={Cancel01Icon} size="md" />
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="flex items-center justify-between pt-1">
                 <Button variant="ghost" onClick={addRule}>
-                  <HugeiconsIcon icon={PlusIcon} className="size-4 mr-1" /> Add rule
+                  <Icon icon={PlusIcon} size="lg" className="mr-1" /> Add rule
                 </Button>
                 <Button onClick={handleSaveRules} disabled={saving}>
-                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={SaveIcon} className="size-4 mr-1" />}
+                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <Icon icon={SaveIcon} size="lg" className="mr-1" />}
                   Save rules
                 </Button>
               </div>

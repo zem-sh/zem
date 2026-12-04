@@ -1,24 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MinusIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { paneRegistry, type PaneLaunchField } from '@zem-sh/pane'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { DialogSeparator } from './shared'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogTitle,
-  Button,
-  Input,
-  Switch,
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@zem-sh/ui'
+import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (
@@ -29,7 +14,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.max(field.min, value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={MinusIcon} size={14} />
+        <Icon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -50,7 +35,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.min(field.max, value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={PlusIcon} size={14} />
+        <Icon icon={PlusIcon} size={14} />
       </button>
     </div>
   )
@@ -235,7 +220,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                         onClick={() => removePreset(preset.id)}
                         className="p-1 text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
                       >
-                        <HugeiconsIcon icon={TrashIcon} size={12} />
+                        <Icon icon={TrashIcon} size={12} />
                       </button>
                     </div>
                   ))}

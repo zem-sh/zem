@@ -3,7 +3,6 @@ import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
 import { useRegisteredPane } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CornerDownLeftIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { Icon, Button } from '@zem-sh/ui'
 
@@ -196,7 +195,7 @@ export function Overview() {
           aria-label="Close overview"
           className="shrink-0 text-muted-foreground"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          <Icon icon={Cancel01Icon} size="md" />
         </Button>
       </div>
 

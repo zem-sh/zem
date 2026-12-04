@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { BellIcon, CheckIcon, Download01Icon, Edit03Icon } from '@hugeicons/core-free-icons'
 import { useTheme } from '@/components/theme-provider'
 import { useThemeStore } from '@/store/theme-store'
@@ -135,7 +134,7 @@ function ExtensionStatus() {
           onClick={() => void installCoreExtensionAndReload()}
           disabled={installing}
         >
-          <HugeiconsIcon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
+          <Icon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
           {installing ? 'Installing…' : 'Install core extension'}
         </Button>
       )}
@@ -315,7 +314,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium">{option.label}</span>
-                          {profile === option.id && <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />}
+                          {profile === option.id && <Icon icon={CheckIcon} size="md" className="text-green-800 dark:text-green-400" />}
                         </div>
                         <div className="mt-1 text-[11px] leading-snug text-muted-foreground">
                           {option.description}
@@ -344,7 +343,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                           onClick={editLeader}
                           title="Change leader key"
                         >
-                          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground" />
+                          <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground" />
                         </Button>
                       </div>
                     </div>
@@ -425,7 +424,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
                   {permission !== 'granted' && permission !== 'unsupported' && (
                     <Button className="w-full" onClick={() => void enableNotifications()}>
-                      <HugeiconsIcon icon={BellIcon} className="size-3.5" />
+                      <Icon icon={BellIcon} size="md" />
                       Enable notifications
                     </Button>
                   )}

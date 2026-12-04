@@ -2,7 +2,7 @@ import { Icon } from '@zem-sh/ui'
 "use client";
 // beui.dev/components/motion/animated-toast-stack
 
-import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import type { IconSvgElement } from '@hugeicons/react'
 import { AlertCircleIcon, BellIcon, Cancel01Icon, CheckIcon, InfoIcon, Loading01Icon } from '@hugeicons/core-free-icons'
 import {
   AnimatePresence,
@@ -485,7 +485,7 @@ const ToastItem = memo(function ToastItem({
                   classNames?.close,
                 )}
               >
-                <HugeiconsIcon icon={Cancel01Icon} className="h-3.5 w-3.5" />
+                <Icon icon={Cancel01Icon} className="h-3.5 w-3.5" />
               </button>
             ) : null}
           </div>

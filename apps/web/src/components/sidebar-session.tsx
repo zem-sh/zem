@@ -7,7 +7,6 @@ import { useLayoutStore } from "@/store/layout-store"
 import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronRightIcon, Folder01Icon, FolderOpenIcon, MoreHorizontalIcon, PinIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, createSession, deleteSession, deletePane, updateSession, updateTab, updatePane, clonePane, cloneSession, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
@@ -150,7 +149,7 @@ export function PaneItem({
         data-flash-label={title}
         className={cn(
           'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
-          isFocused ? 'text-foreground bg-card' : 'text-muted-foreground'
+          isFocused ? 'text-foreground bg-muted-foreground/15' : 'text-muted-foreground'
           , className
         )}
       >
@@ -216,7 +215,7 @@ export function PaneItem({
                   aria-label="Close pane"
                   className="absolute inset-0 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-secondary opacity-0 group-hover/pane:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+                  <Icon icon={Cancel01Icon} size="lg" />
                 </button>
               )}
             </div>
@@ -404,7 +403,7 @@ function SessionNewPaneButton({ wsId, sessionName }: { wsId: number; sessionName
           />
         }
       >
-        <HugeiconsIcon icon={PlusIcon} />
+        <Icon icon={PlusIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent sideOffset={10} align="end" className="w-72">
         {allPanes.map(p => (
@@ -519,7 +518,22 @@ function SessionItem({
             : undefined
         }
         onContextMenu={e => onSessionContextMenu(e, origIdx)}
+        onClick={e => {
+          // Only the row's background/header area focuses the session: clicks
+          // on panes focus the pane (which focuses its session), and clicks on
+          // buttons (icon picker, chevron, menus) act on their own control.
+          const target = e.target as HTMLElement
+          if (target.closest('[data-pane-id]')) return
+          if (target.closest('button, [data-slot="popover-trigger"]')) return
+          onSelectSession(origIdx)
+        }}
       >
+        {isFocused && (
+          <span
+            aria-label="Active session"
+            className="pointer-events-none absolute top-4.5 right-4.5 size-1.5 rounded-full bg-muted-foreground/30 transition-opacity group-hover/session:opacity-0"
+          />
+        )}
         <Accordion
           title={
             <div className='relative justify-between w-full flex items-center text-foreground  min-w-0'>
@@ -556,9 +570,7 @@ function SessionItem({
                   aria-expanded={open}
                   className='text-muted-foreground hover:bg-secondary rounded p-0.5 cursor-pointer shrink-0'
                 >
-                  <HugeiconsIcon icon={ChevronRightIcon}
-                    className={cn('size-4 transition-transform duration-200', open && 'rotate-90')}
-                  />
+                  <Icon icon={ChevronRightIcon} className={cn('size-4 transition-transform duration-200', open && 'rotate-90')} />
                 </button>
               </div>
               <div className='flex items-center'>
@@ -577,7 +589,7 @@ function SessionItem({
                   aria-label={`Session menu: ${session.name}`}
                   className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-1"
                 >
-                  <HugeiconsIcon icon={MoreHorizontalIcon} className='size-6' />
+                  <Icon icon={MoreHorizontalIcon} size="3xl" />
                 </Button>
               </div>
             </div>
@@ -777,7 +789,7 @@ export function SessionsBody({
           <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
             <p className="text-xs text-muted-foreground">No sessions yet</p>
             <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(true)}>
-              <HugeiconsIcon icon={PlusIcon} className="size-3.5" />
+              <Icon icon={PlusIcon} size="md" />
               New Session
             </Button>
           </div>

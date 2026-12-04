@@ -5,7 +5,6 @@ import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-s
 import { useConnectionStore } from '@/store/connection-store'
 import { useCreateTab } from '@/lib/queries'
 import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { File01Icon, Layout01Icon, PlusIcon } from '@hugeicons/core-free-icons'
 import {
   Button,
@@ -60,7 +59,7 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" className={className} />}>
-          {icon ?? <HugeiconsIcon icon={PlusIcon} strokeWidth={2.5} />}
+          {icon ?? <Icon icon={PlusIcon} strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
           <MenuItem

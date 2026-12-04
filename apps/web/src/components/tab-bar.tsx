@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils'
 import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
@@ -252,7 +251,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                           : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
                       )}
                     >
-                      <HugeiconsIcon icon={Cancel01Icon} className='size-3.5' />
+                      <Icon icon={Cancel01Icon} size="md" />
                     </button>
                   </SortableItem>
                 ))}
@@ -283,7 +282,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               title="New tab"
               className="ml-1 shrink-0 rounded-full"
             >
-              <HugeiconsIcon icon={PlusIcon} />
+              <Icon icon={PlusIcon} />
             </Button>
           )}
         </div>
@@ -298,7 +297,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <HugeiconsIcon icon={ChevronLeftIcon} />
+              <Icon icon={ChevronLeftIcon} />
             </Button>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
@@ -308,7 +307,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <HugeiconsIcon icon={ChevronRightIcon} />
+              <Icon icon={ChevronRightIcon} />
             </Button>
           </div>
         </div>

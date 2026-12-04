@@ -6,10 +6,10 @@ export const menuRowClass =
   "relative flex w-full cursor-default select-none items-center gap-2 rounded-md p-2 text-left text-sm outline-hidden"
 
 /** Background used while a row is hovered / keyboard-focused. */
-export const menuRowActiveClass = "bg-secondary/35"
+export const menuRowActiveClass = "bg-muted-foreground/15"
 
 /** Focus/hover state for primitive-driven rows (dropdown menus). */
-export const menuRowFocusClass = "focus:bg-secondary/35 focus:text-foreground"
+export const menuRowFocusClass = "focus:bg-muted-foreground/15 focus:text-foreground"
 
 export const menuIconClass = "flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5"
 export const menuIconTopClass = "self-start mt-0.5"

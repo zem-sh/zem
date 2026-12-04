@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo, type Environment } from '@/lib/api'
 import { DialogSection } from '../shared'
@@ -61,7 +60,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <p className="text-sm font-medium">No environments yet</p>
             <p className="text-xs text-muted-foreground">Create an environment to organize session variables.</p>
-            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Environment</Button>
+            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Environment</Button>
           </div>
         ) : environments.map(env => {
           const active = env.id === activeEnvironmentId
@@ -73,7 +72,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
                                                                                                                                                             />}{active ? 'Active' : '—'}</span>
             <span className="text-[11px] text-muted-foreground">{timeAgo(env.updated_at)}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {!active && <DropdownMenuItem onClick={() => onSetActive(env.id)}>Set as Active</DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">Delete</DropdownMenuItem>

@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckIcon, Download01Icon, MinusIcon, MonitorIcon, MoonIcon, PlusIcon, Sun03Icon, TrashIcon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { useToast } from '@/components/toast-provider'
 import { useTheme } from '@/components/theme-provider'
@@ -11,7 +10,7 @@ import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, ty
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 import { ThemePreview } from './theme-preview'
-import { Button } from '@zem-sh/ui'
+import { Button, Icon } from '@zem-sh/ui'
 
 /** Blob download, the same mechanism the keymap export uses. */
 function download(filename: string, text: string) {
@@ -175,7 +174,7 @@ export function AppearanceSettings() {
               disabled={zoom <= ZOOM_MIN}
               aria-label="Zoom out"
             >
-              <HugeiconsIcon icon={MinusIcon} />
+              <Icon icon={MinusIcon} />
             </Button>
             <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
             <Button
@@ -185,7 +184,7 @@ export function AppearanceSettings() {
               disabled={zoom >= ZOOM_MAX}
               aria-label="Zoom in"
             >
-              <HugeiconsIcon icon={PlusIcon} />
+              <Icon icon={PlusIcon} />
             </Button>
           </div>
         </DialogRow>
@@ -201,7 +200,7 @@ export function AppearanceSettings() {
               disabled={pinned}
               hint={pinned ? 'Pinned by theme' : description}
               onSelect={() => setMode(value)}
-              badge={<HugeiconsIcon icon={icon} className="size-3 shrink-0  text-muted-foreground" />}
+              badge={<Icon icon={icon} size="sm" className="shrink-0 text-muted-foreground" />}
             >
               {value === 'system' ? (
                 // Half light, half dark: the two previews share one frame.
@@ -225,7 +224,7 @@ export function AppearanceSettings() {
         firstSection={false}
         actions={
           <Button variant="ghost" size="sm" onClick={importThemes} className="h-7 gap-1.5 px-2 text-[11px]">
-            <HugeiconsIcon icon={Upload01Icon} className="size-3.5" /> Import
+            <Icon icon={Upload01Icon} size="md" /> Import
           </Button>
         }
       >
@@ -245,11 +244,11 @@ export function AppearanceSettings() {
                 actions={
                   <>
                     <IconAction label={`Export ${c.name}`} onClick={() => exportTheme(preview)}>
-                      <HugeiconsIcon icon={Download01Icon} className="size-3" />
+                      <Icon icon={Download01Icon} size="sm" />
                     </IconAction>
                     {customIds.has(c.id) && (
                       <IconAction label={`Delete ${c.name}`} onClick={() => void removeTheme(preview)} destructive>
-                        <HugeiconsIcon icon={TrashIcon} className="size-3" />
+                        <Icon icon={TrashIcon} size="sm" />
                       </IconAction>
                     )}
                   </>

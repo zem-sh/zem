@@ -2,18 +2,8 @@ import { RangeSlider } from '@/components/motion/range-slider'
 import { useSettingsStore } from '@/store/settings-store'
 import { ColorPickerField, DialogSection, DialogRow, DialogSeparator, borderSizeLabels } from '../shared'
 import { useThemeStore } from '@/store/theme-store'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { RotateCcwIcon } from '@hugeicons/core-free-icons'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-  Button,
-} from '@zem-sh/ui'
+import { Button, Icon, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -61,7 +51,7 @@ export function PaneSettings() {
             onClick={resetPaneSettings}
             className="h-7 gap-1.5 px-2 text-[11px]"
           >
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" /> Reset to default
+            <Icon icon={RotateCcwIcon} size="md" /> Reset to default
           </Button>
         ) : undefined}
       >

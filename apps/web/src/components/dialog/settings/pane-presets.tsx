@@ -1,20 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { DialogSection, DialogSeparator } from '../shared'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-  Button,
-  Input,
-} from '@zem-sh/ui'
+import { Button, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (
@@ -25,7 +14,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.max(field.min, value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={MinusIcon} size={14} />
+        <Icon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -46,7 +35,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.min(field.max, value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={PlusIcon} size={14} />
+        <Icon icon={PlusIcon} size={14} />
       </button>
     </div>
   )
@@ -143,12 +132,12 @@ function CustomParamEditor({ rows, onChange }: { rows: ParamRow[]; onChange: (ro
             className="h-8 text-xs flex-1"
           />
           <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
-            <HugeiconsIcon icon={Cancel01Icon} size={13} />
+            <Icon icon={Cancel01Icon} size={13} />
           </Button>
         </div>
       ))}
       <Button variant="outline" size="sm" onClick={addRow} className="w-full">
-        <HugeiconsIcon icon={PlusIcon} size={13} className="mr-1" />
+        <Icon icon={PlusIcon} className="mr-1" size={13} />
         Add parameter
       </Button>
     </div>
@@ -257,7 +246,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
       className="p-1"
       actions={
         <Button variant="ghost" onClick={() => setShowCreate(v => !v)}>
-          {showCreate ? <HugeiconsIcon icon={Cancel01Icon} size={13} /> : <HugeiconsIcon icon={PlusIcon} size={13} />}
+          {showCreate ? <Icon icon={Cancel01Icon} size={13} /> : <Icon icon={PlusIcon} size={13} />}
           Create preset
         </Button>
       }
@@ -279,10 +268,10 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(preset)}>
-                    <HugeiconsIcon icon={Edit03Icon} size={13} />
+                    <Icon icon={Edit03Icon} size={13} />
                   </Button>
                   <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400" onClick={() => removePreset(preset.id)}>
-                    <HugeiconsIcon icon={TrashIcon} size={13} />
+                    <Icon icon={TrashIcon} size={13} />
                   </Button>
                 </div>
               </div>
@@ -319,7 +308,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                     Cancel
                   </Button>
                   <Button size="sm" onClick={handleSave} disabled={!name.trim()}>
-                    <HugeiconsIcon icon={CheckIcon} size={13} className="mr-1" />
+                    <Icon icon={CheckIcon} className="mr-1" size={13} />
                     {editingId ? 'Save changes' : 'Save preset'}
                   </Button>
                 </div>

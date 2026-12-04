@@ -4,7 +4,6 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useFlashStore } from '@/store/flash-store'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
@@ -172,7 +171,7 @@ function StatusBarContent({ className }: {
           <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
             <Icon icon={InternetIcon} size='md' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
-            <HugeiconsIcon icon={ChevronDownIcon} className='size-2.5' />
+            <Icon icon={ChevronDownIcon} size="xs" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-35">
             {environments.length === 0 ? (
@@ -204,7 +203,7 @@ function StatusBarContent({ className }: {
             size="icon-sm"
             className="ml-auto shrink-0"
           >
-            <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} />
+            <Icon icon={Settings01Icon} strokeWidth={2.5} />
           </Button>
         )}
       </div>

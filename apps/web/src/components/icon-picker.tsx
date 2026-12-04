@@ -164,9 +164,9 @@ export function IconPicker({ value, onSelect, children, align = 'center', side =
           <Tabs value={tab} onValueChange={(v) => setTab(v as 'fontawesome' | 'devicons' | 'emoji')}>
             <div className="px-2.5 py-2">
               <TabsList className="w-full">
-                <TabsTrigger value="fontawesome" className="flex-1">Font Awesome</TabsTrigger>
-                <TabsTrigger value="devicons" className="flex-1">Dev Icons</TabsTrigger>
-                <TabsTrigger value="emoji" className="flex-1">Emoji</TabsTrigger>
+                <TabsTrigger value="fontawesome" className="flex-1 px-2 text-xs">Font Awesome</TabsTrigger>
+                <TabsTrigger value="devicons" className="flex-1 px-2 text-xs">Dev Icons</TabsTrigger>
+                <TabsTrigger value="emoji" className="flex-1 px-2 text-xs">Emoji</TabsTrigger>
               </TabsList>
             </div>
 

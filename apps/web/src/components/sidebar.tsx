@@ -1,17 +1,8 @@
-import {
-  Button,
-  Input,
-  Separator,
-  Skeleton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@zem-sh/ui'
+import { Button, Icon, Input, Separator, Skeleton, Tooltip, TooltipContent, TooltipTrigger } from '@zem-sh/ui'
 "use client"
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { HugeiconsIcon } from '@hugeicons/react'
 import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Slot } from "@/lib/slot"
 
@@ -512,7 +503,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
+      <Icon icon={SidebarLeftIcon} strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

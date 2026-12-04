@@ -4,7 +4,6 @@ import { addonQuery } from '@/lib/api-client'
 import { sessionApi } from '@/lib/api'
 import { updateSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { Icon, Input, Button } from '@zem-sh/ui'
@@ -220,7 +219,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
                   onClick={handleClearSelection}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+                  <Icon icon={Cancel01Icon} size="md" />
                 </button>
               )
             }
@@ -254,13 +253,13 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
                     selectedPath === entry.path && "bg-accent"
                   )}
                 >
-                  <HugeiconsIcon icon={Folder01Icon} className="size-3.5 text-muted-foreground shrink-0" />
+                  <Icon icon={Folder01Icon} size="md" className="text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">{entry.name}</div>
                     <div className="text-[10px] text-muted-foreground truncate">{entry.path}</div>
                   </div>
                   {selectedPath === entry.path && (
-                    <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-primary shrink-0" />
+                    <Icon icon={CheckIcon} size="md" className="text-primary shrink-0" />
                   )}
                 </button>
               ))}

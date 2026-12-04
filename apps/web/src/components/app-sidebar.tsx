@@ -5,7 +5,6 @@ import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, type TreeSession } from '@/lib/queries'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'

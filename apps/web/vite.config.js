@@ -61,21 +61,25 @@ export default defineConfig({
         // Pre-bundle the shared runtime so pane bundles never trigger lazy
         // dependency discovery (which would full-reload the page).
         //
-        // @zem-sh/pane is a linked workspace package: prebundling it freezes the
-        // source in the dep-optimizer cache, so edits to pane source would keep
-        // serving the stale prebundle. Let Vite serve it as source instead — the
-        // app imports it at boot, so loading an extension adds no new discovery,
+        // @zem-sh/pane and @zem-sh/ui are linked workspace packages: prebundling
+        // them freezes the source in the dep-optimizer cache, so edits would keep
+        // serving the stale prebundle. Let Vite serve them as source instead — the
+        // app imports them at boot, so loading an extension adds no new discovery,
         // and app + extension still resolve the same module instance.
         //
         // The host bridge packages are only reached through dynamic imports, so
         // Vite's startup scan misses them; without this, the first `invoke()`
         // resolves to an unoptimized URL (HTTP 504) and the desktop app loses its
         // config, connection and dialog bridge until the dev server restarts.
-        include: __spreadArray(__spreadArray([], SHARED_SPECS.filter(function (spec) { return spec !== '@zem-sh/pane'; }), true), [
+        include: __spreadArray(__spreadArray([], SHARED_SPECS.filter(function (spec) { return spec !== '@zem-sh/pane' && spec !== '@zem-sh/ui'; }), true), [
             '@tauri-apps/api/core',
             '@tauri-apps/plugin-dialog',
             '@tauri-apps/plugin-notification',
         ], false),
+        // Discovery can still pre-bundle the linked workspace packages even when
+        // they are left out of `include` (freezing stale source in the cache), so
+        // exclude them explicitly.
+        exclude: ['@zem-sh/pane', '@zem-sh/ui'],
     },
     clearScreen: false,
     build: {

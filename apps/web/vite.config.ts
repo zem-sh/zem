@@ -78,6 +78,10 @@ export default defineConfig({
       '@tauri-apps/plugin-dialog',
       '@tauri-apps/plugin-notification',
     ],
+    // Discovery can still pre-bundle the linked workspace packages even when
+    // they are left out of `include` (freezing stale source in the cache), so
+    // exclude them explicitly.
+    exclude: ['@zem-sh/pane', '@zem-sh/ui'],
   },
   clearScreen: false,
   build: {

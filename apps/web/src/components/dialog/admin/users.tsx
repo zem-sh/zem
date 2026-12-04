@@ -1,32 +1,10 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { type AdminUser } from '@/lib/api'
 import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import {
-  Button,
-  Input,
-  Field,
-  FieldLabel,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverArrow,
-  PopoverFooter,
-} from '@zem-sh/ui'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Icon, Input, Popover, PopoverArrow, PopoverContent, PopoverFooter, PopoverHeader, PopoverTitle, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@zem-sh/ui'
 
 interface UsersPanelProps {
   users: AdminUser[]
@@ -64,11 +42,11 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
       actions={
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<Button variant="ghost" />}>
-            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add User
+            <Icon icon={PlusIcon} size="md" /> Add User
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0 gap-0">
             <PopoverArrow />
-            <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+            <PopoverHeader>
               <PopoverTitle>Add User</PopoverTitle>
             </PopoverHeader>
             <div className="p-2">
@@ -169,7 +147,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
                   <DropdownMenu>
                     <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon">
-                        <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
+                        <Icon icon={MoreHorizontalIcon} size="md" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

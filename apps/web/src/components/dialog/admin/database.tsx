@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { DialogSection } from '../shared'
 import { apiFetch, apiPost } from '@/lib/api-client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/toast-provider'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { Button } from '@zem-sh/ui'
+import { Button, Icon } from '@zem-sh/ui'
 
 interface DatabaseInfo {
   path: string
@@ -74,7 +73,7 @@ export function DatabasePanel() {
             onClick={handleExport}
             disabled={exporting}
           >
-            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={Download01Icon} className="size-4 mr-1" />}
+            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <Icon icon={Download01Icon} size="lg" className="mr-1" />}
             Export
           </Button>
           <Button
@@ -82,7 +81,7 @@ export function DatabasePanel() {
             onClick={handleCleanup}
             disabled={cleaning}
           >
-            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={TrashIcon} className="size-4 mr-1" />}
+            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <Icon icon={TrashIcon} size="lg" className="mr-1" />}
             Cleanup
           </Button>
         </>

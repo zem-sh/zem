@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, ReloadIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
 import { apiFetch } from '@/lib/api-client'
@@ -141,7 +140,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
             title="Reload addons from disk (picks up changes without restarting the server)"
             aria-label="Reload addons from disk"
           >
-            <HugeiconsIcon icon={ReloadIcon} className={cn("size-3.5 mr-1", reloading && "animate-spin")} />
+            <Icon icon={ReloadIcon} className={cn("size-3.5 mr-1", reloading && "animate-spin")} />
             {reloading ? 'Reloading...' : 'Reload'}
           </Button>
           <Button
@@ -151,17 +150,17 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
             disabled={refreshing}
             title="Refresh addon list"
           >
-            <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
+            <Icon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
           </Button>
           <Popover open={installOpen} onOpenChange={setInstallOpen}>
             <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
               <Button variant='ghost'  >
-                <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" /> Install
+                <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-0 gap-0">
               <PopoverArrow />
-              <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+              <PopoverHeader>
                 <PopoverTitle>Install Addon</PopoverTitle>
               </PopoverHeader>
               <div className="p-3 space-y-3">
@@ -245,19 +244,19 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
           className="text-muted-foreground hover:text-foreground shrink-0"
           title="Addon settings"
         >
-          <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
+          <Icon icon={Settings01Icon} size="md" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="center" className="w-80 p-0 gap-0" onClick={(e) => e.stopPropagation()}>
         <PopoverArrow />
-        <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+        <PopoverHeader>
           <PopoverTitle>Settings</PopoverTitle>
           <Button
             variant="ghost"
             size="icon"
             onClick={handleReset}
           >
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" />
+            <Icon icon={RotateCcwIcon} size="md" />
           </Button>
         </PopoverHeader>
         <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
@@ -395,12 +394,12 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <DropdownMenu>
                 <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
                   <Button variant="ghost" size="icon" className="shrink-0">
-                    <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
+                    <Icon icon={MoreHorizontalIcon} size="md" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={handleUpdate} disabled={updating}>
-                    <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
+                    <Icon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
                     Update
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -408,7 +407,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                     className="text-destructive"
                     disabled={uninstalling}
                   >
-                    <HugeiconsIcon icon={TrashIcon} className="size-3 mr-2" />
+                    <Icon icon={TrashIcon} size="sm" className="mr-2" />
                     Uninstall
                   </DropdownMenuItem>
                 </DropdownMenuContent>

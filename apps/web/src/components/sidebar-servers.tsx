@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
@@ -10,7 +9,7 @@ import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
 import { ServersMenu } from './popover/presence-menu'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
-import { Icon } from '@zem-sh/ui'
+import { Button, Icon } from '@zem-sh/ui'
 import { SidebarGroup, SidebarGroupLabel } from '@/components/sidebar'
 
 /**
@@ -123,7 +122,7 @@ export function SidebarServers() {
                 type="button"
                 className="inline-flex items-center gap-1.5 rounded-md bg-foreground/5 px-2.5 py-1.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring active:bg-foreground/15"
               >
-                <HugeiconsIcon icon={PlusIcon} className="size-3" />
+                <Icon icon={PlusIcon} size="sm" />
                 Connect a server
               </button>
             }
@@ -162,31 +161,34 @@ export function SidebarServers() {
                 </span>
                 <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
                   {serverRole === 'admin' && isActive && (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={(e) => { e.stopPropagation(); setAdminDialogServer(server) }}
-                      className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                       title="Server settings"
                       aria-label="Server settings"
                     >
-                      <HugeiconsIcon icon={Settings01Icon} className="size-3" />
-                    </button>
+                      <Icon icon={Settings01Icon} size="sm" />
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={(e) => { e.stopPropagation(); setEditServer(server); setEditServerOpen(true) }}
-                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                     title="Edit connection"
                     aria-label="Edit connection"
                   >
-                    <HugeiconsIcon icon={Edit03Icon} className="size-3" />
-                  </button>
-                  <button
+                    <Icon icon={Edit03Icon} size="sm" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={(e) => { e.stopPropagation(); disconnect(id) }}
-                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
                     title="Disconnect"
                     aria-label="Disconnect"
                   >
-                    <HugeiconsIcon icon={PowerIcon} className="size-3" />
-                  </button>
+                    <Icon icon={PowerIcon} size="sm" />
+                  </Button>
                 </span>
               </span>
             </SidebarGroupLabel>

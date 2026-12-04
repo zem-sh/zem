@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { PauseIcon, PlayIcon, Search01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { adminApi, WsConnection, decodeJson, requestWsToken } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
@@ -182,7 +181,7 @@ export function ServerLogs() {
             onClick={() => setPaused(!paused)}
             className="h-7 text-xs"
           >
-            {paused ? <HugeiconsIcon icon={PlayIcon} className="size-3 mr-1" /> : <HugeiconsIcon icon={PauseIcon} className="size-3 mr-1" />}
+            {paused ? <Icon icon={PlayIcon} size="sm" className="mr-1" /> : <Icon icon={PauseIcon} size="sm" className="mr-1" />}
             {paused ? 'Resume' : 'Pause'}
           </Button>
           <Button
@@ -191,7 +190,7 @@ export function ServerLogs() {
             onClick={() => setLogs([])}
             className="h-7 text-xs"
           >
-            <HugeiconsIcon icon={TrashIcon} className="size-3 mr-1" />
+            <Icon icon={TrashIcon} size="sm" className="mr-1" />
             Clear
           </Button>
         </>
