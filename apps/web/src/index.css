@@ -77,7 +77,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-pane: var(--pane);
+  --color-pane: var(--pane-opaque, var(--pane));
   --color-term-background: var(--term-background);
   --color-term-foreground: var(--term-foreground);
   --color-term-cursor: var(--term-cursor);

@@ -490,6 +490,41 @@ export function themeVariables(theme: ThemeDefinition, overrides: Record<string,
 /** Names the last `applyTheme` wrote, so the next one clears only its own. */
 let appliedVars: string[] = []
 
+/**
+ * The pane background flattened to an opaque color. A translucent `--pane`
+ * would otherwise composite over whatever sits behind the pane and read far
+ * darker than the theme's own pane color, so `bg-pane` paints this instead.
+ *
+ * Two steps because neither API alone is enough: `getComputedStyle` resolves
+ * `var()` but keeps modern syntax (`oklch()`, `color-mix()`), and a canvas
+ * understands those but cannot read custom properties.
+ */
+function opaquePaneColor(): string | null {
+  if (typeof document === 'undefined' || !document.body) return null
+  const root = document.documentElement
+  const raw = getComputedStyle(root).getPropertyValue('--pane').trim()
+  // An unset or unusable `--pane` would leave the probe's `color` invalid, and
+  // the computed value would then inherit and read as black.
+  if (!raw || !isThemeColor(raw)) return null
+  const probe = document.createElement('div')
+  probe.style.color = 'var(--pane)'
+  document.body.appendChild(probe)
+  const computed = getComputedStyle(probe).color
+  probe.remove()
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = UNPARSEABLE
+  ctx.fillStyle = computed
+  if (ctx.fillStyle === UNPARSEABLE) return null
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+  return a === 0 ? null : `rgb(${r} ${g} ${b})`
+}
+
+/** Sentinel for "the canvas could not parse this color". */
+const UNPARSEABLE = '#010203'
+
 /** Apply a theme to the document root and return the variables it set. */
 export function applyTheme(theme: ThemeDefinition, overrides: Record<string, string> = {}): Record<string, string> {
   const vars = themeVariables(theme, overrides)
@@ -501,6 +536,10 @@ export function applyTheme(theme: ThemeDefinition, overrides: Record<string, str
     if (!(name in vars)) root.style.removeProperty(name)
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+  // Derived after the variables are on the root, so `--pane` can reference them.
+  const opaque = opaquePaneColor()
+  if (opaque) vars['--pane-opaque'] = opaque
+  else root.style.removeProperty('--pane-opaque')
   appliedVars = Object.keys(vars)
   return vars
 }
