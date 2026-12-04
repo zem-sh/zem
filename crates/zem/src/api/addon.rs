@@ -16,6 +16,7 @@ pub fn router() -> Router<()> {
     Router::new()
         .route("/", get(list_addons))
         .route("/install", post(install_addon))
+        .route("/reload", post(reload_addons))
         .route("/actions", get(get_all_actions))
         .route(
             "/actions/positions",
@@ -84,6 +85,51 @@ pub async fn list_addons(
 
     Ok(Json(ApiResponse {
         data: serde_json::json!(result),
+    }))
+}
+
+/// Reconcile the running addons with the addons directory: restart every
+/// addon from disk so rebuilt binaries and edited manifests take effect, load
+/// directories added by hand, and unload addons whose directory is gone. No
+/// server restart is involved.
+#[utoipa::path(post, path = "/api/addon/reload", tag = "addons",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403), (status = 500))
+)]
+pub async fn reload_addons(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    if auth.role != UserRole::Admin {
+        return Err(forbidden("Admin access required to reload addons"));
+    }
+
+    let report = ctx.addon_manager.reload_all().await?;
+
+    // Clients rebuild the pane catalog on this event; some of the panes may
+    // have been added or removed by the reload.
+    ctx.broadcast_event(
+        "addon_list_changed",
+        &serde_json::json!({
+            "action": "reloaded",
+            "reloaded": &report.reloaded,
+            "added": &report.added,
+            "removed": &report.removed,
+        }),
+    );
+    ctx.broadcast_event("collections_changed", &serde_json::json!({}));
+
+    tracing::info!(
+        reloaded = report.reloaded.len(),
+        added = report.added.len(),
+        unchanged = report.unchanged.len(),
+        removed = report.removed.len(),
+        failed = report.failed.len(),
+        user = %auth.username,
+        "addons reloaded"
+    );
+
+    Ok(Json(ApiResponse {
+        data: serde_json::to_value(report)?,
     }))
 }
 

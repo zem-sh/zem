@@ -95,6 +95,7 @@ pub use trust::{AccessPolicy, Transport};
         notification::remove_notification,
         user::get_user_info,
         addon::list_addons,
+        addon::reload_addons,
         addon::execute_addon_query,
         addon::execute_addon_mutation,
         addon::update_action,

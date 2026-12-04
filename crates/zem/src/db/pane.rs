@@ -168,11 +168,7 @@ impl Database {
     /// from its source layout (its column is compacted and dropped when empty)
     /// and appended to the target tab's rightmost column, creating a column
     /// when the tab is empty. Returns `(source_tab_id, target_tab_id)`.
-    pub async fn move_pane_to_tab(
-        &self,
-        pane_id: i32,
-        target_tab_id: i32,
-    ) -> Result<(i32, i32)> {
+    pub async fn move_pane_to_tab(&self, pane_id: i32, target_tab_id: i32) -> Result<(i32, i32)> {
         use crate::layout::tiling::{DEFAULT_COLUMN_WIDTH, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
 
         let mut tx = self.pool.begin().await?;

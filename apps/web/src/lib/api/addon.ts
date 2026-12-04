@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, AddonReloadReport, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup } from './types'
 
 export const addonApi = {
   listInstalled: async (serverId?: string) => {
@@ -58,6 +58,15 @@ export const addonApi = {
 
   update: async (addonId: string) => {
     const res = await apiPost<{ data: AddonInfo }>(`/api/addon/${addonId}/update`, {})
+    return res.data
+  },
+
+  /**
+   * Rescan the server's addon directory: restart addons whose files changed,
+   * load newly added directories and unload removed ones. No server restart.
+   */
+  reload: async () => {
+    const res = await apiPost<{ data: AddonReloadReport }>('/api/addon/reload', {})
     return res.data
   },
 

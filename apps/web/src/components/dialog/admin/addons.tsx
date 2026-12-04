@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
+import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, ReloadIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -49,11 +49,53 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   const [installOpen, setInstallOpen] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [installing, setInstalling] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const refreshing = useIsFetching({ queryKey: ['addons'] }) > 0
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ['addons'] })
     queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
+  }
+
+  // Rescan the server's addon directory without restarting the server: picks
+  // up addons dropped in by hand, restarts ones whose files changed, and
+  // unloads ones whose directory is gone.
+  const handleReload = async () => {
+    setReloading(true)
+    try {
+      const report = await addonApi.reload()
+      queryClient.invalidateQueries({ queryKey: ['addons'] })
+      queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
+      queryClient.invalidateQueries({ queryKey: ['addon-settings'] })
+
+      const parts = [
+        report.reloaded.length > 0 ? `${report.reloaded.length} reloaded` : null,
+        report.added.length > 0 ? `${report.added.length} added` : null,
+        report.removed.length > 0 ? `${report.removed.length} removed` : null,
+        report.unchanged.length > 0 ? `${report.unchanged.length} unchanged` : null,
+      ].filter(Boolean)
+      const summary = parts.length > 0 ? parts.join(' · ') : 'No addons found'
+
+      if (report.failed.length > 0) {
+        const first = report.failed[0]
+        showToast({
+          title: `Reload finished with ${report.failed.length} failure${report.failed.length === 1 ? '' : 's'}`,
+          description: `${summary}. ${first.path}: ${first.error}`,
+          status: 'error',
+          duration: 6000,
+        })
+      } else {
+        showToast({ title: 'Addons reloaded', description: summary, status: 'success' })
+      }
+    } catch (e: any) {
+      showToast({
+        title: 'Reload failed',
+        description: e?.message || 'Could not reload addons',
+        status: 'error',
+      })
+    } finally {
+      setReloading(false)
+    }
   }
 
   const toggleAddon = (id: string) => {
@@ -93,10 +135,20 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
         <>
           <Button
             variant="ghost"
+            onClick={handleReload}
+            disabled={reloading}
+            title="Reload addons from disk (picks up changes without restarting the server)"
+            aria-label="Reload addons from disk"
+          >
+            <HugeiconsIcon icon={ReloadIcon} className={cn("size-3.5 mr-1", reloading && "animate-spin")} />
+            {reloading ? 'Reloading...' : 'Reload'}
+          </Button>
+          <Button
+            variant="ghost"
             size="icon-sm"
             onClick={handleRefresh}
             disabled={refreshing}
-            title="Refresh addons"
+            title="Refresh addon list"
           >
             <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
           </Button>
