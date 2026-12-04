@@ -2,12 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { DialogSection, DialogSeparator } from '../shared'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+  Button,
+  Input,
+} from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (

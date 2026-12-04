@@ -2,18 +2,13 @@ import { useLayoutStore, type Pane } from '@/store/layout-store'
 import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
-import { IconPicker } from '@/components/ui/icon-picker'
-import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-} from '@zem-sh/pane'
-import { MenuItem } from '@/components/ui/menu-item'
-import { Button } from '@/components/ui/button'
+import { Icon, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, Button } from '@zem-sh/ui'
+import { IconPicker } from '@/components/icon-picker'
+import { MenuItem } from '@/components/menu-item'
 
 export function PaneHeader({
   pane,

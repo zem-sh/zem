@@ -1,12 +1,11 @@
 import { useState, useCallback } from 'react'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { Button } from '@/components/ui/button'
 import { useLeaderStore } from '@/store/leader-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
 import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Edit03Icon, RotateCcwIcon } from '@hugeicons/core-free-icons'
+import { Kbd, KbdGroup, Button } from '@zem-sh/ui'
 
 const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 

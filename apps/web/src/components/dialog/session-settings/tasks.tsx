@@ -1,24 +1,34 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CalendarDaysIcon, Loading01Icon, MoreHorizontalIcon, Edit03Icon, PlayIcon, PlusIcon, TerminalIcon } from '@hugeicons/core-free-icons'
 import { DialogSection } from '../shared'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { TaskSchedule } from '@/lib/api/types'
-import { CodeEditor } from '@/components/ui/code-editor'
 import { format } from 'date-fns'
-import { Calendar } from '@/components/ui/calendar'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
+  Icon,
+  Button,
+  Input,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  CodeEditor,
+  Calendar,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
+} from '@zem-sh/ui'
 
 export interface TaskDef {
   name: string

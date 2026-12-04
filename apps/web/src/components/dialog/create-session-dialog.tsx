@@ -1,16 +1,22 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { createPortal } from 'react-dom'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel } from '@/components/ui/field'
 import { createSession } from '@/lib/queries'
 import { apiFetch, addonQuery } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
+import {
+  Icon,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+} from '@zem-sh/ui'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 interface DirHit {
   name: string

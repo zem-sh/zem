@@ -1,9 +1,15 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel } from '@/components/ui/field'
 import { useDialogStore } from '@/store/dialog-store'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+} from '@zem-sh/ui'
 
 export function TextEditDialog() {
   const { textEdit, closeTextEdit } = useDialogStore()

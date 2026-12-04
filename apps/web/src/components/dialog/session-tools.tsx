@@ -1,28 +1,31 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useLayoutStore } from '@/store/layout-store'
 import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
+import { timeAgo } from '@/lib/api'
 import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
-import { timeAgo } from '@/lib/api'
+  Button,
+  Input,
+} from '@zem-sh/ui'
 
 interface SessionToolsDialogProps {
   open: boolean

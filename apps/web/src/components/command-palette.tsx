@@ -1,24 +1,9 @@
 import { useEffect, useMemo, useState, useCallback, useDeferredValue, useRef, type KeyboardEvent, type ReactNode } from "react"
-import { Icon } from '@zem-sh/pane'
-import {
-  Command,
-  CommandCollection,
-  CommandDialog,
-  CommandDialogPopup,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandShortcut,
-} from "@/components/ui/command"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { useDialogStore } from "@/store/dialog-store"
 import { useLayoutStore, getActiveColumns, getActivePanes } from "@/store/layout-store"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
 import { resolvePaneTitle } from "@/lib/pane-title"
-import { useSidebar } from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { useZenModeStore } from "@/store/zen-mode-store"
 import { addonCache } from "@/store/addon-cache"
@@ -26,7 +11,6 @@ import { useLaunchPresetStore, type LaunchPreset } from "@/store/launch-preset-s
 import { useConnectionStore } from "@/store/connection-store"
 import { addonApi, actionApi, presetApi, queryApi, mutationApi } from "@/lib/api"
 import { useToast } from "@/components/toast-provider"
-import { useRestorePaneFocus } from "@/lib/pane-focus"
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api-client'
 import { getKeybindingEngine } from "@/lib/keybinding-init"
@@ -45,6 +29,9 @@ import { renderIconOrEmoji } from "@/lib/pane-icons"
 import { useTheme } from './theme-provider'
 import { useThemeStore } from '@/store/theme-store'
 import { themeChoices } from '@/lib/theme'
+import { Icon, useRestorePaneFocus } from '@zem-sh/ui'
+import { Command, CommandCollection, CommandDialog, CommandDialogPopup, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandShortcut } from '@/components/command'
+import { useSidebar } from '@/components/sidebar'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

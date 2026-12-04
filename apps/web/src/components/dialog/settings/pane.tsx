@@ -1,12 +1,19 @@
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RangeSlider } from '@/components/motion/range-slider'
 import { useSettingsStore } from '@/store/settings-store'
-import { Switch } from '@/components/ui/switch'
 import { ColorPickerField, DialogSection, DialogRow, DialogSeparator, borderSizeLabels } from '../shared'
 import { useThemeStore } from '@/store/theme-store'
-import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { RotateCcwIcon } from '@hugeicons/core-free-icons'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+  Button,
+} from '@zem-sh/ui'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()

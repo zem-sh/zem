@@ -1,9 +1,15 @@
 import { useState, useCallback } from 'react'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldLabel } from '@/components/ui/field'
 import { useDialogStore } from '@/store/dialog-store'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Button,
+  Checkbox,
+  Field,
+  FieldLabel,
+} from '@zem-sh/ui'
 
 const STORAGE_KEY = 'zem:skip-last-tab-confirm'
 

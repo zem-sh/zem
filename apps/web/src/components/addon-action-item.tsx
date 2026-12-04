@@ -1,12 +1,19 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useLayoutStore } from '@/store/layout-store'
 import type { EffectiveActionPosition } from '@/lib/api'
 import { addonApi } from '@/lib/api'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@zem-sh/ui'
 
 interface StatusViewElement {
   type: string
@@ -48,7 +55,6 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
-
 
   const loadAddonAction = useCallback(async () => {
     try {

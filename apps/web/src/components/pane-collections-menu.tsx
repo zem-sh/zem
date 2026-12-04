@@ -1,11 +1,11 @@
 
-import { Icon } from '@zem-sh/pane'
 import { CheckIcon } from '@hugeicons/core-free-icons'
 import { paneApi, collectionApi } from '@/lib/api'
 import { useCollectionStore } from '@/store/collection-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useContextMenuStore, type ContextMenuItem } from '@/store/context-menu-store'
 import { getQueryClient } from '@/lib/queries'
+import { Icon } from '@zem-sh/ui'
 
 async function fetchPinned(paneId: number): Promise<string[]> {
   try {

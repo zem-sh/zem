@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { DialogSection } from '../shared'
 import { apiFetch, apiPost } from '@/lib/api-client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/toast-provider'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { Button } from '@zem-sh/ui'
 
 interface DatabaseInfo {
   path: string
@@ -71,22 +71,18 @@ export function DatabasePanel() {
         <>
           <Button
             variant="ghost"
-            size="sm"
             onClick={handleExport}
             disabled={exporting}
-            className="h-7 text-xs"
           >
-            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={Download01Icon} className="size-3 mr-1" />}
+            {exporting ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={Download01Icon} className="size-4 mr-1" />}
             Export
           </Button>
           <Button
             variant="ghost"
-            size="sm"
             onClick={handleCleanup}
             disabled={cleaning}
-            className="h-7 text-xs"
           >
-            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={TrashIcon} className="size-3 mr-1" />}
+            {cleaning ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={TrashIcon} className="size-4 mr-1" />}
             Cleanup
           </Button>
         </>

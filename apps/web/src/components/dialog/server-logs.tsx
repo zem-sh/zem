@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { PauseIcon, PlayIcon, Search01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { adminApi, WsConnection, decodeJson, requestWsToken } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
 import { DialogSection, DialogSeparator } from './shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import {
+  Icon,
+  Input,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@zem-sh/ui'
 
 interface LogEntry {
   level: string

@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { EyeIcon, EyeOffIcon, KeyRoundIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
+import { DialogSection } from '../shared'
 import {
+  Icon,
+  Button,
+  Input,
   Combobox,
   ComboboxChip,
   ComboboxChips,
@@ -16,17 +17,22 @@ import {
   ComboboxList,
   ComboboxValue,
   useComboboxAnchor,
-} from '@/components/ui/combobox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
-import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { DialogSection } from '../shared'
+} from '@zem-sh/ui'
 
 interface EnvVar {
   key: string

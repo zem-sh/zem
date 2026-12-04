@@ -1,14 +1,10 @@
 import { useState, useRef } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { SidebarTrigger, useSidebar } from './ui/sidebar'
-import { Button } from './ui/button'
-import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
@@ -20,6 +16,8 @@ import { TabbarActions } from './tabbar-actions'
 import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
+import { Icon, Button, Sortable, SortableContent, SortableItem } from '@zem-sh/ui'
+import { SidebarTrigger, useSidebar } from '@/components/sidebar'
 
 interface TabBarProps {
   sessionId: number

@@ -2,6 +2,12 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { BellIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { ScrollFade } from '../scroll-fade'
+import { cn } from '@/lib/utils'
+import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/lib/queries'
+import { timeAgo, type Notification } from '@/lib/api'
+import { resolvePaneIcon } from '@/lib/pane-icons'
+import { getCurrentUserUuid } from '@/lib/api-client'
+import { useLayoutStore } from '@/store/layout-store'
 import {
   Popover,
   PopoverArrow,
@@ -9,15 +15,9 @@ import {
   PopoverContent,
   PopoverHeader,
   PopoverTitle,
-} from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/lib/queries'
-import { timeAgo, type Notification } from '@/lib/api'
-import { resolvePaneIcon } from '@/lib/pane-icons'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
-import { getCurrentUserUuid } from '@/lib/api-client'
-import { useLayoutStore } from '@/store/layout-store'
+  Button,
+} from '@zem-sh/ui'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 const levelIcon: Record<string, string> = {
   info: 'nerd:info-circle',

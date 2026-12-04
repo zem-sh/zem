@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { Button } from '@/components/ui/button'
+import { updateSession } from '@/lib/queries'
+import { cn } from '@/lib/utils'
+import { DialogSection, DialogRow } from '../shared'
 import {
+  Button,
   ColorPicker,
   ColorPickerTrigger,
   ColorPickerContent,
@@ -10,10 +13,7 @@ import {
   ColorPickerEyeDropper,
   ColorPickerFormatSelect,
   ColorPickerInput,
-} from '@/components/ui/color-picker'
-import { updateSession } from '@/lib/queries'
-import { cn } from '@/lib/utils'
-import { DialogSection, DialogRow } from '../shared'
+} from '@zem-sh/ui'
 
 const FALLBACK_COLOR = '#3b82f6'
 const TRANSPARENT = 'transparent'

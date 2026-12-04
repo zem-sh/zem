@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { Icon } from '@zem-sh/pane'
 import * as ReactDOM from 'react-dom'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -9,13 +8,13 @@ import {
 import { arrayMove } from '@dnd-kit/sortable'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronDownIcon, ChevronUpIcon, GlobeIcon, PackageIcon, PlusIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { actionApi, type ActionPosition, type ActionPositionGroup } from '@/lib/api'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { DialogSection } from '../shared'
 import { useToast } from '@/components/toast-provider'
 import { useActionStore } from '@/store/action-store'
 import { cn } from '@/lib/utils'
+import { Icon, Button } from '@zem-sh/ui'
 
 function Pill({ item, isDragging }: { item: ActionPosition; isDragging?: boolean }) {
   return (
@@ -202,10 +201,10 @@ export function ActionPanel() {
               <div className="flex-1 flex items-center gap-2">
                 <div className="px-4 py-0.5 border border-border bg-pane rounded-sm text-foreground">Tab 1</div>
                 <div className="px-4 py-0.5 border border-border bg-pane rounded-sm opacity-75">Tab 2</div>
-                <Button variant="ghost" size="icon-sm"><HugeiconsIcon icon={PlusIcon} className="size-3" /></Button>
+                <Button variant="ghost" size="icon"><HugeiconsIcon icon={PlusIcon} className="size-3.5" /></Button>
               </div>
               {tab.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:t:${i}`}><DragItem item={item} zone="tab" /></Slot>)}
-              <Button variant="ghost" size="icon-xs"><HugeiconsIcon icon={ChevronUpIcon} className="size-3" /></Button>
+              <Button variant="ghost" size="icon"><HugeiconsIcon icon={ChevronUpIcon} className="size-3.5" /></Button>
             </div>
           </DropZone>
         </DialogSection>

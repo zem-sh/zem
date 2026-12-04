@@ -1,16 +1,14 @@
 import { useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DialogSection } from '../shared'
 import { apiFetch, apiPut, addonQuery } from '@/lib/api-client'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/toast-provider'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useRef, useEffect, useCallback } from 'react'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
+import { Icon, Input, Button } from '@zem-sh/ui'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 interface ServerInfo {
   version: string

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
-import { useRegisteredPane, Icon } from '@zem-sh/pane'
+import { useRegisteredPane } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CornerDownLeftIcon, Search01Icon } from '@hugeicons/core-free-icons'
-import { Button } from './ui/button'
+import { Icon, Button } from '@zem-sh/ui'
 
 export function Overview() {
   const sessions = useLayoutStore(s => s.sessions)

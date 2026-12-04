@@ -18,8 +18,8 @@ import { useThemeStore } from '@/store/theme-store'
 import { themeForMode, themeVariables } from '@/lib/theme'
 import type { PaneTheme, DragInfo } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
-import { useSidebar } from '../ui/sidebar'
 import { MobileTilingLayout } from './mobile-tiling-layout'
+import { useSidebar } from '@/components/sidebar'
 
 export default function TilingLayout() {
   const {

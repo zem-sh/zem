@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/queries'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading01Icon, Edit03Icon, PlayIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollFade } from '@/components/scroll-fade'
 import { cn } from '@/lib/utils'
 import { tasksApi, type TaskMeta, type TaskRun } from '@/lib/api'
 import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/session-settings/tasks'
+import {
+  Icon,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@zem-sh/ui'
 
 export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   const [tasks, setTasks] = useState<TaskMeta[]>([])

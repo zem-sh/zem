@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { BellIcon, CheckIcon, Download01Icon, Edit03Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useTheme } from '@/components/theme-provider'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useThemeStore } from '@/store/theme-store'
 import { themeChoices } from '@/lib/theme'
 import { useToast } from '@/components/toast-provider'
@@ -25,6 +21,17 @@ import {
   type HostNotificationPermission,
 } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
+import {
+  Icon,
+  Button,
+  Kbd,
+  KbdGroup,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@zem-sh/ui'
 
 const STEPS = [
   {

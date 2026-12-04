@@ -1,15 +1,22 @@
 import { useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CloudServerIcon, ConnectIcon, Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
 import { ScrollFade } from '../scroll-fade'
 import { useConnectionStore, useServersMenuStore, type ServerConfig } from '@/store/connection-store'
 import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { ServerDialog } from '../dialog/server-dialog'
 import { AdminDialog } from '../dialog/admin-dialog'
 import { cn } from '@/lib/utils'
+import {
+  Icon,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from '@zem-sh/ui'
 
 interface ServersMenuProps {
   /** Controlled open state. When omitted, the menu owns its state via the shared footer-menu store. */

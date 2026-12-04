@@ -4,24 +4,24 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useFlashStore } from '@/store/flash-store'
-import { Button } from './ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@zem-sh/pane'
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { TaskStatusMenu } from '@/components/task-status-menu'
-import { useSidebar } from './ui/sidebar'
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe'
-import { Icon } from '@zem-sh/pane'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Icon,
+} from '@zem-sh/ui'
+import { useSidebar } from '@/components/sidebar'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -248,5 +248,4 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
     </div>
   )
 }
-
 

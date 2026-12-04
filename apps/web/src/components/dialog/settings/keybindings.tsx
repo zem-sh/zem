@@ -1,12 +1,8 @@
 import { useMemo, useState, useCallback } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useSettingsStore } from '@/store/settings-store'
@@ -15,6 +11,18 @@ import { useKeymapPorting } from './keymap-import'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { LeaderConfig } from './leader-config'
 import { KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
+import {
+  Icon,
+  Kbd,
+  KbdGroup,
+  Button,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@zem-sh/ui'
 
 interface KeybindingGroup {
   label: string

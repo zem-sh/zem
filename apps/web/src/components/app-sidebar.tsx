@@ -1,20 +1,8 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarMenuButton,
-  SidebarTrigger,
-  useSidebar,
-  SidebarGroupLabel,
-} from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
-import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -28,7 +16,8 @@ import { useContextMenuStore } from '@/store/context-menu-store'
 import { useCollectionStore } from '@/store/collection-store'
 import { CreateMenu, NotificationPopover, ServersMenu } from './popover'
 import { SidebarServers } from './sidebar-servers'
-import { Button } from './ui/button'
+import { Icon, KbdGroup, Kbd, Button } from '@zem-sh/ui'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenuButton, SidebarTrigger, useSidebar, SidebarGroupLabel } from '@/components/sidebar'
 
 export type PinnedPane = CollectionPane
 
@@ -222,7 +211,6 @@ export function AppSidebar() {
             ) : (!isMobile && <SidebarTrigger />)}
           </div>
         </div>
-
 
         <button
           type="button"

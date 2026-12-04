@@ -2,13 +2,20 @@ import { useRef, useSyncExternalStore } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { MinusIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem-sh/pane'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { DialogSection, DialogSeparator } from '../shared'
 import { PanePresetsSection } from './pane-presets'
 import { cn } from '@/lib/utils'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+  Button,
+  Input,
+} from '@zem-sh/ui'
 
 function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'number' }> }) {
   return (

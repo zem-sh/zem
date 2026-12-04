@@ -51,9 +51,6 @@ export { Slot } from './slot'
 // ─── Ease ─────────────────────────────────────────────────────────────────────
 export * from './ease'
 
-// ─── Compose Refs ─────────────────────────────────────────────────────────────
-export { composeRefs } from './compose-refs'
-
 // ─── Dotmatrix ────────────────────────────────────────────────────────────────
 export * from './dotmatrix-core'
 export * from './dotmatrix-hooks'

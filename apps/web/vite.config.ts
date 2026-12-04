@@ -62,10 +62,10 @@ export default defineConfig({
     // Pre-bundle the shared runtime so pane bundles never trigger lazy
     // dependency discovery (which would full-reload the page).
     //
-    // @zem-sh/pane is a linked workspace package: prebundling it freezes the
-    // source in the dep-optimizer cache, so edits to pane source would keep
-    // serving the stale prebundle. Let Vite serve it as source instead — the
-    // app imports it at boot, so loading an extension adds no new discovery,
+    // @zem-sh/pane and @zem-sh/ui are linked workspace packages: prebundling
+    // them freezes the source in the dep-optimizer cache, so edits would keep
+    // serving the stale prebundle. Let Vite serve them as source instead — the
+    // app imports them at boot, so loading an extension adds no new discovery,
     // and app + extension still resolve the same module instance.
     //
     // The host bridge packages are only reached through dynamic imports, so
@@ -73,7 +73,7 @@ export default defineConfig({
     // resolves to an unoptimized URL (HTTP 504) and the desktop app loses its
     // config, connection and dialog bridge until the dev server restarts.
     include: [
-      ...SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane'),
+      ...SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane' && spec !== '@zem-sh/ui'),
       '@tauri-apps/api/core',
       '@tauri-apps/plugin-dialog',
       '@tauri-apps/plugin-notification',
@@ -85,7 +85,7 @@ export default defineConfig({
     // (shared with dynamically loaded pane extensions), so they must not be
     // bundled into the app output.
     rollupOptions: {
-      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "@zem-sh/pane"],
+      external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "@zem-sh/pane", "@zem-sh/ui"],
     },
   },
   server: {

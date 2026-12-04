@@ -1,21 +1,21 @@
 import { useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowLeft01Icon, PlusIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { presetApi } from '@/lib/api'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { CodeEditor } from '@/components/ui/code-editor'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useToast } from '@/components/toast-provider'
 import {
+  Button,
+  CodeEditor,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useToast } from '@/components/toast-provider'
+} from '@zem-sh/ui'
 
 const DEFAULT_PRESET_TEMPLATE = `[preset]
 id = "my-preset"
@@ -176,21 +176,19 @@ export function PresetsPanel() {
               <div className="flex items-center gap-1">
                 <Button
                   variant="ghost"
-                  size="sm"
                   onClick={() => loadMutation.mutate(preset)}
                   disabled={loadMutation.isPending}
-                  className="h-7 text-xs"
                 >
                   {loadMutation.isPending ? (
                     <LoadingIndicator size="sm" className="mr-1" />
                   ) : (
-                    <HugeiconsIcon icon={Settings01Icon} className="size-3 mr-1" />
+                    <HugeiconsIcon icon={Settings01Icon} className="size-4 mr-1" />
                   )}
                   Load
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   onClick={() => setDeleteTarget(preset)}
                   className="text-muted-foreground hover:text-destructive"
                 >

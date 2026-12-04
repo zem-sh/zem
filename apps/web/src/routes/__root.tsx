@@ -11,13 +11,13 @@ import { PendingSequenceIndicator } from '@/components/pending-sequence-indicato
 import { FlashMode } from '@/components/flash-mode';
 import { CoreMissingNotice } from '@/components/core-missing-notice';
 import { Onboarding } from '@/components/onboarding';
-import { ContextMenu } from '@/components/ui/context-menu';
 import { Index } from './index';
 import { initializeKeybindings } from '@/lib/keybinding-init';
 import { needsOnboarding } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 import { useConnectionStore } from '@/store/connection-store';
+import { ContextMenu } from '@/components/context-menu'
 
 export function RootLayout() {
   const zen = useZenModeStore(s => s.zen)

@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo, type Environment } from '@/lib/api'
+import { DialogSection } from '../shared'
 import {
+  Icon,
+  Button,
+  Input,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { DialogSection } from '../shared'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
+} from '@zem-sh/ui'
 
 interface EnvironmentsTabProps {
   environments: Environment[]

@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, RefreshCwIcon, TriangleAlertIcon } from '@hugeicons/core-free-icons'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { canManageExtensions } from '@/lib/platform'
 import { retryCorePaneSystem, installCoreExtensionAndReload } from '@/lib/pane-setup'
-import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
+import { Icon, Button } from '@zem-sh/ui'
 
 /**
  * Floating notice shown when the active server expects panes the layout

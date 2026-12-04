@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePendingSequence, formatChord, type KeyChord } from '@zem-sh/keybinding'
 import { useSettingsStore } from '@/store/settings-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Kbd, KbdGroup } from '@zem-sh/ui'
 
 /**
  * On-screen pending-sequence indicator. Appears while a multi-chord sequence is

@@ -1,5 +1,7 @@
-import { Separator } from '@/components/ui/separator'
+import { cn } from '@/lib/utils'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import {
+  Separator,
   ColorPicker,
   ColorPickerTrigger,
   ColorPickerContent,
@@ -10,9 +12,7 @@ import {
   ColorPickerEyeDropper,
   ColorPickerFormatSelect,
   ColorPickerInput,
-} from '@/components/ui/color-picker'
-import { cn } from '@/lib/utils'
-import { LoadingIndicator } from '@/components/loading-indicator'
+} from '@zem-sh/ui'
 
 export const borderSizeLabels: Record<string, string> = {
   '0': 'None',

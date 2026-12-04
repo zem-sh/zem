@@ -1,16 +1,14 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { createPortal } from 'react-dom'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
 import { addonQuery } from '@/lib/api-client'
 import { sessionApi } from '@/lib/api'
 import { updateSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
+import { Icon, Input, Button } from '@zem-sh/ui'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 interface DirHit {
   name: string
@@ -229,7 +227,6 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
           />
         </div>
       </div>
-
 
       {showDropdown && createPortal(
         <div

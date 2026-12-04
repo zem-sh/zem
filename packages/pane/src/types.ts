@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react'
-import type { IconSvgElement } from '@hugeicons/react'
 import type { Binding, Scope } from '@zem-sh/keybinding'
+import type { PaneIcon } from '@zem-sh/ui'
+
+export type { PaneIcon }
 
 /**
  * The current app theme, pushed down to panes by the host. Updated whenever
@@ -148,9 +150,6 @@ export type PaneLaunchField = PaneSettingsField
 export interface PaneLaunchSchema {
   fields: PaneLaunchField[]
 }
-
-/** A pane icon: Hugeicons glyph data, or a component for panes that draw their own. */
-export type PaneIcon = IconSvgElement | ComponentType<{ className?: string }>
 
 export interface PaneDescriptor {
   /**

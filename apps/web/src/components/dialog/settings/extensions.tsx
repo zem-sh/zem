@@ -1,28 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, Settings01Icon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Popover,
-  PopoverArrow,
-  PopoverContent,
-  PopoverFooter,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from '@/components/ui/popover'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Icon, useRegisteredPanes, type PaneDescriptor } from '@zem-sh/pane'
+import { useRegisteredPanes, type PaneDescriptor } from '@zem-sh/pane'
 import { refreshExtensionMeta, useExtensionMeta } from '@/lib/extension-meta'
 import { compareStableVersions, githubRepoFromUrl, parseStableTag } from '@/lib/github-releases'
 import { addonApi, type AddonMeta } from '@/lib/api'
@@ -33,6 +13,25 @@ import { useToast } from '@/components/toast-provider'
 import { CORE_EXTENSION_ID } from '@/lib/core-extension'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { DialogSection } from '../shared'
+import {
+  Button,
+  Input,
+  Label,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverFooter,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Icon,
+} from '@zem-sh/ui'
 
 /** One installed extension: the server addon merged with its host bundle. */
 interface ExtensionEntry {

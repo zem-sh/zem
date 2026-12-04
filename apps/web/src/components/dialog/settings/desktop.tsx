@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { cn } from '@/lib/utils'
 import { useDesktopStore } from '@/store/desktop-store'
@@ -15,6 +13,7 @@ import {
   openServerDir,
   type DesktopState,
 } from '@/lib/desktop'
+import { Button, Switch } from '@zem-sh/ui'
 
 /** The server runs as a separate process, so poll its state while the panel is open. */
 const STATUS_POLL_INTERVAL_MS = 2000

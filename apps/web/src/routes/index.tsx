@@ -5,8 +5,8 @@ import { useZenModeStore } from '@/store/zen-mode-store'
 import TilingLayout from '@/components/tiling'
 import { TabBar } from '@/components/tab-bar'
 import { StatusBar } from '@/components/status-bar'
-import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
+import { useSidebar } from '@/components/sidebar'
 
 export function Index() {
   const sessions = useLayoutStore(s => s.sessions)

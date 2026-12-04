@@ -2,12 +2,12 @@ import { memo, Suspense, lazy } from 'react'
 import { useRegisteredPane } from './use-registry'
 import { PaneErrorBoundary } from './pane-error-boundary'
 import type { PaneAppTheme } from './types'
-import './ui/theme.css'
+import '@zem-sh/ui/theme.css'
 
 /**
  * Applies the host theme to a pane root: the host's resolved CSS custom
  * properties as inline variables plus the shared `@theme` mapping from
- * `ui/theme.css` (imported once above) and the color scheme.
+ * `@zem-sh/ui/theme.css` (imported once above) and the color scheme.
  */
 function paneThemeStyle(theme?: PaneAppTheme): React.CSSProperties | undefined {
   if (!theme) return undefined

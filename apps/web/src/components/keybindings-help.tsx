@@ -1,11 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord } from '@zem-sh/keybinding'
 
 import { Search01Icon } from '@hugeicons/core-free-icons'
+import { Icon, Dialog, DialogContent, DialogTitle, Kbd, KbdGroup } from '@zem-sh/ui'
 
 function KeybindingRow({ binding }: { binding: { keys: string[]; description: string } }) {
   return (

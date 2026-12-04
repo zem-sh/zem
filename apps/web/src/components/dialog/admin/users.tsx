@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type AdminUser } from '@/lib/api'
+import { DialogSection, DialogSeparator } from '../shared'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import {
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { DialogSection, DialogSeparator } from '../shared'
-import { LoadingIndicator } from '@/components/loading-indicator'
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -23,7 +26,7 @@ import {
   PopoverTitle,
   PopoverArrow,
   PopoverFooter,
-} from '@/components/ui/popover'
+} from '@zem-sh/ui'
 
 interface UsersPanelProps {
   users: AdminUser[]
@@ -165,8 +168,8 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
                 <span className="w-10 flex justify-end">
                   <DropdownMenu>
                     <DropdownMenuTrigger>
-                      <Button variant="ghost" size="icon-xs">
-                        <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
+                      <Button variant="ghost" size="icon">
+                        <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

@@ -1,31 +1,37 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { motion } from 'motion/react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
-import { useSidebar } from '@/components/ui/sidebar'
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@zem-sh/pane'
-import { MenuItem } from '@/components/ui/menu-item'
 import { useLayoutStore } from "@/store/layout-store"
 import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
 import { ScrollFade } from "./scroll-fade"
-import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronRightIcon, Folder01Icon, FolderOpenIcon, MoreHorizontalIcon, PinIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, createSession, deleteSession, deletePane, updateSession, updateTab, updatePane, clonePane, cloneSession, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
-import { IconPicker } from '@/components/ui/icon-picker'
 import { SessionSettingsDialog } from '@/components/dialog'
 import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
-import { Sortable, SortableContent, SortableItem } from './ui/sortable'
 import { Classic } from '@/components/loading-ui/classic'
+import {
+  Icon,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  Button,
+  Sortable,
+  SortableContent,
+  SortableItem,
+} from '@zem-sh/ui'
+import { useSidebar } from '@/components/sidebar'
+import { MenuItem } from '@/components/menu-item'
+import { IconPicker } from '@/components/icon-picker'
 
 function paneStatusColor(status: string) {
   switch (status) {
@@ -702,7 +708,6 @@ export function SessionsBody({
     }
     return tilingSessions[focusedWs]?.id ?? null
   }, [tilingSessions, focusedPaneId, focusedWs])
-
 
   useEffect(() => {
     const handler = (e: Event) => {

@@ -21,6 +21,7 @@
         "titleBarStyle": "Overlay",
         "trafficLightPosition": { "x": 12, "y": 22 },
         "hiddenTitle": true,
+        "acceptFirstMouse": true,
         "transparent": true,
         "resizable": true,
         "fullscreen": false

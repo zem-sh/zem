@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 
 @source "../../../packages/pane/src";
+@source "../../../packages/ui/src";
 
 @font-face {
   font-family: 'Inter';

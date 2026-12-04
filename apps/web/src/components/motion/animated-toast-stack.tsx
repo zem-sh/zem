@@ -1,8 +1,8 @@
+import { Icon } from '@zem-sh/ui'
 "use client";
 // beui.dev/components/motion/animated-toast-stack
 
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { Icon } from '@zem-sh/pane'
 import { AlertCircleIcon, BellIcon, Cancel01Icon, CheckIcon, InfoIcon, Loading01Icon } from '@hugeicons/core-free-icons'
 import {
   AnimatePresence,

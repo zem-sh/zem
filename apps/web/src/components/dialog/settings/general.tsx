@@ -1,8 +1,5 @@
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettingsStore } from '@/store/settings-store'
-import { Switch } from '@/components/ui/switch'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
-import { Button } from '@/components/ui/button'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { getConfig, updateConfig } from '@/lib/config'
@@ -10,6 +7,16 @@ import { getHostNotificationPermission, requestHostNotificationPermission, sendH
 import { DEFAULT_NOTIFICATION_SOUND, notificationSounds, playNotificationSound } from '@/lib/notification-sound'
 import { isTauri } from '@/lib/platform'
 import { useEffect, useState } from 'react'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+  Button,
+} from '@zem-sh/ui'
 
 export function GeneralSettings() {
   const [notificationPermission, setNotificationPermission] = useState<HostNotificationPermission | null>(null)

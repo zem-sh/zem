@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckIcon, Download01Icon, MinusIcon, MonitorIcon, MoonIcon, PlusIcon, Sun03Icon, TrashIcon, Upload01Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/toast-provider'
 import { useTheme } from '@/components/theme-provider'
 import { useThemeStore, type ThemeModeSetting } from '@/store/theme-store'
@@ -12,6 +11,7 @@ import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, ty
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 import { ThemePreview } from './theme-preview'
+import { Button } from '@zem-sh/ui'
 
 /** Blob download, the same mechanism the keymap export uses. */
 function download(filename: string, text: string) {

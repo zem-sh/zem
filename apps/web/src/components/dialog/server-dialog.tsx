@@ -1,13 +1,20 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel, FieldError } from '@/components/ui/field'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
 import { setBaseUrl, setCurrentUserUuid, registerServerCredentials, setDefaultServerId } from '@/lib/api-client'
 import { useToast } from '@/components/toast-provider'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+  FieldError,
+} from '@zem-sh/ui'
 
 const serverSchema = z.object({
   name: z.string().min(1, 'Name is required'),

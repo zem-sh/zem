@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
 import { authHeaders } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
-import { SidebarGroup, SidebarGroupLabel } from '@/components/ui/sidebar'
 import { SessionsBody } from './sidebar-session'
 import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
 import { ServersMenu } from './popover/presence-menu'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
+import { Icon } from '@zem-sh/ui'
+import { SidebarGroup, SidebarGroupLabel } from '@/components/sidebar'
 
 /**
  * Sidebar section for the connected server: its title (with edit/settings/

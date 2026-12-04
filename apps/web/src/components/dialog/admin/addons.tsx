@@ -1,16 +1,25 @@
 import { useState, useEffect } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, ReloadIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
 import { apiFetch } from '@/lib/api-client'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
+import { Accordion } from '@/components/accordion'
+import { cn } from '@/lib/utils'
+import { useToast } from '@/components/toast-provider'
 import {
+  Icon,
+  Button,
+  Label,
+  Checkbox,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -18,25 +27,17 @@ import {
   PopoverTitle,
   PopoverArrow,
   PopoverFooter,
-} from '@/components/ui/popover'
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
-import { Accordion } from '@/components/accordion'
-import { cn } from '@/lib/utils'
-import { useToast } from '@/components/toast-provider'
+} from '@zem-sh/ui'
 
 interface AddonsPanelProps {
   addons: AddonMeta[]
@@ -170,7 +171,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
                     value={installSource}
                     onChange={(e) => setInstallSource(e.target.value)}
                     placeholder="owner/repo or /path/to/manifest.toml"
-                    className="h-7 text-xs"
+                    className="h-8 text-xs"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleInstall()
                     }}
@@ -182,10 +183,8 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
               </div>
               <PopoverFooter className="border-t border-border p-2.5">
                 <Button
-                  size="sm"
                   disabled={!installSource.trim() || installing}
                   onClick={handleInstall}
-                  className="h-7 text-xs"
                 >
                   {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
                   {installing ? 'Installing...' : 'Install'}
@@ -242,7 +241,8 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
       <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <Button
           variant="ghost"
-          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground shrink-0"
           title="Addon settings"
         >
           <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
@@ -254,11 +254,10 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
           <PopoverTitle>Settings</PopoverTitle>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             onClick={handleReset}
-            className="h-6 w-6"
           >
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3" />
+            <HugeiconsIcon icon={RotateCcwIcon} className="size-3.5" />
           </Button>
         </PopoverHeader>
         <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
@@ -395,8 +394,8 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
             {canManage && (
               <DropdownMenu>
                 <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-                  <Button variant="ghost" size="icon-xs" className="shrink-0">
-                    <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
+                  <Button variant="ghost" size="icon" className="shrink-0">
+                    <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -593,7 +592,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
           <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
         <Select value={String(displayValue)} onValueChange={onChange} disabled={disabled}>
-          <SelectTrigger className="h-7 text-xs">
+          <SelectTrigger className="h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -620,7 +619,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
             type="number"
             value={displayValue}
             onChange={(e) => onChange(e.target.value)}
-            className="h-7 text-xs pr-8"
+            className="h-8 text-xs pr-8"
             disabled={disabled}
           />
           {unit && (
@@ -636,14 +635,14 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
   if (field.type === 'boolean') {
     return (
       <div className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={displayValue === 'true' || displayValue === true}
-          onChange={(e) => onChange(e.target.checked ? 'true' : 'false')}
-          className="rounded"
-          disabled={disabled}
-        />
-        <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
+        <Label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <Checkbox
+            checked={displayValue === 'true' || displayValue === true}
+            onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
+            disabled={disabled}
+          />
+          {field.label}
+        </Label>
         {field.description && (
           <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
@@ -661,7 +660,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
         type="text"
         value={displayValue}
         onChange={(e) => onChange(e.target.value)}
-        className="h-7 text-xs"
+        className="h-8 text-xs"
         disabled={disabled}
       />
     </div>

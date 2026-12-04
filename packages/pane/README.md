@@ -14,7 +14,7 @@ pnpm add @zem-sh/pane
 
 Like the rest of zem's published packages it ships TypeScript source (`src/`) rather than a compiled bundle, so it needs a toolchain that compiles `.ts` files resolved from `node_modules` — [Vite](https://vite.dev), esbuild, webpack + ts-loader, and so on.
 
-`react` is a peer dependency (`^19.1.0`).
+`react` is a peer dependency (`^19.1.0`). The components a pane renders — `Button`, `Input`, `Icon`, `PaneHeader`, `PaneScrollArea`, menus, dialogs — come from [`@zem-sh/ui`](../ui), not from this package: this one is the registry/contract, that one is the design system.
 
 ## One instance per host
 
@@ -55,8 +55,7 @@ The host wraps its panes in `<PaneProvider>`; focus is logical and DOM focus is 
 ## API surface
 
 - **Registries** — `paneRegistry` (`register`, `unregister`, `get`, `getAll`, `getTitle`, `getIcon`, `defaultKind`, `setServerKinds`, `subscribe`), `paneRendererRegistry` (renderers for installed extensions), `paneMetaRegistry` (per-pane live metadata, e.g. the terminal's cwd)
-- **React** — `PaneProvider`, `usePaneContext`, `usePane`, `PaneViewRenderer`
-- **Extensions** — `parseManifest`, `StorageBackend` / `InstalledExtension` (the host implements storage: filesystem for a desktop shell, server API + OPFS for the web app)
+- **React** — `PaneProvider`, `usePaneContext`, `usePane`, `PaneViewRenderer`- **Extensions** — `parseManifest`, `StorageBackend` / `InstalledExtension` (the host implements storage: filesystem for a desktop shell, server API + OPFS for the web app)
 - **Types** — `PaneDescriptor`, `PaneComponentProps`, `PaneAppTheme`, `PaneContextMenuAction`, `PaneBinding` (a `Binding` minus the ids the app stamps), `PaneSettings*`, `PaneLaunch*`, `ExtensionManifest`, `PaneRendererDescriptor`
 
 Settings and launch schemas are plain data (`PaneSettingsSchema`, `PaneLaunchSchema`) so the host renders the dialogs; the pane only supplies fields and their `onChange` handlers.
