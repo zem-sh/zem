@@ -1,8 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { CheckIcon, Download01Icon, MinusIcon, MonitorIcon, MoonIcon, PlusIcon, Sun03Icon, TrashIcon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { useToast } from '@/components/toast-provider'
 import { useTheme } from '@/components/theme-provider'
-import { useThemeStore, type ThemeModeSetting } from '@/store/theme-store'
+import { useThemeStore, droppedCustomThemes, type ThemeModeSetting } from '@/store/theme-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { openTextFiles } from '@/lib/platform'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, useZoom, zoomBy } from '@/lib/zoom'
@@ -10,7 +10,7 @@ import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, ty
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 import { ThemePreview } from './theme-preview'
-import { Button, Icon } from '@zem-sh/ui'
+import { Button, Icon, Switch } from '@zem-sh/ui'
 
 /** Blob download, the same mechanism the keymap export uses. */
 function download(filename: string, text: string) {
@@ -102,7 +102,8 @@ export function AppearanceSettings() {
   const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
   const themeId = useThemeStore(s => s.theme)
   const customThemes = useThemeStore(s => s.customThemes)
-  const { setTheme, addCustomThemes, deleteCustomTheme } = useThemeStore()
+  const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
+  const { setTheme, addCustomThemes, deleteCustomTheme, setThemeCssEnabled } = useThemeStore()
   const zoom = useZoom()
 
   const active = themeForMode(themeId, resolvedTheme, customThemes)
@@ -110,21 +111,36 @@ export function AppearanceSettings() {
   const choices = themeChoices(customThemes)
   const customIds = new Set(customThemes.map(t => t.id))
 
+  // Stored themes that failed validation were dropped on load, and the next save
+  // writes the filtered list back — say so rather than losing them silently.
+  const warnedRef = useRef(false)
+  useEffect(() => {
+    if (warnedRef.current) return
+    const dropped = droppedCustomThemes()
+    if (dropped.length === 0) return
+    warnedRef.current = true
+    showToast({
+      title: dropped.length === 1 ? 'A saved theme was skipped' : `${dropped.length} saved themes were skipped`,
+      description: dropped.join(' '),
+      status: 'error',
+    })
+  }, [showToast])
+
   const importThemes = useCallback(async () => {
-    let texts: string[] | null
+    let files: Array<{ name: string; text: string }> | null
     try {
-      texts = await openTextFiles([{ name: 'Theme', extensions: ['json'] }])
+      files = await openTextFiles([{ name: 'Theme', extensions: ['json'] }])
     } catch {
       showToast({ title: 'Import failed', description: 'Could not read those files.', status: 'error' })
       return
     }
-    if (!texts) return
+    if (!files) return
 
     // Parse everything before saving anything, so one bad file never leaves a half-imported batch.
     const themes: ThemeDefinition[] = []
     const problems: string[] = []
-    for (const text of texts) {
-      try { themes.push(parseThemeJson(text)) } catch (e) { problems.push(String((e as Error).message ?? e)) }
+    for (const file of files) {
+      try { themes.push(parseThemeJson(file.text)) } catch (e) { problems.push(`${file.name}: ${String((e as Error).message ?? e)}`) }
     }
     // Later files in the batch win on a duplicate id.
     const unique = [...new Map(themes.map(t => [t.id, t])).values()]
@@ -228,6 +244,12 @@ export function AppearanceSettings() {
           </Button>
         }
       >
+        <DialogRow
+          label="Theme Extra CSS"
+          description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
+        >
+          <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />
+        </DialogRow>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
           {choices.map(c => {
             // A theme not written for the current mode still previews, in its own pinned mode.

@@ -78,18 +78,13 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-pane: var(--pane);
+  --color-term-background: var(--term-background);
+  --color-term-foreground: var(--term-foreground);
+  --color-term-cursor: var(--term-cursor);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--background);
-  --color-sidebar-foreground: var(--foreground);
-  --color-sidebar-primary: var(--primary);
-  --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--accent);
-  --color-sidebar-accent-foreground: var(--accent-foreground);
-  --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--ring);
 }
 
 

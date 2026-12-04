@@ -86,9 +86,9 @@ export function DialogRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex p-2 justify-between items-center gap-3">
+    <div className="flex p-1 justify-between items-center gap-3">
       <div className="min-w-0">
-        {htmlFor ? <label htmlFor={htmlFor} className="text-xs font-semibold">{label}</label> : <h3 className="text-xs font-semibold">{label}</h3>}
+        {htmlFor ? <label htmlFor={htmlFor} className="text-sm">{label}</label> : <h3 className="text-sm">{label}</h3>}
         {description && <span className="text-xs text-muted-foreground">{description}</span>}
       </div>
       {children}

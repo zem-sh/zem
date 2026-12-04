@@ -115,6 +115,14 @@ export function PaneSettings() {
           />
         </DialogRow>
         <DialogSeparator />
+        <DialogRow label="Pane Background Override" description="Override the theme's pane color for every pane">
+          <ColorPickerField
+            value={overrides['--pane'] ?? ''}
+            onChange={v => useThemeStore.getState().setOverride('--pane', v)}
+            themeVar="--pane"
+          />
+        </DialogRow>
+        <DialogSeparator />
         <DialogRow label="Active Pane Opacity" description="Opacity of the focused pane">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider

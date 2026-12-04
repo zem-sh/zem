@@ -509,7 +509,7 @@ function SessionItem({
       <div
         className={cn(
           "relative group/session rounded-lg my-2.5 px-2",
-          isFocused && 'text-sidebar-accent-foreground',
+          isFocused && 'text-accent-foreground',
           !session.color && 'bg-foreground/5'
         )}
         style={
@@ -658,7 +658,7 @@ function SessionItem({
           }}
           onPointerCancel={() => { resizeStart.current = null }}
         >
-          <span className="h-0.5 w-8 rounded-full bg-border/60 transition-colors group-hover/session:bg-sidebar-foreground/50" />
+          <span className="h-0.5 w-8 rounded-full bg-border/60 transition-colors group-hover/session:bg-foreground/50" />
         </div>}
       </div>
     </SortableItem>

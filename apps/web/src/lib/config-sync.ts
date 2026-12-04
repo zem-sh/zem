@@ -10,6 +10,9 @@ import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem-sh/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 
+/** Stable empty fallback, so a config without overrides keeps one identity across syncs. */
+const NO_OVERRIDES: Record<string, string> = {}
+
 /**
  * Resolve the effective theme mode from a ZemConfig.
  */
@@ -68,7 +71,8 @@ export function setupConfigSync(): void {
     useThemeStore.setState({
       mode: config.general.theme === 'light' || config.general.theme === 'system' ? config.general.theme : 'dark',
       theme: config.general.theme_id || 'default',
-      overrides: config.general.color_overrides ?? {},
+      overrides: config.general.color_overrides ?? NO_OVERRIDES,
+      themeCssEnabled: config.general.theme_css_enabled !== false,
       customThemes: loadCustomThemes(config.general.custom_themes),
     })
     // setState rather than replaceKeymap: this is the disk -> store direction, and

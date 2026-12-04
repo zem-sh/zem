@@ -12,6 +12,11 @@ export interface ZemConfig {
     /** Per-CSS-variable color overrides layered on top of the active theme. */
     color_overrides?: Record<string, string>
     /**
+     * Whether the active theme's extra `css` blob is injected. Defaults to
+     * true; turn it off when a theme's CSS breaks the host UI.
+     */
+    theme_css_enabled?: boolean
+    /**
      * User keybinding overrides: binding id -> spec string ("cmd+shift+[").
      * An empty record (the default) means no overrides. Spec strings are
      * canonicalized the same way as KeyboardEvents, so a recorded override

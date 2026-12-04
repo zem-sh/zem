@@ -43,16 +43,20 @@ export async function writeConfig(data: string): Promise<void> {
 
 /**
  * Read one or more UTF-8 text files the user picks. Resolves null if they
- * cancel; the file order matches the selection.
+ * cancel; the file order matches the selection. Each entry carries the file's
+ * own name so callers can report which file a problem came from.
  */
-export async function openTextFiles(filters?: Array<{ name: string; extensions: string[] }>): Promise<string[] | null> {
+export async function openTextFiles(filters?: Array<{ name: string; extensions: string[] }>): Promise<Array<{ name: string; text: string }> | null> {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog')
     const picked = await open({ multiple: true, filters })
     if (!picked) return null
     const paths = Array.isArray(picked) ? picked : [picked]
     const { invoke } = await import('@tauri-apps/api/core')
-    return Promise.all(paths.map(path => invoke<string>('read_text_file', { path })))
+    return Promise.all(paths.map(async path => ({
+      name: path.split(/[\\/]/).pop() || path,
+      text: await invoke<string>('read_text_file', { path }),
+    })))
   }
 
   return new Promise((resolve, reject) => {
@@ -63,7 +67,7 @@ export async function openTextFiles(filters?: Array<{ name: string; extensions: 
     input.onchange = () => {
       const files = Array.from(input.files ?? [])
       if (files.length === 0) resolve(null)
-      else void Promise.all(files.map(file => file.text())).then(resolve, reject)
+      else void Promise.all(files.map(async file => ({ name: file.name, text: await file.text() }))).then(resolve, reject)
     }
     input.click()
   })
