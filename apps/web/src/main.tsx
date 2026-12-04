@@ -16,7 +16,7 @@ import { registerServiceWorker } from './lib/pwa'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
 import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
-import { isTauri } from './lib/platform'
+import { isTauri, initWindowDrag } from './lib/platform'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -35,6 +35,10 @@ if (!(window as any).__zemReactRoot) {
 
   // Makes the browser build installable; a no-op inside the Tauri window.
   registerServiceWorker()
+
+  // Route presses on `data-zem-drag-region` elements to the desktop shell's
+  // own window drag (Tauri's native one is broken on macOS 27).
+  initWindowDrag()
 
   const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root

@@ -152,7 +152,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         </div>
       )}
       <div
-        data-tauri-drag-region
+        data-zem-drag-region
         className='flex min-w-0 flex-1 items-center justify-between gap-1'>
         <div className='flex min-w-0 flex-1 items-center gap-1'>
           {/* Tabs scroll horizontally instead of forcing the bar wider than the

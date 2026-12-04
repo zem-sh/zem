@@ -2,6 +2,7 @@ mod addons;
 mod autostart;
 mod config;
 mod desktop;
+mod drag;
 mod extension_install;
 mod extensions;
 mod file_ops;
@@ -79,6 +80,7 @@ pub fn run() {
             rename_entry,
             create_entry,
             copy_files_to_directory,
+            drag::capture_drag,
         ])
         .setup(|app| {
             // Inject connections from ~/.zem/connections.json so the web app
@@ -114,6 +116,7 @@ pub fn run() {
             // window is closed.
             tray::setup(app.handle())?;
             desktop::apply_saved(app.handle());
+            drag::install(app.handle());
 
             #[cfg(target_os = "macos")]
             {

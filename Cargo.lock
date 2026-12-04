@@ -8,9 +8,12 @@ version = "0.0.2-alpha"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "block2",
  "dirs 6.0.0",
  "libc",
+ "objc2",
  "objc2-app-kit",
+ "objc2-foundation",
  "opener",
  "reqwest 0.12.28",
  "semver",

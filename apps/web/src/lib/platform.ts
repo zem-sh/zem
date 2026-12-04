@@ -5,6 +5,26 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
+/**
+ * Begin a window drag from a left press on a `data-zem-drag-region` element.
+ * On macOS 27 tao's `start_dragging` (which backed `data-tauri-drag-region`)
+ * silently fails, so the desktop shell moves the window itself from this
+ * press; on other platforms it falls back to `start_dragging`.
+ */
+export function initWindowDrag(): void {
+  if (!isTauri()) return
+  window.addEventListener('mousedown', (e) => {
+    const { target } = e
+    if (!(target instanceof Element)) return
+    if (e.button !== 0) return
+    // The region is usually covered by children, so resolve from the press
+    // target upwards — but never hijack presses on interactive controls.
+    if (!target.closest('[data-zem-drag-region]')) return
+    if (target.closest('button, a, input, textarea, select, [contenteditable]')) return
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('capture_drag'))
+  })
+}
+
 export async function readConfig(): Promise<string | null> {
   if (isTauri()) {
     const { invoke } = await import('@tauri-apps/api/core')
