@@ -17,8 +17,9 @@ export function cycleFocusedPane(direction: 1 | -1): boolean {
   const ids = getActivePanes(w).map(p => p.id)
   if (!ids.length) return false
   const cur = ids.indexOf(s.focusedPaneId ?? -1)
-  if (cur === -1) return false
-  const next = cur + direction
+  // Focus can be unset, or point at a pane that is no longer in this tab;
+  // enter from the end the gesture moves away from instead of doing nothing.
+  const next = cur === -1 ? (direction > 0 ? 0 : ids.length - 1) : cur + direction
   if (next < 0 || next >= ids.length) return false
   s.focusPaneById(ids[next]!)
   return true

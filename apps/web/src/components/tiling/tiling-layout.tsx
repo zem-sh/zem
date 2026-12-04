@@ -283,17 +283,29 @@ export default function TilingLayout() {
   }, [focusedPaneId])
 
   // ── Cmd+scroll: cycle through all panes ───────────────────────────────────
+  // Window-level capture: pane bundles are free to swallow wheel events (scroll
+  // containment, the read-only overlay), and a listener on the tiling container
+  // would then never see the gesture.
+  //
+  // ⌘+scroll does not arrive as `metaKey` on this host: it is delivered as a
+  // zoom-style wheel event (`metaKey: false`, `ctrlKey: true`) and no `keydown`
+  // for the Meta key is delivered at all, so the modifier has to be read off
+  // the wheel event. A cooldown keeps one trackpad flick from cycling through
+  // every pane in the tab.
   useEffect(() => {
+    const COOLDOWN_MS = 150
+    let lastCycle = 0
     const onWheel = (e: WheelEvent) => {
-      if (!e.metaKey) return
+      if (!e.metaKey && !e.ctrlKey) return
       if (!useConnectionStore.getState().canEdit) return
       e.preventDefault()
+      const now = performance.now()
+      if (now - lastCycle < COOLDOWN_MS) return
+      lastCycle = now
       cycleFocusedPane(e.deltaY > 0 ? 1 : -1)
     }
-    const container = containerRef.current
-    if (!container) return
-    container.addEventListener('wheel', onWheel, { passive: false })
-    return () => container.removeEventListener('wheel', onWheel)
+    window.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    return () => window.removeEventListener('wheel', onWheel, { capture: true })
   }, [])
 
   // ── Custom pane drag (Cmd+click, drag handle, move, drop) ─────────────────
