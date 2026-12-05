@@ -65,7 +65,7 @@ export function DesktopSettings() {
 
   return (
     <div className="space-y-2">
-      <DialogSection title="DESKTOP APP">
+      <DialogSection title="DESKTOP APP" firstSection>
         <DialogRow label="Launch at Login" description="Start Zem automatically when you sign in">
           <Switch
             checked={state?.autostart ?? false}

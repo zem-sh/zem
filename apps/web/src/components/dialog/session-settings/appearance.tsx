@@ -122,6 +122,7 @@ export function AppearanceTab({ sessionId, currentColor, onColorChange }: Appear
   return (
     <DialogSection
       title="APPEARANCE"
+      firstSection
       description="The session color is used as the background of this session in the sidebar."
       actions={
         <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving}>

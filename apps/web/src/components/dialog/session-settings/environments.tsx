@@ -48,6 +48,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
     <>
       <DialogSection
         title="ENVIRONMENTS"
+        firstSection
         description="Manage where your session variables are available."
         loading={loading}
         actions={<Button onClick={() => setShowForm(true)} variant="outline">Add Environment</Button>}

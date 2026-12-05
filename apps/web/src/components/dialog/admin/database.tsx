@@ -65,6 +65,7 @@ export function DatabasePanel() {
   return (
     <DialogSection
       title="DATABASE"
+      firstSection
       loading={isLoading}
       actions={
         <>

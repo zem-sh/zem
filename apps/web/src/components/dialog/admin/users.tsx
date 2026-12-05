@@ -39,6 +39,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
     <DialogSection
       className="mb-2"
       title="USERS"
+      firstSection
       actions={
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<Button variant="ghost" />}>

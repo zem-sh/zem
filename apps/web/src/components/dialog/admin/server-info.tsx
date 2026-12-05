@@ -167,7 +167,7 @@ export function ServerInfoPanel() {
 
   return (
     <div className="space-y-4">
-      <DialogSection title="SERVER INFO" loading={isLoading}>
+      <DialogSection title="SERVER INFO" firstSection loading={isLoading}>
         {!info ? null : (
           <div className="space-y-1">
             {[
@@ -190,7 +190,6 @@ export function ServerInfoPanel() {
       <DialogSection
         title="BASE DIRECTORY"
         description="Restrict server file operations to a specific directory. Admin users can bypass this restriction."
-        firstSection={false}
         actions={
           <Button
             onClick={handleSaveBaseDirectory}

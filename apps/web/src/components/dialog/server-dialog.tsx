@@ -183,7 +183,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
   const tailnet = isTailnetAddress(address)
 
   const hint = useMemo(() => {
-    if (local) return 'This is a server on this machine. zem recognises the connection and needs no credential.'
+    if (local) return undefined
     if (tailnet) return 'A Tailscale address. You can pair with a code, and the server will also know your tailnet login.'
     return 'A network address. Pair with a code from `zem pair` to get a revocable token.'
   }, [local, tailnet])
@@ -353,22 +353,15 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                     aria-invalid={field.state.meta.errors.length > 0}
                   />
                   <FieldError errors={field.state.meta.errors.map(messageOf)} />
-                  <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
+                  {hint && (
+                    <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
+                  )}
                 </>
               )}
             />
           </Field>
 
-          {/* A local server has nothing to configure — say so rather than
-              leaving an unexplained empty gap where the old UUID field was. */}
-          {local ? (
-            !isEdit && (
-              <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
-                No credential needed. zem identifies this browser by the
-                connection itself.
-              </div>
-            )
-          ) : (
+          {!local && (
             <>
               <Field orientation="vertical">
                 <FieldLabel>Pairing code</FieldLabel>

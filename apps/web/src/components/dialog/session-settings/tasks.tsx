@@ -115,6 +115,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
     <>
       <DialogSection
         title="TASKS"
+        firstSection
         description="Bash scripts you can run for this session."
         loading={loading}
         actions={<Button onClick={openAdd} variant="outline">Add Task</Button>}

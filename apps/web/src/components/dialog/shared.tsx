@@ -41,7 +41,7 @@ export function DialogSection({
   actions,
   loading,
   fullHeight,
-  firstSection = true,
+  firstSection = false,
 }: DialogSectionProps) {
   return (
     <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>

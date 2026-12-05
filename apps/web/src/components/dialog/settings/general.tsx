@@ -26,7 +26,7 @@ export function GeneralSettings() {
 
   return (
     <div className="space-y-2">
-      <DialogSection title="BARS">
+      <DialogSection title="BARS" firstSection>
         <DialogRow label="Floating Tab Bar" description="Reveal the tab bar on hover instead of keeping it docked">
           <Switch
             checked={tabBarMode === 'floating'}

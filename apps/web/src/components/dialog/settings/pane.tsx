@@ -72,6 +72,7 @@ export function PaneSettings() {
     <div className="space-y-2">
       <DialogSection
         title="LAYOUT"
+        firstSection
         actions={paneSettingsChanged ? (
           <Button
             variant="ghost"
@@ -152,7 +153,7 @@ export function PaneSettings() {
         </DialogRow>
       </DialogSection>
 
-      <DialogSection title="PANE" firstSection={false}>
+      <DialogSection title="PANE">
         <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
           <Switch
             checked={showPaneHeaders}

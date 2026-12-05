@@ -130,6 +130,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   return (
     <DialogSection
       title="ADDONS"
+      firstSection
       className="bg-transparent border-none p-0"
       actions={
         <>

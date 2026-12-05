@@ -117,6 +117,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
     <>
       <DialogSection
         title="ENVIRONMENT VARIABLES"
+        firstSection
         description="Values available to this session."
         loading={loading}
         actions={<>

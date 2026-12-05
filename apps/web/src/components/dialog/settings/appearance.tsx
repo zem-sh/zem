@@ -180,7 +180,7 @@ export function AppearanceSettings() {
 
   return (
     <div className="space-y-2">
-      <DialogSection title="APPEARANCE">
+      <DialogSection title="APPEARANCE" firstSection>
         <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
           <div className="flex items-center gap-1">
             <Button
@@ -206,7 +206,7 @@ export function AppearanceSettings() {
         </DialogRow>
       </DialogSection>
 
-      <DialogSection title="COLOR SCHEME" firstSection={false}>
+      <DialogSection title="COLOR SCHEME">
         <div className="grid grid-cols-3 gap-2">
           {MODES.map(({ value, label, description, icon }) => (
             <PreviewCard
@@ -237,7 +237,6 @@ export function AppearanceSettings() {
 
       <DialogSection
         title="THEMES"
-        firstSection={false}
         actions={
           <Button variant="ghost" size="sm" onClick={importThemes} className="h-7 gap-1.5 px-2 text-[11px]">
             <Icon icon={Upload01Icon} size="md" /> Import

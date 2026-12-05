@@ -210,7 +210,7 @@ export function KeybindingsSettings() {
   )
 
   return (
-    <DialogSection title="KEYBINDINGS" actions={actions} className="p-1">
+    <DialogSection title="KEYBINDINGS" firstSection actions={actions} className="p-1">
       <div className="mb-3 px-1">
         <DialogRow
           label="Keybinding Preset"

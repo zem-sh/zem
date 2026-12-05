@@ -107,7 +107,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
   }
 
   if (loading) {
-    return <DialogSection title="COLLECTIONS" loading><div /></DialogSection>
+    return <DialogSection title="COLLECTIONS" firstSection loading><div /></DialogSection>
   }
 
   const userCollections = collections.filter(c => c.managed_by === 'user')
@@ -117,6 +117,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
     <DialogSection
       className="mb-2"
       title="COLLECTIONS"
+      firstSection
       description="Collections group panes and auto-assign them with rules."
       actions={
         <Popover open={createOpen} onOpenChange={setCreateOpen}>

@@ -242,6 +242,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
   return (
     <DialogSection
       title="PRESETS"
+      firstSection
       description="Saved launch parameters for this pane"
       className="p-1"
       actions={

@@ -149,7 +149,7 @@ export function ActionPanel() {
   return (
     <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="space-y-4">
-        <DialogSection title="ACTIONS" className="p-1">
+        <DialogSection title="ACTIONS" firstSection className="p-1">
           <DropZone id="drop:pool">
             {pool.length === 0 ? (
               <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>

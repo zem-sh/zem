@@ -112,6 +112,7 @@ export function PresetsPanel() {
     return (
       <DialogSection
         title="CREATE PRESET"
+        firstSection
         fullHeight
       actions={
         <>
@@ -145,6 +146,7 @@ export function PresetsPanel() {
   return (
     <DialogSection
       title="PRESETS"
+      firstSection
       loading={isLoading}
       actions={
         <Button

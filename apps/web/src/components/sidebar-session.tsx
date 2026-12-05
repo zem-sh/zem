@@ -589,7 +589,7 @@ function SessionItem({
                   aria-label={`Session menu: ${session.name}`}
                   className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-1"
                 >
-                  <Icon icon={MoreHorizontalIcon} size="3xl" />
+                  <Icon icon={MoreHorizontalIcon} size="2xl" />
                 </Button>
               </div>
             </div>

@@ -391,6 +391,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
     <>
       <DialogSection
         title="EXTENSIONS"
+        firstSection
         description="Extensions provide panes and are installed from a GitHub repository's releases."
         className="p-1"
         loading={isPending}
