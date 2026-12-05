@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, useMemo, memo } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, memo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type DragState, type DropZone, type Pane, type PaneDragTarget, type Session, getActivePanes, getActiveColumns, cycleFocusedPane } from '@/store/layout-store'
@@ -51,7 +51,7 @@ export default function TilingLayout() {
     activeBorderColor, inactiveBorderColor,
     activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
-    layoutAnimations,
+    layoutAnimations, singlePaneFullWidth,
   } = useSettingsStore()
   const { resolvedTheme } = useTheme()
   const themeId = useThemeStore(s => s.theme)
@@ -126,7 +126,7 @@ export default function TilingLayout() {
         const { wsIdx, columnId, startX, startWidth } = columnResizeDrag
         const base = containerRef.current?.clientWidth ?? 800
         const delta = (e.clientX - startX) / base
-        const width = Math.max(0.05, Math.min(1, startWidth + delta))
+        const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(1, startWidth + delta))
         applyColumnResize(wsIdx, columnId, width)
       }
     }
@@ -154,6 +154,37 @@ export default function TilingLayout() {
       window.removeEventListener('pointercancel', onUp)
     }
   }, [paneResizeDrag, columnResizeDrag, applyPaneResize, applyColumnResize, setPaneResizeDrag, setColumnResizeDrag, commitResize])
+
+  // ── Keep the resized column in view ─────────────────────────────────────────
+  // Column widths are not normalized, so growing a column can push its right
+  // edge past the tiling container. Measured after the DOM has committed the
+  // new width, so the scroll tracks the drag frame by frame with no lag.
+  //
+  // Local scroll metrics only, never getBoundingClientRect(): the app is CSS
+  // zoomed on <html>, where rects are in visual px but scrollLeft/offset* are
+  // in the container's own units — mixing them under-scrolls at any zoom < 1.
+  useLayoutEffect(() => {
+    const drag = columnResizeDrag
+    if (!drag) return
+    const container = containerRef.current
+    if (!container) return
+    const tile = container.querySelector<HTMLElement>(`[data-column-id="${drag.columnId}"]`)
+    const scroller = tile?.closest<HTMLElement>('[data-tiling-scroll-container]')
+    if (!tile || !scroller) return
+
+    const overflowRight = tile.offsetLeft + tile.offsetWidth - (scroller.scrollLeft + scroller.clientWidth)
+    if (overflowRight > 0) {
+      scroller.scrollLeft += overflowRight
+      return
+    }
+    // A column wider than the viewport cannot show both edges, so only reveal
+    // the left one when the whole column fits — otherwise the two corrections
+    // would fight each other frame by frame.
+    const overflowLeft = scroller.scrollLeft - tile.offsetLeft
+    if (overflowLeft > 0 && tile.offsetWidth <= scroller.clientWidth) {
+      scroller.scrollLeft -= overflowLeft
+    }
+  }, [sessions, columnResizeDrag])
 
   // ── Pane creation from custom events ────────────────────────────────────────
   useEffect(() => {
@@ -474,6 +505,7 @@ export default function TilingLayout() {
           isResizing={isResizing}
           showPaneHeaders={showPaneHeaders}
           layoutAnimations={layoutAnimations}
+          singlePaneFullWidth={singlePaneFullWidth}
           isMobile={isMobile}
           viewer={viewer}
           onContextMenu={handleContextMenu}
@@ -503,6 +535,7 @@ const SessionTiling = memo(function SessionTiling({
   isResizing,
   showPaneHeaders,
   layoutAnimations,
+  singlePaneFullWidth,
   isMobile,
   viewer,
   onContextMenu,
@@ -521,6 +554,7 @@ const SessionTiling = memo(function SessionTiling({
   isResizing: boolean
   showPaneHeaders: boolean
   layoutAnimations: boolean
+  singlePaneFullWidth: boolean
   isMobile: boolean
   viewer: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
@@ -530,7 +564,11 @@ const SessionTiling = memo(function SessionTiling({
 }) {
   const columns = useMemo(() => getActiveColumns(session), [session])
   const panes = useMemo(() => getActivePanes(session), [session])
-  const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
+  const fullWidthSinglePane = singlePaneFullWidth && panes.length === 1
+  const layout = useMemo(
+    () => computePaneLayout(columns, panes, singlePaneFullWidth),
+    [columns, panes, singlePaneFullWidth],
+  )
 
   return (
     <div
@@ -621,8 +659,9 @@ const SessionTiling = memo(function SessionTiling({
             )
           })()}
 
-          {/* Column resize handles */}
-          {columns.map((col, i) => {
+          {/* Column resize handles. A lone full-width pane has no width to
+              drag — its stored column width is ignored while it is stretched. */}
+          {!fullWidthSinglePane && columns.map((col, i) => {
             const x = columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
             return (
               <ColumnResizeHandle

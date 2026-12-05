@@ -19,7 +19,7 @@
         "dragDropEnabled": false,
         "decorations": true,
         "titleBarStyle": "Overlay",
-        "trafficLightPosition": { "x": 12, "y": 22 },
+        "trafficLightPosition": { "x": 14, "y": 24.5 },
         "hiddenTitle": true,
         "acceptFirstMouse": true,
         "transparent": true,

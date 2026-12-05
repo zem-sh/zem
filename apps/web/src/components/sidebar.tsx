@@ -503,7 +503,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <Icon icon={SidebarLeftIcon} strokeWidth={2.5} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
+      <Icon icon={SidebarLeftIcon} className={cn(sidebarSide === 'right' && 'scale-x-[-1]')} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

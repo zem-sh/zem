@@ -1,12 +1,26 @@
+import { useState } from 'react'
 import { RangeSlider } from '@/components/motion/range-slider'
 import { useSettingsStore } from '@/store/settings-store'
 import { ColorPickerField, DialogSection, DialogRow, DialogSeparator, borderSizeLabels } from '../shared'
 import { useThemeStore } from '@/store/theme-store'
 import { RotateCcwIcon } from '@hugeicons/core-free-icons'
-import { Button, Icon, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
+import { Button, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function getCssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+const DEFAULT_WIDTH_PRESETS = [0.33, 0.5, 0.66]
+
+/** Parse "0.33, 0.5, 0.66" into widths; null when nothing usable was entered. */
+function parseWidthPresets(text: string): number[] | null {
+  const values = text
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter(Number.isFinite)
+    .map(v => Math.max(0.05, Math.min(1, v)))
+  return values.length > 0 ? values : null
 }
 
 export function PaneSettings() {
@@ -16,10 +30,19 @@ export function PaneSettings() {
   const activePaneOpacity = useSettingsStore(s => s.activePaneOpacity)
   const inactivePaneOpacity = useSettingsStore(s => s.inactivePaneOpacity)
   const defaultPaneWidth = useSettingsStore(s => s.defaultPaneWidth)
+  const minPaneWidth = useSettingsStore(s => s.minPaneWidth)
+  const widthPresets = useSettingsStore(s => s.widthPresets)
+  const singlePaneFullWidth = useSettingsStore(s => s.singlePaneFullWidth)
   const showPaneHeaders = useSettingsStore(s => s.showPaneHeaders)
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
   const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
   const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
+
+  // The field is free text while typing, so the stored presets are the source
+  // of truth only until the user edits it.
+  const [presetsText, setPresetsText] = useState<string | null>(null)
+  const presetsValue = presetsText ?? widthPresets.join(', ')
+  const presetsInvalid = parseWidthPresets(presetsValue) === null
 
   const resetPaneSettings = () => {
     const settings = useSettingsStore.getState()
@@ -27,6 +50,9 @@ export function PaneSettings() {
     settings.setLayoutAnimations(true)
     settings.setBorderSize(1)
     settings.setDefaultPaneWidth(0.5)
+    settings.setMinPaneWidth(0.2)
+    settings.setWidthPresets(DEFAULT_WIDTH_PRESETS)
+    settings.setSinglePaneFullWidth(false)
     settings.setActivePaneOpacity(100)
     settings.setInactivePaneOpacity(60)
     settings.setActiveBorderColor('')
@@ -37,13 +63,15 @@ export function PaneSettings() {
 
   const paneSettingsChanged =
     !showPaneHeaders || !layoutAnimations || borderSize !== 1 || defaultPaneWidth !== 0.5 ||
+    minPaneWidth !== 0.2 || widthPresets.join(',') !== DEFAULT_WIDTH_PRESETS.join(',') ||
+    singlePaneFullWidth ||
     activePaneOpacity !== 100 || inactivePaneOpacity !== 60 || activeBorderColor !== '' ||
     inactiveBorderColor !== '' || paneBackgroundColor !== '' || overrides['--pane'] !== undefined
 
   return (
     <div className="space-y-2">
       <DialogSection
-        title="PANE"
+        title="LAYOUT"
         actions={paneSettingsChanged ? (
           <Button
             variant="ghost"
@@ -55,17 +83,80 @@ export function PaneSettings() {
           </Button>
         ) : undefined}
       >
-        <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
-          <Switch
-            checked={showPaneHeaders}
-            onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
-          />
-        </DialogRow>
-        <DialogSeparator />
         <DialogRow label="Layout Animations" description="Animate pane resize, split, and move transitions">
           <Switch
             checked={layoutAnimations}
             onCheckedChange={v => useSettingsStore.getState().setLayoutAnimations(v)}
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Default Pane Width" description="Width for new panes (0.1 – 1.0)">
+          <div className="flex items-center gap-3 w-45">
+            <RangeSlider
+              showValue
+              value={Math.round(defaultPaneWidth * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setDefaultPaneWidth(v / 100)}
+              min={10}
+              max={100}
+              step={5}
+              formatValue={(v) => `${v}%`}
+            />
+          </div>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Minimum Pane Width" description="Narrowest a pane can be resized to (drag handle and width keys)">
+          <div className="flex items-center gap-3 w-45">
+            <RangeSlider
+              showValue
+              value={Math.round(minPaneWidth * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setMinPaneWidth(v / 100)}
+              min={5}
+              max={50}
+              step={5}
+              formatValue={(v) => `${v}%`}
+            />
+          </div>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Rotate Width Presets" description="Column widths the rotate-width binding cycles through (comma separated, 0.05 – 1.0)">
+          <div className="w-45">
+            <Input
+              value={presetsValue}
+              aria-invalid={presetsInvalid}
+              onChange={(e) => setPresetsText(e.target.value)}
+              onBlur={() => {
+                const parsed = parseWidthPresets(presetsValue)
+                if (parsed) useSettingsStore.getState().setWidthPresets(parsed)
+                if (parsed) setPresetsText(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                const parsed = parseWidthPresets(presetsValue)
+                if (parsed) {
+                  useSettingsStore.getState().setWidthPresets(parsed)
+                  setPresetsText(null)
+                }
+              }}
+            />
+            {presetsInvalid && (
+              <p className="mt-1 text-xs text-destructive">Enter at least one width, e.g. 0.33, 0.5, 0.66</p>
+            )}
+          </div>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Single Pane Full Width" description="Stretch a tab's only pane over the full width; adding a pane restores the column widths">
+          <Switch
+            checked={singlePaneFullWidth}
+            onCheckedChange={v => useSettingsStore.getState().setSinglePaneFullWidth(v)}
+          />
+        </DialogRow>
+      </DialogSection>
+
+      <DialogSection title="PANE" firstSection={false}>
+        <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
+          <Switch
+            checked={showPaneHeaders}
+            onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
           />
         </DialogRow>
         <DialogSeparator />
@@ -83,20 +174,6 @@ export function PaneSettings() {
               </SelectGroup>
             </SelectContent>
           </Select>
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Default Pane Width" description="Width for new panes (0.1 – 1.0)">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              showValue
-              value={Math.round(defaultPaneWidth * 100)}
-              onValueChange={(v) => useSettingsStore.getState().setDefaultPaneWidth(v / 100)}
-              min={10}
-              max={100}
-              step={5}
-              formatValue={(v) => `${v}%`}
-            />
-          </div>
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Active Border Color" description="Border color of focused pane">

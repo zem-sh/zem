@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useSettingsStore } from './settings-store'
 
 // ─── Re-export types & helpers for backward compatibility ─────────────────────
 export type { PaneKind, Column, Pane, Tab, Session, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag } from './layout-types'
@@ -463,7 +464,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         if (!tab) return s
         const ci = tab.columns.findIndex(c => c.id === columnId)
         if (ci === -1) return s
-        const width = Math.max(0.05, Math.min(1, newWidth))
+        // The server's own floor is 0.05; the user's minimum pane width sits
+        // above it and applies to every width change (drag, keys, presets).
+        const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(1, newWidth))
         const col = tab.columns[ci]!
         if (col.width === width) return s
         const columns = [...tab.columns]

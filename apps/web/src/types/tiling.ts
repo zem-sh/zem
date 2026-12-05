@@ -32,11 +32,28 @@ export function paneDropState(
   return { showIndicators, dropZone }
 }
 
+/**
+ * `singlePaneFullWidth` stretches a tab's only pane over the whole tab: its
+ * column width is just a fraction of the tab, so honouring it would leave the
+ * rest empty. The stored widths apply again as soon as a second pane exists.
+ */
 export function computePaneLayout(
   columns: { id: number; width: number }[],
   panes: Pane[],
+  singlePaneFullWidth = false,
 ): Map<number, PaneRect> {
   const layout = new Map<number, PaneRect>()
+
+  if (singlePaneFullWidth && panes.length === 1) {
+    layout.set(panes[0]!.id, {
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 100,
+      isLastInColumn: true,
+    })
+    return layout
+  }
 
   let xOffset = 0
   for (const col of columns) {

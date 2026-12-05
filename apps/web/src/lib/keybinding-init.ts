@@ -78,16 +78,23 @@ function scrollFocusedColumnIntoView() {
   const s = useLayoutStore.getState()
   const w = s.sessions[s.focusedWs]
   if (!w || s.focusedPaneId == null) return
-  const el = document.querySelector<HTMLElement>(`[data-pane-id="${s.focusedPaneId}"]`)
+  // `data-pane-tile-id`, not `data-pane-id`: sidebar rows carry the latter too
+  // and the sidebar precedes the tiling layout in document order, so the plain
+  // attribute always matched a sidebar row and bailed before scrolling.
+  const el = document.querySelector<HTMLElement>(`[data-pane-tile-id="${s.focusedPaneId}"]`)
   if (!el) return
   const scroller = el.closest<HTMLElement>('[data-tiling-scroll-container]')
   if (!scroller) return
+
+  // Local scroll metrics, not getBoundingClientRect(): the app is CSS zoomed on
+  // <html>, where rects are in visual px but scrollLeft/offset* are not.
+  const overflowOf = () => el.offsetLeft + el.offsetWidth - (scroller.scrollLeft + scroller.clientWidth)
 
   if (!useSettingsStore.getState().layoutAnimations) {
     // Animations off: snap to the column's final right edge after the layout
     // has committed (transition is disabled, so one frame is enough).
     requestAnimationFrame(() => {
-      const overflowPx = el.getBoundingClientRect().right - scroller.getBoundingClientRect().right
+      const overflowPx = overflowOf()
       if (overflowPx > 0) scroller.scrollLeft += overflowPx
     })
     return
@@ -98,7 +105,7 @@ function scrollFocusedColumnIntoView() {
   // container's right edge with no parallax jump.
   const t0 = performance.now()
   const step = () => {
-    const overflowPx = el.getBoundingClientRect().right - scroller.getBoundingClientRect().right
+    const overflowPx = overflowOf()
     if (overflowPx > 1) scroller.scrollLeft += overflowPx
     if (performance.now() - t0 < 300) requestAnimationFrame(step)
   }
@@ -530,7 +537,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
         if (col) {
-          s.setColumnWidth(s.focusedWs, col.id, Math.max(0.05, col.width - 0.1))
+          s.setColumnWidth(s.focusedWs, col.id, Math.max(useSettingsStore.getState().minPaneWidth, col.width - 0.1))
           scrollFocusedColumnIntoView()
         }
       },
@@ -615,7 +622,10 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!pane) return
         const col = getActiveColumns(w).find(c => c.id === pane.columnId)
         if (!col) return
-        const presets = [0.33, 0.5, 0.66]
+        // Ascending, so "next larger than the current width" always walks the
+        // list from narrow to wide regardless of the order it was entered in.
+        const presets = [...useSettingsStore.getState().widthPresets].sort((a, b) => a - b)
+        if (presets.length === 0) return
         const next = presets.find(p => p > col.width + 0.01) ?? presets[0]
         s.setColumnWidth(s.focusedWs, col.id, next)
         scrollFocusedColumnIntoView()
