@@ -1,5 +1,4 @@
 import {
-  Icon,
   Autocomplete,
   AutocompleteCollection,
   AutocompleteEmpty,
@@ -8,26 +7,18 @@ import {
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
-  AutocompleteSeparator,
   ShortcutKeys,
 } from '@zem-sh/ui'
 "use client";
 
 import { Dialog as CommandDialogPrimitive } from "@base-ui/react/dialog";
 
-import { Search01Icon } from '@hugeicons/core-free-icons'
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const CommandDialog = CommandDialogPrimitive.Root;
 
 const CommandDialogPortal = CommandDialogPrimitive.Portal;
-
-const CommandCreateHandle = CommandDialogPrimitive.createHandle;
-
-function CommandDialogTrigger(props: CommandDialogPrimitive.Trigger.Props) {
-  return <CommandDialogPrimitive.Trigger data-slot="command-dialog-trigger" {...props} />;
-}
 
 function CommandDialogBackdrop({ className, ...props }: CommandDialogPrimitive.Backdrop.Props) {
   return (
@@ -107,17 +98,16 @@ function CommandInput({
   wrapperClassName?: string | undefined;
 }) {
   return (
-    <div className={cn("py-1.5", wrapperClassName)}>
+    <div className={cn("pt-1.5", wrapperClassName)}>
       <AutocompleteInput
         autoFocus
         className={cn(
-          "border-transparent! bg-transparent! shadow-none before:hidden px-10",
+          "border-transparent! bg-transparent! shadow-none before:hidden ps-3 pe-10",
           className,
         )}
         placeholder={placeholder}
         size="lg"
         showClear
-        startAddon={<Icon icon={Search01Icon} />}
         {...props}
       />
     </div>
@@ -179,19 +169,6 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Autoco
   );
 }
 
-function CommandSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof AutocompleteSeparator>) {
-  return (
-    <AutocompleteSeparator
-      className={cn("my-2", className)}
-      data-slot="command-separator"
-      {...props}
-    />
-  );
-}
-
 function CommandShortcut({ className, children, ...props }: React.ComponentProps<"span">) {
   return (
     <span
@@ -204,34 +181,17 @@ function CommandShortcut({ className, children, ...props }: React.ComponentProps
   );
 }
 
-function CommandFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-2 rounded-b-[calc(var(--radius-2xl)-1px)] border-t border-red-300 px-5 py-3 text-muted-foreground text-xs",
-        className,
-      )}
-      data-slot="command-footer"
-      {...props}
-    />
-  );
-}
-
 export {
-  CommandCreateHandle,
   Command,
   CommandCollection,
   CommandDialog,
   CommandDialogPopup,
-  CommandDialogTrigger,
   CommandEmpty,
-  CommandFooter,
   CommandGroup,
   CommandGroupLabel,
   CommandInput,
   CommandItem,
   CommandList,
   CommandPanel,
-  CommandSeparator,
   CommandShortcut,
 };

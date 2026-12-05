@@ -164,6 +164,17 @@ body {
     display: none;
   }
 
+  /* `ScrollArea` draws its own thumb over this viewport, so the native
+     scrollbar has to stay hidden — otherwise both indicators render. */
+  .pane-scroll-viewport {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .pane-scroll-viewport::-webkit-scrollbar {
+    display: none;
+  }
+
   .primary-inset {
     box-shadow: 0 3px rgb(27, 89, 245) inset
   }

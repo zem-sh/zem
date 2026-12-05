@@ -32,6 +32,7 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
+    "@zem-sh/command-search": "workspace:*",
     "@zem-sh/keybinding": "workspace:*",
     "@zem-sh/pane": "workspace:*",
     "@zem-sh/terminal": "^0.1.2",

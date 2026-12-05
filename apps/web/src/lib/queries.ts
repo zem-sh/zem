@@ -223,6 +223,8 @@ export function useEventsWatcher(serverId?: string) {
               if (eventType === 'addon_list_changed') {
                 qc.invalidateQueries({ queryKey: ['addons'] })
                 qc.invalidateQueries({ queryKey: ['addon-manifest'] })
+                // Non-react-query consumers (command palette catalog) listen for this.
+                window.dispatchEvent(new CustomEvent('addon_list_changed', { detail: {} }))
                 // Hot-reload the pane catalog: re-sync server-declared pane
                 // kinds and load/unload pane bundles without a page reload.
                 void registerPanes()

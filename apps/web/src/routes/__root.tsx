@@ -1,5 +1,5 @@
 import { AppSidebar } from '@/components/app-sidebar';
-import { CommandPalette } from '@/components/command-palette';
+import { CommandPalette } from '@/command-palette';
 import { SettingsDialog } from '@/components/dialog';
 import { KeybindingsHelp } from '@/components/keybindings-help';
 import { Overview } from '@/components/overview';

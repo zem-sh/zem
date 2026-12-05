@@ -1,0 +1,398 @@
+// ─── Actions source ───────────────────────────────────────────────────────────
+// Session, pane and layout commands. Everything here mutates through the
+// layout store or the server; the palette closes before `run` executes.
+
+import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { useRegisteredPanes } from '@zem-sh/pane'
+import { useSidebar } from '@/components/sidebar'
+import { useDialogStore } from '@/store/dialog-store'
+import { useLayoutStore, getActivePanes } from '@/store/layout-store'
+import { useZenModeStore } from '@/store/zen-mode-store'
+import { resolvePaneTitle } from '@/lib/pane-title'
+import {
+  createSession,
+  deletePane,
+  deleteSession,
+  movePaneToTab,
+  updatePane,
+  updateSession,
+  updateTab,
+  useDeleteTab,
+} from '@/lib/queries'
+import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
+import {
+  ArrowDown01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  ArrowUp01Icon,
+  ArrowUpFromLineIcon,
+  Cancel01Icon,
+  Edit03Icon,
+  FocusIcon,
+  FolderTreeIcon,
+  LayoutGridIcon,
+  PanelRightCloseIcon,
+  PlayIcon,
+  PlusIcon,
+  SquareSplitHorizontalIcon,
+  TrashIcon,
+} from '@hugeicons/core-free-icons'
+import { glyph, type PaletteDeps, type PaletteItem } from '../types'
+
+export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
+  // Rebuild the pane commands when panes register late (core extension install).
+  const registeredPanes = useRegisteredPanes()
+  const deleteTab = useDeleteTab()
+  const { toggleSidebar } = useSidebar()
+  const { sessions, focusedWs, focusedPaneId } = useLayoutStore(
+    useShallow((s) => ({
+      sessions: s.sessions,
+      focusedWs: s.focusedWs,
+      focusedPaneId: s.focusedPaneId,
+    })),
+  )
+
+  return useMemo(() => {
+    const items: PaletteItem[] = [
+      {
+        id: 'new-session',
+        title: 'New session',
+        description: 'Create a new session',
+        keywords: ['new session', 'create session', 'add session'],
+        icon: glyph(PlusIcon),
+        run: () => {
+          createSession(`untitled ${sessions.length + 1}`).catch(() => {})
+        },
+      },
+      {
+        id: 'rename-session',
+        title: 'Rename session',
+        description: 'Rename the current session',
+        keywords: ['rename session', 'change session name'],
+        icon: glyph(Edit03Icon),
+        run: () => {
+          const session = sessions[focusedWs]
+          if (!session) return
+          void useDialogStore
+            .getState()
+            .showTextEdit({
+              title: 'Rename session',
+              defaultValue: session.name,
+              confirmLabel: 'Rename',
+            })
+            .then((name) => {
+              if (name && name !== session.name) updateSession(session.id, name).catch(() => {})
+            })
+        },
+      },
+      {
+        id: 'rename-pane',
+        title: 'Rename pane',
+        description: 'Rename the focused pane',
+        keywords: ['rename pane', 'change pane name', 'rename focused pane'],
+        icon: glyph(Edit03Icon),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const pane = session
+            ? getActivePanes(session).find((p) => p.id === state.focusedPaneId)
+            : undefined
+          if (!pane) return
+          const currentName = resolvePaneTitle(pane)
+          void useDialogStore
+            .getState()
+            .showTextEdit({
+              title: 'Rename pane',
+              defaultValue: currentName,
+              confirmLabel: 'Rename',
+            })
+            .then((name) => {
+              if (name && name !== currentName) updatePane(pane.id, { name }).catch(() => {})
+            })
+        },
+      },
+      {
+        id: 'rename-tab',
+        title: 'Rename tab',
+        description: 'Rename the current tab',
+        keywords: ['rename tab', 'change tab name', 'rename current tab'],
+        icon: glyph(Edit03Icon),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const tab =
+            session?.tabs.find((t) => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ??
+            session?.tabs[0]
+          if (!tab) return
+          void useDialogStore
+            .getState()
+            .showTextEdit({ title: 'Rename tab', defaultValue: tab.name, confirmLabel: 'Rename' })
+            .then((name) => {
+              if (name && name !== tab.name) updateTab(tab.id, name).catch(() => {})
+            })
+        },
+      },
+      {
+        id: 'delete-tab',
+        title: 'Delete tab',
+        description: 'Delete the current tab and all its panes',
+        keywords: ['delete tab', 'remove tab', 'close tab', 'close current tab'],
+        icon: glyph(TrashIcon),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const tab =
+            session?.tabs.find((t) => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ??
+            session?.tabs[0]
+          if (!tab) return
+          void useDialogStore
+            .getState()
+            .showConfirm({
+              title: 'Delete tab',
+              message: `Delete tab "${tab.name}" and all its panes?`,
+            })
+            .then((confirmed) => {
+              if (!confirmed) return
+              if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                void useDialogStore
+                  .getState()
+                  .showConfirm({
+                    title: 'Delete Session',
+                    message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                  })
+                  .then((ok) => {
+                    if (ok) deleteTab.mutate(tab.id)
+                  })
+              } else {
+                deleteTab.mutate(tab.id)
+              }
+            })
+        },
+      },
+      {
+        id: 'delete-session',
+        title: 'Delete session',
+        description: 'Delete the current session',
+        keywords: ['delete session', 'remove session', 'close session'],
+        icon: glyph(TrashIcon),
+        run: () => {
+          const session = sessions[focusedWs]
+          if (!session) return
+          void useDialogStore
+            .getState()
+            .showConfirm({
+              title: 'Delete session',
+              message: `Delete session "${session.name}"? This cannot be undone.`,
+            })
+            .then((ok) => {
+              if (ok) deleteSession(session.id).catch(() => {})
+            })
+        },
+      },
+    ]
+
+    for (const pane of registeredPanes) {
+      const t = pane.title.toLowerCase()
+      items.push({
+        id: `new-${pane.id}-pane`,
+        title: `New ${pane.title} pane`,
+        description: pane.description ?? `Add a ${t} pane`,
+        keywords: [`new ${t} pane`, `new ${t} tile`, t, `add ${t}`],
+        icon: glyph(pane.icon),
+        run: () => {
+          window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: pane.id } }))
+        },
+      })
+    }
+
+    for (const pane of registeredPanes) {
+      const t = pane.title.toLowerCase()
+      items.push({
+        id: `new-${pane.id}-right`,
+        title: `New ${pane.title} pane (to the right)`,
+        description: 'Insert a new column to the right of the focused pane',
+        keywords: [`new ${t} to the right`, `new ${t} beside`, `${t} side`, 'new column'],
+        icon: glyph(ArrowRight01Icon),
+        run: () => {
+          window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: pane.id } }))
+        },
+      })
+    }
+
+    for (const pane of registeredPanes) {
+      const t = pane.title.toLowerCase()
+      items.push({
+        id: `split-${pane.id}-down`,
+        title: `New ${pane.title} pane (split down)`,
+        description: `Split focused pane down with ${t}`,
+        keywords: [`split ${t} down`, `new ${t} split`, t, 'split down'],
+        icon: glyph(SquareSplitHorizontalIcon),
+        run: () => {
+          window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: pane.id } }))
+        },
+      })
+    }
+
+    for (const pane of registeredPanes.filter((p) => p.launchSchema)) {
+      const t = pane.title.toLowerCase()
+      items.push({
+        id: `new-${pane.id}-with-params`,
+        title: `New ${pane.title} with parameters`,
+        description: pane.description
+          ? `${pane.description} — with saved parameters`
+          : `Open a ${t} with saved launch parameters`,
+        keywords: [`new ${t} with parameters`, `open ${t} with parameters`, `launch ${t}`, t],
+        icon: glyph(PlayIcon),
+        run: () => deps.onOpenLaunch(pane.id),
+      })
+    }
+
+    items.push(
+      {
+        id: 'split-down',
+        title: 'Split pane down',
+        description: 'Split focused pane horizontally',
+        keywords: ['split pane', 'split down', 'split terminal', 'horizontal split'],
+        icon: glyph(SquareSplitHorizontalIcon),
+        shortcut: deps.shortcut('layout:split-down'),
+        run: () => {
+          window.dispatchEvent(new CustomEvent('pane:split-down', { detail: {} }))
+        },
+      },
+      {
+        id: 'close-pane',
+        title: 'Close pane',
+        description: 'Close the focused pane',
+        keywords: ['close pane', 'remove pane', 'delete pane'],
+        icon: glyph(Cancel01Icon),
+        shortcut: deps.shortcut('layout:close-pane'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          if (state.focusedPaneId) deletePane(state.focusedPaneId).catch(() => {})
+        },
+      },
+      {
+        id: 'close-column',
+        title: 'Delete column',
+        description: 'Delete the focused column and all its panes',
+        keywords: ['close column', 'remove column', 'delete column', 'close session tab'],
+        icon: glyph(ArrowUpFromLineIcon),
+        shortcut: deps.shortcut('layout:close-column'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          if (!session) return
+          const pane = getActivePanes(session).find((p) => p.id === state.focusedPaneId)
+          if (!pane) return
+          const colPanes = getActivePanes(session).filter((p) => p.columnId === pane.columnId)
+          for (const p of colPanes) deletePane(p.id).catch(() => {})
+        },
+      },
+      {
+        id: 'move-pane-up',
+        title: 'Move pane up',
+        description: 'Move focused pane up in the tile',
+        keywords: ['move pane up', 'pane up', 'reorder pane'],
+        icon: glyph(ArrowUp01Icon),
+        shortcut: deps.shortcut('layout:move-pane-up'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          if (state.focusedPaneId) state.movePaneUp(state.focusedWs, state.focusedPaneId)
+        },
+      },
+      {
+        id: 'move-pane-down',
+        title: 'Move pane down',
+        description: 'Move focused pane down in the tile',
+        keywords: ['move pane down', 'pane down', 'reorder pane'],
+        icon: glyph(ArrowDown01Icon),
+        shortcut: deps.shortcut('layout:move-pane-down'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          if (state.focusedPaneId) state.movePaneDown(state.focusedWs, state.focusedPaneId)
+        },
+      },
+      {
+        id: 'move-pane-left',
+        title: 'Move pane left',
+        description: 'Move focused pane to the left tile',
+        keywords: ['move pane left', 'pane left', 'reorder pane'],
+        icon: glyph(ArrowLeft01Icon),
+        shortcut: deps.shortcut('layout:move-pane-left'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          if (state.focusedPaneId) state.movePaneLeft(state.focusedWs, state.focusedPaneId)
+        },
+      },
+      {
+        id: 'move-pane-right',
+        title: 'Move pane right',
+        description: 'Move focused pane to the right tile',
+        keywords: ['move pane right', 'pane right', 'reorder pane'],
+        icon: glyph(ArrowRight01Icon),
+        shortcut: deps.shortcut('layout:move-pane-right'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          if (state.focusedPaneId) state.movePaneRight(state.focusedWs, state.focusedPaneId)
+        },
+      },
+    )
+
+    // Move-focused-pane-to-tab: one item per other tab in the focused session.
+    const session = sessions[focusedWs]
+    if (session && focusedPaneId) {
+      const sourceTabId = session.tabs.find((t) => t.panes.some((p) => p.id === focusedPaneId))?.id
+      for (const tab of session.tabs.filter((t) => t.id !== sourceTabId)) {
+        items.push({
+          id: `move-pane-to-tab:${tab.id}`,
+          title: `Move pane to ${tab.name}`,
+          description: `Move focused pane to the "${tab.name}" tab`,
+          keywords: [
+            'move pane to tab',
+            `move to ${tab.name}`,
+            tab.name,
+            'move pane',
+            'reassign pane',
+            'relocate pane',
+          ],
+          icon: glyph(FolderTreeIcon),
+          run: () => {
+            const state = useLayoutStore.getState()
+            if (state.focusedPaneId) movePaneToTab(state.focusedPaneId, tab.id).catch(() => {})
+          },
+        })
+      }
+    }
+
+    items.push(
+      {
+        id: 'toggle-sidebar',
+        title: 'Toggle sidebar',
+        keywords: ['toggle sidebar', 'sidebar', 'panel', 'toggle panel'],
+        icon: glyph(PanelRightCloseIcon),
+        run: () => toggleSidebar(),
+      },
+      {
+        id: 'toggle-zen-mode',
+        title: 'Toggle zen mode',
+        description: 'Hide sidebar, tab bar and status bar',
+        keywords: ['zen mode', 'zen', 'focus', 'distraction free', 'hide sidebar', 'minimal'],
+        icon: glyph(FocusIcon),
+        shortcut: deps.shortcut('global:zen-mode'),
+        run: () => useZenModeStore.getState().toggleZen(),
+      },
+      {
+        id: 'open-overview',
+        title: 'Open overview',
+        description: 'Zoomed-out view of all sessions',
+        keywords: ['overview', 'mission control', 'zoom out', 'all sessions', 'niri'],
+        icon: glyph(LayoutGridIcon),
+        shortcut: deps.shortcut('global:toggle-overview'),
+        run: () => useLayoutStore.getState().toggleOverview(),
+      },
+    )
+
+    return items
+  }, [deps, registeredPanes, deleteTab, toggleSidebar, sessions, focusedWs, focusedPaneId])
+}

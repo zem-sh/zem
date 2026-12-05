@@ -225,24 +225,6 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
       when: overviewClosed,
       action: () => setZoom(1),
     },
-    {
-      id: 'global:command-palette-next',
-      scope: 'global',
-      keys: [{ key: 'n', ctrl: true }],
-      description: 'Next command palette item',
-      group: 'Command Palette',
-      when: () => useCommandPaletteStore.getState().open,
-      action: () => useCommandPaletteStore.getState().requestMove('next'),
-    },
-    {
-      id: 'global:command-palette-previous',
-      scope: 'global',
-      keys: [{ key: 'p', ctrl: true }],
-      description: 'Previous command palette item',
-      group: 'Command Palette',
-      when: () => useCommandPaletteStore.getState().open,
-      action: () => useCommandPaletteStore.getState().requestMove('previous'),
-    },
     // Tab switching owns plain leader + number. Session switching uses the
     // Vim-style `g` namespace (`<leader> g 1` … `<leader> g 9`) so it is
     // reliable across keyboard layouts where Shift+1 becomes `!`.

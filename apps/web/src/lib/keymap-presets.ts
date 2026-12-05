@@ -14,8 +14,7 @@ export interface KeymapPreset {
 
 /**
  * Vim is the native ZEM map: bindings declared by the app already use the
- * leader-prefixed Vim layout, so it needs no overrides. Palette navigation is
- * Ctrl+n / Ctrl+p (native defaults), matching every other profile.
+ * leader-prefixed Vim layout, so it needs no overrides.
  */
 export const VIM_KEYMAP: Record<string, string> = {}
 
@@ -30,8 +29,6 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'global:settings': 'ctrl+x ,',
   'global:keybindings-help': 'ctrl+x ?',
   'global:command-palette': 'ctrl+x p',
-  'global:command-palette-next': 'ctrl+n',
-  'global:command-palette-previous': 'ctrl+p',
 
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [`global:jump-session-${i + 1}`, `ctrl+x g ${i + 1}`]),

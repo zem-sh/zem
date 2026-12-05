@@ -199,12 +199,6 @@ export class KeybindingEngine {
    * resolution status so callers/tests can assert.
    */
   handle(e: KeyboardEvent): ResolveResult {
-    // The command palette uses a synthetic ArrowUp/ArrowDown event to delegate
-    // Ctrl+J/Ctrl+K navigation to Base UI's native highlight manager. Do not
-    // route that synthetic event back through the global registry.
-    if ((e as KeyboardEvent & { __zemPaletteNavigation?: boolean }).__zemPaletteNavigation) {
-      return { status: "none", reason: "disabled" }
-    }
     if (this.suspended) return { status: "none", reason: "disabled" }
     if (isStandaloneModifier(e)) return { status: "none", reason: "disabled" }
 
