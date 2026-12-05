@@ -20,6 +20,7 @@ import { themeForMode, themeVariables } from '@/lib/theme'
 import type { PaneTheme } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 import { MobileTilingLayout } from './mobile-tiling-layout'
+import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
 import { useSidebar } from '@/components/sidebar'
 
 export default function TilingLayout() {
@@ -65,6 +66,7 @@ export default function TilingLayout() {
   // `pane`-scoped bindings can use it in Phase 4.
   useActiveScopes(getKeybindingEngine(), ['workspace'])
   useFocusedPaneSync(getKeybindingEngine(), focusedPaneId)
+  useDomPaneFocusSync(focusedPaneId)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const pendingPaneKindsRef = useRef(new Set<string>())

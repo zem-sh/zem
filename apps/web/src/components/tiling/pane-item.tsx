@@ -69,9 +69,14 @@ export const PaneItem = memo(function PaneItem({
   return (
     <div
       data-pane-id={pane.id}
+      data-pane-tile-id={pane.id}
       data-column-id={pane.columnId}
+      // Focusable so pane switching can move DOM focus here; without this, an
+      // editable in another pane (CodeMirror, terminal, an input) keeps
+      // document focus after an app-level pane switch and swallows the keys.
+      tabIndex={-1}
       className={cn(
-        'overflow-hidden rounded-lg',
+        'overflow-hidden rounded-lg outline-none',
         stacked ? 'relative flex w-full flex-col' : 'absolute',
       )}
       style={stacked ? {
