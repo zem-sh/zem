@@ -3,6 +3,7 @@ import { type Pane } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import { PaneResizeHandle } from './pane-resize-handle'
@@ -54,6 +55,14 @@ export const PaneItem = memo(function PaneItem({
       paneMetaRegistry.set(pane.id, { cwd: pane.cwd })
     }
   }, [pane.id, pane.cwd])
+
+  // The engine owns pane scope activation (via setFocusedPane); on unmount the
+  // host prunes everything the pane registered so a closed pane can never leave
+  // bindings — active or inert — behind.
+  useEffect(() => {
+    const id = pane.id
+    return () => { getKeybindingEngine().forgetPane(id) }
+  }, [pane.id])
 
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
 

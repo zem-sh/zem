@@ -3,6 +3,8 @@ import type { DragState, Pane, PaneDragTarget, Session } from '@/store/layout-st
 import { computePaneLayout, getColumnPanes, paneDropState, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { getActiveColumns, getActivePanes } from '@/store/layout-store'
+import { useFocusedPaneSync } from '@zem-sh/keybinding'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { PaneItem } from './pane-item'
 import { PaneResizeHandle } from './pane-resize-handle'
 
@@ -47,6 +49,10 @@ export function MobileTilingLayout({
 
   const focusedColumnId = panes.find(p => p.id === focusedPaneId)?.columnId
   const focusedColumnIndex = columns.findIndex(c => c.id === focusedColumnId)
+
+  // The engine owns pane scope activation; feed it the focused pane here too so
+  // pane-private bindings work in the mobile layout, not just the desktop one.
+  useFocusedPaneSync(getKeybindingEngine(), focusedPaneId ?? null)
 
   // Keep the indicator in sync when focus moves to a pane in another column.
   useEffect(() => {

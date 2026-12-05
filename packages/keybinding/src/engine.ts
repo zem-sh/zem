@@ -23,6 +23,7 @@ export class KeybindingEngine {
   private buffer: KeyChord[] = []
   private opts: EngineOptions
   private bufferListeners: Set<(buffer: KeyChord[]) => void> = new Set()
+  private warnedPaneScopePushes: Set<Scope> = new Set()
 
   constructor(registry: KeybindingRegistry, opts: EngineOptions = {}) {
     this.registry = registry
@@ -41,6 +42,16 @@ export class KeybindingEngine {
   }
 
   pushScope(scope: Scope) {
+    // Pane scopes are engine-managed: activation follows the focused pane, and
+    // panes only register into them. Manual pushes (legacy pane code, a
+    // third-party extension) would fight `setFocusedPane`, so warn instead of
+    // silently misbehaving.
+    if (/^local:\d+$/.test(scope) && !this.warnedPaneScopePushes.has(scope)) {
+      this.warnedPaneScopePushes.add(scope)
+      console.warn(
+        `[keybinding] pushScope('${scope}') is a no-op for pane scopes — activation is engine-owned via setFocusedPane. Register bindings into the scope instead.`,
+      )
+    }
     if (!this.activeScopes.includes(scope)) {
       this.activeScopes = orderedScopes([...this.activeScopes, scope])
       this.notifyActiveScopes()
@@ -356,8 +367,64 @@ export class KeybindingEngine {
 
   // ── Misc ────────────────────────────────────────────────────────────────────
   private focusedPaneId: number | null = null
+  private activePaneScope: Scope | null = null
+
+  /**
+   * The host reports which pane has focus; the engine owns the matching
+   * `local:<paneId>` scope's activation. Panes only *register* bindings into
+   * their own scope — they never push or pop — so a pane (first- or
+   * third-party) cannot leak an active scope by forgetting a cleanup, and
+   * activation changes only when real focus changes.
+   */
   setFocusedPane(id: number | null) {
     this.focusedPaneId = id
+    this.syncPaneScope()
+  }
+
+  /** The pane whose `local:<paneId>` scope is currently active, if any. */
+  getFocusedPane(): number | null {
+    return this.focusedPaneId
+  }
+
+  /**
+   * Drop everything a closed pane left behind: unregister its bindings and
+   * deactivate its scope if it was focused. A leaking pane can at worst leave
+   * inert registrations, never an active scope. Idempotent.
+   */
+  forgetPane(paneId: number) {
+    this.registry.unregisterByPrefix(`local:${paneId}:`)
+    const scope = `local:${paneId}` as Scope
+    if (this.activePaneScope === scope) {
+      this.activePaneScope = null
+      this.focusedPaneId = null
+      this.activeScopes = orderedScopes(this.activeScopes.filter((s) => s !== scope))
+      this.notifyActiveScopes()
+    }
+  }
+
+  private syncPaneScope() {
+    const next: Scope | null =
+      this.focusedPaneId == null ? null : (`local:${this.focusedPaneId}` as Scope)
+    if (next === this.activePaneScope) return
+    const prev = this.activePaneScope
+    this.activePaneScope = next
+    let changed = false
+    if (prev) {
+      const filtered = this.activeScopes.filter((s) => s !== prev)
+      if (filtered.length !== this.activeScopes.length) {
+        this.activeScopes = orderedScopes(filtered)
+        changed = true
+      }
+    }
+    if (next && !this.activeScopes.includes(next)) {
+      this.activeScopes = orderedScopes([...this.activeScopes, next])
+      changed = true
+    }
+    if (changed) {
+      // A pending sequence typed in the old pane must not complete in the new one.
+      this.resetBuffer()
+      this.notifyActiveScopes()
+    }
   }
 
   /** Snapshot of the current pending buffer (for a UI indicator). Stable
