@@ -2,7 +2,9 @@
 // A "scope" decides which bindings are eligible during a given keydown. Scopes are
 // consulted in priority order (see SCOPE_PRIORITY). Higher-priority scopes swallow
 // the event before lower-priority ones get a chance.
-export type Scope = "zemx" | "local" | "pane" | "workspace" | "global"
+// Besides the fixed scopes, panes may open private `local:<paneId>` scopes so a
+// leaked binding can never shadow another pane's keys; they rank as `local`.
+export type Scope = "zemx" | "local" | "pane" | "workspace" | "global" | (string & {})
 
 export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "workspace", "global"]
 // NOTE: "zemx" is a sticky focus mode (entered via <leader> a) whose single-key
@@ -12,6 +14,9 @@ export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "workspace", "g
 // regardless of scope, set `force`.
 
 export function scopeRank(scope: Scope): number {
+  if (typeof scope === "string" && scope.startsWith("local:")) {
+    return SCOPE_PRIORITY.indexOf("local")
+  }
   return SCOPE_PRIORITY.indexOf(scope)
 }
 

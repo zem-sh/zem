@@ -34,6 +34,17 @@ export class KeybindingRegistry {
     }
   }
 
+  /** Trie for a scope, created on demand so dynamic per-pane scopes
+   *  (`local:<paneId>`) work without pre-declaring every scope. */
+  private trieFor(scope: Scope): ScopeTrie {
+    let trie = this.tries.get(scope)
+    if (!trie) {
+      trie = new ScopeTrie(scope)
+      this.tries.set(scope, trie)
+    }
+    return trie
+  }
+
   // ── Mutations ──────────────────────────────────────────────────────────────
   register(binding: Binding): boolean {
     // Canonicalize once at the entry point so the trie is keyed by canonical
@@ -49,7 +60,7 @@ export class KeybindingRegistry {
     for (const [s, trie] of this.tries) {
       if (s !== b.scope) trie.unregister(b.id)
     }
-    this.tries.get(b.scope)!.register(b)
+    this.trieFor(b.scope).register(b)
     // cleanConflicts wipes every record touching this id, then recomputes them
     // against the trie's current contents — no separate pre-scan needed.
     this.cleanConflicts(b.id)
@@ -107,7 +118,7 @@ export class KeybindingRegistry {
   }
 
   clearScope(scope: Scope): void {
-    this.tries.get(scope)!.clear()
+    this.trieFor(scope).clear()
     this.conflicts = this.conflicts.filter((c) => c.scope !== scope)
     this.emit()
   }
@@ -189,7 +200,7 @@ export class KeybindingRegistry {
     // will be picked up when it registers.
     if (!found) return
     const effective = this.overrides.get(id) ?? this.defaults.get(id) ?? found.keys
-    this.tries.get(found.scope)!.register({ ...found, keys: effective })
+    this.trieFor(found.scope).register({ ...found, keys: effective })
     this.cleanConflicts(id)
   }
 
@@ -204,7 +215,7 @@ export class KeybindingRegistry {
   }
 
   scope(scope: Scope): ScopeTrie {
-    return this.tries.get(scope)!
+    return this.trieFor(scope)
   }
 
   all(): Binding[] {
