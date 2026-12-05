@@ -4,6 +4,25 @@ export { useRegisteredPane, useRegisteredPanes } from './use-registry'
 export { paneRendererRegistry } from './renderer-registry'
 export { paneMetaRegistry } from './pane-meta'
 export { usePane } from './use-pane'
+export {
+  getPaneVariables,
+  refreshPaneVariables,
+  subscribePaneVariables,
+  usePaneVariables,
+  usePaneVariable,
+  setPaneVariableTransport,
+  invalidatePaneVariables,
+} from './variables'
+export type {
+  PaneVariableTransport,
+  PaneVariableStatus,
+  PaneVariablesSnapshot,
+  PaneVariableInvalidation,
+  UsePaneVariablesOptions,
+  UsePaneVariablesResult,
+  UsePaneVariableOptions,
+  UsePaneVariableResult,
+} from './variables'
 export { PaneViewRenderer } from './pane-view-renderer'
 export { PaneErrorBoundary } from './pane-error-boundary'
 export { parseManifest } from './extension-manifest'

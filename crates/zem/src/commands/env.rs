@@ -95,7 +95,7 @@ pub async fn run(args: EnvArgs, json: bool) -> anyhow::Result<()> {
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
-    let data = &body["data"];
+    let data = &body["data"]["variables"];
 
     let mut vars: Vec<(String, String)> = data
         .as_object()

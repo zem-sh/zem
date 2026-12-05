@@ -7,6 +7,7 @@ import { useFlashStore } from '@/store/flash-store'
 import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
+import { invalidateQueries, useEnvironments } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
@@ -51,16 +52,18 @@ function StatusBarContent({ className }: {
   // through the tab's panes, and the grid scrolls the focused pane into view.
   const swipe = useHorizontalSwipe(cycleFocusedPane)
 
-  const [environments, setEnvironments] = useState<Environment[]>([])
-  const [activeEnv, setActiveEnv] = useState<string>('')
-
   const currentSession = sessions[focusedWs]
   const sessionId = currentSession?.id
 
-  useEffect(() => {
-    if (!sessionId) return
-    loadEnvironments()
-  }, [sessionId])
+  // Environments come from a query the `environment_*` events invalidate, so a
+  // newly created one appears without a reload.
+  const { data: environments = [] } = useEnvironments(sessionId)
+  // The server resolves a session's variables from its active environment and
+  // falls back to `development` when that is unset or no longer exists, so the
+  // label names the environment the values actually come from.
+  const activeEnv =
+    environments.find(e => e.id === currentSession?.activeEnvironmentId)?.name
+    ?? 'development'
 
   useEffect(() => {
     loadSettings()
@@ -75,37 +78,17 @@ function StatusBarContent({ className }: {
     return () => window.removeEventListener('action_positions_changed', handler)
   }, [loadSettings])
 
-  const loadEnvironments = async () => {
-    try {
-      const { environmentApi } = await import('@/lib/api')
-      const envs = await environmentApi.list(sessionId!)
-      setEnvironments(envs)
-
-      const activeEnvId = currentSession?.activeEnvironmentId
-      if (activeEnvId) {
-        const active = envs.find((e: Environment) => e.id === activeEnvId)
-        setActiveEnv(active?.name ?? '')
-      } else if (envs.length > 0) {
-        setActiveEnv(envs[0].name)
-      } else {
-        setActiveEnv('')
-      }
-    } catch {
-      setEnvironments([])
-      setActiveEnv('')
-    }
-  }
-
   const handleSetEnvironment = async (env: Environment) => {
     try {
       const { environmentApi } = await import('@/lib/api')
       await environmentApi.setActive(sessionId!, env.id)
-      setActiveEnv(env.name)
+      // The label is derived from the session, so refresh it now instead of
+      // waiting for the `session_updated` event to come back.
+      invalidateQueries({ queryKey: ['sessions'] })
     } catch (e) {
       console.error('Failed to set environment:', e)
     }
   }
-
   const appModeLabel: Record<typeof appMode, string> = {
     NORMAL: 'NORMAL',
     DRAGGING: 'DRAGGING',

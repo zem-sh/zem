@@ -1,7 +1,7 @@
 import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
 import { addonApi, queryApi, mutationApi } from './api'
-import { paneRegistry } from '@zem-sh/pane'
+import { paneRegistry, setPaneVariableTransport } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
 import {
   loadPaneExtensions,
@@ -112,9 +112,14 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
 
   // Relay base URL changes to pane modules (WebSocket connections etc.). The
   // listener replays the current URL immediately, so the pane runtime knows the
-  // server address before the core extension bundle is loaded below.
+  // server address before the core extension bundle is loaded below. The
+  // variable transport follows the same URL, which also drops the variables a
+  // previous server resolved.
   cleanupBaseUrlListeners?.()
-  cleanupBaseUrlListeners = onBaseUrlChange(url => setPaneServerUrl(url))
+  cleanupBaseUrlListeners = onBaseUrlChange(url => {
+    setPaneServerUrl(url)
+    setPaneVariableTransport({ serverUrl: url, authHeaders: () => authHeaders() })
+  })
 
   // Load the core pane extension bundle; it self-registers every pane it ships
   // into the shared pane registry. When the server declares the core panes but

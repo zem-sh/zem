@@ -87,6 +87,16 @@ impl Database {
         Ok(sessions)
     }
 
+    /// Sessions whose active environment is the given one — the sessions whose
+    /// resolved variables change when that environment goes away.
+    pub async fn session_ids_with_active_environment(&self, environment_id: i32) -> Result<Vec<i32>> {
+        let rows = sqlx::query("SELECT id FROM sessions WHERE active_environment_id = ?1")
+            .bind(environment_id)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.iter().map(|row| row.get::<i32, _>(0)).collect())
+    }
+
     /// Record the tab a session has focused. Focus is stored on the session so
     /// switching sessions restores the tab the user left it on.
     pub async fn set_focused_tab(&self, session_id: i32, tab_id: Option<i32>) -> Result<()> {

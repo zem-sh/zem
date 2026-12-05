@@ -200,11 +200,11 @@ pub async fn run(cmd: VariableCommand, json: bool) -> anyhow::Result<()> {
             let body: serde_json::Value = resp.json().await?;
 
             if json {
-                println!("{}", serde_json::to_string(&body["data"])?);
+                println!("{}", serde_json::to_string(&body["data"]["variables"])?);
                 return Ok(());
             }
 
-            let data = &body["data"];
+            let data = &body["data"]["variables"];
             if data.is_null() || data.as_object().is_some_and(|m| m.is_empty()) {
                 println!("{}", "No environment variables resolved.".dimmed());
                 return Ok(());

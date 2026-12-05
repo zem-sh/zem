@@ -30,7 +30,9 @@ export const envApi = {
   resolveForPane: async (paneId: number, environment?: string) => {
     const params = new URLSearchParams({ pane: paneId.toString() })
     if (environment) params.set('environment', environment)
-    const res = await apiFetch<{ data: Record<string, string> }>(`/api/variable/resolve?${params}`)
+    const res = await apiFetch<{
+      data: { session_id: number; environment: string; variables: Record<string, string> }
+    }>(`/api/variable/resolve?${params}`)
     return res.data
   },
 
