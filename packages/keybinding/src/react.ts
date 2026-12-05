@@ -9,8 +9,9 @@ import { KeybindingEngine } from "./engine"
 type SubscribeFn = (onStoreChange: () => void) => (() => void)
 
 /** Activate `scopes` on the engine for as long as the component is mounted and
- *  `active` is true. Scopes are reference-counted by the engine's set semantics,
- *  so sibling components activating the same scope are safe. */
+ *  `active` is true. Scopes are retain-counted by the engine (`pushScope` /
+ *  `popScope`), so sibling components activating the same scope are safe: the
+ *  first one to unmount does not deactivate it for the rest. */
 export function useActiveScopes(engine: KeybindingEngine, scopes: Scope[], active = true) {
   const key = scopes.join("|")
   useEffect(() => {

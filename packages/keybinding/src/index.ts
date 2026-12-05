@@ -11,8 +11,12 @@ export {
 } from "./keystroke"
 export type { ParseOptions, FormatOptions } from "./keystroke"
 export { ScopeTrie } from "./trie"
+export {
+  findSequenceConflicts, describeConflicts,
+} from "./conflicts"
+export type { ConflictKind, SequenceConflict } from "./conflicts"
 export { KeybindingRegistry, orderedScopes } from "./registry"
-export { KeybindingEngine } from "./engine"
+export { KeybindingEngine, DEFAULT_SEQUENCE_TIMEOUT_MS } from "./engine"
 export type { EngineOptions } from "./engine"
 export {
   DEFAULT_LEADER,

@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
-import { formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
+import {
+  formatSeq, seqToSpec, findSequenceConflicts, describeConflicts, type Binding,
+} from '@zem-sh/keybinding'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useToast } from '@/components/toast-provider'
@@ -9,9 +11,12 @@ import { getKeybindingEngine } from './keybinding-init'
  * Rebind / reset handlers for one binding, shared by the settings panel and the
  * keybindings help dialog so both behave identically.
  *
- * Recording goes through the keystroke-capture modal. A sequence that another
- * binding in the same scope already claims raises a conflict toast carrying a
- * "Bind anyway" action, because the clash may be intentional.
+ * Recording goes through the keystroke-capture modal. A sequence that clashes
+ * with another binding in the same scope raises a conflict toast carrying a
+ * "Bind anyway" action, because the clash may be intentional. Prefix clashes
+ * are reported too: the engine now holds a binding that is a prefix of another
+ * until the sequence timeout, so both stay reachable but the shorter one gets
+ * slower.
  */
 export function useRebind(binding: Binding) {
   const engine = getKeybindingEngine()
@@ -27,14 +32,15 @@ export function useRebind(binding: Binding) {
     })
     if (!recorded) return
     const pretty = formatSeq(recorded).join('')
-    const clashes = engine.registry
-      .all()
-      .filter(b => b.id !== binding.id && b.scope === binding.scope && seqEquals(b.keys, recorded))
-      .map(b => b.description)
-    if (clashes.length > 0) {
+    const conflicts = findSequenceConflicts(engine.registry.all(), {
+      id: binding.id,
+      scope: binding.scope,
+      keys: recorded,
+    })
+    if (conflicts.length > 0) {
       showToast({
         title: 'Keybinding conflict',
-        description: `${pretty} is already bound to "${clashes.join('", "')}".`,
+        description: describeConflicts(conflicts, pretty).join(' '),
         status: 'error',
         action: {
           label: 'Bind anyway',

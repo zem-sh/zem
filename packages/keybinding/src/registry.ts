@@ -1,6 +1,6 @@
 import type { Binding, ConflictRecord, KeySeq, RegistrySnapshot, Scope } from "./types"
 import { scopeRank } from "./types"
-import { seqKey, seqEquals, canonicalizeSeq } from "./keystroke"
+import { seqEquals, canonicalizeSeq } from "./keystroke"
 import { ScopeTrie } from "./trie"
 
 type Listener = (snap: RegistrySnapshot) => void
@@ -23,6 +23,9 @@ export class KeybindingRegistry {
   private listeners: Set<Listener> = new Set()
   private conflicts: ConflictRecord[] = []
   private cachedSnapshot: RegistrySnapshot | null = null
+  /** Depth of nested `batch()` calls; emits are deferred while > 0. */
+  private batchDepth = 0
+  private batchDirty = false
   /** User overrides: binding id -> canonical KeySeq. */
   private overrides = new Map<string, KeySeq>()
   /** Default keys as declared, keyed by binding id (for reset + display). */
@@ -69,13 +72,19 @@ export class KeybindingRegistry {
   }
 
   unregister(id: string): boolean {
+    if (!this.drop(id)) return false
+    this.emit()
+    return true
+  }
+
+  /** Remove one binding without notifying; callers batch the emit. */
+  private drop(id: string): boolean {
     for (const trie of this.tries.values()) {
       if (trie.unregister(id)) {
         // The override outlives the binding on purpose: a pane that unregisters
         // on uninstall and registers again on reinstall keeps the user's key.
         this.defaults.delete(id)
         this.cleanConflicts(id)
-        this.emit()
         return true
       }
     }
@@ -93,34 +102,12 @@ export class KeybindingRegistry {
       }
     }
     for (const id of toRemove) {
-      if (this.unregister(id)) n++
+      if (this.drop(id)) n++
     }
+    // One notification for the whole sweep: emitting per id rebuilt the full
+    // snapshot (and re-rendered every subscriber) once per removed binding.
+    if (n > 0) this.emit()
     return n
-  }
-
-  update(id: string, patch: Partial<Binding>): boolean {
-    const found = this.get(id)
-    if (!found) return false
-    // `found.keys` is the *effective* sequence, so re-registering it verbatim
-    // would promote a user override into the declared default and make reset a
-    // no-op. Restore the declared keys unless the patch names new ones.
-    const keys = patch.keys ?? this.defaults.get(id) ?? found.keys
-    // `scope` is patchable (a pane binding can be promoted to app);
-    // `id` is the identity and stays fixed.
-    return this.register({ ...found, ...patch, keys, id: found.id })
-  }
-
-  toggle(id: string, enabled?: boolean): boolean {
-    const found = this.get(id)
-    if (!found) return false
-    // `enabled` defaults to true when unset, so an untouched binding toggles off.
-    return this.update(id, { enabled: enabled ?? found.enabled === false })
-  }
-
-  clearScope(scope: Scope): void {
-    this.trieFor(scope).clear()
-    this.conflicts = this.conflicts.filter((c) => c.scope !== scope)
-    this.emit()
   }
 
   // ── User overrides ─────────────────────────────────────────────────────────
@@ -142,15 +129,6 @@ export class KeybindingRegistry {
   clearOverride(id: string): boolean {
     if (!this.overrides.delete(id)) return false
     return this.rekey(id)
-  }
-
-  /** Drop every user override. */
-  clearAllOverrides(): void {
-    if (this.overrides.size === 0) return
-    const ids = [...this.overrides.keys()]
-    this.overrides.clear()
-    for (const id of ids) this.applyKeys(id)
-    this.emit()
   }
 
   /**
@@ -175,15 +153,6 @@ export class KeybindingRegistry {
     // Emit unconditionally: overrides for a not-yet-registered binding change no
     // trie but still change what the settings UI must render.
     this.emit()
-  }
-
-  /** The sequence a binding was declared with, before any user override. */
-  defaultKeys(id: string): KeySeq | undefined {
-    return this.defaults.get(id)
-  }
-
-  override(id: string): KeySeq | undefined {
-    return this.overrides.get(id)
   }
 
   /** Re-insert a binding under its current effective keys, then notify. */
@@ -218,34 +187,30 @@ export class KeybindingRegistry {
     return this.trieFor(scope)
   }
 
+  /** Trie for a scope if one already exists. Unlike `scope()` this never
+   *  creates one, so merely resolving against a scope cannot leave a trie
+   *  behind for every pane that ever held focus. */
+  peekScope(scope: Scope): ScopeTrie | undefined {
+    return this.tries.get(scope)
+  }
+
+  /** Drop a scope's trie once it is empty. Called when a pane closes: an empty
+   *  trie left in the map is walked by every `get` / `register` / `unregister` /
+   *  `all` / `unregisterByPrefix`, so pane churn would grow them all without
+   *  bound. A scope that still holds bindings is left alone. */
+  forgetScope(scope: Scope): void {
+    const trie = this.tries.get(scope)
+    if (!trie || trie.size() > 0) return
+    this.tries.delete(scope)
+    this.conflicts = this.conflicts.filter((c) => c.scope !== scope)
+  }
+
   all(): Binding[] {
     const out: Binding[] = []
     for (const trie of this.tries.values()) {
       for (const b of trie.entries()) out.push(b)
     }
     return out
-  }
-
-  groups(): { id: string; label: string; bindings: { binding: Binding; tags: string[] }[] }[] {
-    // Used by the help/settings renderers. Stable grouping by `group`.
-    const map = new Map<string, Binding[]>()
-    for (const b of this.all()) {
-      const key = b.group || "Misc"
-      let bucket = map.get(key)
-      if (!bucket) map.set(key, (bucket = []))
-      bucket.push(b)
-    }
-    return Array.from(map.entries()).map(([label, bindings]) => ({
-      id: label,
-      label,
-      // Copy before sorting: `bindings` may be shared with a cached snapshot.
-      bindings: [...bindings]
-        .sort((a, z) => seqKey(a.keys).localeCompare(seqKey(z.keys)))
-        .map((binding) => ({
-          binding,
-          tags: [binding.scope, binding.source ?? "builtin"],
-        })),
-    }))
   }
 
   // ── Conflict bookkeeping ────────────────────────────────────────────────────
@@ -272,6 +237,25 @@ export class KeybindingRegistry {
   }
 
   // ── Subscribe ──────────────────────────────────────────────────────────────
+  /**
+   * Run `fn` with notifications deferred: subscribers get one snapshot at the
+   * end instead of one per mutation. Re-entrant, and a throwing `fn` still
+   * flushes whatever changed. Reads inside `fn` see fresh state — only the
+   * notification is held back.
+   */
+  batch(fn: () => void): void {
+    this.batchDepth++
+    try {
+      fn()
+    } finally {
+      this.batchDepth--
+      if (this.batchDepth === 0 && this.batchDirty) {
+        this.batchDirty = false
+        this.emit()
+      }
+    }
+  }
+
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
@@ -291,6 +275,15 @@ export class KeybindingRegistry {
 
   private emit() {
     this.cachedSnapshot = null
+    // Inside a batch: record that something changed and let `batch()` flush.
+    if (this.batchDepth > 0) {
+      this.batchDirty = true
+      return
+    }
+    // Nothing to build when nobody is listening: `snapshot()` rebuilds lazily
+    // on the next read, so a burst of mutations with no subscribers costs no
+    // `all()` walk and no `Object.fromEntries`.
+    if (this.listeners.size === 0) return
     const snap = this.snapshot()
     for (const fn of this.listeners) fn(snap)
   }

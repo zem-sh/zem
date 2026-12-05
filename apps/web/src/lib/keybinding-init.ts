@@ -763,25 +763,32 @@ function createZemxBindings(engine: KeybindingEngine, leader: KeyChord[]): Bindi
  */
 // ─── Re-sync all built-in bindings when the leader changes ────────────────────
 function registerBuiltins(engine: KeybindingEngine, leader: KeyChord[]) {
-  // Clear all built-in prefixes first
-  engine.registry.unregisterByPrefix('global:')
-  engine.registry.unregisterByPrefix('layout:')
-  engine.registry.unregisterByPrefix('zemx:')
-  for (const binding of [...createGlobalBindings(leader), ...createLayoutBindings(leader), ...createZemxBindings(engine, leader)]) {
-    engine.registry.register(binding)
-  }
+  // One notification for the whole re-sync: sweeping three prefixes and then
+  // registering ~90 bindings would otherwise rebuild the registry snapshot (and
+  // re-render every subscriber) once per mutation.
+  engine.registry.batch(() => {
+    // Clear all built-in prefixes first
+    engine.registry.unregisterByPrefix('global:')
+    engine.registry.unregisterByPrefix('layout:')
+    engine.registry.unregisterByPrefix('zemx:')
+    for (const binding of [...createGlobalBindings(leader), ...createLayoutBindings(leader), ...createZemxBindings(engine, leader)]) {
+      engine.registry.register(binding)
+    }
+  })
 }
 
 function registerPaneBindings(engine: KeybindingEngine, leader: KeyChord[]) {
-  engine.registry.unregisterByPrefix('pane:')
-  engine.registry.unregisterByPrefix('zemx:pane:')
-  const paneBindings = createPaneKindBindings(leader)
-  for (const binding of paneBindings) {
-    engine.registry.register(binding)
-  }
-  for (const binding of deriveZemxBindings(paneBindings, leader)) {
-    engine.registry.register(binding)
-  }
+  engine.registry.batch(() => {
+    engine.registry.unregisterByPrefix('pane:')
+    engine.registry.unregisterByPrefix('zemx:pane:')
+    const paneBindings = createPaneKindBindings(leader)
+    for (const binding of paneBindings) {
+      engine.registry.register(binding)
+    }
+    for (const binding of deriveZemxBindings(paneBindings, leader)) {
+      engine.registry.register(binding)
+    }
+  })
 }
 
 export function initializeKeybindings() {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePendingSequence, formatChord, type KeyChord } from '@zem-sh/keybinding'
 import { useSettingsStore } from '@/store/settings-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
@@ -43,6 +43,26 @@ export function PendingSequenceIndicator() {
     }
   }, [])
 
+  // The hint walks every active scope's trie. `buffer` is the engine's stable
+  // snapshot reference, so this re-runs when the sequence or the hint mode
+  // actually changes — not on every status-bar re-render. Declared above the
+  // early returns because hooks cannot be conditional.
+  const { next, nextBindings } = useMemo(() => {
+    if (buffer.length === 0) {
+      return {
+        next: [] as KeyChord[],
+        nextBindings: [] as Array<{ chord: KeyChord; descriptions: string[] }>,
+      }
+    }
+    return {
+      next: engine.nextChords(buffer),
+      nextBindings:
+        hintMode === 'full'
+          ? engine.nextBindings(buffer)
+          : ([] as Array<{ chord: KeyChord; descriptions: string[] }>),
+    }
+  }, [engine, buffer, hintMode])
+
   if (hintMode === 'disabled' || (buffer.length === 0 && unknown === null)) return null
 
   if (buffer.length === 0) {
@@ -71,9 +91,6 @@ export function PendingSequenceIndicator() {
       </div>
     )
   }
-
-  const next = engine.nextChords(buffer)
-  const nextBindings = hintMode === 'full' ? engine.nextBindings(buffer) : []
 
   return (
     <div
