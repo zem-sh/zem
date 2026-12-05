@@ -275,13 +275,13 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     return [...leader, chord]
   }
 
-  // Layout bindings live in the `workspace` scope: they only fire while a
-  // tiling layout is mounted (see TilingLayout). When no workspace is active
-  // (welcome screen), the `workspace` scope is inactive and these no-op.
+  // Layout bindings live in the `app` scope: they only fire while a tiling
+  // layout is mounted (see TilingLayout). When no workspace is active (welcome
+  // screen), the `app` scope is inactive and these no-op.
   const bindings: Binding[] = [
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `layout:switch-tab-${i + 1}`,
-      scope: 'workspace' as const,
+      scope: 'app' as const,
       keys: L(String(i + 1)),
       description: `Switch to tab ${i + 1}`,
       group: 'Layout',
@@ -297,7 +297,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     // server owns the move; the client just points it at the target tab.
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `layout:move-pane-to-tab-${i + 1}`,
-      scope: 'workspace' as const,
+      scope: 'app' as const,
       keys: L(String(i + 1), true),
       description: `Move pane to tab ${i + 1}`,
       group: 'Layout',
@@ -312,7 +312,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     })),
     {
       id: 'layout:split-down',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('c'),
       description: 'Split pane down',
       group: 'Layout',
@@ -322,7 +322,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:close-pane',
-      scope: 'workspace',
+      scope: 'app',
       keys: [...leader, { key: 'd' }, { key: 'd' }],
       description: 'Delete focused pane',
       group: 'Layout',
@@ -334,7 +334,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:new-tab',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('t'),
       description: 'New tab',
       group: 'Layout',
@@ -346,7 +346,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:close-tab',
-      scope: 'workspace',
+      scope: 'app',
       keys: [...leader, { key: 'd' }, { key: 't' }],
       description: 'Delete focused tab',
       group: 'Layout',
@@ -359,7 +359,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:close-session',
-      scope: 'workspace',
+      scope: 'app',
       keys: [...leader, { key: 'd' }, { key: 'p' }],
       description: 'Close session',
       group: 'Layout',
@@ -371,7 +371,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:close-column',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('c', true),
       description: 'Close column',
       group: 'Layout',
@@ -389,7 +389,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:focus-prev-col',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('h'),
       description: 'Focus previous column',
       group: 'Layout',
@@ -413,7 +413,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:focus-next-col',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('l'),
       description: 'Focus next column',
       group: 'Layout',
@@ -437,7 +437,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:focus-prev-pane',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('k'),
       description: 'Focus previous pane',
       group: 'Layout',
@@ -459,7 +459,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:focus-next-pane',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('j'),
       description: 'Focus next pane',
       group: 'Layout',
@@ -481,7 +481,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:move-pane-left',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('h', true),
       description: 'Move pane left',
       group: 'Layout',
@@ -492,7 +492,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:move-pane-right',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('l', true),
       description: 'Move pane right',
       group: 'Layout',
@@ -503,7 +503,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:move-pane-up',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('k', true),
       description: 'Move pane up',
       group: 'Layout',
@@ -514,7 +514,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:move-pane-down',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('j', true),
       description: 'Move pane down',
       group: 'Layout',
@@ -525,7 +525,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:decrease-col-width',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('['),
       description: 'Decrease column width',
       group: 'Layout',
@@ -544,7 +544,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:increase-col-width',
-      scope: 'workspace',
+      scope: 'app',
       keys: L(']'),
       description: 'Increase column width',
       group: 'Layout',
@@ -563,7 +563,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:decrease-pane-height',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('[', true),
       description: 'Decrease pane height',
       group: 'Layout',
@@ -574,7 +574,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:increase-pane-height',
-      scope: 'workspace',
+      scope: 'app',
       keys: L(']', true),
       description: 'Increase pane height',
       group: 'Layout',
@@ -585,7 +585,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:toggle-full-width',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('f'),
       description: 'Toggle full width',
       group: 'Layout',
@@ -610,7 +610,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     },
     {
       id: 'layout:cycle-width-presets',
-      scope: 'workspace',
+      scope: 'app',
       keys: L('r'),
       description: 'Cycle width presets',
       group: 'Layout',
@@ -662,7 +662,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
 /**
  * Panes declare bindings via `registerBindings()`. Every one today is an
  * "open/create a pane of kind X" command rather than a binding for the *focused*
- * pane, so they default to the `workspace` scope (matching the old dispatcher,
+  * pane, so they default to the `app` scope (matching the old dispatcher,
  * which merged them with the layout shortcuts behind the same `canEdit` + meta
  * checks). A pane may opt into another scope (e.g. `pane` for focused-pane
  * bindings) by declaring `scope` on the binding.
@@ -693,7 +693,7 @@ function createPaneKindBindings(leader: KeyChord[]): Binding[] {
         ...rest,
         keys,
         id: `pane:${descriptor.id}:${id ?? i}`,
-        scope: scope ?? 'workspace',
+        scope: scope ?? 'app',
         group: group ?? descriptor.title,
         source: 'pane',
         when: (ctx) => canEdit() && overviewClosed() && (paneBinding.when?.(ctx) ?? true),

@@ -51,9 +51,9 @@ export interface PaneContextMenuAction {
  *
  * Two fields are stamped by the app, not the pane: the id becomes
  * `pane:<kind>:<id>` and `source` becomes `'pane'`. The `scope` defaults to
- * `'workspace'` — today every pane binding is an "open/create a pane of kind X"
- * command, which belongs to the workspace (where the pane exists), not the
- * focused pane.
+ * `'app'` — today every pane binding is an "open/create a pane of kind X"
+ * command, which belongs to the app (where the pane exists), not the focused
+ * pane.
  */
 export type PaneBinding = Omit<Binding, 'id' | 'source' | 'group'> & {
   id?: string

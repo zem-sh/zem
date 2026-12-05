@@ -9,6 +9,7 @@ import {
   AutocompleteItem,
   AutocompleteList,
   AutocompleteSeparator,
+  ShortcutKeys,
 } from '@zem-sh/ui'
 "use client";
 
@@ -191,16 +192,15 @@ function CommandSeparator({
   );
 }
 
-function CommandShortcut({ className, ...props }: React.ComponentProps<"kbd">) {
+function CommandShortcut({ className, children, ...props }: React.ComponentProps<"span">) {
   return (
-    <kbd
-      className={cn(
-        "ms-auto font-medium font-sans text-muted-foreground text-xs tracking-widest",
-        className,
-      )}
+    <span
+      className={cn("ms-auto", className)}
       data-slot="command-shortcut"
       {...props}
-    />
+    >
+      <ShortcutKeys>{children}</ShortcutKeys>
+    </span>
   );
 }
 

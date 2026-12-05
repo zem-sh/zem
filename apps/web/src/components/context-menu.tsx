@@ -4,7 +4,7 @@ import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useBindingShortcuts } from '@/lib/keybinding-format'
-import { Icon, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowActiveClass, menuRowClass, menuSeparatorClass, menuShortcutClass } from '@zem-sh/ui'
+import { Icon, DropdownMenuShortcut, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowActiveClass, menuRowClass, menuSeparatorClass } from '@zem-sh/ui'
 
 /** Binding id → formatted shortcut, resolved once per registry snapshot. */
 type ShortcutMap = Map<string, string>
@@ -70,14 +70,14 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-2">
                 <span className="flex-1 truncate">{item.label}</span>
-                {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
+                {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
               </span>
               <span className={menuDescriptionClass}>{item.description}</span>
             </span>
           ) : (
             <>
               <span className="flex-1">{item.label}</span>
-              {shortcut && <span className={menuShortcutClass}>{shortcut}</span>}
+              {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
             </>
           )}
           {hasChildren && <Icon icon={ChevronRightIcon} className={menuChevronClass} />}

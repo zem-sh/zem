@@ -4,7 +4,7 @@ import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/s
 import { useRegisteredPane } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { Cancel01Icon, CornerDownLeftIcon, Search01Icon } from '@hugeicons/core-free-icons'
-import { Icon, Button } from '@zem-sh/ui'
+import { Icon, Button, Kbd } from '@zem-sh/ui'
 
 export function Overview() {
   const sessions = useLayoutStore(s => s.sessions)
@@ -237,11 +237,7 @@ export function Overview() {
 }
 
 function KeyHint({ k }: { k: string }) {
-  return (
-    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-border/60 bg-muted/40 text-[10px] font-mono text-muted-foreground">
-      {k}
-    </kbd>
-  )
+  return <Kbd>{k}</Kbd>
 }
 
 function SessionColumn({

@@ -60,11 +60,11 @@ export default function TilingLayout() {
   const viewer = !useConnectionStore((s) => s.canEdit)
   const { isMobile } = useSidebar()
 
-  // The tiling layout owns the `workspace` scope while it's mounted: layout
+  // The tiling layout owns the `app` scope while it's mounted: layout
   // bindings and pane-kind commands fire only when a session is actually on
   // screen (never on the welcome screen). Focused-pane id feeds the engine so
   // `pane`-scoped bindings can use it in Phase 4.
-  useActiveScopes(getKeybindingEngine(), ['workspace'])
+  useActiveScopes(getKeybindingEngine(), ['app'])
   useFocusedPaneSync(getKeybindingEngine(), focusedPaneId)
   useDomPaneFocusSync(focusedPaneId)
 

@@ -25,8 +25,8 @@ const registry = new KeybindingRegistry()
 const engine = new KeybindingEngine(registry, { leader: { keys: parseSpec('<leader>') } })
 
 registry.register({
-  id: 'workspace:go-to-definition',
-  scope: 'workspace',                       // 'zemx' | 'local' | 'pane' | 'workspace' | 'global'
+  id: 'app:go-to-definition',
+  scope: 'app',                             // 'zemx' | 'local' | 'pane' | 'app' | 'global'
   keys: parseSpec('g d'),                   // multi-key sequences and '<leader> s' work too
   description: 'Go to definition',
   group: 'Navigation',
@@ -43,8 +43,8 @@ Sequences resolve against a trie per scope, so `g d` is only matched once the se
 Overrides live apart from bindings and are applied at dispatch time, so a re-registered binding (pane hot-reload, addon reinstall) keeps the user's key:
 
 ```ts
-registry.setOverride('workspace:go-to-definition', parseSpec('g t'))
-registry.clearOverride('workspace:go-to-definition')   // back to the declared default
+registry.setOverride('app:go-to-definition', parseSpec('g t'))
+registry.clearOverride('app:go-to-definition')         // back to the declared default
 registry.setOverrides(config.keymap)                   // the whole set, as config hands it over
 ```
 
@@ -60,7 +60,7 @@ registry.setOverrides(config.keymap)                   // the whole set, as conf
 
 ## Scope priority
 
-`SCOPE_PRIORITY` is `["zemx", "local", "pane", "workspace", "global"]`: higher scopes are consulted first and swallow the key. `zemx` is a sticky single-key mode that must win even inside inputs, `local` covers text/explorer handlers, `global` only fires when nothing else claims the key. A binding sets `force: true` to bypass the ordering — use it for things like an Escape that has to close a dialog while a field is focused.
+`SCOPE_PRIORITY` is `["zemx", "local", "pane", "app", "global"]`: higher scopes are consulted first and swallow the key. `zemx` is a sticky single-key mode that must win even inside inputs, `local` covers text/explorer handlers, `global` only fires when nothing else claims the key. A binding sets `force: true` to bypass the ordering — use it for things like an Escape that has to close a dialog while a field is focused.
 
 ## License
 

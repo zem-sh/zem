@@ -29,7 +29,7 @@ export class KeybindingRegistry {
   private defaults = new Map<string, KeySeq>()
 
   constructor() {
-    for (const s of ["zemx", "global", "workspace", "pane", "local"] as Scope[]) {
+    for (const s of ["zemx", "global", "app", "pane", "local"] as Scope[]) {
       this.tries.set(s, new ScopeTrie(s))
     }
   }
@@ -105,7 +105,7 @@ export class KeybindingRegistry {
     // would promote a user override into the declared default and make reset a
     // no-op. Restore the declared keys unless the patch names new ones.
     const keys = patch.keys ?? this.defaults.get(id) ?? found.keys
-    // `scope` is patchable (a pane binding can be promoted to workspace);
+    // `scope` is patchable (a pane binding can be promoted to app);
     // `id` is the identity and stays fixed.
     return this.register({ ...found, ...patch, keys, id: found.id })
   }

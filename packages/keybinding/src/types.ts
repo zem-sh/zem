@@ -4,9 +4,9 @@
 // the event before lower-priority ones get a chance.
 // Besides the fixed scopes, panes may open private `local:<paneId>` scopes so a
 // leaked binding can never shadow another pane's keys; they rank as `local`.
-export type Scope = "zemx" | "local" | "pane" | "workspace" | "global" | (string & {})
+export type Scope = "zemx" | "local" | "pane" | "app" | "global" | (string & {})
 
-export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "workspace", "global"]
+export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "app", "global"]
 // NOTE: "zemx" is a sticky focus mode (entered via <leader> a) whose single-key
 // bindings must swallow keys even inside inputs. "local" (text/explorer) is next
 // so input handlers win over app-wide shortcuts. "global" is lowest — it only

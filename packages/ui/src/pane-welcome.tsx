@@ -1,6 +1,7 @@
-import type { HTMLAttributes, ReactNode, Ref } from 'react'
+import type { ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react'
 
 import { cn } from './cn'
+import { Kbd } from './kbd'
 
 interface PaneWelcomeProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   ref?: Ref<HTMLDivElement>
@@ -36,12 +37,6 @@ export function PaneWelcome({ ref, title, description, actions, error, innerClas
 }
 
 /** Keyboard-hint chip for a pane welcome screen. */
-export function PaneWelcomeKbd({ className, ...props }: HTMLAttributes<HTMLElement>) {
-  return (
-    <kbd
-      data-slot="pane-welcome-kbd"
-      className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted/70 px-1.5 font-mono text-[10px] text-muted-foreground', className)}
-      {...props}
-    />
-  )
+export function PaneWelcomeKbd({ className, ...props }: ComponentProps<typeof Kbd>) {
+  return <Kbd data-slot="pane-welcome-kbd" className={className} {...props} />
 }

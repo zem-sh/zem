@@ -7,6 +7,7 @@ import { CheckIcon, ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { Menu as DropdownMenuPrimitive } from "@base-ui/react/menu"
 
 import { cn } from "./cn"
+import { ShortcutKeys } from "./kbd"
 import {
   menuChevronClass,
   menuRowClass,
@@ -229,6 +230,7 @@ function DropdownMenuSeparator({
 
 function DropdownMenuShortcut({
   className,
+  children,
   ...props
 }: React.ComponentProps<"span">) {
   return (
@@ -236,7 +238,9 @@ function DropdownMenuShortcut({
       data-slot="dropdown-menu-shortcut"
       className={cn(menuShortcutClass, className)}
       {...props}
-    />
+    >
+      <ShortcutKeys>{children}</ShortcutKeys>
+    </span>
   )
 }
 

@@ -29,7 +29,7 @@ import { renderIconOrEmoji } from "@/lib/pane-icons"
 import { useTheme } from './theme-provider'
 import { useThemeStore } from '@/store/theme-store'
 import { themeChoices } from '@/lib/theme'
-import { Icon, useRestorePaneFocus } from '@zem-sh/ui'
+import { Icon, Kbd, useRestorePaneFocus } from '@zem-sh/ui'
 import { Command, CommandCollection, CommandDialog, CommandDialogPopup, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandShortcut } from '@/components/command'
 import { useSidebar } from '@/components/sidebar'
 
@@ -1382,8 +1382,8 @@ function CommandPaletteContent({
             )}
           </CommandList>
           <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
-            <span><kbd className="rounded bg-muted px-1">↑</kbd> <kbd className="rounded bg-muted px-1">↓</kbd> navigate · <kbd className="rounded bg-muted px-1">Enter</kbd> run</span>
-            <span><kbd className="rounded bg-muted px-1">Ctrl N</kbd>/<kbd className="rounded bg-muted px-1">Ctrl P</kbd> next/previous · <kbd className="rounded bg-muted px-1">Esc</kbd> close</span>
+            <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate · <Kbd>Enter</Kbd> run</span>
+            <span><Kbd>Ctrl N</Kbd>/<Kbd>Ctrl P</Kbd> next/previous · <Kbd>Esc</Kbd> close</span>
           </div>
         </CommandPanel>
       </Command>
