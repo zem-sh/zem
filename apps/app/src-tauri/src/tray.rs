@@ -18,7 +18,10 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::addons::{self, AddonManifest};
-use crate::{autostart, server};
+use crate::autostart;
+use zem_web::connections;
+use zem_web::detect::DetectOptions;
+use zem_web::lifecycle;
 
 const STATUS_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -229,6 +232,9 @@ fn spawn_update_check(app: &AppHandle) {
 /// The detection gate: there is something local to manage while a server is
 /// running *or* a `zem` binary is installed. Windows cannot run the server at
 /// all, so there is never anything local.
+///
+/// Cheap on purpose: this runs on the main thread every couple of seconds, so
+/// it reads the PID file rather than probing the server over HTTP.
 fn local_available() -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -236,31 +242,32 @@ fn local_available() -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        server::status().is_some()
-            || zem_web::detect::resolve_binary(&zem_web::detect::DetectOptions::from_env()).is_some()
+        let options = DetectOptions::from_env();
+        lifecycle::running_pid(&options).is_some()
+            || zem_web::detect::resolve_binary(&options).is_some()
     }
 }
 
 fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         START_ID => {
-            server::start();
+            report(lifecycle::start(&DetectOptions::from_env()));
             refresh(app);
         }
         STOP_ID => {
-            server::stop();
+            report(lifecycle::stop(&DetectOptions::from_env()));
             refresh(app);
         }
         RESTART_ID => {
-            server::restart();
+            report(lifecycle::restart(&DetectOptions::from_env()));
             refresh(app);
         }
         OPEN_DIR_ID => {
-            let _ = opener::open(server::data_dir());
+            let _ = opener::open(connections::data_dir());
         }
         OPEN_CONFIG_ID => open_config(),
         OPEN_LOGS_ID => {
-            let _ = opener::open(server::log_file());
+            let _ = opener::open(connections::data_dir().join("server.log"));
         }
         AUTOSTART_ID => {
             if let Some(state) = app.try_state::<TrayMenu>() {
@@ -282,10 +289,17 @@ fn refresh(app: &AppHandle) {
     }
 }
 
+/// A menu item that cannot do what it says says so, rather than doing nothing.
+fn report(result: Result<zem_web::detect::LocalServer, String>) {
+    if let Err(error) = result {
+        eprintln!("zem: server control failed: {error}");
+    }
+}
+
 /// `server.json` is only written once the server has saved settings; fall back
 /// to the data directory so the item always opens something.
 fn open_config() {
-    let dir = server::data_dir();
+    let dir = connections::data_dir();
     let config = dir.join("server.json");
     let target = if config.exists() { config } else { dir };
     let _ = opener::open(target);
@@ -300,12 +314,11 @@ impl TrayMenu {
         self.sync_gate();
 
         if self.gate_open() {
-            match server::status() {
-                Some(server) => {
-                    let _ = self.status.set_text(format!(
-                        "Zem Server — running (PID {}, {}:{})",
-                        server.pid, server.host, server.port
-                    ));
+            match lifecycle::running_pid(&DetectOptions::from_env()) {
+                Some(pid) => {
+                    let _ = self
+                        .status
+                        .set_text(format!("Zem Server — running (PID {pid})"));
                     let _ = self.start.set_enabled(false);
                     let _ = self.stop.set_enabled(true);
                     let _ = self.restart.set_enabled(true);

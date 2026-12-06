@@ -27,9 +27,9 @@ let _defaultServerId: string | null = null
  *
  * A page served by `zem-web` talks to its own origin: the host forwards `/api`
  * and `/ws` to the server it is connected to and adds the credential it was
- * paired with, so the browser names no server and sends no token. Everywhere
- * else — the desktop shell, a page no host served — the address is the
- * server's own.
+ * paired with, so the page names no server and sends no token. That includes
+ * the desktop webview, which loads the host's own origin. Everywhere else — a
+ * page no host served — the address is the server's own.
  */
 export function apiBaseUrl(address: string): string {
   return isHostOwned() ? window.location.origin : address

@@ -6,14 +6,14 @@ import {
   setDesktopAutostart,
   setDesktopTrayVisible,
   setDesktopTrafficLightsVisible,
-  serverStart,
-  serverStop,
-  serverRestart,
+  hostServerStart,
+  hostServerStop,
+  hostServerRestart,
   openServerLog,
   openServerDir,
   type DesktopState,
 } from '@/lib/desktop'
-import { refreshLocalDetection, type LocalDetection } from '@/lib/local-detect'
+import { detectLocal, refreshLocalDetection, type LocalDetection } from '@/lib/local-detect'
 import { ServerDialog } from '@/components/dialog/server-dialog'
 import { RELEASES_URL } from '@/components/install-server'
 import { Button, Switch } from '@zem-sh/ui'
@@ -103,9 +103,9 @@ export function DesktopSettings() {
 }
 
 /**
- * The local Zem server, as detection sees it. Detection is expensive (up to
- * two HTTP probe timeouts), so it runs when the panel opens and on demand —
- * never on the status poll.
+ * The local Zem server, as the host's detection sees it. Detection is expensive
+ * (up to two HTTP probe timeouts), so the first read reuses the boot-time probe
+ * and a forced re-probe runs only on demand — never on the status poll.
  */
 function ServerSection() {
   const [detection, setDetection] = useState<LocalDetection | null>(null)
@@ -126,8 +126,18 @@ function ServerSection() {
   }, [])
 
   useEffect(() => {
-    void rescan()
-  }, [rescan])
+    let cancelled = false
+    void detectLocal()
+      .then((result) => {
+        if (!cancelled) setDetection(result)
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const run = useCallback(async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -215,7 +225,7 @@ function ServerSection() {
             variant="outline"
             size="sm"
             disabled={busy || detecting || running}
-            onClick={() => run(serverStart)}
+            onClick={() => run(hostServerStart)}
           >
             Start
           </Button>
@@ -223,7 +233,7 @@ function ServerSection() {
             variant="outline"
             size="sm"
             disabled={busy || detecting || !running}
-            onClick={() => run(serverStop)}
+            onClick={() => run(hostServerStop)}
           >
             Stop
           </Button>
@@ -231,7 +241,7 @@ function ServerSection() {
             variant="outline"
             size="sm"
             disabled={busy || detecting || !running}
-            onClick={() => run(serverRestart)}
+            onClick={() => run(hostServerRestart)}
           >
             Restart
           </Button>

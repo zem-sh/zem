@@ -2,7 +2,14 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*"
+    ]
+  },
   "permissions": [
     "core:default",
     "opener:default",
@@ -13,6 +20,26 @@
     "core:window:allow-close",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
-    "core:menu:default"
+    "core:menu:default",
+    "allow-desktop-settings",
+    "allow-set-autostart",
+    "allow-set-tray-visible",
+    "allow-set-traffic-lights-visible",
+    "allow-open-server-log",
+    "allow-open-server-dir",
+    "allow-home-dir",
+    "allow-read-text-file",
+    "allow-list-directory",
+    "allow-open-path",
+    "allow-copy-to-clipboard",
+    "allow-set-clipboard-text",
+    "allow-save-file",
+    "allow-cut-to-clipboard",
+    "allow-paste-clipboard",
+    "allow-delete-entry",
+    "allow-rename-entry",
+    "allow-create-entry",
+    "allow-copy-files-to-directory",
+    "allow-capture-drag"
   ]
 }

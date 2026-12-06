@@ -106,6 +106,10 @@ export default defineConfig({
     },
   },
   server: {
+    // Loopback on IPv4, deliberately. Vite's default `localhost` binds ::1 on
+    // macOS, and the hosts that forward to this server — the desktop shell and
+    // `pnpm dev:host` — address it as 127.0.0.1, which then refuses.
+    host: '127.0.0.1',
     port: 1420,
     strictPort: true,
     // With the app served through `zem-web --dev-proxy http://127.0.0.1:1420`,

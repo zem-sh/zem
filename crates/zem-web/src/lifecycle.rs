@@ -83,6 +83,25 @@ pub fn restart(options: &DetectOptions) -> Result<LocalServer, String> {
     start(options)
 }
 
+/// The PID of the server this host may control, when one is running.
+///
+/// Cheaper than [`detect::detect`], which probes over HTTP: this reads the PID
+/// file the server writes and checks the process, so a caller that polls — a
+/// tray refreshing its menu every couple of seconds — never blocks on a
+/// request that may time out.
+pub fn running_pid(options: &DetectOptions) -> Option<u32> {
+    #[cfg(not(unix))]
+    {
+        let _ = options;
+        None
+    }
+    #[cfg(unix)]
+    {
+        let pid = read_pid(&options.data_dir)?;
+        is_process_running(pid).then_some(pid)
+    }
+}
+
 #[cfg(unix)]
 fn read_pid(data_dir: &Path) -> Option<u32> {
     std::fs::read_to_string(data_dir.join(PID_FILE))

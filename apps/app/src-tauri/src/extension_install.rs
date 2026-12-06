@@ -1,9 +1,11 @@
-//! Thin bridge to the extension installer in `zem_web::ext_install`. The
-//! desktop shell only supplies the directory it owns: `~/.zem/extensions`.
-
-use crate::extensions::extensions_dir;
-
-pub use zem_web::ext_install::InstalledExtension;
+//! The core pane extension, installed through the shared installer in
+//! `zem_web::ext_install`. The desktop shell only supplies the directory it
+//! owns: `~/.zem/extensions`.
+//!
+//! Installing and removing extensions from the UI is the host's job — the
+//! window asks `/host/extensions/*`. What stays here is the one thing a shell
+//! can do that a page cannot: make sure the bundle is on disk before the first
+//! window is drawn.
 
 /// Install (or update) the core pane extension in the background. Called
 /// during app setup.
@@ -17,18 +19,7 @@ pub fn ensure_core_extension_installed() {
 
 /// Download and write the newest core extension release compatible with this
 /// app's major version.
-pub fn install_core() -> Result<InstalledExtension, String> {
-    zem_web::ext_install::install_core(&extensions_dir())
-}
-
-/// Download and write an extension release (`owner/repo`, optional tag) into
-/// `~/.zem/extensions/<id>`, where `<id>` comes from the release's
-/// `extension-manifest.toml`.
-pub fn install_source(source: &str, tag: Option<&str>) -> Result<InstalledExtension, String> {
-    zem_web::ext_install::install(&extensions_dir(), source, tag)
-}
-
-/// Remove an installed extension directory. The core extension is protected.
-pub fn uninstall(extension_id: &str) -> Result<(), String> {
-    zem_web::ext_install::uninstall(&extensions_dir(), extension_id)
+fn install_core() -> Result<zem_web::ext_install::InstalledExtension, String> {
+    let extensions = zem_web::connections::data_dir().join("extensions");
+    zem_web::ext_install::install_core(&extensions)
 }

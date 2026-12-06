@@ -38,7 +38,9 @@ libc = "0.2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 toml = "0.8"
 sqlx = { workspace = true }
-zem-web = { path = "../../../crates/zem-web", default-features = false }
+# The host this app serves its own webview from: the app, the pane bundles, the
+# host duties and the connected server's API, on one origin.
+zem-web = { path = "../../../crates/zem-web", default-features = false, features = ["serve"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

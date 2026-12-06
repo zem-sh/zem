@@ -1,15 +1,14 @@
 /**
  * Is there a Zem server on this machine? One answer for every surface.
  *
- * The desktop shell asks its own process (IPC → `zem-web`'s detection); the
- * browser build asks the `zem-web` host that served the page. Without a host —
- * or from another machine — the browser cannot know anything local, so that is
- * `absent` with a reason the UI can state plainly.
+ * Every surface asks the `zem-web` host that served the page — the desktop
+ * webview loads that same origin. Without a host — or from another machine —
+ * the page cannot know anything local, so that is `absent` with a reason the UI
+ * can state plainly.
  */
 
-import { detectLocalServer, type LocalServerState } from './desktop'
+import { type LocalServerState } from './desktop'
 import { probeHost, type HostProbe } from './host'
-import { isTauri } from './platform'
 
 export type LocalServerDetectionState = 'running' | 'installed' | 'absent'
 
@@ -39,42 +38,18 @@ function fromHostPayload(payload: unknown): LocalDetection {
   return { state: 'absent' }
 }
 
-function fromIpc(result: LocalServerState): LocalDetection {
-  if (result.state === 'absent') return { state: 'absent' }
-  return {
-    state: result.state,
-    version: result.version,
-    host: result.host,
-    port: result.port,
-    binaryPath: result.binary_path,
-  }
-}
-
 function fromProbe(probe: HostProbe): LocalDetection {
   if (probe.access === 'remote') return { state: 'absent', reason: 'remote' }
   if (probe.access === 'none') return { state: 'absent', reason: 'no-host' }
   return fromHostPayload(probe.payload)
 }
 
-async function detectViaIpc(): Promise<LocalDetection> {
-  try {
-    return fromIpc(await detectLocalServer())
-  } catch {
-    return { state: 'absent' }
-  }
-}
-
-/**
- * Detect once, from whichever surface this is. In a browser this reuses the
- * boot-time probe; on desktop it is an IPC call into the shell.
- */
+/** Detect once, reusing the boot-time probe. */
 export async function detectLocal(): Promise<LocalDetection> {
-  if (isTauri()) return detectViaIpc()
   return fromProbe(await probeHost())
 }
 
 /** Detect again, ignoring the cached probe. */
 export async function refreshLocalDetection(): Promise<LocalDetection> {
-  if (isTauri()) return detectViaIpc()
   return fromProbe(await probeHost({ force: true }))
 }

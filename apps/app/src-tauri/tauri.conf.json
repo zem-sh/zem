@@ -5,7 +5,6 @@
   "identifier": "sh.zem",
   "build": {
     "beforeDevCommand": "pnpm --filter zem dev",
-    "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm --filter zem build",
     "frontendDist": "../../web/dist"
   },
@@ -13,6 +12,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
+        "create": false,
         "title": "Zem (Alpha)",
         "width": 2000,
         "height": 1600,

@@ -29,16 +29,12 @@ export function initWindowDrag(): void {
 /**
  * Read and write settings.
  *
- * On desktop this is IPC. In a browser it goes through this machine's host
- * when the page was served by one and this peer is loopback — reads and writes
- * then both land in `~/.config/zem/config.json`, so they cannot drift. From
- * another machine, or with no host at all, settings stay in web storage.
+ * They go through this machine's host when the page was served by one and this
+ * peer is loopback — reads and writes then both land in
+ * `~/.config/zem/config.json`, so they cannot drift. From another machine, or
+ * with no host at all, settings stay in web storage.
  */
 export async function readConfig(): Promise<string | null> {
-  if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core')
-    return invoke<string>('read_config')
-  }
   if (isHostLocal()) {
     const res = await fetch('/host/config', { cache: 'no-store' })
     // No file yet is the same empty answer the desktop shell gives.
@@ -50,10 +46,6 @@ export async function readConfig(): Promise<string | null> {
 }
 
 export async function writeConfig(data: string): Promise<void> {
-  if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core')
-    return invoke('write_config', { data })
-  }
   if (isHostLocal()) {
     const res = await fetch('/host/config', {
       method: 'PUT',
@@ -106,27 +98,21 @@ export function supportsTrafficLights(): boolean {
 }
 
 /**
- * Whether this host can install and uninstall extension bundles: the desktop
- * shell does it over IPC, a web host may advertise HTTP endpoints (the Vite
- * dev server does). A plain static host can only be pre-provisioned.
+ * Whether this host can install and uninstall extension bundles: a web host
+ * may advertise HTTP endpoints (the Vite dev server does). A plain static host
+ * can only be pre-provisioned.
  */
 export function canManageExtensions(): boolean {
-  return isTauri() || getExtensionsInstallUrl() !== null
+  return getExtensionsInstallUrl() !== null
 }
 
 /**
  * Ask the host to install (or update) an extension from a GitHub release into
  * ~/.zem/extensions. The host owns that directory, so the web app never writes
- * it itself. The desktop shell uses IPC; `zem-web` exposes a same-origin
- * endpoint, and only for a browser on its own machine.
+ * it itself. `zem-web` exposes a same-origin endpoint, and only for a browser
+ * on its own machine.
  */
 export async function installExtensionBundle(source: string, tag?: string): Promise<void> {
-  if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core')
-    await invoke('install_extension', { source, tag: tag ?? null })
-    return
-  }
-
   const url = getExtensionsInstallUrl()
   if (!url) {
     throw new Error(
@@ -142,12 +128,6 @@ export async function installExtensionBundle(source: string, tag?: string): Prom
 
 /** Ask the host to remove an installed extension bundle. */
 export async function uninstallExtensionBundle(extensionId: string): Promise<void> {
-  if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core')
-    await invoke('uninstall_extension', { extensionId })
-    return
-  }
-
   const url = getExtensionsUninstallUrl()
   if (!url) {
     throw new Error(
@@ -180,12 +160,6 @@ async function postToHost(url: string, body: unknown): Promise<Response> {
  * own major version.
  */
 export async function installCoreExtension(): Promise<void> {
-  if (isTauri()) {
-    const { invoke } = await import('@tauri-apps/api/core')
-    await invoke('install_core_extension')
-    return
-  }
-
   await installExtensionBundle(CORE_REPOSITORY)
 }
 

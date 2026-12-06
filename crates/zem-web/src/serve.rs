@@ -261,6 +261,25 @@ pub fn router(state: Arc<ServeState>) -> Router {
         .with_state(state)
 }
 
+/// Serve this host on a socket the caller has already bound.
+///
+/// An embedder binds first so it knows the port before anything is served —
+/// the desktop shell loads its webview from this address — and hands the
+/// listener over. The peer address stays available to the guard, which is what
+/// decides whether a request comes from this machine.
+pub async fn serve(
+    listener: std::net::TcpListener,
+    state: Arc<ServeState>,
+) -> io::Result<()> {
+    listener.set_nonblocking(true)?;
+    let listener = tokio::net::TcpListener::from_std(listener)?;
+    axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+}
+
 // ─── Policy ──────────────────────────────────────────────────────────────
 
 /// Whether this peer is on this machine.
@@ -1566,6 +1585,29 @@ mod tests {
             });
         });
         port
+    }
+
+    #[test]
+    fn an_embedder_can_hand_over_a_socket_it_bound_itself() {
+        let dir = scratch_dir("embed");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let state = Arc::new(state_in(&dir));
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().expect("runtime");
+            runtime.block_on(async move { super::serve(listener, state).await.expect("serve") });
+        });
+
+        // The guard decides what a peer may do from the address the make-service
+        // attaches, so a host route answering at all proves an embedder that
+        // hands over a plain socket still gets its peer through.
+        let response = request(port, "GET", "/host/config", &[], "");
+        assert!(
+            status(&response).contains("404"),
+            "the host surface should have answered: {}",
+            status(&response)
+        );
+        assert!(body(&response).contains("No config has been written yet"));
     }
 
     /// Send a raw request so the path and headers are exactly what is under
