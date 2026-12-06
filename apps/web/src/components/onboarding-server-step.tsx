@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Globe02Icon, ServerIcon } from '@hugeicons/core-free-icons'
-import { useConnectionStore } from '@/store/connection-store'
+import {
+  useConnectionStore,
+  activateServerConnection,
+  addHostServerConnection,
+} from '@/store/connection-store'
 import {
   registerServerCredentials,
   setBaseUrl,
@@ -9,6 +13,7 @@ import {
 } from '@/lib/api-client'
 import { detectLocal, refreshLocalDetection, type LocalDetection } from '@/lib/local-detect'
 import { isTauri } from '@/lib/platform'
+import { isHostOwned } from '@/lib/connections-bridge'
 import { ServerDialog } from '@/components/dialog/server-dialog'
 import { InstallServerHint } from '@/components/install-server'
 import { Button, Icon } from '@zem-sh/ui'
@@ -61,7 +66,14 @@ export function ServerStep() {
     const address = addressOf(detection)
     const existing = servers.find(s => s.address === address)
     if (existing) {
-      setActiveServer(existing.id)
+      void activateServerConnection(existing.id)
+      return
+    }
+    if (isHostOwned()) {
+      // The host keeps the list, so it is the host that adds the server.
+      addHostServerConnection({ name: 'Local', address }).catch((error) => {
+        console.warn('[onboarding] the host refused the local server:', error)
+      })
       return
     }
     // Verified by detection moments ago, so skip the dialog's own probe.
@@ -173,7 +185,7 @@ export function ServerStep() {
   const absentCopy = isTauri()
     ? 'There is no Zem server on this machine. Connect to a server running somewhere else — Zem works fine with a remote server only.'
     : detection.reason === 'remote'
-      ? 'This browser is on another machine, so the host will not manage a server for it. Connect to a server by address — including one on the host machine, if you pair with it.'
+      ? 'This browser is on another machine, and this host answers only its own machine: it will not manage a server for this browser, and it will not forward the server API either. Open this app on the machine that runs the host.'
       : 'This page is not being served by a Zem host, so it cannot look at this machine. Connect to a server running somewhere else.'
 
   return (

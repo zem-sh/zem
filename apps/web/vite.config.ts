@@ -108,12 +108,34 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    // The zem-web host answers /host/* in dev — detection, config, connections,
-    // server control and extension install/uninstall. Pane bundles under
-    // /host/extensions are rewritten by extensionTransformPlugin above, before
-    // this proxy sees them.
+    // With the app served through `zem-web --dev-proxy http://127.0.0.1:1420`,
+    // the page origin is zem-web's (:50052) and every request reaches this
+    // server through it — including the pane bundles, which
+    // extensionTransformPlugin rewrites above, and the HMR socket, which
+    // zem-web tunnels.
+    //
+    // The other dev topology: the browser talks to this server directly, and
+    // only the host surface is proxied to zem-web.
     proxy: {
       '/host': {
+        target: 'http://127.0.0.1:50052',
+        changeOrigin: true,
+      },
+      // The server's API and its sockets go through zem-web as well, so a page
+      // served here is same-origin with the server it talks to and the host
+      // adds the credential. A path that merely starts with the same letters
+      // is a client route, hence the anchored patterns.
+      '^/api(/|$)': {
+        target: 'http://127.0.0.1:50052',
+        changeOrigin: true,
+        ws: true,
+      },
+      '^/ws(/|$)': {
+        target: 'http://127.0.0.1:50052',
+        changeOrigin: true,
+        ws: true,
+      },
+      '^/api-docs(/|$)': {
         target: 'http://127.0.0.1:50052',
         changeOrigin: true,
       },

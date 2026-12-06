@@ -6760,12 +6760,17 @@ dependencies = [
  "axum",
  "clap",
  "dirs 6.0.0",
+ "hyper",
+ "hyper-util",
+ "keyring",
  "libc",
+ "native-tls",
  "reqwest 0.12.28",
  "semver",
  "serde",
  "serde_json",
  "tokio",
+ "tokio-native-tls",
 ]
 
 [[package]]

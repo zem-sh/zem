@@ -1,4 +1,5 @@
 import { setPaneUserUuid } from './pane-runtime'
+import { isHostOwned } from './connections-bridge'
 
 // ─── Per-server credentials ──────────────────────────────────────────────────
 //
@@ -20,6 +21,19 @@ interface ServerCredentials {
 
 const _credentials = new Map<string, ServerCredentials>()
 let _defaultServerId: string | null = null
+
+/**
+ * Where a server's API is reached from this page.
+ *
+ * A page served by `zem-web` talks to its own origin: the host forwards `/api`
+ * and `/ws` to the server it is connected to and adds the credential it was
+ * paired with, so the browser names no server and sends no token. Everywhere
+ * else — the desktop shell, a page no host served — the address is the
+ * server's own.
+ */
+export function apiBaseUrl(address: string): string {
+  return isHostOwned() ? window.location.origin : address
+}
 
 export function registerServerCredentials(
   serverId: string,

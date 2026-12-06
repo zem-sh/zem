@@ -24,6 +24,7 @@ pub mod connections;
 pub mod detect;
 pub mod ext_install;
 pub mod lifecycle;
+pub mod secrets;
 
 #[cfg(feature = "serve")]
 pub mod serve;

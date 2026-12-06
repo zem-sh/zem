@@ -1,36 +1,183 @@
-//! The HTTP surface: the built SPA, plus the host duties the browser build
-//! cannot perform itself.
+//! The HTTP surface: the built SPA, the host duties the browser build cannot
+//! perform itself, and the API of the server this host is connected to.
 //!
-//! There is no token, no pairing code and no CORS grant here. The page this
-//! server serves is same-origin with the host surface, so it needs no
-//! cross-origin grant at all — and a browser on another machine can load the
-//! app and its pane bundles, but cannot touch this machine's files or server.
+//! The browser holds nothing: no server address, no token, no pairing. It talks
+//! to this origin, and this host talks to the server — with the credential it
+//! was paired with, kept in the OS keychain. That is what makes the app the same
+//! for every browser that opens it.
 //!
-//! Two rules, both in [`guard`]:
+//! Three rules, all in [`guard`]:
 //!
 //! * **Peer address is the credential.** Everything under `/host/` except the
-//!   pane bundles is answered for loopback peers only.
+//!   pane bundles — and the whole of the connected server's API, which is
+//!   reached with this host's own credential — is answered for loopback peers
+//!   only.
 //! * **A mutation must come from this server's own page**, a loopback origin,
 //!   or something that is not a browser. That is what stops a foreign page from
 //!   driving a loopback host with a form post.
+//! * **The page's identity never reaches the server.** `Origin` and
+//!   `Authorization` are dropped on the way through, so the server vets a client
+//!   it paired with rather than a page it has never seen.
 
+use std::collections::HashMap;
+use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context as TaskContext, Poll};
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path as UrlPath, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::Router;
+use hyper_util::rt::TokioIo;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::TcpStream;
 
+use crate::secrets::{self, TokenStore};
 use crate::spa;
 use crate::{config, connections, detect, ext_install, lifecycle};
 
 /// Everything the handlers touch. Injectable, so tests never read or write a
 /// real home directory.
+/// Where a raw connection goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authority {
+    pub host: String,
+    pub port: u16,
+    /// Whether the connection is TLS.
+    pub tls: bool,
+}
+
+impl Authority {
+    /// The `Host` header for this authority: an IPv6 literal is bracketed and
+    /// the scheme's default port is left off.
+    pub fn host_header(&self) -> String {
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
+        let default_port = if self.tls { 443 } else { 80 };
+        if self.port == default_port {
+            host
+        } else {
+            format!("{host}:{}", self.port)
+        }
+    }
+
+    /// Whether this authority names this machine.
+    pub fn is_loopback(&self) -> bool {
+        is_loopback_host(&self.host)
+    }
+
+    /// Open a connection to this authority, wrapped in TLS when it is https.
+    async fn connect(&self) -> io::Result<Upstream> {
+        let stream = TcpStream::connect((self.host.as_str(), self.port)).await?;
+        if !self.tls {
+            return Ok(Upstream::Plain(stream));
+        }
+        let connector = native_tls::TlsConnector::new()
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        let stream = tokio_native_tls::TlsConnector::from(connector)
+            .connect(&self.host, stream)
+            .await
+            .map_err(|error| io::Error::other(error.to_string()))?;
+        Ok(Upstream::Tls(stream))
+    }
+}
+
+impl std::fmt::Display for Authority {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.host, self.port)
+    }
+}
+
+/// A connection to an upstream: plain, or wrapped in TLS.
+enum Upstream {
+    Plain(TcpStream),
+    Tls(tokio_native_tls::TlsStream<TcpStream>),
+}
+
+impl AsyncRead for Upstream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut TaskContext<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Upstream::Plain(stream) => Pin::new(stream).poll_read(cx, buf),
+            Upstream::Tls(stream) => Pin::new(stream).poll_read(cx, buf),
+        }
+    }
+}
+
+impl AsyncWrite for Upstream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut TaskContext<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.get_mut() {
+            Upstream::Plain(stream) => Pin::new(stream).poll_write(cx, buf),
+            Upstream::Tls(stream) => Pin::new(stream).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Upstream::Plain(stream) => Pin::new(stream).poll_flush(cx),
+            Upstream::Tls(stream) => Pin::new(stream).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<io::Result<()>> {
+        match self.get_mut() {
+            Upstream::Plain(stream) => Pin::new(stream).poll_shutdown(cx),
+            Upstream::Tls(stream) => Pin::new(stream).poll_shutdown(cx),
+        }
+    }
+}
+
+/// An upstream this host forwards to, and a pooled client for it.
+#[derive(Debug, Clone)]
+pub struct Proxy {
+    /// Base URL, e.g. `http://127.0.0.1:1420`.
+    pub base: String,
+    /// Pooled client, so one page load does not open a connection per module.
+    pub client: reqwest::Client,
+}
+
+impl Proxy {
+    /// Where a raw connection goes, or `None` when the base is not an absolute
+    /// http(s) URL.
+    pub fn authority(&self) -> Option<Authority> {
+        let (rest, tls) = match self.base.strip_prefix("http://") {
+            Some(rest) => (rest, false),
+            None => (self.base.strip_prefix("https://")?, true),
+        };
+        let authority = rest.split('/').next()?;
+        // An IPv6 literal is bracketed, so the last colon is the port.
+        let (host, port) = match authority.rsplit_once(':') {
+            Some((host, port)) => (host, port.parse::<u16>().ok()?),
+            None => (authority, if tls { 443 } else { 80 }),
+        };
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        if host.is_empty() {
+            return None;
+        }
+        Some(Authority {
+            host: host.to_string(),
+            port,
+            tls,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ServeState {
     /// Serve the SPA from this directory instead of the embedded build.
@@ -43,6 +190,20 @@ pub struct ServeState {
     pub extensions_dir: PathBuf,
     /// How detection looks at this machine.
     pub detect: detect::DetectOptions,
+    /// Forward what this host does not own to a dev server instead of serving
+    /// the built app. `None` in production.
+    pub dev_proxy: Option<Proxy>,
+    /// Forward the server's API and sockets here instead of to the server this
+    /// host is connected to. `None` in production, where the connection decides.
+    pub api_proxy: Option<Proxy>,
+    /// Pooled client for the server this host is connected to.
+    pub api_client: reqwest::Client,
+    /// Where the tokens this host was paired with live.
+    pub tokens: Arc<dyn TokenStore>,
+    /// Tokens already read from the store, so one page load does not ask the
+    /// keychain for the same credential on every request. The handlers that
+    /// change the store keep this in step with it.
+    pub token_cache: Arc<Mutex<HashMap<String, Option<String>>>>,
 }
 
 impl ServeState {
@@ -54,24 +215,49 @@ impl ServeState {
             connections_path: connections::connections_path(),
             extensions_dir: connections::data_dir().join("extensions"),
             detect: detect::DetectOptions::from_env(),
+            dev_proxy: None,
+            api_proxy: None,
+            api_client: reqwest::Client::new(),
+            tokens: Arc::new(secrets::Keychain),
+            token_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }
 
-/// The router: the SPA for everyone, the host surface for this machine.
+/// The router: the app for everyone, the host surface and the connected
+/// server's API for this machine.
 pub fn router(state: Arc<ServeState>) -> Router {
-    Router::new()
+    let mut app = Router::new()
         .route("/host/detect", get(detect_route))
         .route("/host/config", get(read_config).put(write_config))
-        .route("/host/connections", get(read_connections).put(write_connections))
+        .route("/host/connections", get(list_connections).post(add_connection))
+        .route("/host/connections/active", post(set_active_connection))
+        .route("/host/connections/remove", post(remove_connection))
         .route("/host/extensions/install", post(extension_install))
         .route("/host/extensions/uninstall", post(extension_uninstall))
-        .route("/host/extensions/{*path}", get(extension_bundle))
         .route("/host/server/start", post(server_start))
         .route("/host/server/stop", post(server_stop))
         .route("/host/server/restart", post(server_restart))
-        .fallback(spa_route)
-        .layer(from_fn_with_state(state.clone(), guard))
+        // The connected server's API and sockets, on this origin: the client
+        // needs no cross-origin grant, no address and no credential of its own.
+        .route("/api", any(api_proxy_route))
+        .route("/api/{*path}", any(api_proxy_route))
+        .route("/ws", any(api_proxy_route))
+        .route("/ws/{*path}", any(api_proxy_route))
+        .route("/api-docs/{*path}", any(api_proxy_route));
+
+    app = if state.dev_proxy.is_some() {
+        // Pane bundles are forwarded too, and they have to be: the dev server
+        // transforms them so a pane shares the app's React. Served raw from
+        // disk here, a pane would resolve a second React through the import
+        // map and every hook in it would throw.
+        app.fallback(dev_proxy_route)
+    } else {
+        app.route("/host/extensions/{*path}", get(extension_bundle))
+            .fallback(spa_route)
+    };
+
+    app.layer(from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
 
@@ -86,12 +272,26 @@ fn peer_is_local(peer: IpAddr) -> bool {
 ///
 /// The SPA is, and so are the pane bundles: they are app code the browser has
 /// to load to run at all. Everything else under `/host/` touches this machine's
-/// files or server.
+/// files or server — and the connected server's API is reached with this host's
+/// own credential, so it is this machine's surface too. A browser elsewhere can
+/// use the app; nothing off this machine can act as the owner.
 fn is_open(method: &Method, path: &str) -> bool {
+    if is_server_path(path) {
+        return false;
+    }
     if !path.starts_with("/host/") {
         return true;
     }
     method == Method::GET && path.starts_with("/host/extensions/")
+}
+
+/// Whether a path belongs to the connected server rather than to this host.
+fn is_server_path(path: &str) -> bool {
+    path == "/api"
+        || path.starts_with("/api/")
+        || path == "/ws"
+        || path.starts_with("/ws/")
+        || path.starts_with("/api-docs")
 }
 
 /// Whether a mutating request came from a page this server served, a loopback
@@ -128,15 +328,23 @@ fn is_loopback_origin(origin: &str) -> bool {
         .split(['/', '?', '#'])
         .next()
         .unwrap_or(without_scheme);
-    let host = authority
+    let authority = authority
         .rsplit_once('@')
         .map(|(_, host)| host)
         .unwrap_or(authority);
-    let host = if let Some(bracketed) = host.strip_prefix('[') {
-        bracketed.split(']').next().unwrap_or(bracketed)
-    } else {
-        host.split(':').next().unwrap_or(host)
-    };
+    is_loopback_host(authority_host(authority))
+}
+
+/// The host of an authority: `host[:port]`, or `[v6][:port]`.
+fn authority_host(authority: &str) -> &str {
+    if let Some(bracketed) = authority.strip_prefix('[') {
+        return bracketed.split(']').next().unwrap_or(bracketed);
+    }
+    authority.split(':').next().unwrap_or(authority)
+}
+
+/// Whether a host names this machine.
+fn is_loopback_host(host: &str) -> bool {
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
@@ -161,7 +369,11 @@ async fn guard(request: Request, next: Next) -> Response {
         );
     }
 
-    if matches!(method, Method::POST | Method::PUT) {
+    // Anything that can change state has to come from a page this server
+    // served, a loopback page, or something that is not a browser. The API is
+    // proxied as a loopback peer, so this is also what stops a foreign page
+    // from driving the local server through this host.
+    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let origin = header_string(&request, header::ORIGIN);
         let host = header_string(&request, header::HOST);
         if !mutating_origin_allowed(origin.as_deref(), host.as_deref()) {
@@ -223,30 +435,466 @@ async fn write_config(State(state): State<Arc<ServeState>>, body: Bytes) -> Resp
     }
 }
 
-async fn read_connections(State(state): State<Arc<ServeState>>) -> Response {
+// ─── Connections ─────────────────────────────────────────────────────────
+
+/// Connect this host to the Zem server running on this machine, when it has
+/// never chosen one.
+///
+/// A machine with a local server has nothing to decide: the server is already
+/// the owner's, it needs no credential, and every browser that opens the app
+/// should land on it rather than on a "connect to a server" screen. So this is
+/// done once, silently, and only while this machine has no address book at all
+/// — a book that exists is the user's, and the CLI's `focused` decides what it
+/// points at. Removing the local server afterwards leaves the book behind, so
+/// that choice stands.
+///
+/// `Ok(None)` means there was nothing to adopt, or a book already exists.
+pub fn adopt_local_server(state: &ServeState) -> Result<Option<String>, String> {
+    if !connections::is_virgin(&state.connections_path) {
+        return Ok(None);
+    }
+
+    let detected = detect::detect(&state.detect);
+    if !detected.running() {
+        return Ok(None);
+    }
+    let (Some(host), Some(port)) = (detected.host, detected.port) else {
+        return Ok(None);
+    };
+    let address = format!("http://{host}:{port}");
+
+    // An entry the CLI already has for this server keeps its name: renaming it
+    // would be a change the user never asked for.
+    let known = connections::list(&state.connections_path)?
+        .into_iter()
+        .any(|server| server.address == address);
+    if !known {
+        connections::upsert(
+            &state.connections_path,
+            &connections::Connection {
+                name: "local".to_string(),
+                address: address.clone(),
+            },
+        )?;
+    }
+    connections::write_focused(&state.connections_path, Some(connections::DEFAULT_FOCUSED))?;
+    Ok(Some(address))
+}
+
+/// The server list, which one this host is connected to, and whether it holds
+/// a credential for each.
+async fn list_connections(State(state): State<Arc<ServeState>>) -> Response {
+    // A server that was started after this host came up is picked up here: the
+    // client asks for the list as it boots, and again while it is open.
+    let adopting = state.clone();
+    if let Err(error) = blocking(move || adopt_local_server(&adopting).map(|_| ())).await {
+        eprintln!("zem-web: could not connect to the local server: {error}");
+    }
+
     let path = state.connections_path.clone();
-    match blocking(move || connections::read(&path)).await {
-        Ok(Some(contents)) => raw_json(StatusCode::OK, contents.into_bytes()),
-        Ok(None) => text(StatusCode::NOT_FOUND, "No connections have been written yet"),
+    let listed = blocking(move || {
+        let servers = connections::list(&path)?;
+        let active = connections::active_address(&path)?;
+        Ok((servers, active))
+    })
+    .await;
+
+    let (servers, active) = match listed {
+        Ok(listed) => listed,
         Err(error) => {
             eprintln!("zem-web: could not read the connections: {error}");
-            text(StatusCode::INTERNAL_SERVER_ERROR, "Could not read the connections")
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not read the connections",
+            );
         }
+    };
+
+    let mut entries = Vec::with_capacity(servers.len());
+    for server in servers {
+        let paired = match paired_with(&state, &server.address).await {
+            Ok(paired) => paired,
+            Err(error) => {
+                eprintln!("zem-web: could not read the token for {}: {error}", server.address);
+                return text(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Could not read this host's credentials",
+                );
+            }
+        };
+        entries.push(serde_json::json!({
+            "name": server.name,
+            "address": server.address,
+            "paired": paired,
+            "active": active.as_deref() == Some(server.address.as_str()),
+        }));
+    }
+
+    json(
+        StatusCode::OK,
+        &serde_json::json!({ "servers": entries, "active": active }),
+    )
+}
+
+/// Add a server, pairing with it when a code is given.
+///
+/// The code is redeemed here rather than in the browser: the token it returns is
+/// this host's credential, and it never leaves the machine.
+async fn add_connection(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return text(StatusCode::BAD_REQUEST, "Expected a JSON body");
+    };
+    let Some(raw_address) = payload.get("address").and_then(|value| value.as_str()) else {
+        return text(StatusCode::BAD_REQUEST, "Missing `address`");
+    };
+    let address = match parse_address(raw_address) {
+        Ok(address) => address,
+        Err(error) => return text_owned(StatusCode::BAD_REQUEST, error),
+    };
+    let name = payload
+        .get("name")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(address.as_str())
+        .to_string();
+    let code = payload
+        .get("code")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .map(str::to_string);
+    let label = payload
+        .get("label")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|label| !label.is_empty())
+        .map(str::to_string);
+
+    let mut paired = match paired_with(&state, &address).await {
+        Ok(paired) => paired,
+        Err(error) => {
+            eprintln!("zem-web: could not read the token for {address}: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not read this host's credentials",
+            );
+        }
+    };
+
+    let mut entry = serde_json::json!({ "name": name, "address": address });
+    if let Some(code) = code {
+        let redeemed = match pair(&state.api_client, &address, &code, label.as_deref()).await {
+            Ok(redeemed) => redeemed,
+            Err((status, message)) => return text_owned(status, message),
+        };
+
+        let tokens = state.tokens.clone();
+        let token_address = address.clone();
+        let token = redeemed.token.clone();
+        if let Err(error) = blocking(move || tokens.put(&token_address, &token)).await {
+            eprintln!("zem-web: could not store the token for {address}: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not store the token in the keychain",
+            );
+        }
+        paired = true;
+        state
+            .token_cache
+            .lock()
+            .expect("token cache")
+            .insert(address.clone(), Some(redeemed.token));
+
+        if let Some(username) = redeemed.username {
+            entry["username"] = serde_json::json!(username);
+        }
+        if let Some(role) = redeemed.role {
+            entry["role"] = serde_json::json!(role);
+        }
+        if let Some(version) = redeemed.server_version {
+            entry["server_version"] = serde_json::json!(version);
+        }
+    } else if !paired {
+        return text(
+            StatusCode::BAD_REQUEST,
+            "A pairing code is required for a server that is not on this machine",
+        );
+    }
+    entry["paired"] = serde_json::json!(paired);
+
+    let path = state.connections_path.clone();
+    let connection = connections::Connection {
+        name,
+        address: address.clone(),
+    };
+    let stored = blocking(move || {
+        connections::upsert(&path, &connection)?;
+        // Adding a server is asking to use it: the entry the client just added
+        // is the one both this host and the CLI now point at.
+        connections::write_focused(&path, Some(&connection.name))?;
+        connections::active_address(&path)
+    })
+    .await;
+
+    let active = match stored {
+        Ok(active) => active,
+        Err(error) => {
+            eprintln!("zem-web: could not write the connections: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not write the connections",
+            );
+        }
+    };
+    entry["active"] = serde_json::json!(active.as_deref() == Some(address.as_str()));
+
+    json(StatusCode::OK, &entry)
+}
+
+/// Point this host at a server it already knows.
+async fn set_active_connection(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return text(StatusCode::BAD_REQUEST, "Expected a JSON body");
+    };
+    let Some(raw_address) = payload.get("address").and_then(|value| value.as_str()) else {
+        return text(StatusCode::BAD_REQUEST, "Missing `address`");
+    };
+    let address = match parse_address(raw_address) {
+        Ok(address) => address,
+        Err(error) => return text_owned(StatusCode::BAD_REQUEST, error),
+    };
+
+    match paired_with(&state, &address).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return text(
+                StatusCode::CONFLICT,
+                "Pair with this server before connecting to it",
+            );
+        }
+        Err(error) => {
+            eprintln!("zem-web: could not read the token for {address}: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not read this host's credentials",
+            );
+        }
+    }
+
+    let path = state.connections_path.clone();
+    let known = address.clone();
+    let result = blocking(move || {
+        let Some(name) = connections::name_for_address(&path, &known)? else {
+            return Err("This host does not know that server".to_string());
+        };
+        // One pointer, shared with the CLI: focusing it here focuses it there.
+        connections::write_focused(&path, Some(&name))
+    })
+    .await;
+
+    match result {
+        Ok(()) => json(StatusCode::OK, &serde_json::json!({ "active": address })),
+        Err(error) => text_owned(StatusCode::BAD_REQUEST, error),
     }
 }
 
-/// Replace the server list. [`connections::write`] enforces the CLI's schema
-/// and writes atomically.
-async fn write_connections(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
-    let Ok(data) = std::str::from_utf8(&body) else {
+/// Forget a server, and the credential this host holds for it.
+async fn remove_connection(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return text(StatusCode::BAD_REQUEST, "Expected a JSON body");
     };
-    let data = data.to_string();
+    let Some(raw_address) = payload.get("address").and_then(|value| value.as_str()) else {
+        return text(StatusCode::BAD_REQUEST, "Missing `address`");
+    };
+    let address = match parse_address(raw_address) {
+        Ok(address) => address,
+        Err(error) => return text_owned(StatusCode::BAD_REQUEST, error),
+    };
+
     let path = state.connections_path.clone();
-    match blocking(move || connections::write(&path, &data)).await {
-        Ok(()) => written(),
-        Err(error) => text_owned(StatusCode::BAD_REQUEST, error),
+    let target = address.clone();
+    let removed = blocking(move || {
+        let focused = connections::read_focused(&path)?;
+        let name = connections::name_for_address(&path, &target)?;
+        let removed = connections::remove(&path, &target)?;
+        // The CLI would otherwise point at a name that is no longer there.
+        if removed && name.is_some() && name == focused {
+            connections::write_focused(&path, None)?;
+        }
+        Ok(removed)
+    })
+    .await;
+
+    let removed = match removed {
+        Ok(removed) => removed,
+        Err(error) => {
+            eprintln!("zem-web: could not write the connections: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not write the connections",
+            );
+        }
+    };
+
+    let tokens = state.tokens.clone();
+    let target = address.clone();
+    if let Err(error) = blocking(move || tokens.delete(&target)).await {
+        // The entry is gone from the list; a token left behind is a credential
+        // this host should not keep, so say so rather than report a clean removal.
+        eprintln!("zem-web: could not delete the token for {address}: {error}");
+        return text(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not delete the token from the keychain",
+        );
     }
+    state
+        .token_cache
+        .lock()
+        .expect("token cache")
+        .remove(&address);
+
+    json(StatusCode::OK, &serde_json::json!({ "removed": removed }))
+}
+
+/// Whether this host can reach `address`: a server on this machine needs no
+/// credential — it recognises the connection by its socket — and anything else
+/// needs the token this host was paired with.
+async fn paired_with(state: &ServeState, address: &str) -> Result<bool, String> {
+    if address_is_loopback(address) {
+        return Ok(true);
+    }
+    Ok(token_for(state, address).await?.is_some())
+}
+
+/// What a redeemed pairing code gives this host.
+struct Paired {
+    token: String,
+    username: Option<String>,
+    role: Option<String>,
+    server_version: Option<String>,
+}
+
+/// Redeem a pairing code against a server and return the token it issues.
+///
+/// This host is the client here, not a page: no `Origin` is sent, so the server
+/// classifies the call by its socket and its own host rules — exactly as it does
+/// for the desktop shell.
+async fn pair(
+    client: &reqwest::Client,
+    address: &str,
+    code: &str,
+    label: Option<&str>,
+) -> Result<Paired, (StatusCode, String)> {
+    let mut body = serde_json::json!({ "code": code });
+    if let Some(label) = label {
+        body["label"] = serde_json::json!(label);
+    }
+
+    let response = client
+        .post(format!("{address}/api/auth/pair"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::BAD_GATEWAY,
+                format!("Cannot reach {address}: {error}"),
+            )
+        })?;
+
+    let status = response.status();
+    if !status.is_success() {
+        // The server's message is specific — expired, already used, needs
+        // Tailscale — so it is passed through rather than replaced.
+        let message = response.text().await.unwrap_or_default();
+        let message = if message.trim().is_empty() {
+            format!("Pairing failed ({status})")
+        } else {
+            message.trim().to_string()
+        };
+        return Err((StatusCode::BAD_REQUEST, message));
+    }
+
+    let payload: serde_json::Value = response.json().await.map_err(|_| {
+        (
+            StatusCode::BAD_GATEWAY,
+            "The server sent an unreadable pairing response".to_string(),
+        )
+    })?;
+    let data = payload.get("data");
+    let field = |name: &str| {
+        data.and_then(|data| data.get(name))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    let token = field("token").ok_or_else(|| {
+        (
+            StatusCode::BAD_GATEWAY,
+            "The server did not return a token".to_string(),
+        )
+    })?;
+
+    Ok(Paired {
+        token,
+        username: field("username"),
+        role: field("role"),
+        server_version: field("server_version"),
+    })
+}
+
+/// A server address this host can forward to: an absolute http(s) URL naming a
+/// host and an optional port, with nothing else in it.
+fn parse_address(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    let rest = match raw.strip_prefix("http://") {
+        Some(rest) => rest,
+        None => raw
+            .strip_prefix("https://")
+            .ok_or_else(|| "The address must start with http:// or https://".to_string())?,
+    };
+    if rest.contains(['/', '?', '#', '@', '\\', ' ']) {
+        return Err("The address must be a host and a port, with no path".to_string());
+    }
+
+    let (host, port) = if let Some(bracketed) = rest.strip_prefix('[') {
+        let (host, tail) = bracketed
+            .split_once(']')
+            .ok_or_else(|| "An IPv6 address must be bracketed".to_string())?;
+        match tail.strip_prefix(':') {
+            Some(port) => (host, Some(port)),
+            None if tail.is_empty() => (host, None),
+            None => return Err("The address must be a host and a port, with no path".to_string()),
+        }
+    } else {
+        match rest.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (rest, None),
+        }
+    };
+
+    if host.is_empty() {
+        return Err("The address needs a host".to_string());
+    }
+    if host.contains(':') && !rest.starts_with('[') {
+        return Err("An IPv6 address must be bracketed".to_string());
+    }
+    if let Some(port) = port {
+        if !matches!(port.parse::<u16>(), Ok(1..)) {
+            return Err("The port must be a number between 1 and 65535".to_string());
+        }
+    }
+
+    Ok(raw.to_string())
+}
+
+/// Whether an address names this machine.
+fn address_is_loopback(address: &str) -> bool {
+    let rest = address
+        .strip_prefix("http://")
+        .or_else(|| address.strip_prefix("https://"))
+        .unwrap_or(address);
+    is_loopback_host(authority_host(rest))
 }
 
 /// Install (or update) an extension from a GitHub release. This runs
@@ -362,6 +1010,391 @@ async fn spa_route(State(state): State<Arc<ServeState>>, request: Request) -> Re
     }
 }
 
+// ─── Dev proxy ───────────────────────────────────────────────────────────
+
+/// A forwarded request body is a module, a ping or a JSON call — never an
+/// upload — so one cap covers both upstreams.
+const MAX_FORWARD_BODY: usize = 8 * 1024 * 1024;
+
+/// Headers that describe this hop rather than the message, so a proxy must not
+/// pass them on in either direction.
+fn is_hop_by_hop(name: &header::HeaderName) -> bool {
+    matches!(
+        name.as_str(),
+        "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+    )
+}
+
+/// Forward everything this host does not own to the dev server.
+///
+/// The host surface stays closed: the only thing forwarded under `/host/` is a
+/// pane bundle (see [`router`]). Nothing is cached, rewritten or inspected on
+/// the way through — the point is that the browser sees one origin.
+async fn dev_proxy_route(State(state): State<Arc<ServeState>>, request: Request) -> Response {
+    let Some(proxy) = state.dev_proxy.as_ref() else {
+        return text(StatusCode::NOT_FOUND, "Not found");
+    };
+
+    let path = request.uri().path().to_string();
+    if path.starts_with("/host/") && !path.starts_with("/host/extensions/") {
+        return text(StatusCode::NOT_FOUND, "Not found");
+    }
+
+    forward(proxy, request, Caller::Page, None).await
+}
+
+/// The connected server's API and sockets, on this origin.
+///
+/// The browser names no server and sends no credential: this host forwards to
+/// the one it is connected to, with the token it was paired with.
+async fn api_proxy_route(State(state): State<Arc<ServeState>>, request: Request) -> Response {
+    let proxy = match resolve_api(&state).await {
+        Ok(Some(proxy)) => proxy,
+        Ok(None) => {
+            return text(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "This host is not connected to a server",
+            );
+        }
+        Err(error) => {
+            eprintln!("zem-web: could not read this host's connections: {error}");
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not read this host's connections",
+            );
+        }
+    };
+
+    let credential = match credential_for(&state, &proxy).await {
+        Ok(credential) => credential,
+        Err(error) => {
+            eprintln!("zem-web: could not read the token for {}: {error}", proxy.base);
+            return text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not read this host's credentials",
+            );
+        }
+    };
+
+    forward(&proxy, request, Caller::Host, credential.as_deref()).await
+}
+
+/// The upstream for the server's API: the flag when one was given, otherwise
+/// the server this host is connected to.
+async fn resolve_api(state: &ServeState) -> Result<Option<Proxy>, String> {
+    if let Some(proxy) = state.api_proxy.clone() {
+        return Ok(Some(proxy));
+    }
+    let path = state.connections_path.clone();
+    let Some(address) = blocking(move || connections::active_address(&path)).await? else {
+        return Ok(None);
+    };
+    Ok(Some(Proxy {
+        base: address,
+        client: state.api_client.clone(),
+    }))
+}
+
+/// The credential to send to an upstream.
+///
+/// A server on this machine is asked for none: it places the caller by its
+/// socket and ignores the header entirely, so a keychain it does not need must
+/// not be able to break it — on a machine with no usable keychain, that would
+/// be the difference between a working local server and none at all. Anything
+/// else needs the token this host was paired with.
+async fn credential_for(state: &ServeState, proxy: &Proxy) -> Result<Option<String>, String> {
+    match proxy.authority() {
+        Some(authority) if !authority.is_loopback() => {}
+        _ => return Ok(None),
+    }
+    token_for(state, &proxy.base).await
+}
+
+/// The token this host holds for `address`, reading the store once and
+/// remembering the answer — including that there is none.
+///
+/// A server on this machine ignores the header entirely (it places the caller
+/// by its socket), so sending it costs nothing and keeps one rule for every
+/// upstream.
+async fn token_for(state: &ServeState, address: &str) -> Result<Option<String>, String> {
+    if let Some(cached) = state
+        .token_cache
+        .lock()
+        .expect("token cache")
+        .get(address)
+        .cloned()
+    {
+        return Ok(cached);
+    }
+
+    let tokens = state.tokens.clone();
+    let key = address.to_string();
+    let token = blocking(move || tokens.get(&key)).await?;
+    state
+        .token_cache
+        .lock()
+        .expect("token cache")
+        .insert(address.to_string(), token.clone());
+    Ok(token)
+}
+
+/// Who the upstream should think is calling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    /// The page itself: its headers go through as they are.
+    Page,
+    /// This host: the page's `Origin` and `Authorization` are dropped and this
+    /// host's own credential is added, so the server vets a client it paired
+    /// with rather than a page it has never seen.
+    Host,
+}
+
+/// Hand a request to an upstream, tunnelling it when it asks to upgrade.
+async fn forward(
+    proxy: &Proxy,
+    request: Request,
+    caller: Caller,
+    credential: Option<&str>,
+) -> Response {
+    if request.headers().contains_key(header::UPGRADE) {
+        return tunnel(proxy, request, caller, credential).await;
+    }
+    http_forward(proxy, request, caller, credential).await
+}
+
+/// Whether a header is this host's business rather than the page's.
+fn is_client_identity(name: &header::HeaderName) -> bool {
+    name == header::ORIGIN || name == header::AUTHORIZATION
+}
+
+/// Forward a request as an ordinary HTTP exchange.
+async fn http_forward(
+    proxy: &Proxy,
+    request: Request,
+    caller: Caller,
+    credential: Option<&str>,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let target = format!(
+        "{}{}",
+        proxy.base.trim_end_matches('/'),
+        parts
+            .uri
+            .path_and_query()
+            .map(|path_and_query| path_and_query.as_str())
+            .unwrap_or("/")
+    );
+
+    let Ok(body) = axum::body::to_bytes(body, MAX_FORWARD_BODY).await else {
+        return text(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large");
+    };
+
+    let mut upstream = proxy.client.request(parts.method, target.as_str());
+    for (name, value) in &parts.headers {
+        // `host` belongs to the upstream, and `content-length` is recomputed.
+        if is_hop_by_hop(name) || name == header::HOST || name == header::CONTENT_LENGTH {
+            continue;
+        }
+        if caller == Caller::Host && is_client_identity(name) {
+            continue;
+        }
+        upstream = upstream.header(name.clone(), value.clone());
+    }
+    if let Some(credential) = credential {
+        upstream = upstream.header(header::AUTHORIZATION, format!("Bearer {credential}"));
+    }
+
+    let response = match upstream.body(body).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            eprintln!("zem-web: could not reach {target}: {error}");
+            return text(StatusCode::BAD_GATEWAY, "The upstream is not reachable");
+        }
+    };
+
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = match response.bytes().await {
+        Ok(body) => body,
+        Err(error) => {
+            eprintln!("zem-web: dev proxy lost the response from {target}: {error}");
+            return text(StatusCode::BAD_GATEWAY, "The dev server closed the response");
+        }
+    };
+
+    let mut forwarded = Response::new(axum::body::Body::from(body));
+    *forwarded.status_mut() = status;
+    for (name, value) in &headers {
+        // The body arrives decoded, and its length is recomputed here.
+        if is_hop_by_hop(name)
+            || name == header::CONTENT_LENGTH
+            || name == header::CONTENT_ENCODING
+        {
+            continue;
+        }
+        forwarded.headers_mut().insert(name.clone(), value.clone());
+    }
+    forwarded
+}
+
+/// The most of an upstream's response head we will read before giving up.
+const MAX_UPSTREAM_HEAD: usize = 64 * 1024;
+
+/// Forward an upgrade as bytes.
+///
+/// An HTTP client cannot carry one, and relaying messages instead would drop
+/// the subprotocol and extensions the two ends negotiated. So the handshake is
+/// replayed verbatim, the upstream's answer is handed back as-is, and the two
+/// sockets are then copied into each other.
+async fn tunnel(
+    proxy: &Proxy,
+    mut request: Request,
+    caller: Caller,
+    credential: Option<&str>,
+) -> Response {
+    // The upgrade future has to be taken before the request is consumed.
+    let upgrade = hyper::upgrade::on(&mut request);
+
+    let Some(authority) = proxy.authority() else {
+        return text(
+            StatusCode::BAD_GATEWAY,
+            "The upstream address is not an absolute http(s) URL",
+        );
+    };
+
+    let (parts, body) = request.into_parts();
+    let Ok(body) = axum::body::to_bytes(body, MAX_FORWARD_BODY).await else {
+        return text(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large");
+    };
+
+    let mut upstream = match authority.connect().await {
+        Ok(upstream) => upstream,
+        Err(error) => {
+            eprintln!("zem-web: could not open a tunnel to {authority}: {error}");
+            return text(StatusCode::BAD_GATEWAY, "The upstream is not reachable");
+        }
+    };
+
+    // Replay the handshake with this hop's own host. Every other header stays:
+    // `Connection`, `Upgrade` and the websocket keys are the request itself.
+    let path_and_query = parts
+        .uri
+        .path_and_query()
+        .map(|path_and_query| path_and_query.as_str())
+        .unwrap_or("/");
+    let mut head = format!("{} {path_and_query} HTTP/1.1\r\n", parts.method).into_bytes();
+    for (name, value) in &parts.headers {
+        if name == header::HOST {
+            continue;
+        }
+        if caller == Caller::Host && is_client_identity(name) {
+            continue;
+        }
+        head.extend_from_slice(name.as_str().as_bytes());
+        head.extend_from_slice(b": ");
+        head.extend_from_slice(value.as_bytes());
+        head.extend_from_slice(b"\r\n");
+    }
+    head.extend_from_slice(format!("Host: {}\r\n", authority.host_header()).as_bytes());
+    if let Some(credential) = credential {
+        head.extend_from_slice(format!("Authorization: Bearer {credential}\r\n").as_bytes());
+    }
+    head.extend_from_slice(b"\r\n");
+    head.extend_from_slice(&body);
+
+    if let Err(error) = upstream.write_all(&head).await {
+        eprintln!("zem-web: could not send the handshake to {authority}: {error}");
+        return text(StatusCode::BAD_GATEWAY, "The upstream closed the connection");
+    }
+
+    // Read exactly the response head: whatever follows it already belongs to
+    // the tunnelled stream and must not be dropped.
+    let mut received = Vec::new();
+    let mut chunk = [0u8; 1024];
+    let head_end = loop {
+        if let Some(position) = find_head_end(&received) {
+            break position;
+        }
+        if received.len() > MAX_UPSTREAM_HEAD {
+            return text(
+                StatusCode::BAD_GATEWAY,
+                "The upstream sent an oversized response head",
+            );
+        }
+        match upstream.read(&mut chunk).await {
+            Ok(0) => {
+                eprintln!("zem-web: {authority} closed before answering the handshake");
+                return text(StatusCode::BAD_GATEWAY, "The upstream closed the connection");
+            }
+            Ok(count) => received.extend_from_slice(&chunk[..count]),
+            Err(error) => {
+                eprintln!("zem-web: could not read the handshake from {authority}: {error}");
+                return text(StatusCode::BAD_GATEWAY, "The upstream closed the connection");
+            }
+        }
+    };
+
+    let (head_bytes, already_tunnelled) = received.split_at(head_end);
+    let head_text = String::from_utf8_lossy(head_bytes);
+    let mut lines = head_text.split("\r\n");
+    let status = lines
+        .next()
+        .and_then(|status_line| status_line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok());
+    if status != Some(101) {
+        eprintln!("zem-web: {authority} refused the upgrade ({status:?})");
+        return text(StatusCode::BAD_GATEWAY, "The upstream refused the upgrade");
+    }
+
+    let mut response = Response::new(axum::body::Body::empty());
+    *response.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        // Every header is passed on, hop-by-hop ones included: they are the
+        // handshake the client needs to complete its own upgrade.
+        if let (Ok(name), Ok(value)) = (
+            header::HeaderName::from_bytes(name.trim().as_bytes()),
+            HeaderValue::from_str(value.trim()),
+        ) {
+            response.headers_mut().insert(name, value);
+        }
+    }
+
+    let already_tunnelled = already_tunnelled.to_vec();
+    tokio::spawn(async move {
+        let Ok(upgraded) = upgrade.await else {
+            return;
+        };
+        let mut client = TokioIo::new(upgraded);
+        if !already_tunnelled.is_empty() && client.write_all(&already_tunnelled).await.is_err() {
+            return;
+        }
+        let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    });
+
+    response
+}
+
+/// The offset just past the `\r\n\r\n` that ends an HTTP head.
+fn find_head_end(bytes: &[u8]) -> Option<usize> {
+    bytes
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map(|position| position + 4)
+}
+
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
 /// Run blocking work off the runtime, flattening both failure shapes.
@@ -466,7 +1499,8 @@ mod tests {
         port
     }
 
-    /// A state whose every path is inside `dir`, with no binary and no `PATH`.
+    /// A state whose every path is inside `dir`, with no binary and no `PATH`,
+    /// and whose tokens live in memory rather than in this machine's keychain.
     fn state_in(dir: &Path) -> ServeState {
         ServeState {
             web_root: Some(dir.join("web")),
@@ -482,6 +1516,34 @@ mod tests {
                 binary_candidates: Vec::new(),
                 path_env: None,
             },
+            dev_proxy: None,
+            api_proxy: None,
+            api_client: reqwest::Client::new(),
+            tokens: Arc::new(MemoryTokens::default()),
+            token_cache: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Tokens in memory, so a test never writes to this machine's keychain.
+    #[derive(Debug, Default)]
+    struct MemoryTokens(Mutex<HashMap<String, String>>);
+
+    impl TokenStore for MemoryTokens {
+        fn get(&self, address: &str) -> Result<Option<String>, String> {
+            Ok(self.0.lock().expect("lock").get(address).cloned())
+        }
+
+        fn put(&self, address: &str, token: &str) -> Result<(), String> {
+            self.0
+                .lock()
+                .expect("lock")
+                .insert(address.to_string(), token.to_string());
+            Ok(())
+        }
+
+        fn delete(&self, address: &str) -> Result<(), String> {
+            self.0.lock().expect("lock").remove(address);
+            Ok(())
         }
     }
 
@@ -574,6 +1636,54 @@ mod tests {
         // Installing a bundle is not reading one.
         assert!(!is_open(&Method::POST, "/host/extensions/install"));
         assert!(!is_open(&Method::POST, "/host/server/stop"));
+    }
+
+    #[test]
+    fn the_connected_servers_api_is_this_machines_own() {
+        // It is reached with this host's credential, so a browser elsewhere gets
+        // the app and nothing else.
+        for path in ["/api", "/api/info", "/ws", "/ws/terminal", "/api-docs/openapi.json"] {
+            assert!(!is_open(&Method::GET, path), "{path} must not be open");
+            assert!(!is_open(&Method::POST, path), "{path} must not be open");
+        }
+        // A client-side route that merely starts with the same letters is the app.
+        assert!(is_open(&Method::GET, "/apiary"));
+        assert!(is_open(&Method::GET, "/wsx"));
+    }
+
+    #[test]
+    fn an_address_is_a_host_and_a_port_and_nothing_else() {
+        assert_eq!(parse_address("http://127.0.0.1:50051").expect("loopback"), "http://127.0.0.1:50051");
+        assert_eq!(parse_address(" https://host.ts.net ").expect("tailnet"), "https://host.ts.net");
+        assert_eq!(parse_address("http://[::1]:50051").expect("ipv6"), "http://[::1]:50051");
+
+        for rejected in [
+            "",
+            "127.0.0.1:50051",
+            "ftp://127.0.0.1",
+            "http://",
+            "http://host/path",
+            "http://host?q=1",
+            "http://user@host",
+            "http://host:0",
+            "http://host:99999",
+            "http://host:port",
+            "http://::1:50051",
+        ] {
+            assert!(parse_address(rejected).is_err(), "{rejected:?} must be refused");
+        }
+    }
+
+    #[test]
+    fn an_address_on_this_machine_needs_no_credential() {
+        assert!(address_is_loopback("http://127.0.0.1:50051"));
+        assert!(address_is_loopback("http://localhost:50051"));
+        assert!(address_is_loopback("http://[::1]:50051"));
+        assert!(address_is_loopback("https://127.0.0.5"));
+
+        assert!(!address_is_loopback("https://host.tailnet.ts.net"));
+        assert!(!address_is_loopback("http://10.0.0.9:50051"));
+        assert!(!address_is_loopback("http://localhost.evil.com"));
     }
 
     #[test]
@@ -741,30 +1851,326 @@ mod tests {
     }
 
     #[test]
-    fn connections_are_written_only_in_the_cli_schema() {
+    fn adding_a_server_focuses_it_for_the_host_and_the_cli() {
         let dir = scratch_dir("connections");
         let port = serve(state_in(&dir));
 
-        let rejected = request(
+        let empty = request(port, "GET", "/host/connections", &[], "");
+        assert!(status(&empty).contains("200"), "{}", status(&empty));
+        assert!(body(&empty).contains("\"servers\":[]"), "{}", body(&empty));
+
+        let added = request(
             port,
-            "PUT",
+            "POST",
+            "/host/connections",
+            &[("Content-Type", "application/json")],
+            r#"{"name":"local","address":"http://127.0.0.1:50051"}"#,
+        );
+        assert!(status(&added).contains("200"), "{}", status(&added));
+        // A server on this machine needs no credential, and adding one is asking
+        // to use it.
+        assert!(body(&added).contains("\"paired\":true"), "{}", body(&added));
+        assert!(body(&added).contains("\"active\":true"), "{}", body(&added));
+
+        // The file the CLI reads keeps its schema, and its pointer is the one
+        // this host uses: there is no second file.
+        let written = std::fs::read_to_string(dir.join("connections.json")).expect("file");
+        let value: serde_json::Value = serde_json::from_str(&written).expect("json");
+        assert_eq!(value["servers"][0]["name"], "local");
+        assert_eq!(value["servers"][0]["address"], "http://127.0.0.1:50051");
+        assert_eq!(value["focused"], "local");
+
+        // Adding another one focuses that one instead.
+        let second = request(
+            port,
+            "POST",
             "/host/connections",
             &[],
-            r#"{"servers":[{"name":"a"}]}"#,
+            r#"{"name":"other","address":"http://127.0.0.1:50061"}"#,
         );
-        assert!(status(&rejected).contains("400"), "{}", status(&rejected));
+        assert!(body(&second).contains("\"active\":true"), "{}", body(&second));
 
-        let accepted = request(
+        let listed = request(port, "GET", "/host/connections", &[], "");
+        let payload: serde_json::Value = serde_json::from_str(body(&listed)).expect("json");
+        assert_eq!(payload["servers"].as_array().expect("array").len(), 2);
+        assert_eq!(payload["active"], "http://127.0.0.1:50061");
+
+        // Switching back moves the CLI's pointer too.
+        let chosen = request(
             port,
-            "PUT",
+            "POST",
+            "/host/connections/active",
+            &[],
+            r#"{"address":"http://127.0.0.1:50051"}"#,
+        );
+        assert!(status(&chosen).contains("200"), "{}", status(&chosen));
+        let written = std::fs::read_to_string(dir.join("connections.json")).expect("file");
+        let value: serde_json::Value = serde_json::from_str(&written).expect("json");
+        assert_eq!(value["focused"], "local");
+
+        // A server this host does not know is refused rather than invented.
+        let unknown = request(
+            port,
+            "POST",
+            "/host/connections/active",
+            &[],
+            r#"{"address":"http://127.0.0.1:50071"}"#,
+        );
+        assert!(status(&unknown).contains("400"), "{}", status(&unknown));
+    }
+
+    #[test]
+    fn a_pairing_code_is_redeemed_here_and_the_token_never_leaves_the_host() {
+        let dir = scratch_dir("pair");
+        let (upstream, seen) = stub_pairing("issued-token");
+        let address = format!("http://127.0.0.1:{upstream}");
+        let tokens = Arc::new(MemoryTokens::default());
+        let mut state = state_in(&dir);
+        state.tokens = tokens.clone();
+        let port = serve(state);
+
+        let response = request(
+            port,
+            "POST",
+            "/host/connections",
+            &[("Content-Type", "application/json")],
+            &format!(
+                r#"{{"name":"paired","address":"{address}","code":"ABCDE-FGHIJ","label":"zem-web"}}"#
+            ),
+        );
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        let payload: serde_json::Value = serde_json::from_str(body(&response)).expect("json");
+        assert_eq!(payload["username"], "owner");
+        assert_eq!(payload["paired"], true);
+        assert_eq!(payload["active"], true);
+        // The token is this host's, and the answer to the browser never carries it.
+        assert!(!body(&response).contains("issued-token"));
+
+        let sent = seen.lock().expect("lock").clone();
+        assert!(sent.starts_with("POST /api/auth/pair "), "{sent}");
+        assert!(sent.contains("ABCDE-FGHIJ"), "{sent}");
+        assert!(sent.contains("zem-web"), "{sent}");
+
+        assert_eq!(
+            tokens.get(&address).expect("get").as_deref(),
+            Some("issued-token")
+        );
+
+        // Removing it takes the credential with it.
+        let removed = request(
+            port,
+            "POST",
+            "/host/connections/remove",
+            &[],
+            &format!(r#"{{"address":"{address}"}}"#),
+        );
+        assert!(status(&removed).contains("200"), "{}", status(&removed));
+        assert_eq!(tokens.get(&address).expect("get"), None);
+        let listed = request(port, "GET", "/host/connections", &[], "");
+        assert!(body(&listed).contains("\"servers\":[]"), "{}", body(&listed));
+        assert!(body(&listed).contains("\"active\":null"), "{}", body(&listed));
+    }
+
+    #[test]
+    fn a_server_off_this_machine_needs_a_pairing_code() {
+        let dir = scratch_dir("unpaired");
+        let port = serve(state_in(&dir));
+
+        let refused = request(
+            port,
+            "POST",
             "/host/connections",
             &[],
-            r#"{"focused":"a","servers":[{"name":"a","address":"127.0.0.1:50051"}]}"#,
+            r#"{"name":"remote","address":"https://host.tailnet.ts.net"}"#,
         );
-        assert!(status(&accepted).contains("200"), "{}", status(&accepted));
+        assert!(status(&refused).contains("400"), "{}", status(&refused));
+        assert!(body(&refused).contains("pairing code"), "{}", body(&refused));
 
-        let read = request(port, "GET", "/host/connections", &[], "");
-        assert!(body(&read).contains("127.0.0.1:50051"));
+        // Nothing was written, and nothing can be connected to.
+        let listed = request(port, "GET", "/host/connections", &[], "");
+        assert!(body(&listed).contains("\"servers\":[]"), "{}", body(&listed));
+
+        let activate = request(
+            port,
+            "POST",
+            "/host/connections/active",
+            &[],
+            r#"{"address":"https://host.tailnet.ts.net"}"#,
+        );
+        assert!(status(&activate).contains("409"), "{}", status(&activate));
+
+        // A malformed address never reaches the list either.
+        let malformed = request(
+            port,
+            "POST",
+            "/host/connections",
+            &[],
+            r#"{"name":"bad","address":"http://host/path"}"#,
+        );
+        assert!(status(&malformed).contains("400"), "{}", status(&malformed));
+    }
+
+    #[test]
+    fn a_server_the_cli_wrote_can_be_connected_to_and_forwarded_to() {
+        let dir = scratch_dir("cli-entry");
+        let upstream = stub_upstream("from the server");
+        // The CLI stores `host:port`; both the browser and the proxy need a URL.
+        let address = format!("127.0.0.1:{upstream}");
+        std::fs::write(
+            dir.join("connections.json"),
+            format!(r#"{{"servers":[{{"name":"local","address":"{address}"}}]}}"#),
+        )
+        .expect("connections");
+        let port = serve(state_in(&dir));
+
+        let listed = request(port, "GET", "/host/connections", &[], "");
+        assert!(
+            body(&listed).contains(&format!("http://{address}")),
+            "{}",
+            body(&listed)
+        );
+
+        let activated = request(
+            port,
+            "POST",
+            "/host/connections/active",
+            &[],
+            &format!(r#"{{"address":"http://{address}"}}"#),
+        );
+        assert!(status(&activated).contains("200"), "{}", status(&activated));
+
+        let api = request(port, "GET", "/api/info", &[], "");
+        assert!(status(&api).contains("200"), "{}", status(&api));
+        assert_eq!(body(&api), "from the server");
+    }
+
+    /// A one-shot upstream that answers `/api/info` the way a zem server does.
+    fn stub_zem_info() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let _ = read_request(&mut stream);
+            answer(
+                &mut stream,
+                "application/json",
+                r#"{"data":{"name":"zem","version":"9.9.9"}}"#,
+            );
+        });
+        port
+    }
+
+    #[test]
+    fn a_machine_with_no_address_book_gets_the_local_server() {
+        let dir = scratch_dir("adopt");
+        let upstream = stub_zem_info();
+        let mut state = state_in(&dir);
+        state.detect.port = upstream;
+        let address = format!("http://127.0.0.1:{upstream}");
+
+        assert_eq!(
+            adopt_local_server(&state).expect("adopt").as_deref(),
+            Some(address.as_str())
+        );
+        // It is in the shared list, and the CLI's own pointer names it.
+        let listed = connections::list(&state.connections_path).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "local");
+        assert_eq!(listed[0].address, address);
+        assert_eq!(
+            connections::read_focused(&state.connections_path)
+                .expect("focused")
+                .as_deref(),
+            Some("local")
+        );
+        assert_eq!(
+            connections::active_address(&state.connections_path)
+                .expect("active")
+                .as_deref(),
+            Some(address.as_str())
+        );
+
+        // A second pass has nothing left to do: the book exists now.
+        assert_eq!(adopt_local_server(&state).expect("again"), None);
+    }
+
+    #[test]
+    fn an_address_book_that_exists_is_the_users_and_is_left_alone() {
+        let dir = scratch_dir("adopt-existing");
+        let upstream = stub_zem_info();
+        let mut state = state_in(&dir);
+        state.detect.port = upstream;
+        // The CLI's spelling, and no `focused`: the CLI's default is `local`.
+        std::fs::write(
+            state.connections_path.clone(),
+            format!(r#"{{"servers":[{{"name":"local","address":"127.0.0.1:{upstream}"}}]}}"#),
+        )
+        .expect("connections");
+
+        // Nothing is written — the entry already resolves.
+        assert_eq!(adopt_local_server(&state).expect("adopt"), None);
+        assert_eq!(
+            connections::active_address(&state.connections_path)
+                .expect("active")
+                .as_deref(),
+            Some(format!("http://127.0.0.1:{upstream}").as_str())
+        );
+        assert_eq!(
+            connections::read_focused(&state.connections_path).expect("focused"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_book_whose_focus_is_gone_points_at_nothing() {
+        let dir = scratch_dir("adopt-declined");
+        let upstream = stub_zem_info();
+        let mut state = state_in(&dir);
+        state.detect.port = upstream;
+        // Removing the local server leaves the book and its focus behind, and
+        // that is the record: the host must not invent the entry again.
+        std::fs::write(
+            state.connections_path.clone(),
+            r#"{"focused":"local","servers":[]}"#,
+        )
+        .expect("connections");
+
+        assert_eq!(adopt_local_server(&state).expect("adopt"), None);
+        assert_eq!(
+            connections::active_address(&state.connections_path).expect("active"),
+            None
+        );
+    }
+
+    #[test]
+    fn nothing_is_adopted_when_no_server_is_running() {
+        let dir = scratch_dir("adopt-none");
+        // A closed port: nothing to connect to.
+        let state = state_in(&dir);
+
+        assert_eq!(adopt_local_server(&state).expect("adopt"), None);
+        // No book is written, so a server started later is still picked up.
+        assert!(connections::is_virgin(&state.connections_path));
+    }
+
+    #[test]
+    fn the_list_route_connects_to_a_server_that_started_later() {
+        let dir = scratch_dir("adopt-route");
+        let upstream = stub_zem_info();
+        let mut state = state_in(&dir);
+        state.detect.port = upstream;
+        let port = serve(state);
+
+        let listed = request(port, "GET", "/host/connections", &[], "");
+        assert!(status(&listed).contains("200"), "{}", status(&listed));
+        assert!(
+            body(&listed).contains(&format!("http://127.0.0.1:{upstream}")),
+            "{}",
+            body(&listed)
+        );
+        assert!(body(&listed).contains("\"active\":true"), "{}", body(&listed));
     }
 
     #[test]
@@ -829,5 +2235,383 @@ mod tests {
             assert!(status(&response).contains("404"), "{path}: {}", status(&response));
             assert!(!body(&response).contains("do not serve me"), "{path} leaked");
         }
+    }
+
+    // ── Dev proxy ────────────────────────────────────────────────────────
+
+    /// Read one whole request: the head, then as many bytes as it announces.
+    /// A stub that answers before the body arrives makes the client fail.
+    fn read_request(stream: &mut TcpStream) -> Vec<u8> {
+        let mut received = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let head_end = loop {
+            if let Some(position) = received
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+            {
+                break position + 4;
+            }
+            match stream.read(&mut chunk) {
+                Ok(0) | Err(_) => return received,
+                Ok(count) => received.extend_from_slice(&chunk[..count]),
+            }
+        };
+
+        let head = String::from_utf8_lossy(&received[..head_end]).to_ascii_lowercase();
+        let length: usize = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(0);
+        while received.len() < head_end + length {
+            match stream.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(count) => received.extend_from_slice(&chunk[..count]),
+            }
+        }
+        received
+    }
+
+    /// Answer one request with `body`.
+    fn answer(stream: &mut TcpStream, content_type: &str, body: &str) {
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+    }
+
+    /// A one-shot upstream that answers a single request with `body`.
+    fn stub_upstream(body: &'static str) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let _ = read_request(&mut stream);
+            answer(&mut stream, "text/plain", body);
+        });
+        port
+    }
+
+    /// A one-shot upstream that answers with the request it was sent, so a test
+    /// can assert on what this host forwarded.
+    fn stub_echo() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let received = read_request(&mut stream);
+            let body = String::from_utf8_lossy(&received).to_string();
+            answer(&mut stream, "text/plain", &body);
+        });
+        port
+    }
+
+    /// A one-shot upstream that answers a pairing call, and keeps what it was
+    /// sent so a test can assert on it.
+    fn stub_pairing(token: &'static str) -> (u16, Arc<Mutex<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let recorded = seen.clone();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let received = read_request(&mut stream);
+            *recorded.lock().expect("lock") = String::from_utf8_lossy(&received).to_string();
+            let body = format!(
+                r#"{{"data":{{"token":"{token}","user_uuid":"u-1","username":"owner","role":"owner","server_version":"9.9.9"}}}}"#
+            );
+            answer(&mut stream, "application/json", &body);
+        });
+        (port, seen)
+    }
+
+    fn dev_state(dir: &Path, upstream: u16) -> ServeState {
+        ServeState {
+            dev_proxy: Some(Proxy {
+                base: format!("http://127.0.0.1:{upstream}"),
+                client: reqwest::Client::new(),
+            }),
+            ..state_in(dir)
+        }
+    }
+
+    fn api_state(dir: &Path, upstream: u16) -> ServeState {
+        ServeState {
+            api_proxy: Some(Proxy {
+                base: format!("http://127.0.0.1:{upstream}"),
+                client: reqwest::Client::new(),
+            }),
+            ..state_in(dir)
+        }
+    }
+
+    /// A state connected to `address`, with no flag naming an upstream: the
+    /// connection is what decides where the API goes.
+    fn connected_state(dir: &Path, address: &str, tokens: Arc<MemoryTokens>) -> ServeState {
+        std::fs::write(
+            dir.join("connections.json"),
+            format!(r#"{{"focused":"local","servers":[{{"name":"local","address":"{address}"}}]}}"#),
+        )
+        .expect("connections");
+        ServeState {
+            tokens,
+            ..state_in(dir)
+        }
+    }
+
+    #[test]
+    fn a_dev_proxy_forwards_what_the_host_does_not_own() {
+        let dir = scratch_dir("dev-proxy");
+        // A web root that would answer if the built app were still served.
+        std::fs::create_dir_all(dir.join("web")).expect("web root");
+        std::fs::write(dir.join("web").join("index.html"), "the built app").expect("index");
+        let port = serve(dev_state(&dir, stub_upstream("from the dev server")));
+
+        let response = request(port, "GET", "/src/main.tsx", &[], "");
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        assert_eq!(body(&response), "from the dev server");
+    }
+
+    #[test]
+    fn a_dev_proxy_answers_the_host_surface_itself() {
+        let dir = scratch_dir("dev-proxy-host");
+        // Nothing upstream: a forwarded /host/detect could not answer at all.
+        let port = serve(dev_state(&dir, closed_port()));
+
+        let response = request(port, "GET", "/host/detect", &[], "");
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        assert!(body(&response).contains("\"state\""), "{}", body(&response));
+    }
+
+    #[test]
+    fn a_dev_proxy_forwards_pane_bundles_instead_of_serving_them_from_disk() {
+        let dir = scratch_dir("dev-proxy-bundle");
+        std::fs::create_dir_all(dir.join("extensions").join("sh.zem.base")).expect("bundle dir");
+        std::fs::write(
+            dir.join("extensions").join("sh.zem.base").join("index.js"),
+            "from disk",
+        )
+        .expect("bundle");
+        let port = serve(dev_state(&dir, stub_upstream("from the dev server")));
+
+        let response = request(port, "GET", "/host/extensions/sh.zem.base/index.js", &[], "");
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        // Served from disk here, a pane would resolve a second React.
+        assert_eq!(body(&response), "from the dev server");
+    }
+
+    #[test]
+    fn a_dev_proxy_keeps_the_rest_of_the_host_surface_closed() {
+        let dir = scratch_dir("dev-proxy-closed");
+        let port = serve(dev_state(&dir, stub_upstream("from the dev server")));
+
+        let response = request(port, "GET", "/host/nope", &[], "");
+        assert!(status(&response).contains("404"), "{}", status(&response));
+        assert!(!body(&response).contains("from the dev server"));
+    }
+
+    #[test]
+    fn an_api_proxy_forwards_the_server_api() {
+        let dir = scratch_dir("api-proxy");
+        let port = serve(api_state(&dir, stub_upstream("from the server")));
+
+        let response = request(port, "GET", "/api/info", &[], "");
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        assert_eq!(body(&response), "from the server");
+    }
+
+    #[test]
+    fn the_api_answers_nothing_until_this_host_is_connected_to_a_server() {
+        let dir = scratch_dir("api-unconnected");
+        let port = serve(state_in(&dir));
+
+        let response = request(port, "GET", "/api/info", &[], "");
+        assert!(status(&response).contains("503"), "{}", status(&response));
+        assert!(body(&response).contains("not connected"), "{}", body(&response));
+    }
+
+    #[test]
+    fn the_page_never_reaches_the_server_as_a_page() {
+        let dir = scratch_dir("api-credential");
+        let upstream = stub_echo();
+        let address = format!("http://127.0.0.1:{upstream}");
+        let tokens = Arc::new(MemoryTokens::default());
+        tokens.put(&address, "host-token").expect("put");
+        let port = serve(connected_state(&dir, &address, tokens));
+
+        let response = request(
+            port,
+            "POST",
+            "/api/sessions",
+            &[
+                ("Content-Type", "application/json"),
+                ("Origin", "http://127.0.0.1:50052"),
+                ("Authorization", "Bearer browser-token"),
+            ],
+            "{}",
+        );
+        assert!(status(&response).contains("200"), "{}", status(&response));
+
+        let sent = body(&response);
+        let sent_lower = sent.to_ascii_lowercase();
+        // The browser cannot choose a credential, and the server vets a client it
+        // paired with rather than a page it has never seen.
+        assert!(!sent.contains("browser-token"), "{sent}");
+        assert!(!sent_lower.contains("origin:"), "{sent}");
+        // A server on this machine needs none, so none is sent.
+        assert!(!sent_lower.contains("authorization:"), "{sent}");
+        // The call is still the browser's: its path and body go through.
+        assert!(sent.starts_with("POST /api/sessions "), "{sent}");
+        assert!(sent.ends_with("{}"), "{sent}");
+    }
+
+    #[test]
+    fn a_server_off_this_machine_is_called_with_the_token_this_host_holds() {
+        let dir = scratch_dir("credential-unit");
+        let tokens = Arc::new(MemoryTokens::default());
+        tokens
+            .put("https://host.tailnet.ts.net", "host-token")
+            .expect("put");
+        let state = ServeState {
+            tokens,
+            ..state_in(&dir)
+        };
+        let remote = Proxy {
+            base: "https://host.tailnet.ts.net".to_string(),
+            client: reqwest::Client::new(),
+        };
+        let local = Proxy {
+            base: "http://127.0.0.1:50051".to_string(),
+            client: reqwest::Client::new(),
+        };
+
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        assert_eq!(
+            runtime
+                .block_on(credential_for(&state, &remote))
+                .expect("remote")
+                .as_deref(),
+            Some("host-token")
+        );
+        // A local server is asked for nothing, so no keychain is consulted for it.
+        assert_eq!(
+            runtime.block_on(credential_for(&state, &local)).expect("local"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_dev_server_still_sees_the_page_itself() {
+        let dir = scratch_dir("dev-identity");
+        let upstream = stub_echo();
+        let port = serve(dev_state(&dir, upstream));
+
+        let response = request(
+            port,
+            "GET",
+            "/src/main.tsx",
+            &[("Origin", "http://127.0.0.1:50052")],
+            "",
+        );
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        // Only the server's API hides the page; the dev server is the page's own.
+        assert!(body(&response).to_ascii_lowercase().contains("origin:"));
+    }
+
+    #[test]
+    fn the_api_and_the_dev_server_each_get_their_own_requests() {
+        let dir = scratch_dir("both-proxies");
+        let port = serve(ServeState {
+            api_proxy: Some(Proxy {
+                base: format!("http://127.0.0.1:{}", stub_upstream("from the server")),
+                client: reqwest::Client::new(),
+            }),
+            dev_proxy: Some(Proxy {
+                base: format!("http://127.0.0.1:{}", stub_upstream("from the dev server")),
+                client: reqwest::Client::new(),
+            }),
+            ..state_in(&dir)
+        });
+
+        let api = request(port, "GET", "/api/info", &[], "");
+        assert_eq!(body(&api), "from the server");
+
+        let app = request(port, "GET", "/src/main.tsx", &[], "");
+        assert_eq!(body(&app), "from the dev server");
+
+        // The host surface is still this server's own.
+        let detected = request(port, "GET", "/host/detect", &[], "");
+        assert!(body(&detected).contains("\"state\""), "{}", body(&detected));
+    }
+
+    /// A one-shot upstream that completes an upgrade and then sends `payload`.
+    fn stub_upgrade(payload: &'static str) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut received = [0u8; 2048];
+            let _ = stream.read(&mut received);
+            let head = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(payload.as_bytes());
+        });
+        port
+    }
+
+    /// A raw upgrade request, read until `needle` arrives or the read times out.
+    /// An HTTP client would not hand an upgrade back verbatim, and waiting for
+    /// EOF would wait on a socket the tunnel keeps open.
+    fn upgrade_request(port: u16, path: &str, needle: &str) -> String {
+        let raw = format!(
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        );
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("read timeout");
+        stream.write_all(raw.as_bytes()).expect("write");
+
+        let mut response = String::new();
+        let mut chunk = [0u8; 1024];
+        while !response.contains(needle) {
+            match stream.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => response.push_str(&String::from_utf8_lossy(&chunk[..count])),
+                // The timeout ends the wait; the assertion reports what came.
+                Err(_) => break,
+            }
+        }
+        response
+    }
+
+    #[test]
+    fn an_upgrade_is_tunnelled_to_the_upstream() {
+        let dir = scratch_dir("tunnel");
+        let port = serve(api_state(&dir, stub_upgrade("tunnelled bytes")));
+
+        let response = upgrade_request(port, "/ws/terminal", "tunnelled bytes");
+        assert!(status(&response).contains("101"), "{}", status(&response));
+        // What followed the handshake came through the tunnel, not the proxy.
+        assert!(body(&response).contains("tunnelled bytes"), "{response:?}");
+    }
+
+    #[test]
+    fn an_upgrade_the_upstream_refuses_is_reported() {
+        let dir = scratch_dir("tunnel-refused");
+        let port = serve(api_state(&dir, stub_upstream("not an upgrade")));
+
+        let response = upgrade_request(port, "/ws/terminal", "refused");
+        assert!(status(&response).contains("502"), "{}", status(&response));
+        assert!(body(&response).contains("refused"), "{}", body(&response));
     }
 }

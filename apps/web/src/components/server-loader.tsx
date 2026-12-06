@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
-import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId, authHeaders } from '@/lib/api-client'
+import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId, authHeaders, apiBaseUrl } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
 import { useToast } from '@/components/toast-provider'
 
@@ -115,7 +115,7 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 5000)
-        res = await fetch(`${selectedServer.address}/api/auth/whoami`, {
+        res = await fetch(`${apiBaseUrl(selectedServer.address)}/api/auth/whoami`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -173,12 +173,12 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         return
       }
       const uuid = typeof whoami?.uuid === 'string' ? whoami.uuid : ''
-      registerServerCredentials(selectedServer.id, selectedServer.address, {
+      registerServerCredentials(selectedServer.id, apiBaseUrl(selectedServer.address), {
         token: selectedServer.token,
         uuid,
       })
       setDefaultServerId(selectedServer.id)
-      setBaseUrl(selectedServer.address)
+      setBaseUrl(apiBaseUrl(selectedServer.address))
       setCurrentUserUuid(uuid)
       useConnectionStore.getState().updateServer(selectedServer.id, {
         uuid,

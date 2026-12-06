@@ -29,12 +29,21 @@ function isCurrentGeneration(generation: number): boolean {
   return generation === paneBootstrapGeneration
 }
 
+/**
+ * Whether the bootstrap that started for `expected` is still about the server
+ * the app is on.
+ *
+ * Identity is the id and the address — the pane catalog belongs to a server, not
+ * to who we are on it. `uuid` is deliberately not compared: the connect that
+ * triggers this bootstrap is what fills it in (whoami), so the snapshot the
+ * caller holds is always one identity behind and the comparison would reject
+ * every first catalog fetch.
+ */
 function isCurrentServer(expected: ServerConfig | undefined): boolean {
   if (!expected) return true
   const current = useConnectionStore.getState().getActiveServer()
   return current?.id === expected.id
     && current.address === expected.address
-    && current.uuid === expected.uuid
 }
 
 async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefined, generation: number): Promise<AddonMeta[] | null> {

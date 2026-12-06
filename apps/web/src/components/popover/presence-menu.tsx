@@ -1,8 +1,15 @@
 import { useState } from 'react'
 import { CloudServerIcon, ConnectIcon, Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { ScrollFade } from '../scroll-fade'
-import { useConnectionStore, useServersMenuStore, type ServerConfig } from '@/store/connection-store'
+import {
+  useConnectionStore,
+  useServersMenuStore,
+  type ServerConfig,
+  activateServerConnection,
+  removeServerConnection,
+} from '@/store/connection-store'
 import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { isHostOwned } from '@/lib/connections-bridge'
 import { ServerDialog } from '../dialog/server-dialog'
 import { AdminDialog } from '../dialog/admin-dialog'
 import { cn } from '@/lib/utils'
@@ -33,18 +40,22 @@ interface ServersMenuProps {
  * add/edit/delete, per-server admin settings.
  */
 export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align = 'center' }: ServersMenuProps) {
-  const { servers, activeServerId, connectedServerIds, removeServer, setActiveServer, disconnect } = useConnectionStore()
+  const { servers, activeServerId, connectedServerIds, setActiveServer, disconnect } = useConnectionStore()
   const storeMenu = useServersMenuStore()
   const menuOpen = open ?? storeMenu.open
   const setMenuOpen = onOpenChange ?? storeMenu.setOpen
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ServerConfig | null>(null)
   const [adminServer, setAdminServer] = useState<ServerConfig | null>(null)
+  // The host always forwards to one server, so there is nothing to disconnect
+  // where it owns the list — only which one, and whether to forget it.
+  const hostOwned = isHostOwned()
 
   const handleConnect = (server: ServerConfig) => {
-    // setActiveServer registers the address and token and relays the URL to the
-    // pane runtime; there is no identity to set by hand any more.
-    setActiveServer(server.id)
+    // Locally that registers the address and token and relays the URL to the
+    // pane runtime; where the host owns the list, it asks the host to connect
+    // and mirrors the answer. There is no identity to set by hand either way.
+    void activateServerConnection(server.id)
   }
 
   const handleDisconnect = (server: ServerConfig) => {
@@ -99,9 +110,9 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                   <div key={server.id} className={cn('group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/50', isActive && 'bg-accent/30')}>
                     <button
                       type="button"
-                      onClick={() => { isActive ? handleDisconnect(server) : handleConnect(server) }}
+                      onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
                       className="min-w-0 flex-1 text-left"
-                      title={isActive ? 'Disconnect' : 'Connect'}
+                      title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
                     >
                       <p className={cn('truncate text-sm', isActive ? 'font-medium text-foreground' : 'text-foreground/90')}>
                         {server.name}
@@ -129,7 +140,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                       </button>
                       <button
                         type="button"
-                        onClick={() => removeServer(server.id)}
+                        onClick={() => { void removeServerConnection(server.id) }}
                         className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         aria-label={`Remove ${server.name}`}
                         title="Remove server"
@@ -138,13 +149,13 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                       </button>
                       <button
                         type="button"
-                        onClick={() => { isActive ? handleDisconnect(server) : handleConnect(server) }}
+                        onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
                         className={cn(
                           'flex size-6 items-center justify-center rounded-md',
-                          isActive ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
+                          isActive && !hostOwned ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
                         )}
-                        aria-label={isActive ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
-                        title={isActive ? 'Disconnect' : 'Connect'}
+                        aria-label={isActive && !hostOwned ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
+                        title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
                       >
                         <Icon icon={PowerIcon} size="md" />
                       </button>

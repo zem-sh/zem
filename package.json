@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter zem dev",
+    "dev:host": "node scripts/dev-host.mjs",
     "build": "pnpm build:vendor && pnpm --filter zem build",
     "build:vendor": "node scripts/build-vendor.mjs",
     "app:dev": "pnpm --filter @zem/app dev",

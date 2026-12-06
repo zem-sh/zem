@@ -18,6 +18,7 @@ import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
 import { isTauri, initWindowDrag } from './lib/platform'
 import { probeHost } from './lib/host'
+import { syncConnectionsFromHost } from './store/connection-store'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -111,8 +112,12 @@ if (!(window as any).__zemReactRoot) {
 
   // One same-origin request says whether this page is served by `zem-web` and
   // whether this browser is on its machine. Everything host-backed reads that
-  // answer, so it completes before config is loaded.
-  probeHost().then(() => initConfig()).then(() => {
+  // answer, so it completes before config is loaded — and before the server
+  // list, which a host-owned page reads from the host rather than from storage.
+  probeHost()
+    .then(() => syncConnectionsFromHost())
+    .then(() => initConfig())
+    .then(() => {
     // Render the shell immediately. ServerLoader establishes the selected
     // server URL/UUID first, then bootstraps pane descriptors through its
     // onServerReady callback. This avoids calling /api/addon with empty auth
