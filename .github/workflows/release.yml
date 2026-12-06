@@ -107,9 +107,9 @@ jobs:
                   due=false
                 else
                   tag_sha="$(gh api "repos/{owner}/{repo}/commits/$latest" --jq .sha)"
-                  # The app bundles the server as a sidecar on macOS and
-                  # Linux, so crate changes affect the desktop build too.
-                  if ! git diff --name-only "$tag_sha" "$sha" | grep -qE '^(apps/app/|apps/web/|packages/|crates/|Cargo\.|scripts/(build-app|stage-server|launch-check)\.sh)'; then
+                  # The desktop app compiles the workspace, so crate changes
+                  # affect the desktop build even though no server is bundled.
+                  if ! git diff --name-only "$tag_sha" "$sha" | grep -qE '^(apps/app/|apps/web/|packages/|crates/|Cargo\.|scripts/(build-app|launch-check)\.sh)'; then
                     echo "No desktop-relevant changes since $latest; skipping."
                     due=false
                   fi

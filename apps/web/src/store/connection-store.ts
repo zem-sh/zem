@@ -4,8 +4,9 @@ import { userApi, sessionApi } from '@/lib/api'
 import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
-import { readConfig } from '@/lib/platform'
-import { getHostConnections, refreshHostConnections } from '@/lib/connections-bridge'
+import { readConfig, isTauri } from '@/lib/platform'
+import { getHostConnections, refreshHostConnections, writeHostConnections } from '@/lib/connections-bridge'
+import { secureDelete, secureLoad, secureStore, serverTokenKey } from '@/lib/secrets'
 
 export async function loadAppearanceFromConfig(): Promise<void> {
   try {
@@ -27,6 +28,62 @@ export async function loadAppearanceFromConfig(): Promise<void> {
 }
 
 // ─── Server Config ────────────────────────────────────────────────────────────
+
+// ── Secrets and host write-through ──────────────────────────────────────────
+//
+// The desktop shell keeps bearer tokens in the OS keychain and strips them
+// from the persisted state; a browser has no keychain, so its persisted
+// state keeps holding them (unchanged behaviour). Wherever a writable host
+// exists — the Tauri shell, or `zem-web` for a browser on its own machine —
+// written through to connections.json so the CLI reads the same address
+// book. Tokens never go into that file: credentials stay client-side, and
+// the CLI pairs for its own.
+
+function persistServerToken(id: string, token: string | undefined): void {
+  if (!isTauri()) return
+  const stored = token ? secureStore(serverTokenKey(id), token) : secureDelete(serverTokenKey(id))
+  stored.catch((error) => {
+    console.warn('[connections] could not persist a token in the keychain:', error)
+  })
+}
+
+function writeThrough(): void {
+  const { servers, activeServerId } = useConnectionStore.getState()
+  writeHostConnections(servers, activeServerId).catch((error) => {
+    console.warn('[connections] could not write connections to the host:', error)
+  })
+}
+
+/** Put keychain tokens back into the store after rehydration. */
+async function restoreSecureTokens(): Promise<void> {
+  if (!isTauri()) return
+  const { servers } = useConnectionStore.getState()
+  const found = new Map<string, string>()
+  await Promise.all(
+    servers.map(async (server) => {
+      if (server.token) return
+      try {
+        const token = await secureLoad(serverTokenKey(server.id))
+        if (token) found.set(server.id, token)
+      } catch (error) {
+        console.warn('[connections] could not read a token from the keychain:', error)
+      }
+    }),
+  )
+  if (found.size === 0) return
+  useConnectionStore.setState((state) => ({
+    servers: state.servers.map((server) =>
+      found.has(server.id) ? { ...server, token: found.get(server.id) } : server,
+    ),
+  }))
+  // The focused server's credentials were registered without the token the
+  // store had none of yet — register again now that it is back.
+  const activeId = useConnectionStore.getState().activeServerId
+  const active = activeId == null ? null : useConnectionStore.getState().servers.find((s) => s.id === activeId)
+  if (active && found.has(active.id)) {
+    registerServerCredentials(active.id, active.address, { token: active.token, uuid: active.uuid })
+  }
+}
 
 export interface ServerConfig {
   id: string
@@ -108,6 +165,8 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
           servers: [...state.servers, newServer],
           activeServerId: state.activeServerId ?? id,
         }))
+        persistServerToken(id, newServer.token)
+        writeThrough()
         return id
       },
 
@@ -115,10 +174,15 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         set((state) => ({
           servers: state.servers.map((s) => (s.id === id ? { ...s, ...updates } : s)),
         }))
+        if ('token' in updates) {
+          persistServerToken(id, useConnectionStore.getState().servers.find((s) => s.id === id)?.token)
+        }
+        if ('name' in updates || 'address' in updates) writeThrough()
       },
 
       removeServer: (id) => {
         unregisterServerCredentials(id)
+        persistServerToken(id, undefined)
         set((state) => {
           const servers = state.servers.filter((s) => s.id !== id)
           const connectedServerIds = state.connectedServerIds.filter((x) => x !== id)
@@ -131,6 +195,9 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
                 : state.activeServerId,
           }
         })
+        // Without this the host still lists the server, and the next import
+        // brings it back.
+        writeThrough()
       },
 
       setActiveServer: (id) => {
@@ -151,6 +218,7 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
             setCurrentUserUuid(server.uuid)
           }
         }
+        writeThrough()
       },
 
       getActiveServer: () => {
@@ -203,14 +271,19 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
     {
       name: 'zem-connection',
       partialize: (state) => ({
-        servers: state.servers,
+        // Bearer tokens never touch the desktop's persisted state — the OS
+        // keychain holds them, and restoreSecureTokens puts them back. A
+        // browser has no keychain, so its persisted state keeps them.
+        servers: state.servers.map((s) => (isTauri() && s.token ? { ...s, token: undefined } : s)),
         activeServerId: state.activeServerId,
       }),
       onRehydrateStorage: () => () => {
         // The host bridge is the source of truth — re-import after
         // rehydration so injected servers always win over persisted state
-        // (which may be stale/empty from earlier sessions).
+        // (which may be stale/empty from earlier sessions). Keychain tokens
+        // go back after the import, which may have replaced the list.
         importHostConnections()
+        void restoreSecureTokens()
       },
     }
   )
@@ -358,23 +431,65 @@ function importHostConnections(): void {
   if (!imported) return
 
   const store = useConnectionStore.getState()
-  // Only update when the list actually changed — avoids re-render loops when
-  // health checks re-sync on an unchanged connections.json.
+  const importedNames = new Set(imported.servers.map((s) => s.name))
+
+  // Local entries the client created are never written to the host — the
+  // server seeds its own — so they must survive an import that does not
+  // mention them. A remote entry the host no longer lists was deleted there,
+  // and has to go.
+  const preserved = store.servers.filter((s) => s.isLocal && !importedNames.has(s.name))
+  const preservedIds = new Set(preserved.map((s) => s.id))
+  const hostBacked = store.servers.filter((s) => !preservedIds.has(s.id))
+
+  // Compare on what both sides agree on — name and address. Ids cannot be
+  // compared: the host file keys servers by name and the client by a random
+  // UUID, so an id comparison reports "changed" on every poll.
   const same =
-    store.servers.length === imported.servers.length &&
-    store.servers.every((s) => {
-      const match = imported.servers.find((m) => m.id === s.id)
+    hostBacked.length === imported.servers.length &&
+    hostBacked.every((s) => {
+      const match = imported.servers.find((m) => m.name === s.name)
       return match !== undefined && match.address === s.address
     })
   if (same) return
 
-  const currentId = store.activeServerId
-  const activeServerId =
-    currentId && imported.servers.some((s) => s.id === currentId)
-      ? currentId
-      : imported.focusedId
+  // The host owns which servers exist and where they are; the client owns the
+  // identity and the credentials it holds for them.
+  const knownByName = new Map(store.servers.map((s) => [s.name, s]))
+  const merged = imported.servers.map((server) => {
+    const prior = knownByName.get(server.name)
+    if (!prior) return server
+    return {
+      ...server,
+      // Ids are random for servers the client added and the keychain is keyed
+      // by them, so a write-through round trip must not churn them.
+      id: prior.id,
+      uuid: prior.uuid,
+      // Tokens are never written to connections.json, so the host's copy is
+      // empty by design: keep the credential the client already holds rather
+      // than replacing it with nothing.
+      token: prior.token ?? server.token,
+      transport: prior.transport,
+      connected: prior.connected,
+      lastConnected: prior.lastConnected,
+    }
+  })
+  const servers = [...merged, ...preserved]
 
-  useConnectionStore.setState({ servers: imported.servers, activeServerId })
+  // `focusedId` is a name, not an id. Resolving it against the merged list is
+  // what keeps the store from pointing at an id no server has.
+  const currentId = store.activeServerId
+  const focused = servers.find((s) => s.name === imported.focusedId)
+  const activeServerId =
+    currentId && servers.some((s) => s.id === currentId)
+      ? currentId
+      : focused?.id ?? servers[0]?.id ?? null
+
+  const ids = new Set(servers.map((s) => s.id))
+  useConnectionStore.setState({
+    servers,
+    activeServerId,
+    connectedServerIds: store.connectedServerIds.filter((id) => ids.has(id)),
+  })
   console.info(`[connections] imported ${imported.servers.length} server(s) from host bridge`)
 }
 
@@ -397,4 +512,5 @@ export async function syncConnectionsFromHost(): Promise<void> {
 //      state exists and rehydration would otherwise clobber the import.
 if (typeof window !== 'undefined' && window.__zemConnections) {
   importHostConnections()
+  void restoreSecureTokens()
 }

@@ -20,6 +20,7 @@ import {
   type HostNotificationPermission,
 } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
+import { ServerStep } from '@/components/onboarding-server-step'
 import {
   Icon,
   Button,
@@ -36,6 +37,10 @@ const STEPS = [
   {
     title: 'Welcome',
     description: 'A few quick choices to make Zem your own.',
+  },
+  {
+    title: 'Server',
+    description: 'Connect to a Zem server — local on this machine, or remote.',
   },
   {
     title: 'Keybindings',
@@ -183,7 +188,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [permission, setPermission] = useState<HostNotificationPermission | null>(null)
 
   useEffect(() => {
-    if (step !== 3) return
+    if (step !== 4) return
     let cancelled = false
     void getHostNotificationPermission().then(next => {
       if (!cancelled) setPermission(next)
@@ -256,7 +261,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     <div className="flex h-[var(--app-vh)] w-full items-start overflow-y-auto bg-background px-3 pb-8 pt-[calc(var(--app-vh)*0.2)] text-foreground sm:px-8">
       <section aria-label="Set up Zem" className="mx-auto w-full max-w-2xl shrink-0 rounded-2xl border border-border bg-card">
         <header className="px-5 py-5 sm:px-8 sm:py-6">
-          <ol aria-label="Setup progress" className="grid grid-cols-5 gap-2">
+          <ol aria-label="Setup progress" className="grid grid-cols-6 gap-2">
             {STEPS.map((item, i) => (
               <li key={item.title} aria-current={i === step ? 'step' : undefined}>
                 <div className={cn('mb-2 h-1 rounded-full transition-colors', i <= step ? 'bg-foreground' : 'bg-muted')} />
@@ -287,7 +292,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </div>
               )}
 
-              {step === 4 && (
+              {step === 1 && <ServerStep />}
+
+              {step === 5 && (
                 <>
                   <ExtensionStatus />
                   <p className="text-xs text-muted-foreground">
@@ -297,7 +304,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </>
               )}
 
-              {step === 1 && (
+              {step === 2 && (
                 <>
                   <div className="grid gap-2 sm:grid-cols-3">
                     {PRESET_OPTIONS.map(option => (
@@ -368,7 +375,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </>
               )}
 
-              {step === 2 && (
+              {step === 3 && (
                 <>
                   <div className="grid grid-cols-3 gap-2" aria-label="Appearance mode">
                     {(['dark', 'light', 'system'] as const).map(mode => (
@@ -393,7 +400,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </>
               )}
 
-              {step === 3 && (
+              {step === 4 && (
                 <>
                   <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
                     <div className="flex items-center gap-3">

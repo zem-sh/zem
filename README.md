@@ -1,6 +1,6 @@
 # Zem
 
-Zem is split into a headless Rust server (`crates/zem`) and a React web client (`apps/web`). The Tauri desktop app is in `apps/app` and bundles the server as a sidecar.
+Zem is split into a headless Rust server (`crates/zem`) and a React web client (`apps/web`). The Tauri desktop app (`apps/app`) and the web client are client-only: they never bundle the server. The desktop app detects a local `zem` server and manages it (start/stop/restart) when one is installed, and otherwise connects to a remote server. The browser build is served by `zem-web` (`crates/zem-web`), which also answers the host duties a browser cannot do itself — config, connections, pane bundles, and local server detection and control — for a browser on its own machine, and connects to remote servers directly.
 
 ## Production builds
 

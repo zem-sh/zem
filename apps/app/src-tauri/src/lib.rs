@@ -7,6 +7,7 @@ mod extension_install;
 mod extensions;
 mod file_ops;
 mod server;
+mod secrets;
 mod tray;
 
 use config::*;
@@ -55,6 +56,10 @@ pub fn run() {
             read_config,
             write_config,
             read_connections,
+            write_connections,
+            secrets::secure_get,
+            secrets::secure_put,
+            secrets::secure_delete,
             desktop::desktop_settings,
             desktop::set_autostart,
             desktop::set_tray_visible,
@@ -64,6 +69,7 @@ pub fn run() {
             desktop::server_restart,
             desktop::open_server_log,
             desktop::open_server_dir,
+            desktop::detect_local_server,
             install_core_extension,
             install_extension,
             uninstall_extension,

@@ -167,8 +167,8 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          # Windows ships no sidecar: tauri.windows.conf.json drops externalBin.
-          # The MSI (WiX) bundler rejects non-numeric pre-release identifiers,
+          # Windows is client-only: no server is bundled. The MSI (WiX)
+          # bundler rejects non-numeric pre-release identifiers,
           # so nightlies ship the NSIS installer only; stable tags keep both.
           bundles_arg=()
           if [[ "$VERSION" == *-* ]]; then

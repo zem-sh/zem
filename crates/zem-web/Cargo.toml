@@ -1,0 +1,35 @@
+[package]
+name = "zem-web"
+version = "0.0.2-alpha"
+edition = "2021"
+description = "Local host duties for the Zem clients: server detection, extension install, config, connections and server lifecycle"
+license = "MIT"
+repository = "https://github.com/zem-sh/zem"
+homepage = "https://github.com/zem-sh/zem"
+keywords = ["zem", "host", "localhost"]
+categories = ["development-tools"]
+
+[features]
+default = ["serve"]
+# The HTTP surface. Embedders that only want the library turn this off: the
+# desktop shell depends on `zem-web` with `default-features = false`, so it
+# never pulls a web server into the app.
+serve = ["dep:axum", "dep:clap", "dep:tokio"]
+
+[[bin]]
+name = "zem-web"
+path = "src/main.rs"
+required-features = ["serve"]
+
+[dependencies]
+dirs = "6"
+reqwest = { workspace = true, features = ["blocking"] }
+semver = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

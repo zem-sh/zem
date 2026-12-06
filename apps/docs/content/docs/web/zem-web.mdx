@@ -1,0 +1,94 @@
+---
+title: Zem Web host
+description: zem-web — serves the web client and the host duties a browser cannot do by itself.
+icon: Cable
+---
+
+**zem-web** serves the Zem web client and, on the same origin, the few things a
+browser cannot do by itself: read and write this machine's config and
+connections, serve pane extension bundles, and detect, start and stop a local
+Zem server. The desktop app does all of this through its own Tauri APIs; a page
+in a browser tab cannot, so it asks the host that served it.
+
+It is a separate binary from the `zem` server, installed separately, and nothing
+depends on a Zem server existing on the machine.
+
+## Install and run
+
+Download the `zem-web-<platform>` binary from a [server
+release](https://github.com/zem-sh/zem/releases) (`server-v*` tags and the
+nightly channel), put it on your `PATH` (for example `~/.local/bin`), and run:
+
+```sh
+zem-web
+```
+
+It binds `127.0.0.1:50052` and serves the app there. `--port` changes the port,
+`--web-root <dir>` serves a front-end build from disk instead of the one
+embedded in the binary, and `--host` widens the bind.
+
+A release binary has the front end embedded. A binary compiled without
+`apps/web/dist` present says so at startup and needs `--web-root`.
+
+## Two ways to run it
+
+**On your own machine.** Open `http://127.0.0.1:50052`. The page and the host
+surface share an origin and the host sees a loopback peer, so everything works:
+settings and connections live in `~/.config/zem` and `~/.zem`, panes load
+bundles from `~/.zem/extensions`, and a local server can be detected, started
+and stopped. A local server needs no credential — it treats a loopback peer as
+the owner.
+
+**On a server, for browsers elsewhere.** `zem-web --host 0.0.0.0`, usually
+behind your own TLS terminator. A browser on another machine gets the app and
+its pane bundles, and connects to a Zem server by address with a pairing code,
+exactly as it would to any remote server. It cannot read or write this
+machine's config, install extensions, or start and stop a server — those are
+answered for loopback peers only.
+
+## What the host answers
+
+| Route | Loopback peer | Any other peer |
+| --- | --- | --- |
+| `/`, front-end assets | yes | yes |
+| `GET /host/extensions/<id>/…` | yes | yes |
+| `GET /host/detect` | yes | 403 |
+| `GET`/`PUT /host/config`, `/host/connections` | yes | 403 |
+| `POST /host/server/{start,stop,restart}` | yes | 403 |
+| `POST /host/extensions/{install,uninstall}` | yes | 403 |
+
+The client learns which it is from one same-origin request to `/host/detect`:
+`200` means the host surface is available, `403` means this browser is
+elsewhere, and anything else means the page was not served by `zem-web` at all
+— in which case settings and connections stay in browser storage and panes load
+bundles from whatever the static host serves.
+
+## Security model
+
+- **Peer address is the credential.** There is no token and no pairing step:
+  the socket decides. Everything under `/host/` except the pane bundles is
+  answered for loopback peers only.
+- **Mutations must come from this page.** A `POST` or `PUT` must carry no
+  `Origin` (not a browser), this server's own origin, or a loopback origin.
+  Anything else is refused, which is what stops a foreign page from driving a
+  loopback host with a form post.
+- **No cross-origin grants.** The host sends no CORS headers, because the page
+  it serves is same-origin with the host surface. The only cross-origin hop is
+  the page calling the `zem` server, which the server's own loopback-origin
+  exemption already allows.
+- **No paths from the client.** Start, stop and restart take no path, PID or
+  argument list: the host resolves the `zem` binary and signals only the PID in
+  `~/.zem/server.pid`.
+- **Path traversal refused.** Bundles are served from `~/.zem/extensions` with
+  `..` segments rejected; a refused path and a missing file answer the same way.
+
+## Installing a Zem server
+
+There is no installer. `zem-web` does not download or place a binary, and the
+releases publish no checksums to verify one against — so the client shows the
+manual path rather than a button that cannot work.
+
+Download `zem-server-<platform>` from the [releases
+page](https://github.com/zem-sh/zem/releases) — macOS arm64, Linux amd64 and
+Linux arm64 are published — make it executable on your `PATH` as `zem`, then run
+`zem server start`.

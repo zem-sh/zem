@@ -8,8 +8,9 @@ name: Release server
 # branch, which may lag behind dev, so nightlies always build the head of
 # `dev`. Release channel: every `server-v*` tag cuts a versioned release (a
 # prerelease when the tag has a hyphen). The build stamps the release version
-# into the crate, so `zem --version` reports the exact build. The release is
-# created only after every build succeeds. There is no Windows server.
+# into the server and web-host crates, so `zem --version` and `zem-web
+# --version` report the exact build. The release is created only after every
+# build succeeds. There is no Windows server.
 on:
   push:
     tags:
@@ -158,12 +159,14 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem/Cargo.toml
-          rm -f crates/zem/Cargo.toml.bak
+          sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem-web/Cargo.toml
+          rm -f crates/zem/Cargo.toml.bak crates/zem-web/Cargo.toml.bak
           cargo update -p zem
+          cargo update -p zem-web
 
-      - run: cargo build --release --locked -p zem
+      - run: cargo build --release --locked -p zem -p zem-web
 
-      - name: Collect server binary
+      - name: Collect server binaries
         shell: bash
         run: |
           set -euo pipefail
@@ -173,6 +176,11 @@ jobs:
             exit 1
           fi
           cp target/release/zem "release-assets/zem-server-${{ matrix.asset }}"
+          if [ ! -f target/release/zem-web ]; then
+            echo "::error::Web host binary was not produced"
+            exit 1
+          fi
+          cp target/release/zem-web "release-assets/zem-web-${{ matrix.asset }}"
 
       - uses: actions/upload-artifact@v6
         with:

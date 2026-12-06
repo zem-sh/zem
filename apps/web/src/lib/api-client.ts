@@ -106,7 +106,8 @@ export function getCurrentUserUuid(): string {
  * recognises by the socket it came from.
  */
 export function authHeaders(serverId?: string | null): Record<string, string> {
-  const token = resolveCredentials(serverId)?.token
+  const creds = resolveCredentials(serverId)
+  const token = creds?.token
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 

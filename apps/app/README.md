@@ -2,7 +2,8 @@
 
 Tauri shell around the web client in `apps/web`. The built bundle (`../web/dist`)
 is embedded into the app, pane extensions are served over `zem-ext://`, and the
-system tray controls the `zem` server.
+system tray manages the local `zem` server when one is installed on the
+machine. The app is client-only: no server binary is bundled.
 
 ## Development
 
@@ -11,10 +12,11 @@ pnpm install
 pnpm app:dev
 ```
 
-`pnpm app:dev` first builds `zem` and stages it as the dev sidecar, so the tray's
-server controls work out of the box. At runtime the CLI is resolved from
-`ZEM_SERVER_BIN`, a `zem` binary next to the app executable, then `zem` on
-`PATH`.
+Server controls in the tray and settings work when a local `zem` server is
+detected: either running (probed via `/api/info` on the loopback) or installed
+(the CLI is resolved from `ZEM_SERVER_BIN`, then `~/.local/bin`, `/usr/local/bin`,
+`/opt/homebrew/bin`, `~/.cargo/bin`, and `PATH`). With nothing local the app is
+remote-only.
 
 ## Production build
 
@@ -24,11 +26,8 @@ pnpm app:bundle
 
 `scripts/build-app.sh` runs the whole pipeline:
 
-1. builds `zem` in release mode and stages it as the sidecar
-   `src-tauri/binaries/zem-<target-triple>` (`scripts/stage-server.sh`); Tauri
-   copies it next to the app executable, where the tray looks for it,
-2. builds the web client through Tauri's `beforeBuildCommand`,
-3. runs `tauri build`.
+1. builds the web client through Tauri's `beforeBuildCommand`,
+2. runs `tauri build`.
 
 Artifacts are written to `target/release/bundle/` (`.app` and `.dmg` on macOS,
 `.msi`/`.exe` on Windows, `.deb`/`.rpm`/`.AppImage` on Linux). Extra arguments
@@ -50,6 +49,6 @@ these are missing.
 
 ## Layout
 
-- `src/` — Tauri commands, extension gateway, server control, addons, tray.
-- `src-tauri/tauri.conf.json` — window, bundle, sidecar and macOS settings.
+- `src/` — Tauri commands, extension gateway, local server detection and control, addons, tray.
+- `src-tauri/tauri.conf.json` — window, bundle and macOS settings.
 - `src-tauri/icons/` — app icon set; `tray.png` is the menu bar icon.

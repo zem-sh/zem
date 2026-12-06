@@ -58,11 +58,11 @@ jobs:
               - "Cargo.toml"
               - "Cargo.lock"
               - "scripts/build-app.sh"
-              - "scripts/stage-server.sh"
               - "scripts/launch-check.sh"
               - "apps/app/src-tauri/tauri.conf.json"
             windows:
               - "apps/app/**"
+              - "crates/**"
               - "Cargo.toml"
               - "Cargo.lock"
               - "apps/app/src-tauri/tauri.conf.json"
@@ -124,9 +124,9 @@ jobs:
       # A bundle can package fine and still not open; run the shipped AppImage.
       - run: bash scripts/launch-check.sh
 
-  # Windows is client-only: the app must compile without any server code, and
-  # the sidecar is not bundled there. This catches Windows-only breakage that
-  # the Linux desktop build cannot see.
+  # Windows is client-only: the server crate is Unix-only (daemonize, libc),
+  # so the app must compile without any server code. This catches
+  # Windows-only breakage that the Linux desktop build cannot see.
   windows-client:
     name: Windows client compile
     needs: changes

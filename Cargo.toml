@@ -4,6 +4,7 @@ members = [
     "crates/zem",
     "crates/zem-addon-protocol",
     "crates/zem-addon-sdk",
+    "crates/zem-web",
     "apps/app/src-tauri",
 ]
 

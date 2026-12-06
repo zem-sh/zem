@@ -17,13 +17,25 @@ import { needsOnboarding } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 import { useConnectionStore } from '@/store/connection-store';
+import { ServerDialog } from '@/components/dialog/server-dialog';
+import { Button } from '@zem-sh/ui';
 import { ContextMenu } from '@/components/context-menu'
 
 export function RootLayout() {
   const zen = useZenModeStore(s => s.zen)
   const activeServerId = useConnectionStore(s => s.activeServerId)
+  const connectedServerIds = useConnectionStore(s => s.connectedServerIds)
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
+  const [serverDialogOpen, setServerDialogOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding())
+
+  // The workspace only makes sense against a server that answered. A selected
+  // id is not enough: an imported entry can point at a server that is not
+  // running, and that belongs on "Connect to a Zem server" rather than an
+  // empty workspace with a failure toast. ServerLoader connects before it
+  // renders children, so this cannot flash — and a websocket hiccup does not
+  // flip it, because reconnection goes through `reconnecting`, not `disconnect`.
+  const hasConnection = activeServerId != null && connectedServerIds.includes(activeServerId)
 
   // The palette can reopen the tour after it has been completed.
   useEffect(() => {
@@ -74,18 +86,15 @@ export function RootLayout() {
     <div className='relative w-full flex h-[var(--app-vh)] backdrop-blur-sm overflow-hidden'>
       {!zen && <AppSidebar />}
       <div className="relative z-30 flex-1 min-w-0 h-full">
-        {activeServerId ? (
+        {hasConnection ? (
           <Index />
         ) : (
-          <div className="flex flex-col h-full bg-secondary border-l border-border pl-2">
-            <div className="flex flex-1 min-h-0 mt-2 items-center justify-center rounded-lg">
-              <img src="/icon-512.png" alt="Zem" className="h-24 w-24 opacity-40 select-none" draggable={false} />
-            </div>
-          </div>
+          <NoServerConnected onAddServer={() => setServerDialogOpen(true)} />
         )}
       </div>
       <CommandPalette />
       <SettingsDialog />
+      <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
       <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} />
       <Overview />
       <ConfirmDialog />
@@ -95,6 +104,22 @@ export function RootLayout() {
       <PendingSequenceIndicator />
       <FlashMode />
       <CoreMissingNotice />
+    </div>
+  )
+}
+
+/** Shown instead of the workspace while no server is connected. */
+function NoServerConnected({ onAddServer }: { onAddServer: () => void }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-secondary border-l border-border px-6 text-center">
+      <img src="/icon-512.png" alt="Zem" className="h-16 w-16 opacity-40 select-none" draggable={false} />
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight">Connect to a Zem server</h2>
+        <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+          Zem is a client — it needs a server, local on this machine or somewhere on your network.
+        </p>
+      </div>
+      <Button onClick={onAddServer}>Add a server</Button>
     </div>
   )
 }

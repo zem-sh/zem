@@ -12,6 +12,7 @@
 
 import type { ServerConfig } from '@/store/connection-store'
 import { isTauri } from './platform'
+import { isHostLocal } from './host'
 
 interface HostServerEntry {
   name: string
@@ -78,7 +79,7 @@ export function getHostConnections(): {
 /**
  * Re-read connections.json from the host and update the bridge:
  *  - Tauri: invokes the `read_connections` command (reads ~/.zem/connections.json)
- *  - Web (dev): fetches /__zem/connections served by the Vite plugin
+ *  - this machine's host: GETs its connections endpoint
  *  - Fallback: keep the bridge data injected at page load
  */
 export async function refreshHostConnections(): Promise<HostConnections | null> {
@@ -91,12 +92,14 @@ export async function refreshHostConnections(): Promise<HostConnections | null> 
     } catch (e) {
       console.warn('[connections] failed to read from Tauri:', e)
     }
-  } else {
+  } else if (isHostLocal()) {
     try {
-      const res = await fetch('/__zem/connections', { cache: 'no-store' })
+      const res = await fetch('/host/connections', { cache: 'no-store' })
+      // 404 is the normal answer before any server has written the file.
       if (res.ok) raw = await res.text()
+      else if (res.status !== 404) console.warn(`[connections] this machine's host answered ${res.status}`)
     } catch (e) {
-      console.warn('[connections] failed to fetch /__zem/connections:', e)
+      console.warn("[connections] failed to read from this machine's host:", e)
     }
   }
 
@@ -111,4 +114,54 @@ export async function refreshHostConnections(): Promise<HostConnections | null> 
   }
 
   return window.__zemConnections ?? null
+}
+
+/**
+ * Write the client's server list through to the host, so the CLI and the
+ * desktop shell read the same address book in ~/.zem/connections.json.
+ *
+ * Only non-local servers are written — the local entry is the server's own
+ * business (it seeds it on first boot) — and tokens are never written:
+ * credentials stay client-side (OS keychain on desktop, web storage in a
+ * browser), and the CLI pairs for its own. Entries the client doesn't know
+ * (added by the CLI meanwhile) are preserved untouched.
+ *
+ * No-op where there is nothing to write through to: a browser that is not on
+ * this machine's host keeps its list in web storage alone.
+ */
+export async function writeHostConnections(
+  servers: ServerConfig[],
+  activeServerId: string | null,
+): Promise<void> {
+  const raw = await refreshHostConnections()
+  const base: HostConnections = raw ?? { focused: null, servers: [] }
+
+  const mine = servers
+    .filter((s) => !s.isLocal)
+    .map((s) => ({ name: s.name, address: cliAddress(s.address) }))
+  const untouched = (base.servers ?? []).filter((entry) => !mine.some((m) => m.name === entry.name))
+  const active = activeServerId == null ? null : servers.find((s) => s.id === activeServerId) ?? null
+  const file = {
+    focused: active && !active.isLocal ? active.name : (base.focused ?? null),
+    servers: [...untouched, ...mine],
+  }
+
+  if (isTauri()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('write_connections', { data: JSON.stringify(file) })
+    return
+  }
+
+  if (!isHostLocal()) return
+  const res = await fetch('/host/connections', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(file),
+  })
+  if (!res.ok) console.warn(`[connections] this machine's host refused the write (${res.status})`)
+}
+
+/** connections.json keeps the CLI's host:port form for loopback addresses. */
+function cliAddress(address: string): string {
+  return address.replace(/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(?=:\d)/i, '')
 }

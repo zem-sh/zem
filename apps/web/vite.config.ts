@@ -2,32 +2,21 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path"
 import { homedir } from 'node:os'
-import { readFileSync } from 'node:fs'
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { connectionsInjectPlugin } from './src/lib/vite-connections-plugin'
-import { extensionsGatewayPlugin } from './src/lib/vite-extensions-plugin'
 import { isSharedExternal, SHARED_SPECS } from '../../scripts/shared-runtime.mjs'
 
 const __dirname_var = path.dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = path.resolve(__dirname_var, '..', '..')
-
-// The dev host installs the core extension from the release matching this
-// client's major version (same rule as the server/desktop installers).
-const zemMajor = Number.parseInt(
-  JSON.parse(readFileSync(path.join(__dirname_var, 'package.json'), 'utf8')).version,
-  10,
-) || 0
-
-// Core extension bundles live in ~/.zem/extensions (installed by the host from
-// github.com/zem-sh/base). The dev gateway plugin serves that dir under
-// /__zem/extensions/*, delegating JS to Vite's /@fs transform; the shared-runtime
-// plugin below redirects the bundle's bare externals to the app's own instances,
-// so pane and app share one React, one paneRegistry, and the bundle adds no new
-// deps for the optimizer to discover.
-const extensionsDir = path.join(homedir(), '.zem', 'extensions')
 const APP_MAIN = path.resolve(__dirname, 'src/main.tsx')
+
+// Pane bundles live in ~/.zem/extensions, installed there by the host from
+// github.com/zem-sh/base. In dev they are served through Vite's own transform so
+// a pane shares the app's React and paneRegistry; a bundle served raw would
+// resolve `react` through the import map in index.html instead — a second React,
+// and "Invalid hook call" from every pane hook.
+const extensionsDir = path.join(homedir(), '.zem', 'extensions')
 
 /** Resolves host-provided shared packages (react, codemirror, zustand, …) from
  *  the app root so pane bundles share the exact modules the app uses. */
@@ -41,16 +30,40 @@ function sharedRuntimePlugin(): Plugin {
   }
 }
 
-
+/** Rewrites `GET /host/extensions/…` to Vite's /@fs transform for the installed
+ *  bundle, so a pane shares the app's React and paneRegistry in dev. */
+function extensionTransformPlugin(): Plugin {
+  const root = path.resolve(extensionsDir)
+  const PREFIX = '/host/extensions'
+  return {
+    name: 'zem:extension-transform',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+        const [pathname, query] = (req.url ?? '').split('?')
+        if (pathname !== PREFIX && !pathname.startsWith(`${PREFIX}/`)) return next()
+        const target = path.resolve(root, `.${decodeURIComponent(pathname.slice(PREFIX.length))}`)
+        // Never serve outside the extensions directory.
+        if (target !== root && !target.startsWith(root + path.sep)) {
+          res.statusCode = 403
+          res.end('Forbidden')
+          return
+        }
+        req.url = `/@fs${target}${query ? `?${query}` : ''}`
+        next()
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    connectionsInjectPlugin(),
-    extensionsGatewayPlugin(extensionsDir, zemMajor),
     sharedRuntimePlugin(),
+    extensionTransformPlugin(),
   ],
   resolve: {
     alias: {
@@ -95,6 +108,16 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    // The zem-web host answers /host/* in dev — detection, config, connections,
+    // server control and extension install/uninstall. Pane bundles under
+    // /host/extensions are rewritten by extensionTransformPlugin above, before
+    // this proxy sees them.
+    proxy: {
+      '/host': {
+        target: 'http://127.0.0.1:50052',
+        changeOrigin: true,
+      },
+    },
     fs: {
       allow: [workspaceRoot, extensionsDir],
     },

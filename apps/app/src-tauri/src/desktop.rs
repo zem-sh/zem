@@ -165,9 +165,28 @@ pub fn set_traffic_lights_visible(app: AppHandle, visible: bool) -> Result<Deskt
 // Server control can block (stop waits for a graceful shutdown), so these run
 // off the main thread.
 #[tauri::command(async)]
-pub fn server_start() -> ServerState {
-    server::start();
-    server_state()
+pub fn server_start() -> Result<ServerState, String> {
+    // Nothing is bundled: without an installed `zem` there is nothing to
+    // start, and that is an answer the UI shows, not a silent failure.
+    #[cfg(target_os = "windows")]
+    {
+        let _ = server::start;
+        Err("Local server control is not supported on Windows".to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if server_command_missing() {
+            return Err("No zem server is installed on this machine".to_string());
+        }
+        server::start();
+        Ok(server_state())
+    }
+}
+
+/// Whether the `zem` binary can be resolved at all (no HTTP probing).
+#[cfg(not(target_os = "windows"))]
+fn server_command_missing() -> bool {
+    zem_web::detect::resolve_binary(&zem_web::detect::DetectOptions::from_env()).is_none()
 }
 
 #[tauri::command(async)]
@@ -190,4 +209,11 @@ pub fn open_server_log() -> Result<(), String> {
 #[tauri::command]
 pub fn open_server_dir() -> Result<(), String> {
     opener::open(server::data_dir()).map_err(|error| error.to_string())
+}
+
+/// What is on this machine (running / installed-but-stopped / absent). The
+/// probe can block for up to two timeouts, so this runs off the main thread.
+#[tauri::command(async)]
+pub fn detect_local_server() -> zem_web::detect::LocalServer {
+    zem_web::detect(&zem_web::detect::DetectOptions::from_env())
 }

@@ -1,9 +1,11 @@
-//! Zem server process control for the tray menu.
+//! Zem server process control for the tray menu and Settings.
 //!
 //! The desktop app does not host the server itself: it drives the `zem` CLI
-//! (`zem server start --dir ~/.zem`) and reads the PID/info files the server
-//! writes, exactly like the CLI does. Windows is client-only: there is no
-//! local server, the sidecar is not bundled, and these controls are inert.
+//! the user installed (`zem server start --dir ~/.zem`) and reads the PID/info
+//! files the server writes, exactly like the CLI does. Nothing is bundled —
+//! when no `zem` binary is installed the controls report that instead of
+//! failing silently. Windows is client-only: there is no local server and
+//! these controls are inert.
 
 use std::path::PathBuf;
 #[cfg(not(target_os = "windows"))]
@@ -77,7 +79,11 @@ pub fn start() {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let spawned = server_command()
+        let Some(mut command) = server_command() else {
+            eprintln!("No zem server is installed on this machine; install it to manage a local server.");
+            return;
+        };
+        let spawned = command
             .args(["server", "start", "--dir"])
             .arg(data_dir())
             .stdin(Stdio::null())
@@ -139,20 +145,10 @@ fn signal(pid: u32, signal: i32) {
     }
 }
 
-/// Resolve the `zem` CLI: `ZEM_SERVER_BIN`, a sibling of the app binary, or
-/// `zem` from `PATH`.
+/// Resolve the `zem` CLI through the shared detection logic: `ZEM_SERVER_BIN`,
+/// then the known install locations, then `PATH`. Nothing is bundled with the
+/// app, so a missing binary is a normal state the UI reports.
 #[cfg(not(target_os = "windows"))]
-fn server_command() -> Command {
-    if let Ok(path) = std::env::var("ZEM_SERVER_BIN") {
-        return Command::new(path);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let sibling = dir.join("zem");
-            if sibling.exists() {
-                return Command::new(sibling);
-            }
-        }
-    }
-    Command::new("zem")
+fn server_command() -> Option<Command> {
+    zem_web::detect::resolve_binary(&zem_web::detect::DetectOptions::from_env()).map(Command::new)
 }

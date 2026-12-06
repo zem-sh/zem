@@ -1,5 +1,6 @@
 import { getExtensionsInstallUrl, getExtensionsUninstallUrl } from './extensions-bridge'
 import { CORE_REPOSITORY } from './core-extension'
+import { isHostLocal } from './host'
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -25,10 +26,25 @@ export function initWindowDrag(): void {
   })
 }
 
+/**
+ * Read and write settings.
+ *
+ * On desktop this is IPC. In a browser it goes through this machine's host
+ * when the page was served by one and this peer is loopback — reads and writes
+ * then both land in `~/.config/zem/config.json`, so they cannot drift. From
+ * another machine, or with no host at all, settings stay in web storage.
+ */
 export async function readConfig(): Promise<string | null> {
   if (isTauri()) {
     const { invoke } = await import('@tauri-apps/api/core')
     return invoke<string>('read_config')
+  }
+  if (isHostLocal()) {
+    const res = await fetch('/host/config', { cache: 'no-store' })
+    // No file yet is the same empty answer the desktop shell gives.
+    if (res.status === 404) return ''
+    if (!res.ok) throw new Error(`Reading the config from this machine's host failed (${res.status})`)
+    return await res.text()
   }
   return localStorage.getItem('zem-config')
 }
@@ -37,6 +53,18 @@ export async function writeConfig(data: string): Promise<void> {
   if (isTauri()) {
     const { invoke } = await import('@tauri-apps/api/core')
     return invoke('write_config', { data })
+  }
+  if (isHostLocal()) {
+    const res = await fetch('/host/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: data,
+    })
+    if (!res.ok) {
+      const message = (await res.text().catch(() => '')).trim()
+      throw new Error(message || `Writing the config to this machine's host failed (${res.status})`)
+    }
+    return
   }
   localStorage.setItem('zem-config', data)
 }
@@ -89,8 +117,8 @@ export function canManageExtensions(): boolean {
 /**
  * Ask the host to install (or update) an extension from a GitHub release into
  * ~/.zem/extensions. The host owns that directory, so the web app never writes
- * it itself. The desktop shell uses IPC; a web host (e.g. the Vite dev server)
- * exposes an install endpoint.
+ * it itself. The desktop shell uses IPC; `zem-web` exposes a same-origin
+ * endpoint, and only for a browser on its own machine.
  */
 export async function installExtensionBundle(source: string, tag?: string): Promise<void> {
   if (isTauri()) {
@@ -105,11 +133,7 @@ export async function installExtensionBundle(source: string, tag?: string): Prom
       'This host cannot install extensions. Place the bundle in ~/.zem/extensions.',
     )
   }
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source, tag }),
-  })
+  const response = await postToHost(url, { source, tag })
   if (!response.ok) {
     const message = (await response.text().catch(() => '')).trim()
     throw new Error(message || `Install failed (${response.status})`)
@@ -130,15 +154,24 @@ export async function uninstallExtensionBundle(extensionId: string): Promise<voi
       `This host cannot uninstall extensions. Remove ~/.zem/extensions/${extensionId} yourself.`,
     )
   }
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: extensionId }),
-  })
+  const response = await postToHost(url, { id: extensionId })
   if (!response.ok) {
     const message = (await response.text().catch(() => '')).trim()
     throw new Error(message || `Uninstall failed (${response.status})`)
   }
+}
+
+/**
+ * POST a JSON body to a host install/uninstall endpoint. Every endpoint the
+ * web app reaches this way is same-origin: `zem-web` serves both the page and
+ * the host surface.
+ */
+async function postToHost(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }
 
 /**

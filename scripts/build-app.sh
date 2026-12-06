@@ -2,9 +2,9 @@
 #
 # Production build for the Zem desktop app.
 #
-# Stages the zem server as a Tauri sidecar, builds the web client through
-# Tauri's beforeBuildCommand hook, and runs `tauri build`. Extra arguments are
-# forwarded to `tauri build`, e.g. `scripts/build-app.sh --no-bundle`.
+# Builds the web client through Tauri's beforeBuildCommand hook and runs
+# `tauri build`. Extra arguments are forwarded to `tauri build`, e.g.
+# `scripts/build-app.sh --no-bundle`.
 #
 # macOS signing and notarization are picked up from the environment:
 #   APPLE_SIGNING_IDENTITY, or APPLE_CERTIFICATE + APPLE_CERTIFICATE_PASSWORD
@@ -27,8 +27,6 @@ if ! pnpm --filter @zem/app exec tauri --version >/dev/null 2>&1; then
   echo "error: the Tauri CLI is not installed; run 'pnpm install' first" >&2
   exit 1
 fi
-
-bash "$ROOT/scripts/stage-server.sh" --release
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   if [[ -z "${APPLE_SIGNING_IDENTITY:-}${APPLE_CERTIFICATE:-}" ]]; then

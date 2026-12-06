@@ -3,5 +3,5 @@
   "title": "Zem Web",
   "description": "The browser client — the tiled workspace, command palette and status bar",
   "icon": "Globe",
-  "pages": ["index"]
+  "pages": ["index", "zem-web"]
 }

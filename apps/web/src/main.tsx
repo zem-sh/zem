@@ -17,6 +17,7 @@ import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/s
 import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
 import { isTauri, initWindowDrag } from './lib/platform'
+import { probeHost } from './lib/host'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -108,7 +109,10 @@ if (!(window as any).__zemReactRoot) {
   // pushed back into pane + app stores once config finishes loading.
   setupConfigSync()
 
-  initConfig().then(() => {
+  // One same-origin request says whether this page is served by `zem-web` and
+  // whether this browser is on its machine. Everything host-backed reads that
+  // answer, so it completes before config is loaded.
+  probeHost().then(() => initConfig()).then(() => {
     // Render the shell immediately. ServerLoader establishes the selected
     // server URL/UUID first, then bootstraps pane descriptors through its
     // onServerReady callback. This avoids calling /api/addon with empty auth

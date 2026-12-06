@@ -42,3 +42,14 @@ export const serverRestart = () => invoke<DesktopServerState>('server_restart')
 export const openServerLog = () => invoke<void>('open_server_log')
 
 export const openServerDir = () => invoke<void>('open_server_dir')
+
+/** JSON shape of `zem_detect::LocalServer`, as the shell returns it. */
+export interface LocalServerState {
+  state: 'running' | 'installed' | 'absent'
+  version?: string
+  host?: string
+  port?: number
+  binary_path?: string
+}
+
+export const detectLocalServer = () => invoke<LocalServerState>('detect_local_server')
