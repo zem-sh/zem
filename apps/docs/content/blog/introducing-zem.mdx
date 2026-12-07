@@ -1,13 +1,13 @@
 ---
 title: Introducing Zem
-description: A headless remote workspace management system — terminal, explorer, version control, notes and more in one tiled interface, served from a single Rust server.
+description: A headless remote terminal host — terminal, explorer, version control, notes and more in one tiled interface, served from a single Rust server.
 author: Zem Team
 date: 2026-08-01
 ---
 
-Zem is a remote workspace management system for developers, nerds, and anyone who wants a
+Zem is a headless terminal host for developers, nerds, and anyone who wants a
 configurable, extendable place to work. Everything lives in a clean hierarchy —
-**workspaces → sessions → tabs → panes** — and all of it runs on a single headless Rust server.
+**sessions → tabs → panes** — and all of it runs on a single headless Rust server.
 
 ## One server, any client
 
@@ -19,13 +19,11 @@ connect from anywhere:
 zem server start
 ```
 
-That's it. The server listens on `127.0.0.1:50051`, creates a default workspace and session,
-and is ready for any client to connect.
+That's it. The server listens on `127.0.0.1:50051`, creates a default `local` admin identity and
+a `local` connection, and is ready for any client to connect.
 
-## The workspace
+## The hierarchy
 
-- **Workspaces** — multi-user shared environments with a base directory, focus tracking and
-  lock/unlock.
 - **Sessions** — working directories with auto-resolved CWD, icons, pinning and per-session
   environments.
 - **Tabs** — named, pinned layouts within a session, each with its own layout engine.

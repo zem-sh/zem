@@ -1,20 +1,23 @@
 ---
 title: Presets
-description: Save any workspace, session, tab or pane selection as a shareable TOML preset.
+description: Save any session, tab or pane selection as a shareable TOML preset.
 icon: Bookmark
 ---
 
-**Presets** capture a workspace, session, tab or pane selection as a TOML file that can be
+**Presets** capture a session, tab or pane selection as a TOML file that can be
 reloaded anywhere — panes, layout, environments, variables and tasks included.
 
 ## Saving
 
+The preset name is positional. Pass at least one of `--session`, `--tab` or `--pane`; each flag
+can be repeated to include several.
+
 ```bash
-# save any workspace, session, tab or pane selection (by name)
-zem preset save --name my-dev-env --workspace my-app
-zem preset save --name frontend --session my-app
-zem preset save --name my-tab --tab "dev"
-zem preset save --name pty-setup --pane "pty-1"
+# save a session, a tab or a pane selection (by name)
+zem preset save my-dev-env --session my-app
+zem preset save frontend --session my-app --session my-api
+zem preset save my-tab --tab "dev"
+zem preset save pty-setup --pane "pty-1"
 ```
 
 ## Loading
@@ -34,6 +37,10 @@ zem preset import ./dev-env.toml
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/preset` | List presets |
-| `POST` | `/api/preset/save` | Save a preset |
+| `POST` | `/api/preset` | Create a preset from raw content |
+| `POST` | `/api/preset/save` | Save a preset from a `session`, `tab` or `pane` selection |
 | `POST` | `/api/preset/load` | Load a preset |
 | `DELETE` | `/api/preset/{name}` | Delete a preset |
+
+`POST /api/preset/save` takes `{ "name": "...", "kind": "session" | "tab" | "pane", "ids": [...] }`.
+Loading a preset creates a new session and responds with its `session_id`.

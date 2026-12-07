@@ -1,6 +1,6 @@
 ---
 title: Zem Web
-description: The browser client — the tiled workspace, command palette and status bar.
+description: The browser client — tiled panes, command palette and status bar.
 icon: Globe
 ---
 
@@ -30,10 +30,10 @@ browser loading the client from an address the server does not already accept ne
 ZEM_ALLOWED_ORIGINS=https://app.zem.sh zem server start
 ```
 
-## The workspace
+## The interface
 
-- **Sidebar** — workspaces, sessions and collections, with a "New Session" action when a
-  workspace is empty.
+- **Sidebar** — servers, sessions, collections and pinned panes, with a "New Session" action when
+  there are no sessions yet.
 - **Tab bar** — one tab per named layout, with pane-cycle navigation (`<` / `>`), a mode toggle
   and per-tab actions.
 - **Tiling layout** — every pane lives in server-side columns and rows; resize, split, move and
@@ -87,5 +87,5 @@ them by stable binding id.
 
 ## Multi-user
 
-Everyone connected to the workspace sees the same panes, layout and terminal output in real
+Everyone connected to the server sees the same panes, layout and terminal output in real
 time — presence shows who's online, and focus is tracked server-side.

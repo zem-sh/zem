@@ -72,9 +72,6 @@ pub struct ServerEntry {
     /// address is not this machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
-    /// Locally-tracked workspace id for quick CLI access.
-    #[serde(default)]
-    pub workspace_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,7 +120,6 @@ pub fn add_server(name: &str, address: &str, token: Option<&str>) -> Result<Serv
         name: name.to_string(),
         address: address.to_string(),
         token: token.map(str::to_string),
-        workspace_id: None,
     };
     file.servers.push(server.clone());
     save_servers(&file)?;
@@ -146,23 +142,6 @@ pub fn remove_server(name: &str) -> Result<ServerEntry> {
 pub fn get_server_by_name(name: &str) -> Option<ServerEntry> {
     let file = load_servers().ok()?;
     file.servers.into_iter().find(|s| s.name == name)
-}
-
-/// Read the locally-tracked workspace for a connection.
-pub fn get_workspace_id(conn: &str) -> Option<i32> {
-    get_server_by_name(conn)?.workspace_id
-}
-
-/// Write the locally-tracked workspace for a connection.
-pub fn set_workspace_id(conn: &str, id: i32) -> Result<()> {
-    let mut file = load_servers()?;
-    let entry = file
-        .servers
-        .iter_mut()
-        .find(|s| s.name == conn)
-        .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
-    entry.workspace_id = Some(id);
-    save_servers(&file)
 }
 
 /// Return the currently-focused connection name.  Defaults to `"local"`.
@@ -518,7 +497,6 @@ mod tests {
             name: "local".to_string(),
             address: "127.0.0.1:50051".to_string(),
             token: None,
-            workspace_id: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert!(!json.contains("user"), "must stop writing the dead field: {json}");

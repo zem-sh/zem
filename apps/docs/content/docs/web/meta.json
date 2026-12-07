@@ -1,7 +1,7 @@
 {
   "root": true,
   "title": "Zem Web",
-  "description": "The browser client — the tiled workspace, command palette and status bar",
+  "description": "The browser client — tiled panes, command palette and status bar",
   "icon": "Globe",
   "pages": ["index", "zem-web"]
 }

@@ -359,10 +359,6 @@ pub async fn get_database_info(
         .fetch_one(pool)
         .await
         .unwrap_or(0);
-    let workspaces: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workspaces")
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
     let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
         .fetch_one(pool)
         .await
@@ -402,7 +398,6 @@ pub async fn get_database_info(
             "size_mb": size_mb,
             "tables": [
                 { "name": "users", "rows": users },
-                { "name": "workspaces", "rows": workspaces },
                 { "name": "sessions", "rows": sessions },
                 { "name": "tabs", "rows": tabs },
                 { "name": "panes", "rows": panes },

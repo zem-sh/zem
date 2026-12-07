@@ -77,7 +77,7 @@ The stream is the pane's realtime channel. First message must be an `init`:
 }
 ```
 
-The server resolves the pane's real working directory (pane → tab → session → workspace base) and injects the initial grid size into the PTY before the shell starts, so TUIs never see a stale 80×24.
+The server resolves the pane's real working directory (pane → tab → session, then session cwd → temp cwd → base directory) and injects the initial grid size into the PTY before the shell starts, so TUIs never see a stale 80×24.
 
 Output frames — raw terminal bytes as **binary** WebSocket frames, with a JSON `exit` control message when the process ends:
 

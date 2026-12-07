@@ -34,7 +34,7 @@ pub struct CreatePresetBody {
 #[derive(Deserialize, ToSchema)]
 pub struct SavePresetBody {
     pub name: String,
-    /// Resource kind to save a preset from: workspace | session | tab | pane
+    /// Resource kind to save a preset from: session | tab | pane
     pub kind: String,
     pub ids: Vec<i32>,
 }
@@ -154,13 +154,13 @@ pub async fn load_preset(
     let preset = crate::preset::load_preset_file(&data_dir, &body.name)
         .map_err(|e| super::helpers::bad_request(format!("Failed to load preset: {}", e)))?;
 
-    let workspace_id = crate::preset::load_preset(&ctx.db, &ctx.addon_manager, &preset)
+    let session_id = crate::preset::load_preset(&ctx.db, &ctx.addon_manager, &preset)
         .await
         .map_err(|e| super::helpers::internal_error(format!("Failed to apply preset: {}", e)))?;
 
     Ok(Json(ApiResponse {
         data: serde_json::json!({
-            "workspace_id": workspace_id,
+            "session_id": session_id,
         }),
     }))
 }

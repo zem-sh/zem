@@ -9,16 +9,12 @@ use crate::table::DockerTable;
 pub enum SessionCommand {
     /// List sessions
     Ls {
-        #[arg(short, long)]
-        workspace: i32,
         #[arg(short, long, default_value = "local")]
         connection: String,
     },
     /// Create a session
     Create {
         name: String,
-        #[arg(short, long)]
-        workspace: i32,
         #[arg(long)]
         cwd: Option<String>,
         #[arg(long)]
@@ -75,13 +71,10 @@ pub enum SessionCommand {
 
 pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
-        SessionCommand::Ls {
-            workspace,
-            connection,
-        } => {
+        SessionCommand::Ls { connection } => {
             let (client, url) = api_client(&connection)?;
             let resp = client
-                .get(format!("{}/api/session?workspace_id={}", url, workspace))
+                .get(format!("{}/api/session", url))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;
@@ -115,7 +108,6 @@ pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
 
         SessionCommand::Create {
             name,
-            workspace,
             cwd,
             base_directory,
             connection,
@@ -123,7 +115,7 @@ pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
             let (client, url) = api_client(&connection)?;
             let resp = client
                 .post(format!("{}/api/session", url))
-                .json(&serde_json::json!({ "name": name, "workspace_id": workspace, "cwd": cwd, "base_directory": base_directory }))
+                .json(&serde_json::json!({ "name": name, "cwd": cwd, "base_directory": base_directory }))
                 .send()
                 .await?;
             let body: serde_json::Value = resp.json().await?;

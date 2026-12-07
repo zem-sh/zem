@@ -9,7 +9,7 @@ import { Terminal, GitBranch, FolderTree, FileText, Gauge, Server } from 'lucide
 
 Every pane in Zem is provided by an **addon**. An addon is a small server-side program (running next to the Zem server) that declares what it contributes — panes, collections, actions, events and configuration — in a manifest, then communicates with the host over a private socket.
 
-This means the workspace UI you see is fully data-driven: the host never hard-codes panes. The core addon (`sh.zem.base`) provides Zem's first-party panes and installs from its GitHub release; third-party addons install the same way yours will be built.
+This means the pane UI you see is fully data-driven: the host never hard-codes panes. The core addon (`sh.zem.base`) provides Zem's first-party panes and installs from its GitHub release; third-party addons install the same way yours will be built.
 
 <PaneImage label="Addon architecture" />
 
@@ -86,11 +86,10 @@ Actions are the addon's UI surface. They appear in the status bar and command pa
 GET  /api/addon/actions
 GET  /api/addon/actions/positions
 PUT  /api/addon/actions/positions
-GET  /api/addon/actions/positions/{workspace_id}
-PUT  /api/addon/actions/positions/{workspace_id}/overrides
+GET  /api/addon/actions/positions/effective
 ```
 
-- Global placement with per-workspace overrides.
+- Global placement; `/actions/positions/effective` returns the resolved order.
 - New actions are hidden until placed, then reorderable.
 - `read_only` actions need no write permission; others enforce `requires_write`.
 
@@ -99,7 +98,7 @@ PUT  /api/addon/actions/positions/{workspace_id}/overrides
 Collections group panes automatically. Membership is resolved **server-side on every read**, from three sources:
 
 1. the addon-declared default (`[[pane]] collection`),
-2. user **rules** (match pane kind, CWD, name, status or `extra`, with priorities and workspace scoping),
+2. user **rules** (match pane kind, CWD, name, status or `extra`, with priorities),
 3. explicit per-pane pinning.
 
 ```http
@@ -109,7 +108,6 @@ PUT  /api/collection/{id}
 DELETE /api/collection/{id}
 GET  /api/collection/{id}/rules
 PUT  /api/collection/{id}/rules
-PUT  /api/collection/{workspace_id}/overrides
 ```
 
 ## Settings
@@ -125,7 +123,7 @@ An admin change fires `settings_changed` to the addon process, which reapplies t
 
 ## Addon API reference
 
-Operations are dispatched to the addon with `pane_id`, `workspace_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the session layout.
+Operations are dispatched to the addon with `pane_id`, `session_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the session layout.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -145,7 +143,7 @@ Operations are dispatched to the addon with `pane_id`, `workspace_id` and a reso
 
 Pane renderers are **client-side extensions** — JavaScript bundles (plus optional assets) declared in a `extension-manifest.toml`. They are **not** an addon/API concern: the host that serves the web app exposes the extensions directory (`~/.zem/extensions/<id>/…`) to the client, and the client loads the bundle from there. In dev the Vite gateway serves that directory under `/__zem/extensions/`; the Tauri desktop shell serves it over its own protocol. The core panes come from the `sh.zem.base` extension, installed alongside the addon.
 
-Because the server only declares panes and the host only serves them, the two can go missing independently. When the active server expects the core panes but the workspace cannot render them — the server has no core addon, or the host has no core extension — the app shows a notice with a **Retry** action (plus **Install extension** in the desktop app) instead of an empty workspace.
+Because the server only declares panes and the host only serves them, the two can go missing independently. When the active server expects the core panes but the client cannot render them — the server has no core addon, or the host has no core extension — the app shows a notice with a **Retry** action (plus **Install extension** in the desktop app) instead of an empty pane area.
 
 ### Pane & layout API (host)
 

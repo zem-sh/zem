@@ -99,8 +99,7 @@ pub struct AddonManager {
     state: StdMutex<AddonState>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
-    /// Runtime action state keyed by (addon_id, action_id, workspace_id).
-    /// workspace_id 0 is reserved for globally-scoped actions.
+    /// Runtime action state keyed by (addon_id, action_id).
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
     /// Addon short keys that stopped responding. Dead addons are skipped so a
     /// crashed addon degrades gracefully instead of disrupting the host.

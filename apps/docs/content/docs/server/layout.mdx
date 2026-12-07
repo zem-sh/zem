@@ -45,7 +45,7 @@ Without `after_pane_id` the new column is appended at the right of the tab.
 
 ## Smart focus
 
-Focus is tracked per workspace and broadcast live:
+Focus is tracked server-wide and broadcast live:
 
 - focusing a pane clears its "done" state,
 - closing a focused pane refocuses the nearest neighbor,
@@ -53,7 +53,7 @@ Focus is tracked per workspace and broadcast live:
 
 ## Live streaming
 
-Every layout mutation is pushed to all connected clients over the workspace event stream —
+Every layout mutation is pushed to all connected clients over the server event stream —
 split a pane in the web client and it appears in the desktop app instantly. Pane input, output
 and resize travel over a per-pane WebSocket:
 

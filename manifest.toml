@@ -236,9 +236,6 @@ id = "Notes"
 type = "cwd_changed"
 
 [[event]]
-type = "project_cwd_changed"
-
-[[event]]
 type = "file_changed"
 
 [[event]]

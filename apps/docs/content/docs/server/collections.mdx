@@ -7,14 +7,15 @@ icon: Layers
 **Collections** group panes automatically. Membership is resolved **server-side on every read**,
 so groups always reflect current state — no manual bookkeeping.
 
+Collections are server-wide: there is no per-workspace or per-session scoping.
+
 ## How panes get into a collection
 
 Membership comes from three sources:
 
 1. **The addon-declared default** — e.g. the terminal addon declares the `Agents` collection for
    detected coding agents, the explorer addon declares `Explorer`, notes declare `Notes`.
-2. **User rules** — match a pane by kind, CWD, name, status or `extra`, with priorities and
-   workspace scoping.
+2. **User rules** — match a pane by kind, CWD, name, status or `extra`, evaluated in priority order.
 3. **Explicit pinning** — pin a pane into (or out of) a collection per pane.
 
 ## Managing collections
@@ -22,26 +23,42 @@ Membership comes from three sources:
 ```http
 GET    /api/collection                 # list collections
 POST   /api/collection                 # create a collection
-PUT    /api/collection/{id}            # update a collection
+PUT    /api/collection/{id}            # update a collection (name, enabled)
 DELETE /api/collection/{id}            # delete a collection
 GET    /api/collection/{id}/rules      # the collection's membership rules
 PUT    /api/collection/{id}/rules      # set membership rules
-PUT    /api/collection/{workspace_id}/overrides  # per-workspace overrides
 ```
 
-Rules match pane fields and are evaluated in priority order:
+A collection's `managed_by` is either `user` or `addon`. Addon-managed collections cannot be
+renamed, and `enabled` toggles whether the collection is returned at all.
+
+## Rules
+
+A rule is a single `match_key` / `match_value` pair with a `priority`; rules are evaluated in
+priority order. `match_key` is one of:
+
+| `match_key` | Matches against |
+| --- | --- |
+| `kind` | the pane's kind, e.g. `terminal` |
+| `cwd` | the pane's working directory |
+| `name` | the pane's name |
+| `status` | the pane's status |
+| `extra.<path>` | a dot-path into the pane's `extra` JSON, e.g. `extra.agent` |
+| *(empty)* | every pane |
+
+Matching is **exact equality**, not glob — `"*build*"` matches a pane literally named `*build*`.
+An empty `match_value` matches any value for that key.
 
 ```json
 {
-  "kind": "terminal",
-  "cwd": "/Users/me/code/my-app",
-  "name": "*build*",
-  "status": "running",
-  "extra": { "agent": "claude" }
+  "rules": [
+    { "addon_id": "sh.zem.base", "match_key": "kind", "match_value": "terminal", "priority": 0 },
+    { "addon_id": "sh.zem.base", "match_key": "extra.agent", "match_value": "claude", "priority": 1 }
+  ]
 }
 ```
 
 ## See also
 
-- The [panes & addons](/docs/server/panes) section covers addon-declared collections and the
-  `GET /api/pane/{id}/collections` endpoint for per-pane pinning.
+- The [panes & addons](/docs/server/panes) section covers addon-declared collections.
+- `GET` / `PUT /api/pane/{id}/collections` reads and sets a pane's explicitly pinned collections.
