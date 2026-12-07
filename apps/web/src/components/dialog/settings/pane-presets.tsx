@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
-import { DialogSection, DialogSeparator } from '../shared'
+import { DialogRow, DialogSection, DialogSeparator } from '../shared'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { Button, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
+import { Button, ButtonGroup, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (
-    <div className="flex items-center w-45 h-8 border border-input rounded-lg overflow-hidden bg-transparent">
-      <button
-        type="button"
+    <ButtonGroup className="w-45">
+      <Button
+        variant="outline"
+        size="lg"
+        aria-label="Decrease"
         disabled={field.disabled}
         onClick={() => onChange(Math.max(field.min, value - 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Icon icon={MinusIcon} size={14} />
-      </button>
+        <Icon icon={MinusIcon} />
+      </Button>
       <Input
         type="number"
         min={field.min}
@@ -27,17 +28,18 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
           const v = Number(e.target.value)
           if (Number.isFinite(v)) onChange(Math.max(field.min, Math.min(field.max, Math.round(v))))
         }}
-        className="flex-1 h-full text-center border-0 rounded-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [&:focus-visible]:ring-0"
+        className="text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="lg"
+        aria-label="Increase"
         disabled={field.disabled}
         onClick={() => onChange(Math.min(field.max, value + 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Icon icon={PlusIcon} size={14} />
-      </button>
-    </div>
+        <Icon icon={PlusIcon} />
+      </Button>
+    </ButtonGroup>
   )
 }
 
@@ -71,7 +73,7 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
           placeholder={field.placeholder}
           disabled={field.disabled}
           onChange={(e) => onChange(e.target.value)}
-          className="w-45 h-8 text-xs bg-transparent"
+          className="w-45"
         />
       )
     case 'action':
@@ -81,15 +83,9 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
 
 function FieldRow({ field, value, onChange }: { field: PaneLaunchField; value: unknown; onChange: (v: unknown) => void }) {
   return (
-    <div className="flex p-2 justify-between items-center">
-      <div>
-        <h2 className="text-xs font-semibold">{field.label}</h2>
-        {field.description && (
-          <span className="text-xs text-muted-foreground">{field.description}</span>
-        )}
-      </div>
+    <DialogRow label={field.label} description={'description' in field ? field.description : undefined}>
       <FieldControl field={field} value={value} onChange={onChange} />
-    </div>
+    </DialogRow>
   )
 }
 
@@ -123,13 +119,13 @@ function CustomParamEditor({ rows, onChange }: { rows: ParamRow[]; onChange: (ro
             value={row.key}
             onChange={(e) => setRow(index, { key: e.target.value })}
             placeholder="key"
-            className="h-8 text-xs flex-1"
+            className="flex-1"
           />
           <Input
             value={row.value}
             onChange={(e) => setRow(index, { value: e.target.value })}
             placeholder="value"
-            className="h-8 text-xs flex-1"
+            className="flex-1"
           />
           <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
             <Icon icon={Cancel01Icon} size={13} />
@@ -262,7 +258,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
             <div key={preset.id}>
               <div className="flex p-2 justify-between items-center gap-3 group">
                 <div className="min-w-0">
-                  <h2 className="text-xs font-semibold">{preset.name}</h2>
+                  <h2 className="text-sm font-semibold">{preset.name}</h2>
                   <span className="text-xs text-muted-foreground truncate block">
                     {formatParams(preset.params)}
                   </span>
@@ -284,12 +280,11 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
             <>
               <DialogSeparator />
               <div className="p-2 space-y-2">
-                <h2 className="text-xs font-semibold">{editingId ? 'Edit preset' : 'New preset'}</h2>
+                <h2 className="text-sm font-semibold">{editingId ? 'Edit preset' : 'New preset'}</h2>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Preset name (e.g. Nvim clean)"
-                  className="h-8 text-xs"
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSave() }}
                 />
                 {fields.map((field, index) => (

@@ -5,8 +5,8 @@
 export const menuRowClass =
   "relative flex w-full cursor-default select-none items-center gap-2 rounded-md p-2 text-left text-sm outline-hidden"
 
-/** Background used while a row is hovered / keyboard-focused. */
-export const menuRowActiveClass = "bg-muted-foreground/15"
+/** Hover state for plain (non-primitive) rows, matching the dropdown rows. */
+export const menuRowHoverClass = "hover:bg-muted-foreground/15 hover:text-foreground"
 
 /** Focus/hover state for primitive-driven rows (dropdown menus). */
 export const menuRowFocusClass = "focus:bg-muted-foreground/15 focus:text-foreground"

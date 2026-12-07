@@ -11,7 +11,7 @@ import { KeyCaptureDialog } from '@/components/key-capture-dialog';
 import { PendingSequenceIndicator } from '@/components/pending-sequence-indicator';
 import { FlashMode } from '@/components/flash-mode';
 import { CoreMissingNotice } from '@/components/core-missing-notice';
-import { Onboarding } from '@/components/onboarding';
+import { OnboardingDialog } from '@/components/onboarding';
 import { Index } from './index';
 import { initializeKeybindings } from '@/lib/keybinding-init';
 import { needsOnboarding } from '@/lib/config';
@@ -87,18 +87,8 @@ export function RootLayout() {
     }
   }, [])
 
-  // First run (and the palette's "Welcome tour") replaces the whole shell with
-  // the onboarding page instead of covering it with a dialog.
-  if (onboardingOpen) {
-    return (
-      <>
-        <Onboarding onDone={() => setOnboardingOpen(false)} />
-        {/* Mounted here too: the leader-key recorder opens from the onboarding page. */}
-        <KeyCaptureDialog />
-      </>
-    )
-  }
-
+  // First run (and the palette's "Welcome tour") opens the onboarding dialog
+  // over the shell rather than replacing it.
   return (
     <div className='relative w-full flex h-[var(--app-vh)] backdrop-blur-sm overflow-hidden'>
       {!zen && <AppSidebar />}
@@ -112,6 +102,7 @@ export function RootLayout() {
       <CommandPalette />
       <SettingsDialog />
       <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
+      <OnboardingDialog open={onboardingOpen} onDone={() => setOnboardingOpen(false)} />
       <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} paneId={keybindingsPaneId} />
       <Overview />
       <ConfirmDialog />

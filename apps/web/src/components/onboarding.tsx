@@ -24,6 +24,11 @@ import { ServerStep } from '@/components/onboarding-server-step'
 import {
   Icon,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
   Kbd,
   KbdGroup,
   Select,
@@ -168,11 +173,12 @@ function ExtensionStatus() {
 }
 
 /**
- * First-run onboarding page, rendered by __root.tsx in place of the app shell
- * shell. Configures extensions, keybindings, appearance and notifications,
- * introduces shortcuts, then records `general.onboardingComplete`.
+ * First-run onboarding, mounted by __root.tsx over the app shell. Configures
+ * the server, keybindings, appearance, notifications and the core extension,
+ * then records `general.onboardingComplete`. Dismissing it (Escape, outside
+ * press, Skip) counts as finishing.
  */
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function OnboardingDialog({ open, onDone }: { open: boolean; onDone: () => void }) {
   const [step, setStep] = useState(0)
   const { theme, setTheme } = useTheme()
   const themeId = useThemeStore(s => s.theme)
@@ -197,6 +203,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       cancelled = true
     }
   }, [step])
+
+  // The dialog stays mounted between openings, so start over each time.
+  useEffect(() => {
+    if (open) setStep(0)
+  }, [open])
 
   const [saving, setSaving] = useState(false)
 
@@ -258,9 +269,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const currentPreset = PRESET_OPTIONS.find(option => option.id === profile)
 
   return (
-    <div className="flex h-[var(--app-vh)] w-full items-start overflow-y-auto bg-background px-3 pb-8 pt-[calc(var(--app-vh)*0.2)] text-foreground sm:px-8">
-      <section aria-label="Set up Zem" className="mx-auto w-full max-w-2xl shrink-0 rounded-2xl border border-border bg-card">
-        <header className="px-5 py-5 sm:px-8 sm:py-6">
+    <Dialog open={open} onOpenChange={next => { if (!next) void complete() }}>
+      {/* Fixed height: the chrome must not resize as steps change length. */}
+      <DialogContent
+        showCloseButton={false}
+        className="h-[min(36rem,calc(var(--app-vh)-2rem))] gap-0 bg-secondary p-0 sm:max-w-2xl"
+      >
+        <DialogTitle className="sr-only">Set up Zem</DialogTitle>
+        <DialogDescription className="sr-only">{STEPS[step]!.description}</DialogDescription>
+
+        <header className="shrink-0 px-5 pt-5 sm:px-8 sm:pt-6">
           <ol aria-label="Setup progress" className="grid grid-cols-6 gap-2">
             {STEPS.map((item, i) => (
               <li key={item.title} aria-current={i === step ? 'step' : undefined}>
@@ -270,7 +288,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </ol>
         </header>
 
-        <main className="px-5 sm:px-8">
+        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8">
           <div className="w-full">
             <div className="mb-6">
               <div className="text-[11px] text-muted-foreground">
@@ -441,26 +459,24 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         </main>
 
-        <footer className="border-t border-border px-5 py-5 sm:px-8">
-          <div className="flex w-full items-center justify-between gap-2">
-            <Button variant="ghost" onClick={() => void complete()} disabled={saving}>
-              Skip
-            </Button>
-            <div className="flex items-center gap-2">
-              {step > 0 && (
-                <Button variant="outline" onClick={() => setStep(s => s - 1)}>
-                  Back
-                </Button>
-              )}
-              {last ? (
-                <Button onClick={() => void complete()} disabled={saving}>Get started</Button>
-              ) : (
-                <Button onClick={() => setStep(s => s + 1)}>Next</Button>
-              )}
-            </div>
+        <DialogFooter className="shrink-0 flex-row items-center justify-between border-t border-border px-5 py-4 sm:justify-between sm:px-8">
+          <Button variant="ghost" onClick={() => void complete()} disabled={saving}>
+            Skip
+          </Button>
+          <div className="flex items-center gap-2">
+            {step > 0 && (
+              <Button variant="outline" onClick={() => setStep(s => s - 1)}>
+                Back
+              </Button>
+            )}
+            {last ? (
+              <Button className="w-32" onClick={() => void complete()} disabled={saving}>Get started</Button>
+            ) : (
+              <Button className="w-32" onClick={() => setStep(s => s + 1)}>Next</Button>
+            )}
           </div>
-        </footer>
-      </section>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

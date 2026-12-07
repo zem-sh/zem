@@ -46,8 +46,6 @@ export function CollectionBody({
                 key={pane.id}
                 pane={pane}
                 isFocused={focusedPaneId === pane.id}
-                isHovered={false}
-                onHover={() => { }}
                 showSessionName
                 sessionName={session?.name}
                 onFocusPane={() => {

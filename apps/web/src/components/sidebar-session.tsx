@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { motion } from 'motion/react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
@@ -27,6 +26,7 @@ import {
   Sortable,
   SortableContent,
   SortableItem,
+  menuRowHoverClass,
 } from '@zem-sh/ui'
 import { useSidebar } from '@/components/sidebar'
 import { MenuItem } from '@/components/menu-item'
@@ -88,8 +88,6 @@ export function paneDotColor(status: string) {
 export function PaneItem({
   pane,
   isFocused,
-  isHovered,
-  onHover,
   showSessionName,
   sessionName,
   className,
@@ -110,8 +108,6 @@ export function PaneItem({
     description?: string | null
   }
   isFocused: boolean
-  isHovered: boolean
-  onHover: (hovered: boolean) => void
   showSessionName?: boolean
   sessionName?: string
   className?: string
@@ -130,17 +126,8 @@ export function PaneItem({
   return (
     <div
       data-pane-id={pane.id}
-      onMouseEnter={() => onHover(true)}
-      onMouseLeave={() => onHover(false)}
       className="relative"
     >
-      {isHovered && (
-        <motion.div
-          layoutId="pane-hover-indicator"
-          className="absolute inset-0 my-px rounded-lg bg-primary/10"
-          transition={{ type: "spring", stiffness: 500, damping: 35 }}
-        />
-      )}
       <div
         onClick={onFocusPane}
         onContextMenu={onContextMenu}
@@ -149,6 +136,7 @@ export function PaneItem({
         data-flash-label={title}
         className={cn(
           'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
+          menuRowHoverClass,
           isFocused ? 'text-foreground bg-muted-foreground/15' : 'text-muted-foreground'
           , className
         )}
@@ -428,8 +416,6 @@ function SessionItem({
   isFocused,
   forcedOpen,
   focusedPaneId,
-  hoveredPaneId,
-  onHoverPane,
   onSelectSession,
   onFocusPane,
   onSessionContextMenu,
@@ -442,8 +428,6 @@ function SessionItem({
   /** The session holds the active pane, so it stays expanded. */
   forcedOpen: boolean
   focusedPaneId: number | null
-  hoveredPaneId: number | null
-  onHoverPane: (paneId: number | null) => void
   onSelectSession: (i: number) => void
   onFocusPane: (paneId: number) => void
   onSessionContextMenu: (e: React.MouseEvent, wsIdx: number) => void
@@ -614,8 +598,6 @@ function SessionItem({
                         key={pane.id}
                         pane={pane}
                         isFocused={focusedPaneId === pane.id}
-                        isHovered={hoveredPaneId === pane.id}
-                        onHover={(hovered) => onHoverPane(hovered ? pane.id : null)}
                         onFocusPane={() => onFocusPane(pane.id)}
                         onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
                         onClose={() => deletePane(pane.id).catch(() => { })}
@@ -679,7 +661,6 @@ export function SessionsBody({
   const { isMobile, setOpen } = useSidebar()
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
-  const [hoveredPaneId, setHoveredPaneId] = useState<number | null>(null)
 
   const [settingsDialog, setSettingsDialog] = useState<{
     open: boolean
@@ -814,8 +795,6 @@ export function SessionsBody({
                       isFocused={origIdx === focusedWs}
                       forcedOpen={treeSession.id === activeSessionId}
                       focusedPaneId={focusedPaneId}
-                      hoveredPaneId={hoveredPaneId}
-                      onHoverPane={setHoveredPaneId}
                       onSelectSession={(i) => {
                         selectSession(i)
                         if (isMobile) setOpen(false)

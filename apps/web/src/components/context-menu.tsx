@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion } from 'motion/react'
 import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from '@/store/context-menu-store'
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useBindingShortcuts } from '@/lib/keybinding-format'
-import { Icon, DropdownMenuShortcut, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowActiveClass, menuRowClass, menuSeparatorClass } from '@zem-sh/ui'
+import { Icon, DropdownMenuShortcut, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowClass, menuRowHoverClass, menuSeparatorClass } from '@zem-sh/ui'
 
 /** Binding id → formatted shortcut, resolved once per registry snapshot. */
 type ShortcutMap = Map<string, string>
 
 interface MenuContext {
   onClose: () => void
-  hoveredLabel: string | null
-  onHover: (label: string | null) => void
   shortcuts: ShortcutMap
 }
 
@@ -31,58 +28,47 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
       className="relative"
       onMouseEnter={() => {
         if (hasChildren) setSubmenuOpen(true)
-        ctx.onHover(item.label)
       }}
       onMouseLeave={() => {
         if (hasChildren) setSubmenuOpen(false)
-        ctx.onHover(null)
       }}
     >
-      <div className="relative flex items-center">
-        {ctx.hoveredLabel === item.label && (
-          <motion.div
-            layoutId="context-menu-indicator"
-            className={cn("absolute inset-0 rounded-md", menuRowActiveClass)}
-            transition={{ type: "spring", stiffness: 500, damping: 35 }}
-          />
+      <button
+        type="button"
+        className={cn(
+          menuRowClass,
+          menuRowHoverClass,
+          item.danger && "text-destructive hover:bg-secondary/35 hover:text-destructive",
+          item.disabled && "pointer-events-none opacity-50",
         )}
-        <button
-          type="button"
-          className={cn(
-            menuRowClass,
-            "z-10",
-            item.danger && "text-destructive",
-            item.disabled && "pointer-events-none opacity-50",
-          )}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (hasChildren) return
-            item.onClick?.()
-            ctx.onClose()
-          }}
-        >
-          {item.icon && (
-            <span className={cn(menuIconClass, item.description && menuIconTopClass)}>
-              {item.icon}
-            </span>
-          )}
-          {item.description ? (
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-2">
-                <span className="flex-1 truncate">{item.label}</span>
-                {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
-              </span>
-              <span className={menuDescriptionClass}>{item.description}</span>
-            </span>
-          ) : (
-            <>
-              <span className="flex-1">{item.label}</span>
+        onClick={(e) => {
+          e.stopPropagation()
+          if (hasChildren) return
+          item.onClick?.()
+          ctx.onClose()
+        }}
+      >
+        {item.icon && (
+          <span className={cn(menuIconClass, item.description && menuIconTopClass)}>
+            {item.icon}
+          </span>
+        )}
+        {item.description ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-center gap-2">
+              <span className="flex-1 truncate">{item.label}</span>
               {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
-            </>
-          )}
-          {hasChildren && <Icon icon={ChevronRightIcon} className={menuChevronClass} />}
-        </button>
-      </div>
+            </span>
+            <span className={menuDescriptionClass}>{item.description}</span>
+          </span>
+        ) : (
+          <>
+            <span className="flex-1">{item.label}</span>
+            {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
+          </>
+        )}
+        {hasChildren && <Icon icon={ChevronRightIcon} className={menuChevronClass} />}
+      </button>
       {hasChildren && submenuOpen && (
         <div data-slot="context-menu-content" className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
           {item.children!.map((child, i) => (
@@ -104,12 +90,10 @@ function ContextMenuEntryRow({ entry, ctx }: { entry: ContextMenuEntry; ctx: Men
 export function ContextMenu() {
   const { open, x, y, items, close } = useContextMenuStore()
   const ref = useRef<HTMLDivElement>(null)
-  const [hoveredLabel, setHoveredLabel] = useState<string | null>(null)
   const shortcuts = useBindingShortcuts()
 
   useEffect(() => {
     if (!open) return
-    setHoveredLabel(null)
 
     // Dismiss on pointerdown rather than mousedown: panes such as the terminal
     // cancel pointerdown (they use it to start a selection), which suppresses
@@ -166,7 +150,7 @@ export function ContextMenu() {
         <ContextMenuEntryRow
           key={i}
           entry={entry}
-          ctx={{ onClose: close, hoveredLabel, onHover: setHoveredLabel, shortcuts }}
+          ctx={{ onClose: close, shortcuts }}
         />
       ))}
     </div>
