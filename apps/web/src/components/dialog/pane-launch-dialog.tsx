@@ -182,7 +182,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton className="sm:max-w-md">
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogTitle>{descriptor?.title ?? kind} — Open with parameters</DialogTitle>
 
         {!descriptor || !schema || fields.length === 0 ? (
@@ -244,10 +244,10 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
         )}
 
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button className="flex-1" onClick={handleOpen} disabled={!descriptor || fields.length === 0}>
+          <Button className="w-32" onClick={handleOpen} disabled={!descriptor || fields.length === 0}>
             Open pane
           </Button>
         </DialogFooter>

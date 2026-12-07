@@ -193,7 +193,7 @@ export function PresetsPanel() {
       )}
 
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete preset?</DialogTitle>
             <DialogDescription>
@@ -201,10 +201,10 @@ export function PresetsPanel() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+            <Button variant="destructive" className="w-32" onClick={handleDelete} disabled={deleting}>
               {deleting ? <LoadingIndicator size="sm" className="mr-1" /> : null}
               {deleting ? 'Deleting...' : 'Delete'}
             </Button>

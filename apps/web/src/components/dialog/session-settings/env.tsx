@@ -204,8 +204,8 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
               <Field><FieldLabel>Environment</FieldLabel><Select value={formEnvironment} onValueChange={selected => setFormEnvironment(String(selected ?? ''))}><SelectTrigger style={{ height: 32, minHeight: 32 }} className="w-full rounded-lg border border-input bg-background px-2.5 py-0 text-sm"><SelectValue /></SelectTrigger><SelectContent>{environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></Field>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
-              <Button type="submit" className="flex-1" disabled={!key.trim() || saving || (editingIdx === null && formEnvironments.size === 0)}>{saving ? 'Saving…' : 'Save'}</Button>
+              <Button type="button" variant="ghost" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!key.trim() || saving || (editingIdx === null && formEnvironments.size === 0)}>{saving ? 'Saving…' : 'Save'}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

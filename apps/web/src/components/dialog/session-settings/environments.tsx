@@ -89,8 +89,8 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           <form onSubmit={submit} className="space-y-3">
             <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="e.g. staging" className="font-mono" /></Field>
             <DialogFooter>
-              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
-              <Button type="submit" className="flex-1" disabled={!name.trim()}>Create</Button>
+              <Button type="button" variant="ghost" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!name.trim()}>Create</Button>
             </DialogFooter>
           </form>
         </DialogContent>

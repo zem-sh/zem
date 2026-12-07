@@ -179,7 +179,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                 })
               }}
             >
-              <SortableContent className="flex w-max items-center gap-1">
+              <SortableContent className="flex w-max items-center gap-2">
                 {tabs.map(tab => (
                   <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
                     {renamingId === tab.id ? (

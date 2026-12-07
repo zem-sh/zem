@@ -4,7 +4,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
 import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
-import { Button, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from '@zem-sh/ui'
+import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from '@zem-sh/ui'
 
 interface SessionToolsDialogProps {
   open: boolean
@@ -245,7 +245,7 @@ function EnvVarsTab() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogTitle>Add Variable</DialogTitle>
           <form
             onSubmit={(e) => {
@@ -300,10 +300,10 @@ function EnvVarsTab() {
                 )}
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={!form.state.values.key.trim()}>Save</Button>
-            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!form.state.values.key.trim()}>Save</Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

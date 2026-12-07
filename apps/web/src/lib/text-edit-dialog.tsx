@@ -52,8 +52,8 @@ export function TextEditDialog() {
           />
         </Field>
         <DialogFooter>
-          <Button variant="outline" className='flex-1' onClick={handleCancel}>Cancel</Button>
-          <Button onClick={handleSubmit} className='flex-1' disabled={!value.trim()}>{textEdit.confirmLabel}</Button>
+          <Button variant="ghost" onClick={handleCancel}>Cancel</Button>
+          <Button onClick={handleSubmit} className="w-32" disabled={!value.trim()}>{textEdit.confirmLabel}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

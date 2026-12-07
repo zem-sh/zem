@@ -481,7 +481,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
       </Accordion>
 
       <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Uninstall {addon.name}?</DialogTitle>
             <DialogDescription>
@@ -489,11 +489,12 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUninstallOpen(false)} disabled={uninstalling}>
+            <Button variant="ghost" onClick={() => setUninstallOpen(false)} disabled={uninstalling}>
               Cancel
             </Button>
             <Button
               variant="destructive"
+              className="w-32"
               onClick={handleUninstall}
               disabled={uninstalling}
             >

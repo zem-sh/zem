@@ -101,14 +101,14 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Default',
     dark: {
       '--background': 'hsl(0, 0%, 0%)', '--foreground': 'hsl(0deg 0% 100%)', '--card': 'hsl(0, 0%, 14%)', '--card-foreground': 'hsl(0deg 0% 98%)',
-      '--popover': 'hsl(0, 0%, 5.49%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(217, 92%, 60%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
+      '--popover': 'hsl(0, 0%, 5.49%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
       '--secondary': 'hsl(0, 0%, 4%)', '--secondary-foreground': 'hsl(0deg 0% 98%)', '--muted': 'hsl(300deg 0% 14.1%)', '--muted-foreground': 'hsl(240deg 0% 60.8%)',
       '--accent': 'hsl(300deg 0% 14.9%)', '--accent-foreground': 'hsl(270deg 0% 60.7%)', '--destructive': 'hsl(358.8deg 100% 69.8%)', '--destructive-foreground': 'hsl(0deg 0% 98%)',
       '--border': 'hsl(0, 0.5%, 13.43%)', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': 'hsl(300deg 0% 45.2%)', '--pane': 'hsl(0, 0%, 9%)',
     },
     light: {
       '--background': 'hsl(217.9deg 20.3% 96.7%)', '--foreground': 'hsl(300deg 0% 3.9%)', '--card': 'hsl(0deg 0% 97.5%)', '--card-foreground': 'hsl(300deg 0% 3.9%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(300deg 0% 3.9%)', '--primary': 'hsl(225.3deg 84.1% 49%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
+      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(300deg 0% 3.9%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
       '--secondary': 'hsl(226.8deg 17.7% 93.6%)', '--secondary-foreground': 'hsl(240deg 6% 10%)', '--muted': 'hsl(315deg 0% 93.4%)', '--muted-foreground': 'hsl(300deg 0% 41.2%)',
       '--accent': 'hsl(300deg 0% 96.1%)', '--accent-foreground': 'hsl(330deg 0% 9.1%)', '--destructive': 'hsl(351.7deg 100% 40.5%)', '--destructive-foreground': 'hsl(351.7deg 100% 40.5%)',
       '--border': 'hsl(0deg 0% 92.5%)', '--input': 'hsl(330deg 0% 89.8%)', '--ring': 'hsl(300deg 0% 63%)', '--pane': 'hsl(0deg 0% 100%)',
@@ -469,7 +469,7 @@ export function resolveThemeVars(theme: ThemeDefinition): Record<string, string>
   vars['--term-cursor-text'] = vars['--term-background']
   vars['--term-selection-foreground'] = vars['--term-foreground']
   vars['--term-scrollbar-hover'] ??= vars['--term-scrollbar']
-  ;(theme.ansi ?? ANSI[DEFAULT_ANSI_ID][theme.appearance ?? 'dark']).forEach((c, i) => { vars[`--term-ansi-${i}`] = c })
+    ; (theme.ansi ?? ANSI[DEFAULT_ANSI_ID][theme.appearance ?? 'dark']).forEach((c, i) => { vars[`--term-ansi-${i}`] = c })
   return vars
 }
 
@@ -544,6 +544,13 @@ export function applyTheme(theme: ThemeDefinition, overrides: Record<string, str
   return vars
 }
 
+/**
+ * The dialog footer is app chrome, not a theme surface: an imported theme's
+ * extra CSS must not paint it. Appended after the theme's own rules in the
+ * same stylesheet, so it outranks a theme `!important` of equal specificity.
+ */
+const FOOTER_TRANSPARENT = "[data-slot='dialog-footer']{background:transparent !important}"
+
 /** Inject the theme's extra CSS into a single style element; removed when the theme has none. */
 export function applyThemeCss(css?: string): void {
   let el = document.getElementById('theme-css')
@@ -553,7 +560,7 @@ export function applyThemeCss(css?: string): void {
     el.id = 'theme-css'
     document.head.appendChild(el)
   }
-  el.textContent = css
+  el.textContent = `${css}\n${FOOTER_TRANSPARENT}`
 }
 
 const SVG_ANIMATION = /<(?:animate|animateTransform|animateMotion|animateColor|set)\b[^>]*?\/?>|<\/(?:animate|animateTransform|animateMotion|animateColor|set)>/gi

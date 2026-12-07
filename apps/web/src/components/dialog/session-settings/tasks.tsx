@@ -211,7 +211,7 @@ export function TaskEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent showCloseButton={false} className="sm:max-w-3xl">
         <DialogTitle>{initialTask.name ? 'Edit Task' : 'Create Task'}</DialogTitle>
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -254,9 +254,9 @@ export function TaskEditorDialog({
             </>}
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-          <DialogFooter className="sm:flex-row">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!task.name.trim() || !task.script.trim() || saving}>{saving ? 'Saving…' : initialTask.name ? 'Save' : 'Create'}</Button>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" className="w-32" disabled={!task.name.trim() || !task.script.trim() || saving}>{saving ? 'Saving…' : initialTask.name ? 'Save' : 'Create'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

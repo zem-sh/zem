@@ -42,20 +42,20 @@ export function ConfirmDialog() {
     <Dialog open={confirm.open} onOpenChange={(o) => { if (!o) handleCancel() }}>
       <DialogContent showCloseButton={false} className="sm:max-w-sm">
         <DialogTitle>{confirm.title}</DialogTitle>
-        <div className='mb-2 text-muted-foreground -mt-2 '>
+        <div className='mb-2 px-2 text-muted-foreground'>
           <p>{confirm.message}</p>
         </div>
-        <Field orientation="horizontal">
+        <Field orientation="horizontal" className="px-2">
           <Checkbox
             id="dont-show-checkbox"
             checked={dontShow}
             onCheckedChange={(checked) => setDontShow(checked === true)}
           />
-          <FieldLabel htmlFor="dont-show-checkbox" className='font-normal'>Don't show this again</FieldLabel>
+          <FieldLabel htmlFor="dont-show-checkbox" className='px-0 font-normal'>Don't show this again</FieldLabel>
         </Field>
         <DialogFooter>
-          <Button className='flex-1' variant="outline" onClick={handleCancel}>Cancel</Button>
-          <Button className='flex-1' onClick={handleConfirm}>Delete</Button>
+          <Button variant="ghost" onClick={handleCancel}>Cancel</Button>
+          <Button className="w-32" onClick={handleConfirm}>Delete</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

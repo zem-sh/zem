@@ -147,8 +147,8 @@ export function KeyCaptureDialog() {
           )}
         </KbdGroup>
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={handleCancel}>Cancel</Button>
-          <Button className="flex-1" disabled={recorded.length === 0} onClick={commit}>
+          <Button variant="ghost" onClick={handleCancel}>Cancel</Button>
+          <Button className="w-32" disabled={recorded.length === 0} onClick={commit}>
             Save
           </Button>
         </DialogFooter>

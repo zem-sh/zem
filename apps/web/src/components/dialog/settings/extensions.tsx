@@ -465,7 +465,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
       </DialogSection>
 
       <Dialog open={uninstallTarget !== null} onOpenChange={open => !open && setUninstallTarget(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Uninstall {uninstallTarget?.name ?? uninstallTarget?.id}?</DialogTitle>
             <DialogDescription>
@@ -473,10 +473,10 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUninstallTarget(null)} disabled={uninstalling}>
+            <Button variant="ghost" onClick={() => setUninstallTarget(null)} disabled={uninstalling}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleUninstall} disabled={uninstalling}>
+            <Button variant="destructive" className="w-32" onClick={handleUninstall} disabled={uninstalling}>
               {uninstalling && <LoadingIndicator size="sm" className="mr-1" />}
               {uninstalling ? 'Uninstalling...' : 'Uninstall'}
             </Button>

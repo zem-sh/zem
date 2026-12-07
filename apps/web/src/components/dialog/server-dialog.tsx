@@ -446,8 +446,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
           <DialogFooter>
             <Button
               type="button"
-              variant="outline"
-              className="flex-1"
+              variant="ghost"
               onClick={handleCancel}
               disabled={isConnecting}
             >
@@ -458,7 +457,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
               children={(values) => (
                 <Button
                   type="button"
-                  className="flex-1"
+                  className="w-32"
                   disabled={isConnecting || !serverSchema.safeParse(values).success}
                   onClick={() => handleSubmit(values)}
                 >
