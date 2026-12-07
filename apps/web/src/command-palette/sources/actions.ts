@@ -20,7 +20,7 @@ import {
   updateTab,
   useDeleteTab,
 } from '@/lib/queries'
-import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
+import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
@@ -154,12 +154,14 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
             })
             .then((confirmed) => {
               if (!confirmed) return
-              if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+              if (session && session.tabs.length === 1) {
                 void useDialogStore
                   .getState()
                   .showConfirm({
                     title: 'Delete Session',
                     message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                    confirmLabel: 'Delete',
+                    dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
                   })
                   .then((ok) => {
                     if (ok) deleteTab.mutate(tab.id)

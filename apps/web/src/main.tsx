@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { PaneConfirmOptions } from '@zem-sh/pane'
 import './index.css'
 import './components/dotmatrix-loader.css'
 
@@ -64,7 +65,7 @@ if (!(window as any).__zemReactRoot) {
   // the app stores) can show the custom confirm dialog instead of native
   // `confirm()`. Resolves true/false; fall back to `window.confirm` when the
   // bridge is absent (e.g. pane running in isolation).
-  ;(window as any).__zemConfirmDialog = (opts: { title?: string; message: string }): Promise<boolean> => {
+  ;(window as any).__zemConfirmDialog = (opts: PaneConfirmOptions): Promise<boolean> => {
     return useDialogStore.getState().showConfirm(opts)
   }
   ;(window as any).__zemTextEditDialog = (opts: { title?: string; label?: string; defaultValue: string; confirmLabel?: string }): Promise<string | null> => {

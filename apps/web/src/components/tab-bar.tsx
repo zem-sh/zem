@@ -7,7 +7,7 @@ import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
-import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
+import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -95,10 +95,12 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         danger: true,
         onClick: async () => {
           const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-          if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+          if (session && session.tabs.length === 1) {
             const confirmed = await showConfirm({
               title: 'Delete Session',
-              message: `This will delete the session "${session.name}" and all its contents. Continue?`
+              message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+              confirmLabel: 'Delete',
+              dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
             })
             if (confirmed) deleteTab.mutate(tab.id)
           } else {
@@ -230,10 +232,12 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         e.stopPropagation()
                         if (!canEdit) return
                         const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-                        if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                        if (session && session.tabs.length === 1) {
                           const confirmed = await showConfirm({
                             title: 'Delete Session',
-                            message: `This will delete the session "${session.name}" and all its contents. Continue?`
+                            message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                            confirmLabel: 'Delete',
+                            dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
                           })
                           if (confirmed) deleteTab.mutate(tab.id)
                         } else {

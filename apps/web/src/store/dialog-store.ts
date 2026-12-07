@@ -1,10 +1,17 @@
 import { create } from 'zustand'
 import type { KeySeq } from '@zem-sh/keybinding'
+import type { PaneConfirmOptions } from '@zem-sh/pane'
 
 interface ConfirmState {
   open: boolean
   title: string
   message: string
+  confirmLabel: string
+  cancelLabel: string
+  danger: boolean
+  /** localStorage key backing the "don't show this again" checkbox, if offered. */
+  dontShowAgainKey: string | null
+  dontShowAgainLabel: string
 }
 
 interface KeyCaptureState {
@@ -27,7 +34,7 @@ interface DialogStore {
   confirm: ConfirmState
   textEdit: TextEditState
   keyCapture: KeyCaptureState
-  showConfirm: (opts: { title?: string; message: string }) => Promise<boolean>
+  showConfirm: (opts: PaneConfirmOptions) => Promise<boolean>
   closeConfirm: (result: boolean) => void
   showTextEdit: (opts: { title?: string; label?: string; defaultValue: string; confirmLabel?: string }) => Promise<string | null>
   closeTextEdit: (result: string | null) => void
@@ -41,21 +48,64 @@ let textEditResolve: ((value: string | null) => void) | null = null
 let keyCaptureResolve: ((value: KeySeq | null) => void) | null = null
 
 export const useDialogStore = create<DialogStore>((set) => ({
-  confirm: { open: false, title: '', message: '' },
+  confirm: {
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel',
+    danger: false,
+    dontShowAgainKey: null,
+    dontShowAgainLabel: "Don't show this again",
+  },
   textEdit: { open: false, title: '', label: '', defaultValue: '', confirmLabel: 'Save' },
   keyCapture: { open: false, label: '', current: [] },
 
-  showConfirm: ({ title = '', message }) => {
+  showConfirm: ({
+    title = '',
+    message,
+    confirmLabel = 'Confirm',
+    cancelLabel = 'Cancel',
+    danger = false,
+    dontShowAgainKey,
+    dontShowAgainLabel = "Don't show this again",
+  }) => {
+    // The user already opted out of this confirmation: answer without a dialog.
+    if (dontShowAgainKey && localStorage.getItem(dontShowAgainKey) === 'true') {
+      return Promise.resolve(true)
+    }
     return new Promise<boolean>((resolve) => {
       confirmResolve = resolve
-      set({ confirm: { open: true, title, message } })
+      set({
+        confirm: {
+          open: true,
+          title,
+          message,
+          confirmLabel,
+          cancelLabel,
+          danger,
+          dontShowAgainKey: dontShowAgainKey ?? null,
+          dontShowAgainLabel,
+        },
+      })
     })
   },
 
   closeConfirm: (result) => {
     confirmResolve?.(result)
     confirmResolve = null
-    set({ confirm: { open: false, title: '', message: '' } })
+    set({
+      confirm: {
+        open: false,
+        title: '',
+        message: '',
+        confirmLabel: 'Confirm',
+        cancelLabel: 'Cancel',
+        danger: false,
+        dontShowAgainKey: null,
+        dontShowAgainLabel: "Don't show this again",
+      },
+    })
   },
 
   showTextEdit: ({ title = '', label = '', defaultValue, confirmLabel = 'Save' }) => {
