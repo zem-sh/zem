@@ -139,7 +139,6 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleCancel() }}>
       <DialogContent showCloseButton={false} className="sm:max-w-sm">
-        <DialogTitle>Create Session</DialogTitle>
         <Field>
           <FieldLabel>Session Name</FieldLabel>
           <Input
@@ -183,8 +182,8 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
           </div>
         </Field>
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={handleCancel} disabled={creating}>Cancel</Button>
-          <Button onClick={handleCreate} className="flex-1" disabled={!name.trim() || creating}>Create</Button>
+          <Button variant="ghost" onClick={handleCancel} disabled={creating}>Cancel</Button>
+          <Button onClick={handleCreate} className='w-32' disabled={!name.trim() || creating}>Create</Button>
         </DialogFooter>
       </DialogContent>
       {showDropdown && createPortal(

@@ -7,6 +7,8 @@ class PaneRegistry {
   private serverIds = new Set<string>()
   /** Extension whose bundle is currently registering panes. */
   private scope: string | null = null
+  /** Whether the catalog and the extension bundles are still on their way. */
+  private loading = false
   /** Bumped on every mutation so React can detect changes in O(1). */
   private version = 0
   /** Cached array snapshot; invalidated on mutation. */
@@ -66,6 +68,24 @@ class PaneRegistry {
 
   getServerIds(): string[] | null {
     return Array.from(this.serverIds)
+  }
+
+  /**
+   * Mark the pane catalog as still loading, or as settled.
+   *
+   * A pane whose descriptor is not in the registry yet is not unknown while this
+   * is set — it is on its way, and a renderer shows a loading state rather than
+   * an error. That window is the whole of a cold boot: the catalog is fetched
+   * and every extension bundle imported before any descriptor exists.
+   */
+  setLoading(loading: boolean): void {
+    if (this.loading === loading) return
+    this.loading = loading
+    this.emit()
+  }
+
+  isLoading(): boolean {
+    return this.loading
   }
 
   unregister(idOrKind: string): void {

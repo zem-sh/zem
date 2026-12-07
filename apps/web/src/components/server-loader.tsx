@@ -189,11 +189,18 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       useConnectionStore.getState().setConnected(selectedServer.id, true)
 
       if (onServerReady) {
-        const panesReady = await onServerReady(selectedServer)
-        if (cancelled) return
-        if (!panesReady) {
-          console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
-        }
+        // The pane bootstrap fetches the catalog and imports every extension
+        // bundle — the slowest part of the boot. The shell does not wait for it:
+        // panes show a loading state until their descriptors register.
+        void onServerReady(selectedServer)
+          .then((panesReady) => {
+            if (!cancelled && !panesReady) {
+              console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
+            }
+          })
+          .catch((error) => {
+            console.warn('[pane] pane bootstrap failed:', error)
+          })
       }
 
       if (cancelled) return

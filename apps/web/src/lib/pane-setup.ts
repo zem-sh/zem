@@ -70,6 +70,18 @@ export async function syncServerPaneKinds(expectedServer?: ServerConfig): Promis
 
 export async function registerPanes(expectedServer?: ServerConfig): Promise<boolean> {
   const generation = ++paneBootstrapGeneration
+  // Until this settles, a pane whose descriptor is not registered yet is still
+  // on its way: renderers show a loading state rather than "Unknown pane".
+  paneRegistry.setLoading(true)
+  try {
+    return await bootstrapPanes(expectedServer, generation)
+  } finally {
+    // A newer bootstrap owns the flag; only the current one may clear it.
+    if (isCurrentGeneration(generation)) paneRegistry.setLoading(false)
+  }
+}
+
+async function bootstrapPanes(expectedServer: ServerConfig | undefined, generation: number): Promise<boolean> {
   // A fresh bootstrap re-evaluates the core; hide any previous notice until the
   // catalog and bundle have been checked again.
   usePaneStatusStore.getState().setStatus('unknown')
