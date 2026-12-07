@@ -23,6 +23,7 @@ export type {
   UsePaneVariableOptions,
   UsePaneVariableResult,
 } from './variables'
+export { PANE_KEYBINDINGS_EVENT, openPaneKeybindings } from './keybindings'
 export { PaneViewRenderer } from './pane-view-renderer'
 export { PaneErrorBoundary } from './pane-error-boundary'
 export { parseManifest } from './extension-manifest'

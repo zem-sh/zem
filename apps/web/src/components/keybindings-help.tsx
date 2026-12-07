@@ -219,7 +219,16 @@ function matches(binding: Binding, groupLabel: string, query: string) {
   )
 }
 
-export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function KeybindingsHelp({
+  open,
+  onOpenChange,
+  paneId = null,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Scope the reference to one pane's own bindings (`local:<paneId>`). */
+  paneId?: number | null
+}) {
   const [search, setSearch] = useState('')
   const engine = getKeybindingEngine()
   // Live registry: panes install asynchronously, so the dialog must re-render
@@ -233,7 +242,10 @@ export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenC
   // ZEMX is a derived sticky-focus layer: `zemx:<id>` twins of the single-chord
   // bindings plus `zemx:enter`. Listing them would repeat every layout row, so
   // the reference shows only what the leader key does.
-  const listed = useMemo(() => bindings.filter(b => !b.id.startsWith('zemx:')), [bindings])
+  const listed = useMemo(
+    () => bindings.filter(b => !b.id.startsWith('zemx:') && (paneId == null || b.scope === `local:${paneId}`)),
+    [bindings, paneId],
+  )
 
   const groups = useMemo(() => {
     const groupMap = new Map<string, Binding[]>()
@@ -358,7 +370,9 @@ export function KeybindingsHelp({ open, onOpenChange }: { open: boolean; onOpenC
         </div>
         <div ref={scrollerRef} className="flex-1 overflow-auto px-3 py-3 scrollbar-none">
           {filtered.length === 0 ? (
-            <p className="mt-8 text-center text-xs text-muted-foreground">No keybindings match your search.</p>
+            <p className="mt-8 text-center text-xs text-muted-foreground">
+              {searching ? 'No keybindings match your search.' : 'No keybindings registered.'}
+            </p>
           ) : (
             <div
               ref={setRowEl}

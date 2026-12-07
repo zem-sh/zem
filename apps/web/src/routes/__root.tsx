@@ -2,6 +2,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { CommandPalette } from '@/command-palette';
 import { SettingsDialog } from '@/components/dialog';
 import { KeybindingsHelp } from '@/components/keybindings-help';
+import { PANE_KEYBINDINGS_EVENT } from '@zem-sh/pane';
 import { Overview } from '@/components/overview';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/lib/confirm-dialog';
@@ -26,6 +27,9 @@ export function RootLayout() {
   const activeServerId = useConnectionStore(s => s.activeServerId)
   const connectedServerIds = useConnectionStore(s => s.connectedServerIds)
   const [keybindingsOpen, setKeybindingsOpen] = useState(false)
+  // A pane can ask for the reference scoped to its own bindings; `null` is the
+  // whole app.
+  const [keybindingsPaneId, setKeybindingsPaneId] = useState<number | null>(null)
   const [serverDialogOpen, setServerDialogOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding())
 
@@ -60,11 +64,24 @@ export function RootLayout() {
     document.addEventListener('pointerdown', exitOnPointerDown, true)
 
     // Listen for toggle keybindings help events
-    const handler = () => setKeybindingsOpen(prev => !prev)
+    const handler = () => {
+      setKeybindingsPaneId(null)
+      setKeybindingsOpen(prev => !prev)
+    }
     window.addEventListener('toggle-keybindings-help', handler)
+
+    // A pane asking for the reference scoped to its own bindings.
+    const scoped = (e: Event) => {
+      const paneId = (e as CustomEvent).detail?.paneId
+      if (typeof paneId !== 'number') return
+      setKeybindingsPaneId(paneId)
+      setKeybindingsOpen(true)
+    }
+    window.addEventListener(PANE_KEYBINDINGS_EVENT, scoped)
 
     return () => {
       window.removeEventListener('toggle-keybindings-help', handler)
+      window.removeEventListener(PANE_KEYBINDINGS_EVENT, scoped)
       document.removeEventListener('pointerdown', exitOnPointerDown, true)
       cleanup()
     }
@@ -95,7 +112,7 @@ export function RootLayout() {
       <CommandPalette />
       <SettingsDialog />
       <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
-      <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} />
+      <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} paneId={keybindingsPaneId} />
       <Overview />
       <ConfirmDialog />
       <TextEditDialog />
