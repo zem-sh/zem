@@ -227,7 +227,14 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
     return withTooltip(
       <Select
         value={statusData.action.current_value || ''}
-        onValueChange={(val) => handleSelect(String(val))}
+        onValueChange={(val) => {
+          // Base UI clears the value (emits null) when the selected option
+          // disappears — e.g. the status bar republishes `git_branch` with a
+          // new session's branch list. String(null) would send the literal
+          // "null" as a branch name, so drop the clear instead of forwarding it.
+          if (val == null || val === '') return
+          handleSelect(String(val))
+        }}
       >
         <SelectTrigger
           chevron={false}

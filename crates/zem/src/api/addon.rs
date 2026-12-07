@@ -291,7 +291,15 @@ pub async fn execute_addon_action(
     let cwd = if pane_id > 0 {
         super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
     } else {
-        None
+        // Status-bar actions are session-scoped, not pane-scoped: a click with no
+        // pane_id must resolve the same directory the status bar is already
+        // showing, which is the focused session's (see `activate_session_cwd`).
+        // Without this, `cwd` is empty and addons reject the click with
+        // "no working directory for this project".
+        match ctx.get_focused_session_id().await {
+            Some(session_id) => super::helpers::resolve_session_cwd(&ctx.db, session_id).await,
+            None => None,
+        }
     };
     let result = ctx
         .addon_manager
