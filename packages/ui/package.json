@@ -1,6 +1,6 @@
 {
   "name": "@zem-sh/ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zem UI - the shared components (buttons, inputs, dialogs, menus, panes shells) used by the host app and every pane",
   "type": "module",
   "license": "MIT",

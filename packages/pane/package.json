@@ -1,6 +1,6 @@
 {
   "name": "@zem-sh/pane",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pane plugin system - the pane registry, provider, settings and launch schemas, and the manifest format for extensible pane views",
   "type": "module",
   "license": "MIT",
