@@ -1,33 +1,32 @@
 name: Release server
 
-# The server's own release line, fully separate from desktop releases — the
-# desktop app no longer attaches server binaries. Nightly channel: a cheap
-# resolve job ticks every 30 minutes and cuts at most one nightly per 12
-# hours, and only when server-relevant files (crates, workspace manifests)
-# changed since the last nightly. Scheduled workflows run from the default
-# branch, which may lag behind dev, so nightlies always build the head of
-# `dev`. Release channel: every `server-v*` tag cuts a versioned release (a
-# prerelease when the tag has a hyphen). The build stamps the release version
-# into the server and web-host crates, so `zem --version` and `zem-web
-# --version` report the exact build. The release is created only after every
-# build succeeds. There is no Windows server.
+# The server's own alpha release line, fully separate from the desktop and
+# web-host releases — the desktop app no longer attaches server binaries. A
+# push to `dev` that touches server-relevant files (the server crate, the addon
+# protocol crate it depends on, or the workspace manifests) cuts one prerelease
+# per commit: `server-v<version>-alpha.<date>.<run>`, marked as a prerelease on
+# GitHub. Manual dispatches always run. The build stamps the release version
+# into the server crate, so `zem --version` reports the exact build. The
+# release is created only after every build succeeds. There is no Windows
+# server.
 on:
   push:
-    tags:
-      - "server-v*.*.*"
-      - "!server-v*-nightly.*"
-  schedule:
-    # Off minute zero, when GitHub scheduled jobs are busiest.
-    - cron: "23,53 * * * *"
+    branches: ["dev"]
+    paths:
+      - "crates/zem/**"
+      - "crates/zem-addon-protocol/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release-server.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
+  # The publish job downloads the build artifacts of this run.
+  actions: read
 
-# Nightly ticks serialize so overlapping runs cannot build the same commit
-# twice or publish out of order; running runs are never canceled. Ticks that
-# arrive while one runs are dropped except the newest, which is fine: each
-# tick rechecks the nightly gate itself before building anything.
+# Releases serialize so overlapping runs cannot build the same commit twice or
+# publish out of order; a running release is never canceled.
 concurrency:
   group: release-server
   cancel-in-progress: false
@@ -38,93 +37,29 @@ env:
 jobs:
   resolve:
     name: Resolve release
-    # The repository variable PAUSE_NIGHTLY=true stops scheduled ticks only;
-    # tag pushes and manual dispatches always run.
-    if: github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true'
     runs-on: ubuntu-latest
     outputs:
-      due: ${{ steps.prepare.outputs.due }}
       version: ${{ steps.prepare.outputs.version }}
       ref: ${{ steps.prepare.outputs.ref }}
       title: ${{ steps.prepare.outputs.title }}
-      prerelease: ${{ steps.prepare.outputs.prerelease }}
-      # Nightly releases are cut at the dev SHA; tag releases verify the tag.
-      target: ${{ steps.prepare.outputs.target }}
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
-          # The nightly gate diffs the last nightly's commit against dev head.
-          fetch-depth: 0
 
-      - name: Resolve version and nightly gate
+      - name: Resolve version
         id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           base="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/zem/Cargo.toml | head -n 1)"
-
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            version="${GITHUB_REF_NAME#server-v}"
-            release_ref="$GITHUB_REF_NAME"
-            title="$release_ref"
-            if [[ "$version" == *-* ]]; then
-              echo "Prerelease tag detected; the release will be marked as a prerelease."
-              prerelease=true
-            else
-              prerelease=false
-            fi
-            target=""
-            due=true
-          else
-            # Nightly channel: one tagged prerelease per due tick, titled
-            # "Zem Server Nightly <version> (<sha>)" with generated notes.
-            # Manual dispatches skip the gate; scheduled ticks run it.
-            sha="$(git rev-parse HEAD)"
-            version="$base-nightly.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
-            release_ref="server-v$version"
-            title="Zem Server Nightly $version (${sha:0:12})"
-            prerelease=true
-            target="$sha"
-            due=true
-
-            if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
-              latest="$(gh release list --limit 100 --json tagName,publishedAt \
-                --jq '[.[] | select(.tagName | test("^server-v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\."))] | sort_by(.publishedAt) | last | .tagName // empty')"
-              if [[ -z "$latest" ]]; then
-                echo "No published nightly found; a nightly is due."
-              else
-                published="$(gh release view "$latest" --json publishedAt --jq .publishedAt)"
-                age=$(( $(date +%s) - $(date -u -d "$published" +%s) ))
-                if (( age < 12 * 3600 )); then
-                  echo "Nightly $latest was published less than 12 hours ago; skipping."
-                  due=false
-                else
-                  tag_sha="$(gh api "repos/{owner}/{repo}/commits/$latest" --jq .sha)"
-                  if ! git diff --name-only "$tag_sha" "$sha" | grep -qE '^(crates/|Cargo\.|\.cargo/)'; then
-                    echo "No server-relevant changes since $latest; skipping."
-                    due=false
-                  fi
-                fi
-              fi
-            fi
-          fi
-
+          version="$base-alpha.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
           {
-            echo "due=$due"
             echo "version=$version"
-            echo "ref=$release_ref"
-            echo "title=$title"
-            echo "prerelease=$prerelease"
-            echo "target=$target"
+            echo "ref=server-v$version"
+            echo "title=Zem Server Alpha $version ($(git rev-parse --short=12 HEAD))"
           } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.label }}
     needs: resolve
-    if: needs.resolve.outputs.due != 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -145,8 +80,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.resolve.outputs.target != '' && needs.resolve.outputs.target || github.ref_name }}
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -159,14 +92,12 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem/Cargo.toml
-          sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem-web/Cargo.toml
-          rm -f crates/zem/Cargo.toml.bak crates/zem-web/Cargo.toml.bak
+          rm -f crates/zem/Cargo.toml.bak
           cargo update -p zem
-          cargo update -p zem-web
 
-      - run: cargo build --release --locked -p zem -p zem-web
+      - run: cargo build --release --locked -p zem
 
-      - name: Collect server binaries
+      - name: Collect server binary
         shell: bash
         run: |
           set -euo pipefail
@@ -176,11 +107,6 @@ jobs:
             exit 1
           fi
           cp target/release/zem "release-assets/zem-server-${{ matrix.asset }}"
-          if [ ! -f target/release/zem-web ]; then
-            echo "::error::Web host binary was not produced"
-            exit 1
-          fi
-          cp target/release/zem-web "release-assets/zem-web-${{ matrix.asset }}"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -208,17 +134,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_REF: ${{ needs.resolve.outputs.ref }}
           RELEASE_TITLE: ${{ needs.resolve.outputs.title }}
-          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
-          TARGET: ${{ needs.resolve.outputs.target }}
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_REF" >/dev/null 2>&1; then
             echo "Release $RELEASE_REF already exists; assets will be replaced."
           else
-            args=(--title "$RELEASE_TITLE" --generate-notes)
-            if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
-            if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); else args+=(--verify-tag); fi
-            gh release create "$RELEASE_REF" "${args[@]}"
+            gh release create "$RELEASE_REF" --title "$RELEASE_TITLE" \
+              --generate-notes --prerelease --target "$GITHUB_SHA"
           fi
 
       - name: Upload to the release

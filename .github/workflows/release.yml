@@ -1,15 +1,16 @@
 name: Release
 
-# Release channel: every versioned `v*` tag builds installers for all four
-# desktop targets (Windows is client-only) and attaches them to that tag's
+# Release channel: every versioned `v*` tag builds installers for all three
+# desktop targets and attaches them to that tag's
 # GitHub Release (a prerelease when the tag has a hyphen). Nightly channel: a
 # cheap resolve job ticks every 30 minutes and cuts at most one nightly per 12
 # hours, and only when desktop-relevant files changed since the last nightly —
-# so a full four-platform build only runs when a nightly is actually due.
+# so a full three-platform build only runs when a nightly is actually due.
 # Nightlies always build the head of `dev`, whatever the default branch is;
 # scheduled workflows run from the default branch, which may lag behind.
-# The server ships separately through release-server.yml, triggered only by
-# server-relevant changes. The release is created only after every build
+# The server ships separately through release-server.yml and the web host
+# through release-web.yml, each triggered only by its own changes. The release
+# is created only after every build
 # succeeds. Each target is its own job in release-desktop.yml; signing secrets
 # are optional, and missing secrets produce unsigned builds instead of failing.
 on:
@@ -141,9 +142,6 @@ jobs:
             # within GitHub's acquisition window.
             runner: macos-15
             artifact: darwin-arm64
-          - label: Windows x64
-            runner: windows-latest
-            artifact: windows-x64
           - label: Linux amd64
             runner: ubuntu-24.04
             artifact: linux-amd64

@@ -1,0 +1,182 @@
+name: Release web host
+
+# The web host's own alpha release line: the `zem-web` binary, fully separate
+# from the server and desktop releases. A push to `dev` that touches the web
+# host or the front end it embeds cuts one prerelease per commit:
+# `web-v<version>-alpha.<date>.<run>`, marked as a prerelease on GitHub.
+# Manual dispatches always run.
+#
+# The binary embeds `apps/web/dist` at compile time (crates/zem-web/build.rs)
+# and silently falls back to a placeholder page when that directory is missing,
+# so every build produces the front end first and refuses to continue without
+# it. The build stamps the release version into the crate, so `zem-web
+# --version` reports the exact build. The release is created only after every
+# build succeeds. There is no Windows build.
+on:
+  push:
+    branches: ["dev"]
+    paths:
+      - "crates/zem-web/**"
+      - "apps/web/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - "shared-runtime.json"
+      - "scripts/build-vendor.mjs"
+      - "scripts/shared-runtime.mjs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # The publish job downloads the build artifacts of this run.
+  actions: read
+
+# Releases serialize so overlapping runs cannot build the same commit twice or
+# publish out of order; a running release is never canceled.
+concurrency:
+  group: release-web
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  resolve:
+    name: Resolve release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      ref: ${{ steps.prepare.outputs.ref }}
+      title: ${{ steps.prepare.outputs.title }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Resolve version
+        id: prepare
+        run: |
+          set -euo pipefail
+          base="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/zem-web/Cargo.toml | head -n 1)"
+          version="$base-alpha.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+          {
+            echo "version=$version"
+            echo "ref=web-v$version"
+            echo "title=Zem Web Alpha $version ($(git rev-parse --short=12 HEAD))"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS arm64
+            # Pinned rather than macos-latest: the latest arm64 image pool is
+            # the most contended and repeatedly failed to hand out a runner
+            # within GitHub's acquisition window.
+            runner: macos-15
+            asset: darwin-arm64
+          - label: Linux amd64
+            runner: ubuntu-24.04
+            asset: linux-amd64
+          - label: Linux arm64
+            runner: ubuntu-24.04-arm
+            asset: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v1
+        with:
+          version: 11
+          runtime: node@22
+          cache: true
+          # The install below is explicit so it stays frozen and runs once.
+          install: false
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      # crates/zem-web/build.rs embeds this directory, so a missing build would
+      # ship a binary serving a placeholder page instead of the app.
+      - name: Build the front end
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm --filter zem build
+          if [ ! -f apps/web/dist/index.html ]; then
+            echo "::error::The web build produced no apps/web/dist/index.html; the binary would embed a placeholder page"
+            exit 1
+          fi
+
+      - name: Stamp release version
+        shell: bash
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/zem-web/Cargo.toml
+          rm -f crates/zem-web/Cargo.toml.bak
+          cargo update -p zem-web
+
+      - run: cargo build --release --locked -p zem-web
+
+      - name: Collect web host binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          if [ ! -f target/release/zem-web ]; then
+            echo "::error::Web host binary was not produced"
+            exit 1
+          fi
+          cp target/release/zem-web "release-assets/zem-web-${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: web-${{ matrix.asset }}
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Attach assets to the release
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: web-*
+          path: assets
+          merge-multiple: true
+
+      # Reached only when every build succeeded (needs gates this job), so a
+      # failed build never produces a source-code-only release.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.resolve.outputs.ref }}
+          RELEASE_TITLE: ${{ needs.resolve.outputs.title }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_REF" >/dev/null 2>&1; then
+            echo "Release $RELEASE_REF already exists; assets will be replaced."
+          else
+            gh release create "$RELEASE_REF" --title "$RELEASE_TITLE" \
+              --generate-notes --prerelease --target "$GITHUB_SHA"
+          fi
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.resolve.outputs.ref }}
+        run: gh release upload "$RELEASE_REF" assets/* --clobber

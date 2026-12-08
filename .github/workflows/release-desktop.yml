@@ -41,10 +41,6 @@ on:
         required: false
       APPLE_TEAM_ID:
         required: false
-      WINDOWS_CERTIFICATE:
-        required: false
-      WINDOWS_CERTIFICATE_PASSWORD:
-        required: false
 
 permissions:
   contents: read
@@ -69,12 +65,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
-                      APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID \
-                      WINDOWS_CERTIFICATE WINDOWS_CERTIFICATE_PASSWORD; do
+                      APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             value="${!name}"
             if [[ -n "$value" ]]; then
               echo "$name=$value" >> "$GITHUB_ENV"
@@ -150,39 +143,6 @@ jobs:
             echo "macOS signing disabled (no APPLE_CERTIFICATE or APPLE_SIGNING_IDENTITY); the bundle will be unsigned."
           fi
           bash scripts/build-app.sh --config "{\"version\":\"$VERSION\"}"
-
-      - name: Import Windows certificate
-        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != '' && env.WINDOWS_CERTIFICATE_PASSWORD != ''
-        shell: pwsh
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "certificate.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
-          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My `
-            -Password (ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText)
-          Add-Content -Path $env:GITHUB_ENV -Value "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)"
-
-      - name: Build the app (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          # Windows is client-only: no server is bundled. The MSI (WiX)
-          # bundler rejects non-numeric pre-release identifiers,
-          # so nightlies ship the NSIS installer only; stable tags keep both.
-          bundles_arg=()
-          if [[ "$VERSION" == *-* ]]; then
-            echo "Prerelease version: building the NSIS installer only."
-            bundles_arg+=(--bundles nsis)
-          fi
-          config="{\"version\":\"$VERSION\"}"
-          if [[ -n "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" ]]; then
-            echo "Windows signing enabled (thumbprint $WINDOWS_CERTIFICATE_THUMBPRINT)."
-            config="{\"version\":\"$VERSION\",\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
-          else
-            echo "Windows signing disabled (no WINDOWS_CERTIFICATE); the installer will be unsigned."
-          fi
-          bash scripts/build-app.sh --config "$config" ${bundles_arg[@]+"${bundles_arg[@]}"}
 
       - name: Build the app (Linux)
         if: runner.os == 'Linux'

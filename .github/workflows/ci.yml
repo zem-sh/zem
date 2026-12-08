@@ -25,7 +25,6 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       web: ${{ steps.filter.outputs.web }}
       desktop: ${{ steps.filter.outputs.desktop }}
-      windows: ${{ steps.filter.outputs.windows }}
     steps:
       - uses: actions/checkout@v6
       # Detection fails open: the step may fail, and empty outputs make every
@@ -59,12 +58,6 @@ jobs:
               - "Cargo.lock"
               - "scripts/build-app.sh"
               - "scripts/launch-check.sh"
-              - "apps/app/src-tauri/tauri.conf.json"
-            windows:
-              - "apps/app/**"
-              - "crates/**"
-              - "Cargo.toml"
-              - "Cargo.lock"
               - "apps/app/src-tauri/tauri.conf.json"
 
   rust:
@@ -124,20 +117,6 @@ jobs:
       # A bundle can package fine and still not open; run the shipped AppImage.
       - run: bash scripts/launch-check.sh
 
-  # Windows is client-only: the server crate is Unix-only (daemonize, libc),
-  # so the app must compile without any server code. This catches
-  # Windows-only breakage that the Linux desktop build cannot see.
-  windows-client:
-    name: Windows client compile
-    needs: changes
-    if: needs.changes.outputs.windows != 'false'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p Zem --locked
-
   workflows:
     name: Workflow lint
     runs-on: ubuntu-latest
@@ -154,7 +133,7 @@ jobs:
   check:
     name: Check
     if: ${{ always() }}
-    needs: [changes, rust, web, desktop-linux, windows-client, workflows]
+    needs: [changes, rust, web, desktop-linux, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -169,7 +148,7 @@ jobs:
           # release flow.
           echo "$RESULTS" | jq -e --arg event "$EVENT" '
             .changes.outputs as $gates
-            | {"rust": "rust", "web": "web", "desktop-linux": "desktop", "windows-client": "windows"} as $job_gates
+            | {"rust": "rust", "web": "web", "desktop-linux": "desktop"} as $job_gates
             | all(to_entries[];
                 .key == "changes"
                 or .value.result == "success"
