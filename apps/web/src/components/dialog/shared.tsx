@@ -30,6 +30,8 @@ interface DialogSectionProps {
   loading?: boolean
   fullHeight?: boolean
   firstSection?: boolean
+  /** Drop the section's own padding, for a caller that already pads its container. */
+  flush?: boolean
 }
 
 /** Consistent titled card section for every dialog family. */
@@ -42,10 +44,11 @@ export function DialogSection({
   loading,
   fullHeight,
   firstSection = false,
+  flush = false,
 }: DialogSectionProps) {
   return (
-    <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>
-      <div className={cn('flex items-start justify-between p-2 overflow-hidden', firstSection && 'mr-5')}>
+    <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3', flush && 'px-0')}>
+      <div className={cn('flex items-start justify-between p-2 overflow-hidden', firstSection && 'mr-5', flush && 'p-0')}>
         <div className="min-w-0">
           <h2 className="text-muted-foreground text-[11px] py-1.5">{title}</h2>
           {description && (
@@ -56,8 +59,9 @@ export function DialogSection({
       </div>
       <div
         className={cn(
-          'bg-card p-2 border border-border rounded-xl space-y-3',
+          'bg-card p-2 rounded-xl space-y-3',
           fullHeight ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'mb-6',
+          flush && 'p-0',
           className,
         )}
       >

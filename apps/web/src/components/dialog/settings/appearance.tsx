@@ -49,9 +49,9 @@ function PreviewCard({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col bg-background/40 rounded-lg",
+    <div className={cn("flex min-w-0 flex-col bg-accent/30 rounded-lg transition-colors hover:bg-accent/50",
 
-      selected ? 'ring-1 ring-primary' : 'ring-1 ring-border hover:bg-background/60',
+      selected && 'ring-1 ring-primary',
       disabled && 'cursor-not-allowed opacity-60 hover:bg-transparent',
 
     )}>
@@ -99,16 +99,9 @@ function IconAction({ label, onClick, destructive, children }: { label: string; 
 export function AppearanceSettings() {
   const { showToast } = useToast()
   const showConfirm = useDialogStore(s => s.showConfirm)
-  const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
-  const themeId = useThemeStore(s => s.theme)
   const customThemes = useThemeStore(s => s.customThemes)
-  const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
-  const { setTheme, addCustomThemes, deleteCustomTheme, setThemeCssEnabled } = useThemeStore()
-  const zoom = useZoom()
+  const { setTheme, addCustomThemes, deleteCustomTheme } = useThemeStore()
 
-  const active = themeForMode(themeId, resolvedTheme, customThemes)
-  const pinned = findThemes(themeId, customThemes).length === 1 && active.appearance !== undefined
-  const choices = themeChoices(customThemes)
   const customIds = new Set(customThemes.map(t => t.id))
 
   // Stored themes that failed validation were dropped on load, and the next save
@@ -181,58 +174,11 @@ export function AppearanceSettings() {
   return (
     <div className="space-y-2">
       <DialogSection title="APPEARANCE" firstSection>
-        <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => zoomBy(-ZOOM_STEP)}
-              disabled={zoom <= ZOOM_MIN}
-              aria-label="Zoom out"
-            >
-              <Icon icon={MinusIcon} />
-            </Button>
-            <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => zoomBy(ZOOM_STEP)}
-              disabled={zoom >= ZOOM_MAX}
-              aria-label="Zoom in"
-            >
-              <Icon icon={PlusIcon} />
-            </Button>
-          </div>
-        </DialogRow>
+        <ZoomRow />
       </DialogSection>
 
       <DialogSection title="COLOR SCHEME">
-        <div className="grid grid-cols-3 gap-2">
-          {MODES.map(({ value, label, description, icon }) => (
-            <PreviewCard
-              key={value}
-              label={label}
-              selected={mode === value}
-              disabled={pinned}
-              hint={pinned ? 'Pinned by theme' : description}
-              onSelect={() => setMode(value)}
-              badge={<Icon icon={icon} size="sm" className="shrink-0 text-muted-foreground" />}
-            >
-              {value === 'system' ? (
-                // Half light, half dark: the two previews share one frame.
-                <div className="relative">
-                  <ThemePreview theme={themeForMode(themeId, 'light', customThemes)} />
-                  <ThemePreview
-                    theme={themeForMode(themeId, 'dark', customThemes)}
-                    className="absolute inset-0 [clip-path:polygon(0_0,100%_0,100%_100%)]"
-                  />
-                </div>
-              ) : (
-                <ThemePreview theme={themeForMode(themeId, value, customThemes)} />
-              )}
-            </PreviewCard>
-          ))}
-        </div>
+        <AppearanceModeCards />
       </DialogSection>
 
       <DialogSection
@@ -243,44 +189,138 @@ export function AppearanceSettings() {
           </Button>
         }
       >
-        <DialogRow
-          label="Theme Extra CSS"
-          description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
-        >
-          <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />
-        </DialogRow>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
-          {choices.map(c => {
-            // A theme not written for the current mode still previews, in its own pinned mode.
-            const entries = findThemes(c.id, customThemes)
-            const preview = entries.find(t => (t.appearance ?? resolvedTheme) === resolvedTheme) ?? entries[0]
-            const pinnedToOne = entries.length === 1 && preview.appearance !== undefined
-            return (
-              <PreviewCard
-                key={c.id}
-                label={c.name}
-                selected={themeId === c.id}
-                onSelect={() => setTheme(c.id)}
-                hint={pinnedToOne ? `${preview.appearance} only` : undefined}
-                actions={
-                  <>
-                    <IconAction label={`Export ${c.name}`} onClick={() => exportTheme(preview)}>
-                      <Icon icon={Download01Icon} size="sm" />
-                    </IconAction>
-                    {customIds.has(c.id) && (
-                      <IconAction label={`Delete ${c.name}`} onClick={() => void removeTheme(preview)} destructive>
-                        <Icon icon={TrashIcon} size="sm" />
-                      </IconAction>
-                    )}
-                  </>
-                }
-              >
-                <ThemePreview theme={preview} />
-              </PreviewCard>
-            )
-          })}
-        </div>
+        <ThemeCssRow />
+        <ThemeCards
+          actions={preview => (
+            <>
+              <IconAction label={`Export ${preview.name}`} onClick={() => exportTheme(preview)}>
+                <Icon icon={Download01Icon} size="sm" />
+              </IconAction>
+              {customIds.has(preview.id) && (
+                <IconAction label={`Delete ${preview.name}`} onClick={() => void removeTheme(preview)} destructive>
+                  <Icon icon={TrashIcon} size="sm" />
+                </IconAction>
+              )}
+            </>
+          )}
+        />
       </DialogSection>
+    </div>
+  )
+}
+
+/** Interface scale, shared with the onboarding appearance step. */
+export function ZoomRow() {
+  const zoom = useZoom()
+  return (
+    <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
+      <div className="flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => zoomBy(-ZOOM_STEP)}
+          disabled={zoom <= ZOOM_MIN}
+          aria-label="Zoom out"
+        >
+          <Icon icon={MinusIcon} />
+        </Button>
+        <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => zoomBy(ZOOM_STEP)}
+          disabled={zoom >= ZOOM_MAX}
+          aria-label="Zoom in"
+        >
+          <Icon icon={PlusIcon} />
+        </Button>
+      </div>
+    </DialogRow>
+  )
+}
+
+/** System / Light / Dark, each painting the active theme; a theme that ships
+ *  one mode only pins the choice. */
+export function AppearanceModeCards({ showHints = true }: { showHints?: boolean }) {
+  const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+
+  const active = themeForMode(themeId, resolvedTheme, customThemes)
+  const pinned = findThemes(themeId, customThemes).length === 1 && active.appearance !== undefined
+
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {MODES.map(({ value, label, description, icon }) => (
+        <PreviewCard
+          key={value}
+          label={label}
+          selected={mode === value}
+          disabled={pinned}
+          hint={showHints ? (pinned ? 'Pinned by theme' : description) : undefined}
+          onSelect={() => setMode(value)}
+          badge={<Icon icon={icon} size="sm" className="shrink-0 text-muted-foreground" />}
+        >
+          {value === 'system' ? (
+            // Half light, half dark: the two previews share one frame.
+            <div className="relative">
+              <ThemePreview theme={themeForMode(themeId, 'light', customThemes)} />
+              <ThemePreview
+                theme={themeForMode(themeId, 'dark', customThemes)}
+                className="absolute inset-0 [clip-path:polygon(0_0,100%_0,100%_100%)]"
+              />
+            </div>
+          ) : (
+            <ThemePreview theme={themeForMode(themeId, value, customThemes)} />
+          )}
+        </PreviewCard>
+      ))}
+    </div>
+  )
+}
+
+/** Whether a theme's own CSS block may override the app's styles. */
+export function ThemeCssRow() {
+  const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
+  const setThemeCssEnabled = useThemeStore(s => s.setThemeCssEnabled)
+  return (
+    <DialogRow
+      label="Theme Extra CSS"
+      description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
+    >
+      <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />
+    </DialogRow>
+  )
+}
+
+/** Every theme as a painted card; `actions` adds the per-theme buttons that
+ *  Settings needs (export, delete) and onboarding does not. */
+export function ThemeCards({ actions }: { actions?: (theme: ThemeDefinition) => React.ReactNode }) {
+  const { resolvedTheme } = useTheme()
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const setTheme = useThemeStore(s => s.setTheme)
+
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
+      {themeChoices(customThemes).map(c => {
+        // A theme not written for the current mode still previews, in its own pinned mode.
+        const entries = findThemes(c.id, customThemes)
+        const preview = entries.find(t => (t.appearance ?? resolvedTheme) === resolvedTheme) ?? entries[0]
+        const pinnedToOne = entries.length === 1 && preview.appearance !== undefined
+        return (
+          <PreviewCard
+            key={c.id}
+            label={c.name}
+            selected={themeId === c.id}
+            onSelect={() => setTheme(c.id)}
+            hint={pinnedToOne ? `${preview.appearance} only` : undefined}
+            actions={actions?.(preview)}
+          >
+            <ThemePreview theme={preview} />
+          </PreviewCard>
+        )
+      })}
     </div>
   )
 }
