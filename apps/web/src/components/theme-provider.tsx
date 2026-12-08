@@ -31,6 +31,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const themeId = useThemeStore(s => s.theme)
   const customThemes = useThemeStore(s => s.customThemes)
   const overrides = useThemeStore(s => s.overrides)
+  const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
   const systemDark = useSystemPrefersDark()
 
   const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
@@ -43,8 +44,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.classList.remove("light", "dark")
     root.classList.add(resolvedTheme)
     applyTheme(active, overrides)
-    applyThemeCss(active.css)
-  }, [active, resolvedTheme, overrides])
+    applyThemeCss(themeCssEnabled ? active.css : undefined)
+  }, [active, resolvedTheme, overrides, themeCssEnabled])
 
   return (
     <ThemeProviderContext.Provider value={{ theme: mode, resolvedTheme, setTheme: useThemeStore.getState().setMode }}>

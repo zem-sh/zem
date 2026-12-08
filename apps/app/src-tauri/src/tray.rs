@@ -3,6 +3,11 @@
 //! The tray lives in the desktop app (the app's own webview is the UI), so it
 //! no longer serves the web bundle itself: the "Web App" controls of the old
 //! standalone tray are replaced by showing the app window.
+//!
+//! Server controls exist only when there is something local to manage: the
+//! gate is open while a server is running *or* a `zem` binary is installed.
+//! With nothing local the menu is just window and app controls around a
+//! disabled "No local Zem server" line, and the poller skips the addon reads.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -13,7 +18,10 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::addons::{self, AddonManifest};
-use crate::{autostart, server};
+use crate::autostart;
+use zem_web::connections;
+use zem_web::detect::DetectOptions;
+use zem_web::lifecycle;
 
 const STATUS_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
@@ -33,15 +41,27 @@ const CHECK_UPDATES_ID: &str = "tray.check-updates";
 
 /// Menu item handles updated in place by the status poller, plus the cached
 /// addon state used to rebuild the "Add-ons" submenu only when it changes.
+/// The server items are removed from the menu and put back as the detection
+/// gate opens and closes; the handles stay valid either way.
 struct TrayMenu {
+    menu: Menu<Wry>,
     status: MenuItem<Wry>,
     start: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     restart: MenuItem<Wry>,
+    open_dir: MenuItem<Wry>,
+    open_config: MenuItem<Wry>,
+    open_logs: MenuItem<Wry>,
+    /// The separators between the server block and the rest of the menu.
+    after_status: PredefinedMenuItem<Wry>,
+    after_restart: PredefinedMenuItem<Wry>,
+    after_logs: PredefinedMenuItem<Wry>,
     autostart: CheckMenuItem<Wry>,
     addons: Submenu<Wry>,
     addons_fingerprint: Mutex<String>,
     updates: Mutex<HashMap<String, Option<String>>>,
+    /// Whether the server block is currently in the menu.
+    gate_open: Mutex<bool>,
 }
 
 /// Create the tray icon with its menu and start the background refreshes.
@@ -54,6 +74,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let open_config =
         MenuItem::with_id(app, OPEN_CONFIG_ID, "Open server.json", true, None::<&str>)?;
     let open_logs = MenuItem::with_id(app, OPEN_LOGS_ID, "Open server.log", true, None::<&str>)?;
+    let after_status = PredefinedMenuItem::separator(app)?;
+    let after_restart = PredefinedMenuItem::separator(app)?;
+    let after_logs = PredefinedMenuItem::separator(app)?;
     let addons_menu = Submenu::with_id(app, "tray.addons", "Add-ons", true)?;
     let autostart_item = CheckMenuItem::with_id(
         app,
@@ -66,51 +89,71 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, SHOW_ID, "Show Zem", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT_ID, "Quit Zem", true, None::<&str>)?;
 
-    let installed = addons::installed();
+    let local = local_available();
+    let installed = if local { addons::installed() } else { Vec::new() };
     let updates = HashMap::new();
-    populate_addons(&addons_menu, &installed, &updates)?;
+    if local {
+        populate_addons(&addons_menu, &installed, &updates)?;
+    }
 
-    let menu = Menu::with_items(
-        app,
-        &[
+    // The server block is only part of the menu when there is something
+    // local; `refresh` adds or removes it as the gate moves.
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = if local {
+        vec![
             &status,
-            &PredefinedMenuItem::separator(app)?,
+            &after_status,
             &start,
             &stop,
             &restart,
-            &PredefinedMenuItem::separator(app)?,
+            &after_restart,
             &open_dir,
             &open_config,
             &open_logs,
-            &PredefinedMenuItem::separator(app)?,
+            &after_logs,
             &addons_menu,
-            &PredefinedMenuItem::separator(app)?,
-            &autostart_item,
-            &show,
-            &PredefinedMenuItem::separator(app)?,
-            &quit,
-        ],
-    )?;
+        ]
+    } else {
+        vec![&status]
+    };
+    items.push(&autostart_item);
+    items.push(&show);
+    let pre_quit = PredefinedMenuItem::separator(app)?;
+    items.push(&pre_quit);
+    items.push(&quit);
+
+    let menu = Menu::with_items(app, &items)?;
 
     TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Zem (Alpha)")
         .menu(&menu)
-        .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         // Menu bar icons are template images: macOS tints them to match the
         // system appearance instead of drawing the bitmap as-is.
-        .icon_as_template(true)
+        .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .on_menu_event(handle_menu_event)
         .build(app)?;
 
     let items = TrayMenu {
+        menu,
         status,
         start,
         stop,
         restart,
+        open_dir,
+        open_config,
+        open_logs,
+        after_status,
+        after_restart,
+        after_logs,
         autostart: autostart_item,
         addons: addons_menu,
-        addons_fingerprint: Mutex::new(addons::fingerprint(&installed, &updates)),
+        addons_fingerprint: Mutex::new(if local {
+            addons::fingerprint(&installed, &updates)
+        } else {
+            // Force the first open gate to populate the submenu.
+            String::new()
+        }),
         updates: Mutex::new(updates),
+        gate_open: Mutex::new(local),
     };
     items.refresh();
     app.manage(items);
@@ -186,26 +229,45 @@ fn spawn_update_check(app: &AppHandle) {
     });
 }
 
+/// The detection gate: there is something local to manage while a server is
+/// running *or* a `zem` binary is installed. Windows cannot run the server at
+/// all, so there is never anything local.
+///
+/// Cheap on purpose: this runs on the main thread every couple of seconds, so
+/// it reads the PID file rather than probing the server over HTTP.
+fn local_available() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        false
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let options = DetectOptions::from_env();
+        lifecycle::running_pid(&options).is_some()
+            || zem_web::detect::resolve_binary(&options).is_some()
+    }
+}
+
 fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         START_ID => {
-            server::start();
+            report(lifecycle::start(&DetectOptions::from_env()));
             refresh(app);
         }
         STOP_ID => {
-            server::stop();
+            report(lifecycle::stop(&DetectOptions::from_env()));
             refresh(app);
         }
         RESTART_ID => {
-            server::restart();
+            report(lifecycle::restart(&DetectOptions::from_env()));
             refresh(app);
         }
         OPEN_DIR_ID => {
-            let _ = opener::open(server::data_dir());
+            let _ = opener::open(connections::data_dir());
         }
         OPEN_CONFIG_ID => open_config(),
         OPEN_LOGS_ID => {
-            let _ = opener::open(server::log_file());
+            let _ = opener::open(connections::data_dir().join("server.log"));
         }
         AUTOSTART_ID => {
             if let Some(state) = app.try_state::<TrayMenu>() {
@@ -227,36 +289,119 @@ fn refresh(app: &AppHandle) {
     }
 }
 
+/// A menu item that cannot do what it says says so, rather than doing nothing.
+fn report(result: Result<zem_web::detect::LocalServer, String>) {
+    if let Err(error) = result {
+        eprintln!("zem: server control failed: {error}");
+    }
+}
+
 /// `server.json` is only written once the server has saved settings; fall back
 /// to the data directory so the item always opens something.
 fn open_config() {
-    let dir = server::data_dir();
+    let dir = connections::data_dir();
     let config = dir.join("server.json");
     let target = if config.exists() { config } else { dir };
     let _ = opener::open(target);
 }
 
 impl TrayMenu {
-    fn refresh(&self) {
-        match server::status() {
-            Some(server) => {
-                let _ = self.status.set_text(format!(
-                    "Zem Server — running (PID {}, {}:{})",
-                    server.pid, server.host, server.port
-                ));
-                let _ = self.start.set_enabled(false);
-                let _ = self.stop.set_enabled(true);
-                let _ = self.restart.set_enabled(true);
-            }
-            None => {
-                let _ = self.status.set_text("Zem Server — stopped");
-                let _ = self.start.set_enabled(true);
-                let _ = self.stop.set_enabled(false);
-                let _ = self.restart.set_enabled(false);
-            }
-        }
+    fn gate_open(&self) -> bool {
+        *self.gate_open.lock().unwrap_or_else(|error| error.into_inner())
+    }
 
-        self.refresh_addons();
+    fn refresh(&self) {
+        self.sync_gate();
+
+        if self.gate_open() {
+            match lifecycle::running_pid(&DetectOptions::from_env()) {
+                Some(pid) => {
+                    let _ = self
+                        .status
+                        .set_text(format!("Zem Server — running (PID {pid})"));
+                    let _ = self.start.set_enabled(false);
+                    let _ = self.stop.set_enabled(true);
+                    let _ = self.restart.set_enabled(true);
+                }
+                None => {
+                    let _ = self.status.set_text("Zem Server — stopped");
+                    let _ = self.start.set_enabled(true);
+                    let _ = self.stop.set_enabled(false);
+                    let _ = self.restart.set_enabled(false);
+                }
+            }
+
+            self.refresh_addons();
+        } else {
+            let _ = self.status.set_text("No local Zem server");
+        }
+    }
+
+    /// Insert or remove the server block so the menu matches the gate. The
+    /// flag flips only after the surgery succeeded, so a failed update is
+    /// retried on the next poll instead of leaving a stale menu.
+    fn sync_gate(&self) {
+        let open = local_available();
+        if self.gate_open() == open {
+            return;
+        }
+        let result = if open {
+            self.show_server_items()
+        } else {
+            self.hide_server_items()
+        };
+        if result.is_ok() {
+            *self.gate_open.lock().unwrap_or_else(|error| error.into_inner()) = open;
+        }
+    }
+
+    fn show_server_items(&self) -> Result<(), String> {
+        // Insert the block just above "Launch at Login".
+        let at = self
+            .menu
+            .items()
+            .map_err(|error| error.to_string())?
+            .iter()
+            .position(|item| item.id() == self.autostart.id())
+            .ok_or_else(|| "autostart item not in menu".to_string())?;
+
+        let items: [&dyn tauri::menu::IsMenuItem<Wry>; 10] = [
+            &self.after_status,
+            &self.start,
+            &self.stop,
+            &self.restart,
+            &self.after_restart,
+            &self.open_dir,
+            &self.open_config,
+            &self.open_logs,
+            &self.after_logs,
+            &self.addons,
+        ];
+        for (offset, item) in items.into_iter().enumerate() {
+            self.menu
+                .insert(item, at + offset)
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn hide_server_items(&self) -> Result<(), String> {
+        let items: [&dyn tauri::menu::IsMenuItem<Wry>; 10] = [
+            &self.after_status,
+            &self.start,
+            &self.stop,
+            &self.restart,
+            &self.after_restart,
+            &self.open_dir,
+            &self.open_config,
+            &self.open_logs,
+            &self.after_logs,
+            &self.addons,
+        ];
+        for item in items {
+            self.menu.remove(item).map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 
     fn apply_updates(&self, updates: HashMap<String, Option<String>>) {
@@ -270,6 +415,9 @@ impl TrayMenu {
     /// Rebuild the "Add-ons" submenu when the installed set or update status
     /// changed; a no-op otherwise so native items aren't churned every poll.
     fn refresh_addons(&self) {
+        if !self.gate_open() {
+            return;
+        }
         let installed = addons::installed();
         let updates = self.updates.lock().unwrap_or_else(|error| error.into_inner());
         let fingerprint = addons::fingerprint(&installed, &updates);

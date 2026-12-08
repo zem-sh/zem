@@ -1,28 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, Settings01Icon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  Popover,
-  PopoverArrow,
-  PopoverContent,
-  PopoverFooter,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from '@/components/ui/popover'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { Icon, useRegisteredPanes, type PaneDescriptor } from '@zem-sh/pane'
+import { useRegisteredPanes, type PaneDescriptor } from '@zem-sh/pane'
 import { refreshExtensionMeta, useExtensionMeta } from '@/lib/extension-meta'
 import { compareStableVersions, githubRepoFromUrl, parseStableTag } from '@/lib/github-releases'
 import { addonApi, type AddonMeta } from '@/lib/api'
@@ -33,6 +12,25 @@ import { useToast } from '@/components/toast-provider'
 import { CORE_EXTENSION_ID } from '@/lib/core-extension'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { DialogSection } from '../shared'
+import {
+  Button,
+  Input,
+  Label,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverFooter,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Icon,
+} from '@zem-sh/ui'
 
 /** One installed extension: the server addon merged with its host bundle. */
 interface ExtensionEntry {
@@ -166,7 +164,7 @@ function ExtensionGroup({ ext, canManage, onUpdate, onUninstall, updating, unins
             )}
             {ext.canManageAddon && (
               <Button variant="ghost" size="icon-xs" disabled={uninstalling} title="Uninstall" onClick={() => onUninstall(ext)}>
-                <HugeiconsIcon icon={TrashIcon} className="size-3 text-muted-foreground hover:text-destructive" />
+                <Icon icon={TrashIcon} size="sm" className="text-muted-foreground hover:text-destructive" />
               </Button>
             )}
           </div>
@@ -393,6 +391,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
     <>
       <DialogSection
         title="EXTENSIONS"
+        firstSection
         description="Extensions provide panes and are installed from a GitHub repository's releases."
         className="p-1"
         loading={isPending}
@@ -400,17 +399,17 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
           canManage && (
             <>
               <Button variant="ghost" size="icon-sm" onClick={handleRefresh} title="Refresh extensions">
-                <HugeiconsIcon icon={RefreshCwIcon} className="size-3.5" />
+                <Icon icon={RefreshCwIcon} size="md" />
               </Button>
               <Popover open={installOpen} onOpenChange={setInstallOpen}>
                 <PopoverTrigger>
                   <Button variant="ghost">
-                    <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" /> Install
+                    <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 p-0 gap-0">
                   <PopoverArrow />
-                  <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+                  <PopoverHeader>
                     <PopoverTitle>Install Extension</PopoverTitle>
                   </PopoverHeader>
                   <div className="p-3 space-y-3">
@@ -466,7 +465,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
       </DialogSection>
 
       <Dialog open={uninstallTarget !== null} onOpenChange={open => !open && setUninstallTarget(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Uninstall {uninstallTarget?.name ?? uninstallTarget?.id}?</DialogTitle>
             <DialogDescription>
@@ -474,10 +473,10 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUninstallTarget(null)} disabled={uninstalling}>
+            <Button variant="ghost" onClick={() => setUninstallTarget(null)} disabled={uninstalling}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleUninstall} disabled={uninstalling}>
+            <Button variant="destructive" className="w-32" onClick={handleUninstall} disabled={uninstalling}>
               {uninstalling && <LoadingIndicator size="sm" className="mr-1" />}
               {uninstalling ? 'Uninstalling...' : 'Uninstall'}
             </Button>

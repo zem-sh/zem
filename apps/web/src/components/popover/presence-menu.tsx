@@ -1,15 +1,28 @@
 import { useState } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CloudServerIcon, ConnectIcon, Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
 import { ScrollFade } from '../scroll-fade'
-import { useConnectionStore, useServersMenuStore, type ServerConfig } from '@/store/connection-store'
+import {
+  useConnectionStore,
+  useServersMenuStore,
+  type ServerConfig,
+  activateServerConnection,
+  removeServerConnection,
+} from '@/store/connection-store'
 import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { isHostOwned } from '@/lib/connections-bridge'
 import { ServerDialog } from '../dialog/server-dialog'
 import { AdminDialog } from '../dialog/admin-dialog'
 import { cn } from '@/lib/utils'
+import {
+  Icon,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from '@zem-sh/ui'
 
 interface ServersMenuProps {
   /** Controlled open state. When omitted, the menu owns its state via the shared footer-menu store. */
@@ -27,18 +40,22 @@ interface ServersMenuProps {
  * add/edit/delete, per-server admin settings.
  */
 export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align = 'center' }: ServersMenuProps) {
-  const { servers, activeServerId, connectedServerIds, removeServer, setActiveServer, disconnect } = useConnectionStore()
+  const { servers, activeServerId, connectedServerIds, setActiveServer, disconnect } = useConnectionStore()
   const storeMenu = useServersMenuStore()
   const menuOpen = open ?? storeMenu.open
   const setMenuOpen = onOpenChange ?? storeMenu.setOpen
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ServerConfig | null>(null)
   const [adminServer, setAdminServer] = useState<ServerConfig | null>(null)
+  // The host always forwards to one server, so there is nothing to disconnect
+  // where it owns the list — only which one, and whether to forget it.
+  const hostOwned = isHostOwned()
 
   const handleConnect = (server: ServerConfig) => {
-    // setActiveServer registers the address and token and relays the URL to the
-    // pane runtime; there is no identity to set by hand any more.
-    setActiveServer(server.id)
+    // Locally that registers the address and token and relays the URL to the
+    // pane runtime; where the host owns the list, it asks the host to connect
+    // and mirrors the answer. There is no identity to set by hand either way.
+    void activateServerConnection(server.id)
   }
 
   const handleDisconnect = (server: ServerConfig) => {
@@ -78,7 +95,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                 : 'top-auto -bottom-2 border-t-0 border-r border-b'
             }
           />
-          <PopoverHeader className='p-2 bg-background'>
+          <PopoverHeader>
             <PopoverTitle>Servers</PopoverTitle>
           </PopoverHeader>
 
@@ -93,9 +110,9 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                   <div key={server.id} className={cn('group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/50', isActive && 'bg-accent/30')}>
                     <button
                       type="button"
-                      onClick={() => { isActive ? handleDisconnect(server) : handleConnect(server) }}
+                      onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
                       className="min-w-0 flex-1 text-left"
-                      title={isActive ? 'Disconnect' : 'Connect'}
+                      title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
                     >
                       <p className={cn('truncate text-sm', isActive ? 'font-medium text-foreground' : 'text-foreground/90')}>
                         {server.name}
@@ -110,7 +127,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Open ${server.name} settings`}
                         title="Server settings"
                       >
-                        <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
+                        <Icon icon={Settings01Icon} size="md" />
                       </button>
                       <button
                         type="button"
@@ -119,28 +136,28 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                         aria-label={`Edit ${server.name}`}
                         title="Edit server"
                       >
-                        <HugeiconsIcon icon={Edit03Icon} className="size-3.5" />
+                        <Icon icon={Edit03Icon} size="md" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => removeServer(server.id)}
+                        onClick={() => { void removeServerConnection(server.id) }}
                         className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         aria-label={`Remove ${server.name}`}
                         title="Remove server"
                       >
-                        <HugeiconsIcon icon={TrashIcon} className="size-3.5" />
+                        <Icon icon={TrashIcon} size="md" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => { isActive ? handleDisconnect(server) : handleConnect(server) }}
+                        onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
                         className={cn(
                           'flex size-6 items-center justify-center rounded-md',
-                          isActive ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
+                          isActive && !hostOwned ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
                         )}
-                        aria-label={isActive ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
-                        title={isActive ? 'Disconnect' : 'Connect'}
+                        aria-label={isActive && !hostOwned ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
+                        title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
                       >
-                        <HugeiconsIcon icon={PowerIcon} className="size-3.5" />
+                        <Icon icon={PowerIcon} size="md" />
                       </button>
                     </div>
                     <span
@@ -164,7 +181,7 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
               aria-label="Add server"
               title="Add server"
             >
-              <HugeiconsIcon icon={PlusIcon} className="size-4" />
+              <Icon icon={PlusIcon} size="lg" />
             </Button>
           </div>
         </PopoverContent>

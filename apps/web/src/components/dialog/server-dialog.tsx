@@ -1,13 +1,26 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel, FieldError } from '@/components/ui/field'
-import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
+import {
+  useConnectionStore,
+  type ServerConfig,
+  addHostServerConnection,
+  removeServerConnection,
+} from '@/store/connection-store'
+import { isHostOwned } from '@/lib/connections-bridge'
 import { setBaseUrl, setCurrentUserUuid, registerServerCredentials, setDefaultServerId } from '@/lib/api-client'
 import { useToast } from '@/components/toast-provider'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+  FieldError,
+} from '@zem-sh/ui'
 
 const serverSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -176,7 +189,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
   const tailnet = isTailnetAddress(address)
 
   const hint = useMemo(() => {
-    if (local) return 'This is a server on this machine. zem recognises the connection and needs no credential.'
+    if (local) return undefined
     if (tailnet) return 'A Tailscale address. You can pair with a code, and the server will also know your tailnet login.'
     return 'A network address. Pair with a code from `zem pair` to get a revocable token.'
   }, [local, tailnet])
@@ -209,6 +222,24 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
       const address = values.address.replace(/\/$/, '')
 
       try {
+        if (isHostOwned()) {
+          // The host owns the list and the credential: it redeems a pairing code
+          // itself and keeps the token, so this page never sees one and has
+          // nothing to probe with. An edit that moves the server is a removal
+          // plus an add, because the host keys entries by address.
+          if (isEdit && server && server.address !== address) {
+            await removeServerConnection(server.id)
+          }
+          await addHostServerConnection({
+            name: values.name,
+            address,
+            code: values.code?.trim() || undefined,
+            label: 'zem web app',
+          })
+          onOpenChange(false)
+          return
+        }
+
         // Editing a connection keeps its token unless a new code is entered.
         let token = isEdit ? (values.token || server?.token) : values.token
         let paired = false
@@ -277,7 +308,10 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
         console.error('Failed to connect:', e)
         showToast({
           title: 'Connection Failed',
-          description: 'Failed to connect to server. Please check the address.',
+          // The host's own message is specific — a pairing code is needed, that
+          // address is malformed — so it is shown rather than replaced.
+          description:
+            (e as Error)?.message || 'Failed to connect to server. Please check the address.',
           status: 'error',
         })
       } finally {
@@ -346,22 +380,15 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                     aria-invalid={field.state.meta.errors.length > 0}
                   />
                   <FieldError errors={field.state.meta.errors.map(messageOf)} />
-                  <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
+                  {hint && (
+                    <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
+                  )}
                 </>
               )}
             />
           </Field>
 
-          {/* A local server has nothing to configure — say so rather than
-              leaving an unexplained empty gap where the old UUID field was. */}
-          {local ? (
-            !isEdit && (
-              <div className="rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
-                No credential needed. zem identifies this browser by the
-                connection itself.
-              </div>
-            )
-          ) : (
+          {!local && (
             <>
               <Field orientation="vertical">
                 <FieldLabel>Pairing code</FieldLabel>
@@ -383,12 +410,18 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
                         <span className="font-mono">zem remote enable</span> to publish it on
                         your Tailscale network first.
                       </p>
+                      {isHostOwned() && (
+                        <p className="text-[11px] leading-snug text-muted-foreground">
+                          This machine&apos;s host redeems the code and keeps the token — this
+                          browser never holds one.
+                        </p>
+                      )}
                     </>
                   )}
                 />
               </Field>
 
-              {isEdit && (
+              {isEdit && !isHostOwned() && (
                 <Field orientation="vertical">
                   <FieldLabel>Token</FieldLabel>
                   <form.Field
@@ -413,8 +446,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
           <DialogFooter>
             <Button
               type="button"
-              variant="outline"
-              className="flex-1"
+              variant="ghost"
               onClick={handleCancel}
               disabled={isConnecting}
             >
@@ -425,7 +457,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
               children={(values) => (
                 <Button
                   type="button"
-                  className="flex-1"
+                  className="w-32"
                   disabled={isConnecting || !serverSchema.safeParse(values).success}
                   onClick={() => handleSubmit(values)}
                 >

@@ -1,6 +1,5 @@
-import type { Binding, KeyChord, KeySeq, LeaderConfig, ResolveResult } from "./types"
-import { chordKey, seqEquals } from "./keystroke"
-import { isLeaderChord } from "./leader"
+import type { Binding, KeyChord, ResolveResult } from "./types"
+import { chordKey } from "./keystroke"
 
 // ── Per-scope trie ────────────────────────────────────────────────────────────
 // A trie node maps each chord's key => child. Terminal nodes carry the Bindings
@@ -16,27 +15,34 @@ function newNode(): TrieNode {
   return { children: new Map(), bindings: [] }
 }
 
-/** Depth-first walk: returns true if any binding in the subtree has a first
- *  chord that is NOT the leader. */
-function subtreeHasNonLeaderBinding(node: TrieNode, leaderCfg: LeaderConfig): boolean {
-  for (const b of node.bindings) {
-    if (b.keys.length > 0 && !isLeaderChord(b.keys[0]!, leaderCfg)) return true
-  }
+/** True when some binding strictly deeper than `node` is eligible. */
+function hasEligibleDescendant(
+  node: TrieNode,
+  eligible: (b: Binding) => boolean,
+): boolean {
   for (const child of node.children.values()) {
-    if (subtreeHasNonLeaderBinding(child, leaderCfg)) return true
+    for (const b of child.bindings) if (eligible(b)) return true
+    if (hasEligibleDescendant(child, eligible)) return true
   }
   return false
 }
 
 /**
  * A sequence trie scoped to one Scope. It resolves a typed chord buffer:
- *  - "match" when a binding's full sequence was typed
+ *  - "match" when a binding's full sequence was typed and nothing eligible
+ *    continues past it
+ *  - "ambiguous" when a binding's full sequence was typed *and* a longer
+ *    eligible binding continues from the same node — firing now would make the
+ *    longer one unreachable, so the engine holds the match and lets the
+ *    sequence timeout decide
  *  - "partial" when the buffer is a strict prefix of some binding(s)
  *  - "none" otherwise
  *
- * Among multiple terminal matches, the longest sequence wins (most-specific).
- * Ties among same-length sequences are broken by binding registration order —
- * first registered wins (deterministic). Use distinct ids / scopes to disambiguate.
+ * The buffer length is fixed, so every terminal binding at the resolved node
+ * has the same length — there is no longest-wins rule. Ties between them are
+ * broken by insertion order in that node: the first one registered wins, and
+ * re-registering an id moves it to the back. Use distinct ids / scopes to
+ * disambiguate.
  */
 export class ScopeTrie {
   readonly scope: string
@@ -134,9 +140,16 @@ export class ScopeTrie {
     const matches = node.bindings.filter(eligible)
     if (matches.length > 0) {
       // first registered wins (stable)
-      return { status: "match", binding: matches[0]!, scope: this.scope as any }
+      const binding = matches[0]!
+      // Exact match *and* a longer eligible sequence continues from here: the
+      // engine holds the binding and lets the timeout decide.
+      if (node.children.size > 0 && hasEligibleDescendant(node, eligible)) {
+        return { status: "ambiguous", binding, scope: this.scope as any }
+      }
+      return { status: "match", binding, scope: this.scope as any }
     }
-    // no eligible terminal here — but maybe one with disabled/when-false exists.
+    // no eligible terminal here — but maybe one that is disabled, or whose
+    // `when` guard is false.
     const terminalExists = node.bindings.length > 0
     if (terminalExists) {
       // Some binding *would* match but is disabled / blocked.
@@ -148,18 +161,6 @@ export class ScopeTrie {
 
     // node not found after walking typed buffer (returns early above).
     return { status: "none", reason: "no-binding" }
-  }
-
-  /** Walk a one-step buffer to update the engine prefix. Returns true if the
-   *  buffer is still a valid prefix across any terminal in this trie. */
-  isPrefix(buffer: KeyChord[]): boolean {
-    let node = this.root
-    for (const c of buffer) {
-      const child = node.children.get(chordKey(c))
-      if (!child) return false
-      node = child
-    }
-    return true
   }
 
   /** Distinct chords that can continue the typed `buffer`, for a chord
@@ -218,25 +219,5 @@ export class ScopeTrie {
       }
     }
     return out
-  }
-
-  /**
-   * Returns true when at least one binding reachable from `chord` does NOT
-   * start with the leader.  Used by the engine to allow vim-style sequences
-   * (`gg`) while still guarding against stale leader chords (e.g. Space after
-   * the leader was changed to Ctrl‑A).
-   */
-  hasNonLeaderBindingWithPrefix(chord: KeyChord, leaderCfg: LeaderConfig): boolean {
-    const node = this.root.children.get(chordKey(chord))
-    if (!node) return false
-    return subtreeHasNonLeaderBinding(node, leaderCfg)
-  }
-
-  /** Direct structural equality for two key sequences among registered bindings. */
-  conflictsWith(keys: KeySeq): boolean {
-    for (const b of this.byId.values()) {
-      if (seqEquals(b.keys, keys)) return true
-    }
-    return false
   }
 }

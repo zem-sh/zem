@@ -25,20 +25,20 @@ export function ThemePreview({ theme, className }: ThemePreviewProps) {
       )}
     >
       {/* Sidebar */}
-      <div className="absolute inset-y-0 left-0 flex w-[26%] flex-col gap-1.5 border-r border-sidebar-border bg-sidebar p-2">
-        <div className="mb-1 h-1.5 w-1/2 rounded-full bg-sidebar-foreground/80" />
+      <div className="absolute inset-y-0 left-0 flex w-[26%] flex-col gap-1.5 border-r border-border bg-background p-2">
+        <div className="mb-1 h-1.5 w-1/2 rounded-full bg-foreground/80" />
         {[70, 55, 62].map((w, i) => (
           <div
             key={w}
             className={cn(
               'h-1.5 rounded-full',
-              i === 0 ? 'bg-sidebar-row-selected' : 'bg-sidebar-muted-foreground/50',
+              i === 0 ? 'bg-accent' : 'bg-foreground/50',
             )}
             style={{ width: `${w}%` }}
           />
         ))}
-        <div className="mt-auto h-px bg-sidebar-border" />
-        <div className="h-1.5 w-2/3 rounded-full bg-sidebar-muted-foreground/60" />
+        <div className="mt-auto h-px bg-border" />
+        <div className="h-1.5 w-2/3 rounded-full bg-foreground/60" />
       </div>
 
       {/* Main area */}

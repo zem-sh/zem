@@ -10,6 +10,9 @@ import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem-sh/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 
+/** Stable empty fallback, so a config without overrides keeps one identity across syncs. */
+const NO_OVERRIDES: Record<string, string> = {}
+
 /**
  * Resolve the effective theme mode from a ZemConfig.
  */
@@ -46,6 +49,15 @@ export function setupConfigSync(): void {
     updates.borderSize = config.layout.border_size
     updates.showPaneHeaders = config.layout.show_pane_headers
     updates.defaultPaneWidth = config.layout.default_pane_width
+    // The server's own floor is 0.05, so a hand-edited value below it would
+    // let a column collapse to nothing in the local preview.
+    updates.minPaneWidth = Math.max(0.05, Math.min(1, config.layout.min_pane_width))
+    // A hand-edited config can hold anything here; the binding sorts and clamps
+    // what it reads, so only guard against a non-array.
+    updates.widthPresets = Array.isArray(config.layout.width_presets)
+      ? config.layout.width_presets.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+      : [0.33, 0.5, 0.66]
+    updates.singlePaneFullWidth = config.layout.single_pane_full_width === true
     updates.layoutAnimations = config.layout.layout_animations
     updates.tabBarMode = config.layout.tab_bar_mode === 'floating' ? 'floating' : 'normal'
     updates.statusBarMode = config.layout.status_bar_mode === 'floating' ? 'floating' : 'normal'
@@ -68,7 +80,8 @@ export function setupConfigSync(): void {
     useThemeStore.setState({
       mode: config.general.theme === 'light' || config.general.theme === 'system' ? config.general.theme : 'dark',
       theme: config.general.theme_id || 'default',
-      overrides: config.general.color_overrides ?? {},
+      overrides: config.general.color_overrides ?? NO_OVERRIDES,
+      themeCssEnabled: config.general.theme_css_enabled !== false,
       customThemes: loadCustomThemes(config.general.custom_themes),
     })
     // setState rather than replaceKeymap: this is the disk -> store direction, and

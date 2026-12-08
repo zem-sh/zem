@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-server-dir"
+description = "Enables the open_server_dir command without any pre-configured scope."
+commands.allow = ["open_server_dir"]
+
+[[permission]]
+identifier = "deny-open-server-dir"
+description = "Denies the open_server_dir command without any pre-configured scope."
+commands.deny = ["open_server_dir"]

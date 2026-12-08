@@ -28,6 +28,8 @@ pub enum AddonCommand {
         /// Addon ID (or "all" for all addons)
         id: String,
     },
+    /// Reload addons from disk without restarting the server
+    Reload,
     /// Show addon details
     Info {
         /// Addon ID
@@ -159,6 +161,79 @@ pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
                 data["name"].as_str().unwrap_or("unknown"),
                 data["version"].as_str().unwrap_or("unknown")
             );
+        }
+        AddonCommand::Reload => {
+            println!("{}", "Reloading addons from disk...".dimmed());
+
+            let resp = client
+                .post(format!("{}/api/addon/reload", url))
+                .send()
+                .await?;
+
+            let body: serde_json::Value = resp.json().await?;
+
+            if let Some(error) = body.get("error") {
+                println!(
+                    "{} {}",
+                    "Error:".red(),
+                    error.as_str().unwrap_or("Unknown error")
+                );
+                return Ok(());
+            }
+
+            let data = &body["data"];
+
+            if json {
+                println!("{}", serde_json::to_string(data)?);
+                return Ok(());
+            }
+
+            let ids = |value: &serde_json::Value| -> Vec<String> {
+                value
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| item.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let reloaded = ids(&data["reloaded"]);
+            let added = ids(&data["added"]);
+            let unchanged = ids(&data["unchanged"]);
+            let removed = ids(&data["removed"]);
+            let failed = data["failed"].as_array().cloned().unwrap_or_default();
+
+            for id in &reloaded {
+                println!("  {} {}", "reloaded:".green(), id);
+            }
+            for id in &added {
+                println!("  {} {}", "added:".green(), id);
+            }
+            for id in &unchanged {
+                println!("  {} {}", "unchanged:".dimmed(), id);
+            }
+            for id in &removed {
+                println!("  {} {}", "removed:".yellow(), id);
+            }
+            for failure in &failed {
+                println!(
+                    "  {} {} — {}",
+                    "failed:".red(),
+                    failure["path"].as_str().unwrap_or(""),
+                    failure["error"].as_str().unwrap_or("")
+                );
+            }
+
+            if reloaded.is_empty()
+                && added.is_empty()
+                && unchanged.is_empty()
+                && removed.is_empty()
+                && failed.is_empty()
+            {
+                println!("{}", "No addons found.".dimmed());
+            }
         }
         AddonCommand::Info { id } => {
             let resp = client

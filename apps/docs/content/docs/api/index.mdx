@@ -13,7 +13,7 @@ serves at `/api-docs/openapi.json`.
 The default server address is `http://127.0.0.1:50051`. All REST routes live under `/api`:
 
 ```
-GET  http://127.0.0.1:50051/api/workspace
+GET  http://127.0.0.1:50051/api/session
 WS   ws://127.0.0.1:50051/ws/events
 ```
 
@@ -83,14 +83,13 @@ be one of the app's own. Extra names go in `ZEM_ALLOWED_HOSTS` and `ZEM_ALLOWED_
 
 ## Permissions
 
-Server roles: `admin` / `user` / `read_only`. Workspace membership roles: `owner` / `editor` /
-`viewer`. Every endpoint enforces server-side permissions.
+Server roles: `admin` / `user` / `read_only`. Every endpoint enforces server-side permissions.
 
 ## WebSocket endpoints
 
 | Route | Purpose |
 | --- | --- |
-| `WS /ws/events` | Workspace-scoped event stream — mutations, presence, focus, notifications |
+| `WS /ws/events` | Server-wide event stream — mutations, presence, focus, notifications |
 | `WS /ws/panes/{id}/stream` | Per-pane stream — raw binary input/output frames + resize |
 | `WS /ws/tasks/{id}/stream` | Live task output, exit codes and cancellation |
 
@@ -98,7 +97,6 @@ Server roles: `admin` / `user` / `read_only`. Workspace membership roles: `owner
 
 | Group | Routes | Purpose |
 | --- | --- | --- |
-| workspaces | `/api/workspace*` | Workspaces, base directory, focus, lock, users, clone |
 | sessions | `/api/session*` | Sessions and their working directories |
 | tabs | `/api/tab*` | Named tab layouts |
 | panes | `/api/pane*` | Pane lifecycle, extra state, collections |
@@ -109,7 +107,7 @@ Server roles: `admin` / `user` / `read_only`. Workspace membership roles: `owner
 | collections | `/api/collection*` | Pane groups and membership rules |
 | addons | `/api/addon*` | Addon install, settings, queries and mutations |
 | presets | `/api/preset*` | TOML presets |
-| notifications | `/api/notifications*` | Server-pushed notifications |
+| notifications | `/api/notification*` | Server-pushed notifications |
 | user | `/api/user*` | Current user info and focus |
 | admin | `/api/admin*` | Users, log levels |
 | auth | `/api/auth*` | WebSocket tokens |

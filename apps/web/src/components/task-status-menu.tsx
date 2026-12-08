@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/queries'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading01Icon, Edit03Icon, PlayIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollFade } from '@/components/scroll-fade'
 import { cn } from '@/lib/utils'
 import { tasksApi, type TaskMeta, type TaskRun } from '@/lib/api'
 import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/session-settings/tasks'
+import {
+  Icon,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@zem-sh/ui'
 
 export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   const [tasks, setTasks] = useState<TaskMeta[]>([])
@@ -136,18 +148,18 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 text-xs leading-none text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground">
-          {activeRuns.length > 0 ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 animate-spin" /> : <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-3.5" />}
+          {activeRuns.length > 0 ? <Icon icon={Loading01Icon} size="md" className="animate-spin" /> : <Icon icon={CheckmarkCircle01Icon} size="md" />}
           <span>Tasks</span>
         </PopoverTrigger>
-        <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-72 flex-col gap-0 p-0">
+        <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-80 flex-col gap-0 p-0">
           <PopoverArrow className="top-auto -bottom-2 border-t-0 border-r border-b" />
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-            <PopoverHeader className="flex-row items-center justify-between bg-background p-2">
+            <PopoverHeader>
               <div className="min-w-0">
                 <PopoverTitle>Session Tasks</PopoverTitle>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">{tasks.length} task{tasks.length === 1 ? '' : 's'} · {activeRuns.length} running</p>
               </div>
-              <TabsList className="h-7 w-32 shrink-0 p-0.5">
+              <TabsList className="h-7 shrink-0 p-0.5">
                 <TabsTrigger value="tasks" className="text-[10px]">Tasks</TabsTrigger>
                 <TabsTrigger value="history" className="text-[10px]">History</TabsTrigger>
               </TabsList>
@@ -174,7 +186,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                     )}
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <button type="button" onClick={() => openTaskEditor(task)} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label={`Edit ${task.name}`} title="Edit task">
-                        <HugeiconsIcon icon={Edit03Icon} className="size-3.5" />
+                        <Icon icon={Edit03Icon} size="md" />
                       </button>
                       {running ? (
                         <button
@@ -187,11 +199,11 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                           aria-label={`View output for ${task.name}`}
                           title="View live output"
                         >
-                          <HugeiconsIcon icon={Loading01Icon} className="size-3.5 animate-spin" />
+                          <Icon icon={Loading01Icon} size="md" className="animate-spin" />
                         </button>
                       ) : (
                         <button type="button" onClick={() => void runTask(task)} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" aria-label={`Run ${task.name}`} title="Run task">
-                          <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
+                          <Icon icon={PlayIcon} size="md" />
                         </button>
                       )}
                     </div>
@@ -207,7 +219,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                 aria-label="Add task"
                 title="Add task"
               >
-                <HugeiconsIcon icon={PlusIcon} className="size-4" />
+                <Icon icon={PlusIcon} size="lg" />
               </Button>
             </TabsContent>
 
@@ -215,7 +227,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               <ScrollFade className="h-full space-y-0.5 p-1.5 pb-12">
                 {runs.length === 0 ? <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">No task history</div> : runs.map(run => (
                   <button key={run.id} type="button" onClick={() => { setSelectedRunDetails(null); setSelectedRunId(run.id) }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent/50">
-                    {run.status === 'running' ? <HugeiconsIcon icon={Loading01Icon} className="size-3.5 shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <HugeiconsIcon icon={CheckIcon} className="size-3.5 shrink-0 text-emerald-800 dark:text-emerald-400" /> : <HugeiconsIcon icon={Cancel01Icon} className="size-3.5 shrink-0 text-destructive" />}
+                    {run.status === 'running' ? <Icon icon={Loading01Icon} size="md" className="shrink-0 animate-spin text-primary" /> : run.status === 'success' ? <Icon icon={CheckIcon} size="md" className="shrink-0 text-emerald-800 dark:text-emerald-400" /> : <Icon icon={Cancel01Icon} size="md" className="shrink-0 text-destructive" />}
                     <span className="min-w-0 flex-1 truncate text-sm text-foreground">{run.task_name}</span>
                     <span className={cn('shrink-0 text-[10px]', run.status === 'running' ? 'text-primary' : 'text-muted-foreground')}>
                       {run.status === 'running' ? 'Running' : new Date(run.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -233,7 +245,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                   aria-label="Clear history"
                   title={activeRuns.length > 0 ? 'Wait for running tasks to finish' : 'Clear history'}
                 >
-                  <HugeiconsIcon icon={TrashIcon} className="size-4" />
+                  <Icon icon={TrashIcon} size="lg" />
                 </Button>
               )}
             </TabsContent>
@@ -264,7 +276,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
               aria-label="Copy output"
               title={copiedOutput ? 'Copied' : 'Copy output'}
             >
-              {copiedOutput ? <HugeiconsIcon icon={CheckIcon} className="size-3.5" /> : <HugeiconsIcon icon={ClipboardIcon} className="size-3.5" />}
+              {copiedOutput ? <Icon icon={CheckIcon} size="md" /> : <Icon icon={ClipboardIcon} size="md" />}
             </Button>
             <div
               ref={outputRef}

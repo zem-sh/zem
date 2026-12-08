@@ -12,6 +12,11 @@ export interface ZemConfig {
     /** Per-CSS-variable color overrides layered on top of the active theme. */
     color_overrides?: Record<string, string>
     /**
+     * Whether the active theme's extra `css` blob is injected. Defaults to
+     * true; turn it off when a theme's CSS breaks the host UI.
+     */
+    theme_css_enabled?: boolean
+    /**
      * User keybinding overrides: binding id -> spec string ("cmd+shift+[").
      * An empty record (the default) means no overrides. Spec strings are
      * canonicalized the same way as KeyboardEvents, so a recorded override
@@ -43,6 +48,12 @@ export interface ZemConfig {
     show_pane_headers: boolean
     /** Fractional width (0–1) for a newly-created pane's column. */
     default_pane_width: number
+    /** Narrowest a column may be resized to (drag handle and keyboard). */
+    min_pane_width: number
+    /** Column widths the "cycle width presets" binding rotates through. */
+    width_presets: number[]
+    /** Stretch a tab's only pane over the full tab width. */
+    single_pane_full_width: boolean
     /** Animate tiling layout changes. */
     layout_animations: boolean
     /** Tab bar presentation. */
@@ -91,6 +102,9 @@ const defaultConfig: ZemConfig = {
     border_size: 1,
     show_pane_headers: true,
     default_pane_width: 0.5,
+    min_pane_width: 0.2,
+    width_presets: [0.33, 0.5, 0.66],
+    single_pane_full_width: false,
     layout_animations: true,
     tab_bar_mode: 'normal',
     status_bar_mode: 'normal',

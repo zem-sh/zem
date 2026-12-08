@@ -1,5 +1,7 @@
-import { Separator } from '@/components/ui/separator'
+import { cn } from '@/lib/utils'
+import { LoadingIndicator } from '@/components/loading-indicator'
 import {
+  Separator,
   ColorPicker,
   ColorPickerTrigger,
   ColorPickerContent,
@@ -10,9 +12,7 @@ import {
   ColorPickerEyeDropper,
   ColorPickerFormatSelect,
   ColorPickerInput,
-} from '@/components/ui/color-picker'
-import { cn } from '@/lib/utils'
-import { LoadingIndicator } from '@/components/loading-indicator'
+} from '@zem-sh/ui'
 
 export const borderSizeLabels: Record<string, string> = {
   '0': 'None',
@@ -30,6 +30,8 @@ interface DialogSectionProps {
   loading?: boolean
   fullHeight?: boolean
   firstSection?: boolean
+  /** Drop the section's own padding, for a caller that already pads its container. */
+  flush?: boolean
 }
 
 /** Consistent titled card section for every dialog family. */
@@ -41,11 +43,12 @@ export function DialogSection({
   actions,
   loading,
   fullHeight,
-  firstSection = true,
+  firstSection = false,
+  flush = false,
 }: DialogSectionProps) {
   return (
-    <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3')}>
-      <div className={cn('flex items-start justify-between p-2 overflow-hidden', firstSection && 'mr-5')}>
+    <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3', flush && 'px-0')}>
+      <div className={cn('flex items-start justify-between p-2 overflow-hidden', firstSection && 'mr-5', flush && 'p-0')}>
         <div className="min-w-0">
           <h2 className="text-muted-foreground text-[11px] py-1.5">{title}</h2>
           {description && (
@@ -56,8 +59,9 @@ export function DialogSection({
       </div>
       <div
         className={cn(
-          'bg-card p-2 border border-border rounded-xl space-y-3',
+          'bg-card p-2 rounded-xl space-y-3',
           fullHeight ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'mb-6',
+          flush && 'p-0',
           className,
         )}
       >
@@ -86,9 +90,9 @@ export function DialogRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex p-2 justify-between items-center gap-3">
+    <div className="flex p-1 justify-between items-center gap-3">
       <div className="min-w-0">
-        {htmlFor ? <label htmlFor={htmlFor} className="text-xs font-semibold">{label}</label> : <h3 className="text-xs font-semibold">{label}</h3>}
+        {htmlFor ? <label htmlFor={htmlFor} className="text-sm">{label}</label> : <h3 className="text-sm">{label}</h3>}
         {description && <span className="text-xs text-muted-foreground">{description}</span>}
       </div>
       {children}

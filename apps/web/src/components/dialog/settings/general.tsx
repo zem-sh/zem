@@ -1,15 +1,12 @@
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSettingsStore } from '@/store/settings-store'
-import { Switch } from '@/components/ui/switch'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
-import { Button } from '@/components/ui/button'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { getConfig, updateConfig } from '@/lib/config'
 import { getHostNotificationPermission, requestHostNotificationPermission, sendHostNotification, type HostNotificationPermission } from '@/lib/notifications'
 import { DEFAULT_NOTIFICATION_SOUND, notificationSounds, playNotificationSound } from '@/lib/notification-sound'
 import { isTauri } from '@/lib/platform'
 import { useEffect, useState } from 'react'
+import { Button, Icon, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 export function GeneralSettings() {
   const [notificationPermission, setNotificationPermission] = useState<HostNotificationPermission | null>(null)
@@ -29,7 +26,7 @@ export function GeneralSettings() {
 
   return (
     <div className="space-y-2">
-      <DialogSection title="BARS">
+      <DialogSection title="BARS" firstSection>
         <DialogRow label="Floating Tab Bar" description="Reveal the tab bar on hover instead of keeping it docked">
           <Switch
             checked={tabBarMode === 'floating'}
@@ -91,7 +88,7 @@ export function GeneralSettings() {
                   aria-label="Preview notification sound"
                   onClick={() => playNotificationSound(notificationSoundId)}
                 >
-                  <HugeiconsIcon icon={VolumeHighIcon} />
+                  <Icon icon={VolumeHighIcon} />
                 </Button>
               </div>
             </DialogRow>

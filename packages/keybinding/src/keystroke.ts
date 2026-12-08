@@ -201,13 +201,16 @@ export function seqEquals(a: KeySeq, b: KeySeq): boolean {
 
 /** Stable string key for use in maps/sets. */
 export function chordKey(c: KeyChord): string {
-  return [
-    c.ctrl ? "C" : "",
-    c.meta ? "M" : "",
-    c.alt ? "A" : "",
-    c.shift ? "S" : "",
-    c.key,
-  ].filter(Boolean).join("+")
+  // Same output as the previous `[mods…, key].filter(Boolean).join("+")` —
+  // including a keyless chord, which drops to its modifiers — minus the array,
+  // filter and join allocated on every trie lookup.
+  let out = ""
+  if (c.ctrl) out += "C+"
+  if (c.meta) out += "M+"
+  if (c.alt) out += "A+"
+  if (c.shift) out += "S+"
+  if (!c.key) return out.slice(0, -1)
+  return out + c.key
 }
 
 export function seqKey(s: KeySeq): string {

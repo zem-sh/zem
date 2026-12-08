@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cut-to-clipboard"
+description = "Enables the cut_to_clipboard command without any pre-configured scope."
+commands.allow = ["cut_to_clipboard"]
+
+[[permission]]
+identifier = "deny-cut-to-clipboard"
+description = "Denies the cut_to_clipboard command without any pre-configured scope."
+commands.deny = ["cut_to_clipboard"]

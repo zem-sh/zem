@@ -1,14 +1,16 @@
-import { useEffect } from 'react'
+import { memo, useEffect } from 'react'
 import { type Pane } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import { PaneResizeHandle } from './pane-resize-handle'
-import type { PaneRect, PaneTheme, DragInfo } from '@/types/tiling'
+import type { DropZone } from '@/store/layout-store'
+import type { PaneRect, PaneTheme } from '@/types/tiling'
 
-export function PaneItem({
+export const PaneItem = memo(function PaneItem({
   pane,
   pos,
   wsId,
@@ -16,7 +18,9 @@ export function PaneItem({
   isFocused,
   theme,
   appTheme,
-  drag,
+  showDropIndicators,
+  dropZone,
+  isResizing,
   showHeader,
   onContextMenu,
   onPaneResizeStart,
@@ -31,7 +35,12 @@ export function PaneItem({
   isFocused: boolean
   theme: PaneTheme
   appTheme: PaneAppTheme
-  drag: DragInfo
+  /** Draw the top/bottom drop strips (the tile shares the drag target's column). */
+  showDropIndicators: boolean
+  /** The active drop zone on this tile, if it is the drop target. */
+  dropZone: DropZone | null
+  /** A pane or column resize is in flight — suppress layout transitions. */
+  isResizing: boolean
   showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
@@ -47,19 +56,27 @@ export function PaneItem({
     }
   }, [pane.id, pane.cwd])
 
-  const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+  // The engine owns pane scope activation (via setFocusedPane); on unmount the
+  // host prunes everything the pane registered so a closed pane can never leave
+  // bindings — active or inert — behind.
+  useEffect(() => {
+    const id = pane.id
+    return () => { getKeybindingEngine().forgetPane(id) }
+  }, [pane.id])
 
-  const { dragState, dragTarget, paneResizeDrag, columnResizeDrag } = drag
-  const isResizing = paneResizeDrag !== null || columnResizeDrag !== null
-  const isDropTarget = dragTarget?.columnId === pane.columnId && dragTarget?.rowIdx === pane.rowIndex
-  const isSameColumn = dragState && dragTarget?.columnId === pane.columnId
+  const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
 
   return (
     <div
       data-pane-id={pane.id}
+      data-pane-tile-id={pane.id}
       data-column-id={pane.columnId}
+      // Focusable so pane switching can move DOM focus here; without this, an
+      // editable in another pane (CodeMirror, terminal, an input) keeps
+      // document focus after an app-level pane switch and swallows the keys.
+      tabIndex={-1}
       className={cn(
-        'overflow-hidden rounded-lg',
+        'overflow-hidden rounded-lg outline-none',
         stacked ? 'relative flex w-full flex-col' : 'absolute',
       )}
       style={stacked ? {
@@ -84,18 +101,18 @@ export function PaneItem({
       }}
     >
       {/* Drop zone indicators */}
-      {dragState && isSameColumn && (
+      {showDropIndicators && (
         <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
           <div
             className={cn(
               'absolute transition-all duration-100 top-0 left-0 right-0 h-1/4',
-              isDropTarget && dragTarget?.zone === 'top' ? 'bg-primary/5' : '',
+              dropZone === 'top' ? 'bg-primary/5' : '',
             )}
           />
           <div
             className={cn(
               'absolute transition-all duration-100 bottom-0 left-0 right-0 h-1/4',
-              isDropTarget && dragTarget?.zone === 'bottom' ? 'bg-primary/5' : '',
+              dropZone === 'bottom' ? 'bg-primary/5' : '',
             )}
           />
         </div>
@@ -190,4 +207,27 @@ export function PaneItem({
       )}
     </div>
   )
-}
+},
+// `pos` is a fresh object on every layout pass even when the tile did not
+// move, so compare it by value; everything else is identity-stable.
+(a, b) =>
+  a.pane === b.pane &&
+  a.pos.left === b.pos.left &&
+  a.pos.top === b.pos.top &&
+  a.pos.width === b.pos.width &&
+  a.pos.height === b.pos.height &&
+  a.pos.isLastInColumn === b.pos.isLastInColumn &&
+  a.wsId === b.wsId &&
+  a.isActive === b.isActive &&
+  a.isFocused === b.isFocused &&
+  a.theme === b.theme &&
+  a.appTheme === b.appTheme &&
+  a.showDropIndicators === b.showDropIndicators &&
+  a.dropZone === b.dropZone &&
+  a.isResizing === b.isResizing &&
+  a.showHeader === b.showHeader &&
+  a.viewer === b.viewer &&
+  a.stacked === b.stacked &&
+  a.onContextMenu === b.onContextMenu &&
+  a.onPaneResizeStart === b.onPaneResizeStart &&
+  a.onFocus === b.onFocus)

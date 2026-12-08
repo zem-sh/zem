@@ -4,24 +4,24 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useFlashStore } from '@/store/flash-store'
-import { Button } from './ui/button'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@zem-sh/pane'
 import { AddonActionItem } from '@/components/addon-action-item'
 import type { Environment } from '@/lib/api'
+import { invalidateQueries, useEnvironments } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { usePendingSequence } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { TaskStatusMenu } from '@/components/task-status-menu'
-import { useSidebar } from './ui/sidebar'
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe'
-import { Icon } from '@zem-sh/pane'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Icon,
+} from '@zem-sh/ui'
+import { useSidebar } from '@/components/sidebar'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -52,16 +52,18 @@ function StatusBarContent({ className }: {
   // through the tab's panes, and the grid scrolls the focused pane into view.
   const swipe = useHorizontalSwipe(cycleFocusedPane)
 
-  const [environments, setEnvironments] = useState<Environment[]>([])
-  const [activeEnv, setActiveEnv] = useState<string>('')
-
   const currentSession = sessions[focusedWs]
   const sessionId = currentSession?.id
 
-  useEffect(() => {
-    if (!sessionId) return
-    loadEnvironments()
-  }, [sessionId])
+  // Environments come from a query the `environment_*` events invalidate, so a
+  // newly created one appears without a reload.
+  const { data: environments = [] } = useEnvironments(sessionId)
+  // The server resolves a session's variables from its active environment and
+  // falls back to `development` when that is unset or no longer exists, so the
+  // label names the environment the values actually come from.
+  const activeEnv =
+    environments.find(e => e.id === currentSession?.activeEnvironmentId)?.name
+    ?? 'development'
 
   useEffect(() => {
     loadSettings()
@@ -76,37 +78,17 @@ function StatusBarContent({ className }: {
     return () => window.removeEventListener('action_positions_changed', handler)
   }, [loadSettings])
 
-  const loadEnvironments = async () => {
-    try {
-      const { environmentApi } = await import('@/lib/api')
-      const envs = await environmentApi.list(sessionId!)
-      setEnvironments(envs)
-
-      const activeEnvId = currentSession?.activeEnvironmentId
-      if (activeEnvId) {
-        const active = envs.find((e: Environment) => e.id === activeEnvId)
-        setActiveEnv(active?.name ?? '')
-      } else if (envs.length > 0) {
-        setActiveEnv(envs[0].name)
-      } else {
-        setActiveEnv('')
-      }
-    } catch {
-      setEnvironments([])
-      setActiveEnv('')
-    }
-  }
-
   const handleSetEnvironment = async (env: Environment) => {
     try {
       const { environmentApi } = await import('@/lib/api')
       await environmentApi.setActive(sessionId!, env.id)
-      setActiveEnv(env.name)
+      // The label is derived from the session, so refresh it now instead of
+      // waiting for the `session_updated` event to come back.
+      invalidateQueries({ queryKey: ['sessions'] })
     } catch (e) {
       console.error('Failed to set environment:', e)
     }
   }
-
   const appModeLabel: Record<typeof appMode, string> = {
     NORMAL: 'NORMAL',
     DRAGGING: 'DRAGGING',
@@ -172,7 +154,7 @@ function StatusBarContent({ className }: {
           <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
             <Icon icon={InternetIcon} size='md' />
             <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
-            <HugeiconsIcon icon={ChevronDownIcon} className='size-2.5' />
+            <Icon icon={ChevronDownIcon} size="xs" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-35">
             {environments.length === 0 ? (
@@ -204,7 +186,7 @@ function StatusBarContent({ className }: {
             size="icon-sm"
             className="ml-auto shrink-0"
           >
-            <HugeiconsIcon icon={Settings01Icon} strokeWidth={2.5} />
+            <Icon icon={Settings01Icon} strokeWidth={2.5} />
           </Button>
         )}
       </div>
@@ -248,5 +230,4 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
     </div>
   )
 }
-
 

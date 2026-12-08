@@ -27,6 +27,7 @@
         "react-dom/client": "/vendor/react.js",
         "react/jsx-runtime": "/vendor/react.js",
         "@zem-sh/pane": "/vendor/zem-pane.js",
+        "@zem-sh/ui": "/vendor/zem-ui.js",
         "zustand": "/vendor/zustand.js",
         "@hugeicons/react": "/vendor/hugeicons-react.js",
         "motion": "/vendor/motion.js",
@@ -50,9 +51,66 @@
       }
     }
   </script>
+  <style>
+    /*
+      The app's own loading overlay, painted before any script runs: it needs
+      React, and React needs the module graph, so until then the window is blank.
+      LoadingOverlay removes #app-loader on mount. The matrix mirrors
+      DotmSquare17 — one strand sweeping the five columns, each row phase-shifted.
+    */
+    #app-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f3f5f9;
+      color: #0a0a0a;
+    }
+    @media (prefers-color-scheme: dark) {
+      #app-loader { background: #080808; color: #fafafa; }
+    }
+    #app-loader > div {
+      display: grid;
+      grid-template-columns: repeat(5, 4px);
+      gap: 2px;
+    }
+    #app-loader i {
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: 0.08;
+      animation-duration: 640ms;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+      animation-delay: calc(var(--r) * -120ms);
+    }
+    #app-loader .c0 { animation-name: app-loader-c0; }
+    #app-loader .c1 { animation-name: app-loader-c1; }
+    #app-loader .c2 { animation-name: app-loader-c2; }
+    #app-loader .c3 { animation-name: app-loader-c3; }
+    #app-loader .c4 { animation-name: app-loader-c4; }
+    @keyframes app-loader-c0 { 0% { opacity: 0.08 } 55% { opacity: 0.24 } 65% { opacity: 1.0 } 85% { opacity: 0.24 } 95% { opacity: 0.08 } 100% { opacity: 0.08 } }
+    @keyframes app-loader-c1 { 0% { opacity: 0.24 } 5% { opacity: 0.08 } 45% { opacity: 0.24 } 55% { opacity: 1.0 } 65% { opacity: 0.24 } 85% { opacity: 1.0 } 95% { opacity: 0.24 } 100% { opacity: 0.24 } }
+    @keyframes app-loader-c2 { 0% { opacity: 1.0 } 5% { opacity: 0.24 } 15% { opacity: 0.08 } 35% { opacity: 0.24 } 45% { opacity: 1.0 } 55% { opacity: 0.24 } 65% { opacity: 0.08 } 85% { opacity: 0.24 } 95% { opacity: 1.0 } 100% { opacity: 1.0 } }
+    @keyframes app-loader-c3 { 0% { opacity: 0.24 } 5% { opacity: 1.0 } 15% { opacity: 0.24 } 35% { opacity: 1.0 } 45% { opacity: 0.24 } 55% { opacity: 0.08 } 95% { opacity: 0.24 } 100% { opacity: 0.24 } }
+    @keyframes app-loader-c4 { 0% { opacity: 0.08 } 5% { opacity: 0.24 } 15% { opacity: 1.0 } 35% { opacity: 0.24 } 45% { opacity: 0.08 } 100% { opacity: 0.08 } }
+    @media (prefers-reduced-motion: reduce) {
+      #app-loader i { animation-play-state: paused; }
+    }
+  </style>
 </head>
 
 <body>
+  <div id="app-loader"><div>
+      <i class="c0" style="--r:0"></i><i class="c1" style="--r:0"></i><i class="c2" style="--r:0"></i><i class="c3" style="--r:0"></i><i class="c4" style="--r:0"></i>
+      <i class="c0" style="--r:1"></i><i class="c1" style="--r:1"></i><i class="c2" style="--r:1"></i><i class="c3" style="--r:1"></i><i class="c4" style="--r:1"></i>
+      <i class="c0" style="--r:2"></i><i class="c1" style="--r:2"></i><i class="c2" style="--r:2"></i><i class="c3" style="--r:2"></i><i class="c4" style="--r:2"></i>
+      <i class="c0" style="--r:3"></i><i class="c1" style="--r:3"></i><i class="c2" style="--r:3"></i><i class="c3" style="--r:3"></i><i class="c4" style="--r:3"></i>
+      <i class="c0" style="--r:4"></i><i class="c1" style="--r:4"></i><i class="c2" style="--r:4"></i><i class="c3" style="--r:4"></i><i class="c4" style="--r:4"></i>
+  </div></div>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

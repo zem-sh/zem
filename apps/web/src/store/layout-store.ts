@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useSettingsStore } from './settings-store'
 
 // ─── Re-export types & helpers for backward compatibility ─────────────────────
 export type { PaneKind, Column, Pane, Tab, Session, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag } from './layout-types'
@@ -17,8 +18,9 @@ export function cycleFocusedPane(direction: 1 | -1): boolean {
   const ids = getActivePanes(w).map(p => p.id)
   if (!ids.length) return false
   const cur = ids.indexOf(s.focusedPaneId ?? -1)
-  if (cur === -1) return false
-  const next = cur + direction
+  // Focus can be unset, or point at a pane that is no longer in this tab;
+  // enter from the end the gesture moves away from instead of doing nothing.
+  const next = cur === -1 ? (direction > 0 ? 0 : ids.length - 1) : cur + direction
   if (next < 0 || next >= ids.length) return false
   s.focusPaneById(ids[next]!)
   return true
@@ -41,6 +43,34 @@ import type { LayoutSnapshot } from '@/lib/api'
 // `LayoutSnapshot`; applying it locally gives zero-latency convergence
 // without a refetch, and `layout_changed` events from other clients apply
 // the same path.
+//
+// A mutation reaches the store twice — once from the HTTP response and once
+// from the server's own `layout_changed` broadcast — so applying has to be
+// idempotent and cheap: objects that did not change keep their identity
+// (memoized pane bodies stay untouched) and a snapshot that changes nothing
+// leaves the state alone.
+
+/** Field-by-field equality for a mapped pane. `extra` is compared by value
+ *  because every snapshot carries a freshly parsed object. */
+function samePane(a: Pane, b: Pane): boolean {
+  return (
+    a.id === b.id &&
+    a.tabId === b.tabId &&
+    a.title === b.title &&
+    a.kind === b.kind &&
+    a.icon === b.icon &&
+    a.cwd === b.cwd &&
+    a.columnId === b.columnId &&
+    a.rowIndex === b.rowIndex &&
+    a.height === b.height &&
+    JSON.stringify(a.extra ?? null) === JSON.stringify(b.extra ?? null)
+  )
+}
+
+/** Same length and every element the very same object. */
+function sameItems<T>(a: T[], b: T[]): boolean {
+  return a.length === b.length && a.every((item, i) => item === b[i])
+}
 
 /** Map a server layout snapshot onto the store's session tree. */
 export function applyLayoutSnapshot(snap: LayoutSnapshot) {
@@ -59,30 +89,55 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
   }))
 
   useLayoutStore.setState(s => {
-    let tabExists = false
-    const sessions = s.sessions.map(w => ({
-      ...w,
-      tabs: w.tabs.map(t => {
-        if (t.id !== snap.tab_id) return t
-        tabExists = true
-        // Focus belongs to the tab; ignore ids for panes that no longer exist.
-        const tabFocusedPaneId = snap.focused_pane_id != null && panes.some(p => p.id === snap.focused_pane_id)
-          ? snap.focused_pane_id
-          : t.focusedPaneId ?? null
-        return { ...t, columns, panes, focusedPaneId: tabFocusedPaneId }
-      }),
-    }))
-    if (!tabExists) return s
+    // Locate the tab first: nothing to do when it is not in the tree yet.
+    let wsIdx = -1
+    let prevTab: Tab | undefined
+    for (let i = 0; i < s.sessions.length; i++) {
+      const found = s.sessions[i]!.tabs.find(t => t.id === snap.tab_id)
+      if (found) {
+        wsIdx = i
+        prevTab = found
+        break
+      }
+    }
+    if (!prevTab) return s
+
+    // Reuse the previous objects for columns/panes that did not change, so
+    // memoized consumers (pane bodies, tile rects) keep their identity.
+    const prevColumns = new Map(prevTab.columns.map(c => [c.id, c]))
+    const nextColumns = columns.map(c => {
+      const prev = prevColumns.get(c.id)
+      return prev && prev.width === c.width ? prev : c
+    })
+    const prevPanes = new Map(prevTab.panes.map(p => [p.id, p]))
+    const nextPanes = panes.map(p => {
+      const prev = prevPanes.get(p.id)
+      return prev && samePane(prev, p) ? prev : p
+    })
+
+    // Focus belongs to the tab; ignore ids for panes that no longer exist.
+    const tabFocusedPaneId = snap.focused_pane_id != null && nextPanes.some(p => p.id === snap.focused_pane_id)
+      ? snap.focused_pane_id
+      : prevTab.focusedPaneId ?? null
+
+    const tabUnchanged =
+      sameItems(nextColumns, prevTab.columns) &&
+      sameItems(nextPanes, prevTab.panes) &&
+      prevTab.focusedPaneId === tabFocusedPaneId
+    const nextTab = tabUnchanged
+      ? prevTab
+      : { ...prevTab, columns: nextColumns, panes: nextPanes, focusedPaneId: tabFocusedPaneId }
 
     // Follow server focus only when it points at the focused session's active
     // tab (session focus may reference another tab).
-    const focusedSession = sessions[s.focusedWs]
-    const activeTab = focusedSession ? getActiveTab(focusedSession) : undefined
+    const focusedSession = s.sessions[s.focusedWs]
+    const activeTabPrev = focusedSession ? getActiveTab(focusedSession) : undefined
+    const activeTab = activeTabPrev?.id === snap.tab_id ? nextTab : activeTabPrev
     let focusedPaneId = s.focusedPaneId
     let columnRows = s.columnRows
     if (activeTab && activeTab.id === snap.tab_id) {
       const snapFocus = snap.focused_pane_id
-      if (snapFocus != null && snap.panes.some(p => p.id === snapFocus)) {
+      if (snapFocus != null && nextPanes.some(p => p.id === snapFocus)) {
         focusedPaneId = snapFocus
       } else if (focusedPaneId != null && !activeTab.panes.some(p => p.id === focusedPaneId)) {
         // The focused pane was removed — the server is the authority on
@@ -91,10 +146,21 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
       }
       // Server-driven focus also updates the per-column row memory.
       const focusedPane = activeTab.panes.find(p => p.id === focusedPaneId)
-      if (focusedPane?.columnId) {
+      if (focusedPane?.columnId && columnRows[focusedPane.columnId] !== focusedPane.rowIndex) {
         columnRows = { ...columnRows, [focusedPane.columnId]: focusedPane.rowIndex }
       }
     }
+
+    if (tabUnchanged && focusedPaneId === s.focusedPaneId && columnRows === s.columnRows) return s
+
+    // Only the session that owns the tab is rebuilt; the others keep identity.
+    const sessions = tabUnchanged
+      ? s.sessions
+      : s.sessions.map((w, wi) =>
+          wi !== wsIdx
+            ? w
+            : { ...w, tabs: w.tabs.map(t => (t.id === snap.tab_id ? nextTab : t)) },
+        )
     return { sessions, focusedPaneId, columnRows }
   })
 }
@@ -183,7 +249,7 @@ interface LayoutState {
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
   setColumnResizeDrag: (drag: ColumnResizeDrag | null) => void
-  applyPaneResize: (wsIdx: number, paneId: number, newHeight: number) => void
+  applyPaneResize: (wsIdx: number, paneId: number, newHeight: number, neighborId: number, neighborHeight: number) => void
   applyColumnResize: (wsIdx: number, columnId: number, newWidth: number) => void
   commitResize: () => void
   setColumnWidth: (wsIdx: number, columnId: number, newWidth: number) => void
@@ -360,38 +426,58 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     },
     setColumnResizeDrag: (drag) => set({ columnResizeDrag: drag }),
 
-    /** Live preview — local only. The authoritative commit happens in `commitResize`. */
-    applyPaneResize: (wsIdx, paneId, newHeight) => {
-      set(s => ({
-        sessions: s.sessions.map((w, wi) => {
-          if (wi !== wsIdx) return w
-          const tab = getActiveTab(w)
-          if (!tab) return w
-          const pi = tab.panes.findIndex(p => p.id === paneId)
-          if (pi === -1) return w
-          const panes = [...tab.panes]
-          panes[pi] = { ...panes[pi]!, height: Math.max(0.1, newHeight) }
-          const newTab = { ...tab, panes }
-          return { ...w, tabs: w.tabs.map(t => t.id === tab.id ? newTab : t) }
-        }),
-      }))
+    /** Live preview — local only. The authoritative commit happens in `commitResize`.
+     *  Both sides of the handle land in a single write, so one animation frame
+     *  costs one tree clone instead of two. */
+    applyPaneResize: (wsIdx, paneId, newHeight, neighborId, neighborHeight) => {
+      set(s => {
+        const w = s.sessions[wsIdx]
+        if (!w) return s
+        const tab = getActiveTab(w)
+        if (!tab) return s
+        const pi = tab.panes.findIndex(p => p.id === paneId)
+        const ni = tab.panes.findIndex(p => p.id === neighborId)
+        if (pi === -1 || ni === -1) return s
+        const a = Math.max(0.1, newHeight)
+        const b = Math.max(0.1, neighborHeight)
+        const pane = tab.panes[pi]!
+        const neighbor = tab.panes[ni]!
+        if (pane.height === a && neighbor.height === b) return s
+        const panes = [...tab.panes]
+        panes[pi] = { ...pane, height: a }
+        panes[ni] = { ...neighbor, height: b }
+        const newTab = { ...tab, panes }
+        return {
+          sessions: s.sessions.map((ws, wi) =>
+            wi !== wsIdx ? ws : { ...ws, tabs: ws.tabs.map(t => (t.id === tab.id ? newTab : t)) },
+          ),
+        }
+      })
     },
 
     /** Live preview — local only. */
     applyColumnResize: (wsIdx, columnId, newWidth) => {
-      set(s => ({
-        sessions: s.sessions.map((w, wi) => {
-          if (wi !== wsIdx) return w
-          const tab = getActiveTab(w)
-          if (!tab) return w
-          const ci = tab.columns.findIndex(c => c.id === columnId)
-          if (ci === -1) return w
-          const columns = [...tab.columns]
-          columns[ci] = { ...columns[ci]!, width: Math.max(0.05, Math.min(1, newWidth)) }
-          const newTab = { ...tab, columns }
-          return { ...w, tabs: w.tabs.map(t => t.id === tab.id ? newTab : t) }
-        }),
-      }))
+      set(s => {
+        const w = s.sessions[wsIdx]
+        if (!w) return s
+        const tab = getActiveTab(w)
+        if (!tab) return s
+        const ci = tab.columns.findIndex(c => c.id === columnId)
+        if (ci === -1) return s
+        // The server's own floor is 0.05; the user's minimum pane width sits
+        // above it and applies to every width change (drag, keys, presets).
+        const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(1, newWidth))
+        const col = tab.columns[ci]!
+        if (col.width === width) return s
+        const columns = [...tab.columns]
+        columns[ci] = { ...col, width }
+        const newTab = { ...tab, columns }
+        return {
+          sessions: s.sessions.map((ws, wi) =>
+            wi !== wsIdx ? ws : { ...ws, tabs: ws.tabs.map(t => (t.id === tab.id ? newTab : t)) },
+          ),
+        }
+      })
     },
 
     /** Commit a finished resize: one atomic server call replacing the old N per-pane PUTs. */
@@ -473,7 +559,21 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     // ── Drag & drop ─────────────────────────────────────────────────────────
 
     setDragState: (drag) => set({ dragState: drag }),
-    setDragTarget: (target) => set({ dragTarget: target }),
+    /** Pointer moves arrive far more often than the target changes; keep the
+     *  previous object when nothing moved so the tree does not re-render. */
+    setDragTarget: (target) =>
+      set(s => {
+        const cur = s.dragTarget
+        if (cur === target) return s
+        if (
+          cur && target &&
+          cur.wsIdx === target.wsIdx &&
+          cur.columnId === target.columnId &&
+          cur.rowIdx === target.rowIdx &&
+          cur.zone === target.zone
+        ) return s
+        return { dragTarget: target }
+      }),
 
     dropPane: () => {
       const { dragState, dragTarget } = get()

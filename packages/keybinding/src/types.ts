@@ -2,17 +2,26 @@
 // A "scope" decides which bindings are eligible during a given keydown. Scopes are
 // consulted in priority order (see SCOPE_PRIORITY). Higher-priority scopes swallow
 // the event before lower-priority ones get a chance.
-export type Scope = "zemx" | "local" | "pane" | "workspace" | "global"
+// Besides the fixed scopes, panes may open private `local:<paneId>` scopes so a
+// leaked binding can never shadow another pane's keys; they rank as `local`.
+export type Scope = "zemx" | "local" | "pane" | "app" | "global" | (string & {})
 
-export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "workspace", "global"]
+export const SCOPE_PRIORITY: Scope[] = ["zemx", "local", "pane", "app", "global"]
 // NOTE: "zemx" is a sticky focus mode (entered via <leader> a) whose single-key
 // bindings must swallow keys even inside inputs. "local" (text/explorer) is next
 // so input handlers win over app-wide shortcuts. "global" is lowest — it only
-// fires if no inner scope claimed the key. To opt a binding into always firing
-// regardless of scope, set `force`.
+// fires if no inner scope claimed the key.
 
 export function scopeRank(scope: Scope): number {
-  return SCOPE_PRIORITY.indexOf(scope)
+  if (typeof scope === "string" && scope.startsWith("local:")) {
+    return SCOPE_PRIORITY.indexOf("local")
+  }
+  const rank = SCOPE_PRIORITY.indexOf(scope)
+  // An unrecognised scope (a third-party pane still declaring `workspace`, say)
+  // ranks *last* rather than at -1, which would sort it above `zemx` and let it
+  // shadow every app-level mode. Ties between unknown scopes keep insertion
+  // order, because Array.prototype.sort is stable.
+  return rank === -1 ? SCOPE_PRIORITY.length : rank
 }
 
 // A single normalized chord. `key` is always lower-case and uses KeyboardEvent.key
@@ -53,11 +62,6 @@ export interface Binding {
   when?: (ctx: BindingContext) => boolean
   enabled?: boolean
   source?: BindingSource
-  /**
-   * Bypass scope priority and always be eligible (e.g. global "close dialog"
-   * Escape that must work even when a text field is focused). Use sparingly.
-   */
-  force?: boolean
 }
 
 export interface ConflictRecord {
@@ -82,8 +86,15 @@ export interface RegistrySnapshot {
 /** Result of resolving a typing buffer against the trie. */
 export type ResolveResult =
   | { status: "match"; binding: Binding; scope: Scope }
+  // An exact match that is *also* a strict prefix of another eligible binding.
+  // Firing now would make the longer sequence unreachable, so the engine holds
+  // this binding and only runs it if no continuation arrives before the
+  // sequence timeout.
+  | { status: "ambiguous"; binding: Binding; scope: Scope }
   | { status: "partial" }
-  | { status: "none"; reason: "no-binding" | "disabled" | "when-false" | "scope-inactive" }
+  // "no-binding": nothing continues the buffer. "disabled": a binding ends
+  // exactly here but is `enabled: false` or its `when` guard said no.
+  | { status: "none"; reason: "no-binding" | "disabled" }
 
 export interface LeaderConfig {
   /** The chord(s) that act as a leader prefix. Multiple allowed. */

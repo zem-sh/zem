@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import type { Pane, Session } from '@/store/layout-store'
-import { computePaneLayout, getColumnPanes, type DragInfo, type PaneTheme } from '@/types/tiling'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import type { DragState, Pane, PaneDragTarget, Session } from '@/store/layout-store'
+import { computePaneLayout, getColumnPanes, paneDropState, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { getActiveColumns, getActivePanes } from '@/store/layout-store'
+import { useFocusedPaneSync } from '@zem-sh/keybinding'
+import { getKeybindingEngine } from '@/lib/keybinding-init'
+import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
 import { PaneItem } from './pane-item'
 import { PaneResizeHandle } from './pane-resize-handle'
 
@@ -19,7 +22,9 @@ export function MobileTilingLayout({
   focusedPaneId,
   theme,
   appTheme,
-  drag,
+  dragState,
+  dragTarget,
+  isResizing,
   onContextMenu,
   onPaneResizeStart,
   onFocus,
@@ -29,20 +34,27 @@ export function MobileTilingLayout({
   focusedPaneId: number | null | undefined
   theme: PaneTheme
   appTheme: PaneAppTheme
-  drag: DragInfo
+  dragState: DragState | null
+  dragTarget: PaneDragTarget | null
+  isResizing: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
-  const columns = getActiveColumns(session)
-  const panes = getActivePanes(session)
-  const layout = computePaneLayout(columns, panes)
+  const columns = useMemo(() => getActiveColumns(session), [session])
+  const panes = useMemo(() => getActivePanes(session), [session])
+  const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
   const focusedColumnId = panes.find(p => p.id === focusedPaneId)?.columnId
   const focusedColumnIndex = columns.findIndex(c => c.id === focusedColumnId)
+
+  // The engine owns pane scope activation; feed it the focused pane here too so
+  // pane-private bindings work in the mobile layout, not just the desktop one.
+  useFocusedPaneSync(getKeybindingEngine(), focusedPaneId ?? null)
+  useDomPaneFocusSync(focusedPaneId)
 
   // Keep the indicator in sync when focus moves to a pane in another column.
   useEffect(() => {
@@ -88,6 +100,7 @@ export function MobileTilingLayout({
               {columnPanes.map((pane, index) => {
                 const pos = layout.get(pane.id)
                 if (!pos) return null
+                const drop = paneDropState(pane, dragState, dragTarget)
                 return (
                   <Fragment key={pane.id}>
                     <PaneItem
@@ -98,7 +111,9 @@ export function MobileTilingLayout({
                       isFocused={pane.id === focusedPaneId}
                       theme={theme}
                       appTheme={appTheme}
-                      drag={drag}
+                      showDropIndicators={drop.showIndicators}
+                      dropZone={drop.dropZone}
+                      isResizing={isResizing}
                       // Mobile has no other affordance for closing, splitting or
                       // adding panes, so the full header is never optional here.
                       showHeader

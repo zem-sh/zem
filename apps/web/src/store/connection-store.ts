@@ -1,11 +1,19 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { userApi, sessionApi } from '@/lib/api'
-import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
+import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid, apiBaseUrl } from '@/lib/api-client'
 import { useLayoutStore } from './layout-store'
 import { useSettingsStore } from './settings-store'
-import { readConfig } from '@/lib/platform'
-import { getHostConnections, refreshHostConnections } from '@/lib/connections-bridge'
+import { readConfig, isTauri } from '@/lib/platform'
+import {
+  hostServerList,
+  hostAddServer,
+  hostActivateServer,
+  hostRemoveServer,
+  isHostOwned,
+  type HostServerList,
+} from '@/lib/connections-bridge'
+import { secureDelete, secureLoad, secureStore, serverTokenKey } from '@/lib/secrets'
 
 export async function loadAppearanceFromConfig(): Promise<void> {
   try {
@@ -28,6 +36,55 @@ export async function loadAppearanceFromConfig(): Promise<void> {
 
 // ─── Server Config ────────────────────────────────────────────────────────────
 
+// ── Secrets ─────────────────────────────────────────────────────────────────
+//
+// The desktop shell used to keep bearer tokens in the OS keychain and strip
+// them from the persisted state; a browser has no keychain, so its persisted
+// state keeps holding them (unchanged behaviour).
+//
+// A page served by `zem-web` does none of this: the host owns the list and the
+// tokens, and this page holds neither. See "Host-owned connections" below.
+
+function persistServerToken(id: string, token: string | undefined): void {
+  if (isHostOwned() || !isTauri()) return
+  const stored = token ? secureStore(serverTokenKey(id), token) : secureDelete(serverTokenKey(id))
+  stored.catch((error) => {
+    console.warn('[connections] could not persist a token in the keychain:', error)
+  })
+}
+
+/** Put keychain tokens back into the store after rehydration. */
+async function restoreSecureTokens(): Promise<void> {
+  // A host-owned page never stored one: the host holds the credential.
+  if (isHostOwned() || !isTauri()) return
+  const { servers } = useConnectionStore.getState()
+  const found = new Map<string, string>()
+  await Promise.all(
+    servers.map(async (server) => {
+      if (server.token) return
+      try {
+        const token = await secureLoad(serverTokenKey(server.id))
+        if (token) found.set(server.id, token)
+      } catch (error) {
+        console.warn('[connections] could not read a token from the keychain:', error)
+      }
+    }),
+  )
+  if (found.size === 0) return
+  useConnectionStore.setState((state) => ({
+    servers: state.servers.map((server) =>
+      found.has(server.id) ? { ...server, token: found.get(server.id) } : server,
+    ),
+  }))
+  // The focused server's credentials were registered without the token the
+  // store had none of yet — register again now that it is back.
+  const activeId = useConnectionStore.getState().activeServerId
+  const active = activeId == null ? null : useConnectionStore.getState().servers.find((s) => s.id === activeId)
+  if (active && found.has(active.id)) {
+    registerServerCredentials(active.id, active.address, { token: active.token, uuid: active.uuid })
+  }
+}
+
 export interface ServerConfig {
   id: string
   name: string
@@ -35,11 +92,17 @@ export interface ServerConfig {
   /**
    * Bearer token, and only for a server that is not on this machine. A local
    * server recognises the connection by its socket, so it needs no credential.
+   * Always absent when the host owns the list: the host holds the token.
    */
   token?: string
   /** Identity the server reported for us (`/api/auth/whoami`). Never typed in. */
   uuid: string
   isLocal: boolean
+  /**
+   * Host-owned lists only: whether the host can reach this server. A local
+   * server needs no credential; anything else needs the token the host holds.
+   */
+  paired?: boolean
   /**
    * How the server classified us: `local`, `tailnet` or `token`. Drives which
    * controls make sense — there is no credential to revoke on a local one.
@@ -108,6 +171,7 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
           servers: [...state.servers, newServer],
           activeServerId: state.activeServerId ?? id,
         }))
+        persistServerToken(id, newServer.token)
         return id
       },
 
@@ -115,10 +179,14 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         set((state) => ({
           servers: state.servers.map((s) => (s.id === id ? { ...s, ...updates } : s)),
         }))
+        if ('token' in updates) {
+          persistServerToken(id, useConnectionStore.getState().servers.find((s) => s.id === id)?.token)
+        }
       },
 
       removeServer: (id) => {
         unregisterServerCredentials(id)
+        persistServerToken(id, undefined)
         set((state) => {
           const servers = state.servers.filter((s) => s.id !== id)
           const connectedServerIds = state.connectedServerIds.filter((x) => x !== id)
@@ -202,15 +270,25 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
     }),
     {
       name: 'zem-connection',
-      partialize: (state) => ({
-        servers: state.servers,
-        activeServerId: state.activeServerId,
-      }),
+      partialize: (state) => (isHostOwned()
+        // The host owns the list; a persisted copy could only drift from it.
+        ? { servers: [], activeServerId: null }
+        : {
+            // Bearer tokens never touch the desktop's persisted state — the OS
+            // keychain holds them, and restoreSecureTokens puts them back. A
+            // browser has no keychain, so its persisted state keeps them.
+            servers: state.servers.map((s) => (isTauri() && s.token ? { ...s, token: undefined } : s)),
+            activeServerId: state.activeServerId,
+          }),
       onRehydrateStorage: () => () => {
-        // The host bridge is the source of truth — re-import after
-        // rehydration so injected servers always win over persisted state
-        // (which may be stale/empty from earlier sessions).
-        importHostConnections()
+        // The host owns the list, so it is re-read after rehydration rather
+        // than trusting persisted state (which may be stale/empty from earlier
+        // sessions). A page no host served keeps its own list and tokens.
+        if (isHostOwned()) {
+          void syncConnectionsFromHost()
+          return
+        }
+        void restoreSecureTokens()
       },
     }
   )
@@ -345,56 +423,151 @@ export function setupAutoSave(): () => void {
   return () => unsub()
 }
 
-// ── Connections bridge (host-injected, shared with CLI) ─────────────────────
-//
-// The host (Tauri shell or the web server) injects the server list into
-// `window.__zemConnections` before the React app mounts — the same bridge
-// pattern pane extensions use. The bridge is the source of truth: the web
-// client never persists or writes connections itself, it just mirrors
-// whatever the host injected.
-
-function importHostConnections(): void {
-  const imported = getHostConnections()
-  if (!imported) return
-
-  const store = useConnectionStore.getState()
-  // Only update when the list actually changed — avoids re-render loops when
-  // health checks re-sync on an unchanged connections.json.
-  const same =
-    store.servers.length === imported.servers.length &&
-    store.servers.every((s) => {
-      const match = imported.servers.find((m) => m.id === s.id)
-      return match !== undefined && match.address === s.address
-    })
-  if (same) return
-
-  const currentId = store.activeServerId
-  const activeServerId =
-    currentId && imported.servers.some((s) => s.id === currentId)
-      ? currentId
-      : imported.focusedId
-
-  useConnectionStore.setState({ servers: imported.servers, activeServerId })
-  console.info(`[connections] imported ${imported.servers.length} server(s) from host bridge`)
-}
+// ── Connections ─────────────────────────────────────────────────────────────
 
 /**
- * Re-read connections from the host (Tauri command / web endpoint) and mirror
- * them into the store. Called at boot and by the welcome screen before each
- * server health check, so the web client stays in sync with connections.json
- * (e.g. when the CLI adds a connection while the web client is open).
+ * Re-read the server list from the host and mirror it into the store. Called at
+ * boot and by the sidebar on a timer, so the client stays in sync with the
+ * host's connections.json (e.g. when the CLI adds a connection while this page
+ * is open). A page no host served has nothing to read: `hostServerList()`
+ * answers null and the store keeps its own list.
  */
 export async function syncConnectionsFromHost(): Promise<void> {
-  await refreshHostConnections()
-  importHostConnections()
+  const list = await hostServerList().catch((error) => {
+    console.warn('[connections] could not read the host list:', error)
+    return null
+  })
+  if (list) applyHostList(list)
 }
 
-// Sync from the host bridge at boot. Two calls are needed because zustand v5's
-// persist rehydrates asynchronously (microtask) and its post-hydration
-// callback doesn't fire at all when there's no stored data:
-//   1. module scope — covers the fresh-browser case immediately
-//   2. onRehydrateStorage — covers the case where persisted (possibly stale)
-//      state exists and rehydration would otherwise clobber the import.
-if (typeof window !== 'undefined' && window.__zemConnections) {
-  importHostConnections()
+// ── Host-owned connections ──────────────────────────────────────────────────
+//
+// A page served by `zem-web` holds no server list and no token. The host keeps
+// both, forwards `/api` and `/ws` to the server it is connected to, and adds
+// the credential it was paired with — so every browser that opens this app sees
+// the same servers and is already authenticated. The store mirrors what the
+// host reports, and nothing here is persisted.
+
+/** The store id for a host-reported server: stable, and derived from its address. */
+function hostServerId(address: string): string {
+  return `host:${address}`
+}
+
+function isLocalAddress(address: string): boolean {
+  try {
+    const host = new URL(address).hostname
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1'
+  } catch {
+    return false
+  }
+}
+
+function applyHostList(list: HostServerList): void {
+  const store = useConnectionStore.getState()
+  const servers: ServerConfig[] = list.servers.map((server) => {
+    const prior = store.servers.find((s) => s.id === hostServerId(server.address))
+    return {
+      id: hostServerId(server.address),
+      name: server.name,
+      address: server.address,
+      // The credential is the host's; this page never holds one.
+      token: undefined,
+      uuid: prior?.uuid ?? '',
+      isLocal: isLocalAddress(server.address),
+      paired: server.paired,
+      transport: prior?.transport,
+      connected: prior?.connected ?? false,
+      lastConnected: prior?.lastConnected,
+    }
+  })
+
+  // The API goes wherever the host forwards it, so the store's active server is
+  // the host's — never a local choice.
+  const active = list.active ? servers.find((s) => s.address === list.active) ?? null : null
+  const activeId = active?.id ?? null
+
+  // The sidebar re-reads the list on a timer. Rebuilding the store and
+  // re-registering credentials for an unchanged answer would churn every
+  // subscriber — and relay a new base URL to the pane runtime — every tick.
+  const unchanged =
+    store.activeServerId === activeId &&
+    store.servers.length === servers.length &&
+    servers.every((server, index) => {
+      const prior = store.servers[index]
+      return (
+        prior !== undefined &&
+        prior.id === server.id &&
+        prior.name === server.name &&
+        prior.address === server.address &&
+        prior.paired === server.paired
+      )
+    })
+  if (unchanged) return
+
+  const ids = new Set(servers.map((s) => s.id))
+  useConnectionStore.setState({
+    servers,
+    connectedServerIds: store.connectedServerIds.filter((id) => ids.has(id)),
+    activeServerId: activeId,
+  })
+
+  if (active) {
+    const base = apiBaseUrl(active.address)
+    registerServerCredentials(active.id, base, { uuid: active.uuid })
+    setDefaultServerId(active.id)
+    setBaseUrl(base)
+    setCurrentUserUuid(active.uuid)
+  } else {
+    setDefaultServerId(null)
+    setBaseUrl('')
+    setCurrentUserUuid('')
+  }
+}
+
+/** Add a server to the host's list, pairing with it when a code is given. */
+export async function addHostServerConnection(input: {
+  name: string
+  address: string
+  code?: string
+  label?: string
+}): Promise<void> {
+  if (!isHostOwned()) throw new Error('This page does not use a host-owned server list')
+  await hostAddServer(input)
+  await syncConnectionsFromHost()
+}
+
+/** Switch servers: through the host when it owns the list, locally otherwise. */
+export async function activateServerConnection(id: string): Promise<void> {
+  if (!isHostOwned()) {
+    useConnectionStore.getState().setActiveServer(id)
+    return
+  }
+  const server = useConnectionStore.getState().getServer(id)
+  if (!server) return
+  try {
+    await hostActivateServer(server.address)
+  } catch (error) {
+    // The host's answer is specific — pair first, unknown server — and the list
+    // is left as it was. Say it once, rather than as an unhandled rejection.
+    console.warn('[connections] the host refused the switch:', error)
+    return
+  }
+  await syncConnectionsFromHost()
+}
+
+/** Remove a server: through the host when it owns the list, locally otherwise. */
+export async function removeServerConnection(id: string): Promise<void> {
+  if (!isHostOwned()) {
+    useConnectionStore.getState().removeServer(id)
+    return
+  }
+  const server = useConnectionStore.getState().getServer(id)
+  if (!server) return
+  try {
+    await hostRemoveServer(server.address)
+  } catch (error) {
+    console.warn('[connections] the host refused the removal:', error)
+    return
+  }
+  await syncConnectionsFromHost()
 }

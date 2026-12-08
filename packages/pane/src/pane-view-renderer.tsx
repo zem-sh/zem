@@ -1,13 +1,14 @@
 import { memo, Suspense, lazy } from 'react'
 import { useRegisteredPane } from './use-registry'
+import { paneRegistry } from './registry'
 import { PaneErrorBoundary } from './pane-error-boundary'
 import type { PaneAppTheme } from './types'
-import './ui/theme.css'
+import '@zem-sh/ui/theme.css'
 
 /**
  * Applies the host theme to a pane root: the host's resolved CSS custom
  * properties as inline variables plus the shared `@theme` mapping from
- * `ui/theme.css` (imported once above) and the color scheme.
+ * `@zem-sh/ui/theme.css` (imported once above) and the color scheme.
  */
 function paneThemeStyle(theme?: PaneAppTheme): React.CSSProperties | undefined {
   if (!theme) return undefined
@@ -56,10 +57,15 @@ export const PaneViewRenderer = memo(function PaneViewRenderer({ kind, paneId, i
   // Panes register asynchronously (the core extension is imported after boot),
   // so the renderer must observe the registry rather than read it once.
   const descriptor = useRegisteredPane(kind)
+  // A descriptor that is not here yet is not unknown while the catalog and the
+  // extension bundles are still loading — that is the whole of a cold boot.
+  const loading = paneRegistry.isLoading()
   const componentKey = `${paneId}`
 
   if (!descriptor) {
-    return (
+    return loading ? (
+      <PaneLoading />
+    ) : (
       <div className="flex items-center justify-center w-full h-full text-muted-foreground text-sm">
         Unknown pane: {kind}
       </div>

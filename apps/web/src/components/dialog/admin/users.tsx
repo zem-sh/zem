@@ -1,29 +1,10 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type AdminUser } from '@/lib/api'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@zem-sh/pane'
 import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverArrow,
-  PopoverFooter,
-} from '@/components/ui/popover'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Icon, Input, Popover, PopoverArrow, PopoverContent, PopoverFooter, PopoverHeader, PopoverTitle, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@zem-sh/ui'
 
 interface UsersPanelProps {
   users: AdminUser[]
@@ -58,14 +39,15 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
     <DialogSection
       className="mb-2"
       title="USERS"
+      firstSection
       actions={
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<Button variant="ghost" />}>
-            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add User
+            <Icon icon={PlusIcon} size="md" /> Add User
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0 gap-0">
             <PopoverArrow />
-            <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+            <PopoverHeader>
               <PopoverTitle>Add User</PopoverTitle>
             </PopoverHeader>
             <div className="p-2">
@@ -165,8 +147,8 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
                 <span className="w-10 flex justify-end">
                   <DropdownMenu>
                     <DropdownMenuTrigger>
-                      <Button variant="ghost" size="icon-xs">
-                        <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
+                      <Button variant="ghost" size="icon">
+                        <Icon icon={MoreHorizontalIcon} size="md" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">

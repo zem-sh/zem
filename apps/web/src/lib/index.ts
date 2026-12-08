@@ -42,17 +42,14 @@ export { nerdIconMap, nerdIconCategories, nerdIconKeys } from './nerd-icons'
 export * from './pane-icons'
 
 // ─── Dialogs ──────────────────────────────────────────────────────────────────
-export { confirmDialog } from './confirm-dialog'
-export { textEditDialog } from './text-edit-dialog'
+export { ConfirmDialog, LAST_TAB_CONFIRM_KEY } from './confirm-dialog'
+export { TextEditDialog } from './text-edit-dialog'
 
 // ─── Slot ─────────────────────────────────────────────────────────────────────
 export { Slot } from './slot'
 
 // ─── Ease ─────────────────────────────────────────────────────────────────────
 export * from './ease'
-
-// ─── Compose Refs ─────────────────────────────────────────────────────────────
-export { composeRefs } from './compose-refs'
 
 // ─── Dotmatrix ────────────────────────────────────────────────────────────────
 export * from './dotmatrix-core'

@@ -1,7 +1,7 @@
 import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
 import { addonApi, queryApi, mutationApi } from './api'
-import { paneRegistry } from '@zem-sh/pane'
+import { paneRegistry, setPaneVariableTransport } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
 import {
   loadPaneExtensions,
@@ -29,12 +29,21 @@ function isCurrentGeneration(generation: number): boolean {
   return generation === paneBootstrapGeneration
 }
 
+/**
+ * Whether the bootstrap that started for `expected` is still about the server
+ * the app is on.
+ *
+ * Identity is the id and the address — the pane catalog belongs to a server, not
+ * to who we are on it. `uuid` is deliberately not compared: the connect that
+ * triggers this bootstrap is what fills it in (whoami), so the snapshot the
+ * caller holds is always one identity behind and the comparison would reject
+ * every first catalog fetch.
+ */
 function isCurrentServer(expected: ServerConfig | undefined): boolean {
   if (!expected) return true
   const current = useConnectionStore.getState().getActiveServer()
   return current?.id === expected.id
     && current.address === expected.address
-    && current.uuid === expected.uuid
 }
 
 async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefined, generation: number): Promise<AddonMeta[] | null> {
@@ -61,6 +70,18 @@ export async function syncServerPaneKinds(expectedServer?: ServerConfig): Promis
 
 export async function registerPanes(expectedServer?: ServerConfig): Promise<boolean> {
   const generation = ++paneBootstrapGeneration
+  // Until this settles, a pane whose descriptor is not registered yet is still
+  // on its way: renderers show a loading state rather than "Unknown pane".
+  paneRegistry.setLoading(true)
+  try {
+    return await bootstrapPanes(expectedServer, generation)
+  } finally {
+    // A newer bootstrap owns the flag; only the current one may clear it.
+    if (isCurrentGeneration(generation)) paneRegistry.setLoading(false)
+  }
+}
+
+async function bootstrapPanes(expectedServer: ServerConfig | undefined, generation: number): Promise<boolean> {
   // A fresh bootstrap re-evaluates the core; hide any previous notice until the
   // catalog and bundle have been checked again.
   usePaneStatusStore.getState().setStatus('unknown')
@@ -112,9 +133,14 @@ export async function registerPanes(expectedServer?: ServerConfig): Promise<bool
 
   // Relay base URL changes to pane modules (WebSocket connections etc.). The
   // listener replays the current URL immediately, so the pane runtime knows the
-  // server address before the core extension bundle is loaded below.
+  // server address before the core extension bundle is loaded below. The
+  // variable transport follows the same URL, which also drops the variables a
+  // previous server resolved.
   cleanupBaseUrlListeners?.()
-  cleanupBaseUrlListeners = onBaseUrlChange(url => setPaneServerUrl(url))
+  cleanupBaseUrlListeners = onBaseUrlChange(url => {
+    setPaneServerUrl(url)
+    setPaneVariableTransport({ serverUrl: url, authHeaders: () => authHeaders() })
+  })
 
   // Load the core pane extension bundle; it self-registers every pane it ships
   // into the shared pane registry. When the server declares the core panes but

@@ -3,7 +3,7 @@ import { useFlashStore } from '@/store/flash-store'
 import { activateFlashTarget } from '@/lib/flash/labeler'
 import { exitFlash } from '@/lib/flash'
 import { cn } from '@/lib/utils'
-import { Kbd } from '@/components/ui/kbd'
+import { Kbd } from '@zem-sh/ui'
 
 /**
  * Flash overlay. While active, every `[data-flash]` candidate in the view shows

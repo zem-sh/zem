@@ -1,13 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { BellIcon, CheckIcon, Download01Icon, Edit03Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { useTheme } from '@/components/theme-provider'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useThemeStore } from '@/store/theme-store'
-import { themeChoices } from '@/lib/theme'
+import { BellIcon, CheckIcon, ChevronLeft, ChevronRightIcon, Download01Icon, Edit03Icon } from '@hugeicons/core-free-icons'
 import { useToast } from '@/components/toast-provider'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { useLeaderStore } from '@/store/leader-store'
@@ -17,35 +9,56 @@ import { canManageExtensions, isTauri } from '@/lib/platform'
 import { installCoreExtensionAndReload } from '@/lib/pane-setup'
 import { saveConfig, updateConfig } from '@/lib/config'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { getKeymapPreset, KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
-import { useRegistrySnapshot, formatChord, isStandaloneModifier } from '@zem-sh/keybinding'
+import { KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
+import { useRegistrySnapshot, formatChord, chordEquals, isStandaloneModifier } from '@zem-sh/keybinding'
 import {
   getHostNotificationPermission,
   requestHostNotificationPermission,
   type HostNotificationPermission,
 } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
+import { ServerStep } from '@/components/onboarding-server-step'
+import { DialogSection } from '@/components/dialog/shared'
+import {
+  AppearanceModeCards,
+  ThemeCards,
+} from '@/components/dialog/settings/appearance'
+import {
+  Icon,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  Kbd,
+  KbdGroup,
+} from '@zem-sh/ui'
 
 const STEPS = [
   {
     title: 'Welcome',
-    description: 'A few quick choices to make Zem your own.',
+    description: 'Set up Zem.',
+  },
+  {
+    title: 'Servers',
+    description: 'Connect to a server, local or remote.',
   },
   {
     title: 'Keybindings',
-    description: 'Pick a preset, then tune the leader key to your hands.',
+    description: 'Pick a preset and a leader key.',
   },
   {
     title: 'Appearance',
-    description: 'Make your workspace feel like yours. Changes preview instantly.',
+    description: 'Pick a mode and a theme.',
   },
   {
     title: 'Notifications',
-    description: 'Alerts from your servers, even when Zem is in the background.',
+    description: 'Alerts while Zem is in the background.',
   },
   {
     title: 'Core extension',
-    description: 'The pane bundle that gives Zem its terminal, notes and files.',
+    description: "The bundle that provides Zem's core panes.",
   },
 ] as const
 
@@ -71,10 +84,10 @@ const PERMISSION_LABEL: Record<HostNotificationPermission, string> = {
 
 function ShortcutRow({ label, description, keys }: { label: string; description?: string; keys: string[] | null }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-accent/50">
       <div>
         <div className="text-xs font-medium text-foreground">{label}</div>
-        {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+        {description && <p className="mt-0.5 text-[11px] text-muted-foreground">{description}</p>}
       </div>
       {keys && keys.length > 0 ? (
         <KbdGroup>
@@ -104,7 +117,7 @@ function ExtensionStatus() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center justify-between rounded-lg bg-accent/30 p-4 transition-colors hover:bg-accent/50">
         <div className="flex items-center gap-3">
           <div
             className={cn(
@@ -128,21 +141,20 @@ function ExtensionStatus() {
           onClick={() => void installCoreExtensionAndReload()}
           disabled={installing}
         >
-          <HugeiconsIcon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
+          <Icon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
           {installing ? 'Installing…' : 'Install core extension'}
         </Button>
       )}
 
       {status === 'core-addon-missing' && (
         <p className="text-xs text-muted-foreground">
-          The server has no core addon (sh.zem.base). It installs on server startup — retry once the
-          server can reach the network.
+          The server has no core addon (sh.zem.base). It installs on server startup.
         </p>
       )}
 
       {status === 'core-extension-missing' && !installable && (
         <p className="text-xs text-muted-foreground">
-          This host cannot install extensions. Place the core bundle in{' '}
+          This host cannot install extensions. Put the bundle in{' '}
           <span className="font-mono">~/.zem/extensions/sh.zem.base</span>.
         </p>
       )}
@@ -157,27 +169,24 @@ function ExtensionStatus() {
 }
 
 /**
- * First-run onboarding page, rendered by __root.tsx in place of the app shell
- * shell. Configures extensions, keybindings, appearance and notifications,
- * introduces shortcuts, then records `general.onboardingComplete`.
+ * First-run onboarding, mounted by __root.tsx over the app shell. Configures
+ * the server, keybindings, appearance, notifications and the core extension,
+ * then records `general.onboardingComplete`. Dismissing it (Escape, outside
+ * press, Skip) counts as finishing.
  */
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function OnboardingDialog({ open, onDone }: { open: boolean; onDone: () => void }) {
   const [step, setStep] = useState(0)
-  const { theme, setTheme } = useTheme()
-  const themeId = useThemeStore(s => s.theme)
-  const customThemes = useThemeStore(s => s.customThemes)
-  const setThemeId = useThemeStore(s => s.setTheme)
+  const profile = useKeymapStore(s => s.profile)
+  const setProfile = useKeymapStore(s => s.setProfile)
   const leaderKey = useLeaderStore(s => s.leaderKey)
   const setLeaderKey = useLeaderStore(s => s.setLeaderKey)
   const showKeyCapture = useDialogStore(s => s.showKeyCapture)
-  const profile = useKeymapStore(s => s.profile)
-  const setProfile = useKeymapStore(s => s.setProfile)
   const { showToast } = useToast()
   const { bindings } = useRegistrySnapshot(getKeybindingEngine().registry)
   const [permission, setPermission] = useState<HostNotificationPermission | null>(null)
 
   useEffect(() => {
-    if (step !== 3) return
+    if (step !== 4) return
     let cancelled = false
     void getHostNotificationPermission().then(next => {
       if (!cancelled) setPermission(next)
@@ -186,6 +195,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       cancelled = true
     }
   }, [step])
+
+  // The dialog stays mounted between openings, so start over each time.
+  useEffect(() => {
+    if (open) setStep(0)
+  }, [open])
 
   const [saving, setSaving] = useState(false)
 
@@ -211,16 +225,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const keysOf = (id: string): string[] | null => {
     const binding = bindings.find(b => b.id === id)
     if (!binding || binding.keys.length === 0) return null
-    return binding.keys.map(chord => formatChord(chord).join(''))
+    return binding.keys.map(chord =>
+      leaderKey.some(leader => chordEquals(leader, chord)) ? 'Leader' : formatChord(chord).join(''),
+    )
   }
 
   const selectPreset = (next: KeymapProfile) => {
     setProfile(next)
-    showToast({
-      title: `${next === 'custom' ? 'Custom' : getKeymapPreset(next).label} keybindings`,
-      description: 'Applied immediately.',
-      status: 'success',
-    })
   }
 
   const editLeader = async () => {
@@ -244,13 +255,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   const last = step === STEPS.length - 1
   const channel = isTauri() ? 'the system notification center' : 'browser notifications'
-  const currentPreset = PRESET_OPTIONS.find(option => option.id === profile)
 
   return (
-    <div className="flex h-[var(--app-vh)] w-full items-start overflow-y-auto bg-background px-3 pb-8 pt-[calc(var(--app-vh)*0.2)] text-foreground sm:px-8">
-      <section aria-label="Set up Zem" className="mx-auto w-full max-w-2xl shrink-0 rounded-2xl border border-border bg-card">
-        <header className="px-5 py-5 sm:px-8 sm:py-6">
-          <ol aria-label="Setup progress" className="grid grid-cols-5 gap-2">
+    <Dialog open={open} onOpenChange={next => { if (!next) void complete() }}>
+      {/* Fixed height: the chrome must not resize as steps change length. */}
+      <DialogContent
+        showCloseButton={false}
+        className="h-[min(36rem,calc(var(--app-vh)-2rem))] gap-0 bg-secondary p-0 sm:max-w-2xl"
+      >
+        <DialogTitle className="sr-only">Set up Zem</DialogTitle>
+        <DialogDescription className="sr-only">{STEPS[step]!.description}</DialogDescription>
+
+        <header className="shrink-0 px-5 pt-5 sm:px-8 sm:pt-6">
+          <ol aria-label="Setup progress" className="grid grid-cols-6 gap-2">
             {STEPS.map((item, i) => (
               <li key={item.title} aria-current={i === step ? 'step' : undefined}>
                 <div className={cn('mb-2 h-1 rounded-full transition-colors', i <= step ? 'bg-foreground' : 'bg-muted')} />
@@ -259,137 +276,116 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </ol>
         </header>
 
-        <main className="px-5 sm:px-8">
+        {/* The footer floats over the dialog, so the scroll area ends above it:
+            48px buttons + 10px offset + air, on every step. */}
+        <main className="min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-5 sm:px-8">
           <div className="w-full">
-            <div className="mb-6">
+            <div className="mb-2">
               <div className="text-[11px] text-muted-foreground">
                 Step {step + 1} of {STEPS.length}
               </div>
-              <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{STEPS[step]!.title}</h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">{STEPS[step]!.description}</p>
+              {/* The first step is the hero; its own heading is the title. */}
+              {step > 0 && (
+                <>
+                  <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{STEPS[step]!.title}</h1>
+                  <p className="mt-1.5 text-sm text-muted-foreground">{STEPS[step]!.description}</p>
+                </>
+              )}
             </div>
 
             <div className="space-y-4">
               {step === 0 && (
                 <div className="flex flex-col items-center py-6 text-center">
                   <img src="/icon-192.png" alt="ZeM app icon" width={80} height={80} className="size-20 object-contain" />
-                  <h2 className="mt-5 text-2xl font-semibold tracking-tight">Your workspace, pane by pane.</h2>
+                  <h2 className="mt-5 text-2xl font-semibold tracking-tight">Zem, Your Workspace</h2>
                   <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                    Set up your shortcuts, choose your appearance, and configure notifications.
-                    Then get your core panes ready to use.
+                    Zem is your workspace: servers, shortcuts, appearance, notifications and the core extension.
                   </p>
+                </div>
+              )}
+
+              {step === 1 && <ServerStep />}
+
+              {step === 5 && (
+                <>
+                  <ExtensionStatus />
+                  <p className="text-xs text-muted-foreground">
+                    This bundle provides Zem's core panes. You can install other extensions later from
+                    Settings; each adds its own panes.
+                  </p>
+                </>
+              )}
+
+              {step === 2 && (
+                <div className="space-y-2">
+                  <DialogSection title="KEYMAP" flush className="rounded-lg border-0 bg-transparent">
+                    <div className="grid grid-cols-3 gap-2">
+                      {PRESET_OPTIONS.map(option => (
+                        <button
+                          key={option.id}
+                          onClick={() => selectPreset(option.id)}
+                          aria-pressed={profile === option.id}
+                          className={cn(
+                            'flex flex-col items-stretch justify-start rounded-lg bg-accent/30 p-2.5 text-left transition-colors hover:bg-accent/50',
+                            profile === option.id && 'ring-1 ring-primary',
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-medium">{option.label}</span>
+                            {profile === option.id && <Icon icon={CheckIcon} size="md" className="shrink-0 text-primary" />}
+                          </div>
+                          <div className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                            {option.description}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                  </DialogSection>
+
+                  <div className="flex items-center justify-between rounded-lg bg-card px-3 py-2.5 transition-colors hover:bg-accent/50">
+                    <div>
+                      <div className="text-xs font-medium text-foreground">Leader</div>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">Prefix for multi-key shortcuts</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon-sm" onClick={editLeader} title="Change leader key">
+                        <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground" />
+                      </Button>
+                      <KbdGroup>
+                        {leaderKey.map((chord, i) => (
+                          <Kbd key={i}>{formatChord(chord).join('')}</Kbd>
+                        ))}
+                      </KbdGroup>
+                    </div>
+                  </div>
+
+                  <DialogSection title="EVERYDAY SHORTCUTS" flush className="rounded-lg border-0 bg-transparent">
+                    <div className="divide-y divide-border overflow-hidden rounded-lg bg-accent/30">
+                      <ShortcutRow label="Command palette" description="Search and run commands" keys={keysOf('global:command-palette')} />
+                      <ShortcutRow label="Overview" description="Show every session" keys={keysOf('global:toggle-overview')} />
+                      <ShortcutRow label="New tab" description="Add a tab to the current session (needs write access)" keys={keysOf('layout:new-tab')} />
+                      <ShortcutRow label="All shortcuts" description="List every keybinding" keys={keysOf('global:keybindings-help')} />
+                      <ShortcutRow label="Settings" description="Appearance, keybindings and extensions" keys={keysOf('global:settings')} />
+                    </div>
+                  </DialogSection>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="space-y-2">
+                  <DialogSection title="COLOR SCHEME" flush className="rounded-lg border-0 bg-transparent">
+                    <AppearanceModeCards showHints={false} />
+                  </DialogSection>
+                  <DialogSection title="THEMES" flush className="rounded-lg border-0 bg-transparent">
+                    <ThemeCards />
+                  </DialogSection>
                 </div>
               )}
 
               {step === 4 && (
                 <>
-                  <ExtensionStatus />
-                  <p className="text-xs text-muted-foreground">
-                    Zem loads every pane from the core extension, served by this host rather than the
-                    server. Without it the app opens but panes stay empty.
-                  </p>
-                </>
-              )}
-
-              {step === 1 && (
-                <>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {PRESET_OPTIONS.map(option => (
-                      <button
-                        key={option.id}
-                        onClick={() => selectPreset(option.id)}
-                        aria-pressed={profile === option.id}
-                        className={cn(
-                          'rounded-xl border p-3 text-left transition-colors',
-                          profile === option.id
-                            ? 'border-foreground/30 bg-card'
-                            : 'border-border hover:bg-card/60',
-                        )}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium">{option.label}</span>
-                          {profile === option.id && <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />}
-                        </div>
-                        <div className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                          {option.description}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="divide-y divide-border rounded-xl border border-border bg-card">
-                    <div className="flex items-center justify-between px-3 py-2.5">
-                      <div>
-                        <div className="text-xs text-foreground">Leader key</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          Prefix for multi-key shortcuts
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <KbdGroup>
-                          {leaderKey.map((chord, i) => (
-                            <Kbd key={i}>{formatChord(chord).join('')}</Kbd>
-                          ))}
-                        </KbdGroup>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={editLeader}
-                          title="Change leader key"
-                        >
-                          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground">
-                    Current preset: {currentPreset?.label ?? 'Vim'}. Editing any shortcut switches to
-                    Custom; everything stays editable later in Settings → Keybindings.
-                  </p>
-                  <h2 className="pt-2 text-sm font-medium">Everyday shortcuts</h2>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Press the keys in each sequence in order. These bindings reflect your preset and edits.
-                    Try them after setup; layout shortcuts require an active workspace.
-                  </p>
-                  <div className="divide-y divide-border rounded-xl border border-border bg-background">
-                    <ShortcutRow label="Command palette" description="Find commands without memorizing every binding." keys={keysOf('global:command-palette')} />
-                    <ShortcutRow label="Overview" description="See your sessions at a glance." keys={keysOf('global:toggle-overview')} />
-                    <ShortcutRow label="New tab" description="Organize work in the active session; requires edit access." keys={keysOf('layout:new-tab')} />
-                    <ShortcutRow label="All shortcuts" description="Open the reference whenever you need a reminder." keys={keysOf('global:keybindings-help')} />
-                    <ShortcutRow label="Settings" description="Revisit appearance and customize keybindings." keys={keysOf('global:settings')} />
-                  </div>
-                </>
-              )}
-
-              {step === 2 && (
-                <>
-                  <div className="grid grid-cols-3 gap-2" aria-label="Appearance mode">
-                    {(['dark', 'light', 'system'] as const).map(mode => (
-                      <Button key={mode} variant={theme === mode ? 'default' : 'outline'}
-                        className="h-11 capitalize" aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
-                        {mode}
-                      </Button>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border p-4">
-                    <div>
-                      <label htmlFor="onboarding-theme" className="text-sm font-medium">Color scheme</label>
-                      <p className="mt-1 text-xs text-muted-foreground">The same presets available in Settings.</p>
-                    </div>
-                    <Select value={themeId} onValueChange={setThemeId}>
-                      <SelectTrigger id="onboarding-theme" className="w-45"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {themeChoices(customThemes).map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </>
-              )}
-
-              {step === 3 && (
-                <>
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+                  <div className="flex items-center justify-between rounded-lg bg-accent/30 p-4 transition-colors hover:bg-accent/50">
                     <div className="flex items-center gap-3">
                       <div className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
                         <Icon icon={BellIcon} />
@@ -408,17 +404,17 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
                   <p className="text-xs text-muted-foreground">
                     {permission === 'granted'
-                      ? `Zem alerts you through ${channel} when something happens while the app is in the background.`
+                      ? `Alerts go to ${channel} while Zem is in the background.`
                       : permission === 'denied'
-                        ? `Notifications are blocked. Allow them for Zem in your browser or system settings to get alerts through ${channel}.`
+                        ? 'Notifications are blocked. Allow them for Zem in your browser or system settings.'
                         : permission === 'unsupported'
-                          ? 'This host does not support system notifications. In-app toasts still appear while Zem is open.'
-                          : `Get an alert through ${channel} when a notification arrives while Zem is in the background.`}
+                          ? 'This host has no system notifications. Toasts still appear while Zem is open.'
+                          : `Get alerts through ${channel} while Zem is in the background.`}
                   </p>
 
                   {permission !== 'granted' && permission !== 'unsupported' && (
                     <Button className="w-full" onClick={() => void enableNotifications()}>
-                      <HugeiconsIcon icon={BellIcon} className="size-3.5" />
+                      <Icon icon={BellIcon} size="md" />
                       Enable notifications
                     </Button>
                   )}
@@ -428,26 +424,30 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         </main>
 
-        <footer className="border-t border-border px-5 py-5 sm:px-8">
-          <div className="flex w-full items-center justify-between gap-2">
+        <DialogFooter className="shrink-0 space-x-1 fixed bottom-2.5 right-2.5 flex-row items-center justify-between sm:justify-between">
+          {/* Skip exists only on the first step; from then on the left slot is Back. */}
+          {step > 0 ? (
+            <Button variant='outline' size='icon-xl' aria-label="Back" onClick={() => setStep(s => s - 1)}>
+              <Icon icon={ChevronLeft} size='3xl' />
+            </Button>
+          ) : (
             <Button variant="ghost" onClick={() => void complete()} disabled={saving}>
               Skip
             </Button>
-            <div className="flex items-center gap-2">
-              {step > 0 && (
-                <Button variant="outline" onClick={() => setStep(s => s - 1)}>
-                  Back
-                </Button>
-              )}
-              {last ? (
-                <Button onClick={() => void complete()} disabled={saving}>Get started</Button>
-              ) : (
-                <Button onClick={() => setStep(s => s + 1)}>Next</Button>
-              )}
-            </div>
+          )}
+          <div className="flex items-center">
+            {last ? (
+              <Button size='icon-xl' aria-label="Get started" onClick={() => void complete()} disabled={saving}>
+                <Icon icon={CheckIcon} size='3xl' />
+              </Button>
+            ) : (
+              <Button className="" size='icon-xl' onClick={() => setStep(s => s + 1)}>
+                <Icon icon={ChevronRightIcon} size='3xl' />
+              </Button>
+            )}
           </div>
-        </footer>
-      </section>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

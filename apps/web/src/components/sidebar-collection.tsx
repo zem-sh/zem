@@ -2,7 +2,7 @@ import { ScrollFade } from "./scroll-fade"
 import { PaneItem } from './sidebar-session'
 import { useLayoutStore } from '@/store/layout-store'
 import { deletePane, type TreeSession } from '@/lib/queries'
-import { useSidebar } from '@/components/ui/sidebar'
+import { useSidebar } from '@/components/sidebar'
 
 export type CollectionPane = {
   id: number
@@ -46,8 +46,6 @@ export function CollectionBody({
                 key={pane.id}
                 pane={pane}
                 isFocused={focusedPaneId === pane.id}
-                isHovered={false}
-                onHover={() => { }}
                 showSessionName
                 sessionName={session?.name}
                 onFocusPane={() => {

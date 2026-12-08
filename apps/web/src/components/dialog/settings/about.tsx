@@ -1,5 +1,5 @@
-import { Button } from '@/components/ui/button'
 import { useSettingsStore } from '@/store/settings-store'
+import { Button } from '@zem-sh/ui'
 
 export function AboutSettings() {
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)

@@ -1,5 +1,5 @@
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
 import { cn } from '@/lib/utils'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 interface LoadingIndicatorProps {
   size?: 'sm' | 'md' | 'lg'

@@ -28,16 +28,9 @@ export type ThemeMode = 'dark' | 'light'
 export const THEME_TOKENS: Record<string, string[]> = {
   canvas: ['--background'],
   chrome: ['--secondary'],
-  toolbar: ['--toolbar'],
-  toolbarForeground: ['--toolbar-foreground'],
-  toolbarBorder: ['--toolbar-border'],
-  toolbarControl: ['--toolbar-control'],
-  toolbarControlForeground: ['--toolbar-control-foreground'],
-  toolbarControlHover: ['--toolbar-control-hover'],
-  surface: ['--popover', '--card'],
-  surfaceRaised: ['--surface-raised'],
+  surface: ['--popover'],
+  surfaceRaised: ['--card'],
   pane: ['--pane'],
-  surfaceOverlay: ['--surface-overlay'],
   text: ['--foreground'],
   textMuted: ['--muted-foreground'],
   border: ['--border'],
@@ -49,9 +42,6 @@ export const THEME_TOKENS: Record<string, string[]> = {
   secondaryForeground: ['--secondary-foreground'],
   muted: ['--accent'],
   mutedForeground: ['--accent-foreground'],
-  placeholder: ['--placeholder'],
-  secondaryLabel: ['--secondary-label'],
-  iconMuted: ['--icon-muted'],
   error: ['--destructive'],
   errorForeground: ['--destructive-foreground'],
   errorSurface: ['--error-surface'],
@@ -61,27 +51,6 @@ export const THEME_TOKENS: Record<string, string[]> = {
   update: ['--success'],
   updateForeground: ['--success-foreground'],
   updateSurface: ['--success-surface'],
-  accentSurface: ['--accent-surface'],
-  accentSurfaceForeground: ['--accent-surface-foreground'],
-  messageSurface: ['--message-surface'],
-  messageForeground: ['--message-foreground'],
-  messageAction: ['--message-action'],
-  messageActionForeground: ['--message-action-foreground'],
-  messageActionHover: ['--message-action-hover'],
-  codeBackground: ['--code-background'],
-  codeForeground: ['--code-foreground'],
-  searchMatchBackground: ['--search-match-background'],
-  searchMatchForeground: ['--search-match-foreground'],
-  searchMatchActiveBackground: ['--search-match-active-background'],
-  searchMatchActiveForeground: ['--search-match-active-foreground'],
-  sidebar: ['--sidebar'],
-  sidebarForeground: ['--sidebar-foreground'],
-  sidebarMutedForeground: ['--sidebar-muted-foreground'],
-  sidebarControlSurface: ['--sidebar-control-surface'],
-  sidebarRowHover: ['--sidebar-row-hover'],
-  sidebarRowActive: ['--sidebar-row-active'],
-  sidebarRowSelected: ['--sidebar-row-selected'],
-  sidebarBorder: ['--sidebar-border'],
   terminalBackground: ['--term-background'],
   terminalForeground: ['--term-foreground'],
   terminalCursor: ['--term-cursor'],
@@ -101,16 +70,6 @@ const mix = (color: string, pct: number) => `color-mix(in oklab, ${color} ${pct}
  */
 const EXTRA: Record<ThemeMode, Record<string, string>> = {
   dark: {
-    toolbar: 'var(--secondary)',
-    toolbarForeground: 'var(--foreground)',
-    toolbarBorder: 'var(--border)',
-    toolbarControl: mix('var(--foreground)', 8),
-    toolbarControlForeground: 'var(--foreground)',
-    toolbarControlHover: mix('var(--foreground)', 14),
-    surfaceOverlay: 'color-mix(in oklab, var(--popover) 85%, var(--foreground))',
-    placeholder: 'var(--muted-foreground)',
-    secondaryLabel: 'var(--muted-foreground)',
-    iconMuted: 'var(--muted-foreground)',
     errorSurface: mix('var(--destructive)', 15),
     warning: 'hsl(38deg 92% 60%)',
     warningForeground: 'hsl(0deg 0% 10%)',
@@ -118,38 +77,11 @@ const EXTRA: Record<ThemeMode, Record<string, string>> = {
     update: 'hsl(142deg 60% 55%)',
     updateForeground: 'hsl(0deg 0% 98%)',
     updateSurface: mix('var(--success)', 15),
-    accentSurface: mix('var(--primary)', 15),
-    accentSurfaceForeground: 'var(--foreground)',
-    messageSurface: mix('var(--primary)', 14),
-    messageForeground: 'var(--foreground)',
-    messageAction: 'var(--primary)',
-    messageActionForeground: 'var(--primary-foreground)',
-    messageActionHover: 'color-mix(in oklab, var(--primary) 85%, var(--foreground))',
-    codeBackground: 'var(--pane)',
-    codeForeground: 'var(--foreground)',
-    searchMatchBackground: 'hsl(45deg 100% 60% / 0.35)',
-    searchMatchForeground: 'hsl(0deg 0% 100%)',
-    searchMatchActiveBackground: 'hsl(45deg 100% 60% / 0.6)',
-    searchMatchActiveForeground: 'hsl(0deg 0% 0%)',
-    sidebarControlSurface: mix('var(--foreground)', 8),
-    sidebarRowHover: mix('var(--foreground)', 8),
-    sidebarRowActive: mix('var(--primary)', 12),
-    sidebarRowSelected: mix('var(--primary)', 20),
     terminalSelection: mix('var(--term-cursor)', 35),
     terminalScrollbar: 'hsl(0deg 0% 25%)',
     terminalScrollbarHover: 'hsl(0deg 0% 35%)',
   },
   light: {
-    toolbar: 'var(--secondary)',
-    toolbarForeground: 'var(--foreground)',
-    toolbarBorder: 'var(--border)',
-    toolbarControl: mix('var(--foreground)', 6),
-    toolbarControlForeground: 'var(--foreground)',
-    toolbarControlHover: mix('var(--foreground)', 10),
-    surfaceOverlay: 'color-mix(in oklab, var(--popover) 90%, var(--foreground))',
-    placeholder: 'var(--muted-foreground)',
-    secondaryLabel: 'var(--muted-foreground)',
-    iconMuted: 'var(--muted-foreground)',
     errorSurface: mix('var(--destructive)', 10),
     warning: 'hsl(32deg 95% 44%)',
     warningForeground: 'hsl(0deg 0% 100%)',
@@ -157,23 +89,6 @@ const EXTRA: Record<ThemeMode, Record<string, string>> = {
     update: 'hsl(142deg 70% 35%)',
     updateForeground: 'hsl(0deg 0% 100%)',
     updateSurface: mix('var(--success)', 10),
-    accentSurface: mix('var(--primary)', 10),
-    accentSurfaceForeground: 'var(--primary)',
-    messageSurface: mix('var(--primary)', 10),
-    messageForeground: 'var(--foreground)',
-    messageAction: 'var(--primary)',
-    messageActionForeground: 'var(--primary-foreground)',
-    messageActionHover: 'color-mix(in oklab, var(--primary) 85%, var(--foreground))',
-    codeBackground: 'hsl(0deg 0% 96%)',
-    codeForeground: 'var(--foreground)',
-    searchMatchBackground: 'hsl(45deg 100% 60% / 0.4)',
-    searchMatchForeground: 'hsl(0deg 0% 0%)',
-    searchMatchActiveBackground: 'hsl(45deg 100% 60% / 0.7)',
-    searchMatchActiveForeground: 'hsl(0deg 0% 0%)',
-    sidebarControlSurface: mix('var(--foreground)', 6),
-    sidebarRowHover: mix('var(--foreground)', 6),
-    sidebarRowActive: mix('var(--primary)', 10),
-    sidebarRowSelected: mix('var(--primary)', 18),
     terminalSelection: mix('var(--term-cursor)', 25),
     terminalScrollbar: 'hsl(0deg 0% 80%)',
     terminalScrollbarHover: 'hsl(0deg 0% 70%)',
@@ -185,15 +100,15 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
   default: {
     name: 'Default',
     dark: {
-      '--background': 'hsl(0, 0%, 0%)', '--foreground': 'hsl(0deg 0% 100%)', '--card': 'hsl(0, 0%, 14%)', '--card-foreground': 'hsl(0deg 0% 98%)',
-      '--popover': 'hsl(0, 0%, 12%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(217, 92%, 60%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
+      '--background': 'hsl(0, 0%, 0%)', '--foreground': 'hsl(0deg 0% 100%)', '--card': 'hsl(0, 0%, 7%)', '--card-foreground': 'hsl(0deg 0% 98%)',
+      '--popover': 'hsl(0, 0%, 5.49%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
       '--secondary': 'hsl(0, 0%, 4%)', '--secondary-foreground': 'hsl(0deg 0% 98%)', '--muted': 'hsl(300deg 0% 14.1%)', '--muted-foreground': 'hsl(240deg 0% 60.8%)',
       '--accent': 'hsl(300deg 0% 14.9%)', '--accent-foreground': 'hsl(270deg 0% 60.7%)', '--destructive': 'hsl(358.8deg 100% 69.8%)', '--destructive-foreground': 'hsl(0deg 0% 98%)',
       '--border': 'hsl(0, 0.5%, 13.43%)', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': 'hsl(300deg 0% 45.2%)', '--pane': 'hsl(0, 0%, 9%)',
     },
     light: {
       '--background': 'hsl(217.9deg 20.3% 96.7%)', '--foreground': 'hsl(300deg 0% 3.9%)', '--card': 'hsl(0deg 0% 97.5%)', '--card-foreground': 'hsl(300deg 0% 3.9%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(300deg 0% 3.9%)', '--primary': 'hsl(225.3deg 84.1% 49%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
+      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(300deg 0% 3.9%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
       '--secondary': 'hsl(226.8deg 17.7% 93.6%)', '--secondary-foreground': 'hsl(240deg 6% 10%)', '--muted': 'hsl(315deg 0% 93.4%)', '--muted-foreground': 'hsl(300deg 0% 41.2%)',
       '--accent': 'hsl(300deg 0% 96.1%)', '--accent-foreground': 'hsl(330deg 0% 9.1%)', '--destructive': 'hsl(351.7deg 100% 40.5%)', '--destructive-foreground': 'hsl(351.7deg 100% 40.5%)',
       '--border': 'hsl(0deg 0% 92.5%)', '--input': 'hsl(330deg 0% 89.8%)', '--ring': 'hsl(300deg 0% 63%)', '--pane': 'hsl(0deg 0% 100%)',
@@ -405,7 +320,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
   },
 }
 
-/** ANSI palettes for built-in themes; anything else gets DEFAULT_ANSI. */
+/** ANSI palettes for built-in themes; anything else falls back to the Default palette of its own mode. */
 const ANSI: Record<string, Record<ThemeMode, string[]>> = {
   default: {
     dark: ['#0f111a', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ccd0da', '#464b5d', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ffffff'],
@@ -431,6 +346,18 @@ const ANSI: Record<string, Record<ThemeMode, string[]>> = {
     dark: ['#000000', '#cd3131', '#0dbc79', '#e5e510', '#2472c8', '#bc3fbc', '#11a8cd', '#e5e5e5', '#666666', '#f14c4c', '#23d18b', '#f5f543', '#3b8eea', '#d670d6', '#29b8db', '#e5e5e5'],
     light: ['#000000', '#cd3131', '#00bc00', '#949800', '#0451a5', '#bc05bc', '#0598bc', '#555555', '#666666', '#cd3131', '#14ce14', '#b5ba00', '#0451a5', '#bc05bc', '#0598bc', '#a5a5a5'],
   },
+  // Green phosphor: the theme's own black background, green foreground and red
+  // destructive, with the remaining slots in the same saturated idiom. Its dark
+  // and light palettes are identical because the theme's are.
+  terminal: {
+    dark: ['#000000', '#ff0000', '#00ff41', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#00ff41', '#00b315', '#ff5555', '#55ff7d', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'],
+    light: ['#000000', '#ff0000', '#00ff41', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#00ff41', '#00b315', '#ff5555', '#55ff7d', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'],
+  },
+  // Pure black with the theme's own foreground, primary and destructive.
+  amoled: {
+    dark: ['#000000', '#f26969', '#7ee787', '#e3b341', '#629cf8', '#bc8cff', '#39c5cf', '#f2f2f2', '#999999', '#ff8b8b', '#56d364', '#f0c674', '#79c0ff', '#d2a8ff', '#56d4dd', '#ffffff'],
+    light: ['#000000', '#f26969', '#7ee787', '#e3b341', '#629cf8', '#bc8cff', '#39c5cf', '#f2f2f2', '#999999', '#ff8b8b', '#56d364', '#f0c674', '#79c0ff', '#d2a8ff', '#56d4dd', '#ffffff'],
+  },
   'one-dark-pro': {
     dark: ['#21252b', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#abb2bf', '#767676', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#abb2bf'],
     light: ['#000000', '#de3e35', '#3f953a', '#d2b67c', '#2f5af3', '#950095', '#3f953a', '#bbbbbb', '#000000', '#de3e35', '#3f953a', '#d2b67c', '#2f5af3', '#a00095', '#3f953a', '#ffffff'],
@@ -453,7 +380,7 @@ const ANSI: Record<string, Record<ThemeMode, string[]>> = {
   },
 }
 
-const DEFAULT_ANSI: string[] = ANSI.default.dark
+const DEFAULT_ANSI_ID = 'default'
 
 /** Shadcn-style variables → the semantic keys of the new format. */
 function fromVars(v: Record<string, string>): Record<string, string> {
@@ -464,6 +391,7 @@ function fromVars(v: Record<string, string>): Record<string, string> {
     surfaceRaised: v['--card'],
     chrome: v['--secondary'],
     secondary: v['--muted'],
+    secondaryForeground: v['--secondary-foreground'],
     textMuted: v['--muted-foreground'],
     muted: v['--accent'],
     mutedForeground: v['--accent-foreground'],
@@ -474,10 +402,6 @@ function fromVars(v: Record<string, string>): Record<string, string> {
     border: v['--border'],
     input: v['--input'],
     focus: v['--ring'],
-    sidebar: v['--background'],
-    sidebarForeground: v['--foreground'],
-    sidebarMutedForeground: v['--muted-foreground'],
-    sidebarBorder: v['--border'],
     pane: v['--pane'],
     terminalBackground: v['--pane'],
     terminalForeground: v['--foreground'],
@@ -545,7 +469,7 @@ export function resolveThemeVars(theme: ThemeDefinition): Record<string, string>
   vars['--term-cursor-text'] = vars['--term-background']
   vars['--term-selection-foreground'] = vars['--term-foreground']
   vars['--term-scrollbar-hover'] ??= vars['--term-scrollbar']
-  ;(theme.ansi ?? DEFAULT_ANSI).forEach((c, i) => { vars[`--term-ansi-${i}`] = c })
+    ; (theme.ansi ?? ANSI[DEFAULT_ANSI_ID][theme.appearance ?? 'dark']).forEach((c, i) => { vars[`--term-ansi-${i}`] = c })
   return vars
 }
 
@@ -563,19 +487,69 @@ export function themeVariables(theme: ThemeDefinition, overrides: Record<string,
   return vars
 }
 
+/** Names the last `applyTheme` wrote, so the next one clears only its own. */
+let appliedVars: string[] = []
+
+/**
+ * The pane background flattened to an opaque color. A translucent `--pane`
+ * would otherwise composite over whatever sits behind the pane and read far
+ * darker than the theme's own pane color, so `bg-pane` paints this instead.
+ *
+ * Two steps because neither API alone is enough: `getComputedStyle` resolves
+ * `var()` but keeps modern syntax (`oklch()`, `color-mix()`), and a canvas
+ * understands those but cannot read custom properties.
+ */
+function opaquePaneColor(): string | null {
+  if (typeof document === 'undefined' || !document.body) return null
+  const root = document.documentElement
+  const raw = getComputedStyle(root).getPropertyValue('--pane').trim()
+  // An unset or unusable `--pane` would leave the probe's `color` invalid, and
+  // the computed value would then inherit and read as black.
+  if (!raw || !isThemeColor(raw)) return null
+  const probe = document.createElement('div')
+  probe.style.color = 'var(--pane)'
+  document.body.appendChild(probe)
+  const computed = getComputedStyle(probe).color
+  probe.remove()
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = UNPARSEABLE
+  ctx.fillStyle = computed
+  if (ctx.fillStyle === UNPARSEABLE) return null
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+  return a === 0 ? null : `rgb(${r} ${g} ${b})`
+}
+
+/** Sentinel for "the canvas could not parse this color". */
+const UNPARSEABLE = '#010203'
+
 /** Apply a theme to the document root and return the variables it set. */
 export function applyTheme(theme: ThemeDefinition, overrides: Record<string, string> = {}): Record<string, string> {
   const vars = themeVariables(theme, overrides)
   const root = document.documentElement
-  const keep = new Set(Object.keys(vars))
-  // Clear what the previous theme set, so nothing stale leaks through.
-  for (let i = root.style.length - 1; i >= 0; i--) {
-    const name = root.style.item(i)
-    if (name?.startsWith('--') && !keep.has(name)) root.style.removeProperty(name)
+  // Clear what the previous theme set, so nothing stale leaks through. Only
+  // names this function wrote are removed: the root also carries unrelated
+  // inline custom properties (`--app-zoom`), which must survive a theme change.
+  for (const name of appliedVars) {
+    if (!(name in vars)) root.style.removeProperty(name)
   }
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
+  // Derived after the variables are on the root, so `--pane` can reference them.
+  const opaque = opaquePaneColor()
+  if (opaque) vars['--pane-opaque'] = opaque
+  else root.style.removeProperty('--pane-opaque')
+  appliedVars = Object.keys(vars)
   return vars
 }
+
+/**
+ * The dialog footer is app chrome, not a theme surface: an imported theme's
+ * extra CSS must not paint it. Appended after the theme's own rules in the
+ * same stylesheet, so it outranks a theme `!important` of equal specificity.
+ */
+const FOOTER_TRANSPARENT = "[data-slot='dialog-footer']{background:transparent !important}"
 
 /** Inject the theme's extra CSS into a single style element; removed when the theme has none. */
 export function applyThemeCss(css?: string): void {
@@ -586,7 +560,7 @@ export function applyThemeCss(css?: string): void {
     el.id = 'theme-css'
     document.head.appendChild(el)
   }
-  el.textContent = css
+  el.textContent = `${css}\n${FOOTER_TRANSPARENT}`
 }
 
 const SVG_ANIMATION = /<(?:animate|animateTransform|animateMotion|animateColor|set)\b[^>]*?\/?>|<\/(?:animate|animateTransform|animateMotion|animateColor|set)>/gi
@@ -619,6 +593,59 @@ function stripSvgAnimations(css: string): string {
   })
 }
 
+/**
+ * Cap on a theme's extra CSS. The blob is stored in the config file and
+ * rewritten into a `<style>` element on every theme apply, so one import must
+ * not be able to bloat either without bound.
+ */
+export const MAX_THEME_CSS = 64 * 1024
+
+/**
+ * Substitute a literal color for every balanced `var()` call, so `CSS.supports`
+ * can judge what remains. Callers check bracket balance first.
+ */
+function stubVarCalls(value: string): string {
+  let out = ''
+  for (let i = 0; i < value.length; i++) {
+    if (!value.startsWith('var(', i)) { out += value[i]; continue }
+    let depth = 0
+    let end = i + 3
+    for (; end < value.length; end++) {
+      if (value[end] === '(') depth++
+      else if (value[end] === ')' && --depth === 0) break
+    }
+    out += 'red'
+    i = end
+  }
+  return out
+}
+
+/** `CSS.supports` accepts an unclosed function at end of input (`rgb(1,2,3`), so check first. */
+function hasBalancedParens(value: string): boolean {
+  let depth = 0
+  for (const ch of value) {
+    if (ch === '(') depth++
+    else if (ch === ')' && --depth < 0) return false
+  }
+  return depth === 0
+}
+
+/**
+ * Whether a theme color value is usable. A literal color is judged by
+ * `CSS.supports`. An expression reading other custom properties cannot be: a
+ * declaration containing `var()` parses as valid whatever trails it, so
+ * `CSS.supports` answers true for `var(--x) garbage` and `var(--x){}` alike.
+ * Those are checked by rejecting anything that could end the declaration or
+ * open a comment, then stubbing each `var()` call with a literal color and
+ * judging the remainder.
+ */
+function isThemeColor(value: string): boolean {
+  if (/[;{}]|\/\*|\*\//.test(value)) return false
+  if (!hasBalancedParens(value)) return false
+  if (!value.includes('var(')) return CSS.supports('color', value)
+  return CSS.supports('color', stubVarCalls(value))
+}
+
 /** Parse and validate a theme JSON file. Throws an Error with a readable message. */
 export function parseThemeJson(text: string): ThemeDefinition {
   let parsed: unknown
@@ -629,6 +656,9 @@ export function parseThemeJson(text: string): ThemeDefinition {
 export function normalizeTheme(input: unknown): ThemeDefinition {
   const t = input as Partial<ThemeDefinition> | null
   if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Expected a theme object.')
+  if (t.version !== undefined && t.version !== 1) {
+    throw new Error(`Unsupported theme version ${String(t.version)}. This build reads version 1.`)
+  }
   if (typeof t.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(t.id)) {
     throw new Error('Theme needs a lowercase id like "orange-space".')
   }
@@ -640,7 +670,7 @@ export function normalizeTheme(input: unknown): ThemeDefinition {
   for (const [key, value] of Object.entries(t.colors)) {
     if (!(key in THEME_TOKENS)) { unknown++; continue }
     if (typeof value !== 'string' || !value.trim()) continue
-    if (!value.includes('var(') && !CSS.supports('color', value)) throw new Error(`"${key}" is not a valid CSS color: ${value}`)
+    if (!isThemeColor(value.trim())) throw new Error(`"${key}" is not a valid CSS color: ${value}`)
     colors[key] = value.trim()
   }
   if (Object.keys(colors).length === 0) {
@@ -649,8 +679,25 @@ export function normalizeTheme(input: unknown): ThemeDefinition {
 
   const out: ThemeDefinition = { version: 1, id: t.id, name: t.name.trim(), colors }
   if (t.appearance === 'dark' || t.appearance === 'light') out.appearance = t.appearance
-  if (Array.isArray(t.ansi) && t.ansi.length === 16 && t.ansi.every(c => typeof c === 'string')) out.ansi = t.ansi
-  if (typeof t.css === 'string' && t.css.trim()) out.css = stripSvgAnimations(t.css.trim())
+
+  if (t.ansi !== undefined) {
+    if (!Array.isArray(t.ansi)) throw new Error('Theme "ansi" must be an array of 16 colors.')
+    if (t.ansi.length !== 16) throw new Error(`Theme "ansi" needs exactly 16 colors, found ${t.ansi.length}.`)
+    out.ansi = t.ansi.map((c, i) => {
+      // The terminal paints ANSI entries into a canvas, which cannot resolve
+      // var(), so these have to be literal colors.
+      if (typeof c !== 'string' || !c.trim()) throw new Error(`"ansi[${i}]" is not a color.`)
+      if (!CSS.supports('color', c.trim())) throw new Error(`"ansi[${i}]" is not a valid CSS color: ${c}`)
+      return c.trim()
+    })
+  }
+
+  if (typeof t.css === 'string' && t.css.trim()) {
+    if (t.css.length > MAX_THEME_CSS) {
+      throw new Error(`Theme "css" is ${t.css.length} characters; the limit is ${MAX_THEME_CSS}.`)
+    }
+    out.css = stripSvgAnimations(t.css.trim())
+  }
   return out
 }
 

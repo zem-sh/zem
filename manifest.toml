@@ -4,7 +4,7 @@ version          = "1.0.1"
 description      = "Zem base panes: terminal, explorer, stats, version control, notes and status items"
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
-min_zem_version = "0.1.0"
+min_zem_version = "0.0.2-alpha"
 min_zem_protocol_version = 1
 platforms        = ["macos", "linux"]
 required_zem_capabilities = ["notification.unfocused"]
@@ -234,9 +234,6 @@ id = "Notes"
 
 [[event]]
 type = "cwd_changed"
-
-[[event]]
-type = "project_cwd_changed"
 
 [[event]]
 type = "file_changed"

@@ -1,22 +1,22 @@
 import { useState, useCallback, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
+import { useLayoutStore } from '@/store/layout-store'
+import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
+import { useConnectionStore } from '@/store/connection-store'
+import { useCreateTab } from '@/lib/queries'
+import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
+import { File01Icon, Layout01Icon, PlusIcon } from '@hugeicons/core-free-icons'
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuGroup,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { MenuItem, MenuSub } from '@/components/ui/menu-item'
-import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
-import { useLayoutStore } from '@/store/layout-store'
-import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { useConnectionStore } from '@/store/connection-store'
-import { useCreateTab } from '@/lib/queries'
-import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { File01Icon, Layout01Icon, PlusIcon } from '@hugeicons/core-free-icons'
+  Icon,
+} from '@zem-sh/ui'
+import { MenuItem, MenuSub } from '@/components/menu-item'
 
 export function CreateMenu({ size = 'icon-lg', className, icon }: {
   size?: 'icon-sm' | 'icon-lg'
@@ -59,7 +59,7 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" className={className} />}>
-          {icon ?? <HugeiconsIcon icon={PlusIcon} strokeWidth={2.5} />}
+          {icon ?? <Icon icon={PlusIcon} strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">
           <MenuItem

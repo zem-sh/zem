@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { EyeIcon, EyeOffIcon, KeyRoundIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
+import { DialogSection } from '../shared'
 import {
+  Icon,
+  Button,
+  Input,
   Combobox,
   ComboboxChip,
   ComboboxChips,
@@ -16,17 +16,22 @@ import {
   ComboboxList,
   ComboboxValue,
   useComboboxAnchor,
-} from '@/components/ui/combobox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
-import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { DialogSection } from '../shared'
+} from '@zem-sh/ui'
 
 interface EnvVar {
   key: string
@@ -112,6 +117,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
     <>
       <DialogSection
         title="ENVIRONMENT VARIABLES"
+        firstSection
         description="Values available to this session."
         loading={loading}
         actions={<>
@@ -134,7 +140,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <Icon icon={KeyRoundIcon} size="2xl" className="text-muted-foreground" />
             <p className="text-sm font-medium">No variables yet</p>
             <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
-            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Variable</Button>
+            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><Icon icon={PlusIcon} /> Add Variable</Button>
           </div>
         ) : visibleVars.map(variable => {
           const idx = vars.indexOf(variable)
@@ -143,11 +149,11 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <span className="truncate font-mono text-xs">{variable.key}</span>
             <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <span className="truncate">{!variable.value ? <span className="italic">Empty</span> : revealed.has(`${variable.environment}:${variable.key}`) ? variable.value : '••••••••••••'}</span>
-              {variable.value && <button type="button" aria-label={revealed.has(`${variable.environment}:${variable.key}`) ? 'Hide value' : 'Show value'} onClick={() => setRevealed(current => { const next = new Set(current); const id = `${variable.environment}:${variable.key}`; next.has(id) ? next.delete(id) : next.add(id); return next })} className="shrink-0 text-muted-foreground hover:text-foreground">{revealed.has(`${variable.environment}:${variable.key}`) ? <HugeiconsIcon icon={EyeOffIcon} className="size-3.5" /> : <HugeiconsIcon icon={EyeIcon} className="size-3.5" />}</button>}
+              {variable.value && <button type="button" aria-label={revealed.has(`${variable.environment}:${variable.key}`) ? 'Hide value' : 'Show value'} onClick={() => setRevealed(current => { const next = new Set(current); const id = `${variable.environment}:${variable.key}`; next.has(id) ? next.delete(id) : next.add(id); return next })} className="shrink-0 text-muted-foreground hover:text-foreground">{revealed.has(`${variable.environment}:${variable.key}`) ? <Icon icon={EyeOffIcon} size="md" /> : <Icon icon={EyeIcon} size="md" />}</button>}
             </span>
             <span className="truncate text-xs text-muted-foreground">{variable.environment}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => openEdit(idx, variable)}>Edit</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>
@@ -166,7 +172,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={key} onChange={event => setKey(event.target.value)} placeholder="e.g. DATABASE_URL" className="font-mono" /></Field>
             <Field>
               <FieldLabel>Value</FieldLabel>
-              <div className="relative"><Input type={secret ? 'password' : 'text'} value={value} onChange={event => setValue(event.target.value)} placeholder="Enter a value" className="pr-9 font-mono" /><button type="button" aria-label={secret ? 'Show value' : 'Hide value'} onClick={() => setSecret(!secret)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{secret ? <HugeiconsIcon icon={EyeIcon} className="size-4" /> : <HugeiconsIcon icon={EyeOffIcon} className="size-4" />}</button></div>
+              <div className="relative"><Input type={secret ? 'password' : 'text'} value={value} onChange={event => setValue(event.target.value)} placeholder="Enter a value" className="pr-9 font-mono" /><button type="button" aria-label={secret ? 'Show value' : 'Hide value'} onClick={() => setSecret(!secret)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">{secret ? <Icon icon={EyeIcon} size="lg" /> : <Icon icon={EyeOffIcon} size="lg" />}</button></div>
             </Field>
             {editingIdx === null ? (
               <Field>
@@ -198,8 +204,8 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
               <Field><FieldLabel>Environment</FieldLabel><Select value={formEnvironment} onValueChange={selected => setFormEnvironment(String(selected ?? ''))}><SelectTrigger style={{ height: 32, minHeight: 32 }} className="w-full rounded-lg border border-input bg-background px-2.5 py-0 text-sm"><SelectValue /></SelectTrigger><SelectContent>{environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></Field>
             )}
             <DialogFooter>
-              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
-              <Button type="submit" className="flex-1" disabled={!key.trim() || saving || (editingIdx === null && formEnvironments.size === 0)}>{saving ? 'Saving…' : 'Save'}</Button>
+              <Button type="button" variant="ghost" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!key.trim() || saving || (editingIdx === null && formEnvironments.size === 0)}>{saving ? 'Saving…' : 'Save'}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

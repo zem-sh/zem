@@ -1,6 +1,6 @@
 ---
 title: Zem Web
-description: The browser client — the tiled workspace, command palette and status bar.
+description: The browser client — tiled panes, command palette and status bar.
 icon: Globe
 ---
 
@@ -17,15 +17,23 @@ server who it thinks you are, and the server answers from the connection.
 - **From another machine** — publish the server first with `zem server remote enable`, then add the
   `https://<device>.<tailnet>.ts.net` address it prints and enter the pairing code shown beside it.
 
-The web client is served separately (the desktop app, a static host, or `Dockerfile.web`) — the
-zem server itself only exposes the API. Because the client and server are different origins, a
+You don't need a local Zem server to use the web client: if there is nothing on this machine, add a
+remote server as above and everything works. The desktop app manages the local server only when it
+detects one; the browser client can too, through the [Zem Web host](/docs/web/zem-web).
+
+The web client is served separately (the desktop app, `zem-web`, a static host, or `Dockerfile.web`)
+— the zem server itself only exposes the API. Because the client and server are different origins, a
 browser loading the client from an address the server does not already accept needs that address in
-`ZEM_ALLOWED_ORIGINS`.
+`ZEM_ALLOWED_ORIGINS`:
 
-## The workspace
+```sh
+ZEM_ALLOWED_ORIGINS=https://app.zem.sh zem server start
+```
 
-- **Sidebar** — workspaces, sessions and collections, with a "New Session" action when a
-  workspace is empty.
+## The interface
+
+- **Sidebar** — servers, sessions, collections and pinned panes, with a "New Session" action when
+  there are no sessions yet.
 - **Tab bar** — one tab per named layout, with pane-cycle navigation (`<` / `>`), a mode toggle
   and per-tab actions.
 - **Tiling layout** — every pane lives in server-side columns and rows; resize, split, move and
@@ -35,9 +43,35 @@ browser loading the client from an address the server does not already accept ne
 
 ## Command palette
 
-`Cmd+K` opens the command palette — search and run any addon action, create panes, split panes,
-move them between tabs, and more. Every action is driven by addon declarations, so third-party
-addons extend the palette exactly like the built-ins.
+The leader sequence `Ctrl+A` then `P` toggles the command palette (the emacs keymap preset uses
+`Ctrl+X` then `P`, and every binding is rebindable in the client settings). It searches and runs
+addon actions, creates panes, splits panes, moves them between tabs, switches sessions and themes,
+and more. Every action is driven by addon declarations, so third-party addons extend the palette
+exactly like the built-ins.
+
+While the palette is open it owns the keyboard: leader sequences do not fire, and `Ctrl+A` selects
+the query instead of triggering a binding.
+
+### Query grammar
+
+| Input | Meaning |
+| --- | --- |
+| `>text` | search actions only |
+| `@text` | panes |
+| `#text` | sessions |
+| `=text` | settings |
+| `-term` | exclude anything containing `term` |
+| `"split pane"` | exact phrase — contiguous, no fuzzy matching |
+
+Any other leading character is literal text, never a silent scope. Every token has to match;
+results are ranked exact → prefix → word-boundary → substring → fuzzy, and recently used or pinned
+entries are boosted. With an empty query the entries you ran most recently come first; while
+searching, the best matches across all groups are listed first and each group is capped.
+
+### Keys
+
+`↑` / `↓` or `Ctrl+N` / `Ctrl+P` move the highlight, `Enter` runs it, `Ctrl+Shift+P` pins or unpins
+the highlighted entry without running it, and `Esc` closes the palette.
 
 ## Pane context menus
 
@@ -46,11 +80,12 @@ split down, or move the pane to another tab.
 
 ## Keybindings
 
-The client supports custom keybindings with a leader key (default `Space`), plus quick actions
+The client supports custom keybindings with a leader key (default `Ctrl+A`), plus quick actions
 for focusing panes, cycling through them (`Cmd+scroll`), toggling zen mode and opening the
-palette. Bindings are configurable from the client settings.
+palette. Bindings are configurable from the client settings, and the vim and emacs presets remap
+them by stable binding id.
 
 ## Multi-user
 
-Everyone connected to the workspace sees the same panes, layout and terminal output in real
+Everyone connected to the server sees the same panes, layout and terminal output in real
 time — presence shows who's online, and focus is tracked server-side.

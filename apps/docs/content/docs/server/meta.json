@@ -1,12 +1,11 @@
 {
   "root": true,
   "title": "Zem Server",
-  "description": "The headless server — getting started, workspaces, sessions, layout, panes and more",
+  "description": "The headless server — getting started, sessions, layout, panes and more",
   "icon": "Server",
   "pages": [
     "index",
     "remote-access",
-    "workspaces",
     "sessions",
     "tabs",
     "layout",

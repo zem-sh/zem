@@ -1,12 +1,19 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useLayoutStore } from '@/store/layout-store'
 import type { EffectiveActionPosition } from '@/lib/api'
 import { addonApi } from '@/lib/api'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@zem-sh/ui'
 
 interface StatusViewElement {
   type: string
@@ -48,7 +55,6 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
-
 
   const loadAddonAction = useCallback(async () => {
     try {
@@ -221,7 +227,14 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
     return withTooltip(
       <Select
         value={statusData.action.current_value || ''}
-        onValueChange={(val) => handleSelect(String(val))}
+        onValueChange={(val) => {
+          // Base UI clears the value (emits null) when the selected option
+          // disappears — e.g. the status bar republishes `git_branch` with a
+          // new session's branch list. String(null) would send the literal
+          // "null" as a branch name, so drop the clear instead of forwarding it.
+          if (val == null || val === '') return
+          handleSelect(String(val))
+        }}
       >
         <SelectTrigger
           chevron={false}

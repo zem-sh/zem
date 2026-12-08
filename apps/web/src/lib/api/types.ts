@@ -236,6 +236,26 @@ export interface AddonInfo {
   updated_at?: string
 }
 
+export interface AddonReloadFailure {
+  /** Directory the failed addon was read from. */
+  path: string
+  error: string
+}
+
+/** Result of reconciling the running addons with the addon directory. */
+export interface AddonReloadReport {
+  /** Already-loaded addons restarted from changed on-disk files. */
+  reloaded: string[]
+  /** Addons found on disk that were not loaded before. */
+  added: string[]
+  /** Addons left running because their files did not change. */
+  unchanged: string[]
+  /** Addons unloaded because their directory disappeared. */
+  removed: string[]
+  /** Directories that could not be started; any running version is kept. */
+  failed: AddonReloadFailure[]
+}
+
 export interface AddonManifest {
   id: string
   name: string

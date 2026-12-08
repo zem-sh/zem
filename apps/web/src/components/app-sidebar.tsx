@@ -1,23 +1,10 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarMenuButton,
-  SidebarTrigger,
-  useSidebar,
-  SidebarGroupLabel,
-} from "@/components/ui/sidebar"
 import { useSettingsStore } from "@/store/settings-store"
 import { useCommandPaletteStore } from "@/store/command-palette-store"
 import { TrafficLights } from "./traffic-lights"
-import { KbdGroup, Kbd } from './ui/kbd'
 import { formatChord, isMacPlatform, useRegistrySnapshot } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, type TreeSession } from '@/lib/queries'
 import { SidebarSections, type SidebarSection } from './sidebar-sections'
@@ -28,7 +15,8 @@ import { useContextMenuStore } from '@/store/context-menu-store'
 import { useCollectionStore } from '@/store/collection-store'
 import { CreateMenu, NotificationPopover, ServersMenu } from './popover'
 import { SidebarServers } from './sidebar-servers'
-import { Button } from './ui/button'
+import { Icon, KbdGroup, Kbd, Button } from '@zem-sh/ui'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenuButton, SidebarTrigger, useSidebar, SidebarGroupLabel } from '@/components/sidebar'
 
 export type PinnedPane = CollectionPane
 
@@ -203,7 +191,7 @@ export function AppSidebar() {
   return (
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader className='flex flex-col items-center px-2.5'>
-        <div data-tauri-drag-region className='flex  w-full py-1.25  justify-between'>
+        <div data-zem-drag-region className='flex  w-full py-2  justify-between'>
           <div className='flex items-center  gap-2.5'>
             {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
             {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
@@ -222,7 +210,6 @@ export function AppSidebar() {
             ) : (!isMobile && <SidebarTrigger />)}
           </div>
         </div>
-
 
         <button
           type="button"

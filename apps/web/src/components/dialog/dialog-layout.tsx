@@ -1,10 +1,9 @@
 import { Fragment } from 'react'
-import { Icon, type IconProps } from '@zem-sh/pane'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { TrafficLights } from '@/components/traffic-lights'
 import { cn } from '@/lib/utils'
+import { Icon, IconProps, Dialog, DialogContent, DialogTitle } from '@zem-sh/ui'
 
 export interface DialogNavItem {
   value: string

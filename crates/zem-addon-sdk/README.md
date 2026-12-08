@@ -102,7 +102,7 @@ cp target/release/addon ~/.zem/addon/hello/
 
 - `.query(name, f)` / `.mutation(name, f)` — request/response operations the
   client calls; handlers receive `(OperationRequest, AddonContext)` and return
-  `serde_json::Value`. The host injects `workspace_id` / `session_id` into the
+  `serde_json::Value`. The host injects `session_id` into the
   payload of every operation.
 - `.on_input(f)` — raw user input bytes (a terminal, for example).
 - `.on_create(f)` / `.on_destroy(f)` / `.on_resize(f)` — pane lifecycle.
@@ -132,7 +132,7 @@ It talks to the host's internal service socket and offers:
 
 | Method | Purpose |
 | --- | --- |
-| `get_settings` / `set_settings` | Panel values for this addon, by workspace |
+| `get_settings` / `set_settings` | Panel values for this addon |
 | `get_data` / `append_data` / `set_pane_data` | Per-pane byte storage |
 | `get_global_data` / `set_global_data` | Per-addon global storage |
 | `set_status`, `set_extra`, `set_temp_name`, `set_temp_icon`, `set_cwd` | Update the pane's frame |
@@ -142,7 +142,7 @@ It talks to the host's internal service socket and offers:
 | `notify_if_unfocused` | Show a notification only while its pane is unfocused |
 | `get_host_info` | Read the running Zem version, addon protocol version, and capabilities |
 | `close_pane` | Close a pane through the host's layout engine |
-| `validate_path_access` | Check a path against the workspace's sandbox rules |
+| `validate_path_access` | Check a path against the server's sandbox rules |
 
 Requests are serialized over one persistent connection and reconnected
 transparently on failure.

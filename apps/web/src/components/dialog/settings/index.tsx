@@ -16,7 +16,7 @@ import { PaneSettingsView } from './pane-settings'
 const STATIC_NAV: DialogNavItem[] = [
   { value: 'general', label: 'General', icon: Settings01Icon },
   { value: 'appearance', label: 'Appearance', icon: PaletteIcon },
-  { value: 'pane', label: 'Pane', icon: LayoutGridIcon },
+  { value: 'layout', label: 'Layout', icon: LayoutGridIcon },
   { value: 'extensions', label: 'Extensions', icon: PackageIcon },
   { value: 'keybindings', label: 'Keybindings', icon: KeyboardIcon },
   { value: 'about', label: 'About', icon: InfoIcon },
@@ -73,7 +73,7 @@ export function SettingsDialog() {
         return <GeneralSettings />
       case 'appearance':
         return <AppearanceSettings />
-      case 'pane':
+      case 'layout':
         return <PaneSettings />
       case 'desktop':
         return isTauri() ? <DesktopSettings /> : <GeneralSettings />

@@ -1,26 +1,23 @@
 import { useRef, useSyncExternalStore } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MinusIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem-sh/pane'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { DialogSection, DialogSeparator } from '../shared'
+import { DialogRow, DialogSection, DialogSeparator } from '../shared'
 import { PanePresetsSection } from './pane-presets'
 import { cn } from '@/lib/utils'
+import { Button, ButtonGroup, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'number' }> }) {
   return (
-    <div className="flex items-center w-45 h-8 border border-input rounded-lg overflow-hidden bg-transparent">
-      <button
-        type="button"
+    <ButtonGroup className="w-45">
+      <Button
+        variant="outline"
+        size="lg"
+        aria-label="Decrease"
         disabled={field.disabled}
         onClick={() => field.onChange(Math.max(field.min, field.value - 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={MinusIcon} size={14} />
-      </button>
+        <Icon icon={MinusIcon} />
+      </Button>
       <Input
         type="number"
         min={field.min}
@@ -32,17 +29,18 @@ function NumberStepper({ field }: { field: Extract<PaneSettingsField, { type: 'n
           const v = Number(e.target.value)
           if (Number.isFinite(v)) field.onChange(Math.max(field.min, Math.min(field.max, Math.round(v))))
         }}
-        className="flex-1 h-full text-center border-0 rounded-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [&:focus-visible]:ring-0"
+        className="text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="lg"
+        aria-label="Increase"
         disabled={field.disabled}
         onClick={() => field.onChange(Math.min(field.max, field.value + 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={PlusIcon} size={14} />
-      </button>
-    </div>
+        <Icon icon={PlusIcon} />
+      </Button>
+    </ButtonGroup>
   )
 }
 
@@ -76,7 +74,7 @@ function FieldControl({ field }: { field: PaneSettingsField }) {
           placeholder={field.placeholder}
           disabled={field.disabled}
           onChange={(e) => field.onChange(e.target.value)}
-          className="w-45 h-8 text-xs bg-transparent"
+          className="w-45"
         />
       )
     case 'action':
@@ -96,15 +94,9 @@ function FieldControl({ field }: { field: PaneSettingsField }) {
 
 function SettingsItemRow({ field }: { field: PaneSettingsField }) {
   return (
-    <div className="flex p-2 justify-between items-center">
-      <div>
-        <h2 className="text-xs font-semibold">{field.label}</h2>
-        {field.description && (
-          <span className="text-xs text-muted-foreground">{field.description}</span>
-        )}
-      </div>
+    <DialogRow label={field.label} description={'description' in field ? field.description : undefined}>
       <FieldControl field={field} />
-    </div>
+    </DialogRow>
   )
 }
 
@@ -125,7 +117,7 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
           schema.groups.map(group => (
             <div key={group.title} >
               <div className="flex items-center gap-1.5 p-4">
-                <span className="text-xs font-medium text-muted-foreground/80">{group.title}</span>
+                <span className="text-sm font-medium text-muted-foreground/80">{group.title}</span>
               </div>
               <div className="bg-background p-2 rounded-lg">
                 {group.fields.map((field, index) => (

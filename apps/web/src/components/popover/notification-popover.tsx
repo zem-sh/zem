@@ -1,23 +1,14 @@
-import { HugeiconsIcon } from '@hugeicons/react'
 import { BellIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { ScrollFade } from '../scroll-fade'
-import {
-  Popover,
-  PopoverArrow,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverHeader,
-  PopoverTitle,
-} from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from '@/lib/queries'
 import { timeAgo, type Notification } from '@/lib/api'
 import { resolvePaneIcon } from '@/lib/pane-icons'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
 import { getCurrentUserUuid } from '@/lib/api-client'
 import { useLayoutStore } from '@/store/layout-store'
+import { Button, Icon, Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@zem-sh/ui'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 const levelIcon: Record<string, string> = {
   info: 'nerd:info-circle',
@@ -132,7 +123,7 @@ export function NotificationPopover() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button size="icon-lg" variant="ghost" aria-label="Notifications" />}>
         <div className="relative">
-          <HugeiconsIcon icon={BellIcon} strokeWidth={2.5} />
+          <Icon icon={BellIcon} strokeWidth={2.5} />
           {unreadCount > 0 && (
             <span className="absolute -top-2 -right-2 flex size-4.5 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
               {unreadCount}
@@ -147,7 +138,7 @@ export function NotificationPopover() {
         className="w-86 h-80 p-0 gap-0"
       >
         <PopoverArrow />
-        <PopoverHeader className="flex-row items-center justify-between border-b border-border px-3 py-2.5">
+        <PopoverHeader>
           <PopoverTitle>Notifications</PopoverTitle>
           <button
             className="text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:pointer-events-none"

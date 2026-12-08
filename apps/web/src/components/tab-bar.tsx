@@ -1,18 +1,13 @@
 import { useState, useRef } from 'react'
-import { Icon } from '@zem-sh/pane'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { SidebarTrigger, useSidebar } from './ui/sidebar'
-import { Button } from './ui/button'
-import { Sortable, SortableContent, SortableItem } from './ui/sortable'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
-import { shouldSkipLastTabConfirm } from '@/lib/confirm-dialog'
+import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -20,6 +15,8 @@ import { TabbarActions } from './tabbar-actions'
 import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
+import { Icon, Button, Sortable, SortableContent, SortableItem } from '@zem-sh/ui'
+import { SidebarTrigger, useSidebar } from '@/components/sidebar'
 
 interface TabBarProps {
   sessionId: number
@@ -98,10 +95,12 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         danger: true,
         onClick: async () => {
           const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-          if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+          if (session && session.tabs.length === 1) {
             const confirmed = await showConfirm({
               title: 'Delete Session',
-              message: `This will delete the session "${session.name}" and all its contents. Continue?`
+              message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+              confirmLabel: 'Delete',
+              dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
             })
             if (confirmed) deleteTab.mutate(tab.id)
           } else {
@@ -154,7 +153,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         </div>
       )}
       <div
-        data-tauri-drag-region
+        data-zem-drag-region
         className='flex min-w-0 flex-1 items-center justify-between gap-1'>
         <div className='flex min-w-0 flex-1 items-center gap-1'>
           {/* Tabs scroll horizontally instead of forcing the bar wider than the
@@ -182,7 +181,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                 })
               }}
             >
-              <SortableContent className="flex w-max items-center gap-1">
+              <SortableContent className="flex w-max items-center gap-2">
                 {tabs.map(tab => (
                   <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
                     {renamingId === tab.id ? (
@@ -233,10 +232,12 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         e.stopPropagation()
                         if (!canEdit) return
                         const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-                        if (session && session.tabs.length === 1 && !shouldSkipLastTabConfirm()) {
+                        if (session && session.tabs.length === 1) {
                           const confirmed = await showConfirm({
                             title: 'Delete Session',
-                            message: `This will delete the session "${session.name}" and all its contents. Continue?`
+                            message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                            confirmLabel: 'Delete',
+                            dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
                           })
                           if (confirmed) deleteTab.mutate(tab.id)
                         } else {
@@ -254,7 +255,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                           : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
                       )}
                     >
-                      <HugeiconsIcon icon={Cancel01Icon} className='size-3.5' />
+                      <Icon icon={Cancel01Icon} size="md" />
                     </button>
                   </SortableItem>
                 ))}
@@ -285,7 +286,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               title="New tab"
               className="ml-1 shrink-0 rounded-full"
             >
-              <HugeiconsIcon icon={PlusIcon} />
+              <Icon icon={PlusIcon} />
             </Button>
           )}
         </div>
@@ -300,7 +301,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <HugeiconsIcon icon={ChevronLeftIcon} />
+              <Icon icon={ChevronLeftIcon} />
             </Button>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
@@ -310,7 +311,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size="icon"
               className="rounded-full"
             >
-              <HugeiconsIcon icon={ChevronRightIcon} />
+              <Icon icon={ChevronRightIcon} />
             </Button>
           </div>
         </div>

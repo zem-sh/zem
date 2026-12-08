@@ -156,6 +156,8 @@ pub async fn update_session(
         session.active_environment_id = Some(active_env);
     }
 
+    let environment_changed = original.active_environment_id != session.active_environment_id;
+
     let mut session = ctx.db.upsert_session(&session).await?;
     super::helpers::attach_resolved_cwd_one(&ctx.db, &mut session).await;
 
@@ -165,6 +167,25 @@ pub async fn update_session(
         .fire_app_event("session_updated", &event_payload)
         .await;
     ctx.broadcast_event("session_updated", &event_payload);
+
+    // A session's variables are resolved from its active environment, so
+    // switching it changes every value a client is showing. `session_updated`
+    // carries no environment, so announce the switch on its own event.
+    if environment_changed {
+        let environment = ctx
+            .db
+            .resolve_environment_for_session(session.id)
+            .await?;
+        let payload = serde_json::json!({
+            "session_id": session.id,
+            "environment_id": session.active_environment_id,
+            "environment": environment,
+        });
+        ctx.addon_manager
+            .fire_app_event("environment_changed", &payload)
+            .await;
+        ctx.broadcast_event("environment_changed", &payload);
+    }
 
     tracing::info!(
         session_id = session.id,

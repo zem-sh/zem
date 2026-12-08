@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { useConnectionStore, type ServerConfig, syncConnectionsFromHost } from '@/store/connection-store'
+import {
+  useConnectionStore,
+  type ServerConfig,
+  syncConnectionsFromHost,
+  activateServerConnection,
+  removeServerConnection,
+} from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
-import { authHeaders } from '@/lib/api-client'
+import { authHeaders, apiBaseUrl } from '@/lib/api-client'
+import { isHostOwned } from '@/lib/connections-bridge'
 import { cn } from '@/lib/utils'
-import { SidebarGroup, SidebarGroupLabel } from '@/components/ui/sidebar'
 import { SessionsBody } from './sidebar-session'
 import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
 import { ServersMenu } from './popover/presence-menu'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
+import { Button, Icon } from '@zem-sh/ui'
+import { SidebarGroup, SidebarGroupLabel } from '@/components/sidebar'
 
 /**
  * Sidebar section for the connected server: its title (with edit/settings/
@@ -19,13 +25,16 @@ import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu
  * placeholder and a button that opens the servers menu.
  */
 export function SidebarServers() {
-  const { servers, connectedServerIds, activeServerId, removeServer, setActiveServer, connect, disconnect } = useConnectionStore()
+  const { servers, connectedServerIds, activeServerId, disconnect } = useConnectionStore()
   const [editServerOpen, setEditServerOpen] = useState(false)
   const [editServer, setEditServer] = useState<ServerConfig | null>(null)
   const [serverUsername, setServerUsername] = useState<string | null>(null)
   const [serverRole, setServerRole] = useState<string | null>(null)
   const [adminDialogServer, setAdminDialogServer] = useState<ServerConfig | null>(null)
   const [serversMenuOpen, setServersMenuOpen] = useState(false)
+  // The host always has one server it forwards to, so there is nothing to
+  // disconnect: the only choices are which one, and whether to forget it.
+  const hostOwned = isHostOwned()
 
   const activeServer = servers.find(s => s.id === activeServerId) ?? null
 
@@ -46,7 +55,7 @@ export function SidebarServers() {
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 3000)
-        const res = await fetch(`${activeServer.address}/api/auth/whoami`, {
+        const res = await fetch(`${apiBaseUrl(activeServer.address)}/api/auth/whoami`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -83,7 +92,7 @@ export function SidebarServers() {
         onClick: () => setAdminDialogServer(server),
       }] : []),
       { type: 'separator' as const },
-      ...(connectedServerIds.includes(server.id)
+      ...(!hostOwned && connectedServerIds.includes(server.id)
         ? [{
           type: 'item' as const,
           label: 'Disconnect',
@@ -93,9 +102,9 @@ export function SidebarServers() {
         : [{
           type: 'item' as const,
           label: 'Connect',
-          onClick: () => connect(server.id),
+          onClick: () => { void activateServerConnection(server.id) },
         }]),
-      { type: 'item', label: 'Delete', danger: true, onClick: () => removeServer(server.id) },
+      { type: 'item', label: 'Delete', danger: true, onClick: () => { void removeServerConnection(server.id) } },
     ]
     useContextMenuStore.getState().show(e.clientX, e.clientY, items)
   }
@@ -123,7 +132,7 @@ export function SidebarServers() {
                 type="button"
                 className="inline-flex items-center gap-1.5 rounded-md bg-foreground/5 px-2.5 py-1.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring active:bg-foreground/15"
               >
-                <HugeiconsIcon icon={PlusIcon} className="size-3" />
+                <Icon icon={PlusIcon} size="sm" />
                 Connect a server
               </button>
             }
@@ -145,7 +154,7 @@ export function SidebarServers() {
               <span
                 className="flex w-full cursor-default items-center justify-between gap-1"
                 onContextMenu={(e) => serverContextMenu(server, e)}
-                onClick={() => { if (!isActive) setActiveServer(id) }}
+                onClick={() => { if (!isActive) void activateServerConnection(id) }}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate px-2">{server.name}</span>
@@ -162,31 +171,38 @@ export function SidebarServers() {
                 </span>
                 <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
                   {serverRole === 'admin' && isActive && (
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={(e) => { e.stopPropagation(); setAdminDialogServer(server) }}
-                      className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                       title="Server settings"
                       aria-label="Server settings"
                     >
-                      <HugeiconsIcon icon={Settings01Icon} className="size-3" />
-                    </button>
+                      <Icon icon={Settings01Icon} size="sm" />
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={(e) => { e.stopPropagation(); setEditServer(server); setEditServerOpen(true) }}
-                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                     title="Edit connection"
                     aria-label="Edit connection"
                   >
-                    <HugeiconsIcon icon={Edit03Icon} className="size-3" />
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); disconnect(id) }}
-                    className="rounded p-1 text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-1 focus-visible:ring-ring"
-                    title="Disconnect"
-                    aria-label="Disconnect"
+                    <Icon icon={Edit03Icon} size="sm" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (hostOwned) void activateServerConnection(id)
+                      else disconnect(id)
+                    }}
+                    title={hostOwned ? 'Connect' : 'Disconnect'}
+                    aria-label={hostOwned ? 'Connect' : 'Disconnect'}
                   >
-                    <HugeiconsIcon icon={PowerIcon} className="size-3" />
-                  </button>
+                    <Icon icon={PowerIcon} size="sm" />
+                  </Button>
                 </span>
               </span>
             </SidebarGroupLabel>
@@ -217,7 +233,6 @@ export function SidebarServers() {
 /** Sessions of a connected but non-focused server; clicking one focuses it. */
 function ServerSessionList({ serverId }: { serverId: string }) {
   const { data } = useSessionsForServer(serverId)
-  const setActiveServer = useConnectionStore(s => s.setActiveServer)
   const sessions = data ?? []
   return (
     <div className="flex flex-col text-sm">
@@ -228,7 +243,7 @@ function ServerSessionList({ serverId }: { serverId: string }) {
           key={s.id}
           type="button"
           className="mx-1 truncate rounded py-1 text-left text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
-          onClick={() => setActiveServer(serverId)}
+          onClick={() => void activateServerConnection(serverId)}
         >
           {s.name}
         </button>

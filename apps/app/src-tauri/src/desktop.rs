@@ -1,18 +1,23 @@
-//! Desktop-shell settings and server controls for the in-app Settings dialog.
+//! Desktop-shell settings for the in-app Settings dialog.
 //!
 //! This is the UI counterpart of the tray menu: both drive the same
-//! `autostart`, `server` and `tray` modules, so the two surfaces stay in sync.
-//! Settings that are not owned by the OS or the server (tray visibility) are
-//! persisted in `~/.config/zem/desktop.json`.
+//! `autostart` and `tray` modules, so the two surfaces stay in sync. Settings
+//! that are not owned by the OS or the server (tray visibility) are persisted
+//! in `~/.config/zem/desktop.json`.
+//!
+//! The server itself is not here: starting, stopping and detecting it belong to
+//! the host the window is served by, which answers `/host/server/*` and
+//! `/host/detect`. Only the two OS shell-outs stay native.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::{autostart, server, tray};
+use crate::{autostart, tray};
 
 const DESKTOP_CONFIG_FILE: &str = "desktop.json";
+const SERVER_LOG_FILE: &str = "server.log";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
@@ -90,36 +95,10 @@ fn set_traffic_lights(app: &AppHandle, visible: bool) {
 }
 
 #[derive(Serialize)]
-pub struct ServerState {
-    pub running: bool,
-    pub pid: Option<u32>,
-    pub host: String,
-    pub port: u16,
-}
-
-#[derive(Serialize)]
 pub struct DesktopState {
     pub autostart: bool,
     pub tray_visible: bool,
     pub traffic_lights_visible: bool,
-    pub server: ServerState,
-}
-
-fn server_state() -> ServerState {
-    match server::status() {
-        Some(status) => ServerState {
-            running: true,
-            pid: Some(status.pid),
-            host: status.host,
-            port: status.port,
-        },
-        None => ServerState {
-            running: false,
-            pid: None,
-            host: server::DEFAULT_HOST.to_string(),
-            port: server::DEFAULT_PORT,
-        },
-    }
 }
 
 fn state(app: &AppHandle) -> DesktopState {
@@ -128,7 +107,6 @@ fn state(app: &AppHandle) -> DesktopState {
         autostart: autostart::enabled(app),
         tray_visible: prefs.tray_visible,
         traffic_lights_visible: prefs.traffic_lights_visible,
-        server: server_state(),
     }
 }
 
@@ -162,32 +140,17 @@ pub fn set_traffic_lights_visible(app: AppHandle, visible: bool) -> Result<Deskt
     Ok(state(&app))
 }
 
-// Server control can block (stop waits for a graceful shutdown), so these run
-// off the main thread.
-#[tauri::command(async)]
-pub fn server_start() -> ServerState {
-    server::start();
-    server_state()
-}
-
-#[tauri::command(async)]
-pub fn server_stop() -> ServerState {
-    server::stop();
-    server_state()
-}
-
-#[tauri::command(async)]
-pub fn server_restart() -> ServerState {
-    server::restart();
-    server_state()
+/// The shared data directory the server, the CLI and the host use.
+fn data_dir() -> PathBuf {
+    zem_web::connections::data_dir()
 }
 
 #[tauri::command]
 pub fn open_server_log() -> Result<(), String> {
-    opener::open(server::log_file()).map_err(|error| error.to_string())
+    opener::open(data_dir().join(SERVER_LOG_FILE)).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn open_server_dir() -> Result<(), String> {
-    opener::open(server::data_dir()).map_err(|error| error.to_string())
+    opener::open(data_dir()).map_err(|error| error.to_string())
 }

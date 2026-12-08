@@ -2,7 +2,7 @@ use axum::extract::{Extension, Query};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::IntoParams;
 
@@ -187,20 +187,35 @@ pub async fn list_variables(
     }
 }
 
+/// What a variable lookup resolved to, and from where. The session and
+/// environment are part of the answer so a client can tell which environment
+/// it is looking at and can match server events (`variable_updated`,
+/// `environment_changed`) against what it is showing.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct ResolvedVariables {
+    pub session_id: i32,
+    pub environment: String,
+    pub variables: std::collections::HashMap<String, String>,
+}
+
 #[utoipa::path(get, path = "/api/variable/resolve", tag = "variables",
     params(("pid" = Option<i32>, Query), ("pane" = Option<i32>, Query), ("environment" = Option<String>, Query)),
-    responses((status = 200, body = ApiResponse<serde_json::Value>))
+    responses((status = 200, body = ApiResponse<ResolvedVariables>))
 )]
 pub async fn resolve_variables(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<VarQuery>,
     auth: AuthUser,
-) -> Result<Json<ApiResponse<serde_json::Value>>> {
+) -> Result<Json<ApiResponse<ResolvedVariables>>> {
     check_access(&auth, &Permission::Read)?;
     let (session_id, env) = resolve_scope(&ctx, params.pid, params.pane, params.environment).await?;
-    let vars = ctx.db.resolve_variable(session_id, &env).await?;
+    let variables = ctx.db.resolve_variable(session_id, &env).await?;
     Ok(Json(ApiResponse {
-        data: serde_json::to_value(vars)?,
+        data: ResolvedVariables {
+            session_id,
+            environment: env,
+            variables,
+        },
     }))
 }
 
@@ -273,7 +288,11 @@ pub async fn set_variable(
         .set_variable(body.session_id, &env, &body.key, &body.value)
         .await?;
 
-    let event_payload = serde_json::json!({ "session_id": body.session_id, "key": body.key });
+    let event_payload = serde_json::json!({
+        "session_id": body.session_id,
+        "key": body.key,
+        "environment": env,
+    });
     ctx.addon_manager
         .fire_app_event("variable_updated", &event_payload)
         .await;
@@ -307,7 +326,7 @@ pub async fn remove_variable(
 
     ctx.db.remove_variable(pid, env, &key).await?;
 
-    let event_payload = serde_json::json!({ "session_id": pid, "key": key });
+    let event_payload = serde_json::json!({ "session_id": pid, "key": key, "environment": env });
     ctx.addon_manager
         .fire_app_event("variable_deleted", &event_payload)
         .await;

@@ -1,14 +1,19 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { PauseIcon, PlayIcon, Search01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { adminApi, WsConnection, decodeJson, requestWsToken } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
 import { DialogSection, DialogSeparator } from './shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import {
+  Icon,
+  Input,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@zem-sh/ui'
 
 interface LogEntry {
   level: string
@@ -167,6 +172,7 @@ export function ServerLogs() {
   return (
     <DialogSection
       title="LOGS"
+      firstSection
       fullHeight
       actions={
         <>
@@ -176,7 +182,7 @@ export function ServerLogs() {
             onClick={() => setPaused(!paused)}
             className="h-7 text-xs"
           >
-            {paused ? <HugeiconsIcon icon={PlayIcon} className="size-3 mr-1" /> : <HugeiconsIcon icon={PauseIcon} className="size-3 mr-1" />}
+            {paused ? <Icon icon={PlayIcon} size="sm" className="mr-1" /> : <Icon icon={PauseIcon} size="sm" className="mr-1" />}
             {paused ? 'Resume' : 'Pause'}
           </Button>
           <Button
@@ -185,7 +191,7 @@ export function ServerLogs() {
             onClick={() => setLogs([])}
             className="h-7 text-xs"
           >
-            <HugeiconsIcon icon={TrashIcon} className="size-3 mr-1" />
+            <Icon icon={TrashIcon} size="sm" className="mr-1" />
             Clear
           </Button>
         </>

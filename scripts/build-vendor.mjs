@@ -127,13 +127,18 @@ writeFileSync(
 
 const zemPaneEntry = path.join(WEB_DIR, 'vendor-entries', 'zem-pane.ts')
 
+// ── zem-ui.js: @zem-sh/ui, with the shared runtime external ────────────────
+
+const zemUiEntry = path.join(WEB_DIR, 'vendor-entries', 'zem-ui.ts')
+
 // ── Build ─────────────────────────────────────────────────────────────────
 
-const DEDICATED = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem-sh/pane'])
+const DEDICATED = new Set(['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@zem-sh/pane', '@zem-sh/ui'])
 const vendorFileName = (spec) => `${spec.replace(/^@/, '').replace(/\//g, '-')}.js`
 
 await buildBundle('react', reactEntry, [])
 await buildBundle('zem-pane', zemPaneEntry, SHARED_SPECS.filter((spec) => spec !== '@zem-sh/pane'))
+await buildBundle('zem-ui', zemUiEntry, SHARED_SPECS.filter((spec) => spec !== '@zem-sh/ui'))
 
 for (const spec of SHARED_SPECS) {
   if (DEDICATED.has(spec)) continue

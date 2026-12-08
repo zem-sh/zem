@@ -1,16 +1,24 @@
 import { useState, useEffect } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, ReloadIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
 import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
 import { apiFetch } from '@/lib/api-client'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
+import { Accordion } from '@/components/accordion'
+import { cn } from '@/lib/utils'
+import { useToast } from '@/components/toast-provider'
 import {
+  Icon,
+  Button,
+  Label,
+  Checkbox,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -18,25 +26,17 @@ import {
   PopoverTitle,
   PopoverArrow,
   PopoverFooter,
-} from '@/components/ui/popover'
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
-import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
-import { Accordion } from '@/components/accordion'
-import { cn } from '@/lib/utils'
-import { useToast } from '@/components/toast-provider'
+} from '@zem-sh/ui'
 
 interface AddonsPanelProps {
   addons: AddonMeta[]
@@ -49,11 +49,53 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   const [installOpen, setInstallOpen] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [installing, setInstalling] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const refreshing = useIsFetching({ queryKey: ['addons'] }) > 0
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ['addons'] })
     queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
+  }
+
+  // Rescan the server's addon directory without restarting the server: picks
+  // up addons dropped in by hand, restarts ones whose files changed, and
+  // unloads ones whose directory is gone.
+  const handleReload = async () => {
+    setReloading(true)
+    try {
+      const report = await addonApi.reload()
+      queryClient.invalidateQueries({ queryKey: ['addons'] })
+      queryClient.invalidateQueries({ queryKey: ['addon-manifest'] })
+      queryClient.invalidateQueries({ queryKey: ['addon-settings'] })
+
+      const parts = [
+        report.reloaded.length > 0 ? `${report.reloaded.length} reloaded` : null,
+        report.added.length > 0 ? `${report.added.length} added` : null,
+        report.removed.length > 0 ? `${report.removed.length} removed` : null,
+        report.unchanged.length > 0 ? `${report.unchanged.length} unchanged` : null,
+      ].filter(Boolean)
+      const summary = parts.length > 0 ? parts.join(' · ') : 'No addons found'
+
+      if (report.failed.length > 0) {
+        const first = report.failed[0]
+        showToast({
+          title: `Reload finished with ${report.failed.length} failure${report.failed.length === 1 ? '' : 's'}`,
+          description: `${summary}. ${first.path}: ${first.error}`,
+          status: 'error',
+          duration: 6000,
+        })
+      } else {
+        showToast({ title: 'Addons reloaded', description: summary, status: 'success' })
+      }
+    } catch (e: any) {
+      showToast({
+        title: 'Reload failed',
+        description: e?.message || 'Could not reload addons',
+        status: 'error',
+      })
+    } finally {
+      setReloading(false)
+    }
   }
 
   const toggleAddon = (id: string) => {
@@ -88,27 +130,38 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   return (
     <DialogSection
       title="ADDONS"
+      firstSection
       className="bg-transparent border-none p-0"
       actions={
         <>
           <Button
             variant="ghost"
+            onClick={handleReload}
+            disabled={reloading}
+            title="Reload addons from disk (picks up changes without restarting the server)"
+            aria-label="Reload addons from disk"
+          >
+            <Icon icon={ReloadIcon} className={cn("size-3.5 mr-1", reloading && "animate-spin")} />
+            {reloading ? 'Reloading...' : 'Reload'}
+          </Button>
+          <Button
+            variant="ghost"
             size="icon-sm"
             onClick={handleRefresh}
             disabled={refreshing}
-            title="Refresh addons"
+            title="Refresh addon list"
           >
-            <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
+            <Icon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
           </Button>
           <Popover open={installOpen} onOpenChange={setInstallOpen}>
             <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
               <Button variant='ghost'  >
-                <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" /> Install
+                <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-0 gap-0">
               <PopoverArrow />
-              <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+              <PopoverHeader>
                 <PopoverTitle>Install Addon</PopoverTitle>
               </PopoverHeader>
               <div className="p-3 space-y-3">
@@ -118,7 +171,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
                     value={installSource}
                     onChange={(e) => setInstallSource(e.target.value)}
                     placeholder="owner/repo or /path/to/manifest.toml"
-                    className="h-7 text-xs"
+                    className="h-8 text-xs"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleInstall()
                     }}
@@ -130,10 +183,8 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
               </div>
               <PopoverFooter className="border-t border-border p-2.5">
                 <Button
-                  size="sm"
                   disabled={!installSource.trim() || installing}
                   onClick={handleInstall}
-                  className="h-7 text-xs"
                 >
                   {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
                   {installing ? 'Installing...' : 'Install'}
@@ -190,23 +241,23 @@ function AddonSettingsPopover({ addonId, config }: { addonId: string; config: Ad
       <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
         <Button
           variant="ghost"
-          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground shrink-0"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground shrink-0"
           title="Addon settings"
         >
-          <HugeiconsIcon icon={Settings01Icon} className="size-3.5" />
+          <Icon icon={Settings01Icon} size="md" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="center" className="w-80 p-0 gap-0" onClick={(e) => e.stopPropagation()}>
         <PopoverArrow />
-        <PopoverHeader className="flex-row items-center justify-between border-b border-border p-2.5">
+        <PopoverHeader>
           <PopoverTitle>Settings</PopoverTitle>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             onClick={handleReset}
-            className="h-6 w-6"
           >
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3" />
+            <Icon icon={RotateCcwIcon} size="md" />
           </Button>
         </PopoverHeader>
         <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
@@ -343,13 +394,13 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
             {canManage && (
               <DropdownMenu>
                 <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-                  <Button variant="ghost" size="icon-xs" className="shrink-0">
-                    <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
+                  <Button variant="ghost" size="icon" className="shrink-0">
+                    <Icon icon={MoreHorizontalIcon} size="md" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={handleUpdate} disabled={updating}>
-                    <HugeiconsIcon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
+                    <Icon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
                     Update
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -357,7 +408,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
                     className="text-destructive"
                     disabled={uninstalling}
                   >
-                    <HugeiconsIcon icon={TrashIcon} className="size-3 mr-2" />
+                    <Icon icon={TrashIcon} size="sm" className="mr-2" />
                     Uninstall
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -430,7 +481,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
       </Accordion>
 
       <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Uninstall {addon.name}?</DialogTitle>
             <DialogDescription>
@@ -438,11 +489,12 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUninstallOpen(false)} disabled={uninstalling}>
+            <Button variant="ghost" onClick={() => setUninstallOpen(false)} disabled={uninstalling}>
               Cancel
             </Button>
             <Button
               variant="destructive"
+              className="w-32"
               onClick={handleUninstall}
               disabled={uninstalling}
             >
@@ -541,7 +593,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
           <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
         <Select value={String(displayValue)} onValueChange={onChange} disabled={disabled}>
-          <SelectTrigger className="h-7 text-xs">
+          <SelectTrigger className="h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -568,7 +620,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
             type="number"
             value={displayValue}
             onChange={(e) => onChange(e.target.value)}
-            className="h-7 text-xs pr-8"
+            className="h-8 text-xs pr-8"
             disabled={disabled}
           />
           {unit && (
@@ -584,14 +636,14 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
   if (field.type === 'boolean') {
     return (
       <div className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={displayValue === 'true' || displayValue === true}
-          onChange={(e) => onChange(e.target.checked ? 'true' : 'false')}
-          className="rounded"
-          disabled={disabled}
-        />
-        <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
+        <Label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <Checkbox
+            checked={displayValue === 'true' || displayValue === true}
+            onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
+            disabled={disabled}
+          />
+          {field.label}
+        </Label>
         {field.description && (
           <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
@@ -609,7 +661,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
         type="text"
         value={displayValue}
         onChange={(e) => onChange(e.target.value)}
-        className="h-7 text-xs"
+        className="h-8 text-xs"
         disabled={disabled}
       />
     </div>

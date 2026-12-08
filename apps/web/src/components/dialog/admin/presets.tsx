@@ -1,21 +1,11 @@
 import { useState } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowLeft01Icon, PlusIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { presetApi } from '@/lib/api'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { CodeEditor } from '@/components/ui/code-editor'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/toast-provider'
+import { Button, CodeEditor, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Icon } from '@zem-sh/ui'
 
 const DEFAULT_PRESET_TEMPLATE = `[preset]
 id = "my-preset"
@@ -122,6 +112,7 @@ export function PresetsPanel() {
     return (
       <DialogSection
         title="CREATE PRESET"
+        firstSection
         fullHeight
       actions={
         <>
@@ -130,7 +121,7 @@ export function PresetsPanel() {
             onClick={handleCancel}
             disabled={creating}
           >
-            <HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5 mr-1" />
+            <Icon icon={ArrowLeft01Icon} size="md" className="mr-1" />
             Back
           </Button>
           <Button
@@ -155,13 +146,14 @@ export function PresetsPanel() {
   return (
     <DialogSection
       title="PRESETS"
+      firstSection
       loading={isLoading}
       actions={
         <Button
           variant="ghost"
           onClick={() => setIsCreating(true)}
         >
-          <HugeiconsIcon icon={PlusIcon} className="size-3.5 mr-1" />
+          <Icon icon={PlusIcon} size="md" className="mr-1" />
           Add Preset
         </Button>
       }
@@ -176,25 +168,23 @@ export function PresetsPanel() {
               <div className="flex items-center gap-1">
                 <Button
                   variant="ghost"
-                  size="sm"
                   onClick={() => loadMutation.mutate(preset)}
                   disabled={loadMutation.isPending}
-                  className="h-7 text-xs"
                 >
                   {loadMutation.isPending ? (
                     <LoadingIndicator size="sm" className="mr-1" />
                   ) : (
-                    <HugeiconsIcon icon={Settings01Icon} className="size-3 mr-1" />
+                    <Icon icon={Settings01Icon} size="lg" className="mr-1" />
                   )}
                   Load
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   onClick={() => setDeleteTarget(preset)}
                   className="text-muted-foreground hover:text-destructive"
                 >
-                  <HugeiconsIcon icon={TrashIcon} className="size-3" />
+                  <Icon icon={TrashIcon} size="sm" />
                 </Button>
               </div>
             </div>
@@ -203,7 +193,7 @@ export function PresetsPanel() {
       )}
 
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete preset?</DialogTitle>
             <DialogDescription>
@@ -211,10 +201,10 @@ export function PresetsPanel() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+            <Button variant="destructive" className="w-32" onClick={handleDelete} disabled={deleting}>
               {deleting ? <LoadingIndicator size="sm" className="mr-1" /> : null}
               {deleting ? 'Deleting...' : 'Delete'}
             </Button>

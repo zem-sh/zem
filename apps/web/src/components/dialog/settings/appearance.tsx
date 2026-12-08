@@ -1,10 +1,8 @@
-import { useCallback } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { useCallback, useEffect, useRef } from 'react'
 import { CheckIcon, Download01Icon, MinusIcon, MonitorIcon, MoonIcon, PlusIcon, Sun03Icon, TrashIcon, Upload01Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/toast-provider'
 import { useTheme } from '@/components/theme-provider'
-import { useThemeStore, type ThemeModeSetting } from '@/store/theme-store'
+import { useThemeStore, droppedCustomThemes, type ThemeModeSetting } from '@/store/theme-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { openTextFiles } from '@/lib/platform'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, useZoom, zoomBy } from '@/lib/zoom'
@@ -12,6 +10,7 @@ import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, ty
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 import { ThemePreview } from './theme-preview'
+import { Button, Icon, Switch } from '@zem-sh/ui'
 
 /** Blob download, the same mechanism the keymap export uses. */
 function download(filename: string, text: string) {
@@ -50,9 +49,9 @@ function PreviewCard({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col bg-background/40 rounded-lg",
+    <div className={cn("flex min-w-0 flex-col bg-accent/30 rounded-lg transition-colors hover:bg-accent/50",
 
-      selected ? 'ring-1 ring-primary' : 'ring-1 ring-border hover:bg-background/60',
+      selected && 'ring-1 ring-primary',
       disabled && 'cursor-not-allowed opacity-60 hover:bg-transparent',
 
     )}>
@@ -100,32 +99,41 @@ function IconAction({ label, onClick, destructive, children }: { label: string; 
 export function AppearanceSettings() {
   const { showToast } = useToast()
   const showConfirm = useDialogStore(s => s.showConfirm)
-  const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
-  const themeId = useThemeStore(s => s.theme)
   const customThemes = useThemeStore(s => s.customThemes)
   const { setTheme, addCustomThemes, deleteCustomTheme } = useThemeStore()
-  const zoom = useZoom()
 
-  const active = themeForMode(themeId, resolvedTheme, customThemes)
-  const pinned = findThemes(themeId, customThemes).length === 1 && active.appearance !== undefined
-  const choices = themeChoices(customThemes)
   const customIds = new Set(customThemes.map(t => t.id))
 
+  // Stored themes that failed validation were dropped on load, and the next save
+  // writes the filtered list back — say so rather than losing them silently.
+  const warnedRef = useRef(false)
+  useEffect(() => {
+    if (warnedRef.current) return
+    const dropped = droppedCustomThemes()
+    if (dropped.length === 0) return
+    warnedRef.current = true
+    showToast({
+      title: dropped.length === 1 ? 'A saved theme was skipped' : `${dropped.length} saved themes were skipped`,
+      description: dropped.join(' '),
+      status: 'error',
+    })
+  }, [showToast])
+
   const importThemes = useCallback(async () => {
-    let texts: string[] | null
+    let files: Array<{ name: string; text: string }> | null
     try {
-      texts = await openTextFiles([{ name: 'Theme', extensions: ['json'] }])
+      files = await openTextFiles([{ name: 'Theme', extensions: ['json'] }])
     } catch {
       showToast({ title: 'Import failed', description: 'Could not read those files.', status: 'error' })
       return
     }
-    if (!texts) return
+    if (!files) return
 
     // Parse everything before saving anything, so one bad file never leaves a half-imported batch.
     const themes: ThemeDefinition[] = []
     const problems: string[] = []
-    for (const text of texts) {
-      try { themes.push(parseThemeJson(text)) } catch (e) { problems.push(String((e as Error).message ?? e)) }
+    for (const file of files) {
+      try { themes.push(parseThemeJson(file.text)) } catch (e) { problems.push(`${file.name}: ${String((e as Error).message ?? e)}`) }
     }
     // Later files in the batch win on a duplicate id.
     const unique = [...new Map(themes.map(t => [t.id, t])).values()]
@@ -165,102 +173,154 @@ export function AppearanceSettings() {
 
   return (
     <div className="space-y-2">
-      <DialogSection title="APPEARANCE">
-        <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => zoomBy(-ZOOM_STEP)}
-              disabled={zoom <= ZOOM_MIN}
-              aria-label="Zoom out"
-            >
-              <HugeiconsIcon icon={MinusIcon} />
-            </Button>
-            <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => zoomBy(ZOOM_STEP)}
-              disabled={zoom >= ZOOM_MAX}
-              aria-label="Zoom in"
-            >
-              <HugeiconsIcon icon={PlusIcon} />
-            </Button>
-          </div>
-        </DialogRow>
+      <DialogSection title="APPEARANCE" firstSection>
+        <ZoomRow />
       </DialogSection>
 
-      <DialogSection title="COLOR SCHEME" firstSection={false}>
-        <div className="grid grid-cols-3 gap-2">
-          {MODES.map(({ value, label, description, icon }) => (
-            <PreviewCard
-              key={value}
-              label={label}
-              selected={mode === value}
-              disabled={pinned}
-              hint={pinned ? 'Pinned by theme' : description}
-              onSelect={() => setMode(value)}
-              badge={<HugeiconsIcon icon={icon} className="size-3 shrink-0  text-muted-foreground" />}
-            >
-              {value === 'system' ? (
-                // Half light, half dark: the two previews share one frame.
-                <div className="relative">
-                  <ThemePreview theme={themeForMode(themeId, 'light', customThemes)} />
-                  <ThemePreview
-                    theme={themeForMode(themeId, 'dark', customThemes)}
-                    className="absolute inset-0 [clip-path:polygon(0_0,100%_0,100%_100%)]"
-                  />
-                </div>
-              ) : (
-                <ThemePreview theme={themeForMode(themeId, value, customThemes)} />
-              )}
-            </PreviewCard>
-          ))}
-        </div>
+      <DialogSection title="COLOR SCHEME">
+        <AppearanceModeCards />
       </DialogSection>
 
       <DialogSection
         title="THEMES"
-        firstSection={false}
         actions={
           <Button variant="ghost" size="sm" onClick={importThemes} className="h-7 gap-1.5 px-2 text-[11px]">
-            <HugeiconsIcon icon={Upload01Icon} className="size-3.5" /> Import
+            <Icon icon={Upload01Icon} size="md" /> Import
           </Button>
         }
       >
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
-          {choices.map(c => {
-            // A theme not written for the current mode still previews, in its own pinned mode.
-            const entries = findThemes(c.id, customThemes)
-            const preview = entries.find(t => (t.appearance ?? resolvedTheme) === resolvedTheme) ?? entries[0]
-            const pinnedToOne = entries.length === 1 && preview.appearance !== undefined
-            return (
-              <PreviewCard
-                key={c.id}
-                label={c.name}
-                selected={themeId === c.id}
-                onSelect={() => setTheme(c.id)}
-                hint={pinnedToOne ? `${preview.appearance} only` : undefined}
-                actions={
-                  <>
-                    <IconAction label={`Export ${c.name}`} onClick={() => exportTheme(preview)}>
-                      <HugeiconsIcon icon={Download01Icon} className="size-3" />
-                    </IconAction>
-                    {customIds.has(c.id) && (
-                      <IconAction label={`Delete ${c.name}`} onClick={() => void removeTheme(preview)} destructive>
-                        <HugeiconsIcon icon={TrashIcon} className="size-3" />
-                      </IconAction>
-                    )}
-                  </>
-                }
-              >
-                <ThemePreview theme={preview} />
-              </PreviewCard>
-            )
-          })}
-        </div>
+        <ThemeCssRow />
+        <ThemeCards
+          actions={preview => (
+            <>
+              <IconAction label={`Export ${preview.name}`} onClick={() => exportTheme(preview)}>
+                <Icon icon={Download01Icon} size="sm" />
+              </IconAction>
+              {customIds.has(preview.id) && (
+                <IconAction label={`Delete ${preview.name}`} onClick={() => void removeTheme(preview)} destructive>
+                  <Icon icon={TrashIcon} size="sm" />
+                </IconAction>
+              )}
+            </>
+          )}
+        />
       </DialogSection>
+    </div>
+  )
+}
+
+/** Interface scale, shared with the onboarding appearance step. */
+export function ZoomRow() {
+  const zoom = useZoom()
+  return (
+    <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
+      <div className="flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => zoomBy(-ZOOM_STEP)}
+          disabled={zoom <= ZOOM_MIN}
+          aria-label="Zoom out"
+        >
+          <Icon icon={MinusIcon} />
+        </Button>
+        <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => zoomBy(ZOOM_STEP)}
+          disabled={zoom >= ZOOM_MAX}
+          aria-label="Zoom in"
+        >
+          <Icon icon={PlusIcon} />
+        </Button>
+      </div>
+    </DialogRow>
+  )
+}
+
+/** System / Light / Dark, each painting the active theme; a theme that ships
+ *  one mode only pins the choice. */
+export function AppearanceModeCards({ showHints = true }: { showHints?: boolean }) {
+  const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+
+  const active = themeForMode(themeId, resolvedTheme, customThemes)
+  const pinned = findThemes(themeId, customThemes).length === 1 && active.appearance !== undefined
+
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {MODES.map(({ value, label, description, icon }) => (
+        <PreviewCard
+          key={value}
+          label={label}
+          selected={mode === value}
+          disabled={pinned}
+          hint={showHints ? (pinned ? 'Pinned by theme' : description) : undefined}
+          onSelect={() => setMode(value)}
+          badge={<Icon icon={icon} size="sm" className="shrink-0 text-muted-foreground" />}
+        >
+          {value === 'system' ? (
+            // Half light, half dark: the two previews share one frame.
+            <div className="relative">
+              <ThemePreview theme={themeForMode(themeId, 'light', customThemes)} />
+              <ThemePreview
+                theme={themeForMode(themeId, 'dark', customThemes)}
+                className="absolute inset-0 [clip-path:polygon(0_0,100%_0,100%_100%)]"
+              />
+            </div>
+          ) : (
+            <ThemePreview theme={themeForMode(themeId, value, customThemes)} />
+          )}
+        </PreviewCard>
+      ))}
+    </div>
+  )
+}
+
+/** Whether a theme's own CSS block may override the app's styles. */
+export function ThemeCssRow() {
+  const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
+  const setThemeCssEnabled = useThemeStore(s => s.setThemeCssEnabled)
+  return (
+    <DialogRow
+      label="Theme Extra CSS"
+      description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
+    >
+      <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />
+    </DialogRow>
+  )
+}
+
+/** Every theme as a painted card; `actions` adds the per-theme buttons that
+ *  Settings needs (export, delete) and onboarding does not. */
+export function ThemeCards({ actions }: { actions?: (theme: ThemeDefinition) => React.ReactNode }) {
+  const { resolvedTheme } = useTheme()
+  const themeId = useThemeStore(s => s.theme)
+  const customThemes = useThemeStore(s => s.customThemes)
+  const setTheme = useThemeStore(s => s.setTheme)
+
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
+      {themeChoices(customThemes).map(c => {
+        // A theme not written for the current mode still previews, in its own pinned mode.
+        const entries = findThemes(c.id, customThemes)
+        const preview = entries.find(t => (t.appearance ?? resolvedTheme) === resolvedTheme) ?? entries[0]
+        const pinnedToOne = entries.length === 1 && preview.appearance !== undefined
+        return (
+          <PreviewCard
+            key={c.id}
+            label={c.name}
+            selected={themeId === c.id}
+            onSelect={() => setTheme(c.id)}
+            hint={pinnedToOne ? `${preview.appearance} only` : undefined}
+            actions={actions?.(preview)}
+          >
+            <ThemePreview theme={preview} />
+          </PreviewCard>
+        )
+      })}
     </div>
   )
 }

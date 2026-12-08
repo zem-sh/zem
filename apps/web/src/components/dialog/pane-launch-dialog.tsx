@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MinusIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { paneRegistry, type PaneLaunchField } from '@zem-sh/pane'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { DialogSeparator } from './shared'
+import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
   return (
@@ -19,7 +14,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.max(field.min, value - 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={MinusIcon} size={14} />
+        <Icon icon={MinusIcon} size={14} />
       </button>
       <Input
         type="number"
@@ -40,7 +35,7 @@ function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchFi
         onClick={() => onChange(Math.min(field.max, value + 1))}
         className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <HugeiconsIcon icon={PlusIcon} size={14} />
+        <Icon icon={PlusIcon} size={14} />
       </button>
     </div>
   )
@@ -187,7 +182,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton className="sm:max-w-md">
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogTitle>{descriptor?.title ?? kind} — Open with parameters</DialogTitle>
 
         {!descriptor || !schema || fields.length === 0 ? (
@@ -225,7 +220,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                         onClick={() => removePreset(preset.id)}
                         className="p-1 text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
                       >
-                        <HugeiconsIcon icon={TrashIcon} size={12} />
+                        <Icon icon={TrashIcon} size={12} />
                       </button>
                     </div>
                   ))}
@@ -249,10 +244,10 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
         )}
 
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button className="flex-1" onClick={handleOpen} disabled={!descriptor || fields.length === 0}>
+          <Button className="w-32" onClick={handleOpen} disabled={!descriptor || fields.length === 0}>
             Open pane
           </Button>
         </DialogFooter>

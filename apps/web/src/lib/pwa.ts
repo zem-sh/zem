@@ -10,6 +10,7 @@
  * that arrive empty — "SyntaxError: Unexpected EOF"). A worker left over from
  * an earlier session is unregistered instead.
  */
+
 export function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return
 

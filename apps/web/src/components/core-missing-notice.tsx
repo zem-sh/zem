@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Download01Icon, RefreshCwIcon, TriangleAlertIcon } from '@hugeicons/core-free-icons'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { canManageExtensions } from '@/lib/platform'
 import { retryCorePaneSystem, installCoreExtensionAndReload } from '@/lib/pane-setup'
-import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
+import { Icon, Button } from '@zem-sh/ui'
 
 /**
  * Floating notice shown when the active server expects panes the layout
@@ -66,12 +64,12 @@ export function CoreMissingNotice() {
         <div className="mt-5 flex items-center justify-center gap-2">
           {extensionMissing && installable && (
             <Button variant="default" onClick={handleInstall} disabled={busy}>
-              <HugeiconsIcon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
+              <Icon icon={Download01Icon} className={cn('size-3.5', installing && 'animate-pulse')} />
               {installing ? 'Installing\u2026' : 'Install extension'}
             </Button>
           )}
           <Button variant={extensionMissing && installable ? 'outline' : 'default'} onClick={handleRetry} disabled={busy}>
-            <HugeiconsIcon icon={RefreshCwIcon} className={cn('size-3.5', retrying && 'animate-spin')} />
+            <Icon icon={RefreshCwIcon} className={cn('size-3.5', retrying && 'animate-spin')} />
             Retry
           </Button>
         </div>

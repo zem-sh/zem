@@ -1,20 +1,29 @@
-import { useMemo, useState, useCallback } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { useRegistrySnapshot, formatChord, formatSeq, seqEquals, seqToSpec, type Binding } from '@zem-sh/keybinding'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { useRegistrySnapshot, formatChord, type Binding } from '@zem-sh/keybinding'
 import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useToast } from '@/components/toast-provider'
+import { useRebind } from '@/lib/keybinding-rebind'
 import { useKeymapPorting } from './keymap-import'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { LeaderConfig } from './leader-config'
 import { KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
+import {
+  Icon,
+  Input,
+  Kbd,
+  KbdGroup,
+  Button,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@zem-sh/ui'
 
 interface KeybindingGroup {
   label: string
@@ -33,60 +42,26 @@ function ChordView({ binding }: { binding: Binding }) {
 
 /**
  * One rebindable row. The binding carries the *effective* sequence (default or
- * user override). Rebinding records a new chord, saving it to the keymap store,
- * which re-keys the registry live; reset drops the override back to the default.
+ * user override); `useRebind` records a new chord and saves it to the keymap
+ * store, which re-keys the registry live, or drops the override back to default.
  */
 function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: boolean }) {
-  const engine = getKeybindingEngine()
-  const showKeyCapture = useDialogStore(s => s.showKeyCapture)
-  const setBinding = useKeymapStore(s => s.setBinding)
-  const resetBinding = useKeymapStore(s => s.resetBinding)
-  const { showToast } = useToast()
-
-  const handleRebind = useCallback(async () => {
-    const recorded = await showKeyCapture({
-      label: binding.description,
-      current: binding.keys,
-    })
-    if (!recorded) return
-    const pretty = formatSeq(recorded).join('')
-    const clashes = engine.registry
-      .all()
-      .filter(b => b.id !== binding.id && b.scope === binding.scope && seqEquals(b.keys, recorded))
-      .map(b => b.description)
-    if (clashes.length > 0) {
-      showToast({
-        title: 'Keybinding conflict',
-        description: `${pretty} is already bound to "${clashes.join('", "')}".`,
-        status: 'error',
-        action: {
-          label: 'Bind anyway',
-          onClick: () => setBinding(binding.id, seqToSpec(recorded)),
-        },
-      })
-      return
-    }
-    setBinding(binding.id, seqToSpec(recorded))
-  }, [binding, engine, showKeyCapture, setBinding, showToast])
-
-  const handleReset = useCallback(() => {
-    resetBinding(binding.id)
-  }, [binding.id, resetBinding])
+  const { rebind, reset } = useRebind(binding)
 
   return (
     <div className="flex items-center justify-between py-1.5 hover:bg-muted/30 rounded-lg transition-colors group">
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon-sm" onClick={handleRebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
-          <HugeiconsIcon icon={Edit03Icon} className="size-3 text-muted-foreground hover:text-foreground" />
+        <Button variant="ghost" size="icon-sm" onClick={rebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
+          <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
         </Button>
         <div className="bg-background/40 rounded border border-border/40">
           <ChordView binding={binding} />
         </div>
         {overridden && (
 
-          <Button variant="ghost" size="icon-sm" onClick={handleReset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
-            <HugeiconsIcon icon={RotateCcwIcon} className="size-3 text-muted-foreground hover:text-foreground" />
+          <Button variant="ghost" size="icon-sm" onClick={reset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
+            <Icon icon={RotateCcwIcon} size="sm" className="text-muted-foreground hover:text-foreground" />
           </Button>
         )}
       </div>
@@ -111,6 +86,7 @@ function KeybindingGroupSection({ group, overriddenIds }: { group: KeybindingGro
 
 export function KeybindingsSettings() {
   const [search, setSearch] = useState('')
+  const filterRef = useRef<HTMLInputElement>(null)
   const engine = getKeybindingEngine()
   const { bindings, overrides, conflicts } = useRegistrySnapshot(engine.registry)
   const overriddenIds = useMemo(() => new Set(Object.keys(overrides)), [overrides])
@@ -175,35 +151,47 @@ export function KeybindingsSettings() {
     })
   }, [setProfile, showToast])
 
+  // The filter carries a ⌘F hint, so make it true. This section only mounts
+  // while the settings dialog is open on this tab, so the listener cannot
+  // steal ⌘F from the rest of the app.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f') return
+      e.preventDefault()
+      filterRef.current?.focus()
+      filterRef.current?.select()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
   const actions = (
     <div className="flex items-center gap-2">
       <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Download01Icon} className="size-3.5" /> Export
+        <Icon icon={Download01Icon} size="md" /> Export
       </Button>
       <Button variant="ghost" size="sm" onClick={importKeymap} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Upload01Icon} className="size-3.5" /> Import
+        <Icon icon={Upload01Icon} size="md" /> Import
       </Button>
       <Button variant="ghost" size="sm" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5 text-[11px]">
-        <HugeiconsIcon icon={Undo02Icon} className="size-3.5" /> Reset all
+        <Icon icon={Undo02Icon} size="md" /> Reset all
       </Button>
-      <div className="relative">
-        <Icon
-          icon={Search01Icon}
-          size="md"
-          className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
-        />
-        <input
+      <div className="w-40">
+        <Input
+          ref={filterRef}
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Filter keybindings..."
-          className="h-7 w-40 rounded-lg border border-border bg-muted/50 pl-7 pr-2 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:ring-1 focus:ring-ring focus:border-primary/50 transition-all"
+          startAddon={<Icon icon={Search01Icon} size="md" />}
+          endAddon={<Kbd>⌘F</Kbd>}
+          className="h-7 text-[11px] md:text-[11px]"
         />
       </div>
     </div>
   )
 
   return (
-    <DialogSection title="KEYBINDINGS" actions={actions} className="p-1">
+    <DialogSection title="KEYBINDINGS" firstSection actions={actions} className="p-1">
       <div className="mb-3 px-1">
         <DialogRow
           label="Keybinding Preset"

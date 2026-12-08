@@ -1,0 +1,51 @@
+[package]
+name = "zem-web"
+version = "0.0.2-alpha"
+edition = "2021"
+description = "Local host duties for the Zem clients: server detection, extension install, config, connections and server lifecycle"
+license = "MIT"
+repository = "https://github.com/zem-sh/zem"
+homepage = "https://github.com/zem-sh/zem"
+keywords = ["zem", "host", "localhost"]
+categories = ["development-tools"]
+
+[features]
+default = ["serve"]
+# The HTTP surface. Embedders that only want the library turn this off: the
+# desktop shell depends on `zem-web` with `default-features = false`, so it
+# never pulls a web server into the app.
+serve = [
+    "dep:axum",
+    "dep:clap",
+    "dep:tokio",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:native-tls",
+    "dep:tokio-native-tls",
+]
+
+[[bin]]
+name = "zem-web"
+path = "src/main.rs"
+required-features = ["serve"]
+
+[dependencies]
+dirs = "6"
+reqwest = { workspace = true, features = ["blocking"] }
+semver = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The bearer tokens this host holds for the servers it is paired with.
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+axum = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+# Raw upgrade tunnels: the server's sockets and the dev server's HMR.
+hyper = { version = "1", features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+# A tunnelled socket to an https server, for a paired remote one.
+native-tls = { version = "0.2", optional = true }
+tokio-native-tls = { version = "0.3", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

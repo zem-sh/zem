@@ -348,6 +348,13 @@ pub async fn update_pane_collections(
 
     ctx.db.set_pane_collections(id, &body.collections).await?;
     ctx.broadcast_event("collections_changed", &serde_json::json!({}));
+    // Clients group panes by the collections resolved into the cached layout
+    // snapshot and only refresh it on `pane*` events, so announce the pane as
+    // well — otherwise a pin only shows in the sidebar after a reload.
+    ctx.broadcast_event(
+        "pane_updated",
+        &serde_json::json!({ "pane_id": id, "tab_id": pane.tab_id }),
+    );
 
     Ok(StatusCode::OK)
 }

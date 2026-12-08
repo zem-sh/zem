@@ -29,10 +29,52 @@ pub use zem_addon_protocol::AddonError;
 /// build-time bundling, is what marks it as core.
 pub const CORE_ADDON_ID: &str = "sh.zem.base";
 
+/// Outcome of a [`AddonManager::reload_all`] pass over the addon directory.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct AddonReloadReport {
+    /// Addons that were already loaded and restarted from their on-disk files.
+    pub reloaded: Vec<String>,
+    /// Addons found on disk that were not loaded before.
+    pub added: Vec<String>,
+    /// Addons left running because their files did not change and their
+    /// process is healthy.
+    pub unchanged: Vec<String>,
+    /// Addons that were loaded but whose directory disappeared from disk.
+    pub removed: Vec<String>,
+    /// Directories that could not be started; the running version, if any, is
+    /// left untouched.
+    pub failed: Vec<AddonReloadFailure>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct AddonReloadFailure {
+    /// Directory the failed addon was read from.
+    pub path: String,
+    pub error: String,
+}
+
 pub struct AddonEntry {
     pub manifest: AddonManifest,
+    /// Directory the addon was loaded from. Reload compares it against the
+    /// directories currently on disk to find addons that were removed.
+    dir: PathBuf,
+    /// Fingerprint of the files the addon was started from. Reload restarts
+    /// the addon only when this no longer matches what is on disk.
+    fingerprint: Option<u64>,
     child: tokio::sync::Mutex<Option<tokio::process::Child>>,
     pub(crate) client: JsonClient,
+}
+
+impl AddonEntry {
+    /// Whether the addon's child process is still alive. A crashed or reaped
+    /// process reads as not running, which reload treats as needing a restart.
+    async fn is_running(&self) -> bool {
+        let mut child = self.child.lock().await;
+        match child.as_mut() {
+            Some(child) => matches!(child.try_wait(), Ok(None)),
+            None => false,
+        }
+    }
 }
 
 /// Load-state of the addon fleet, guarded as one unit so addons can be
@@ -57,8 +99,7 @@ pub struct AddonManager {
     state: StdMutex<AddonState>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
-    /// Runtime action state keyed by (addon_id, action_id, workspace_id).
-    /// workspace_id 0 is reserved for globally-scoped actions.
+    /// Runtime action state keyed by (addon_id, action_id).
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
     /// Addon short keys that stopped responding. Dead addons are skipped so a
     /// crashed addon degrades gracefully instead of disrupting the host.
@@ -643,6 +684,138 @@ impl AddonManager {
         );
         Ok(())
     }
+
+    /// Reconcile the running addon fleet with what is on disk, without a
+    /// server restart: restart every addon from its directory so code and
+    /// manifest changes take effect, pick up directories added by hand, and
+    /// unload addons whose directory disappeared.
+    ///
+    /// A directory that fails to start (missing binary, invalid manifest, a
+    /// version mismatch) is reported as a failure and leaves any running
+    /// version of that addon untouched, so a broken build never takes a
+    /// working addon down.
+    pub async fn reload_all(&self) -> Result<AddonReloadReport> {
+        if self.db_endpoint.is_empty() {
+            anyhow::bail!("addon manager is manifest-only and cannot spawn addons");
+        }
+        if self.addons_dir.as_os_str().is_empty() {
+            anyhow::bail!("addon manager has no addon directory");
+        }
+        if !self.addons_dir.exists() {
+            anyhow::bail!(
+                "addon directory {} does not exist",
+                self.addons_dir.display()
+            );
+        }
+
+        let loaded: HashMap<String, Arc<AddonEntry>> = {
+            let state = self.state();
+            state
+                .addons
+                .values()
+                .map(|entry| (entry.manifest.id.clone(), entry.clone()))
+                .collect()
+        };
+
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&self.addons_dir)?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.is_dir() && !is_staging_directory(path))
+            .collect();
+        dirs.sort();
+
+        let mut report = AddonReloadReport::default();
+        // Manifest ids the on-disk directories claim. A running addon whose
+        // old directory was renamed is still provided for, so it must not be
+        // unloaded after the reload.
+        let mut on_disk_ids: HashSet<String> = HashSet::new();
+        for dir in dirs {
+            let manifest = match AddonManifest::load(&dir) {
+                Ok(manifest) => manifest,
+                Err(error) => {
+                    // Keep the running process: a half-written manifest must
+                    // not take a working addon down.
+                    report.failed.push(AddonReloadFailure {
+                        path: dir.display().to_string(),
+                        error,
+                    });
+                    continue;
+                }
+            };
+            on_disk_ids.insert(manifest.id.clone());
+
+            // Restart only when the running process is unhealthy or the files
+            // it started from changed. A routine sync must not tear down
+            // unrelated addons (the core addon carries every pane).
+            if let Some(entry) = loaded.get(&manifest.id) {
+                let healthy =
+                    !self.is_dead(entry.manifest.short_key()).await && entry.is_running().await;
+                let unchanged = entry.dir == dir
+                    && entry.fingerprint.is_some()
+                    && entry.fingerprint == addon_fingerprint(&dir, &manifest)
+                    && healthy;
+                if unchanged {
+                    report.unchanged.push(manifest.id);
+                    continue;
+                }
+            }
+
+            let was_loaded = loaded.contains_key(&manifest.id);
+            match self.hot_load_addon_dir(&dir).await {
+                Ok(_) if was_loaded => report.reloaded.push(manifest.id),
+                Ok(_) => report.added.push(manifest.id),
+                Err(error) => report.failed.push(AddonReloadFailure {
+                    path: dir.display().to_string(),
+                    error: error.to_string(),
+                }),
+            }
+        }
+
+        // Unload addons that are no longer provided by any directory. A
+        // directory with an unreadable manifest keeps its running addon: the
+        // operator may be mid-edit, and the failure is already reported.
+        let mut stale: Vec<String> = {
+            let state = self.state();
+            state
+                .addons
+                .values()
+                .filter(|entry| {
+                    if on_disk_ids.contains(&entry.manifest.id) {
+                        return false;
+                    }
+                    if !entry.dir.exists() {
+                        return true;
+                    }
+                    match AddonManifest::load(&entry.dir) {
+                        // The directory now holds a different addon.
+                        Ok(manifest) => manifest.id != entry.manifest.id,
+                        // Broken on-disk copy: keep the working process.
+                        Err(_) => false,
+                    }
+                })
+                .map(|entry| entry.manifest.id.clone())
+                .collect()
+        };
+        stale.sort();
+        for id in stale {
+            match self.hot_unload_addon(&id).await {
+                Ok(()) => report.removed.push(id),
+                Err(error) => report.failed.push(AddonReloadFailure {
+                    path: self.addons_dir.display().to_string(),
+                    error: format!("failed to unload '{}': {}", id, error),
+                }),
+            }
+        }
+
+        tracing::info!(
+            reloaded = report.reloaded.len(),
+            added = report.added.len(),
+            unchanged = report.unchanged.len(),
+            removed = report.removed.len(),
+            failed = report.failed.len(),
+            "addons reloaded from disk"
+        );
+        Ok(report)
+    }
 }
 
 /// SIGTERM an addon's process group, escalating to SIGKILL after 2s. Each
@@ -782,6 +955,8 @@ async fn load_single_addon(
         return Ok(None);
     }
 
+    let fingerprint = addon_fingerprint(path, &manifest);
+
     let addon_dir = std::env::temp_dir().join("zem-addons");
     let socket_path = addon_dir.join(format!("{}.sock", short_key));
     if let Err(e) = tokio::fs::remove_file(&socket_path).await {
@@ -873,10 +1048,26 @@ async fn load_single_addon(
         short_key,
         AddonEntry {
             manifest,
+            dir: path.to_path_buf(),
+            fingerprint,
             child: tokio::sync::Mutex::new(Some(child)),
             client,
         },
     )))
+}
+
+/// Fingerprint of the files an addon is started from, so reload can tell
+/// whether the on-disk version changed since it was launched. Hashing content
+/// (rather than mtimes) also catches rebuilds that preserve timestamps.
+fn addon_fingerprint(dir: &Path, manifest: &AddonManifest) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+
+    let manifest_bytes = std::fs::read(dir.join(manifest::MANIFEST_FILE)).ok()?;
+    let binary_bytes = std::fs::read(manifest.executable_path(dir)).ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    manifest_bytes.hash(&mut hasher);
+    binary_bytes.hash(&mut hasher);
+    Some(hasher.finish())
 }
 
 fn is_staging_directory(path: &Path) -> bool {
@@ -917,23 +1108,38 @@ icon = "nerd:test"
         )
     }
 
-    fn manager_with_addon(id: &str, pane: &str) -> AddonManager {
-        let manager = AddonManager::empty();
+    fn insert_fake_addon(manager: &AddonManager, id: &str, pane: &str, dir: PathBuf) {
         let manifest: AddonManifest = toml::from_str(&test_manifest_toml(id, pane)).unwrap();
         let short_key = manifest.short_key().to_string();
         let entry = Arc::new(AddonEntry {
             manifest,
+            dir,
+            fingerprint: None,
             child: tokio::sync::Mutex::new(None),
             client: JsonClient::new("/nonexistent.sock".to_string()),
         });
-        {
-            let pane_id = format!("{}:{}", id, pane);
-            let mut state = manager.state();
-            state.pane_map.insert(pane_id.clone(), short_key.clone());
-            state.pane_icons.insert(pane_id, "nerd:test".to_string());
-            state.addons.insert(short_key, entry);
-        }
+        let pane_id = format!("{}:{}", id, pane);
+        let mut state = manager.state();
+        state.pane_map.insert(pane_id.clone(), short_key.clone());
+        state.pane_icons.insert(pane_id, "nerd:test".to_string());
+        state.addons.insert(short_key, entry);
+    }
+
+    fn manager_with_addon(id: &str, pane: &str) -> AddonManager {
+        let manager = AddonManager::empty();
+        insert_fake_addon(&manager, id, pane, PathBuf::from("/nonexistent-addon-dir"));
         manager
+    }
+
+    fn reload_manager(root: &Path) -> AddonManager {
+        AddonManager::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            root.to_path_buf(),
+            "unix:///nonexistent".to_string(),
+            "info".to_string(),
+        )
     }
 
     #[tokio::test]
@@ -1008,5 +1214,171 @@ icon = "nerd:test"
             "got: {error}"
         );
         assert!(!manager.has_pane_id("com.example.cool:coolpane"));
+    }
+
+    #[tokio::test]
+    async fn reload_unloads_addon_whose_directory_disappeared() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-removed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let manager = reload_manager(&root);
+        insert_fake_addon(&manager, "com.example.gone", "gonepane", root.join("gone"));
+
+        let report = manager.reload_all().await.unwrap();
+
+        assert_eq!(report.removed, vec!["com.example.gone"]);
+        assert!(report.reloaded.is_empty());
+        assert!(report.added.is_empty());
+        assert!(report.failed.is_empty());
+        assert!(manager.entries().is_empty());
+        assert!(!manager.has_pane_id("com.example.gone:gonepane"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reload_keeps_running_addon_when_its_manifest_is_broken() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-broken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let addon_dir = root.join("broken");
+        std::fs::create_dir_all(&addon_dir).unwrap();
+        let manager = reload_manager(&root);
+        insert_fake_addon(
+            &manager,
+            "com.example.broken",
+            "brokenpane",
+            addon_dir.clone(),
+        );
+
+        let report = manager.reload_all().await.unwrap();
+
+        assert!(report.reloaded.is_empty());
+        assert!(report.added.is_empty());
+        assert!(report.removed.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].path, addon_dir.display().to_string());
+        // The working version keeps serving; only the disk copy is broken.
+        assert!(manager.has_pane_id("com.example.broken:brokenpane"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reload_reports_new_directory_that_cannot_start() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-added-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let addon_dir = root.join("new-addon");
+        std::fs::create_dir_all(&addon_dir).unwrap();
+        std::fs::write(
+            addon_dir.join("manifest.toml"),
+            test_manifest_toml("com.example.new", "newpane"),
+        )
+        .unwrap();
+        let manager = reload_manager(&root);
+
+        let report = manager.reload_all().await.unwrap();
+
+        assert!(report.reloaded.is_empty());
+        assert!(report.added.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert!(
+            report.failed[0].error.contains("failed to start"),
+            "got: {}",
+            report.failed[0].error
+        );
+        assert!(manager.entries().is_empty());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reload_rejects_manifest_only_manager() {
+        let manager = AddonManager::empty();
+        assert!(manager.reload_all().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn reload_keeps_addon_when_its_directory_was_renamed() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-renamed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let new_dir = root.join("new-name");
+        std::fs::create_dir_all(&new_dir).unwrap();
+        std::fs::write(
+            new_dir.join("manifest.toml"),
+            test_manifest_toml("com.example.moved", "movedpane"),
+        )
+        .unwrap();
+        let manager = reload_manager(&root);
+        insert_fake_addon(
+            &manager,
+            "com.example.moved",
+            "movedpane",
+            root.join("old-name"),
+        );
+
+        let report = manager.reload_all().await.unwrap();
+
+        // The renamed directory claims the same id but cannot start (no
+        // executable); the running copy must survive so the addon is not lost.
+        assert!(report.removed.is_empty());
+        assert_eq!(report.failed.len(), 1);
+        assert!(manager.has_pane_id("com.example.moved:movedpane"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reload_unloads_addon_when_its_directory_holds_another_addon() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-replaced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("slot");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.toml"),
+            test_manifest_toml("com.example.replacement", "replacementpane"),
+        )
+        .unwrap();
+        let manager = reload_manager(&root);
+        insert_fake_addon(&manager, "com.example.old", "oldpane", dir.clone());
+
+        let report = manager.reload_all().await.unwrap();
+
+        assert_eq!(report.removed, vec!["com.example.old"]);
+        assert!(report.failed.len() == 1); // replacement has no executable
+        assert!(manager.entries().is_empty());
+        assert!(!manager.has_pane_id("com.example.old:oldpane"));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fingerprint_tracks_file_changes() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-fingerprint-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("manifest.toml"),
+            test_manifest_toml("com.example.fp", "fppane"),
+        )
+        .unwrap();
+        std::fs::write(root.join("addon"), b"v1").unwrap();
+        let manifest = AddonManifest::load(&root).unwrap();
+
+        let first = addon_fingerprint(&root, &manifest).unwrap();
+        assert_eq!(first, addon_fingerprint(&root, &manifest).unwrap());
+
+        std::fs::write(root.join("addon"), b"v2").unwrap();
+        assert_ne!(first, addon_fingerprint(&root, &manifest).unwrap());
+
+        std::fs::write(root.join("addon"), b"v1").unwrap();
+        assert_eq!(first, addon_fingerprint(&root, &manifest).unwrap());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

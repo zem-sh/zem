@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { Dialog, DialogContent, DialogFooter, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { useDialogStore } from '@/store/dialog-store'
 import { getKeybindingEngine, LEADER, updateLeader } from '@/lib/keybinding-init'
 import { useLeaderStore } from '@/store/leader-store'
 import { eventToChord, isStandaloneModifier, isLeaderChord, formatSeq, resolveLeaderConfig, type KeySeq } from '@zem-sh/keybinding'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+  Button,
+  Kbd,
+  KbdGroup,
+} from '@zem-sh/ui'
 
 /**
  * Keystroke-capture modal, mounted once in __root.tsx beside ConfirmDialog and
@@ -140,8 +147,8 @@ export function KeyCaptureDialog() {
           )}
         </KbdGroup>
         <DialogFooter>
-          <Button variant="outline" className="flex-1" onClick={handleCancel}>Cancel</Button>
-          <Button className="flex-1" disabled={recorded.length === 0} onClick={commit}>
+          <Button variant="ghost" onClick={handleCancel}>Cancel</Button>
+          <Button className="w-32" disabled={recorded.length === 0} onClick={commit}>
             Save
           </Button>
         </DialogFooter>

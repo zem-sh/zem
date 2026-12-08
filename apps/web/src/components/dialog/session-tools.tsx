@@ -1,28 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useLayoutStore } from '@/store/layout-store'
 import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
+import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from '@zem-sh/ui'
 
 interface SessionToolsDialogProps {
   open: boolean
@@ -45,11 +27,11 @@ export function SessionToolsDialog({ open, onOpenChange, tab: initialTab = 'task
           <div className="flex items-center justify-between shrink-0">
             <TabsList>
               <TabsTrigger value="tasks" className="gap-1.5">
-                <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
+                <Icon icon={PlayIcon} size="md" />
                 Tasks
               </TabsTrigger>
               <TabsTrigger value="env" className="gap-1.5">
-                <HugeiconsIcon icon={PlusIcon} className="size-3.5" />
+                <Icon icon={PlusIcon} size="md" />
                 Env Vars
               </TabsTrigger>
             </TabsList>
@@ -137,7 +119,7 @@ function TasksTab() {
                 disabled={running === task.name}
                 className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md hover:bg-accent transition-opacity"
               >
-                <HugeiconsIcon icon={PlayIcon} className="size-3.5" />
+                <Icon icon={PlayIcon} size="md" />
               </button>
             </div>
           ))}
@@ -215,7 +197,7 @@ function EnvVarsTab() {
     <div className="space-y-3 p-2">
       <div className="flex justify-end">
         <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
-          <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> Add Variable
+          <Icon icon={PlusIcon} size="md" /> Add Variable
         </Button>
       </div>
       {vars.length === 0 ? (
@@ -245,7 +227,7 @@ function EnvVarsTab() {
                     <DropdownMenu>
                       <DropdownMenuTrigger>
                         <Button variant="ghost" size="icon" className="size-6">
-                          <HugeiconsIcon icon={MoreHorizontalIcon} className="size-3" />
+                          <Icon icon={MoreHorizontalIcon} size="sm" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -263,7 +245,7 @@ function EnvVarsTab() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent showCloseButton={false} className="sm:max-w-md">
           <DialogTitle>Add Variable</DialogTitle>
           <form
             onSubmit={(e) => {
@@ -318,10 +300,10 @@ function EnvVarsTab() {
                 )}
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={!form.state.values.key.trim()}>Save</Button>
-            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!form.state.values.key.trim()}>Save</Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

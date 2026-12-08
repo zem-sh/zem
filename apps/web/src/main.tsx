@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { PaneConfirmOptions } from '@zem-sh/pane'
 import './index.css'
 import './components/dotmatrix-loader.css'
 
@@ -10,13 +11,15 @@ import { LoadingOverlay } from './components/loading-overlay'
 import { initConfig } from './lib/config'
 import { registerPanes } from './lib/pane-setup'
 import { installPaneCssGuard } from './lib/pane-css-guard'
-import { installPaneFocusTracking } from './lib/pane-focus'
+import { installPaneFocusTracking } from '@zem-sh/ui'
 import { setupConfigSync } from './lib/config-sync'
 import { registerServiceWorker } from './lib/pwa'
 import { useStatusBarStore, type SelectMode, type TerminalMode } from './store/status-bar-store'
 import { useLayoutStore } from './store/layout-store'
 import { useDialogStore } from './store/dialog-store'
-import { isTauri } from './lib/platform'
+import { isTauri, initWindowDrag } from './lib/platform'
+import { probeHost } from './lib/host'
+import { syncConnectionsFromHost } from './store/connection-store'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -35,6 +38,10 @@ if (!(window as any).__zemReactRoot) {
 
   // Makes the browser build installable; a no-op inside the Tauri window.
   registerServiceWorker()
+
+  // Route presses on `data-zem-drag-region` elements to the desktop shell's
+  // own window drag (Tauri's native one is broken on macOS 27).
+  initWindowDrag()
 
   const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
@@ -58,7 +65,7 @@ if (!(window as any).__zemReactRoot) {
   // the app stores) can show the custom confirm dialog instead of native
   // `confirm()`. Resolves true/false; fall back to `window.confirm` when the
   // bridge is absent (e.g. pane running in isolation).
-  ;(window as any).__zemConfirmDialog = (opts: { title?: string; message: string }): Promise<boolean> => {
+  ;(window as any).__zemConfirmDialog = (opts: PaneConfirmOptions): Promise<boolean> => {
     return useDialogStore.getState().showConfirm(opts)
   }
   ;(window as any).__zemTextEditDialog = (opts: { title?: string; label?: string; defaultValue: string; confirmLabel?: string }): Promise<string | null> => {
@@ -104,7 +111,14 @@ if (!(window as any).__zemReactRoot) {
   // pushed back into pane + app stores once config finishes loading.
   setupConfigSync()
 
-  initConfig().then(() => {
+  // One same-origin request says whether this page is served by `zem-web` and
+  // whether this browser is on its machine. Everything host-backed reads that
+  // answer, so it completes before config is loaded — and before the server
+  // list, which a host-owned page reads from the host rather than from storage.
+  probeHost()
+    .then(() => syncConnectionsFromHost())
+    .then(() => initConfig())
+    .then(() => {
     // Render the shell immediately. ServerLoader establishes the selected
     // server URL/UUID first, then bootstraps pane descriptors through its
     // onServerReady callback. This avoids calling /api/addon with empty auth

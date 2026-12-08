@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { PaneIcon } from '@zem-sh/pane'
 import { cn } from '@/lib/utils'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@zem-sh/ui'
 
 /**
  * Agent state persisted by the terminal addon under pane `extra.agent`.

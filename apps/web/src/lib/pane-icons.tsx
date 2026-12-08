@@ -1,9 +1,10 @@
 import React from 'react'
-import { Icon, type PaneIcon } from '@zem-sh/pane'
+import { type PaneIcon } from '@zem-sh/pane'
 import { type IconSvgElement } from '@hugeicons/react'
 import { cn } from '@/lib/utils'
 import { nerdIconMap, nerdIconCategories } from '@/lib/nerd-icons'
 import { devIconMap } from '@/lib/dev-icons'
+import { Icon } from '@zem-sh/ui'
 
 /**
  * Agent icons (`agent:<id>`), set dynamically by the terminal addon while a

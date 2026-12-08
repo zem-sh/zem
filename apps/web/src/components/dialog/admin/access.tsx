@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckIcon, CopyIcon, GlobeIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { adminApi } from '@/lib/api'
 import type {
   AccessDevice,
@@ -15,6 +11,7 @@ import { useToast } from '@/components/toast-provider'
 import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { cn } from '@/lib/utils'
+import { Icon, Button, Input } from '@zem-sh/ui'
 
 interface AccessPanelProps {
   /** How the server sees this connection: `local`, `tailnet` or `token`. */
@@ -167,7 +164,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
   return (
     <div className="space-y-2">
       {/* ── Remote access ─────────────────────────────────────────────────── */}
-      <DialogSection className="mb-2" title="REMOTE ACCESS (TAILSCALE)">
+      <DialogSection className="mb-2" title="REMOTE ACCESS (TAILSCALE)" firstSection>
         <div className="flex items-start justify-between gap-4 px-2 py-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -195,16 +192,15 @@ export function AccessPanel({ transport }: AccessPanelProps) {
               >
                 <span className="truncate">{remote.serve_url}</span>
                 {copied === 'url' ? (
-                  <HugeiconsIcon icon={CheckIcon} className="size-3 shrink-0 text-green-800 dark:text-green-400" />
+                  <Icon icon={CheckIcon} size="sm" className="shrink-0 text-green-800 dark:text-green-400" />
                 ) : (
-                  <HugeiconsIcon icon={CopyIcon} className="size-3 shrink-0 text-muted-foreground" />
+                  <Icon icon={CopyIcon} size="sm" className="shrink-0 text-muted-foreground" />
                 )}
               </button>
             )}
           </div>
           <Button
             variant={remote?.serve_url ? 'outline' : 'default'}
-            size="sm"
             onClick={() => void toggleRemote()}
             disabled={busy || !remote?.connected}
           >
@@ -223,11 +219,11 @@ export function AccessPanel({ transport }: AccessPanelProps) {
             <code className="flex-1 font-mono text-lg tracking-[0.2em] text-foreground">
               {newCode.code}
             </code>
-            <Button variant="ghost" size="icon-sm" onClick={() => copy(newCode.code, 'code')}>
+            <Button variant="ghost" size="icon" onClick={() => copy(newCode.code, 'code')}>
               {copied === 'code' ? (
-                <HugeiconsIcon icon={CheckIcon} className="size-3.5 text-green-800 dark:text-green-400" />
+                <Icon icon={CheckIcon} size="md" className="text-green-800 dark:text-green-400" />
               ) : (
-                <HugeiconsIcon icon={CopyIcon} className="size-3.5" />
+                <Icon icon={CopyIcon} size="md" />
               )}
             </Button>
           </div>
@@ -236,7 +232,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
             device, or run{' '}
             <code className="font-mono">zem connect {remote?.serve_url ?? '<address>'} --code {newCode.code}</code>
           </p>
-          <Button variant="ghost" size="sm" className="mt-2" onClick={() => setNewCode(null)}>
+          <Button variant="ghost" className="mt-2" onClick={() => setNewCode(null)}>
             Done
           </Button>
         </div>
@@ -247,8 +243,8 @@ export function AccessPanel({ transport }: AccessPanelProps) {
         className="mb-2"
         title="PAIRING CODES"
         actions={
-          <Button variant="ghost" size="sm" onClick={() => void createCode()} disabled={busy}>
-            <HugeiconsIcon icon={PlusIcon} className="size-3.5" /> New code
+          <Button variant="ghost" onClick={() => void createCode()} disabled={busy}>
+            <Icon icon={PlusIcon} size="md" /> New code
           </Button>
         }
       >
@@ -270,10 +266,10 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                 </span>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon"
                   onClick={() => void adminApi.revokePairingCode(code.id).then(load)}
                 >
-                  <HugeiconsIcon icon={TrashIcon} className="size-3" />
+                  <Icon icon={TrashIcon} size="md" />
                 </Button>
               </div>
             </div>
@@ -298,11 +294,11 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                   Requested access{identity.last_seen_at ? ` · ${identity.last_seen_at.slice(0, 16)}Z` : ''}
                 </div>
               </div>
-              <Button size="sm" variant="outline" onClick={() => void approve(identity.login)} disabled={busy}>
-                <HugeiconsIcon icon={CheckIcon} className="size-3" /> Allow
+              <Button variant="outline" onClick={() => void approve(identity.login)} disabled={busy}>
+                <Icon icon={CheckIcon} size="lg" /> Allow
               </Button>
-              <Button size="icon-xs" variant="ghost" onClick={() => void deny(identity.login)}>
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+              <Button size="icon" variant="ghost" onClick={() => void deny(identity.login)}>
+                <Icon icon={Cancel01Icon} size="md" />
               </Button>
             </div>
           </div>
@@ -319,13 +315,13 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                 </div>
               </div>
               <Button
-                size="icon-xs"
+                size="icon"
                 variant="ghost"
                 className="text-destructive"
                 onClick={() => void deny(identity.login)}
                 title="Revoke access"
               >
-                <HugeiconsIcon icon={TrashIcon} className="size-3" />
+                <Icon icon={TrashIcon} size="md" />
               </Button>
             </div>
           </div>
@@ -365,13 +361,13 @@ export function AccessPanel({ transport }: AccessPanelProps) {
                 </span>
                 {!revoked && (
                   <Button
-                    size="icon-xs"
+                    size="icon"
                     variant="ghost"
                     className="text-destructive"
                     onClick={() => void revokeDevice(device.id)}
                     title="Revoke this device"
                   >
-                    <HugeiconsIcon icon={TrashIcon} className="size-3" />
+                    <Icon icon={TrashIcon} size="md" />
                   </Button>
                 )}
               </div>

@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
-import { Button } from '@/components/ui/button'
+import { updateSession } from '@/lib/queries'
+import { cn } from '@/lib/utils'
+import { DialogSection, DialogRow } from '../shared'
 import {
+  Button,
   ColorPicker,
   ColorPickerTrigger,
   ColorPickerContent,
@@ -10,10 +13,7 @@ import {
   ColorPickerEyeDropper,
   ColorPickerFormatSelect,
   ColorPickerInput,
-} from '@/components/ui/color-picker'
-import { updateSession } from '@/lib/queries'
-import { cn } from '@/lib/utils'
-import { DialogSection, DialogRow } from '../shared'
+} from '@zem-sh/ui'
 
 const FALLBACK_COLOR = '#3b82f6'
 const TRANSPARENT = 'transparent'
@@ -122,6 +122,7 @@ export function AppearanceTab({ sessionId, currentColor, onColorChange }: Appear
   return (
     <DialogSection
       title="APPEARANCE"
+      firstSection
       description="The session color is used as the background of this session in the sidebar."
       actions={
         <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving}>

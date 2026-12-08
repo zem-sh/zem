@@ -1,17 +1,35 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, ChevronRightIcon, LockIcon, Edit03Icon, PlusIcon, SaveIcon, TrashIcon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { collectionApi, addonApi, type Collection, type CollectionRule, type AddonMeta } from '@/lib/api'
-import { DialogSection } from '../shared'
+import { Cancel01Icon, ChevronRightIcon, LockIcon, MoreHorizontalIcon, PlusIcon, SaveIcon } from '@hugeicons/core-free-icons'
+import { collectionApi, type Collection, type CollectionRule, type AddonMeta } from '@/lib/api'
+import { DialogSection, DialogSeparator } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useToast } from '@/components/toast-provider'
 import { useCollectionStore } from '@/store/collection-store'
-import { Accordion } from '@/components/accordion'
 import { cn } from '@/lib/utils'
+import {
+  Icon,
+  Switch,
+  Button,
+  Input,
+  Field,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Popover,
+  PopoverArrow,
+  PopoverContent,
+  PopoverFooter,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@zem-sh/ui'
 
 interface CollectionsPanelProps {
   addons: AddonMeta[]
@@ -22,6 +40,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
   const [collections, setCollections] = useState<Collection[]>([])
   const [loading, setLoading] = useState(true)
   const [newName, setNewName] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
@@ -48,6 +67,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
     try {
       await collectionApi.create(name)
       setNewName('')
+      setCreateOpen(false)
       await load()
       notifyChanged()
     } catch {
@@ -87,7 +107,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
   }
 
   if (loading) {
-    return <DialogSection title="COLLECTIONS" loading><div /></DialogSection>
+    return <DialogSection title="COLLECTIONS" firstSection loading><div /></DialogSection>
   }
 
   const userCollections = collections.filter(c => c.managed_by === 'user')
@@ -95,75 +115,102 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
 
   return (
     <DialogSection
+      className="mb-2"
       title="COLLECTIONS"
-      description="Create collections and auto-assign add-on panes to them with rules."
+      firstSection
+      description="Collections group panes and auto-assign them with rules."
       actions={
-        <div className="flex items-center gap-2">
-          <Input
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            placeholder="New collection name"
-            className="h-7 w-40 text-xs"
-            onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
-          />
-          <Button size="sm" className="h-7 text-xs" onClick={handleCreate} disabled={!newName.trim() || creating}>
-            {creating ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={PlusIcon} className="size-3 mr-1" />}
-            Create
-          </Button>
-        </div>
+        <Popover open={createOpen} onOpenChange={setCreateOpen}>
+          <PopoverTrigger render={<Button variant="ghost" />}>
+            <Icon icon={PlusIcon} size="md" /> Add Collection
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 p-0 gap-0">
+            <PopoverArrow />
+            <PopoverHeader>
+              <PopoverTitle>New Collection</PopoverTitle>
+            </PopoverHeader>
+            <div className="p-2">
+              <Field orientation="vertical">
+                <FieldLabel>Name</FieldLabel>
+                <Input
+                  value={newName}
+                  onChange={e => setNewName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
+                  placeholder="e.g. Web work"
+                  autoFocus
+                />
+              </Field>
+            </div>
+            <PopoverFooter>
+              <Button variant="outline" onClick={() => { setCreateOpen(false); setNewName('') }}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreate} disabled={!newName.trim() || creating}>
+                {creating ? <LoadingIndicator size="sm" /> : 'Create'}
+              </Button>
+            </PopoverFooter>
+          </PopoverContent>
+        </Popover>
       }
     >
-      <div className="space-y-1">
-        {userCollections.length === 0 && (
-          <span className="text-[10px] text-muted-foreground italic py-2 block">No user collections yet — create one to start adding rules.</span>
-        )}
-        {userCollections.map(c => (
-          <UserCollectionCard
-            key={c.id}
-            collection={c}
-            addons={addons}
-            expanded={expanded.has(c.id)}
-            onToggle={() => toggleExpanded(c.id)}
-            onToggleEnabled={() => handleToggleEnabled(c)}
-            onDelete={() => handleDelete(c)}
-            onChanged={async () => { await load(); notifyChanged() }}
-          />
-        ))}
+      {collections.length === 0 && (
+        <p className="text-xs text-muted-foreground p-2">No collections yet.</p>
+      )}
 
-        {addonCollections.length > 0 && (
-          <>
-            <div className="flex items-center gap-1.5 pt-3 pb-1">
-              <Icon icon={LockIcon} size="sm" className="text-muted-foreground" />
-              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-                Add-on managed
-              </span>
+      {userCollections.length > 0 && (
+        <div>
+          <div className="flex items-center px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+            <span className="flex-1">Name</span>
+            <span className="w-14 text-right">Rules</span>
+            <span className="w-12 text-center">On</span>
+            <span className="w-10" />
+          </div>
+          {userCollections.map((c, i) => (
+            <div key={c.id}>
+              {i > 0 && <DialogSeparator />}
+              <UserCollectionCard
+                collection={c}
+                addons={addons}
+                expanded={expanded.has(c.id)}
+                onToggle={() => toggleExpanded(c.id)}
+                onToggleEnabled={() => handleToggleEnabled(c)}
+                onDelete={() => handleDelete(c)}
+                onChanged={async () => { await load(); notifyChanged() }}
+              />
             </div>
-            {addonCollections.map(c => (
-              <div key={c.id} className="flex items-center justify-between py-1.5 px-2 rounded-md bg-muted/30">
-                <div className="flex items-center gap-2 min-w-0">
+          ))}
+        </div>
+      )}
+
+      {addonCollections.length > 0 && (
+        <div>
+          <div className="flex items-center gap-1.5 px-2 pt-2 pb-1">
+            <Icon icon={LockIcon} size="sm" className="text-muted-foreground" />
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+              Add-on managed
+            </span>
+          </div>
+          {addonCollections.map((c, i) => (
+            <div key={c.id}>
+              {i > 0 && <DialogSeparator />}
+              <div className="flex items-center gap-2 px-2 py-2">
+                <div className="flex flex-1 min-w-0 items-center gap-1.5">
                   <Icon icon={LockIcon} size="sm" className="text-muted-foreground shrink-0" />
-                  <span className="text-sm truncate">{c.name}</span>
-                  <span className="text-[10px] text-muted-foreground truncate">{c.id}</span>
+                  <span className="text-xs font-medium truncate">{c.name}</span>
+                  <span className="text-[10px] text-muted-foreground font-mono truncate opacity-60">{c.id}</span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {c.rule_count > 0 && (
-                    <span className="text-[10px] text-muted-foreground">{c.rule_count} rule{c.rule_count === 1 ? '' : 's'}</span>
-                  )}
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="sr-only peer"
-                      checked={c.enabled}
-                      onChange={() => handleToggleEnabled(c)}
-                    />
-                    <div className="w-8 h-4 bg-muted rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-background after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-full" />
-                  </label>
-                </div>
+                <span className="w-14 shrink-0 text-right text-xs text-muted-foreground">
+                  {c.rule_count > 0 ? c.rule_count : '—'}
+                </span>
+                <span className="w-12 shrink-0 flex justify-center">
+                  <Switch checked={c.enabled} onCheckedChange={() => handleToggleEnabled(c)} />
+                </span>
+                <span className="w-10 shrink-0" />
               </div>
-            ))}
-          </>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
     </DialogSection>
   )
 }
@@ -249,68 +296,60 @@ function UserCollectionCard({
   }
 
   return (
-    <div className="rounded-xl border border-border overflow-hidden">
-      <div className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-accent/50 transition-colors">
-        <div className="flex items-center gap-2 min-w-0">
+    <div>
+      <div className="flex items-center gap-2 px-2 py-2">
+        <div className="flex flex-1 min-w-0 items-center gap-1">
           <button
             onClick={onToggle}
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
+            className="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
           >
-            <HugeiconsIcon icon={ChevronRightIcon} className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')} />
-            {renaming ? (
+            <Icon icon={ChevronRightIcon} className={cn('size-3.5 shrink-0 transition-transform duration-200', expanded && 'rotate-90')} />
+            {!renaming && <span className="text-xs font-medium truncate">{collection.name}</span>}
+          </button>
+          {renaming && (
+            <>
               <Input
                 value={nameDraft}
                 onChange={e => setNameDraft(e.target.value)}
-                className="h-6 w-36 text-xs"
+                className="h-7 w-40"
                 autoFocus
                 onKeyDown={e => {
                   if (e.key === 'Enter') commitRename()
                   if (e.key === 'Escape') { setRenaming(false); setNameDraft(collection.name) }
                 }}
-                onClick={e => e.stopPropagation()}
               />
-            ) : (
-              <span className="text-sm truncate">{collection.name}</span>
-            )}
-          </button>
-          {collection.rule_count > 0 && (
-            <span className="text-[10px] text-muted-foreground">{collection.rule_count} rule{collection.rule_count === 1 ? '' : 's'}</span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {renaming ? (
-            <>
-              <Button variant="ghost" size="icon-xs" onClick={commitRename} title="Save name">
-                <HugeiconsIcon icon={SaveIcon} className="size-3" />
+              <Button variant="ghost" size="icon" onClick={commitRename} title="Save name">
+                <Icon icon={SaveIcon} size="md" />
               </Button>
-              <Button variant="ghost" size="icon-xs" onClick={() => { setRenaming(false); setNameDraft(collection.name) }} title="Cancel">
-                <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" size="icon-xs" onClick={() => setRenaming(true)} title="Rename">
-                <HugeiconsIcon icon={Edit03Icon} className="size-3" />
-              </Button>
-              <Button variant="ghost" size="icon-xs" className="text-destructive" onClick={onDelete} title="Delete">
-                <HugeiconsIcon icon={TrashIcon} className="size-3" />
+              <Button variant="ghost" size="icon" onClick={() => { setRenaming(false); setNameDraft(collection.name) }} title="Cancel">
+                <Icon icon={Cancel01Icon} size="md" />
               </Button>
             </>
           )}
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              className="sr-only peer"
-              checked={collection.enabled}
-              onChange={onToggleEnabled}
-            />
-            <div className="w-8 h-4 bg-muted rounded-full peer peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-background after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-full" />
-          </label>
         </div>
+        <span className="w-14 shrink-0 text-right text-xs text-muted-foreground">
+          {collection.rule_count > 0 ? collection.rule_count : '—'}
+        </span>
+        <span className="w-12 shrink-0 flex justify-center">
+          <Switch checked={collection.enabled} onCheckedChange={onToggleEnabled} />
+        </span>
+        <span className="w-10 shrink-0 flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger>
+              <Button variant="ghost" size="icon">
+                <Icon icon={MoreHorizontalIcon} size="md" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setRenaming(true)}>Rename</DropdownMenuItem>
+              <DropdownMenuItem onClick={onDelete} className="text-destructive">Delete</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
       </div>
 
       {expanded && (
-        <div className="border-t border-border/60 bg-secondary/40 p-2 space-y-2">
+        <div className="space-y-2 border-t border-border/60 bg-secondary/40 px-2 py-2">
           {rulesLoading && (
             <div className="flex items-center justify-center py-4">
               <LoadingIndicator size="sm" />
@@ -325,17 +364,17 @@ function UserCollectionCard({
                   </span>
                 )}
                 {rules.map((rule, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="flex items-center gap-1.5">
                     <Select
                       value={rule.addon_id}
                       onValueChange={v => updateRule(idx, { addon_id: String(v) })}
                     >
-                      <SelectTrigger className="h-7 w-36 text-xs shrink-0">
+                      <SelectTrigger className="w-36 shrink-0">
                         <SelectValue placeholder="Add-on" />
                       </SelectTrigger>
                       <SelectContent>
                         {addons.map(a => (
-                          <SelectItem key={a.id} value={a.id} className="text-xs">
+                          <SelectItem key={a.id} value={a.id}>
                             {a.name}
                           </SelectItem>
                         ))}
@@ -345,26 +384,26 @@ function UserCollectionCard({
                       value={rule.match_key}
                       onChange={e => updateRule(idx, { match_key: e.target.value })}
                       placeholder="extra.explorer.connection | cwd | name | kind | status"
-                      className="h-7 flex-1 min-w-0 text-xs font-mono"
+                      className="flex-1 min-w-0 font-mono"
                     />
                     <Input
                       value={rule.match_value}
                       onChange={e => updateRule(idx, { match_value: e.target.value })}
                       placeholder="Value (empty = any)"
-                      className="h-7 w-32 shrink-0 text-xs"
+                      className="w-40 shrink-0"
                     />
-                    <Button variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-destructive shrink-0" onClick={() => removeRule(idx)}>
-                      <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+                    <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive shrink-0" onClick={() => removeRule(idx)}>
+                      <Icon icon={Cancel01Icon} size="md" />
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="flex items-center justify-between pt-1">
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={addRule}>
-                  <HugeiconsIcon icon={PlusIcon} className="size-3 mr-1" /> Add rule
+                <Button variant="ghost" onClick={addRule}>
+                  <Icon icon={PlusIcon} size="lg" className="mr-1" /> Add rule
                 </Button>
-                <Button size="sm" className="h-7 text-xs" onClick={handleSaveRules} disabled={saving}>
-                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <HugeiconsIcon icon={SaveIcon} className="size-3 mr-1" />}
+                <Button onClick={handleSaveRules} disabled={saving}>
+                  {saving ? <LoadingIndicator size="sm" className="mr-1" /> : <Icon icon={SaveIcon} size="lg" className="mr-1" />}
                   Save rules
                 </Button>
               </div>

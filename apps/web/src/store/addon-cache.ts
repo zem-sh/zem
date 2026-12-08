@@ -12,6 +12,9 @@ export interface AddonOperationDef {
 class AddonOperationCache {
   private operations = new Map<string, AddonOperationDef[]>()
   private loaded = false
+  private loading: Promise<void> | null = null
+  /** Bumped by invalidate() so an in-flight fetch cannot commit stale results. */
+  private generation = 0
 
   async getOperationsForKind(paneKind: string): Promise<AddonOperationDef[]> {
     return this.operations.get(paneKind) ?? []
@@ -19,33 +22,53 @@ class AddonOperationCache {
 
   async loadAll(): Promise<void> {
     if (this.loaded) return
-    const metas = await addonApi.listInstalled()
-    await Promise.allSettled(metas.map(async meta => {
-      try {
-        const manifest = await addonApi.getManifest(meta.id)
-        for (const operation of manifest.operations ?? []) {
-          const definition: AddonOperationDef = {
-            name: operation.name,
-            title: operation.title || undefined,
-            kind: operation.kind === 'query' ? 'query' : 'mutation',
-            description: operation.description || '',
-            pane: operation.pane,
-            addonId: meta.id,
+    // Concurrent callers (idle prefetch plus an open palette) share one fetch
+    // instead of each pulling every addon manifest.
+    if (this.loading) return this.loading
+    const generation = this.generation
+    const pending = (async () => {
+      const metas = await addonApi.listInstalled()
+      const collected = new Map<string, AddonOperationDef[]>()
+      await Promise.allSettled(metas.map(async meta => {
+        try {
+          const manifest = await addonApi.getManifest(meta.id)
+          for (const operation of manifest.operations ?? []) {
+            const definition: AddonOperationDef = {
+              name: operation.name,
+              title: operation.title || undefined,
+              kind: operation.kind === 'query' ? 'query' : 'mutation',
+              description: operation.description || '',
+              pane: operation.pane,
+              addonId: meta.id,
+            }
+            const entries = collected.get(operation.pane) ?? []
+            entries.push(definition)
+            collected.set(operation.pane, entries)
           }
-          const entries = this.operations.get(operation.pane) ?? []
-          entries.push(definition)
-          this.operations.set(operation.pane, entries)
+        } catch {
+          // One unavailable addon must not hide operations from other addons.
         }
-      } catch {
-        // One unavailable addon must not hide operations from other addons.
-      }
-    }))
-    this.loaded = true
+      }))
+      // An invalidate() during the fetch discards this result entirely.
+      if (generation !== this.generation) return
+      this.operations = collected
+      this.loaded = true
+    })()
+    this.loading = pending
+    try {
+      await pending
+    } finally {
+      // Only clear our own flight: an invalidate() during the fetch may have
+      // already started a newer one that must not be dropped.
+      if (this.loading === pending) this.loading = null
+    }
   }
 
   invalidate(): void {
     this.operations.clear()
     this.loaded = false
+    this.loading = null
+    this.generation++
   }
 
   invalidateKind(paneKind: string): void {

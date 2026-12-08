@@ -2,7 +2,7 @@ use semver::Version;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-const MANIFEST_FILE: &str = "manifest.toml";
+pub(crate) const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
 
 pub const HOST_CAPABILITIES: &[&str] = &["notification.unfocused"];

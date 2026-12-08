@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, type Pane, getActiveColumns, getActivePanes } from '@/store/layout-store'
-import { useRegisteredPane, Icon } from '@zem-sh/pane'
+import { useRegisteredPane } from '@zem-sh/pane'
 import { resolvePaneTitle } from '@/lib/pane-title'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CornerDownLeftIcon, Search01Icon } from '@hugeicons/core-free-icons'
-import { Button } from './ui/button'
+import { Icon, Button, Kbd } from '@zem-sh/ui'
 
 export function Overview() {
   const sessions = useLayoutStore(s => s.sessions)
@@ -196,7 +195,7 @@ export function Overview() {
           aria-label="Close overview"
           className="shrink-0 text-muted-foreground"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          <Icon icon={Cancel01Icon} size="md" />
         </Button>
       </div>
 
@@ -238,11 +237,7 @@ export function Overview() {
 }
 
 function KeyHint({ k }: { k: string }) {
-  return (
-    <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-border/60 bg-muted/40 text-[10px] font-mono text-muted-foreground">
-      {k}
-    </kbd>
-  )
+  return <Kbd>{k}</Kbd>
 }
 
 function SessionColumn({

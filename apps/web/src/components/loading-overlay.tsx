@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
-import { DotmSquare17 } from '@/components/ui/dotm-square-17'
+import { DotmSquare17 } from '@/components/dotm-square-17'
 
 const MAX_RETRIES = 3
 

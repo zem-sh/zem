@@ -2,18 +2,12 @@ import { useLayoutStore, type Pane } from '@/store/layout-store'
 import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
-import { IconPicker } from '@/components/ui/icon-picker'
-import { paneRegistry, useRegisteredPanes, Icon } from '@zem-sh/pane'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-} from '@zem-sh/pane'
-import { MenuItem } from '@/components/ui/menu-item'
-import { Button } from '@/components/ui/button'
+import { Icon, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, Button } from '@zem-sh/ui'
+import { IconPicker } from '@/components/icon-picker'
+import { MenuItem } from '@/components/menu-item'
 
 export function PaneHeader({
   pane,
@@ -58,7 +52,7 @@ export function PaneHeader({
           className="cursor-grab"
           disabled={viewer}
         >
-          <HugeiconsIcon icon={GripVerticalIcon} className="size-3" />
+          <Icon icon={GripVerticalIcon} size="sm" />
         </Button>
 
         {/* Icon */}
@@ -89,12 +83,12 @@ export function PaneHeader({
             title="New Pane"
             disabled={viewer}
           >
-            <HugeiconsIcon icon={Layout2ColumnIcon} className="size-4" />
+            <Icon icon={Layout2ColumnIcon} size="lg" />
           </button>
           <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
-              <HugeiconsIcon icon={ChevronDownIcon} className="size-3" />
+              <Icon icon={ChevronDownIcon} size="sm" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
@@ -125,12 +119,12 @@ export function PaneHeader({
             title="Split Down"
             disabled={viewer}
           >
-            <HugeiconsIcon icon={Layout2RowIcon} className='size-4' />
+            <Icon icon={Layout2RowIcon} size="lg" />
           </button>
           <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
-              <HugeiconsIcon icon={ChevronDownIcon} className="size-2.5" />
+              <Icon icon={ChevronDownIcon} size="xs" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
@@ -164,7 +158,7 @@ export function PaneHeader({
           }}
           title="Close Pane"
         >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+          <Icon icon={Cancel01Icon} size="lg" />
         </Button>
       </div>
     </div>

@@ -79,8 +79,14 @@ pub async fn create_environment(
 pub async fn delete_environment(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<i32>,
-    _auth: AuthUser,
+    auth: AuthUser,
 ) -> Result<StatusCode> {
+    check_access(&auth, &Permission::Write)?;
+
+    // Sessions that had this environment active fall back to `development`
+    // once it is gone, so their resolved variables change.
+    let affected = ctx.db.session_ids_with_active_environment(id).await?;
+
     ctx.db.delete_environment(id).await?;
 
     let event_payload = serde_json::json!({ "environment_id": id });
@@ -89,9 +95,22 @@ pub async fn delete_environment(
         .await;
     ctx.broadcast_event("environment_deleted", &event_payload);
 
+    for session_id in affected {
+        let environment = ctx.db.resolve_environment_for_session(session_id).await?;
+        let payload = serde_json::json!({
+            "session_id": session_id,
+            "environment_id": null,
+            "environment": environment,
+        });
+        ctx.addon_manager
+            .fire_app_event("environment_changed", &payload)
+            .await;
+        ctx.broadcast_event("environment_changed", &payload);
+    }
+
     tracing::info!(
         environment_id = id,
-        user = %_auth.username,
+        user = %auth.username,
         "environment deleted"
     );
 

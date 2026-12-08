@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
+import { Icon } from '@zem-sh/ui'
 
 export interface SidebarSection {
   id: string
@@ -78,13 +78,11 @@ function SectionHeader({ section }: { section: SidebarSection }) {
       type="button"
       onClick={section.onToggle}
       aria-expanded={section.open}
-      className={cn(rowClass, 'max-h-8 cursor-pointer gap-1 hover:text-sidebar-foreground')}
+      className={cn(rowClass, 'max-h-8 cursor-pointer gap-1 hover:text-foreground')}
     >
       <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
         <span className="truncate">{section.label}</span>
-        <HugeiconsIcon icon={ChevronRightIcon}
-          className={cn('size-4 shrink-0 transition-transform duration-200', section.open && 'rotate-90')}
-        />
+        <Icon icon={ChevronRightIcon} className={cn('size-4 shrink-0 transition-transform duration-200', section.open && 'rotate-90')} />
       </span>
       {section.trailing}
     </button>

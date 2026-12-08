@@ -1,24 +1,33 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CalendarDaysIcon, Loading01Icon, MoreHorizontalIcon, Edit03Icon, PlayIcon, PlusIcon, TerminalIcon } from '@hugeicons/core-free-icons'
 import { DialogSection } from '../shared'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { TaskSchedule } from '@/lib/api/types'
-import { CodeEditor } from '@/components/ui/code-editor'
 import { format } from 'date-fns'
-import { Calendar } from '@/components/ui/calendar'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
+  Icon,
+  Button,
+  Input,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  CodeEditor,
+  Calendar,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
+} from '@zem-sh/ui'
 
 export interface TaskDef {
   name: string
@@ -55,7 +64,7 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (value: 
     <div className="flex min-w-0 gap-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={<Button type="button" variant="outline" className="h-7 min-w-0 flex-1 justify-start gap-2 px-2 text-xs font-normal" />}>
-          <HugeiconsIcon icon={CalendarDaysIcon} className="size-3.5 text-muted-foreground" />
+          <Icon icon={CalendarDaysIcon} size="md" className="text-muted-foreground" />
           {format(date, 'PPP')}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-auto p-0">
@@ -106,6 +115,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
     <>
       <DialogSection
         title="TASKS"
+        firstSection
         description="Bash scripts you can run for this session."
         loading={loading}
         actions={<Button onClick={openAdd} variant="outline">Add Task</Button>}
@@ -118,7 +128,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
               <p className="text-sm font-medium">No tasks yet</p>
               <p className="text-xs text-muted-foreground">Add a Bash script you can run for this session.</p>
-              <Button variant="outline" size="sm" onClick={openAdd} className="mt-1 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Task</Button>
+              <Button variant="outline" size="sm" onClick={openAdd} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Task</Button>
             </div>
           ) : tasks.map((item, idx) => (
             <div key={`${item.name}-${idx}`} className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
@@ -127,12 +137,12 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
               <span className="truncate text-xs text-muted-foreground" title={item.depends.join(', ')}>{item.depends.length ? item.depends.join(', ') : '—'}</span>
               <span className="truncate text-xs text-muted-foreground" title={scheduleLabel(item.schedule)}>{scheduleLabel(item.schedule)}</span>
               <div className="flex items-center justify-end gap-0.5">
-                <Button variant="ghost" size="icon-xs" aria-label={`Edit ${item.name}`} title="Edit task" onClick={() => openEdit(idx)}><HugeiconsIcon icon={Edit03Icon} /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`Edit ${item.name}`} title="Edit task" onClick={() => openEdit(idx)}><Icon icon={Edit03Icon} /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label={`Run ${item.name}`} title="Run task" disabled={runningTask !== null} onClick={() => void runTask(item.name)}>
-                  {runningTask === item.name ? <HugeiconsIcon icon={Loading01Icon} className="animate-spin" /> : <HugeiconsIcon icon={PlayIcon} />}
+                  {runningTask === item.name ? <Icon icon={Loading01Icon} className="animate-spin" /> : <Icon icon={PlayIcon} />}
                 </Button>
                 <DropdownMenu>
-                <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`More actions for ${item.name}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`More actions for ${item.name}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -201,7 +211,7 @@ export function TaskEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent showCloseButton={false} className="sm:max-w-3xl">
         <DialogTitle>{initialTask.name ? 'Edit Task' : 'Create Task'}</DialogTitle>
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -244,9 +254,9 @@ export function TaskEditorDialog({
             </>}
           </div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-          <DialogFooter className="sm:flex-row">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!task.name.trim() || !task.script.trim() || saving}>{saving ? 'Saving…' : initialTask.name ? 'Save' : 'Create'}</Button>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" className="w-32" disabled={!task.name.trim() || !task.script.trim() || saving}>{saving ? 'Saving…' : initialTask.name ? 'Save' : 'Create'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

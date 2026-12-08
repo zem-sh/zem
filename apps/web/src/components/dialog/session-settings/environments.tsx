@@ -1,19 +1,22 @@
 import { useState, type FormEvent } from 'react'
-import { Icon } from '@zem-sh/pane'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { CheckIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo, type Environment } from '@/lib/api'
+import { DialogSection } from '../shared'
 import {
+  Icon,
+  Button,
+  Input,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@zem-sh/pane'
-import { DialogSection } from '../shared'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldLabel } from '@/components/ui/field'
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  FieldLabel,
+} from '@zem-sh/ui'
 
 interface EnvironmentsTabProps {
   environments: Environment[]
@@ -45,6 +48,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
     <>
       <DialogSection
         title="ENVIRONMENTS"
+        firstSection
         description="Manage where your session variables are available."
         loading={loading}
         actions={<Button onClick={() => setShowForm(true)} variant="outline">Add Environment</Button>}
@@ -57,7 +61,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <p className="text-sm font-medium">No environments yet</p>
             <p className="text-xs text-muted-foreground">Create an environment to organize session variables.</p>
-            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><HugeiconsIcon icon={PlusIcon} /> Add Environment</Button>
+            <Button variant="outline" size="sm" onClick={() => setShowForm(true)} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Environment</Button>
           </div>
         ) : environments.map(env => {
           const active = env.id === activeEnvironmentId
@@ -69,7 +73,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
                                                                                                                                                             />}{active ? 'Active' : '—'}</span>
             <span className="text-[11px] text-muted-foreground">{timeAgo(env.updated_at)}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><HugeiconsIcon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {!active && <DropdownMenuItem onClick={() => onSetActive(env.id)}>Set as Active</DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">Delete</DropdownMenuItem>
@@ -85,8 +89,8 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           <form onSubmit={submit} className="space-y-3">
             <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="e.g. staging" className="font-mono" /></Field>
             <DialogFooter>
-              <Button type="button" variant="outline" className="flex-1" onClick={closeForm}>Cancel</Button>
-              <Button type="submit" className="flex-1" disabled={!name.trim()}>Create</Button>
+              <Button type="button" variant="ghost" onClick={closeForm}>Cancel</Button>
+              <Button type="submit" className="w-32" disabled={!name.trim()}>Create</Button>
             </DialogFooter>
           </form>
         </DialogContent>

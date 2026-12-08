@@ -4,40 +4,43 @@ description: Working directories with auto-resolved CWD, icons, pinning and envi
 icon: Folder
 ---
 
-A **session** is a working directory inside a workspace. Tabs — and the panes inside them — hang
+A **session** is a working directory on the server. Tabs — and the panes inside them — hang
 off sessions, and every pane's working directory resolves through its session.
 
 ## Creating a session
 
 ```bash
-# inside a workspace (workspace id from `zem workspace ls`)
-zem session create my-app --workspace 1
+# a session with no explicit CWD
+zem session create my-app
 
-# with an explicit CWD (otherwise it resolves through the workspace base directory)
-zem session create my-app --workspace 1 --cwd ~/code/my-app
+# with an explicit CWD
+zem session create my-app --cwd ~/code/my-app
+
+# with a base directory to resolve against
+zem session create my-app --base-directory ~/code
 ```
 
-Sessions can have their own base directory; the server resolves a session's CWD in order:
-**session cwd → session base directory → workspace base directory**.
+Sessions can have their own base directory; the server resolves a session's working directory in
+order: **session cwd → session temp cwd → session base directory**. If none is set, the session has
+no resolved working directory. There is no server-wide or workspace-level fallback.
 
 ## Managing sessions
 
 ```bash
 zem session ls
 zem session get <id>
-zem session update --id <id> --name new-name --icon <icon>
+zem session update <id> --name new-name
 zem session rm <id>
-zem session clone <id>
 ```
 
-Session sub-resources have their own command groups:
+Session sub-resources have their own command groups, nested under `session`:
 
 ```bash
-zem session tab --id <session-id> ls
-zem session pane --id <session-id> ls
-zem session task --id <session-id> ls
-zem session environment --id <session-id> ls
-zem session variable --id <session-id> ls
+zem session tab ls -p <session>
+zem session pane ls -p <session-id>
+zem session task ls -p <session-id>
+zem session environment ls <session>
+zem session variable ls <session>
 ```
 
 ## Environments
@@ -47,10 +50,10 @@ active at a time. Tasks run against the active environment, and variables are re
 server-side per environment:
 
 ```bash
-zem environment create <session> development
-zem environment ls <session>
-zem environment current <session>
-zem environment change <session> <environment-id>
+zem session environment create <session> development
+zem session environment ls <session>
+zem session environment current <session>
+zem session environment change <session> <environment-id>
 ```
 
 ## API
@@ -59,4 +62,7 @@ zem environment change <session> <environment-id>
 | --- | --- | --- |
 | `GET` / `POST` | `/api/session` | List / create sessions |
 | `GET` / `PUT` / `DELETE` | `/api/session/{id}` | Get / update / delete |
-| `POST` | `/api/session/{id}/clone` | Clone |
+| `POST` | `/api/session/{id}/clone` | Clone a session |
+| `GET` | `/api/session/focus` | Get the focused session |
+| `PUT` | `/api/session/{id}/focus` | Focus a session (server-wide) |
+| `PUT` | `/api/session/{id}/focused-tab` | Set a session's focused tab |

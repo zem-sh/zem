@@ -1,4 +1,3 @@
-import { useSidebar } from "@/components/ui/sidebar"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
 import { useLayoutStore } from "@/store/layout-store"
 import { togglePanePinned, type TreeSession } from '@/lib/queries'
@@ -9,6 +8,7 @@ import { resolvePaneTitle } from '@/lib/pane-title'
 import { PANE_STATUS_LABEL, paneDotColor } from './sidebar-session'
 import { SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
+import { useSidebar } from '@/components/sidebar'
 
 type PinnedPaneWithSession = CollectionPane & { sessionId: number; sessionName: string }
 

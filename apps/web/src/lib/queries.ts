@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { invalidatePaneVariables } from '@zem-sh/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, applyLayoutSnapshot } from '@/store/layout-store'
 import {
   sessionApi,
@@ -145,6 +146,34 @@ export function useEventsWatcher(serverId?: string) {
                 return
               }
 
+              // Variables and environments. Panes never see server events, so
+              // the shared pane package is told to re-resolve; panes on screen
+              // always belong to the focused server, which is the one the
+              // variable transport points at.
+              if (
+                eventType === 'variable_updated' ||
+                eventType === 'variable_deleted' ||
+                eventType === 'environment_changed' ||
+                eventType === 'environment_created' ||
+                eventType === 'environment_deleted'
+              ) {
+                if (!isFocusedServer) return
+                let sessionId: number | undefined
+                try {
+                  const payload = JSON.parse(event.payload)
+                  if (typeof payload.session_id === 'number') sessionId = payload.session_id
+                } catch { /* malformed payload: refresh every pane */ }
+                invalidatePaneVariables({ sessionId })
+                // A created or deleted environment changes the list every
+                // session picker shows, and a switch changes the session row.
+                qc.invalidateQueries({ queryKey: ['environments'] })
+                if (sessionId != null) {
+                  qc.invalidateQueries({ queryKey: queryKeys.env(sessionId) })
+                  qc.invalidateQueries({ queryKey: ['sessions'] })
+                }
+                return
+              }
+
               if (eventType.startsWith('session')) {
                 qc.invalidateQueries({ queryKey: ['sessions'] })
               }
@@ -223,6 +252,8 @@ export function useEventsWatcher(serverId?: string) {
               if (eventType === 'addon_list_changed') {
                 qc.invalidateQueries({ queryKey: ['addons'] })
                 qc.invalidateQueries({ queryKey: ['addon-manifest'] })
+                // Non-react-query consumers (command palette catalog) listen for this.
+                window.dispatchEvent(new CustomEvent('addon_list_changed', { detail: {} }))
                 // Hot-reload the pane catalog: re-sync server-declared pane
                 // kinds and load/unload pane bundles without a page reload.
                 void registerPanes()
@@ -464,6 +495,7 @@ export const queryKeys = {
   panes: (tabId: number) => ['panes', tabId] as const,
   layout: (tabId: number) => ['layout', tabId] as const,
   env: (sessionId: number) => ['env', sessionId] as const,
+  environments: (sessionId: number) => ['environments', sessionId] as const,
   tasks: (sessionId: number) => ['tasks', sessionId] as const,
   taskRuns: (sessionId: number) => ['task-runs', sessionId] as const,
   notifications: ['notifications'] as const,
@@ -779,6 +811,19 @@ export function useEnv(sessionId: number | undefined) {
     queryFn: async () => {
       const { envApi } = await import('./api')
       return envApi.list(sessionId!)
+    },
+    enabled: !!sessionId,
+    staleTime: 30_000,
+  })
+}
+
+/** A session's environments, kept current by the `environment_*` events. */
+export function useEnvironments(sessionId: number | undefined) {
+  return useQuery({
+    queryKey: queryKeys.environments(sessionId ?? 0),
+    queryFn: async () => {
+      const { environmentApi } = await import('./api')
+      return environmentApi.list(sessionId!)
     },
     enabled: !!sessionId,
     staleTime: 30_000,

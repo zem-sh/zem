@@ -1,6 +1,6 @@
 ---
 title: CLI
-description: Every Zem command — connections, server, workspaces, sessions, tasks, addons and more, with --json output.
+description: Every Zem command — connections, server, sessions, tasks, addons and more, with --json output.
 icon: Terminal
 ---
 
@@ -17,111 +17,123 @@ zem version
 ## Connection & server
 
 ```bash
-zem connection connect <address> [--code <CODE>] [-n <name>] [-f]   # pair; no code needed for a local server
 zem connection ls
-zem connection status [--connection <server>]
-zem connection delete <server>
+zem connection add -n <name> [-a <address>] [--token <token>]
+zem connection delete <connection>
+zem connection status [-s <connection>]          # default: local
+zem connection connect <address> [-c <code>] [-n <name>] [-f]   # pair; no code needed for a local server
+zem connection focus get
+zem connection focus set <name>
 
-zem server pair [--ttl <minutes>] [-N <note>] [--dir <data-dir>]   # mint a single-use code
-zem server devices [-s <server>] [--revoke <id>]           # list or revoke paired tokens
-zem server remote enable | disable | status                       # publish on the tailnet via Tailscale
-
-zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [--force]
+zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [-f]
 zem server status
 zem server stop
 zem server restart
 zem server logs [-f]
+
+zem server remote enable [--port <port>] | disable | status   # publish on the tailnet via Tailscale
+zem server pair [--ttl <minutes>] [-N <note>] [-s <server>] [--dir <data-dir>]   # mint a single-use code
+zem server devices [-s <server>] [-r <id>]        # list or revoke paired tokens
 ```
 
 Users and roles are managed through the server API (`/api/admin/users`) or Server Settings →
 Users in the app. There is no CLI for the roster: identity is assigned by the server from the
 connection, so a local `curl` is already admin, and `zem server pair` covers the one case that needed
 direct database access — getting a first code onto a server that isn't reachable over loopback.
+`zem user get` prints the identity the server has assigned to you.
 
-## Workspaces & sessions
+## Sessions
 
 ```bash
-zem workspace create <name> [--base-directory <dir>]
-zem workspace ls
-zem workspace get <id>
-zem workspace rename <id> <name>
-zem workspace set-base-directory <id> --directory <dir> [--clear]
-zem workspace lock <id>
-zem workspace unlock <id>
-zem workspace focus get [id]
-zem workspace focus set [id] --session <session> [--tab <tab-id>] [--pane <pane-id>]
-zem workspace user add <id> <user-id> <owner|editor|viewer>
-zem workspace user ls <id>
-zem workspace user rm <id> <user-id>
-
-zem session create <name> --workspace <workspace-id> [--cwd <dir>] [--base-directory <dir>]
-zem session ls
+zem session create <name> [--cwd <dir>] [--base-directory <dir>] [-c <connection>]
+zem session ls [-c <connection>]
 zem session get <id>
-zem session update --id <id> [--name <name>] [--icon <icon>]
+zem session update <id> [-n <name>] [-c <cwd>] [--base-directory <dir>]
 zem session rm <id>
-zem session clone <id>
 ```
 
-## Tabs, panes & layout
+Tabs, panes, tasks, environments and variables are nested under `session`.
+
+## Tabs
 
 ```bash
-zem tab create -p <session> -n <name> [-i <icon>]
-zem tab ls -p <session>
-zem tab update <tab-id> [-n <name>] [-i <icon>] [-p <position>] [--pinned <bool>]
-zem tab delete <tab-id>
-
-zem pane ls --session-id <session-id>   # or --tab-id <tab-id>
-zem pane create --tab-id <tab-id> --kind <kind> <name>
-zem pane get <id>
-zem pane rm <id>
+zem session tab ls -p <session>
+zem session tab create -p <session> -n <name> [-i <icon>]
+zem session tab update <tid> [-n <name>] [-i <icon>] [-p <position>] [--pinned <bool>]
+zem session tab delete <tid>
+zem session tab clone <name>
 ```
 
-## Tasks, environments & variables
+## Panes
 
 ```bash
-zem task ls --session-id <session-id>
-zem task add --session-id <session-id> --name <name> --command <cmd> [--description <desc>]
-zem task run --session-id <session-id> --name <name>
-zem task runs --session-id <session-id> --name <name>
+zem session pane ls [-p <session-id>] [-t <tab-id>]    # one of the two is required
+zem session pane create -t <tab-id> [-k <kind>] <name>  # kind defaults to sh.zem.base:terminal
+zem session pane get <id>
+zem session pane rm <id>
+```
 
-zem environment create <session> <name>
-zem environment ls <session>
-zem environment current <session>
-zem environment change <session> <environment-id>
-zem environment delete <id>
+## Tasks
 
-zem variable ls <session>
-zem variable get <session> <key>
-zem variable set <session> <key> <value> [-e <environment>]
-zem variable remove <session> <key>
-zem variable current <session>
+```bash
+zem session task ls -p <session-id>
+zem session task get -p <session-id> <name>
+zem session task add -p <session-id> <name> <script> [--description <desc>]
+zem session task update -p <session-id> <name> [--script <script>]
+zem session task rm -p <session-id> <name>
+zem session task run -p <session-id> <name>
+zem session task runs -p <session-id> <name>
+```
+
+## Environments & variables
+
+```bash
+zem session environment ls <session>
+zem session environment create <session> <name>
+zem session environment current <session>
+zem session environment change <session> <id>
+zem session environment delete <id>
+
+zem session variable ls <session> [-e <environment>]
+zem session variable get <session> <key> [-e <environment>]
+zem session variable set <session> <key> <value> [-e <environment>]
+zem session variable remove <session> <key> [-e <environment>]
+zem session variable current <session> [-e <environment>]
+```
+
+To run a command with a session's variables applied, use `zem env`. With no `--session` it picks
+the session whose base directory contains your current directory:
+
+```bash
+zem env [-s <session>] [-e <environment>] <command>...
 ```
 
 ## Addons, presets & notifications
 
 ```bash
 zem addon ls
-zem addon install <source>            # owner/repo or ./path/to/manifest.toml
-zem addon update <id>
+zem addon install <source>            # owner/repo, owner/repo@0.2.1, or a GitHub URL
+zem addon update <id>                 # or "all"
+zem addon reload                      # resync running addons with the addon directory
 zem addon uninstall <id> [--force]
 zem addon info <id>
 
-zem preset save --name <name> [--workspace <name>] [--session <name>] [--tab <name>] [--pane <name>]
+zem preset save <name> [--session <name>]... [--tab <name>]... [--pane <name>]...
 zem preset load <name-or-path>
 zem preset ls
 zem preset rm <name>
-zem preset export <name> --output <path>
+zem preset export <name> -o <path>
 zem preset import <path>
 
 zem notification ls
-zem notification push <title> <body> [--level <level>] [--silent] [--for-user <uuid>]
+zem notification push <title> <body> [-l <level>] [--silent] [--for-user <uuid>] [--action <action>]
 zem notification read <id>
 zem notification rm <id>
 ```
 
 ## Events
 
-Stream the workspace event stream from the terminal:
+Stream the server event stream from the terminal:
 
 ```bash
 zem event watch
@@ -132,6 +144,5 @@ zem event watch
 Append `-j` to any command to get machine-readable output:
 
 ```bash
-zem workspace ls -j
 zem session ls -j
 ```

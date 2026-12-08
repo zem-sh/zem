@@ -30,6 +30,9 @@ interface SettingsState {
   borderSize: number
   showPaneHeaders: boolean
   defaultPaneWidth: number
+  minPaneWidth: number
+  widthPresets: number[]
+  singlePaneFullWidth: boolean
   layoutAnimations: boolean
   tabBarMode: 'normal' | 'floating'
   statusBarMode: 'normal' | 'floating'
@@ -37,6 +40,9 @@ interface SettingsState {
   setBorderSize: (v: number) => void
   setShowPaneHeaders: (v: boolean) => void
   setDefaultPaneWidth: (v: number) => void
+  setMinPaneWidth: (v: number) => void
+  setWidthPresets: (v: number[]) => void
+  setSinglePaneFullWidth: (v: boolean) => void
   setLayoutAnimations: (v: boolean) => void
   setTabBarMode: (mode: 'normal' | 'floating') => void
   toggleTabBarMode: () => void
@@ -75,6 +81,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   borderSize: 1,
   showPaneHeaders: true,
   defaultPaneWidth: 0.5,
+  minPaneWidth: 0.2,
+  widthPresets: [0.33, 0.5, 0.66],
+  singlePaneFullWidth: false,
   layoutAnimations: true,
   tabBarMode: 'normal',
   statusBarMode: 'normal',
@@ -82,6 +91,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setBorderSize: (v) => { updateConfig('layout', 'border_size', v); set({ borderSize: v }) },
   setShowPaneHeaders: (v) => { updateConfig('layout', 'show_pane_headers', v); set({ showPaneHeaders: v }) },
   setDefaultPaneWidth: (v) => { updateConfig('layout', 'default_pane_width', v); set({ defaultPaneWidth: v }) },
+  setMinPaneWidth: (v) => { updateConfig('layout', 'min_pane_width', v); set({ minPaneWidth: v }) },
+  setWidthPresets: (v) => { updateConfig('layout', 'width_presets', v); set({ widthPresets: v }) },
+  setSinglePaneFullWidth: (v) => { updateConfig('layout', 'single_pane_full_width', v); set({ singlePaneFullWidth: v }) },
   setLayoutAnimations: (v) => { updateConfig('layout', 'layout_animations', v); set({ layoutAnimations: v }) },
   setTabBarMode: (mode) => { updateConfig('layout', 'tab_bar_mode', mode); set({ tabBarMode: mode }) },
   toggleTabBarMode: () => get().setTabBarMode(get().tabBarMode === 'normal' ? 'floating' : 'normal'),

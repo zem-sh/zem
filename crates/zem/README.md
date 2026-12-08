@@ -4,7 +4,7 @@ Headless terminal host with a plugin architecture. zem runs as a background serv
 
 ## Architecture
 
-- **Server**: Rust daemon (`zem` crate) — manages workspaces, panes, addons, and state
+- **Server**: Rust daemon (`zem` crate) — manages sessions, tabs, panes, addons, and state
 - **Protocol**: `zem-addon-protocol` — JSON-over-Unix-socket wire protocol
 - **SDK**: `zem-addon-sdk` — build addons (panes, actions, events, host services)
 - **Clients**: Desktop app (`apps/app`), Web (`apps/web`), or any custom client
@@ -20,31 +20,28 @@ Or download a release from [GitHub](https://github.com/zem-sh/zem/releases).
 ## Quickstart
 
 ```sh
-# Start the daemon
-zem serve
+# Start the daemon (defaults: 127.0.0.1:50051, data dir ~/.zem/)
+zem server start
 
-# In another terminal, connect a client (TUI)
-zem tui
+# Check on it
+zem server status
 
 # Or use the HTTP API
-curl --unix-socket /tmp/zem.sock http://localhost/v1/workspaces
+curl http://127.0.0.1:50051/api/info
 ```
 
 ## Configuration
 
-Configuration lives in `~/.zem/config.toml`:
+There is no config file for host/port — pass them to `zem server start`:
 
-```toml
-[server]
-socket = "/tmp/zem.sock"
-http_port = 0  # 0 = disabled
-
-[database]
-path = "~/.zem/zem.db"
-
-[log]
-level = "info"
+```sh
+zem server start --host 127.0.0.1 --port 50051 --dir ~/.zem
 ```
+
+The data directory (default `~/.zem/`) holds `zem.db`, `server.log`, `server.pid`,
+`server.info`, `admin.sock`, `presets/`, `shell-integration/` and the installed
+addons. The one server-side setting that is persisted there is `server.json`,
+which stores the admin `base_directory`.
 
 ## Addons
 
@@ -61,17 +58,16 @@ Build addons with [`zem-addon-sdk`](https://crates.io/crates/zem-addon-sdk).
 
 ## HTTP API
 
-When enabled, zem exposes a REST API at `http://localhost:<port>/v1/` and a WebSocket at `/v1/ws`.
+zem exposes a REST API under `/api/` and a WebSocket at `/ws`.
 
 Key endpoints:
 
-- `GET /v1/workspaces` — list workspaces
-- `POST /v1/workspaces` — create workspace
-- `GET /v1/workspaces/{id}/panes` — list panes
-- `POST /v1/workspaces/{id}/panes` — create pane
-- `GET /v1/addons` — list installed addons
-
-See [OpenAPI spec](https://github.com/zem-sh/zem/blob/main/docs/openapi.yaml) for full details.
+- `GET /api/info` — server name and version
+- `GET /api/session` / `POST /api/session` — list / create sessions
+- `GET /api/tab` / `POST /api/tab` — list / create tabs
+- `GET /api/pane` — list panes
+- `GET /api/addon` — list installed addons
+- `GET /api-docs/openapi.json` — the generated OpenAPI spec
 
 ## Development
 
@@ -83,7 +79,7 @@ cargo build --release
 cargo test
 
 # Run with debug logging
-RUST_LOG=debug cargo run -- serve
+RUST_LOG=debug cargo run -- server start --foreground
 ```
 
 ## License

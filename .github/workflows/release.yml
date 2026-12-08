@@ -1,203 +1,201 @@
 name: Release
 
-# Builds signed desktop installers for every `v*` tag and attaches them to the
-# GitHub Release for that tag. Signing secrets are required: a missing secret
-# fails the job instead of silently producing an unsigned installer.
-#
-# macOS (runs-on: macos-14, arm64):
-#   APPLE_CERTIFICATE              base64 of the Developer ID Application .p12
-#   APPLE_CERTIFICATE_PASSWORD     password of that .p12
-#   APPLE_SIGNING_IDENTITY         e.g. "Developer ID Application: Zem (TEAMID)"
-#   KEYCHAIN_PASSWORD              any random string for the temporary keychain
-#   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID   notarization credentials
-#
-# Windows (runs-on: windows-latest, x64):
-#   WINDOWS_CERTIFICATE            base64 of the code signing .pfx
-#   WINDOWS_CERTIFICATE_PASSWORD   password of that .pfx
+# Release channel: every versioned `v*` tag builds installers for all four
+# desktop targets (Windows is client-only) and attaches them to that tag's
+# GitHub Release (a prerelease when the tag has a hyphen). Nightly channel: a
+# cheap resolve job ticks every 30 minutes and cuts at most one nightly per 12
+# hours, and only when desktop-relevant files changed since the last nightly —
+# so a full four-platform build only runs when a nightly is actually due.
+# Nightlies always build the head of `dev`, whatever the default branch is;
+# scheduled workflows run from the default branch, which may lag behind.
+# The server ships separately through release-server.yml, triggered only by
+# server-relevant changes. The release is created only after every build
+# succeeds. Each target is its own job in release-desktop.yml; signing secrets
+# are optional, and missing secrets produce unsigned builds instead of failing.
 on:
   push:
     tags:
-      - "v*"
+      - "v*.*.*"
+      - "!v*-nightly.*"
+      - "!v*-preview.*"
+  schedule:
+    # Off minute zero, when GitHub scheduled jobs are busiest.
+    - cron: "8,38 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+# Nightly ticks serialize so overlapping runs cannot build the same commit
+# twice or publish out of order; running runs are never canceled. Ticks that
+# arrive while one runs are dropped except the newest, which is fine: each
+# tick rechecks the nightly gate itself before building anything.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   release:
-    name: Create release
+    name: Resolve release
+    # The repository variable PAUSE_NIGHTLY=true stops scheduled ticks only;
+    # tag pushes and manual dispatches always run.
+    if: github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true'
     runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.prepare.outputs.due }}
+      version: ${{ steps.prepare.outputs.version }}
+      ref: ${{ steps.prepare.outputs.ref }}
+      title: ${{ steps.prepare.outputs.title }}
+      prerelease: ${{ steps.prepare.outputs.prerelease }}
+      # Nightly releases are cut at the dev SHA; tag releases verify the tag.
+      target: ${{ steps.prepare.outputs.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+          # The nightly gate diffs the last nightly's commit against dev head.
+          fetch-depth: 0
 
-      - name: Create the release for this tag
+      # The release itself is created in `publish`, after every build has
+      # succeeded, so a failed build never leaves a source-code-only release.
+      - name: Resolve version and nightly gate
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          extra=""
-          if [[ "$TAG" == *-* ]]; then
-            echo "Prerelease tag detected; marking the release as a prerelease."
-            extra="--prerelease"
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; assets will be replaced."
+          set -euo pipefail
+          base="$(node -p "require('./apps/app/src-tauri/tauri.conf.json').version")"
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            release_ref="$GITHUB_REF_NAME"
+            title="$release_ref"
+            if [[ "$version" == *-* ]]; then
+              echo "Prerelease tag detected; the release will be marked as a prerelease."
+              prerelease=true
+            else
+              prerelease=false
+            fi
+            target=""
+            due=true
           else
-            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag $extra
+            # Nightly channel: one tagged prerelease per due tick, titled
+            # "Zem (Alpha) Nightly <version> (<sha>)" with generated notes.
+            # Manual dispatches skip the gate; scheduled ticks run it.
+            sha="$(git rev-parse HEAD)"
+            version="$base-nightly.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+            release_ref="v$version"
+            title="Zem (Alpha) Nightly $version (${sha:0:12})"
+            prerelease=true
+            target="$sha"
+            due=true
+
+            if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+              latest="$(gh release list --limit 100 --json tagName,publishedAt \
+                --jq '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-nightly\\."))] | sort_by(.publishedAt) | last | .tagName // empty')"
+              if [[ -z "$latest" ]]; then
+                echo "No published nightly found; a nightly is due."
+              else
+                published="$(gh release view "$latest" --json publishedAt --jq .publishedAt)"
+                age=$(( $(date +%s) - $(date -u -d "$published" +%s) ))
+                if (( age < 12 * 3600 )); then
+                  echo "Nightly $latest was published less than 12 hours ago; skipping."
+                  due=false
+                else
+                  tag_sha="$(gh api "repos/{owner}/{repo}/commits/$latest" --jq .sha)"
+                  # The desktop app compiles the workspace, so crate changes
+                  # affect the desktop build even though no server is bundled.
+                  if ! git diff --name-only "$tag_sha" "$sha" | grep -qE '^(apps/app/|apps/web/|packages/|crates/|Cargo\.|scripts/(build-app|launch-check)\.sh)'; then
+                    echo "No desktop-relevant changes since $latest; skipping."
+                    due=false
+                  fi
+                fi
+              fi
+            fi
           fi
 
-  build:
-    name: ${{ matrix.name }}
+          {
+            echo "due=$due"
+            echo "version=$version"
+            echo "ref=$release_ref"
+            echo "title=$title"
+            echo "prerelease=$prerelease"
+            echo "target=$target"
+          } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: ${{ matrix.label }}
     needs: release
-    runs-on: ${{ matrix.os }}
+    if: needs.release.outputs.due != 'false'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: macOS arm64
-            os: macos-14
-            asset: darwin-arm64
-          - name: Windows x64
-            os: windows-latest
-            asset: windows-x64
-          - name: Linux amd64
-            os: ubuntu-24.04
-            asset: linux-amd64
+          - label: macOS arm64
+            # Pinned rather than macos-latest: the latest arm64 image pool is
+            # the most contended and repeatedly failed to hand out a runner
+            # within GitHub's acquisition window.
+            runner: macos-15
+            artifact: darwin-arm64
+          - label: Windows x64
+            runner: windows-latest
+            artifact: windows-x64
+          - label: Linux amd64
+            runner: ubuntu-24.04
+            artifact: linux-amd64
+            launch_check: true
+          - label: Linux arm64
+            runner: ubuntu-24.04-arm
+            artifact: linux-arm64
+            launch_check: true
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      label: ${{ matrix.label }}
+      runner: ${{ matrix.runner }}
+      artifact: ${{ matrix.artifact }}
+      version: ${{ needs.release.outputs.version }}
+      launch_check: ${{ matrix.launch_check || false }}
+    secrets: inherit
+
+  publish:
+    name: Attach assets to the release
+    needs: [release, desktop]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Tauri system dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/download-artifact@v7
         with:
-          version: 11
+          pattern: desktop-*
+          path: assets
+          merge-multiple: true
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check macOS signing secrets
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          missing=""
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY KEYCHAIN_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            if [ -z "${!name}" ]; then
-              missing="$missing $name"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing signing secrets:$missing"
-            exit 1
-          fi
-
-      - name: Import Apple certificate
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security set-keychain-settings -lut 21600 build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
-          rm certificate.p12
-
-      - name: Build signed app
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bash scripts/build-app.sh
-
-      - name: Check Windows signing secrets
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          missing=""
-          for name in WINDOWS_CERTIFICATE WINDOWS_CERTIFICATE_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              missing="$missing $name"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing signing secrets:$missing"
-            exit 1
-          fi
-
-      - name: Import Windows certificate
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "certificate.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
-          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My `
-            -Password (ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText)
-          Add-Content -Path $env:GITHUB_ENV -Value "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)"
-
-      - name: Build signed installer
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          bash scripts/build-app.sh --config "{\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$WINDOWS_CERTIFICATE_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}"
-
-      - name: Attach installers and the server binary to the release
-        shell: bash
+      # Reached only when every desktop build succeeded (needs gates this job),
+      # so a failed build never produces a source-code-only release.
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.release.outputs.ref }}
+          RELEASE_TITLE: ${{ needs.release.outputs.title }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+          TARGET: ${{ needs.release.outputs.target }}
         run: |
-          shopt -s nullglob
-          installers=(target/release/bundle/dmg/*.dmg target/release/bundle/macos/*.dmg target/release/bundle/nsis/*.exe target/release/bundle/msi/*.msi target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm target/release/bundle/appimage/*.AppImage)
-          server=target/release/zem
-          if [ -f "$server.exe" ]; then server="$server.exe"; fi
-          if (( ${#installers[@]} == 0 )); then
-            echo "::error::No installers were produced"
-            exit 1
+          set -euo pipefail
+          if gh release view "$RELEASE_REF" >/dev/null 2>&1; then
+            echo "Release $RELEASE_REF already exists; assets will be replaced."
+          else
+            args=(--title "$RELEASE_TITLE" --generate-notes)
+            if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
+            if [[ -n "$TARGET" ]]; then args+=(--target "$TARGET"); else args+=(--verify-tag); fi
+            gh release create "$RELEASE_REF" "${args[@]}"
           fi
-          if [ ! -f "$server" ]; then
-            echo "::error::Server binary was not produced"
-            exit 1
-          fi
-          uploaded="zem-server-${{ matrix.asset }}"
-          if [[ "$server" == *.exe ]]; then uploaded="$uploaded.exe"; fi
-          cp "$server" "$uploaded"
-          gh release upload "$GITHUB_REF_NAME" "${installers[@]}" "$uploaded" --clobber
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_REF: ${{ needs.release.outputs.ref }}
+        run: gh release upload "$RELEASE_REF" assets/* --clobber

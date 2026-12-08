@@ -9,64 +9,170 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs cancel; pushes to a shared branch never cancel each other.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      web: ${{ steps.filter.outputs.web }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      windows: ${{ steps.filter.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v6
+      # Detection fails open: the step may fail, and empty outputs make every
+      # gated job run. On tag pushes the filter is skipped, so all jobs run.
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.ref_type != 'tag'
+        continue-on-error: true
+        with:
+          # Diff against the previous commit on the pushed branch. The default
+          # base is the default branch, which re-reports the whole dev→main
+          # delta on every push while main lags behind.
+          base: ${{ github.event.before }}
+          filters: |
+            rust:
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+            web:
+              - "apps/web/**"
+              - "packages/**"
+              - "pnpm-lock.yaml"
+              - "package.json"
+              - "pnpm-workspace.yaml"
+            desktop:
+              - "apps/app/**"
+              - "apps/web/**"
+              - "packages/**"
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "scripts/build-app.sh"
+              - "scripts/launch-check.sh"
+              - "apps/app/src-tauri/tauri.conf.json"
+            windows:
+              - "apps/app/**"
+              - "crates/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "apps/app/src-tauri/tauri.conf.json"
+
   rust:
     name: Rust checks
+    needs: changes
+    if: needs.changes.outputs.rust != 'false'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace --exclude Zem --locked
       - run: cargo clippy --workspace --exclude Zem --all-targets --locked -- -D clippy::correctness
+      - run: cargo test --workspace --exclude Zem --locked
 
   web:
     name: Web production build
+    needs: changes
+    if: needs.changes.outputs.web != 'false'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/setup@v1
         with:
           version: 11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+          runtime: node@22
+          cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter zem build
 
   desktop-linux:
     name: Linux desktop production build
+    needs: changes
+    # Pull requests get the full packaging + launch validation; branch pushes
+    # leave packaging to the release flow (nightlies on dev, tags on main).
+    if: github.event_name == 'pull_request' && needs.changes.outputs.desktop != 'false'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v6
+      - uses: pnpm/setup@v1
         with:
           version: 11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
+          runtime: node@22
+          cache: true
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Tauri system dependencies
+        # xdg-utils provides xdg-open, which the AppImage bundler requires and
+        # the arm64 runner image does not ship.
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install --yes --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev xdg-utils
       - run: pnpm install --frozen-lockfile
       - run: bash scripts/build-app.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: zem-linux-bundles
-          path: target/release/bundle/**
-          if-no-files-found: error
+      # A bundle can package fine and still not open; run the shipped AppImage.
+      - run: bash scripts/launch-check.sh
 
+  # Windows is client-only: the server crate is Unix-only (daemonize, libc),
+  # so the app must compile without any server code. This catches
+  # Windows-only breakage that the Linux desktop build cannot see.
+  windows-client:
+    name: Windows client compile
+    needs: changes
+    if: needs.changes.outputs.windows != 'false'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p Zem --locked
+
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Lint GitHub Actions workflows
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+
+  # Branch protection can require this single job. It fails when any other job
+  # fails, is cancelled, or was skipped without its change gate saying so.
+  check:
+    name: Check
+    if: ${{ always() }}
+    needs: [changes, rust, web, desktop-linux, windows-client, workflows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # A job may skip when its gate said it was not needed, or because it
+          # is the PR-only desktop packaging that branch pushes leave to the
+          # release flow.
+          echo "$RESULTS" | jq -e --arg event "$EVENT" '
+            .changes.outputs as $gates
+            | {"rust": "rust", "web": "web", "desktop-linux": "desktop", "windows-client": "windows"} as $job_gates
+            | all(to_entries[];
+                .key == "changes"
+                or .value.result == "success"
+                or (.value.result == "skipped"
+                    and ($gates[$job_gates[.key]] == "false"
+                         or ($event != "pull_request" and .key == "desktop-linux"))))' > /dev/null

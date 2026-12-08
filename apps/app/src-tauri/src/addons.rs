@@ -11,7 +11,6 @@ use std::time::Duration;
 use serde::Deserialize;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
-use crate::server;
 
 const MANIFEST_FILE: &str = "manifest.toml";
 const ADDON_DIR: &str = "addon";
@@ -39,7 +38,7 @@ impl AddonManifest {
 /// Manifests of the installed addons, sorted by name.
 pub fn installed() -> Vec<AddonManifest> {
     let mut addons = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(server::data_dir().join(ADDON_DIR)) {
+    if let Ok(entries) = std::fs::read_dir(zem_web::connections::data_dir().join(ADDON_DIR)) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -58,7 +57,7 @@ pub fn installed() -> Vec<AddonManifest> {
 pub async fn check_updates() -> HashMap<String, Option<String>> {
     let mut updates: HashMap<String, Option<String>> = HashMap::new();
 
-    let db_path = server::data_dir().join(DATABASE_FILE);
+    let db_path = zem_web::connections::data_dir().join(DATABASE_FILE);
     if !db_path.exists() {
         return updates;
     }

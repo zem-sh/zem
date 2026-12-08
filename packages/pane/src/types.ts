@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react'
-import type { IconSvgElement } from '@hugeicons/react'
 import type { Binding, Scope } from '@zem-sh/keybinding'
+import type { PaneIcon } from '@zem-sh/ui'
+
+export type { PaneIcon }
 
 /**
  * The current app theme, pushed down to panes by the host. Updated whenever
@@ -49,9 +51,9 @@ export interface PaneContextMenuAction {
  *
  * Two fields are stamped by the app, not the pane: the id becomes
  * `pane:<kind>:<id>` and `source` becomes `'pane'`. The `scope` defaults to
- * `'workspace'` — today every pane binding is an "open/create a pane of kind X"
- * command, which belongs to the workspace (where the pane exists), not the
- * focused pane.
+ * `'app'` — today every pane binding is an "open/create a pane of kind X"
+ * command, which belongs to the app (where the pane exists), not the focused
+ * pane.
  */
 export type PaneBinding = Omit<Binding, 'id' | 'source' | 'group'> & {
   id?: string
@@ -148,9 +150,6 @@ export type PaneLaunchField = PaneSettingsField
 export interface PaneLaunchSchema {
   fields: PaneLaunchField[]
 }
-
-/** A pane icon: Hugeicons glyph data, or a component for panes that draw their own. */
-export type PaneIcon = IconSvgElement | ComponentType<{ className?: string }>
 
 export interface PaneDescriptor {
   /**
