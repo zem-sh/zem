@@ -4,7 +4,7 @@ import { ZemIcon } from '@/components/zem-icon';
 
 export const linkItems: LinkItemType[] = [
   {
-    text: 'Api',
+    text: 'API',
     url: '/docs/api/openapi',
     icon: <Code2 />,
   },
@@ -22,14 +22,17 @@ export const linkItems: LinkItemType[] = [
   },
 ];
 
-export const logo = <ZemIcon className="size-6" />;
+export const logo = <ZemIcon className="size-6" aria-hidden />;
 
 export function baseOptions(): BaseLayoutProps {
   return {
     nav: {
+      // The nav title is the home link. Without a text node it has no
+      // accessible name, so crawlers and screen readers get an empty anchor.
       title: (
         <>
           {logo}
+          <span className="sr-only">Zem</span>
         </>
       ),
     },

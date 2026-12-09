@@ -8,7 +8,7 @@ import {
 } from 'fumadocs-ui/layouts/home/navbar';
 import Link from 'fumadocs-core/link';
 import Image from 'next/image';
-import Preview from '@/public/banner.png';
+import Preview from '@/public/nav-preview.png';
 import { Braces, Globe, LayoutGrid, Monitor, Server, Terminal } from 'lucide-react';
 import { Header } from '@/components/header';
 
@@ -21,11 +21,6 @@ export default function Layout({ children }: LayoutProps<'/'>) {
         header: Header
       }}
       links={[
-        {
-          text: 'Panes',
-          url: '/panes',
-          icon: <LayoutGrid />,
-        },
         {
           type: 'menu',
           on: 'menu',
@@ -71,7 +66,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
                   <div className="-mx-3 -mt-3">
                     <Image
                       src={Preview}
-                      alt="Preview"
+                      alt="Zem documentation preview"
                       className="rounded-t-lg object-cover"
                       style={{
                         maskImage: 'linear-gradient(to bottom,white 60%,transparent)',
@@ -121,6 +116,11 @@ export default function Layout({ children }: LayoutProps<'/'>) {
               </NavbarMenuContent>
             </NavbarMenu>
           ),
+        },
+        {
+          text: 'Panes',
+          url: '/panes',
+          icon: <LayoutGrid />,
         },
         ...linkItems,
       ]}

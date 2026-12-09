@@ -11,8 +11,11 @@ export const metadata = createMetadata({
   title: 'Download',
   description:
     'Desktop app and server builds for macOS, Linux and Windows — with SHA-256 checksums, straight from the latest GitHub release.',
+  alternates: {
+    canonical: '/download',
+  },
   openGraph: {
-    url: 'https://zem.sh/download',
+    url: '/download',
   },
 });
 

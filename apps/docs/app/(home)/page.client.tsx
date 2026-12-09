@@ -13,7 +13,7 @@ export function Hero({ install }: { install?: ReactNode }) {
     <div className="relative isolate mx-auto w-full max-w-[1400px] overflow-hidden bg-origin-border px-4 md:rounded-2xl md:px-8">
       <div className="flex flex-col">
         <p className="mt-6 text-xs font-medium text-fd-muted-foreground">
-          headless remote development server
+          headless workspace manager
         </p>
         <h1 className="mt-4 text-3xl leading-tighter font-medium xl:text-5xl">
           Customize your workspace

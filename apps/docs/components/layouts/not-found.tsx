@@ -1,5 +1,5 @@
 import Link from 'fumadocs-core/link';
-import { type ReactNode, Suspense } from 'react';
+import { type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 
@@ -10,27 +10,22 @@ export interface Suggestion {
 }
 
 export interface NotFoundProps {
-  getSuggestions: () => Promise<Suggestion[]>;
+  /** Rendered inside the dashed box — usually a suggestions list or its fallback. */
+  children: ReactNode;
 }
 
-export function NotFound(props: NotFoundProps) {
+export function NotFound({ children }: NotFoundProps) {
   return (
     <div className="flex flex-col items-center justify-center text-center gap-4 p-8 [grid-area:main]">
       <h1 className="text-4xl font-bold font-mono">Not Found</h1>
       <div className="w-full border border-fd-foreground/50 border-dashed p-4 max-w-[600px]">
-        <Suspense
-          fallback={<p className="text-sm text-fd-muted-foreground">Finding Alternatives...</p>}
-        >
-          <Alternative {...props} />
-        </Suspense>
+        {children}
       </div>
     </div>
   );
 }
 
-async function Alternative({ getSuggestions }: NotFoundProps) {
-  const suggestions = await getSuggestions();
-
+export function Alternatives({ suggestions }: { suggestions: Suggestion[] }) {
   if (suggestions.length === 0) {
     return (
       <div>
@@ -60,4 +55,8 @@ async function Alternative({ getSuggestions }: NotFoundProps) {
       </div>
     </div>
   );
+}
+
+export function AlternativesLoading() {
+  return <p className="text-sm text-fd-muted-foreground">Finding Alternatives...</p>;
 }

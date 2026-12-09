@@ -1,4 +1,11 @@
 import Link from 'fumadocs-core/link';
+import Image from 'next/image';
+import ExplorerImage from './explorer.jpg';
+import NoteImage from './note.jpg';
+import VersionControlImage from './version-control.jpg';
+import TerminalImage from './terminal.jpg';
+import StatsImage from './stats.jpg';
+import GeneralImage from './general.jpg';
 import {
   ArrowRight,
   Bookmark,
@@ -17,7 +24,7 @@ import {
 import { ServerCodeBlock } from 'fumadocs-ui/components/codeblock.rsc';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
-import { Feature, iconSize, ImageSlot, MiniFeature, SectionHeader, Spotlight } from './landing';
+import { Feature, iconSize, MiniFeature, SectionHeader, Spotlight } from './landing';
 import { Hero, Writing } from '@/app/(home)/page.client';
 import { InstallCommand } from '@/app/(home)/install-command';
 
@@ -426,42 +433,84 @@ function BasePanes() {
         <MiniFeature
           icon={<Terminal className={iconSize.terminal} />}
           title="Terminal"
-          image={<ImageSlot label="Terminal" />}
+          image={
+            <Image
+              src={TerminalImage}
+              alt="The Terminal pane — a shell prompt running ls over the zem repository root, with a status bar showing branch, working-tree state, Node and GitHub CLI versions"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:terminal"
           description="A full PTY with shell integration. It also spots coding agents and puts them in an Agents collection."
         />
         <MiniFeature
           icon={<GitBranch className={iconSize.gitBranch} />}
           title="Version control"
-          image={<ImageSlot label="Version control" />}
+          image={
+            <Image
+              src={VersionControlImage}
+              alt="The Version control pane — Git, Commits and GitHub tabs over a changed-files tree on the dev branch, with a status bar counting modified, deleted and untracked files"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:version-control"
           description="Git and GitHub in one pane: branches, changes, pull requests, issues and reviews, with status-bar actions for branch, changes and remote status."
         />
         <MiniFeature
           icon={<FolderTree className={iconSize.folderTree} />}
           title="Explorer"
-          image={<ImageSlot label="Explorer" />}
+          image={
+            <Image
+              src={ExplorerImage}
+              alt="The Explorer pane — a file tree of the zem repository with name, size, permissions and modified columns"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:explorer"
           description="Browse files on disk, over SFTP or in S3."
         />
         <MiniFeature
           icon={<FileText className={iconSize.fileText} />}
           title="Notes"
-          image={<ImageSlot label="Notes" />}
+          image={
+            <Image
+              src={NoteImage}
+              alt="The Notes pane — a markdown note with a code block, a tag and a bullet list, above a status bar showing word count, characters, reading time and backlinks"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:notes"
           description="Markdown notes kept in the database, with Vim editing and a picker for opening them."
         />
         <MiniFeature
           icon={<Gauge className={iconSize.gauge} />}
           title="Stats"
-          image={<ImageSlot label="Stats" />}
+          image={
+            <Image
+              src={StatsImage}
+              alt="The Stats pane — CPU, memory and disk, network throughput and battery panels above a sortable process list"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:stats"
           description="Live system stats, and a process list you can manage."
         />
         <MiniFeature
           icon={<Server className={iconSize.server} />}
           title="General"
-          image={<ImageSlot label="General" />}
+          image={
+            <Image
+              src={GeneralImage}
+              alt="The General pane — an empty pane showing its number"
+              className="aspect-[16/10] w-full rounded-xl object-cover"
+              sizes="(max-width: 639px) calc(100vw - 2rem), (max-width: 1151px) calc((100vw - 3.5rem) / 2), 548px"
+            />
+          }
           meta="sh.zem.base:general"
           description="A health probe, plus the time, date and current directory for the status bar."
         />

@@ -22,28 +22,38 @@ export async function getImageResponseOptions(): Promise<ImageResponseOptions> {
   return {
     width: 1200,
     height: 630,
-    format: 'webp',
+    format: 'png',
     fonts: await Promise.all([font, fontBold]),
   };
+}
+
+function ZemLogo() {
+  const dots = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      const muted = row === 1 && col !== 1;
+      dots.push(
+        <circle
+          key={`${row}-${col}`}
+          cx={0.5 + col * 1.5 + 0.5}
+          cy={0.5 + row * 1.5 + 0.5}
+          r={0.5}
+          fill={muted ? '#52525b' : '#f4f4f5'}
+        />,
+      );
+    }
+  }
+
+  return (
+    <svg width="52" height="52" viewBox="0 0 5 5" fill="none">
+      {dots}
+    </svg>
+  );
 }
 
 export function generate({ title, description }: GenerateProps) {
   const siteName = 'Zem';
   const primaryTextColor = 'rgb(240,240,240)';
-  const logo = (
-    <svg width="60" height="60" viewBox="0 0 180 180" filter="url(#logo-shadow)">
-      <circle cx="90" cy="90" r="86" fill="url(#logo-iconGradient)" />
-      <defs>
-        <filter id="logo-shadow" colorInterpolationFilters="sRGB">
-          <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="white" floodOpacity="1" />
-        </filter>
-        <linearGradient id="logo-iconGradient" gradientTransform="rotate(45)">
-          <stop offset="45%" stopColor="black" />
-          <stop offset="100%" stopColor="white" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
 
   return (
     <div
@@ -53,7 +63,9 @@ export function generate({ title, description }: GenerateProps) {
         width: '100%',
         height: '100%',
         color: 'white',
-        backgroundColor: 'rgb(10,10,10)',
+        backgroundColor: '#09090b',
+        backgroundImage:
+          'radial-gradient(circle at 88% 14%, rgba(2, 114, 227, 0.24), transparent 52%)',
         fontFamily: 'JetBrainsMono',
       }}
     >
@@ -69,37 +81,62 @@ export function generate({ title, description }: GenerateProps) {
         <span
           style={{
             fontWeight: 600,
-            fontSize: '76px',
+            fontSize: '68px',
+            lineHeight: 1.12,
+            letterSpacing: '-0.02em',
           }}
         >
           {title}
         </span>
-        <p
-          style={{
-            fontSize: '48px',
-            color: 'rgba(240,240,240,0.7)',
-          }}
-        >
-          {description}
-        </p>
+        {description && (
+          <p
+            style={{
+              fontSize: '34px',
+              lineHeight: 1.4,
+              marginTop: '24px',
+              color: 'rgba(240,240,240,0.72)',
+            }}
+          >
+            {description}
+          </p>
+        )}
         <div
           style={{
             display: 'flex',
             flexDirection: 'row',
             alignItems: 'center',
-            gap: '24px',
+            justifyContent: 'space-between',
             marginTop: 'auto',
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            paddingTop: '24px',
             color: primaryTextColor,
           }}
         >
-          {logo}
-          <span
+          <div
             style={{
-              fontSize: '46px',
-              fontWeight: 600,
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: '20px',
             }}
           >
-            {siteName}
+            <ZemLogo />
+            <span
+              style={{
+                fontSize: '40px',
+                fontWeight: 600,
+              }}
+            >
+              {siteName}
+            </span>
+          </div>
+          <span
+            style={{
+              fontSize: '24px',
+              color: '#60a5fa',
+            }}
+          >
+            zem.sh/docs
           </span>
         </div>
       </div>

@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { type ComponentProps, type FC, type ReactNode } from 'react';
 import * as Twoslash from 'fumadocs-twoslash/ui';
 import { Callout } from 'fumadocs-ui/components/callout';
 import { TypeTable } from 'fumadocs-ui/components/type-table';
 import * as Preview from '@/components/preview';
-import { createMetadata, getPageImageUrl } from '@/lib/metadata';
-import { source } from '@/lib/source';
+import { createMetadata, DEFAULT_DESCRIPTION, getPageImageUrl } from '@/lib/metadata';
+import { docsPageSchemas, JsonLd } from '@/lib/structured-data';
+import { source, type Page } from '@/lib/source';
 import { Wrapper } from '@/components/preview/wrapper';
 import { Mermaid } from '@/components/mdx/mermaid';
 import { Feedback, FeedbackText } from '@/components/feedback/client';
@@ -26,8 +28,6 @@ import {
   ViewOptionsPopover,
   DocsPageProps,
 } from 'fumadocs-ui/layouts/docs/page';
-import { NotFound } from '@/components/layouts/not-found';
-import { getSuggestions } from './suggestions';
 import { PathUtils } from 'fumadocs-core/source';
 import { OpenAPIPageLazy } from './lazy';
 
@@ -40,18 +40,31 @@ function PreviewRenderer({ preview }: { preview: string }): ReactNode {
   return null;
 }
 
+function PageSchemas({
+  page,
+  dateModified,
+}: {
+  page: Page;
+  dateModified?: Date;
+}) {
+  return docsPageSchemas(
+    source.getPageTree(),
+    {
+      url: page.url,
+      title: page.data.title,
+      description: page.data.description ?? DEFAULT_DESCRIPTION,
+    },
+    dateModified,
+  ).map((data, index) => <JsonLd key={index} data={data} />);
+}
+
 export const revalidate = false;
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
   const page = source.getPage(params.slug);
 
-  if (!page)
-    return (
-      <NotFound
-        getSuggestions={async () => (params.slug ? getSuggestions(params.slug.join(' ')) : [])}
-      />
-    );
+  if (!page) notFound();
 
   const pageProps = {
     // tableOfContent: {
@@ -62,6 +75,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   if (page.type === 'openapi') {
     return (
       <DocsPage full {...pageProps}>
+        <PageSchemas page={page} />
+
         <h1 className="text-[1.75em] font-semibold">{page.data.title}</h1>
 
         <DocsBody>
@@ -75,6 +90,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
   return (
     <DocsPage toc={toc} {...pageProps}>
+      <PageSchemas page={page} dateModified={lastModified ? new Date(lastModified) : undefined} />
+
       <h1 className="text-[1.75em] font-semibold">{page.data.title}</h1>
       <p className="text-lg text-fd-muted-foreground mb-2">{page.data.description}</p>
       <div className="flex flex-row flex-wrap gap-2 items-center border-b pb-6 mb-4">
@@ -156,24 +173,28 @@ function DocsCategory({ url }: { url: string }) {
 export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): Promise<Metadata> {
   const { slug = [] } = await props.params;
   const page = source.getPage(slug);
-  if (!page)
-    return createMetadata({
-      title: 'Not Found',
-    });
+  // Mirrors the `notFound()` in the page below. Next discards a route's
+  // metadata once `notFound()` is thrown, so this branch cannot supply
+  // metadata of its own — the 404 status is what triggers the injected noindex.
+  if (!page) notFound();
 
-  const description = page.data.description ?? 'The library for building documentation sites';
+  const description = page.data.description ?? DEFAULT_DESCRIPTION;
 
   const image = {
     url: getPageImageUrl(page).url,
     width: 1200,
     height: 630,
+    alt: page.data.title,
   };
 
   return createMetadata({
     title: page.data.title,
     description,
+    alternates: {
+      canonical: page.url,
+    },
     openGraph: {
-      url: `/docs/${page.slugs.join('/')}`,
+      url: page.url,
       images: [image],
     },
     twitter: {

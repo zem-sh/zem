@@ -6,36 +6,47 @@ export const revalidate = false;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const url = (path: string): string => new URL(path, baseUrl).toString();
-  const items = await Promise.all(
-    source.getPages().map(async (page) => {
-      if (page.type !== 'docs') return;
-      const { lastModified } = await page.data.load();
+  const seen = new Set<string>(['/', '/panes', '/download']);
+
+  const pageItems = await Promise.all(
+    source.getPages().map(async (page): Promise<MetadataRoute.Sitemap[number] | undefined> => {
+      if (seen.has(page.url)) return undefined;
+      seen.add(page.url);
+
+      if (page.type === 'docs') {
+        const { lastModified } = await page.data.load();
+        return {
+          url: url(page.url),
+          lastModified: lastModified ? new Date(lastModified) : undefined,
+          changeFrequency: 'weekly',
+          priority: page.url === '/docs' ? 0.8 : 0.7,
+        };
+      }
 
       return {
         url: url(page.url),
-        lastModified: lastModified ? new Date(lastModified) : undefined,
-        changeFrequency: 'weekly',
+        changeFrequency: 'monthly',
         priority: 0.5,
-      } as MetadataRoute.Sitemap[number];
+      };
     }),
   );
 
   return [
     {
       url: url('/'),
-      changeFrequency: 'monthly',
+      changeFrequency: 'weekly',
       priority: 1,
     },
     {
-      url: url('/download'),
+      url: url('/panes'),
       changeFrequency: 'monthly',
       priority: 0.8,
     },
     {
-      url: url('/docs'),
-      changeFrequency: 'monthly',
+      url: url('/download'),
+      changeFrequency: 'weekly',
       priority: 0.8,
     },
-    ...items.filter((v) => v !== undefined),
+    ...pageItems.filter((v): v is MetadataRoute.Sitemap[number] => v !== undefined),
   ];
 }
