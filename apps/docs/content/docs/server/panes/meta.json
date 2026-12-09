@@ -5,6 +5,7 @@
   "pages": [
     "---Addon system---",
     "index",
+    "addons",
     "---Panes---",
     "terminal",
     "version-control",

@@ -35,13 +35,29 @@ Create a pane in a fresh column to the right of a specific pane by passing `afte
 POST /api/layout/{tab_id}/pane
 
 {
-  "kind": "terminal",
+  "kind": "sh.zem.base:terminal",
   "width": 0.5,
   "after_pane_id": 12
 }
 ```
 
+`kind` is the addon-qualified pane id — `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`.
+Unqualified names are rejected.
+
 Without `after_pane_id` the new column is appended at the right of the tab.
+
+## Constraints
+
+The engine keeps panes usable rather than letting them collapse:
+
+- a pane row never gets shorter than `0.1` of its column,
+- a column stays between `0.05` and `1.0` of the tab width, and a new column starts at `0.5`,
+- resizing shifts the difference onto the adjacent column (the last one absorbs it), rather than
+  scaling the whole tab,
+- dropping a pane takes a zone — `top`, `bottom`, `left` or `right` — and `POST …/drop` rejects
+  anything else,
+- each tab names its engine with `layout_type`; an unknown engine is a `400` rather than a silent
+  fallback.
 
 ## Smart focus
 
@@ -61,7 +77,11 @@ and resize travel over a per-pane WebSocket:
 WS /ws/panes/{id}/stream
 ```
 
+The socket needs a one-time token minted for that pane: `POST /api/auth/ws-token` with
+`{"kind":"pane","resource_id":<id>}`, then `?token=<ws-token>` on the connect. A token minted for
+pane 12 cannot open pane 13, and cannot be replayed.
+
 ## Pane lifecycle
 
 Panes are owned by their addon. See the [panes & addons](/docs/server/panes) section for the full
-lifecycle — `on_create`, `subscribe_output`, `on_resize` / `on_input` and `on_destroy`.
+lifecycle — `on_create`, `subscribe_output`, `on_resize` / `write_input` and `on_destroy`.

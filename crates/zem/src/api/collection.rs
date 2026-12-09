@@ -100,6 +100,9 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
     Ok(())
 }
 
+#[utoipa::path(get, path = "/api/collection", tag = "collections",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
 pub async fn list_collections(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
@@ -132,6 +135,10 @@ pub async fn list_collections(
     }))
 }
 
+#[utoipa::path(post, path = "/api/collection", tag = "collections",
+    request_body = CreateCollectionBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn create_collection(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
@@ -165,6 +172,11 @@ pub async fn create_collection(
     }))
 }
 
+#[utoipa::path(put, path = "/api/collection/{id}", tag = "collections",
+    params(("id" = String, Path, description = "Collection id")),
+    request_body = UpdateCollectionBody,
+    responses((status = 200), (status = 403), (status = 404))
+)]
 pub async fn update_collection(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<String>,
@@ -199,6 +211,10 @@ pub async fn update_collection(
     Ok(StatusCode::OK)
 }
 
+#[utoipa::path(delete, path = "/api/collection/{id}", tag = "collections",
+    params(("id" = String, Path, description = "Collection id")),
+    responses((status = 200), (status = 403), (status = 404))
+)]
 pub async fn delete_collection(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<String>,
@@ -223,6 +239,10 @@ pub async fn delete_collection(
     Ok(StatusCode::OK)
 }
 
+#[utoipa::path(get, path = "/api/collection/{id}/rules", tag = "collections",
+    params(("id" = String, Path, description = "Collection id")),
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
 pub async fn get_rules(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<String>,
@@ -261,6 +281,11 @@ pub async fn get_rules(
     }))
 }
 
+#[utoipa::path(put, path = "/api/collection/{id}/rules", tag = "collections",
+    params(("id" = String, Path, description = "Collection id")),
+    request_body = UpdateCollectionRulesBody,
+    responses((status = 200), (status = 403), (status = 404))
+)]
 pub async fn update_rules(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(id): Path<String>,

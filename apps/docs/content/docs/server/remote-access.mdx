@@ -62,7 +62,13 @@ curl http://127.0.0.1:50051/api/admin/tailnet
 ```
 
 Anyone in your tailnet whom the ACLs let through can *attempt* to connect; only approved logins get
-in. Tagged devices send no identity headers, so pair them with a token instead.
+in.
+
+**Tagged devices are the exception, and it matters.** A tagged node sends no identity header. Since
+`serve` reaches the server over loopback, and a request without a login header is treated as the
+local owner, a tagged device that can reach the port is admitted **with owner rights** — not
+refused, not queued for approval. Pairing does not help here. If tagged devices must not have admin
+access, keep them off the port with ACLs.
 
 ### Turning it off
 

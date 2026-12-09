@@ -26,7 +26,7 @@ import { PaneImage } from '@/components/pane-image';
 | --- | --- | --- |
 | `git_branch` | `statusbar-right` | Current branch name; clicking opens a branch picker to switch |
 | `git_changes` | `statusbar-right` | Uncommitted-change count; clicking opens the version-control pane (focus existing) |
-| `git_remote_status` | `statusbar-right` | Ahead / behind vs the upstream branch |
+| `git_remote_status` | `statusbar-right` | Ahead / behind vs the upstream branch; clicking syncs |
 
 ## Queries
 
@@ -68,7 +68,7 @@ import { PaneImage } from '@/components/pane-image';
 ```bash
 curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/queries/get_status \
   -H "Content-Type: application/json" \
-  -d '{"pane_id": 12}'
+  -d '{"pane": "version-control", "pane_id": 12}'
 ```
 
 The host resolves the pane's working directory and injects `session_id` automatically, so the addon runs `git status` in the right repository.

@@ -1,6 +1,6 @@
 ---
 title: Tasks, environments & variables
-description: Named tasks with dependencies and live output, per-session environments and server-side variables.
+description: Named tasks with live output, per-session environments and server-side variables.
 icon: ListChecks
 ---
 
@@ -9,20 +9,40 @@ app.
 
 ## Tasks
 
-A **task** is a named command attached to a session. Tasks can have descriptions, dependencies,
-per-task allowed runners, output history and cancellation.
+A **task** is a named command attached to a session. Tasks can have descriptions, a list of users
+allowed to run them, output history and cancellation.
 
 ```bash
-zem task ls --session-id <session-id>
-zem task add --session-id <session-id> --name build --command "cargo build" --description "Production build"
-zem task run --session-id <session-id> --name build
-zem task runs --session-id <session-id> --name build
+zem session task ls -p <session-id>
+zem session task add -p <session-id> <name> <script> [--description <desc>]
+zem session task run -p <session-id> <name>
+zem session task runs -p <session-id> <name>
 ```
 
-- Task **output streams live** over a per-run WebSocket: `WS /ws/tasks/{id}/stream`, with exit
-  codes and cancellation pushed the same way.
-- **Dependencies** let you chain tasks; the server runs them in order.
-- **Allowed runners** restrict which runner may execute a task.
+- Task **output streams live** over `WS /ws/tasks/{run_id}/stream`. The client opens the socket and
+  sends a `run` frame (`{"kind": "run", "session_id": 1, "task_name": "build", "user_id": "…"}`),
+  then receives output followed by the final exit code. Cancelling means sending a second frame
+  with `"kind": "cancel"`.
+- **Allowed users** — `allowed_runners` is a user allow-list, not a runner list: when it is
+  non-empty the task runs only for the user UUIDs it names, and an empty list means anyone in the
+  session may run it.
+- `depends` is accepted and stored on a task, but dependencies are not executed yet.
+
+## Scheduling
+
+A task can run on its own schedule, not just when someone triggers it. The schedule is part of the
+task body and has three forms:
+
+| `type` | Fields | Meaning |
+| --- | --- | --- |
+| `manual` | — | only runs when triggered (the default) |
+| `once` | `run_at` | runs at that instant, then reverts to `manual` |
+| `interval` | `every_seconds`, `next_run_at` | repeating; interval must be 60 s – 365 days |
+
+Both timestamps are ISO 8601 with a timezone. A scheduler ticks every 10 seconds, picks up every
+task whose time has passed, and advances `next_run_at` past the present (so a server that was down
+does not fire a burst of catch-up runs). Scheduled runs are started under the same single-run guard
+as manual ones: if the task is already running, that tick is skipped.
 
 ### API
 
@@ -30,10 +50,17 @@ zem task runs --session-id <session-id> --name build
 | --- | --- | --- |
 | `GET` | `/api/task?pid=` | List tasks |
 | `POST` | `/api/task` | Create a task |
-| `POST` | `/api/task/run` | Run a task |
+| `PUT` | `/api/task` | Update a task |
+| `DELETE` | `/api/task` | Remove a task |
+| `POST` | `/api/task/run` | Run a task now |
 | `GET` | `/api/task/{name}/output` | Latest output |
 | `GET` | `/api/task/runs` | Run history |
+| `DELETE` | `/api/task/runs` | Clear run history |
 | `GET` | `/api/task/run/{run_id}` | A specific run |
+
+Starting a run needs no request body — `pid` and `name` are query parameters, and the run is
+attributed to the authenticated user. Runs are capped at eight concurrent tasks server-wide (`429`
+when the limit is hit), a task cannot run twice at once, and history keeps the most recent 50 runs.
 
 ## Environments
 
@@ -42,10 +69,10 @@ which is active at a time. Tasks run against the active environment, and variabl
 per-environment.
 
 ```bash
-zem environment create <session> development
-zem environment ls <session>
-zem environment current <session>
-zem environment change <session> <environment-id>
+zem session environment create <session> development
+zem session environment ls <session>
+zem session environment current <session>
+zem session environment change <session> <environment-id>
 ```
 
 ### API
@@ -63,19 +90,22 @@ special `[[SESSION_NAME]]` and `[[CWD]]` keys:
 
 ```bash
 # set a variable for the active environment
-zem variable set <session> DATABASE_URL postgres://localhost/db
+zem session variable set <session> DATABASE_URL postgres://localhost/db
 
 # resolve it in a task command
-zem task add --session-id <session-id> --name migrate --command "migrate [[DATABASE_URL]]"
+zem session task add -p <session-id> migrate "migrate [[DATABASE_URL]]"
 ```
 
 Variables can be scoped per environment with `-e <environment>`.
 
+`[[CWD]]` is the session's resolved directory — its `cwd`, else its `temp_cwd`. It deliberately
+does not fall back to `base_directory`, even though the task's own process does.
+
 ```bash
-zem variable ls <session>
-zem variable get <session> DATABASE_URL
-zem variable remove <session> DATABASE_URL
-zem variable current <session>
+zem session variable ls <session>
+zem session variable get <session> DATABASE_URL
+zem session variable remove <session> DATABASE_URL
+zem session variable current <session>
 ```
 
 ### API

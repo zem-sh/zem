@@ -1,0 +1,76 @@
+/*
+ * Zem's default palette, mapped onto the fumadocs tokens docs is built on.
+ *
+ * Source of truth: `default` in apps/web/src/lib/theme.ts (PALETTES) — the
+ * values below are copied verbatim from it, so keep the two in sync when that
+ * palette changes. Imported after fumadocs' own color sheet so it wins the
+ * cascade. The one deliberate exception is `--color-fd-secondary`, noted at its
+ * declaration.
+ *
+ * Only tokens zem actually defines are overridden; semantic extras
+ * (info/warning/success, diff colors) stay on the fumadocs defaults.
+ */
+
+:root {
+  /* --background / --foreground */
+  --color-fd-background: hsl(217.9deg 20.3% 96.7%);
+  --color-fd-foreground: hsl(300deg 0% 3.9%);
+  /* --card */
+  --color-fd-card: hsl(0deg 0% 97.5%);
+  --color-fd-card-foreground: hsl(300deg 0% 3.9%);
+  /* --popover */
+  --color-fd-popover: hsl(0deg 0% 100%);
+  --color-fd-popover-foreground: hsl(300deg 0% 3.9%);
+  /* --primary */
+  --color-fd-primary: hsl(210, 99%, 45%);
+  --color-fd-primary-foreground: hsl(213.8deg 96.5% 96.8%);
+  /*
+   * Secondary surface. zem's `--secondary` is app chrome (dark 4%, near
+   * black), which is not what fumadocs means by a secondary surface — so this
+   * takes zem's own `secondary` theme key, which is `--muted`
+   * (apps/web/src/lib/theme.ts THEME_TOKENS).
+   */
+  --color-fd-secondary: hsl(315deg 0% 93.4%);
+  --color-fd-secondary-foreground: hsl(240deg 6% 10%);
+  /* --muted */
+  --color-fd-muted: hsl(315deg 0% 93.4%);
+  --color-fd-muted-foreground: hsl(300deg 0% 41.2%);
+  /* --accent */
+  --color-fd-accent: hsl(300deg 0% 96.1%);
+  --color-fd-accent-foreground: hsl(330deg 0% 9.1%);
+  /* --border / --ring / --destructive */
+  --color-fd-border: hsl(0deg 0% 92.5%);
+  --color-fd-ring: hsl(300deg 0% 63%);
+  --color-fd-error: hsl(351.7deg 100% 40.5%);
+}
+
+.dark {
+  --color-fd-background: hsl(0, 0%, 0%);
+  --color-fd-foreground: hsl(0deg 0% 100%);
+  --color-fd-card: hsl(0, 0%, 7%);
+  --color-fd-card-foreground: hsl(0deg 0% 98%);
+  --color-fd-popover: hsl(0, 0%, 5.49%);
+  --color-fd-popover-foreground: hsl(0deg 0% 98%);
+  --color-fd-primary: hsl(210, 99%, 45%);
+  --color-fd-primary-foreground: hsl(213.8deg 96.5% 96.8%);
+  --color-fd-secondary: hsl(300deg 0% 14.1%);
+  --color-fd-secondary-foreground: hsl(0deg 0% 98%);
+  --color-fd-muted: hsl(300deg 0% 14.1%);
+  --color-fd-muted-foreground: hsl(240deg 0% 60.8%);
+  --color-fd-accent: hsl(300deg 0% 14.9%);
+  --color-fd-accent-foreground: hsl(270deg 0% 60.7%);
+  --color-fd-border: hsl(0, 0.5%, 13.43%);
+  --color-fd-ring: hsl(300deg 0% 45.2%);
+  --color-fd-error: hsl(358.8deg 100% 69.8%);
+}
+
+/*
+ * fumadocs' neutral sheet re-narrows these three on the sidebar in dark mode
+ * (`.dark #nd-sidebar`), which out-specifies the `.dark` block above. Repeat
+ * the palette at the same specificity so the sidebar matches the rest.
+ */
+.dark #nd-sidebar {
+  --color-fd-muted: hsl(300deg 0% 14.1%);
+  --color-fd-secondary: hsl(300deg 0% 14.1%);
+  --color-fd-muted-foreground: hsl(240deg 0% 60.8%);
+}

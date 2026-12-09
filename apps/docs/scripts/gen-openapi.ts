@@ -22,18 +22,21 @@ const token = process.env.ZEM_SPEC_TOKEN;
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   addons: 'Install, configure and drive server-side addons.',
-  admin: 'Administration — users, log levels and server info.',
+  admin: 'Administration — users, tokens, pairing, database and remote access.',
+  auth: 'Pairing, logout, whoami and WebSocket tokens.',
+  client: 'Client focus and activity reporting.',
+  collections: 'Pane groups and membership rules.',
   environments: 'Per-session environment management.',
+  info: 'Pre-auth server discovery.',
   layout: 'Tiling layout engine — panes, columns, focus and drag-and-drop.',
-  notifications: 'Server-pushed notifications, workspace- or user-scoped.',
+  notifications: 'Server-pushed notifications, scoped by type or user.',
   panes: 'Pane lifecycle, metadata and collections.',
-  presets: 'Shareable TOML presets for workspaces, sessions, tabs and panes.',
+  presets: 'Shareable TOML presets for sessions, tabs and panes.',
   sessions: 'Sessions and their working directories.',
   tabs: 'Named tab layouts within a session.',
-  tasks: 'Named tasks with environments and variables.',
-  user: 'Current user info and focus tracking.',
+  tasks: 'Named tasks, run history and live output.',
+  user: "The caller's own record.",
   variables: 'Server-side variables and resolution.',
-  workspaces: 'Multi-user shared workspaces.',
 };
 
 async function main() {

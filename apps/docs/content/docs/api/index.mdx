@@ -4,9 +4,12 @@ description: REST + WebSocket, auth, events and the OpenAPI reference.
 icon: Braces
 ---
 
-Zem exposes everything through a REST + WebSocket API. The complete, interactive reference is
-available at [/docs/api/openapi](/docs/api/openapi) — generated from the same spec every server
-serves at `/api-docs/openapi.json`.
+Zem exposes everything through a REST + WebSocket API. The interactive reference is available at
+[/docs/api/openapi](/docs/api/openapi), built from the spec every server serves at
+`/api-docs/openapi.json`. Every REST route is annotated in the Rust handlers, so the spec is
+generated rather than curated; regenerate it with `node ./scripts/gen-openapi.ts` against a running
+server, or without one via `ZEM_OPENAPI_OUT=… cargo test -p zem --lib write_openapi_snapshot
+-- --ignored`. WebSocket endpoints are listed below — OpenAPI has no operation for them.
 
 ## Base URL
 
@@ -32,7 +35,7 @@ Ask a server what it thinks you are:
 
 ```bash
 curl http://127.0.0.1:50051/api/auth/whoami
-# {"data":{"username":"local","role":"admin","transport":"local","revocable":false}}
+# {"data":{"uuid":"…","username":"local","role":"admin","transport":"local","revocable":false}}
 ```
 
 - **Local** — a request from `127.0.0.1` acts as the server's owner. There is nothing to configure,
@@ -52,11 +55,12 @@ curl http://127.0.0.1:50051/api/auth/whoami
   revocable token:
 
   ```bash
-  zem server pair                                 # prints ABCDE-FGHIJ, valid 10 minutes
+  zem server pair                                 # prints a single-use code, valid 10 minutes
   curl -X POST https://host.tailnet.ts.net/api/auth/pair \
        -H 'Content-Type: application/json' \
-       -d '{"code":"ABCDE-FGHIJ","label":"laptop"}'
-  # {"data":{"token":"zem_…","username":"local","role":"admin"}}
+       -d '{"code":"ABCDE-FGHJK","label":"laptop"}'
+  # {"data":{"token":"zem_…","user_uuid":"…","username":"local","role":"admin",
+  #          "server_version":"0.1.0"}}
 
   curl -H "Authorization: Bearer zem_…" https://host.tailnet.ts.net/api/session
   ```
@@ -83,7 +87,19 @@ be one of the app's own. Extra names go in `ZEM_ALLOWED_HOSTS` and `ZEM_ALLOWED_
 
 ## Permissions
 
-Server roles: `admin` / `user` / `read_only`. Every endpoint enforces server-side permissions.
+Server roles: `admin`, `user` and `read_only`. Permissions are checked server-side, per route, at
+three levels:
+
+| Role | Read | Write | Manage |
+| --- | --- | --- | --- |
+| `admin` | yes | yes | yes |
+| `user` | yes | yes | no |
+| `read_only` | yes | no | no |
+
+Every route requires an authenticated identity first; the only public ones are `GET /api/info`
+(client bootstrap) and `POST /api/auth/pair` (the pairing code is the credential). On top of the
+role check, some writes are admin-only regardless of role: creating, loading and deleting presets,
+installing or reloading addons, changing addon settings, and creating collections.
 
 ## WebSocket endpoints
 
@@ -92,6 +108,10 @@ Server roles: `admin` / `user` / `read_only`. Every endpoint enforces server-sid
 | `WS /ws/events` | Server-wide event stream — mutations, presence, focus, notifications |
 | `WS /ws/panes/{id}/stream` | Per-pane stream — raw binary input/output frames + resize |
 | `WS /ws/tasks/{id}/stream` | Live task output, exit codes and cancellation |
+| `WS /api/admin/ws/logs` | Live server log stream (admin) |
+
+Each needs a one-time token from `POST /api/auth/ws-token`, with `kind` set to `events`, `pane`,
+`task` or `admin` and `resource_id` naming the pane or run where it applies.
 
 ## Resource groups
 
@@ -108,18 +128,26 @@ Server roles: `admin` / `user` / `read_only`. Every endpoint enforces server-sid
 | addons | `/api/addon*` | Addon install, settings, queries and mutations |
 | presets | `/api/preset*` | TOML presets |
 | notifications | `/api/notification*` | Server-pushed notifications |
-| user | `/api/user*` | Current user info and focus |
-| admin | `/api/admin*` | Users, log levels |
-| auth | `/api/auth*` | WebSocket tokens |
+| user | `/api/user*` | The caller's own record |
+| client | `/api/client*` | Client focus and activity reporting |
+| admin | `/api/admin*` | Users, tokens, pairing codes, log level, database, remote access, live logs |
+| auth | `/api/auth*` | Pairing, logout, whoami, WebSocket tokens |
+| info | `/api/info` | Pre-auth server discovery |
 
 ## Response shape
 
-All REST responses follow the same envelope:
+REST responses are wrapped in a single `data` key:
 
 ```json
 {
   "data": { }
 }
+```
+
+The one exception is `POST /api/auth/ws-token`, which returns the credential unwrapped:
+
+```json
+{ "token": "…" }
 ```
 
 Errors carry a status code and an error body. See the [OpenAPI reference](/docs/api/openapi) for

@@ -1,20 +1,8 @@
-import { AlbumIcon, Code2, LayoutTemplate } from 'lucide-react';
+import { Code2 } from 'lucide-react';
 import type { BaseLayoutProps, LinkItemType } from 'fumadocs-ui/layouts/shared';
 import { ZemIcon } from '@/components/zem-icon';
 
 export const linkItems: LinkItemType[] = [
-  {
-    icon: <AlbumIcon />,
-    text: 'Blog',
-    url: '/blog',
-    active: 'nested-url',
-  },
-  {
-    text: 'Gallery',
-    url: '/gallery',
-    icon: <LayoutTemplate />,
-    active: 'url',
-  },
   {
     text: 'Api',
     url: '/docs/api/openapi',

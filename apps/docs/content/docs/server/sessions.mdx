@@ -46,8 +46,9 @@ zem session variable ls <session>
 ## Environments
 
 Sessions define named environments — `development`, `staging`, `production` — one of which is
-active at a time. Tasks run against the active environment, and variables are resolved
-server-side per environment:
+active at a time. A new session starts with a `development` environment, and if none is explicitly
+active the server resolves variables against `development`. Tasks run against the active
+environment, and variables are resolved server-side per environment:
 
 ```bash
 zem session environment create <session> development

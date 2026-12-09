@@ -36,14 +36,14 @@ import { PaneImage } from '@/components/pane-image';
 | `save_note` | Create / update a note |
 | `delete_note` | Delete a note |
 | `rename_note` | Rename a note |
-| `save_state` | Persist the open note (`noteId` / `noteName`) into `extra`, drive the dynamic title and collection membership |
+| `save_state` | Persist the open note into `extra.notes` (`noteId` / `noteName`), drive the dynamic title and collection membership |
 
 ### Example — save a note
 
 ```bash
 curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/mutations/save_note \
   -H "Content-Type: application/json" \
-  -d '{"pane_id": 8, "params": "{\"storage\": \"database\", \"noteId\": \"abc\", \"name\": \"Ideas\", \"content\": \"# Ideas\\n\\n- ship it\"}"}'
+  -d '{"pane": "notes", "pane_id": 8, "params": "{\"storage\": \"database\", \"noteId\": \"abc\", \"name\": \"Ideas\", \"content\": \"# Ideas\\n\\n- ship it\"}"}'
 ```
 
 ## Action

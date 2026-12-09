@@ -20,17 +20,6 @@ export function createMetadata(override: Metadata): Metadata {
     //   images: '/banner.png',
     //   ...override.twitter,
     // },
-    alternates: {
-      types: {
-        'application/rss+xml': [
-          {
-            title: 'Zem Blog',
-            url: 'https://zem.sh/blog/rss.xml',
-          },
-        ],
-      },
-      ...override.alternates,
-    },
   };
 }
 

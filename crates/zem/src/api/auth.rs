@@ -34,7 +34,7 @@ pub fn router() -> Router<()> {
 /// Deliberately narrow: enough for the UI to say "this is a zem server, here is
 /// how to get onto it", and nothing about the workspace contents or who is in
 /// it. Reachable without a credential, so it must never include user data.
-#[utoipa::path(get, path = "/api/info", tag = "auth",
+#[utoipa::path(get, path = "/api/info", tag = "info",
     responses((status = 200, body = ApiResponse<serde_json::Value>))
 )]
 pub async fn server_info(Extension(ctx): Extension<Arc<AppContext>>) -> Json<ApiResponse<serde_json::Value>> {

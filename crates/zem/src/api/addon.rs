@@ -133,6 +133,10 @@ pub async fn reload_addons(
     }))
 }
 
+#[utoipa::path(get, path = "/api/addon/{addon_id}/manifest", tag = "addons",
+    params(("addon_id" = String, Path, description = "Addon id")),
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
 pub async fn get_addon_manifest(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
@@ -201,6 +205,10 @@ pub async fn get_addon_manifest(
     Ok(Json(ApiResponse { data: result }))
 }
 
+#[utoipa::path(get, path = "/api/addon/{addon_id}/actions", tag = "addons",
+    params(("addon_id" = String, Path, description = "Addon id")),
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
 pub async fn get_addon_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
@@ -235,6 +243,13 @@ pub async fn get_addon_actions(
     }))
 }
 
+#[utoipa::path(get, path = "/api/addon/{addon_id}/actions/{action_id}", tag = "addons",
+    params(
+        ("addon_id" = String, Path, description = "Addon id"),
+        ("action_id" = String, Path, description = "Action id"),
+    ),
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 404))
+)]
 pub async fn get_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
@@ -267,6 +282,14 @@ pub async fn get_addon_action(
     Ok(Json(ApiResponse { data: action_json }))
 }
 
+#[utoipa::path(post, path = "/api/addon/{addon_id}/actions/{action_id}/execute", tag = "addons",
+    params(
+        ("addon_id" = String, Path, description = "Addon id"),
+        ("action_id" = String, Path, description = "Action id"),
+    ),
+    request_body = ExecuteAddonActionBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403), (status = 404))
+)]
 pub async fn execute_addon_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
@@ -379,6 +402,9 @@ pub async fn execute_addon_action(
     }
 }
 
+#[utoipa::path(get, path = "/api/addon/actions", tag = "addons",
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
 pub async fn get_all_actions(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
@@ -942,6 +968,9 @@ pub async fn update_addon(
 
 // ─── Action Positions ──────────────────────────────────────────────
 
+#[utoipa::path(get, path = "/api/addon/actions/positions", tag = "addons",
+    responses((status = 200, body = ApiResponse<Vec<ActionGroup>>))
+)]
 pub async fn get_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<Vec<ActionGroup>>>> {
@@ -1074,6 +1103,10 @@ pub async fn get_global_positions(
     Ok(Json(ApiResponse { data: result }))
 }
 
+#[utoipa::path(put, path = "/api/addon/actions/positions", tag = "addons",
+    request_body = UpdateActionPositionsBody,
+    responses((status = 200))
+)]
 pub async fn update_global_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
     Json(body): Json<UpdateActionPositionsBody>,
@@ -1116,6 +1149,9 @@ pub async fn update_global_positions(
     Ok(axum::http::StatusCode::OK)
 }
 
+#[utoipa::path(get, path = "/api/addon/actions/positions/effective", tag = "addons",
+    responses((status = 200, body = ApiResponse<Vec<EffectiveActionGroup>>))
+)]
 pub async fn get_effective_positions(
     Extension(ctx): Extension<Arc<AppContext>>,
 ) -> Result<Json<ApiResponse<Vec<EffectiveActionGroup>>>> {

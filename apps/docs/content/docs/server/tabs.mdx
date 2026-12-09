@@ -11,12 +11,12 @@ columns and focus inside one tab are independent from every other tab in the ses
 
 ```bash
 # the server auto-creates the first tab of a new session
-zem tab create -p <session> -n "dev"
-zem tab ls -p <session>
+zem session tab create -p <session> -n "dev"
+zem session tab ls -p <session>
 
 # rename / delete
-zem tab update <tab-id> -n "main" --pinned true
-zem tab delete <tab-id>
+zem session tab update <tab-id> -n "main" --pinned true
+zem session tab delete <tab-id>
 ```
 
 ## What a tab owns
@@ -24,8 +24,8 @@ zem tab delete <tab-id>
 - **Layout** — the tiling engine state: columns, ordered panes, focus. See the
   [layout](/docs/server/layout) section.
 - **Panes** — every pane in the tab, with its kind and `extra` state.
-- **Pin state** — tabs can be pinned so they survive layout churn and appear first in the tab
-  bar.
+- **Pin state** — tabs can be pinned. The flag is stored and returned by the API, but it does not
+  reorder the tab bar: tabs render in `position` order.
 
 ## API
 
@@ -34,4 +34,5 @@ zem tab delete <tab-id>
 | `GET` / `POST` | `/api/tab` | List (per session) / create |
 | `PUT` / `DELETE` | `/api/tab/{id}` | Update / delete |
 | `POST` | `/api/tab/{id}/clone` | Clone |
+| `PUT` | `/api/tab/{id}/focused-pane` | Set the tab's focused pane |
 | `GET` | `/api/layout/{tab_id}` | The tab's layout snapshot |

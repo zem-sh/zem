@@ -1,6 +1,6 @@
 ---
 title: Zem Desktop
-description: The native Tauri desktop app for macOS, Windows and Linux.
+description: The native Tauri desktop app for macOS (Apple silicon) and Linux.
 icon: Monitor
 ---
 
@@ -11,15 +11,25 @@ native app with its own window.
 ## Getting the app
 
 Download the latest release for your platform from the
-[GitHub releases page](https://github.com/zem-sh/zem/releases). The app talks to a server over
-the same API as everything else, so it works against a local server, a server on your LAN, or a
-remote one you've added as a connection.
+[GitHub releases page](https://github.com/zem-sh/zem/releases). Builds are published for macOS
+(Apple silicon only) and Linux (amd64 and arm64); there is no Windows build. The app talks to a
+server over the same API as everything else, so it works against a local server, a server on your
+LAN, or a remote one you've added as a connection.
 
 ## The same headless server
 
-The desktop app doesn't bundle the server — it connects to one. Run `zem server start` on your
-machine (or a remote box) and point the app at it. Because all state lives server-side, you can
-switch between the desktop app, the browser and the CLI without losing anything.
+The desktop app doesn't bundle the server — it connects to one, and it embeds the same
+[`zem-web` host](/docs/web/zem-web) the browser client uses. If a `zem` server is already running
+on this machine the app adopts it at startup; otherwise the tray controls it:
+
+- **Start / Stop / Restart Server**, with the current state shown in the menu.
+- **Open Base Directory**, **Open `server.json`** and **Open `server.log`**.
+- **Add-ons** — install, update and remove addons from a submenu (the app also polls for addon
+  updates every 15 minutes).
+- **Launch at login**, plus **Show Zem** and **Quit Zem**.
+
+Because all state lives server-side, you can switch between the desktop app, the browser and the
+CLI without losing anything.
 
 ## Native window, same client
 

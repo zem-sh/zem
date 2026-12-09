@@ -59,6 +59,7 @@ pub use trust::{AccessPolicy, Transport};
         task::list_task_runs,
         task::clear_task_runs,
         task::get_task_run,
+        task::get_task_output,
         task::remove_task,
         tab::list_tabs,
         tab::create_tab,
@@ -71,6 +72,10 @@ pub use trust::{AccessPolicy, Transport};
         pane::update_pane,
         pane::delete_pane,
         pane::clone_pane,
+        pane::get_pane_extra,
+        pane::get_pane_status,
+        pane::get_pane_collections,
+        pane::update_pane_collections,
         layout::get_layout,
         layout::create_pane,
         layout::split_pane,
@@ -92,16 +97,30 @@ pub use trust::{AccessPolicy, Transport};
         notification::list_notifications,
         notification::push_notification,
         notification::mark_notification_read,
+        notification::mark_all_notifications_read,
         notification::remove_notification,
         user::get_user_info,
         addon::list_addons,
         addon::reload_addons,
+        addon::install_addon,
+        addon::get_addon,
+        addon::uninstall_addon,
+        addon::update_addon,
+        addon::get_addon_manifest,
+        addon::get_addon_actions,
+        addon::get_addon_action,
+        addon::execute_addon_action,
+        addon::get_all_actions,
+        addon::get_global_positions,
+        addon::update_global_positions,
+        addon::get_effective_positions,
         addon::execute_addon_query,
         addon::execute_addon_mutation,
         addon::update_action,
         addon::get_addon_settings,
         addon::update_addon_settings,
         preset::list_presets,
+        preset::create_preset,
         preset::save_preset,
         preset::load_preset,
         preset::delete_preset,
@@ -110,6 +129,12 @@ pub use trust::{AccessPolicy, Transport};
         admin::remove_user,
         admin::get_log_level,
         admin::set_log_level,
+        admin::get_server_info,
+        admin::get_base_directory,
+        admin::set_base_directory,
+        admin::get_database_info,
+        admin::export_database,
+        admin::cleanup_database,
         admin::list_tokens,
         admin::create_token,
         admin::revoke_token,
@@ -122,10 +147,17 @@ pub use trust::{AccessPolicy, Transport};
         admin::remote_status,
         admin::remote_enable,
         admin::remote_disable,
+        collection::list_collections,
+        collection::create_collection,
+        collection::update_collection,
+        collection::delete_collection,
+        collection::get_rules,
+        collection::update_rules,
         auth::server_info,
         auth::pair,
         auth::whoami,
         auth::logout,
+        token::generate_ws_token,
     ),
     info(
         title = "Zem API",
@@ -222,5 +254,52 @@ async fn openapi_handler() -> axum::Json<serde_json::Value> {
     match serde_json::to_value(spec) {
         Ok(val) => axum::Json(val),
         Err(_) => axum::Json(serde_json::json!({"error": "failed to generate OpenAPI spec"})),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ApiDoc;
+    use utoipa::OpenApi;
+
+    /// The reference in `apps/docs` is generated from this document, so every
+    /// route group has to be wired into `ApiDoc` — a handler can be annotated
+    /// and still be absent here, and nothing else would notice.
+    /// Write the document to `ZEM_OPENAPI_OUT` for the docs build.
+    ///
+    /// `cargo test -p zem --lib write_openapi_snapshot -- --ignored` regenerates
+    /// the reference without starting a server:
+    /// `ZEM_OPENAPI_OUT=apps/docs/openapi.json cargo test ...`
+    #[test]
+    #[ignore]
+    fn write_openapi_snapshot() {
+        let path = std::env::var("ZEM_OPENAPI_OUT")
+            .expect("set ZEM_OPENAPI_OUT to the output path");
+        std::fs::write(path, ApiDoc::openapi().to_pretty_json().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn openapi_documents_every_route_group() {
+        let doc = ApiDoc::openapi();
+        let paths = &doc.paths.paths;
+
+        for expected in [
+            "/api/collection",
+            "/api/collection/{id}/rules",
+            "/api/addon/install",
+            "/api/addon/actions/positions/effective",
+            "/api/admin/server-info",
+            "/api/admin/database/cleanup",
+            "/api/auth/ws-token",
+            "/api/pane/{id}/collections",
+            "/api/task/{name}/output",
+            "/api/preset",
+            "/api/notification/read-all",
+        ] {
+            assert!(
+                paths.contains_key(expected),
+                "{expected} is missing from the generated OpenAPI document"
+            );
+        }
     }
 }

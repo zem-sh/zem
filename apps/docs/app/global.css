@@ -7,6 +7,7 @@
 @import '@fumadocs/asyncapi/css/preset.css';
 @import '@fumadocs/graphql/css/preset.css';
 @import '@fumari/sponsors/style.css';
+@import './zem-theme.css';
 @plugin 'tailwindcss-animate';
 
 @theme {
@@ -21,7 +22,7 @@
   --color-landing-foreground-200: #303030;
 
 
-  --color-nav-pill: hsl(0, 4%, 95%);
+  --color-nav-pill: #ffffff;
   --color-logo-muted: hsl(0, 4%, 85%);
   --color-logo-brand: hsl(0, 4%, 35%);
 }

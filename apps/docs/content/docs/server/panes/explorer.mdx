@@ -30,6 +30,7 @@ import { PaneImage } from '@/components/pane-image';
 | `read_file_bytes` | Base64 file contents (binary-safe) |
 | `search_dirs` | Directory-search hits (scoped to home) |
 | `get_home_dir` | The server home directory |
+| `get_initial_dir` | The directory a fresh pane should open in |
 | `get_saved_connections` | Saved SFTP/S3 connections |
 
 ## Mutations
@@ -50,7 +51,7 @@ import { PaneImage } from '@/components/pane-image';
 ```bash
 curl -X POST http://127.0.0.1:50051/api/addon/sh.zem.base/queries/list_directory \
   -H "Content-Type: application/json" \
-  -d '{"pane_id": 5, "params": "{\"path\": \"/session/src\"}"}'
+  -d '{"pane": "explorer", "pane_id": 5, "params": "{\"path\": \"/session/src\"}"}'
 ```
 
 ### Connection state shape

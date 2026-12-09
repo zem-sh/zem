@@ -1,0 +1,194 @@
+---
+title: Addon authoring
+description: The manifest, the host API and the wire protocol — everything an addon has to implement.
+icon: Puzzle
+---
+
+An addon is a directory with a `manifest.toml` and an executable named `addon` next to it. Zem
+starts that process, talks to it over a Unix socket, and renders whatever it declares. This page is
+the contract; the [overview](/docs/server/panes) covers what an addon can contribute.
+
+```text
+my-addon/
+├── manifest.toml
+└── addon              # executable, any language
+```
+
+At launch Zem gives the process four environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `ADDON_SOCKET` | Unix socket path to connect to (the host listens) |
+| `ADDON_DB_ENDPOINT` | Host endpoint for addon storage |
+| `ADDON_ID` | The addon's short key — its id after the last `.` (e.g. `base` for `sh.zem.base`) |
+| `ADDON_LOG_LEVEL` | Log level the server is running at |
+
+## Manifest
+
+Unknown keys are **rejected**, so a typo fails the install rather than being ignored. `id`, `name`
+and `version` are required; everything else is optional.
+
+```toml
+id          = "com.example.kanban"
+name        = "kanban"
+version     = "1.0.0"
+description = "Kanban board pane"
+author      = "Example"
+repository  = "https://github.com/example/kanban"
+
+min_zem_version                  = "0.1.0"
+min_zem_protocol_version         = 1
+platforms                        = ["macos", "linux"]
+required_zem_capabilities        = ["notification.unfocused"]
+
+[[pane]]
+name       = "board"
+icon       = "nerd:board"
+collection = "Kanban"
+
+[[pane.query]]
+name = "get_columns"
+
+[[pane.mutation]]
+name = "move_card"
+
+[[collection]]
+id   = "kanban"
+name = "Kanban"
+
+[[event]]
+type = "cwd_changed"
+
+[[action]]
+id          = "kanban_open"
+title       = "Kanban"
+icon        = "nerd:board"
+location    = "sidebar"
+executable  = true
+
+[[config]]
+name        = "default_column"
+label       = "Default column"
+type        = "string"
+default     = "backlog"
+
+[[config.choice]]
+value = "backlog"
+label = "Backlog"
+```
+
+### Blocks
+
+| Block | Fields |
+| --- | --- |
+| `[[pane]]` | `name` (required), `icon`, `collection`, then `[[pane.query]]` / `[[pane.mutation]]` with `name` (required), `description`, `title`, `icon` |
+| `[[collection]]` | `id` (required), `name` |
+| `[[event]]` | `type` (required) — an app event such as `cwd_changed`, `file_changed`, `pane_*`, `session_*`, `server_started`/`server_stopped`, `settings_changed` |
+| `[[action]]` | `id` (required), `title`, `icon`, `description`, `location`, `executable`, `requires_write` (default `true`) |
+| `[[config]]` | `name` (required), `label`, `type` (default `string`), `default`, `description`, `[[config.choice]]` with `value` + `label` |
+
+`location` is the action's default placement (`sidebar`, `statusbar-left`, `statusbar-right`,
+`tabbar`). Empty means the action stays hidden until it is placed.
+
+`executable = true` means the addon handles clicks itself (an `execute_action` call). Without it the
+action is a static `view` the client renders from the action's stored elements.
+
+### Compatibility
+
+`min_zem_version` is checked against the running server's version, `min_zem_protocol_version`
+against the protocol constant (currently `1`), and `platforms` against `std::env::consts::OS`
+(`macos`, `linux`, …). Any mismatch refuses the install with an explanatory error. The only
+capability Zem currently offers is `notification.unfocused`; declare it to be allowed to send
+notifications that only fire when the user is away from the pane.
+
+### Installing from GitHub
+
+A release needs exactly two assets:
+
+- `zem-addon-manifest.toml` — the manifest, so Zem can read requirements before downloading code
+- `<name>-<os>` — the executable, where `<name>` is the manifest's `name` (e.g. `kanban-macos`)
+
+`zem addon install owner/repo[@version]` fetches both and puts them in `~/.zem/addon/<id>/`.
+
+## Wire protocol
+
+The host listens on `ADDON_SOCKET`; the addon connects and they exchange **newline-delimited JSON**.
+Every message is one line:
+
+```json
+{"id":7,"method":"on_create","params":{…}}
+{"id":7,"result":{…}}
+{"id":7,"error":{"code":5,"message":"invalid payload"}}
+```
+
+One side sends `method` + `params`, the other answers the same `id` with either `result` or `error`.
+
+### Methods the addon must handle
+
+| Method | When |
+| --- | --- |
+| `on_create` | A client attached the pane stream — start the session |
+| `on_destroy` | The pane is going away — tear down and persist |
+| `on_resize` | The pane was resized |
+| `on_app_event` | An event the addon subscribed to via `[[event]]` fired |
+| `execute_pane_operation` | A declared query/mutation was called |
+| `execute_action` | An `executable` action was clicked |
+| `write_input` | Raw user input for the pane (the SDK calls this `on_input`) |
+
+### Methods the addon may call
+
+| Method | Purpose |
+| --- | --- |
+| `get_host_info` | Server version, data directory, platform |
+| `set_status`, `set_extra`, `get_extra` | The pane's own status and JSON state |
+| `set_cwd` | Override the pane's resolved working directory |
+| `set_temp_name`, `set_temp_icon` | Dynamic title/icon, without persisting them |
+| `set_pane_collection` | Change which collection the pane belongs to |
+| `close_pane` | Close the pane |
+| `notify`, `notify_if_unfocused` | Raise a notification |
+| `validate_path_access` | Check that a user may touch a path |
+| `append_data`, `get_data`, `set_addon_data` | Pane-scoped, append-only and global storage |
+| `update_action` | Replace an action's rendered view |
+
+### Output frames
+
+Pane output does not travel as JSON — it is written to the same socket as a binary frame,
+`[kind: u8][len: u32 little-endian][payload]`, where `kind` is `0` for data and `1` for "the
+process exited". That is what keeps terminal throughput from being eaten by JSON encoding of byte
+arrays.
+
+### Errors
+
+`error.code` is a number, so a client can branch without parsing text. Host-owned codes are `0`–`9`
+(`0` ok, `1` internal, `2` handler panic, `3` unknown operation, `4` unknown method, `5` invalid
+payload, `6` not supported, `7` addon process dead, `8` timeout, `9` permission denied); an addon's
+own errors start at `100`.
+
+## Client bundles
+
+Panes render in the client, so an addon that declares a pane also ships an
+`extension-manifest.toml` plus a JS bundle. This is deliberately separate from the server manifest:
+no binary, no operations, just UI.
+
+```toml
+id          = "com.example.kanban"
+name        = "kanban-pane"
+version     = "1.0.0"
+repository  = "https://github.com/example/kanban"
+
+[[pane]]
+kind  = "board"
+title = "Kanban Board"
+icon  = "nerd:board"
+entry = "./pane.js"
+style = "./pane.css"
+```
+
+`kind` is the pane **name** from the server manifest, unqualified. The client addresses the pane as
+`<extension id>:<kind>`, so the extension's `id` has to equal the addon's `id` — then
+`com.example.kanban:board` lines up on both sides. `entry` is an ES module; `style` is an optional
+stylesheet. Both resolve relative to the manifest, and one bundle can render several kinds by
+repeating `[[pane]]`.
+
+Bundles load from `~/.zem/extensions/<id>/`; the client externalises React and the UI packages
+(`shared-runtime.json`) so a pane shares the app's React instance instead of loading a second copy.

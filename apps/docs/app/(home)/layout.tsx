@@ -124,7 +124,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
         },
         ...linkItems,
       ]}
-      className="dark:bg-[hsl(0,0%,5%)] dark:[--color-fd-background:hsl(0,0%,5%)] [--color-fd-primary:var(--color-brand)]"
+      className="dark:bg-[hsl(0,0%,5%)] dark:[--color-fd-background:hsl(0,0%,5%)]"
     >
       {children}
     </HomeLayout>

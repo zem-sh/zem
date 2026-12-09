@@ -224,6 +224,9 @@ pub async fn set_log_level(
     Ok(Json(serde_json::json!({ "data": { "level": body.level } })))
 }
 
+#[utoipa::path(get, path = "/api/admin/server-info", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn get_server_info(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
@@ -266,11 +269,14 @@ pub async fn get_server_info(
     })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct SetBaseDirectoryBody {
     pub base_directory: Option<String>,
 }
 
+#[utoipa::path(get, path = "/api/admin/base-directory", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn get_base_directory(auth: AuthUser) -> Result<Json<serde_json::Value>> {
     require_admin(&auth).await?;
 
@@ -294,6 +300,10 @@ pub async fn get_base_directory(auth: AuthUser) -> Result<Json<serde_json::Value
     })))
 }
 
+#[utoipa::path(put, path = "/api/admin/base-directory", tag = "admin",
+    request_body = SetBaseDirectoryBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn set_base_directory(
     auth: AuthUser,
     Json(body): Json<SetBaseDirectoryBody>,
@@ -336,6 +346,9 @@ pub async fn set_base_directory(
     })))
 }
 
+#[utoipa::path(get, path = "/api/admin/database", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn get_database_info(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
@@ -412,6 +425,9 @@ pub async fn get_database_info(
     })))
 }
 
+#[utoipa::path(post, path = "/api/admin/database/export", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn export_database(auth: AuthUser) -> Result<Json<serde_json::Value>> {
     require_admin(&auth).await?;
 
@@ -441,6 +457,9 @@ pub async fn export_database(auth: AuthUser) -> Result<Json<serde_json::Value>> 
     })))
 }
 
+#[utoipa::path(post, path = "/api/admin/database/cleanup", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
 pub async fn cleanup_database(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,

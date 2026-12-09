@@ -31,8 +31,13 @@ pub struct ListNotifQuery {
     unread_only: Option<bool>,
 }
 
-#[utoipa::path(get, path = "/api/notifications", tag = "notifications",
-    params(("scope_type" = Option<String>, Query), ("scope_id" = Option<i32>, Query), ("unread_only" = Option<bool>, Query)),
+#[utoipa::path(get, path = "/api/notification", tag = "notifications",
+    params(
+        ("scope_type" = Option<String>, Query),
+        ("scope_id" = Option<i32>, Query),
+        ("for_user" = Option<String>, Query),
+        ("unread_only" = Option<bool>, Query),
+    ),
     responses((status = 200, body = ApiResponse<ListResponse<Notification>>))
 )]
 pub async fn list_notifications(
@@ -53,7 +58,7 @@ pub async fn list_notifications(
     }))
 }
 
-#[utoipa::path(post, path = "/api/notifications", tag = "notifications",
+#[utoipa::path(post, path = "/api/notification", tag = "notifications",
     request_body = PushNotificationBody,
     responses((status = 201, body = ApiResponse<Notification>))
 )]
@@ -101,7 +106,7 @@ pub async fn push_notification(
     Ok((StatusCode::CREATED, Json(ApiResponse { data: notif })))
 }
 
-#[utoipa::path(put, path = "/api/notifications/{id}/read", tag = "notifications",
+#[utoipa::path(put, path = "/api/notification/{id}/read", tag = "notifications",
     responses((status = 200), (status = 404))
 )]
 pub async fn mark_notification_read(
@@ -113,7 +118,7 @@ pub async fn mark_notification_read(
     Ok(StatusCode::OK)
 }
 
-#[utoipa::path(put, path = "/api/notifications/read-all", tag = "notifications",
+#[utoipa::path(put, path = "/api/notification/read-all", tag = "notifications",
     responses((status = 200))
 )]
 pub async fn mark_all_notifications_read(
@@ -124,7 +129,7 @@ pub async fn mark_all_notifications_read(
     Ok(StatusCode::OK)
 }
 
-#[utoipa::path(delete, path = "/api/notifications/{id}", tag = "notifications",
+#[utoipa::path(delete, path = "/api/notification/{id}", tag = "notifications",
     responses((status = 204), (status = 404))
 )]
 pub async fn remove_notification(

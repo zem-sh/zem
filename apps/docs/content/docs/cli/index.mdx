@@ -4,8 +4,9 @@ description: Every Zem command — connections, server, sessions, tasks, addons 
 icon: Terminal
 ---
 
-The `zem` CLI gives you the same feature set as the UI, from your terminal. Every command accepts
-a global `-j` / `--json` flag for scripting and automation.
+The `zem` CLI gives you the same feature set as the UI, from your terminal. Server-backed commands
+accept a global `-j` / `--json` flag for scripting and automation; `version`, `start`, `status`,
+`stop`, `restart` and `logs` print plain text.
 
 ## Global
 
@@ -18,29 +19,35 @@ zem version
 
 ```bash
 zem connection ls
-zem connection add -n <name> [-a <address>] [--token <token>]
+zem connection add -n <name> [-a <address>] [--token <token>]      # address defaults to 127.0.0.1:50051
 zem connection delete <connection>
 zem connection status [-s <connection>]          # default: local
 zem connection connect <address> [-c <code>] [-n <name>] [-f]   # pair; no code needed for a local server
 zem connection focus get
 zem connection focus set <name>
 
-zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [-f]
+zem server start [--dir <data-dir>] [--host <host>] [--port <port>] [--foreground] [-f, --force]   # host:port default to 127.0.0.1:50051; --foreground stays attached; -f/--force kills any running server first
 zem server status
 zem server stop
 zem server restart
 zem server logs [-f]
 
 zem server remote enable [--port <port>] | disable | status   # publish on the tailnet via Tailscale
-zem server pair [--ttl <minutes>] [-N <note>] [-s <server>] [--dir <data-dir>]   # mint a single-use code
+zem server pair [--ttl <minutes>] [-N <note>] [-s <server>] [--dir <data-dir>]   # mint a single-use code; ttl defaults to 10
 zem server devices [-s <server>] [-r <id>]        # list or revoke paired tokens
 ```
+
+`--dir` only affects the process it starts: `status`, `stop`, `restart` and `logs` always look in
+`~/.zem`, so a server started with `--dir` cannot be managed by them.
 
 Users and roles are managed through the server API (`/api/admin/users`) or Server Settings →
 Users in the app. There is no CLI for the roster: identity is assigned by the server from the
 connection, so a local `curl` is already admin, and `zem server pair` covers the one case that needed
 direct database access — getting a first code onto a server that isn't reachable over loopback.
-`zem user get` prints the identity the server has assigned to you.
+
+```bash
+zem user get                           # the identity the server assigned to this connection
+```
 
 ## Sessions
 
@@ -105,20 +112,23 @@ To run a command with a session's variables applied, use `zem env`. With no `--s
 the session whose base directory contains your current directory:
 
 ```bash
-zem env [-s <session>] [-e <environment>] <command>...
+zem env [-s <session>] [-e <environment>] [<command>...]
 ```
+
+With no command it prints `export KEY=VALUE` lines for the session's variables instead of running
+anything, so you can `eval "$(zem env -s my-app)"`.
 
 ## Addons, presets & notifications
 
 ```bash
 zem addon ls
 zem addon install <source>            # owner/repo, owner/repo@0.2.1, or a GitHub URL
-zem addon update <id>                 # or "all"
+zem addon update <id>
 zem addon reload                      # resync running addons with the addon directory
 zem addon uninstall <id> [--force]
 zem addon info <id>
 
-zem preset save <name> [--session <name>]... [--tab <name>]... [--pane <name>]...
+zem preset save <name> --session <name>...   # one kind per call: --session, --tab or --pane
 zem preset load <name-or-path>
 zem preset ls
 zem preset rm <name>
@@ -126,7 +136,7 @@ zem preset export <name> -o <path>
 zem preset import <path>
 
 zem notification ls
-zem notification push <title> <body> [-l <level>] [--silent] [--for-user <uuid>] [--action <action>]
+zem notification push <title> <body> [-l <level>] [--silent] [--for-user <uuid>]... [--action <action>]   # level defaults to info; --for-user repeats
 zem notification read <id>
 zem notification rm <id>
 ```
@@ -139,9 +149,11 @@ Stream the server event stream from the terminal:
 zem event watch
 ```
 
+This always connects to the local server (`~/.zem`), regardless of which connection is focused.
+
 ## JSON output
 
-Append `-j` to any command to get machine-readable output:
+Append `-j` to a server-backed command to get machine-readable output:
 
 ```bash
 zem session ls -j

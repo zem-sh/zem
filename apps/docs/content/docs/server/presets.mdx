@@ -4,13 +4,19 @@ description: Save any session, tab or pane selection as a shareable TOML preset.
 icon: Bookmark
 ---
 
-**Presets** capture a session, tab or pane selection as a TOML file that can be
-reloaded anywhere — panes, layout, environments, variables and tasks included.
+**Presets** capture a session, tab or pane selection as a TOML file. What lands in the file depends
+on the kind: a **session** preset carries the whole graph — tabs, panes and layout plus
+environments, variables and tasks; a **tab** preset carries tabs and their panes; a **pane** preset
+carries panes only.
+
+Presets are shareable, but not portable across different addon sets: loading rejects any pane whose
+id is not registered on the target server, so the same addons have to be installed there.
 
 ## Saving
 
-The preset name is positional. Pass at least one of `--session`, `--tab` or `--pane`; each flag
-can be repeated to include several.
+The preset name is positional. Pass one kind of flag — `--session`, `--tab` or `--pane` — repeated to
+include several items of that kind. Mixing kinds in a single call is not supported: the first
+non-empty kind wins and the others are ignored.
 
 ```bash
 # save a session, a tab or a pane selection (by name)

@@ -9,7 +9,7 @@ import { Terminal, GitBranch, FolderTree, FileText, Gauge, Server } from 'lucide
 
 Every pane in Zem is provided by an **addon**. An addon is a small server-side program (running next to the Zem server) that declares what it contributes — panes, collections, actions, events and configuration — in a manifest, then communicates with the host over a private socket.
 
-This means the pane UI you see is fully data-driven: the host never hard-codes panes. The core addon (`sh.zem.base`) provides Zem's first-party panes and installs from its GitHub release; third-party addons install the same way yours will be built.
+This means the pane UI you see is fully data-driven: the host never hard-codes panes. The core addon (`sh.zem.base`) provides Zem's first-party panes and installs from its GitHub release; third-party addons install the same way yours will be built. The manifest schema, host API and wire protocol are in [Addon authoring](/docs/server/panes/addons).
 
 <PaneImage label="Addon architecture" />
 
@@ -23,7 +23,7 @@ This means the pane UI you see is fully data-driven: the host never hard-codes p
     Auto-organizing groups panes join dynamically (e.g. Notes, Explorer, Agents).
   </Card>
   <Card title="Actions">
-    Status-bar / command-palette items with icons, colors, dropdowns, click handlers and live badges.
+    Status-bar / command-palette items with icons, colors, dropdowns and click handlers.
   </Card>
   <Card title="Events">
     App-event listeners that react to `cwd_changed`, `file_changed`, `pane_*`, `session_*`, `server_started/stopped`, `settings_changed` and more.
@@ -35,16 +35,16 @@ This means the pane UI you see is fully data-driven: the host never hard-codes p
 
 ## The core addon's panes
 
-Every first-party pane is served by the single core addon `sh.zem.base` (installed from [github.com/zem-sh/base](https://github.com/zem-sh/base)):
+Every first-party pane is served by the single core addon `sh.zem.base` (installed from [github.com/zem-sh/base](https://github.com/zem-sh/base)). A pane's `kind` is the addon id and the pane name joined with a colon — `sh.zem.base:terminal` — and that qualified form is what the API expects:
 
-| Pane | Contributes |
+| Pane id | Contributes |
 | --- | --- |
-| `terminal` | Full PTY terminal, shell integration, headless coding-agent detection, the `Agents` collection and the `agents` status-bar action |
-| `version-control` | Full git workflow + GitHub (PRs, issues, reviews), branch/changes/remote-status status-bar actions |
-| `explorer` | Local, SFTP and S3 file browsing with the `Explorer` collection |
-| `notes` | Database-backed Markdown notes with Vim editing, the `Notes` collection and the `open_note` picker |
-| `stats` | Live system stats and process management |
-| `general` | Health probe plus `server_time`, `server_date` and `current_dir` status items |
+| `sh.zem.base:terminal` | Full PTY terminal, shell integration, headless coding-agent detection and the `Agents` collection |
+| `sh.zem.base:version-control` | Full git workflow + GitHub (PRs, issues, reviews), branch/changes/remote-status status-bar actions |
+| `sh.zem.base:explorer` | Local, SFTP and S3 file browsing with the `Explorer` collection |
+| `sh.zem.base:notes` | Database-backed Markdown notes with Vim editing, the `Notes` collection and the `open_note` picker |
+| `sh.zem.base:stats` | Live system stats and process management |
+| `sh.zem.base:general` | Health probe plus `server_time`, `server_date` and `current_dir` status items |
 
 ## Installation
 
@@ -69,18 +69,20 @@ zem addon info <id>
 
 ## Pane lifecycle
 
-When a pane is created, the host asks its addon to spin up the underlying session through the lifecycle hooks:
+A pane row exists before its session does. The addon is asked to start the session when a client
+attaches the pane stream (`/ws/panes/{id}/stream`) — not when the layout creates the pane — so a
+pane that nobody has opened costs nothing.
 
 1. **`on_create`** — start the session (PTY, connection, watcher, …) with the pane's `extra` state and resolved working directory.
 2. **`subscribe_output`** — the addon streams output back to the host, which relays it to clients over the pane WebSocket (raw binary frames for terminal data).
-3. **`on_resize` / `on_input`** — resize events and raw input are forwarded from clients to the addon.
+3. **`on_resize` / `write_input`** — resize events and raw input are forwarded from clients to the addon (`write_input` is the wire method; the SDK calls it `on_input`).
 4. **`on_destroy`** — the addon tears the session down and persists state (e.g. scrollback, current directory).
 
 Clients then interact through the addon's declared **queries** (read-only, `Permission::Read`) and **mutations** (write, `Permission::Write`).
 
 ## Actions
 
-Actions are the addon's UI surface. They appear in the status bar and command palette with an icon, title, description, optional color, badge, and an interactive `view` (text, dropdown, click command). Placement is fully configurable:
+Actions are the addon's UI surface. They appear in the status bar and command palette with an icon, title and description, an interactive `view` of typed elements (text, colored labels, a dropdown), and an optional `click` / `select` action. Placement is fully configurable:
 
 ```http
 GET  /api/addon/actions
@@ -123,7 +125,9 @@ An admin change fires `settings_changed` to the addon process, which reapplies t
 
 ## Addon API reference
 
-Operations are dispatched to the addon with `pane_id`, `session_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the session layout.
+Operations are dispatched to the addon with `pane_id`, `session_id` and a resolved `cwd` injected by the host, so addons run in the right context without the client knowing the session layout. `session_id` is only injected when `params` is a JSON object — a body like `{"pane_id":12}` gets no session context.
+
+Requests also carry `pane` — the manifest pane name the operation belongs to (`explorer`, `notes`, `version-control`, …). The host addresses panes by that name, not by the qualified id, and rejects pane operations that omit it:
 
 | Method | Route | Purpose |
 | --- | --- | --- |

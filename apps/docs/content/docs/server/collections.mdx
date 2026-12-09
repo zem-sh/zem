@@ -30,16 +30,17 @@ PUT    /api/collection/{id}/rules      # set membership rules
 ```
 
 A collection's `managed_by` is either `user` or `addon`. Addon-managed collections cannot be
-renamed, and `enabled` toggles whether the collection is returned at all.
+renamed, re-configured or deleted. `enabled` is a client-visible flag only: the list endpoint
+returns every collection with its flag, and membership rules ignore it.
 
 ## Rules
 
-A rule is a single `match_key` / `match_value` pair with a `priority`; rules are evaluated in
-priority order. `match_key` is one of:
+A rule matches panes on one `match_key` / `match_value` pair. Rules are evaluated in array order —
+that order *is* the priority; there is no separate `priority` field to set. `match_key` is one of:
 
 | `match_key` | Matches against |
 | --- | --- |
-| `kind` | the pane's kind, e.g. `terminal` |
+| `kind` | the pane's kind, addon-qualified — e.g. `sh.zem.base:terminal` |
 | `cwd` | the pane's working directory |
 | `name` | the pane's name |
 | `status` | the pane's status |
@@ -47,13 +48,17 @@ priority order. `match_key` is one of:
 | *(empty)* | every pane |
 
 Matching is **exact equality**, not glob — `"*build*"` matches a pane literally named `*build*`.
-An empty `match_value` matches any value for that key.
+An empty `match_value` matches any value for that key, as long as the pane has one — a rule on
+`cwd` never matches a pane with no working directory.
+
+Each rule also carries an `addon_id`, and only panes belonging to that addon (or whose kind equals
+it) are considered. A rule is never global across addons.
 
 ```json
 {
   "rules": [
-    { "addon_id": "sh.zem.base", "match_key": "kind", "match_value": "terminal", "priority": 0 },
-    { "addon_id": "sh.zem.base", "match_key": "extra.agent", "match_value": "claude", "priority": 1 }
+    { "addon_id": "sh.zem.base", "match_key": "kind", "match_value": "sh.zem.base:terminal" },
+    { "addon_id": "sh.zem.base", "match_key": "extra.agent", "match_value": "claude" }
   ]
 }
 ```

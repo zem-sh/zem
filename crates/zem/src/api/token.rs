@@ -13,7 +13,7 @@ use super::context::AppContext;
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct TokenRequest {
     /// WebSocket type: "events", "pane", or "task"
     pub kind: String,
@@ -21,7 +21,7 @@ pub struct TokenRequest {
     pub resource_id: Option<i32>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct TokenResponse {
     pub token: String,
 }
@@ -103,6 +103,10 @@ pub fn router() -> Router<()> {
 }
 
 /// Generate a one-time-use token for WebSocket connections
+#[utoipa::path(post, path = "/api/auth/ws-token", tag = "auth",
+    request_body = TokenRequest,
+    responses((status = 200, body = TokenResponse), (status = 400), (status = 404))
+)]
 pub async fn generate_ws_token(
     Extension(token_registry): Extension<TokenRegistry>,
     Extension(ctx): Extension<Arc<AppContext>>,
