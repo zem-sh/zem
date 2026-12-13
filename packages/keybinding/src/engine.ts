@@ -32,7 +32,8 @@ export class KeybindingEngine {
   private leader: LeaderConfig
   private activeScopes: Scope[] = ["global"]
   private attached = false
-  private suspended = false
+  /** How many holders currently want the engine to stand down. */
+  private suspendCount = 0
   private buffer: KeyChord[] = []
   private opts: EngineOptions
   private bufferListeners: Set<(buffer: KeyChord[]) => void> = new Set()
@@ -199,7 +200,7 @@ export class KeybindingEngine {
    * resolution status so callers/tests can assert.
    */
   handle(e: KeyboardEvent): ResolveResult {
-    if (this.suspended) return { status: "none", reason: "disabled" }
+    if (this.isSuspended()) return { status: "none", reason: "disabled" }
     if (isStandaloneModifier(e)) return { status: "none", reason: "disabled" }
 
     // ZEM (a sequence is pending) and ZEMX (the sticky scope) own the keyboard:
@@ -519,19 +520,25 @@ export class KeybindingEngine {
   // Calling preventDefault from the recorder is not enough: this listener sits on
   // `window` in the capture phase, so it runs before any dialog's own listener and
   // would fire the shortcut the user is trying to rebind.
+  //
+  // Retain-counted: overlays nest (the keybinding reference opens the capture
+  // modal, the palette can open a dialog), and the first one to close must not
+  // hand the keyboard back while another still owns it.
 
-  /** Stop dispatching without detaching. Idempotent. */
+  /** Stop dispatching without detaching. Idempotent per holder. */
   suspend() {
-    this.suspended = true
-    this.resetBuffer()
+    this.suspendCount += 1
+    if (this.suspendCount === 1) this.resetBuffer()
   }
 
+  /** Release one hold. Unbalanced calls (more resumes than suspends) are no-ops. */
   resume() {
-    this.suspended = false
+    if (this.suspendCount === 0) return
+    this.suspendCount -= 1
   }
 
   isSuspended(): boolean {
-    return this.suspended
+    return this.suspendCount > 0
   }
 
   // ── Buffer ──────────────────────────────────────────────────────────────────

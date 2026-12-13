@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
-import { applyTheme, applyThemeCss, themeForMode, type ThemeMode } from "@/lib/theme"
+import { applyTheme, applyThemeCss, rememberLoaderColors, themeForMode, type ThemeMode } from "@/lib/theme"
 import { useThemeStore, type ThemeModeSetting } from "@/store/theme-store"
 
 type ThemeProviderState = {
@@ -43,8 +43,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const root = document.documentElement
     root.classList.remove("light", "dark")
     root.classList.add(resolvedTheme)
-    applyTheme(active, overrides)
+    const vars = applyTheme(active, overrides)
     applyThemeCss(themeCssEnabled ? active.css : undefined)
+    rememberLoaderColors(vars)
   }, [active, resolvedTheme, overrides, themeCssEnabled])
 
   return (

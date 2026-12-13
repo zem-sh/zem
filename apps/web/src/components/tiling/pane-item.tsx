@@ -64,6 +64,16 @@ export const PaneItem = memo(function PaneItem({
     return () => { getKeybindingEngine().forgetPane(id) }
   }, [pane.id])
 
+  // `forgetPane` above also drops the scope and clears the engine's focused
+  // pane, and `useFocusedPaneSync` only re-runs when the store's id *changes*.
+  // A focused tile that remounts with an unchanged id (mobile ↔ desktop swap,
+  // a pane leaving and re-entering the rendered set) would therefore leave the
+  // engine with no pane scope at all, and every pane-local binding dead until
+  // focus moved. Re-assert it from the tile itself.
+  useEffect(() => {
+    if (isFocused) getKeybindingEngine().setFocusedPane(pane.id)
+  }, [pane.id, isFocused])
+
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
 
   return (
@@ -126,6 +136,13 @@ export const PaneItem = memo(function PaneItem({
         data-flash
         data-flash-action="click"
         data-flash-label={pane.title || pane.kind}
+        // Capture phase: a click that never reaches this wrapper (a row button
+        // calling stopPropagation, a control that swallows the event) used to
+        // leave the engine's focused pane on whichever pane was focused before,
+        // so this pane's local bindings stayed dead — and the other pane's
+        // bindings fired instead. `onClick` stays for synthetic clicks (flash
+        // mode dispatches a MouseEvent, which raises no pointerdown).
+        onPointerDownCapture={() => { if (!viewer) onFocus(pane.id) }}
         onClick={() => { if (!viewer) onFocus(pane.id) }}
         onContextMenu={e => {
           if (!isActive) return

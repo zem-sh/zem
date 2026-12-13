@@ -95,248 +95,253 @@ const EXTRA: Record<ThemeMode, Record<string, string>> = {
   },
 }
 
-/** Built-in palettes, as the shadcn-style variables they were authored as. */
+/**
+ * Built-in palettes. Every theme is laid out on one structure, so switching
+ * themes changes the colours without moving the surfaces:
+ *
+ *   surfaces, ascending lightness in both modes
+ *     background <= secondary <= popover <= card <= pane
+ *   overlays, dark (above the pane)     border <= muted <= accent <= input
+ *   overlays, light (below the canvas)  input <= accent <= muted <= border
+ *
+ * Each theme keeps its own palette: the values are the official ones for
+ * Catppuccin, Dracula, GitHub Primer, VS Code, One Dark Pro, Tokyo Night,
+ * Nord, Gruvbox and Solarized, and Default's light half is the macOS aqua
+ * palette. Where a palette repeats a colour, the repeat is nudged apart by the
+ * smallest step Default itself uses, so hover, border and input states stay
+ * tellable apart. A text or accent colour that would be unreadable on its own
+ * surface is moved along its own hue just far enough to clear 4.5:1 (text) or
+ * 3:1 (accent and error). Dracula, Nord and One Dark Pro have no light palette
+ * of their own, so theirs is derived from their dark one.
+ */
 const PALETTES: Record<string, { name: string; dark: Record<string, string>; light: Record<string, string> }> = {
   default: {
     name: 'Default',
-    dark: {
-      '--background': 'hsl(0, 0%, 0%)', '--foreground': 'hsl(0deg 0% 100%)', '--card': 'hsl(0, 0%, 7%)', '--card-foreground': 'hsl(0deg 0% 98%)',
-      '--popover': 'hsl(0, 0%, 5.49%)', '--popover-foreground': 'hsl(0deg 0% 98%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
-      '--secondary': 'hsl(0, 0%, 4%)', '--secondary-foreground': 'hsl(0deg 0% 98%)', '--muted': 'hsl(300deg 0% 14.1%)', '--muted-foreground': 'hsl(240deg 0% 60.8%)',
-      '--accent': 'hsl(300deg 0% 14.9%)', '--accent-foreground': 'hsl(270deg 0% 60.7%)', '--destructive': 'hsl(358.8deg 100% 69.8%)', '--destructive-foreground': 'hsl(0deg 0% 98%)',
-      '--border': 'hsl(0, 0.5%, 13.43%)', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': 'hsl(300deg 0% 45.2%)', '--pane': 'hsl(0, 0%, 9%)',
+    dark:
+    {
+      '--background': '#000000', '--foreground': '#ffffff', '--card': '#121212', '--card-foreground': '#ffffff',
+      '--popover': '#0e0e0e', '--popover-foreground': '#ffffff', '--primary': '#0173e4', '--primary-foreground': '#ffffff',
+      '--secondary': '#0a0a0a', '--secondary-foreground': '#fafafa', '--muted': '#242424', '--muted-foreground': '#9b9b9b',
+      '--accent': '#262626', '--accent-foreground': '#9a9a9a', '--destructive': '#ff6865', '--destructive-foreground': '#fafafa',
+      '--border': '#222222', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': '#737373', '--pane': '#171717',
     },
-    light: {
-      '--background': 'hsl(217.9deg 20.3% 96.7%)', '--foreground': 'hsl(300deg 0% 3.9%)', '--card': 'hsl(0deg 0% 97.5%)', '--card-foreground': 'hsl(300deg 0% 3.9%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(300deg 0% 3.9%)', '--primary': 'hsl(210, 99%, 45%)', '--primary-foreground': 'hsl(213.8deg 96.5% 96.8%)',
-      '--secondary': 'hsl(226.8deg 17.7% 93.6%)', '--secondary-foreground': 'hsl(240deg 6% 10%)', '--muted': 'hsl(315deg 0% 93.4%)', '--muted-foreground': 'hsl(300deg 0% 41.2%)',
-      '--accent': 'hsl(300deg 0% 96.1%)', '--accent-foreground': 'hsl(330deg 0% 9.1%)', '--destructive': 'hsl(351.7deg 100% 40.5%)', '--destructive-foreground': 'hsl(351.7deg 100% 40.5%)',
-      '--border': 'hsl(0deg 0% 92.5%)', '--input': 'hsl(330deg 0% 89.8%)', '--ring': 'hsl(300deg 0% 63%)', '--pane': 'hsl(0deg 0% 100%)',
+    light:
+    {
+      '--background': '#f6f6f6', '--foreground': '#262626', '--card': '#ffffff', '--card-foreground': '#262626',
+      '--popover': '#ffffff', '--popover-foreground': '#262626', '--primary': '#007aff', '--primary-foreground': '#ffffff',
+      '--secondary': '#f6f6f6', '--secondary-foreground': '#262626', '--muted': '#e6e6e6', '--muted-foreground': '#717171',
+      '--accent': '#dcdcdc', '--accent-foreground': '#000000', '--destructive': '#ff383c', '--destructive-foreground': '#ffffff',
+      '--border': '#e6e6e6', '--input': '#dcdcdc', '--ring': '#0067f4', '--pane': '#ffffff',
     },
   },
   claude: {
     name: 'Claude',
-    dark: {
-      '--background': 'hsl(30deg 8% 11%)', '--foreground': 'hsl(30deg 10% 88%)', '--card': 'hsl(30deg 6% 14%)', '--card-foreground': 'hsl(30deg 10% 88%)',
-      '--popover': 'hsl(30deg 6% 14%)', '--popover-foreground': 'hsl(30deg 10% 88%)', '--primary': 'hsl(16deg 55% 55%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(30deg 6% 9%)', '--secondary-foreground': 'hsl(30deg 8% 82%)', '--muted': 'hsl(30deg 4% 16%)', '--muted-foreground': 'hsl(30deg 5% 55%)',
-      '--accent': 'hsl(30deg 5% 20%)', '--accent-foreground': 'hsl(30deg 8% 78%)', '--destructive': 'hsl(0deg 65% 55%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(30deg 4% 16%)', '--input': 'hsl(30deg 4% 18%)', '--ring': 'hsl(16deg 55% 55%)', '--pane': 'hsl(30deg 6% 12%)',
+    dark:
+    {
+      '--background': '#1e1c1a', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
+      '--popover': '#262422', '--popover-foreground': '#e3e0dd', '--primary': '#cb6f4d', '--primary-foreground': '#ffffff',
+      '--secondary': '#22201e', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
+      '--accent': '#363330', '--accent-foreground': '#cbc7c2', '--destructive': '#d74242', '--destructive-foreground': '#ffffff',
+      '--border': '#2a2927', '--input': '#3a3836', '--ring': '#cb6f4d', '--pane': '#2a2725',
     },
-    light: {
-      '--background': 'hsl(60, 11%, 96%)', '--foreground': 'hsl(30deg 15% 12%)', '--card': 'hsl(45, 39%, 97%)', '--card-foreground': 'hsl(30deg 15% 12%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(30deg 15% 12%)', '--primary': 'hsl(16deg 50% 52%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(60, 12%, 97%)', '--secondary-foreground': 'hsl(30deg 10% 25%)', '--muted': 'hsl(30deg 6% 92%)', '--muted-foreground': 'hsl(30deg 5% 43%)',
-      '--accent': 'hsl(30deg 8% 88%)', '--accent-foreground': 'hsl(30deg 10% 20%)', '--destructive': 'hsl(0deg 72% 51%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(60, 4%, 84%)', '--input': 'hsl(30deg 6% 88%)', '--ring': 'hsl(16deg 50% 52%)', '--pane': 'hsl(0, 0%, 100%)',
+    light:
+    {
+      '--background': '#f6f6f4', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
+      '--popover': '#ffffff', '--popover-foreground': '#231f1a', '--primary': '#c26847', '--primary-foreground': '#ffffff',
+      '--secondary': '#f8f8f6', '--secondary-foreground': '#464039', '--muted': '#ecebe9', '--muted-foreground': '#736e68',
+      '--accent': '#e5e2e0', '--accent-foreground': '#38332e', '--destructive': '#dc2828', '--destructive-foreground': '#ffffff',
+      '--border': '#f0f0ef', '--input': '#e2e0df', '--ring': '#c26847', '--pane': '#ffffff',
     },
   },
   catppuccin: {
     name: 'Catppuccin',
-    dark: {
-      '--background': 'hsl(240deg 21% 12%)', '--foreground': 'hsl(226deg 64% 88%)', '--card': 'hsl(237deg 16% 23%)', '--card-foreground': 'hsl(226deg 64% 88%)',
-      '--popover': 'hsl(237deg 16% 23%)', '--popover-foreground': 'hsl(226deg 64% 88%)', '--primary': 'hsl(267deg 84% 81%)', '--primary-foreground': 'hsl(240deg 21% 15%)',
-      '--secondary': 'hsl(240deg 21% 15%)', '--secondary-foreground': 'hsl(226deg 64% 88%)', '--muted': 'hsl(234deg 13% 31%)', '--muted-foreground': 'hsl(228deg 24% 72%)',
-      '--accent': 'hsl(237deg 16% 23%)', '--accent-foreground': 'hsl(226deg 64% 88%)', '--destructive': 'hsl(343deg 81% 75%)', '--destructive-foreground': 'hsl(240deg 21% 15%)',
-      '--border': 'hsl(234deg 13% 21%)', '--input': 'hsl(234deg 13% 31%)', '--ring': 'hsl(267deg 84% 81%)', '--pane': 'hsl(240deg 21% 17%)',
+    dark:
+    {
+      '--background': '#11111b', '--foreground': '#cdd6f4', '--card': '#1f1f30', '--card-foreground': '#cdd6f4',
+      '--popover': '#1e1e2e', '--popover-foreground': '#cdd6f4', '--primary': '#cba6f7', '--primary-foreground': '#11111b',
+      '--secondary': '#181825', '--secondary-foreground': '#cdd6f4', '--muted': '#47495c', '--muted-foreground': '#a6adc8',
+      '--accent': '#585b70', '--accent-foreground': '#cdd6f4', '--destructive': '#f38ba8', '--destructive-foreground': '#11111b',
+      '--border': '#45475a', '--input': '#5a5d72', '--ring': '#cba6f7', '--pane': '#313244',
     },
-    light: {
-      '--background': 'hsl(220deg 23% 95%)', '--foreground': 'hsl(234deg 16% 35%)', '--card': 'hsl(0deg 0% 100%)', '--card-foreground': 'hsl(234deg 16% 35%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(234deg 16% 35%)', '--primary': 'hsl(266deg 85% 58%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(220deg 22% 92%)', '--secondary-foreground': 'hsl(234deg 16% 35%)', '--muted': 'hsl(220deg 23% 95%)', '--muted-foreground': 'hsl(233deg 10% 43%)',
-      '--accent': 'hsl(223deg 16% 83%)', '--accent-foreground': 'hsl(234deg 16% 35%)', '--destructive': 'hsl(347deg 87% 44%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(223deg 16% 83%)', '--input': 'hsl(223deg 16% 83%)', '--ring': 'hsl(266deg 85% 58%)', '--pane': 'hsl(0deg 0% 100%)',
+    light:
+    {
+      '--background': '#e6e9ef', '--foreground': '#4c4f69', '--card': '#f3f5f9', '--card-foreground': '#4c4f69',
+      '--popover': '#f1f3f7', '--popover-foreground': '#4c4f69', '--primary': '#8839ef', '--primary-foreground': '#ffffff',
+      '--secondary': '#eff1f5', '--secondary-foreground': '#4c4f69', '--muted': '#ced2dc', '--muted-foreground': '#65687e',
+      '--accent': '#ccd0da', '--accent-foreground': '#4c4f69', '--destructive': '#d20f39', '--destructive-foreground': '#eff1f5',
+      '--border': '#dce0e8', '--input': '#bcc0cc', '--ring': '#8839ef', '--pane': '#f5f7fb',
     },
   },
   dracula: {
     name: 'Dracula',
-    dark: {
-      '--background': 'hsl(231deg 15% 18%)', '--foreground': 'hsl(60deg 30% 96%)', '--card': 'hsl(232deg 14% 31%)', '--card-foreground': 'hsl(60deg 30% 96%)',
-      '--popover': 'hsl(232deg 14% 31%)', '--popover-foreground': 'hsl(60deg 30% 96%)', '--primary': 'hsl(265deg 89% 78%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(231deg 14% 15%)', '--secondary-foreground': 'hsl(60deg 30% 96%)', '--muted': 'hsl(232deg 14% 31%)', '--muted-foreground': 'hsl(225deg 27% 75%)',
-      '--accent': 'hsl(232deg 14% 31%)', '--accent-foreground': 'hsl(60deg 30% 96%)', '--destructive': 'hsl(0deg 100% 67%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(232deg 14% 31%)', '--input': 'hsl(232deg 14% 21%)', '--ring': 'hsl(265deg 89% 78%)', '--pane': 'hsl(231deg 14% 20%)',
+    dark:
+    {
+      '--background': '#191a21', '--foreground': '#f8f8f2', '--card': '#292b38', '--card-foreground': '#f8f8f2',
+      '--popover': '#282a36', '--popover-foreground': '#f8f8f2', '--primary': '#bd93f9', '--primary-foreground': '#191a21',
+      '--secondary': '#21222c', '--secondary-foreground': '#f8f8f2', '--muted': '#444652', '--muted-foreground': '#7081b4',
+      '--accent': '#44475a', '--accent-foreground': '#f8f8f2', '--destructive': '#ff5555', '--destructive-foreground': '#191a21',
+      '--border': '#424450', '--input': '#46495c', '--ring': '#815cd6', '--pane': '#343746',
     },
-    light: {
-      '--background': 'hsl(231deg 15% 95%)', '--foreground': 'hsl(232deg 8% 20%)', '--card': 'hsl(0deg 0% 100%)', '--card-foreground': 'hsl(232deg 8% 20%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(232deg 8% 20%)', '--primary': 'hsl(265deg 89% 78%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(231deg 12% 92%)', '--secondary-foreground': 'hsl(232deg 8% 20%)', '--muted': 'hsl(231deg 12% 90%)', '--muted-foreground': 'hsl(225deg 27% 46%)',
-      '--accent': 'hsl(231deg 12% 88%)', '--accent-foreground': 'hsl(232deg 8% 20%)', '--destructive': 'hsl(0deg 100% 67%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(231deg 12% 85%)', '--input': 'hsl(231deg 12% 88%)', '--ring': 'hsl(265deg 89% 78%)', '--pane': 'hsl(0, 0%, 100%)',
+    light:
+    {
+      '--background': '#f5f6fb', '--foreground': '#191a21', '--card': '#ffffff', '--card-foreground': '#191a21',
+      '--popover': '#fdffff', '--popover-foreground': '#191a21', '--primary': '#9268ca', '--primary-foreground': '#ffffff',
+      '--secondary': '#f7f8ff', '--secondary-foreground': '#191a21', '--muted': '#e4e6ed', '--muted-foreground': '#5c6375',
+      '--accent': '#dbdde9', '--accent-foreground': '#191a21', '--destructive': '#da2e36', '--destructive-foreground': '#ffffff',
+      '--border': '#e6e8ef', '--input': '#d9dbe7', '--ring': '#9268ca', '--pane': '#ffffff',
     },
   },
   github: {
     name: 'GitHub',
-    dark: {
-      '--background': 'hsl(212deg 30% 5%)', '--foreground': 'hsl(210deg 25% 80%)', '--card': 'hsl(212deg 30% 10%)', '--card-foreground': 'hsl(210deg 25% 80%)',
-      '--popover': 'hsl(212deg 30% 10%)', '--popover-foreground': 'hsl(210deg 25% 80%)', '--primary': 'hsl(212deg 92% 55%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(212deg 35% 7%)', '--secondary-foreground': 'hsl(210deg 25% 80%)', '--muted': 'hsl(212deg 25% 14%)', '--muted-foreground': 'hsl(212deg 15% 55%)',
-      '--accent': 'hsl(212deg 25% 16%)', '--accent-foreground': 'hsl(210deg 25% 80%)', '--destructive': 'hsl(0deg 65% 55%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(212deg 25% 12%)', '--input': 'hsl(212deg 25% 14%)', '--ring': 'hsl(212deg 92% 55%)', '--pane': 'hsl(212deg 30% 8%)',
+    dark:
+    {
+      '--background': '#010409', '--foreground': '#f0f6fc', '--card': '#161c24', '--card-foreground': '#f0f6fc',
+      '--popover': '#151b23', '--popover-foreground': '#f0f6fc', '--primary': '#4493f8', '--primary-foreground': '#ffffff',
+      '--secondary': '#0d1117', '--secondary-foreground': '#f0f6fc', '--muted': '#3f464f', '--muted-foreground': '#9198a1',
+      '--accent': '#404750', '--accent-foreground': '#f0f6fc', '--destructive': '#f85149', '--destructive-foreground': '#010409',
+      '--border': '#3d444d', '--input': '#424952', '--ring': '#4493f8', '--pane': '#181e26',
     },
-    light: {
-      '--background': 'hsl(210deg 20% 98%)', '--foreground': 'hsl(212deg 92% 16%)', '--card': 'hsl(0deg 0% 100%)', '--card-foreground': 'hsl(212deg 92% 16%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(212deg 92% 16%)', '--primary': 'hsl(212deg 92% 43%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(210deg 15% 95%)', '--secondary-foreground': 'hsl(212deg 92% 16%)', '--muted': 'hsl(210deg 15% 93%)', '--muted-foreground': 'hsl(212deg 9% 43%)',
-      '--accent': 'hsl(210deg 15% 90%)', '--accent-foreground': 'hsl(212deg 92% 16%)', '--destructive': 'hsl(0deg 72% 51%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(210deg 15% 88%)', '--input': 'hsl(210deg 15% 90%)', '--ring': 'hsl(212deg 92% 43%)', '--pane': 'hsl(0deg 0% 100%)',
+    light:
+    {
+      '--background': '#f6f8fa', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
+      '--popover': '#ffffff', '--popover-foreground': '#1f2328', '--primary': '#0969da', '--primary-foreground': '#ffffff',
+      '--secondary': '#ffffff', '--secondary-foreground': '#1f2328', '--muted': '#d3dbe2', '--muted-foreground': '#59636e',
+      '--accent': '#d1d9e0', '--accent-foreground': '#1f2328', '--destructive': '#d1242f', '--destructive-foreground': '#ffffff',
+      '--border': '#d5dde4', '--input': '#818b98', '--ring': '#0969da', '--pane': '#ffffff',
     },
   },
   vscode: {
     name: 'VS Code',
-    dark: {
-      '--background': 'hsl(220deg 30% 12%)', '--foreground': 'hsl(210deg 25% 80%)', '--card': 'hsl(220deg 25% 15%)', '--card-foreground': 'hsl(210deg 25% 80%)',
-      '--popover': 'hsl(220deg 25% 15%)', '--popover-foreground': 'hsl(210deg 25% 80%)', '--primary': 'hsl(212deg 100% 55%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(220deg 25% 12%)', '--secondary-foreground': 'hsl(210deg 25% 80%)', '--muted': 'hsl(220deg 20% 20%)', '--muted-foreground': 'hsl(212deg 15% 55%)',
-      '--accent': 'hsl(220deg 20% 18%)', '--accent-foreground': 'hsl(210deg 25% 80%)', '--destructive': 'hsl(0deg 65% 55%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(220deg 20% 22%)', '--input': 'hsl(220deg 20% 18%)', '--ring': 'hsl(212deg 100% 55%)', '--pane': 'hsl(220deg 25% 13%)',
+    dark:
+    {
+      '--background': '#181818', '--foreground': '#cccccc', '--card': '#202020', '--card-foreground': '#cccccc',
+      '--popover': '#1f1f1f', '--popover-foreground': '#cccccc', '--primary': '#0078d4', '--primary-foreground': '#ffffff',
+      '--secondary': '#191919', '--secondary-foreground': '#cccccc', '--muted': '#313131', '--muted-foreground': '#9d9d9d',
+      '--accent': '#333333', '--accent-foreground': '#cccccc', '--destructive': '#f85149', '--destructive-foreground': '#ffffff',
+      '--border': '#2b2b2b', '--input': '#3c3c3c', '--ring': '#0078d4', '--pane': '#222222',
     },
-    light: {
-      '--background': 'hsl(210deg 20% 98%)', '--foreground': 'hsl(212deg 92% 16%)', '--card': 'hsl(0deg 0% 100%)', '--card-foreground': 'hsl(212deg 92% 16%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(212deg 92% 16%)', '--primary': 'hsl(212deg 100% 40%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(210deg 15% 95%)', '--secondary-foreground': 'hsl(212deg 92% 16%)', '--muted': 'hsl(210deg 15% 93%)', '--muted-foreground': 'hsl(212deg 9% 43%)',
-      '--accent': 'hsl(210deg 15% 90%)', '--accent-foreground': 'hsl(212deg 92% 16%)', '--destructive': 'hsl(0deg 72% 51%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(210deg 15% 88%)', '--input': 'hsl(210deg 15% 90%)', '--ring': 'hsl(212deg 100% 40%)', '--pane': 'hsl(210deg 15% 95%)',
-    },
-  },
-  terminal: {
-    name: 'Terminal',
-    dark: {
-      '--background': 'hsl(0 0% 0%)', '--foreground': 'hsl(135.2941 100% 50%)', '--card': 'hsl(0 0% 1.9608%)', '--card-foreground': 'hsl(135.2941 100% 50%)',
-      '--popover': 'hsl(0 0% 0%)', '--popover-foreground': 'hsl(135.2941 100% 50%)', '--primary': 'hsl(135.2941 100% 50%)', '--primary-foreground': 'hsl(0 0% 0%)',
-      '--secondary': 'hsl(120 100.0000% 11.5686%)', '--secondary-foreground': 'hsl(135.2941 100% 50%)', '--muted': 'hsl(120 100.0000% 5.0980%)', '--muted-foreground': 'hsl(127.1329 100% 35.0392%)',
-      '--accent': 'hsl(135.2941 100% 50%)', '--accent-foreground': 'hsl(0 0% 0%)', '--destructive': 'hsl(0 100% 50%)', '--destructive-foreground': 'hsl(0 0% 100%)',
-      '--border': 'hsl(120 100.0000% 11.5686%)', '--input': 'hsl(0 0% 0%)', '--ring': 'hsl(135.2941 100% 50%)', '--pane': 'hsl(0 0% 1.9608%)',
-    },
-    light: {
-      '--background': 'hsl(0 0% 0%)', '--foreground': 'hsl(135.2941 100% 50%)', '--card': 'hsl(0 0% 1.9608%)', '--card-foreground': 'hsl(135.2941 100% 50%)',
-      '--popover': 'hsl(0 0% 0%)', '--popover-foreground': 'hsl(135.2941 100% 50%)', '--primary': 'hsl(135.2941 100% 50%)', '--primary-foreground': 'hsl(0 0% 0%)',
-      '--secondary': 'hsl(120deg 91.38% 2.67%)', '--secondary-foreground': 'hsl(135.2941 100% 50%)', '--muted': 'hsl(120 100.0000% 5.0980%)', '--muted-foreground': 'hsl(127.1329 100% 28.0392%)',
-      '--accent': 'hsl(135.2941 100% 50%)', '--accent-foreground': 'hsl(0 0% 0%)', '--destructive': 'hsl(0 100% 50%)', '--destructive-foreground': 'hsl(0 0% 100%)',
-      '--border': 'hsl(120 100.0000% 11.5686%)', '--input': 'hsl(0 0% 0%)', '--ring': 'hsl(135.2941 100% 50%)', '--pane': 'hsl(0 0% 1.9608%)',
-    },
-  },
-  amoled: {
-    name: 'AMOLED',
-    dark: {
-      '--background': 'hsl(0deg 0% 0%)', '--foreground': 'hsl(0deg 0% 95%)', '--card': 'hsl(0deg 0% 6%)', '--card-foreground': 'hsl(0deg 0% 95%)',
-      '--popover': 'hsl(0deg 0% 6%)', '--popover-foreground': 'hsl(0deg 0% 95%)', '--primary': 'hsl(217deg 92% 68%)', '--primary-foreground': 'hsl(0deg 0% 0%)',
-      '--secondary': 'hsl(0deg 0% 10%)', '--secondary-foreground': 'hsl(0deg 0% 92%)', '--muted': 'hsl(0deg 0% 10%)', '--muted-foreground': 'hsl(0deg 0% 60%)',
-      '--accent': 'hsl(0deg 0% 14%)', '--accent-foreground': 'hsl(0deg 0% 92%)', '--destructive': 'hsl(0deg 84% 68%)', '--destructive-foreground': 'hsl(0deg 0% 0%)',
-      '--border': 'hsl(0deg 0% 16%)', '--input': 'hsl(0deg 0% 14%)', '--ring': 'hsl(217deg 92% 68%)', '--pane': 'hsl(0deg 0% 4%)',
-    },
-    light: {
-      '--background': 'hsl(0deg 0% 0%)', '--foreground': 'hsl(0deg 0% 95%)', '--card': 'hsl(0deg 0% 6%)', '--card-foreground': 'hsl(0deg 0% 95%)',
-      '--popover': 'hsl(0deg 0% 6%)', '--popover-foreground': 'hsl(0deg 0% 95%)', '--primary': 'hsl(217deg 92% 68%)', '--primary-foreground': 'hsl(0deg 0% 0%)',
-      '--secondary': 'hsl(0deg 0% 10%)', '--secondary-foreground': 'hsl(0deg 0% 92%)', '--muted': 'hsl(0deg 0% 10%)', '--muted-foreground': 'hsl(0deg 0% 60%)',
-      '--accent': 'hsl(0deg 0% 14%)', '--accent-foreground': 'hsl(0deg 0% 92%)', '--destructive': 'hsl(0deg 84% 68%)', '--destructive-foreground': 'hsl(0deg 0% 0%)',
-      '--border': 'hsl(0deg 0% 16%)', '--input': 'hsl(0deg 0% 14%)', '--ring': 'hsl(217deg 92% 68%)', '--pane': 'hsl(0deg 0% 4%)',
+    light:
+    {
+      '--background': '#f2f2f2', '--foreground': '#3b3b3b', '--card': '#ffffff', '--card-foreground': '#3b3b3b',
+      '--popover': '#fafafa', '--popover-foreground': '#3b3b3b', '--primary': '#005fb8', '--primary-foreground': '#ffffff',
+      '--secondary': '#f8f8f8', '--secondary-foreground': '#3b3b3b', '--muted': '#e5e5e5', '--muted-foreground': '#616161',
+      '--accent': '#d3d3d3', '--accent-foreground': '#000000', '--destructive': '#f75048', '--destructive-foreground': '#ffffff',
+      '--border': '#e7e7e7', '--input': '#cecece', '--ring': '#005fb8', '--pane': '#ffffff',
     },
   },
   'one-dark-pro': {
     name: 'One Dark Pro',
-    dark: {
-      '--background': 'hsl(215deg 12% 15%)', '--foreground': 'hsl(220deg 9% 75%)', '--card': 'hsl(215deg 12% 18%)', '--card-foreground': 'hsl(220deg 9% 75%)',
-      '--popover': 'hsl(215deg 12% 18%)', '--popover-foreground': 'hsl(220deg 9% 75%)', '--primary': 'hsl(213deg 84% 66%)', '--primary-foreground': 'hsl(215deg 12% 12%)',
-      '--secondary': 'hsl(215deg 11% 20%)', '--secondary-foreground': 'hsl(220deg 9% 75%)', '--muted': 'hsl(216deg 10% 25%)', '--muted-foreground': 'hsl(219deg 8% 62%)',
-      '--accent': 'hsl(216deg 10% 26%)', '--accent-foreground': 'hsl(220deg 9% 78%)', '--destructive': 'hsl(355deg 65% 66%)', '--destructive-foreground': 'hsl(215deg 12% 12%)',
-      '--border': 'hsl(216deg 10% 24%)', '--input': 'hsl(216deg 10% 25%)', '--ring': 'hsl(213deg 84% 66%)', '--pane': 'hsl(215deg 12% 16%)',
+    dark:
+    {
+      '--background': '#181a1f', '--foreground': '#abb2bf', '--card': '#22262c', '--card-foreground': '#abb2bf',
+      '--popover': '#21252b', '--popover-foreground': '#abb2bf', '--primary': '#61afef', '--primary-foreground': '#181a1f',
+      '--secondary': '#1d1f23', '--secondary-foreground': '#abb2bf', '--muted': '#2d323d', '--muted-foreground': '#7f848e',
+      '--accent': '#3b4048', '--accent-foreground': '#abb2bf', '--destructive': '#e06c75', '--destructive-foreground': '#181a1f',
+      '--border': '#2c313a', '--input': '#3e4452', '--ring': '#61afef', '--pane': '#282c34',
     },
-    light: {
-      '--background': 'hsl(220deg 9% 98%)', '--foreground': 'hsl(225deg 9% 18%)', '--card': 'hsl(0deg 0% 100%)', '--card-foreground': 'hsl(225deg 9% 18%)',
-      '--popover': 'hsl(0deg 0% 100%)', '--popover-foreground': 'hsl(225deg 9% 18%)', '--primary': 'hsl(219deg 89% 57%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(220deg 13% 94%)', '--secondary-foreground': 'hsl(225deg 9% 18%)', '--muted': 'hsl(220deg 13% 93%)', '--muted-foreground': 'hsl(224deg 7% 44%)',
-      '--accent': 'hsl(220deg 13% 90%)', '--accent-foreground': 'hsl(225deg 9% 18%)', '--destructive': 'hsl(4deg 71% 54%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(220deg 13% 88%)', '--input': 'hsl(220deg 13% 89%)', '--ring': 'hsl(219deg 89% 57%)', '--pane': 'hsl(0deg 0% 100%)',
+    light:
+    {
+      '--background': '#f5f6fa', '--foreground': '#181a1f', '--card': '#ffffff', '--card-foreground': '#181a1f',
+      '--popover': '#fdffff', '--popover-foreground': '#181a1f', '--primary': '#3887c4', '--primary-foreground': '#ffffff',
+      '--secondary': '#f7f8fb', '--secondary-foreground': '#181a1f', '--muted': '#e3e6ed', '--muted-foreground': '#616368',
+      '--accent': '#dbdee3', '--accent-foreground': '#181a1f', '--destructive': '#c1505b', '--destructive-foreground': '#ffffff',
+      '--border': '#e5e8ee', '--input': '#d8dce5', '--ring': '#3887c4', '--pane': '#ffffff',
     },
   },
   'tokyo-night': {
     name: 'Tokyo Night',
-    dark: {
-      '--background': 'hsl(235deg 24% 12%)', '--foreground': 'hsl(230deg 36% 82%)', '--card': 'hsl(233deg 22% 15%)', '--card-foreground': 'hsl(230deg 36% 82%)',
-      '--popover': 'hsl(233deg 22% 15%)', '--popover-foreground': 'hsl(230deg 36% 82%)', '--primary': 'hsl(217deg 89% 72%)', '--primary-foreground': 'hsl(235deg 24% 10%)',
-      '--secondary': 'hsl(234deg 20% 16%)', '--secondary-foreground': 'hsl(230deg 36% 82%)', '--muted': 'hsl(234deg 26% 24%)', '--muted-foreground': 'hsl(229deg 22% 61%)',
-      '--accent': 'hsl(234deg 26% 24%)', '--accent-foreground': 'hsl(230deg 36% 85%)', '--destructive': 'hsl(350deg 89% 68%)', '--destructive-foreground': 'hsl(235deg 24% 10%)',
-      '--border': 'hsl(234deg 26% 22%)', '--input': 'hsl(234deg 26% 24%)', '--ring': 'hsl(217deg 89% 72%)', '--pane': 'hsl(233deg 24% 10%)',
+    dark:
+    {
+      '--background': '#101014', '--foreground': '#a9b1d6', '--card': '#17171f', '--card-foreground': '#a9b1d6',
+      '--popover': '#16161e', '--popover-foreground': '#a9b1d6', '--primary': '#7aa2f7', '--primary-foreground': '#101014',
+      '--secondary': '#13131a', '--secondary-foreground': '#a9b1d6', '--muted': '#202330', '--muted-foreground': '#787c99',
+      '--accent': '#232433', '--accent-foreground': '#a9b1d6', '--destructive': '#f7768e', '--destructive-foreground': '#101014',
+      '--border': '#1e202e', '--input': '#363b54', '--ring': '#7aa2f7', '--pane': '#1a1b26',
     },
-    light: {
-      '--background': 'hsl(220deg 9% 92%)', '--foreground': 'hsl(222deg 47% 45%)', '--card': 'hsl(220deg 11% 95%)', '--card-foreground': 'hsl(222deg 47% 45%)',
-      '--popover': 'hsl(220deg 11% 95%)', '--popover-foreground': 'hsl(222deg 47% 45%)', '--primary': 'hsl(221deg 87% 60%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(220deg 10% 88%)', '--secondary-foreground': 'hsl(222deg 47% 45%)', '--muted': 'hsl(220deg 10% 88%)', '--muted-foreground': 'hsl(220deg 15% 41%)',
-      '--accent': 'hsl(220deg 12% 85%)', '--accent-foreground': 'hsl(222deg 47% 45%)', '--destructive': 'hsl(350deg 89% 60%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(220deg 11% 84%)', '--input': 'hsl(220deg 11% 86%)', '--ring': 'hsl(221deg 87% 60%)', '--pane': 'hsl(220deg 11% 96%)',
+    light:
+    {
+      '--background': '#d6d8df', '--foreground': '#343b59', '--card': '#e1e2e8', '--card-foreground': '#343b59',
+      '--popover': '#dcdee3', '--popover-foreground': '#343b59', '--primary': '#2959aa', '--primary-foreground': '#ffffff',
+      '--secondary': '#dadce3', '--secondary-foreground': '#363c4d', '--muted': '#c4c5ca', '--muted-foreground': '#5c5e6c',
+      '--accent': '#c2c3c8', '--accent-foreground': '#343b59', '--destructive': '#bd4040', '--destructive-foreground': '#ffffff',
+      '--border': '#d0d4e3', '--input': '#bdc1cf', '--ring': '#2959aa', '--pane': '#e6e7ed',
     },
   },
   nord: {
     name: 'Nord',
-    dark: {
-      '--background': 'hsl(220deg 21% 21%)', '--foreground': 'hsl(219deg 28% 88%)', '--card': 'hsl(222deg 21% 24%)', '--card-foreground': 'hsl(219deg 28% 88%)',
-      '--popover': 'hsl(222deg 21% 24%)', '--popover-foreground': 'hsl(219deg 28% 88%)', '--primary': 'hsl(193deg 43% 67%)', '--primary-foreground': 'hsl(220deg 21% 16%)',
-      '--secondary': 'hsl(221deg 19% 27%)', '--secondary-foreground': 'hsl(219deg 28% 88%)', '--muted': 'hsl(221deg 18% 32%)', '--muted-foreground': 'hsl(220deg 14% 69%)',
-      '--accent': 'hsl(221deg 18% 32%)', '--accent-foreground': 'hsl(219deg 28% 90%)', '--destructive': 'hsl(354deg 42% 62%)', '--destructive-foreground': 'hsl(220deg 21% 16%)',
-      '--border': 'hsl(221deg 17% 31%)', '--input': 'hsl(221deg 18% 32%)', '--ring': 'hsl(193deg 43% 67%)', '--pane': 'hsl(220deg 21% 23%)',
+    dark:
+    {
+      '--background': '#2e3440', '--foreground': '#d8dee9', '--card': '#434c5e', '--card-foreground': '#d8dee9',
+      '--popover': '#3d4454', '--popover-foreground': '#d8dee9', '--primary': '#88c0d0', '--primary-foreground': '#2e3440',
+      '--secondary': '#3b4252', '--secondary-foreground': '#e5e9f0', '--muted': '#4e586c', '--muted-foreground': '#959ca8',
+      '--accent': '#4f596d', '--accent-foreground': '#eceff4', '--destructive': '#de7c84', '--destructive-foreground': '#2e3440',
+      '--border': '#4c566a', '--input': '#515b6f', '--ring': '#88c0d0', '--pane': '#454e60',
     },
-    light: {
-      '--background': 'hsl(219deg 28% 92%)', '--foreground': 'hsl(219deg 28% 20%)', '--card': 'hsl(219deg 28% 95%)', '--card-foreground': 'hsl(219deg 28% 20%)',
-      '--popover': 'hsl(219deg 28% 95%)', '--popover-foreground': 'hsl(219deg 28% 20%)', '--primary': 'hsl(213deg 32% 52%)', '--primary-foreground': 'hsl(0deg 0% 100%)',
-      '--secondary': 'hsl(219deg 20% 87%)', '--secondary-foreground': 'hsl(219deg 28% 20%)', '--muted': 'hsl(219deg 20% 87%)', '--muted-foreground': 'hsl(219deg 12% 39%)',
-      '--accent': 'hsl(219deg 18% 83%)', '--accent-foreground': 'hsl(219deg 28% 20%)', '--destructive': 'hsl(354deg 42% 56%)', '--destructive-foreground': 'hsl(0deg 0% 100%)',
-      '--border': 'hsl(219deg 18% 82%)', '--input': 'hsl(219deg 18% 84%)', '--ring': 'hsl(213deg 32% 52%)', '--pane': 'hsl(219deg 28% 96%)',
+    light:
+    {
+      '--background': '#f2f6fe', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
+      '--popover': '#fbffff', '--popover-foreground': '#2e3440', '--primary': '#548a9a', '--primary-foreground': '#ffffff',
+      '--secondary': '#f4f8ff', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
+      '--accent': '#d8deea', '--accent-foreground': '#2e3440', '--destructive': '#b65963', '--destructive-foreground': '#ffffff',
+      '--border': '#e2e8f4', '--input': '#d6dce8', '--ring': '#548a9a', '--pane': '#feffff',
     },
   },
   gruvbox: {
     name: 'Gruvbox',
-    dark: {
-      '--background': 'hsl(0deg 0% 16%)', '--foreground': 'hsl(40deg 38% 82%)', '--card': 'hsl(0deg 0% 19%)', '--card-foreground': 'hsl(40deg 38% 82%)',
-      '--popover': 'hsl(0deg 0% 19%)', '--popover-foreground': 'hsl(40deg 38% 82%)', '--primary': 'hsl(122deg 25% 60%)', '--primary-foreground': 'hsl(0deg 0% 16%)',
-      '--secondary': 'hsl(0deg 0% 21%)', '--secondary-foreground': 'hsl(40deg 38% 82%)', '--muted': 'hsl(0deg 0% 27%)', '--muted-foreground': 'hsl(0deg 12% 61%)',
-      '--accent': 'hsl(0deg 0% 27%)', '--accent-foreground': 'hsl(40deg 38% 85%)', '--destructive': 'hsl(5deg 88% 60%)', '--destructive-foreground': 'hsl(0deg 0% 16%)',
-      '--border': 'hsl(0deg 0% 26%)', '--input': 'hsl(0deg 0% 27%)', '--ring': 'hsl(122deg 25% 60%)', '--pane': 'hsl(0deg 0% 17%)',
+    dark:
+    {
+      '--background': '#1d2021', '--foreground': '#ebdbb2', '--card': '#3c3836', '--card-foreground': '#ebdbb2',
+      '--popover': '#32302f', '--popover-foreground': '#ebdbb2', '--primary': '#8ec07c', '--primary-foreground': '#1d2021',
+      '--secondary': '#282828', '--secondary-foreground': '#ebdbb2', '--muted': '#524b47', '--muted-foreground': '#a89984',
+      '--accent': '#665c54', '--accent-foreground': '#ebdbb2', '--destructive': '#fb4934', '--destructive-foreground': '#1d2021',
+      '--border': '#504945', '--input': '#685e56', '--ring': '#8ec07c', '--pane': '#3e3a38',
     },
-    light: {
-      '--background': 'hsl(40deg 46% 90%)', '--foreground': 'hsl(40deg 10% 21%)', '--card': 'hsl(42deg 52% 93%)', '--card-foreground': 'hsl(40deg 10% 21%)',
-      '--popover': 'hsl(42deg 52% 93%)', '--popover-foreground': 'hsl(40deg 10% 21%)', '--primary': 'hsl(173deg 48% 32%)', '--primary-foreground': 'hsl(40deg 46% 90%)',
-      '--secondary': 'hsl(40deg 22% 85%)', '--secondary-foreground': 'hsl(40deg 10% 21%)', '--muted': 'hsl(40deg 20% 85%)', '--muted-foreground': 'hsl(40deg 8% 36%)',
-      '--accent': 'hsl(40deg 22% 82%)', '--accent-foreground': 'hsl(40deg 10% 21%)', '--destructive': 'hsl(0deg 73% 39%)', '--destructive-foreground': 'hsl(40deg 46% 90%)',
-      '--border': 'hsl(40deg 18% 80%)', '--input': 'hsl(40deg 18% 82%)', '--ring': 'hsl(173deg 48% 32%)', '--pane': 'hsl(42deg 52% 94%)',
+    light:
+    {
+      '--background': '#f0e5c4', '--foreground': '#282828', '--card': '#faf6d8', '--card-foreground': '#282828',
+      '--popover': '#fbf3d1', '--popover-foreground': '#282828', '--primary': '#427b58', '--primary-foreground': '#ffffff',
+      '--secondary': '#f9f1cf', '--secondary-foreground': '#3c3836', '--muted': '#d5c6a7', '--muted-foreground': '#665c54',
+      '--accent': '#d3c4a5', '--accent-foreground': '#282828', '--destructive': '#9d0006', '--destructive-foreground': '#fbf1c7',
+      '--border': '#e8dbbb', '--input': '#bdae93', '--ring': '#427b58', '--pane': '#fcf8da',
     },
   },
   solarized: {
     name: 'Solarized',
-    dark: {
-      '--background': 'hsl(196deg 100% 8%)', '--foreground': 'hsl(180deg 28% 69%)', '--card': 'hsl(197deg 100% 10%)', '--card-foreground': 'hsl(180deg 28% 69%)',
-      '--popover': 'hsl(197deg 100% 10%)', '--popover-foreground': 'hsl(180deg 28% 69%)', '--primary': 'hsl(21deg 100% 48%)', '--primary-foreground': 'hsl(196deg 100% 8%)',
-      '--secondary': 'hsl(197deg 97% 12%)', '--secondary-foreground': 'hsl(180deg 28% 69%)', '--muted': 'hsl(197deg 82% 15%)', '--muted-foreground': 'hsl(181deg 15% 52%)',
-      '--accent': 'hsl(197deg 82% 16%)', '--accent-foreground': 'hsl(180deg 28% 72%)', '--destructive': 'hsl(355deg 87% 51%)', '--destructive-foreground': 'hsl(196deg 100% 8%)',
-      '--border': 'hsl(198deg 68% 15%)', '--input': 'hsl(197deg 82% 15%)', '--ring': 'hsl(21deg 100% 48%)', '--pane': 'hsl(197deg 100% 9%)',
+    dark:
+    {
+      '--background': '#042b35', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
+      '--popover': '#133742', '--popover-foreground': '#839496', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
+      '--secondary': '#113540', '--secondary-foreground': '#93a1a1', '--muted': '#5a7077', '--muted-foreground': '#7a9199',
+      '--accent': '#5b7179', '--accent-foreground': '#f6f0dd', '--destructive': '#e53c37', '--destructive-foreground': '#fdf6e3',
+      '--border': '#586e75', '--input': '#657b83', '--ring': '#268bd2', '--pane': '#163a45',
     },
-    light: {
-      '--background': 'hsl(44deg 87% 94%)', '--foreground': 'hsl(192deg 81% 14%)', '--card': 'hsl(45deg 62% 88%)', '--card-foreground': 'hsl(192deg 81% 14%)',
-      '--popover': 'hsl(45deg 62% 88%)', '--popover-foreground': 'hsl(192deg 81% 14%)', '--primary': 'hsl(205deg 70% 45%)', '--primary-foreground': 'hsl(44deg 87% 94%)',
-      '--secondary': 'hsl(44deg 36% 85%)', '--secondary-foreground': 'hsl(192deg 81% 14%)', '--muted': 'hsl(44deg 30% 85%)', '--muted-foreground': 'hsl(194deg 26% 35%)',
-      '--accent': 'hsl(44deg 30% 82%)', '--accent-foreground': 'hsl(192deg 81% 14%)', '--destructive': 'hsl(1deg 82% 55%)', '--destructive-foreground': 'hsl(44deg 87% 94%)',
-      '--border': 'hsl(44deg 26% 79%)', '--input': 'hsl(44deg 26% 82%)', '--ring': 'hsl(205deg 70% 45%)', '--pane': 'hsl(44deg 87% 96%)',
+    light:
+    {
+      '--background': '#eee8d5', '--foreground': '#556b72', '--card': '#fffae7', '--card-foreground': '#556b72',
+      '--popover': '#fff8e5', '--popover-foreground': '#556b72', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
+      '--secondary': '#fdf6e3', '--secondary-foreground': '#586e75', '--muted': '#93a1a1', '--muted-foreground': '#556b72',
+      '--accent': '#859698', '--accent-foreground': '#002b36', '--destructive': '#dc322f', '--destructive-foreground': '#fdf6e3',
+      '--border': '#95a3a3', '--input': '#839496', '--ring': '#268bd2', '--pane': '#fffce9',
     },
   },
 }
 
-/** ANSI palettes for built-in themes; anything else falls back to the Default palette of its own mode. */
 const ANSI: Record<string, Record<ThemeMode, string[]>> = {
   default: {
     dark: ['#0f111a', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ccd0da', '#464b5d', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ffffff'],
-    light: ['#0f111a', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ccd0da', '#464b5d', '#f07178', '#c3e88d', '#ffcb6b', '#82aaff', '#c792ea', '#89ddff', '#ffffff'],
+    light: ['#0f111a', '#e4666e', '#789940', '#b68517', '#668cdf', '#ad79cf', '#4398b8', '#8b8e98', '#464b5d', '#e4666e', '#789940', '#b68517', '#668cdf', '#ad79cf', '#4398b8', '#8d8d8d'],
   },
   claude: {
-    dark: ['#002831', '#d11c24', '#6cbe6c', '#a57706', '#2176c7', '#c61c6f', '#259286', '#eae3cb', '#006488', '#f5163b', '#51ef84', '#b27e28', '#178ec8', '#e24d8e', '#00b39e', '#fcf4dc'],
-    light: ['#25292a', '#f24840', '#629655', '#b68800', '#2075c7', '#797fd4', '#15968d', '#d2d8d9', '#65696a', '#f24840', '#629655', '#b68800', '#2075c7', '#797fd4', '#15968d', '#d2d8d9'],
+    dark: ['#1f1e1c', '#d9695f', '#8fae6b', '#d9a441', '#6f9bd1', '#b98bd0', '#5fb3b0', '#d8d2c8', '#5c564e', '#e88a80', '#a9c486', '#e8bd62', '#8fb4e0', '#cfa6e0', '#7fcfcb', '#f5f1ea'],
+    light: ['#1f1e1c', '#d9695f', '#7a9856', '#b88515', '#6590c6', '#ab7dc1', '#469b99', '#938d84', '#5c564e', '#d0756b', '#7d965a', '#b18826', '#6c90ba', '#a780b7', '#4a9b97', '#928e88'],
   },
   catppuccin: {
     dark: ['#45475a', '#f38ba8', '#a6e3a1', '#f9e2af', '#89b4fa', '#f5c2e7', '#94e2d5', '#a6adc8', '#585b70', '#f37799', '#89d88b', '#ebd391', '#74a8fc', '#f2aede', '#6bd7ca', '#bac2de'],
-    light: ['#5c5f77', '#d20f39', '#40a02b', '#df8e1d', '#1e66f5', '#ea76cb', '#179299', '#acb0be', '#6c6f85', '#de293e', '#49af3d', '#eea02d', '#456eff', '#fe85d8', '#2d9fa8', '#bcc0cc'],
+    light: ['#5c5f77', '#d20f39', '#379821', '#c17200', '#1e66f5', '#cd5bb0', '#179299', '#818592', '#6c6f85', '#de293e', '#309923', '#bf7400', '#456eff', '#cf5aad', '#18939c', '#828591'],
   },
   dracula: {
     dark: ['#21222c', '#ff5555', '#50fa7b', '#f1fa8c', '#bd93f9', '#ff79c6', '#8be9fd', '#f8f8f2', '#6272a4', '#ff6e6e', '#69ff94', '#ffffa5', '#d6acff', '#ff92df', '#a4ffff', '#ffffff'],
-    light: ['#21222c', '#ff5555', '#50fa7b', '#f1fa8c', '#bd93f9', '#ff79c6', '#8be9fd', '#f8f8f2', '#6272a4', '#ff6e6e', '#69ff94', '#ffffa5', '#d6acff', '#ff92df', '#a4ffff', '#ffffff'],
+    light: ['#21222c', '#fb5152', '#00a523', '#8f951e', '#a47ade', '#e15eab', '#389aad', '#8f8f89', '#6272a4', '#ef5f61', '#00a53f', '#939138', '#a67dcd', '#d269b5', '#3f9c9d', '#8d8d8d'],
   },
   github: {
     dark: ['#484f58', '#ff7b72', '#3fb950', '#d29922', '#58a6ff', '#bc8cff', '#39c5cf', '#b1bac4', '#6e7681', '#ffa198', '#56d364', '#e3b341', '#79c0ff', '#d2a8ff', '#56d4dd', '#f0f6fc'],
@@ -344,39 +349,27 @@ const ANSI: Record<string, Record<ThemeMode, string[]>> = {
   },
   vscode: {
     dark: ['#000000', '#cd3131', '#0dbc79', '#e5e510', '#2472c8', '#bc3fbc', '#11a8cd', '#e5e5e5', '#666666', '#f14c4c', '#23d18b', '#f5f543', '#3b8eea', '#d670d6', '#29b8db', '#e5e5e5'],
-    light: ['#000000', '#cd3131', '#00bc00', '#949800', '#0451a5', '#bc05bc', '#0598bc', '#555555', '#666666', '#cd3131', '#14ce14', '#b5ba00', '#0451a5', '#bc05bc', '#0598bc', '#a5a5a5'],
-  },
-  // Green phosphor: the theme's own black background, green foreground and red
-  // destructive, with the remaining slots in the same saturated idiom. Its dark
-  // and light palettes are identical because the theme's are.
-  terminal: {
-    dark: ['#000000', '#ff0000', '#00ff41', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#00ff41', '#00b315', '#ff5555', '#55ff7d', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'],
-    light: ['#000000', '#ff0000', '#00ff41', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#00ff41', '#00b315', '#ff5555', '#55ff7d', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'],
-  },
-  // Pure black with the theme's own foreground, primary and destructive.
-  amoled: {
-    dark: ['#000000', '#f26969', '#7ee787', '#e3b341', '#629cf8', '#bc8cff', '#39c5cf', '#f2f2f2', '#999999', '#ff8b8b', '#56d364', '#f0c674', '#79c0ff', '#d2a8ff', '#56d4dd', '#ffffff'],
-    light: ['#000000', '#f26969', '#7ee787', '#e3b341', '#629cf8', '#bc8cff', '#39c5cf', '#f2f2f2', '#999999', '#ff8b8b', '#56d364', '#f0c674', '#79c0ff', '#d2a8ff', '#56d4dd', '#ffffff'],
+    light: ['#000000', '#cd3131', '#00a200', '#8d9000', '#0451a5', '#bc05bc', '#0598bc', '#555555', '#666666', '#cd3131', '#00a300', '#8d9100', '#0451a5', '#bc05bc', '#0598bc', '#8b8b8b'],
   },
   'one-dark-pro': {
-    dark: ['#21252b', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#abb2bf', '#767676', '#e06c75', '#98c379', '#e5c07b', '#61afef', '#c678dd', '#56b6c2', '#abb2bf'],
-    light: ['#000000', '#de3e35', '#3f953a', '#d2b67c', '#2f5af3', '#950095', '#3f953a', '#bbbbbb', '#000000', '#de3e35', '#3f953a', '#d2b67c', '#2f5af3', '#a00095', '#3f953a', '#ffffff'],
+    dark: ['#3f4451', '#e05561', '#8cc265', '#d18f52', '#4aa5f0', '#c162de', '#42b3c2', '#d7dae0', '#4f5666', '#ff616e', '#a5e075', '#f0a45d', '#4dc4ff', '#de73ff', '#4cd1e0', '#e6e6e6'],
+    light: ['#3f4451', '#e05561', '#689c3f', '#c18042', '#3794dd', '#c162de', '#219baa', '#8c8e94', '#4f5666', '#f45765', '#659c30', '#c67d34', '#0097d0', '#ca5fea', '#009cab', '#8d8d8d'],
   },
   'tokyo-night': {
-    dark: ['#15161e', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#a9b1d6', '#414868', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#c0caf5'],
-    light: ['#e9e9ed', '#f52a65', '#587539', '#8c6c3e', '#2e7de9', '#9854f1', '#007197', '#6172b0', '#a1a6c5', '#f52a65', '#587539', '#8c6c3e', '#2e7de9', '#9854f1', '#007197', '#3760bf'],
+    dark: ['#363b54', '#f7768e', '#73daca', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#787c99', '#363b54', '#f7768e', '#73daca', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff', '#acb0d0'],
+    light: ['#343b58', '#8c4351', '#33635c', '#8f5e15', '#2959aa', '#7b43ba', '#006c86', '#707280', '#343b58', '#8c4351', '#33635c', '#8f5e15', '#2959aa', '#7b43ba', '#006c86', '#707280'],
   },
   nord: {
     dark: ['#3b4252', '#bf616a', '#a3be8c', '#ebcb8b', '#81a1c1', '#b48ead', '#88c0d0', '#e5e9f0', '#596377', '#bf616a', '#a3be8c', '#ebcb8b', '#81a1c1', '#b48ead', '#8fbcbb', '#eceff4'],
-    light: ['#3b4252', '#bf616a', '#96b17f', '#c5a565', '#81a1c1', '#b48ead', '#7bb3c3', '#a5abb6', '#4c566a', '#bf616a', '#96b17f', '#c5a565', '#81a1c1', '#b48ead', '#82afae', '#eceff4'],
+    light: ['#3b4252', '#bf616a', '#7c9565', '#a7894a', '#7292b1', '#a983a2', '#5f96a5', '#8b8f95', '#596377', '#bf616a', '#7c9565', '#a7894a', '#7292b1', '#a983a2', '#699594', '#8b8e93'],
   },
   gruvbox: {
     dark: ['#282828', '#cc241d', '#98971a', '#d79921', '#458588', '#b16286', '#689d6a', '#a89984', '#928374', '#fb4934', '#b8bb26', '#fabd2f', '#83a598', '#d3869b', '#8ec07c', '#ebdbb2'],
-    light: ['#fbf1c7', '#cc241d', '#98971a', '#d79921', '#458588', '#b16286', '#689d6a', '#7c6f64', '#928374', '#9d0006', '#79740e', '#b57614', '#076678', '#8f3f71', '#427b58', '#3c3836'],
+    light: ['#8b825c', '#cc241d', '#888600', '#b37700', '#458588', '#b16286', '#5b8f5d', '#7c6f64', '#8f8071', '#9d0006', '#79740e', '#b57614', '#076678', '#8f3f71', '#427b58', '#3c3836'],
   },
   solarized: {
-    dark: ['#002831', '#d11c24', '#6cbe6c', '#a57706', '#2176c7', '#c61c6f', '#259286', '#eae3cb', '#006488', '#f5163b', '#51ef84', '#b27e28', '#178ec8', '#e24d8e', '#00b39e', '#fcf4dc'],
-    light: ['#25292a', '#f24840', '#629655', '#b68800', '#2075c7', '#797fd4', '#15968d', '#d2d8d9', '#65696a', '#f24840', '#629655', '#b68800', '#2075c7', '#797fd4', '#15968d', '#d2d8d9'],
+    dark: ['#073642', '#dc322f', '#859900', '#b58900', '#268bd2', '#d33682', '#2aa198', '#eee8d5', '#002b36', '#cb4b16', '#586e75', '#657b83', '#839496', '#6c71c4', '#93a1a1', '#fdf6e3'],
+    light: ['#073642', '#dc322f', '#7b8e00', '#aa7e00', '#268bd2', '#d33682', '#13958c', '#8a8573', '#002b36', '#cb4b16', '#586e75', '#657b83', '#77888a', '#6c71c4', '#7a8787', '#8a8473'],
   },
 }
 
@@ -542,6 +535,23 @@ export function applyTheme(theme: ThemeDefinition, overrides: Record<string, str
   else root.style.removeProperty('--pane-opaque')
   appliedVars = Object.keys(vars)
   return vars
+}
+
+/**
+ * Hand the next launch the colours the loading overlay should open with. The
+ * overlay in `index.html` is painted before any module runs, so it cannot read
+ * the theme; it reads this back instead. Keyed to the same origin, and only
+ * ever read as a plain colour, so a stale or tampered entry is inert.
+ */
+export function rememberLoaderColors(vars: Record<string, string>): void {
+  const bg = vars['--background']
+  const fg = vars['--foreground']
+  if (!bg || !fg) return
+  try {
+    localStorage.setItem('zem.loader-colors', JSON.stringify({ bg, fg }))
+  } catch {
+    // Storage unavailable or full: the overlay falls back to the OS preference.
+  }
 }
 
 /**

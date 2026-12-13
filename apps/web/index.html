@@ -6,8 +6,8 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#080808" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f6f6f6" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zem</title>
   <!--
@@ -51,12 +51,44 @@
       }
     }
   </script>
+  <script>
+    /*
+      The loader below is painted before any module runs, so it cannot read the
+      app theme, which lives in the config. The theme provider caches the two
+      colours it last applied; this paints those on the next launch and falls
+      back to the OS preference when there is no cache yet.
+    */
+    (function () {
+      var dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+      var colors = dark ? { bg: '#000000', fg: '#ffffff' } : { bg: '#f6f6f6', fg: '#262626' }
+      // Only a plain colour is taken from storage, so a hand-edited or
+      // tampered entry cannot inject anything into the style below.
+      var literal = /^#[0-9a-f]{3,8}$/i
+      var functional = /^(rgb|rgba|hsl|hsla|oklch|oklab|color)\([0-9a-z\s.,%/-]+\)$/i
+      var usable = function (value) {
+        return typeof value === 'string' && (literal.test(value) || functional.test(value))
+      }
+      try {
+        var cached = JSON.parse(localStorage.getItem('zem.loader-colors'))
+        if (cached && usable(cached.bg) && usable(cached.fg)) colors = cached
+      } catch (error) {
+        /* Storage unavailable or unparseable: keep the OS colours. */
+      }
+      var root = document.documentElement
+      root.style.setProperty('--app-loader-bg', colors.bg)
+      root.style.setProperty('--app-loader-fg', colors.fg)
+    })()
+  </script>
   <style>
     /*
       The app's own loading overlay, painted before any script runs: it needs
       React, and React needs the module graph, so until then the window is blank.
-      LoadingOverlay removes #app-loader on mount. The matrix mirrors
-      DotmSquare17 — one strand sweeping the five columns, each row phase-shifted.
+      LoadingOverlay adopts #app-loader on mount and hides it once the app is
+      ready, so this is the only boot loader — a second overlay would restart the
+      animation and read as a jump. The matrix mirrors DotmSquare17 — one strand
+      sweeping the five columns, each row phase-shifted.
+      The two colours come from the script above, which is why they are custom
+      properties rather than a media query.
     */
     #app-loader {
       position: fixed;
@@ -65,11 +97,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f3f5f9;
-      color: #0a0a0a;
-    }
-    @media (prefers-color-scheme: dark) {
-      #app-loader { background: #080808; color: #fafafa; }
+      background: var(--app-loader-bg, #f6f6f6);
+      color: var(--app-loader-fg, #262626);
     }
     #app-loader > div {
       display: grid;
