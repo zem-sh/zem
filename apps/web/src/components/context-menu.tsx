@@ -38,7 +38,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         className={cn(
           menuRowClass,
           menuRowHoverClass,
-          item.danger && "text-destructive hover:bg-secondary/35 hover:text-destructive",
+          item.danger && "text-destructive hover:text-destructive",
           item.disabled && "pointer-events-none opacity-50",
         )}
         onClick={(e) => {

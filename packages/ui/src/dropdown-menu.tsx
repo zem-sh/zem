@@ -102,7 +102,7 @@ function DropdownMenuItem({
         menuRowClass,
         "group/dropdown-menu-item",
         menuRowFocusClass,
-        "data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-secondary/35 data-[variant=destructive]:focus:text-destructive",
+        "data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-destructive",
         "data-disabled:pointer-events-none data-disabled:opacity-50",
         "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
