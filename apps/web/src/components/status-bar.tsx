@@ -4,8 +4,9 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
 import { useActionStore } from '@/store/action-store'
 import { useFlashStore } from '@/store/flash-store'
-import { ChevronDownIcon, GlobeIcon, InternetIcon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { ChevronDownIcon, GlobeIcon, InternetIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { AddonActionItem } from '@/components/addon-action-item'
+import { ServersMenu } from '@/components/popover'
 import type { Environment } from '@/lib/api'
 import { invalidateQueries, useEnvironments } from '@/lib/queries'
 import { cn } from '@/lib/utils'
@@ -137,64 +138,88 @@ function StatusBarContent({ className }: {
       )}
       {...(isMobile ? swipe : {})}
     >
-      <div className={cn("flex items-center gap-1", isMobile ? "w-full min-w-0 overflow-x-auto scrollbar-none" : "shrink-0")}>
-        <button
-          type="button"
-          className={cn(
-            'h-5 min-w-10 md:min-w-12 shrink-0 cursor-default rounded bg-transparent px-1 text-left font-mono transition-colors',
-            (zemxActive || isZemMode) && 'cursor-pointer hover:bg-accent/20',
-            modeColor,
-          )}
-          onClick={() => {
-            if (zemxActive || isZemMode) engine.exitTransientModes()
-          }}
-          aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
-        >{modeLabel_}</button>
-        <DropdownMenu>
-          <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
-            <Icon icon={InternetIcon} size='md' />
-            <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
-            <Icon icon={ChevronDownIcon} size="xs" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-35">
-            {environments.length === 0 ? (
-              <DropdownMenuItem disabled>No environments</DropdownMenuItem>
-            ) : (
-              environments.map(env => (
-                <DropdownMenuItem
-                  key={env.id}
-                  onClick={() => handleSetEnvironment(env)}
-                  className={env.name === activeEnv ? 'font-medium' : ''}
-                >
-                  {env.name}
-                  {env.name === activeEnv && <span className="ml-auto text-green-800 dark:text-green-400">✓</span>}
-                </DropdownMenuItem>
-              ))
+      <div className="flex shrink-0 items-center justify-between gap-1">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            className={cn(
+              'h-5 min-w-10 md:min-w-12 shrink-0 cursor-default rounded bg-transparent px-1 text-left font-mono transition-colors',
+              (zemxActive || isZemMode) && 'cursor-pointer hover:bg-accent/20',
+              modeColor,
             )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {sessionId !== undefined && <TaskStatusMenu key={sessionId} sessionId={sessionId} />}
-        {statusBarLeftItems.map((item) => (
-          <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
-        ))}
+            onClick={() => {
+              if (zemxActive || isZemMode) engine.exitTransientModes()
+            }}
+            aria-label={zemxActive || isZemMode ? 'Exit keybinding mode' : undefined}
+          >{modeLabel_}</button>
+          <DropdownMenu>
+            <DropdownMenuTrigger className='flex h-5 w-auto  shrink-0 cursor-pointer items-center gap-1 rounded px-1 transition-colors hover:bg-accent/20'>
+              <Icon icon={InternetIcon} size='md' />
+              <span className="text-foreground truncate">{activeEnv || 'No env'}</span>
+              <Icon icon={ChevronDownIcon} size="xs" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-35">
+              {environments.length === 0 ? (
+                <DropdownMenuItem disabled>No environments</DropdownMenuItem>
+              ) : (
+                environments.map(env => (
+                  <DropdownMenuItem
+                    key={env.id}
+                    onClick={() => handleSetEnvironment(env)}
+                    className={env.name === activeEnv ? 'font-medium' : ''}
+                  >
+                    {env.name}
+                    {env.name === activeEnv && <span className="ml-auto text-green-800 dark:text-green-400">✓</span>}
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {sessionId !== undefined && <TaskStatusMenu key={sessionId} sessionId={sessionId} />}
+        </div>
         {isMobile && (
-          <Button
-            onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
-            title="Settings"
-            aria-label="Settings"
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto shrink-0"
-          >
-            <Icon icon={Settings01Icon} strokeWidth={2.5} />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <ServersMenu
+              side="top"
+              align="end"
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Servers"
+                  aria-label="Servers"
+                >
+                  <Icon icon={ServerIcon} strokeWidth={2.5} />
+                </Button>
+              }
+            />
+            <Button
+              onClick={() => { setSettingsOpen(true); setSettingsTab('general') }}
+              title="Settings"
+              aria-label="Settings"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0"
+            >
+              <Icon icon={Settings01Icon} strokeWidth={2.5} />
+            </Button>
+          </div>
         )}
       </div>
-      {statusBarRightItems.length > 0 && (
-        <div className={cn('flex shrink-0 items-center gap-1 px-2', isMobile && 'w-full justify-end')}>
-          {statusBarRightItems.map((item) => (
-            <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
-          ))}
+      {(!isMobile || statusBarLeftItems.length > 0 || statusBarRightItems.length > 0) && (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <div className={cn("flex items-center gap-1", isMobile && "min-w-0 flex-1 overflow-x-auto scrollbar-none")}>
+            {statusBarLeftItems.map((item) => (
+              <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+            ))}
+          </div>
+          {statusBarRightItems.length > 0 && (
+            <div className='ml-auto flex shrink-0 items-center justify-end gap-1 px-2'>
+              {statusBarRightItems.map((item) => (
+                <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

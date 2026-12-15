@@ -127,11 +127,11 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f6f6f6', '--foreground': '#262626', '--card': '#ffffff', '--card-foreground': '#262626',
+      '--background': 'hsl(179, 5%, 95%)', '--foreground': '#262626', '--card': 'hsl(0, 0%, 96%)', '--card-foreground': '#262626',
       '--popover': '#ffffff', '--popover-foreground': '#262626', '--primary': '#007aff', '--primary-foreground': '#ffffff',
-      '--secondary': '#f6f6f6', '--secondary-foreground': '#262626', '--muted': '#e6e6e6', '--muted-foreground': '#717171',
+      '--secondary': 'hsl(180, 100%, 100%)', '--secondary-foreground': '#262626', '--muted': '#e6e6e6', '--muted-foreground': '#717171',
       '--accent': '#dcdcdc', '--accent-foreground': '#000000', '--destructive': '#ff383c', '--destructive-foreground': '#ffffff',
-      '--border': '#e6e6e6', '--input': '#dcdcdc', '--ring': '#0067f4', '--pane': '#ffffff',
+      '--border': 'hsl(0, 0%, 90.2%)', '--input': 'rgb(207, 206, 206)', '--ring': '#0067f4', '--pane': 'rgb(250, 250, 250)',
     },
   },
   claude: {

@@ -249,7 +249,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                       data-flash-label={`Close ${tab.name}`}
                       aria-label={`Close ${tab.name}`}
                       className={cn(
-                        'absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
+                        'absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
                         isMobile
                           ? 'opacity-100'
                           : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',

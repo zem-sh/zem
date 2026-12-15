@@ -38,7 +38,7 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between bg-muted m-2 rounded-sm items-center gap-1 h-8 shrink-0 select-none',
+        'flex justify-between items-center gap-1 h-8 my-0.5 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
@@ -49,7 +49,7 @@ export function PaneHeader({
           variant="ghost"
           size="icon-xs"
           data-drag-handle
-          className="cursor-grab"
+          className="cursor-grab pl-2"
           disabled={viewer}
         >
           <Icon icon={GripVerticalIcon} size="sm" />
@@ -69,11 +69,11 @@ export function PaneHeader({
         </IconPicker>
 
         {/* Title */}
-        <span className="text-xs truncate flex-1 min-w-0">{title}</span>
+        <span className="text-sm truncate flex-1 min-w-0">{title}</span>
       </div>
-      <div className='flex shrink-0 items-center gap-2'>
+      <div className='flex shrink-0 items-center'>
         {/* New Pane button group */}
-        <div className="items-center flex px-2 py-0.5  rounded-md ring ring-border ">
+        <div className="items-center flex gap-2  mr-4 rounded-md">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -83,9 +83,8 @@ export function PaneHeader({
             title="New Pane"
             disabled={viewer}
           >
-            <Icon icon={Layout2ColumnIcon} size="lg" />
+            <Icon icon={Layout2ColumnIcon} size="md" />
           </button>
-          <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <Icon icon={ChevronDownIcon} size="sm" />
@@ -109,7 +108,7 @@ export function PaneHeader({
         </div>
 
         {/* Split Down button group */}
-        <div className="items-center flex px-2 py-0.5  rounded-md ring ring-border ">
+        <div className="items-center flex gap-2">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -119,12 +118,11 @@ export function PaneHeader({
             title="Split Down"
             disabled={viewer}
           >
-            <Icon icon={Layout2RowIcon} size="lg" />
+            <Icon icon={Layout2RowIcon} size="md" />
           </button>
-          <div className='w-0.5 mx-2 h-5 bg-border'></div>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
-              <Icon icon={ChevronDownIcon} size="xs" />
+              <Icon icon={ChevronDownIcon} size="sm" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
               {allPanes.map(p => (
@@ -143,7 +141,6 @@ export function PaneHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-
         {/* Close button */}
         <Button
           variant="ghost"

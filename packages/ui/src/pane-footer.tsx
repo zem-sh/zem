@@ -23,7 +23,7 @@ export function PaneFooterPill({ className, ...props }: HTMLAttributes<HTMLDivEl
     <div
       data-slot="pane-footer-pill"
       className={cn(
-        'inline-flex shrink-0 items-center px-2 py-1 text-foreground/70 rounded-xl border border-border dark:bg-input/20',
+        'inline-flex shrink-0 items-center px-2 py-1 text-foreground/70 rounded-xl  bg-muted/80',
         className,
       )}
       {...props}
