@@ -6,13 +6,19 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::IntoParams;
 
-use super::api_types::{validate_name, ApiResponse, ListResponse, SetVariableBody, MAX_VALUE_LEN};
+use super::api_types::{
+    validate_name, ApiResponse, ListResponse, SetVariableBody, MAX_BODY_LEN, MAX_VALUE_LEN,
+};
 use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
 
 use crate::types::Variable;
+
+/// Ceiling on a rendered text: far above any real expanded command, and low
+/// enough that the worst case stays a bounded allocation.
+const MAX_RENDERED_LEN: usize = 262_144;
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -244,6 +250,15 @@ pub async fn render_variables(
     Json(body): Json<RenderBody>,
 ) -> Result<Json<ApiResponse<RenderResponse>>> {
     check_access(&auth, &Permission::Read)?;
+    // Every `[[KEY]]` in the text expands to that variable's whole value, so the
+    // rendered result is `text × largest value`, not `text + value`. Without a
+    // bound, one read-only request multiplies every stored variable into a
+    // string the server has to build and ship.
+    if body.text.len() > MAX_BODY_LEN {
+        return Err(bad_request(format!(
+            "text exceeds maximum length of {MAX_BODY_LEN}"
+        )));
+    }
     let (session_id, env) = resolve_scope(
         &ctx,
         None,
@@ -252,6 +267,18 @@ pub async fn render_variables(
     )
     .await?;
     let vars = ctx.db.resolve_variable(session_id, &env).await?;
+    let placeholders = body.text.matches("[[").count();
+    let largest_value = vars.values().map(|v| v.len()).max().unwrap_or(0);
+    if body
+        .text
+        .len()
+        .saturating_add(placeholders.saturating_mul(largest_value))
+        > MAX_RENDERED_LEN
+    {
+        return Err(bad_request(format!(
+            "rendered text would exceed maximum length of {MAX_RENDERED_LEN}"
+        )));
+    }
     let (text, unresolved) = render_text(&body.text, &vars);
     Ok(Json(ApiResponse {
         data: RenderResponse {

@@ -9,11 +9,12 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 
 use super::api_types::{
-    AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogField, WsLogRecord,
+    validate_optional_string, AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogField,
+    WsLogRecord, MAX_DESCRIPTION_LEN,
 };
 use super::context::AppContext;
 use super::helpers::{bad_request, internal_error, not_found, Result};
-use super::middleware::AuthUser;
+use super::middleware::{spawn_stream_watchdog, AuthUser};
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -22,6 +23,24 @@ use crate::db::{PairingCodeInfo, TailnetIdentity, TokenInfo, User};
 use crate::types::UserRole;
 
 static START_TIME: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+
+/// Longest lifetime a credential may be minted with: one year.
+///
+/// The value reaches date arithmetic, so an unbounded one used to be a way to
+/// abort the server from an authenticated request. It is also not a number
+/// anyone means, so it is refused rather than clamped.
+const MAX_TTL_MINUTES: i64 = 525_600;
+
+fn validate_ttl(ttl_minutes: Option<i64>) -> Result<()> {
+    if let Some(minutes) = ttl_minutes {
+        if !(1..=MAX_TTL_MINUTES).contains(&minutes) {
+            return Err(bad_request(format!(
+                "ttl_minutes must be between 1 and {MAX_TTL_MINUTES}"
+            )));
+        }
+    }
+    Ok(())
+}
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -121,10 +140,10 @@ async fn ws_admin_logs(
     auth: AuthUser,
 ) -> Result<Response> {
     require_admin(&auth).await?;
-    Ok(ws.on_upgrade(move |socket| handle_admin_logs(socket, ctx)))
+    Ok(ws.on_upgrade(move |socket| handle_admin_logs(socket, ctx, auth)))
 }
 
-async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
+async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>, auth: AuthUser) {
     let (mut sender, mut receiver) = socket.split();
 
     // Send buffered logs first
@@ -142,7 +161,7 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
 
     // Then subscribe to new logs
     let mut rx = ctx.log_tx.subscribe();
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Ok(record) = rx.recv().await {
             let msg = to_ws_log(&record);
             match serde_json::to_string(&msg) {
@@ -156,11 +175,26 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>) {
         }
     });
 
-    let recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+    let mut recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+
+    // The log feed carries server-wide state, so an admin whose account or
+    // device is cut off must stop receiving it, not just fail the next request.
+    let mut watchdog = spawn_stream_watchdog(ctx.db.clone(), &auth);
+    let mut revoked = false;
 
     tokio::select! {
-        _ = send_task => {},
-        _ = recv_task => {},
+        _ = &mut send_task => {},
+        _ = &mut recv_task => {},
+        _ = &mut watchdog => { revoked = true; },
+    }
+
+    watchdog.abort();
+
+    // The socket halves are owned by these tasks; aborting them is what closes
+    // the connection when the identity behind the feed is revoked.
+    if revoked {
+        send_task.abort();
+        recv_task.abort();
     }
 }
 
@@ -525,6 +559,7 @@ pub async fn create_token(
     Json(body): Json<CreateTokenBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
     require_admin(&auth).await?;
+    validate_ttl(body.ttl_minutes)?;
     let issued = ctx
         .db
         .create_token(&auth.uuid, &body.label, body.ttl_minutes)
@@ -611,6 +646,13 @@ pub async fn create_pairing_code(
         }
         _ => auth.uuid.clone(),
     };
+
+    // A non-admin may mint a code for themselves, so this route is reachable
+    // without admin rights: the note is stored and re-emitted in the device
+    // list, and an unbounded one is a storage and broadcast amplifier.
+    validate_optional_string(body.note.as_deref(), "note", MAX_DESCRIPTION_LEN)
+        .map_err(bad_request)?;
+    validate_ttl(body.ttl_minutes)?;
 
     let (code, info) = ctx
         .db

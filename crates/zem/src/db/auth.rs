@@ -28,9 +28,21 @@ fn now() -> String {
 }
 
 fn minutes_from_now(minutes: i64) -> String {
-    (Utc::now() + Duration::minutes(minutes))
-        .format("%Y-%m-%dT%H:%M:%SZ")
-        .to_string()
+    // Chrono panics on an out-of-range offset and the release profile aborts the
+    // process on a panic, so an unbounded `ttl_minutes` used to take the whole
+    // server down. Saturate at the ends of the representable range instead; the
+    // API layer rejects out-of-range values before they get here.
+    let delta = Duration::try_minutes(minutes).unwrap_or(if minutes > 0 {
+        Duration::MAX
+    } else {
+        Duration::MIN
+    });
+    let at = Utc::now().checked_add_signed(delta).unwrap_or(if minutes > 0 {
+        chrono::DateTime::<Utc>::MAX_UTC
+    } else {
+        chrono::DateTime::<Utc>::MIN_UTC
+    });
+    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -218,6 +230,24 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Whether a token row still grants access, by id rather than by secret.
+    ///
+    /// This is what lets a long-lived stream re-check the credential it was
+    /// opened with: the stream never holds the secret, only the id.
+    pub async fn token_is_live(&self, id: &str) -> Result<bool> {
+        let row = sqlx::query(
+            "SELECT 1 FROM api_tokens
+             WHERE id = ?1
+               AND revoked_at IS NULL
+               AND (expires_at IS NULL OR expires_at > ?2)",
+        )
+        .bind(id)
+        .bind(now())
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
     }
 
     pub async fn delete_token(&self, id: &str) -> Result<bool> {
@@ -490,11 +520,35 @@ impl Database {
     }
 
     pub async fn remove_tailnet_identity(&self, login: &str) -> Result<bool> {
+        // Who the login acted as has to be read before the mapping is gone.
+        let mapped_user = self.tailnet_identity(login).await?.and_then(|i| i.user_uuid);
+
         let result = sqlx::query("DELETE FROM tailnet_identities WHERE lower(login) = lower(?1)")
             .bind(login)
             .execute(&self.pool)
             .await?;
-        Ok(result.rows_affected() > 0)
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+
+        // Denying a login has to cut off the durable credentials that identity
+        // already holds. Otherwise the bearer token minted when they paired keeps
+        // working from any address, and the denial is cosmetic.
+        if let Some(user_uuid) = mapped_user {
+            sqlx::query(
+                "UPDATE api_tokens SET revoked_at = ?1
+                 WHERE user_uuid = ?2 AND revoked_at IS NULL",
+            )
+            .bind(now())
+            .bind(&user_uuid)
+            .execute(&self.pool)
+            .await?;
+            sqlx::query("DELETE FROM pairing_codes WHERE user_uuid = ?1")
+                .bind(&user_uuid)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(true)
     }
 
     /// Approve a pending request by creating a user for it, or by pointing it at
@@ -511,16 +565,26 @@ impl Database {
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("user not found: {uuid}"))?,
             None => {
-                let username = login_username(login);
                 let role = if self.list_users().await?.is_empty() {
                     crate::types::UserRole::Admin
                 } else {
                     crate::types::UserRole::User
                 };
-                match self.find_user_by_username(&username).await? {
-                    Some(existing) => existing,
-                    None => self.add_user(&username, role).await?,
+                // Never attach an unrecognised login to an account that already
+                // exists. The derived username can collide with the owner
+                // admin's, and a silent attach hands that account's authority to
+                // whoever holds the login. A collision gets a distinct name
+                // instead, so an approval always creates a new, separately
+                // revocable identity. Deliberately mapping onto an existing user
+                // is still possible through `existing_user`.
+                let base = login_username(login);
+                let mut username = base.clone();
+                let mut suffix = 1;
+                while self.find_user_by_username(&username).await?.is_some() {
+                    suffix += 1;
+                    username = format!("{base}-{suffix}");
                 }
+                self.add_user(&username, role).await?
             }
         };
         self.set_tailnet_identity(login, &user.uuid, display_name, true)
@@ -913,6 +977,99 @@ mod tests {
             db.owner_user().await.unwrap().map(|u| u.uuid),
             Some(replacement.uuid),
             "a fresh install must admit its own machine without configuration"
+        );
+    }
+
+    /// The login's local part is used to name the new account. When that name is
+    /// already taken — by the owner admin, say — approval must not hand the
+    /// existing account to whoever holds the login.
+    #[tokio::test]
+    async fn approving_a_login_never_attaches_it_to_an_existing_account() {
+        let db = test_db().await;
+        let owner = db.add_user("alice", UserRole::Admin).await.unwrap();
+
+        let approved = db
+            .approve_tailnet_login("alice@example.com", "Alice", None)
+            .await
+            .unwrap();
+
+        assert_ne!(
+            approved.uuid, owner.uuid,
+            "an unrecognised login must never inherit an existing account"
+        );
+        assert_eq!(approved.role, UserRole::User);
+        assert_eq!(db.list_users().await.unwrap().len(), 2);
+    }
+
+    /// Denying a login removes one way in. The durable credentials that identity
+    /// already holds are another, and they have to go with it.
+    #[tokio::test]
+    async fn denying_a_tailnet_login_cuts_off_that_identitys_credentials() {
+        let db = test_db().await;
+        let user = db.add_user("remote", UserRole::User).await.unwrap();
+        let issued = db.create_token(&user.uuid, "phone", None).await.unwrap();
+        let (code, _) = db
+            .create_pairing_code(&user.uuid, "admin", "", None)
+            .await
+            .unwrap();
+        db.set_tailnet_identity("remote@example.com", &user.uuid, "Remote", true)
+            .await
+            .unwrap();
+
+        assert!(db.remove_tailnet_identity("remote@example.com").await.unwrap());
+
+        assert!(
+            db.principal_for_token(&issued.secret).await.unwrap().is_none(),
+            "the bearer token minted for that identity must stop working"
+        );
+        assert!(
+            db.redeem_pairing_code(&code).await.unwrap().is_none(),
+            "an outstanding pairing code must not survive the denial"
+        );
+        assert!(
+            db.get_user(&user.uuid).await.unwrap().is_some(),
+            "the account itself is not deleted by a denial"
+        );
+    }
+
+    /// A schedule names the identity its runs execute as. Removing that user has
+    /// to leave nothing behind that still carries their authority.
+    #[tokio::test]
+    async fn removing_a_user_clears_the_schedules_that_ran_as_them() {
+        let db = test_db().await;
+        let user = db.add_user("scheduler", UserRole::User).await.unwrap();
+        let session = db
+            .upsert_session(&crate::Session::new("work".to_string()))
+            .await
+            .unwrap();
+
+        db.upsert_task(
+            session.id,
+            "nightly",
+            "echo hi",
+            "",
+            &[],
+            &[],
+            &crate::TaskSchedule::Interval {
+                every_seconds: 60,
+                next_run_at: "2026-01-01T00:00:00Z".to_string(),
+            },
+            &user.uuid,
+        )
+        .await
+        .unwrap();
+
+        let before = db.list_scheduled_tasks().await.unwrap();
+        assert_eq!(before.len(), 1);
+        assert_eq!(before[0].schedule_user_id, user.uuid);
+
+        db.remove_user(&user.uuid).await.unwrap();
+
+        let after = db.list_scheduled_tasks().await.unwrap();
+        assert_eq!(after.len(), 1, "the schedule row survives for the scheduler to disable");
+        assert!(
+            after[0].schedule_user_id.is_empty(),
+            "a removed user must not leave a schedule that still runs as them"
         );
     }
 }

@@ -25,15 +25,25 @@ pub struct AuthUser {
     pub role: UserRole,
     /// How the caller got here. `Local` is the machine's owner.
     pub transport: Transport,
+    /// The bearer token this caller presented, when it presented one.
+    ///
+    /// Long-lived streams keep this and re-check it, so revoking a device ends
+    /// the sockets that device already opened instead of only the next request.
+    pub credential: Option<String>,
+    /// The tailnet login this caller was relayed with, when it arrived through
+    /// `tailscale serve`. Denying that login has to end the streams it opened.
+    pub tailnet_login: Option<String>,
 }
 
 impl AuthUser {
-    pub fn from_user(user: User, transport: Transport) -> Self {
+    pub fn from_user(user: User, transport: Transport, credential: Option<String>) -> Self {
         Self {
             uuid: user.uuid,
             username: user.username,
             role: user.role,
             transport,
+            credential,
+            tailnet_login: None,
         }
     }
 
@@ -242,7 +252,7 @@ async fn authenticate(
             Err(response) => return response,
         };
         let ws_token = if is_ws {
-            match verify_ws_token(&token_registry, &auth_user, req.uri().query()).await {
+            match verify_ws_token(&ctx.db, &token_registry, &auth_user, req.uri().query()).await {
                 Ok(token) => Some(token),
                 Err(response) => return response,
             }
@@ -292,6 +302,15 @@ async fn remote_ws_identity(
         }
     };
 
+    if !parent_credential_is_live(&ctx.db, &ws_token).await {
+        tracing::warn!(user = %ws_token.user_uuid, "remote WebSocket token outlived the credential that minted it");
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "The credential that issued this token is no longer valid",
+        )
+            .into_response());
+    }
+
     let user = ctx
         .db
         .get_user(&ws_token.user_uuid)
@@ -304,16 +323,84 @@ async fn remote_ws_identity(
         })?;
 
     Ok((
-        AuthUser::from_user(user, Transport::External),
+        AuthUser::from_user(user, Transport::External, ws_token.parent_token_id.clone()),
         Some(ws_token),
     ))
+}
+
+/// Confirm the bearer token that minted a one-time WebSocket token is still
+/// live.
+///
+/// A one-time token outlives the credential behind it by up to a minute, so
+/// without this a device revoked inside that window can still open a stream.
+async fn parent_credential_is_live(db: &Database, ws_token: &WsToken) -> bool {
+    match ws_token.parent_token_id.as_deref() {
+        // A failed read fails closed: an unknown credential is not a live one.
+        Some(id) => db.token_is_live(id).await.unwrap_or(false),
+        // Loopback and tailnet callers hold no bearer token to revoke.
+        None => true,
+    }
+}
+
+/// How often an open stream re-checks that the identity behind it still exists.
+pub const STREAM_REVALIDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Whether the identity behind a stream may still hold it open.
+///
+/// A stream is authorised once and then lives as long as its socket, so every
+/// way that authority can be withdrawn has to be re-checked here: the account
+/// removed, the device's token revoked or expired, or the tailnet login denied.
+pub async fn identity_still_valid(db: &Database, auth: &AuthUser) -> bool {
+    if db.get_user(&auth.uuid).await.ok().flatten().is_none() {
+        return false;
+    }
+    if let Some(id) = auth.credential.as_deref() {
+        if !db.token_is_live(id).await.unwrap_or(false) {
+            return false;
+        }
+    }
+    if let Some(login) = auth.tailnet_login.as_deref() {
+        // The mapping is what authorises a tailnet caller, so removing it has to
+        // end the stream — and so does re-pointing it at another account.
+        match db.user_for_tailnet_login(login).await {
+            Ok(Some(user)) if user.uuid == auth.uuid => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// A task that ends once the stream's identity is gone. Adding it to a handler's
+/// `select!` closes the socket when the user is removed or the token behind the
+/// stream is revoked, instead of leaving an already-open stream driving the PTY.
+pub fn spawn_stream_watchdog(db: Arc<Database>, auth: &AuthUser) -> tokio::task::JoinHandle<()> {
+    let auth = auth.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(STREAM_REVALIDATE_INTERVAL);
+        // The first tick fires immediately; the handshake has just authorised.
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            if !identity_still_valid(&db, &auth).await {
+                tracing::info!(
+                    user = %auth.uuid,
+                    "closing stream: identity removed or credential revoked"
+                );
+                break;
+            }
+        }
+    })
 }
 
 /// Outcome of classifying a caller, before any side effects run.
 #[derive(Debug)]
 pub enum Identity {
-    /// Resolved to a stored user.
-    Authenticated(User),
+    /// Resolved to a stored user, with the bearer token that proved it when the
+    /// caller presented one.
+    Authenticated {
+        user: User,
+        token_id: Option<String>,
+    },
     /// A tailnet login the owner has not approved. Carries the login and its
     /// display name so the caller can be recorded and announced.
     UnapprovedTailnet { login: String, display_name: String },
@@ -345,7 +432,10 @@ pub async fn resolve_identity(db: &Database, client: &ClientInfo, headers: &Head
         // Same machine. The CLI, the desktop shell and a local browser all land
         // here, and none of them configure an identity.
         Transport::Local => match db.owner_user().await {
-            Ok(Some(user)) => Identity::Authenticated(user),
+            Ok(Some(user)) => Identity::Authenticated {
+                user,
+                token_id: None,
+            },
             Ok(None) => Identity::Rejected(Rejection::NoOwner),
             Err(_) => Identity::Rejected(Rejection::LookupFailed),
         },
@@ -358,7 +448,10 @@ pub async fn resolve_identity(db: &Database, client: &ClientInfo, headers: &Head
             match db.user_for_tailnet_login(&login).await {
                 Ok(Some(user)) => {
                     let _ = db.touch_tailnet_seen(&login).await;
-                    Identity::Authenticated(user)
+                    Identity::Authenticated {
+                        user,
+                        token_id: None,
+                    }
                 }
                 Ok(None) => Identity::UnapprovedTailnet { login, display_name },
                 Err(_) => Identity::Rejected(Rejection::LookupFailed),
@@ -371,7 +464,10 @@ pub async fn resolve_identity(db: &Database, client: &ClientInfo, headers: &Head
                 return Identity::Rejected(Rejection::TokenRequired);
             };
             match db.principal_for_token(&token).await {
-                Ok(Some(principal)) => Identity::Authenticated(principal.user),
+                Ok(Some(principal)) => Identity::Authenticated {
+                    user: principal.user,
+                    token_id: Some(principal.token_id),
+                },
                 Ok(None) => Identity::Rejected(Rejection::TokenInvalid),
                 Err(_) => Identity::Rejected(Rejection::LookupFailed),
             }
@@ -386,7 +482,11 @@ async fn authorize(
     headers: &HeaderMap,
 ) -> Result<AuthUser, Response> {
     match resolve_identity(&ctx.db, client, headers).await {
-        Identity::Authenticated(user) => Ok(AuthUser::from_user(user, client.transport)),
+        Identity::Authenticated { user, token_id } => {
+            let mut auth = AuthUser::from_user(user, client.transport, token_id);
+            auth.tailnet_login = client.tailnet_login.clone();
+            Ok(auth)
+        }
         Identity::UnapprovedTailnet { login, display_name } => {
             // Surface the attempt so the owner can approve it, instead of the
             // client just seeing a dead 403 with nothing to act on.
@@ -430,6 +530,7 @@ async fn authorize(
 /// Consume the one-time WebSocket token and confirm it was minted by this very
 /// identity.
 async fn verify_ws_token(
+    db: &Database,
     token_registry: &TokenRegistry,
     auth_user: &AuthUser,
     query: Option<&str>,
@@ -472,8 +573,21 @@ async fn verify_ws_token(
             .into_response());
     }
 
+    if !parent_credential_is_live(db, &ws_token).await {
+        tracing::warn!(
+            user = %auth_user.username,
+            "WebSocket token outlived the credential that minted it"
+        );
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "The credential that issued this token is no longer valid",
+        )
+            .into_response());
+    }
+
     Ok(ws_token)
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -569,7 +683,7 @@ mod tests {
 
         let identity = resolve_identity(&db, &local(), &HeaderMap::new()).await;
         assert!(
-            matches!(&identity, Identity::Authenticated(user) if user.uuid == owner.uuid),
+            matches!(&identity, Identity::Authenticated { user, .. } if user.uuid == owner.uuid),
             "loopback must resolve to the owner unasked, got {identity:?}"
         );
     }
@@ -586,7 +700,7 @@ mod tests {
 
         let identity = resolve_identity(&db, &local(), &headers).await;
         assert!(
-            matches!(&identity, Identity::Authenticated(user) if user.uuid == owner.uuid),
+            matches!(&identity, Identity::Authenticated { user, .. } if user.uuid == owner.uuid),
             "the header must be ignored, got {identity:?}"
         );
     }
@@ -618,7 +732,7 @@ mod tests {
             .await
             .unwrap();
         let identity = resolve_identity(&db, &tailnet("alice@example.com"), &HeaderMap::new()).await;
-        assert!(matches!(identity, Identity::Authenticated(_)));
+        assert!(matches!(identity, Identity::Authenticated { .. }));
 
         let identity = resolve_identity(&db, &tailnet("mallory@example.com"), &HeaderMap::new()).await;
         assert!(matches!(identity, Identity::UnapprovedTailnet { .. }));
@@ -642,7 +756,7 @@ mod tests {
         );
         let identity = resolve_identity(&db, &external(), &headers).await;
         assert!(
-            matches!(&identity, Identity::Authenticated(u) if u.uuid == user.uuid),
+            matches!(&identity, Identity::Authenticated { user: u, .. } if u.uuid == user.uuid),
             "got {identity:?}"
         );
 
@@ -667,7 +781,7 @@ mod tests {
 
         let identity = resolve_identity(&db, &tailnet("bob@example.com"), &HeaderMap::new()).await;
         match identity {
-            Identity::Authenticated(user) => {
+            Identity::Authenticated { user, .. } => {
                 assert_eq!(user.uuid, guest.uuid);
                 assert_ne!(user.uuid, owner.uuid);
                 assert_eq!(user.role, UserRole::ReadOnly);
@@ -678,12 +792,15 @@ mod tests {
 
     #[tokio::test]
     async fn the_ws_token_must_belong_to_the_resolved_identity() {
+        let db = test_db().await;
         let registry = TokenRegistry::new();
         let owner = AuthUser {
             uuid: "owner-uuid".to_string(),
             username: "local".to_string(),
             role: UserRole::Admin,
             transport: Transport::Local,
+            credential: None,
+            tailnet_login: None,
         };
         let id = registry
             .insert(WsToken {
@@ -691,11 +808,12 @@ mod tests {
                 user_uuid: "someone-else".to_string(),
                 kind: "events".to_string(),
                 resource_id: None,
+                parent_token_id: None,
                 expires_at: std::time::Instant::now() + WsToken::lifetime(),
             })
             .await;
 
-        let response = verify_ws_token(&registry, &owner, Some(&format!("token={id}")))
+        let response = verify_ws_token(&db, &registry, &owner, Some(&format!("token={id}")))
             .await
             .expect_err("a token minted for another identity must not be accepted");
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
@@ -703,12 +821,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_ws_token_is_consumed_and_bound_to_its_resource() {
+        let db = test_db().await;
         let registry = TokenRegistry::new();
         let owner = AuthUser {
             uuid: "owner-uuid".to_string(),
             username: "local".to_string(),
             role: UserRole::Admin,
             transport: Transport::Local,
+            credential: None,
+            tailnet_login: None,
         };
         let id = registry
             .insert(WsToken {
@@ -716,19 +837,116 @@ mod tests {
                 user_uuid: "owner-uuid".to_string(),
                 kind: "pane".to_string(),
                 resource_id: Some(7),
+                parent_token_id: None,
                 expires_at: std::time::Instant::now() + WsToken::lifetime(),
             })
             .await;
 
-        let token = verify_ws_token(&registry, &owner, Some(&format!("token={id}")))
+        let token = verify_ws_token(&db, &registry, &owner, Some(&format!("token={id}")))
             .await
             .expect("valid token");
         assert!(token.for_resource("pane", 7));
         assert!(!token.for_resource("pane", 8), "cannot be pointed at another pane");
 
-        let again = verify_ws_token(&registry, &owner, Some(&format!("token={id}")))
+        let again = verify_ws_token(&db, &registry, &owner, Some(&format!("token={id}")))
             .await
             .expect_err("one-time use");
         assert_eq!(again.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    /// A one-time token is minted by an authenticated call and stays redeemable
+    /// for a minute. If the device behind it is revoked inside that window, the
+    /// token must not open a stream.
+    #[tokio::test]
+    async fn a_ws_token_does_not_outlive_the_credential_that_minted_it() {
+        let db = test_db().await;
+        let user = db.add_user("device", UserRole::User).await.unwrap();
+        let issued = db.create_token(&user.uuid, "phone", None).await.unwrap();
+
+        let registry = TokenRegistry::new();
+        let auth = AuthUser {
+            uuid: user.uuid.clone(),
+            username: user.username.clone(),
+            role: UserRole::User,
+            transport: Transport::External,
+            credential: Some(issued.info.id.clone()),
+            tailnet_login: None,
+        };
+        let id = registry
+            .insert(WsToken {
+                id: "t3".to_string(),
+                user_uuid: user.uuid.clone(),
+                kind: "pane".to_string(),
+                resource_id: Some(7),
+                parent_token_id: Some(issued.info.id.clone()),
+                expires_at: std::time::Instant::now() + WsToken::lifetime(),
+            })
+            .await;
+
+        db.revoke_token(&issued.info.id).await.unwrap();
+
+        let response = verify_ws_token(&db, &registry, &auth, Some(&format!("token={id}")))
+            .await
+            .expect_err("a revoked credential must not open a stream through its one-time token");
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    /// The same rule for a stream that is already open: re-checking the identity
+    /// is what lets a revocation or a user removal close it.
+    #[tokio::test]
+    async fn an_open_stream_loses_its_identity_when_the_credential_is_revoked() {
+        let db = test_db().await;
+        let user = db.add_user("device", UserRole::User).await.unwrap();
+        let issued = db.create_token(&user.uuid, "phone", None).await.unwrap();
+
+        let mut auth = AuthUser {
+            uuid: user.uuid.clone(),
+            username: user.username.clone(),
+            role: UserRole::User,
+            transport: Transport::External,
+            credential: Some(issued.info.id.clone()),
+            tailnet_login: None,
+        };
+
+        assert!(identity_still_valid(&db, &auth).await);
+
+        db.revoke_token(&issued.info.id).await.unwrap();
+        assert!(
+            !identity_still_valid(&db, &auth).await,
+            "a revoked credential must end the streams it opened"
+        );
+
+        // A loopback caller holds no credential, so only removal ends its streams.
+        auth.credential = None;
+        assert!(identity_still_valid(&db, &auth).await);
+        db.remove_user(&user.uuid).await.unwrap();
+        assert!(!identity_still_valid(&db, &auth).await);
+    }
+
+    /// Denying a tailnet login removes the mapping that authorises the caller, so
+    /// a stream opened through it must not outlive the approval.
+    #[tokio::test]
+    async fn an_open_stream_ends_when_its_tailnet_login_is_denied() {
+        let db = test_db().await;
+        let user = db.add_user("tailnet-member", UserRole::User).await.unwrap();
+        db.set_tailnet_identity("member@example.com", &user.uuid, "Member", true)
+            .await
+            .unwrap();
+
+        let auth = AuthUser {
+            uuid: user.uuid.clone(),
+            username: user.username.clone(),
+            role: UserRole::User,
+            transport: Transport::Tailnet,
+            credential: None,
+            tailnet_login: Some("member@example.com".to_string()),
+        };
+        assert!(identity_still_valid(&db, &auth).await);
+
+        db.remove_tailnet_identity("member@example.com").await.unwrap();
+        assert!(
+            !identity_still_valid(&db, &auth).await,
+            "a denied login must end the streams it opened"
+        );
     }
 }

@@ -693,8 +693,12 @@ fn parse_addon_error(v: Option<&serde_json::Value>) -> Option<crate::addon_manag
 pub async fn update_action(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path((addon_id, action_id)): Path<(String, String)>,
+    auth: AuthUser,
     Json(body): Json<UpdateActionBody>,
 ) -> Result<axum::http::StatusCode> {
+    // Action state is addon-owned server state that every client re-renders;
+    // writing it is a mutation, so a read-only caller has no business here.
+    check_access(&auth, &Permission::Write)?;
     let view: Vec<crate::addon_manager::StatusElement> = body
         .view
         .into_iter()
@@ -725,7 +729,14 @@ pub async fn update_action(
 pub async fn get_addon_settings(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(addon_id): Path<String>,
+    auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    // The settings blob is where addons keep their credentials (the GitHub
+    // token among them), so reading it is admin-only — the same bar as writing
+    // it in `update_addon_settings`.
+    if auth.role != UserRole::Admin {
+        return Err(forbidden("Admin access required to read addon settings"));
+    }
     let settings = ctx.db.get_addon_settings(&addon_id).await?;
 
     Ok(Json(ApiResponse { data: settings }))

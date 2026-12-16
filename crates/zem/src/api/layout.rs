@@ -264,6 +264,10 @@ pub async fn create_pane(
     auth: AuthUser,
     Json(body): Json<LayoutCreatePaneBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<LayoutSnapshot>>)> {
+    // Authorise before anything in the body is parsed. `extra` is client JSON,
+    // and parsing it first meant an unauthorised caller could make the server
+    // walk an arbitrarily deep document before being told no.
+    require_tab_access(&auth, Permission::Write).await?;
     if !ctx.addon_manager.has_pane_id(&body.kind) {
         return Err(bad_request(format!("unknown pane id '{}'", body.kind)));
     }
@@ -295,6 +299,8 @@ pub async fn split_pane(
     auth: AuthUser,
     Json(body): Json<LayoutSplitPaneBody>,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+    // Same order as `create_pane`: decide first, parse second.
+    require_tab_access(&auth, Permission::Write).await?;
     if !ctx.addon_manager.has_pane_id(&body.kind) {
         return Err(bad_request(format!("unknown pane id '{}'", body.kind)));
     }

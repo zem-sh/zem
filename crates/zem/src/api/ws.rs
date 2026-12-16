@@ -8,7 +8,8 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use super::context::AppContext;
-use super::middleware::AuthUser;
+use super::guard::{role_has_permission, Permission};
+use super::middleware::{spawn_stream_watchdog, AuthUser};
 use super::token::WsToken;
 
 /// Outbound message for the pane WebSocket. Binary carries raw terminal output;
@@ -38,12 +39,17 @@ async fn ws_events(
         tracing::warn!(user = %auth.username, kind = %token.kind, "wrong token kind for events stream");
         return Err(StatusCode::FORBIDDEN);
     }
-    let user_id = auth.uuid;
+    let user_id = auth.uuid.clone();
 
-    Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, Some(user_id))))
+    Ok(ws.on_upgrade(move |socket| handle_events(socket, ctx, Some(user_id), auth)))
 }
 
-async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, user_id: Option<String>) {
+async fn handle_events(
+    socket: WebSocket,
+    ctx: Arc<AppContext>,
+    user_id: Option<String>,
+    auth: AuthUser,
+) {
     let mut rx = ctx.event_tx.subscribe();
     let (mut sender, mut receiver) = socket.split();
 
@@ -75,7 +81,7 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, user_id: Option<
         }
     }
 
-    let send_task = tokio::spawn(async move {
+    let mut send_task = tokio::spawn(async move {
         while let Ok(event) = rx.recv().await {            let ws_event = super::api_types::WsEvent {
                 event_type: event.event_type,
                 payload: event.payload,
@@ -92,11 +98,30 @@ async fn handle_events(socket: WebSocket, ctx: Arc<AppContext>, user_id: Option<
         }
     });
 
-    let recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+    let mut recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+
+    // An open feed outlives the request that opened it, so it re-checks the
+    // identity it was opened with and closes when that identity is gone.
+    let mut watchdog = spawn_stream_watchdog(ctx.db.clone(), &auth);
+    let mut revoked = false;
 
     tokio::select! {
-        _ = send_task => {},
-        _ = recv_task => {},
+        _ = &mut send_task => {},
+        _ = &mut recv_task => {},
+        _ = &mut watchdog => { revoked = true; },
+    }
+
+    // The watchdog has done its job either way; leaving it ticking would leak a
+    // task per stream.
+    watchdog.abort();
+
+    // Dropping a JoinHandle only detaches its task, and the socket halves live
+    // inside these two — so on revocation they have to be aborted for the
+    // connection to actually close. On an ordinary disconnect they are left to
+    // finish, because the client may still have messages queued behind it.
+    if revoked {
+        send_task.abort();
+        recv_task.abort();
     }
 
     if let Some(uid) = user_id {
@@ -132,10 +157,27 @@ async fn ws_pane_stream(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    Ok(ws.on_upgrade(move |socket| handle_pane_stream(socket, pane_id, ctx)))
+    // Typing into a pane is command execution as the server user, so the stream
+    // is a write surface rather than a view of one: a caller who may only read
+    // does not get to open it.
+    if !role_has_permission(&auth.role, &Permission::Write) {
+        tracing::warn!(
+            user = %auth.username,
+            pane = pane_id,
+            "read-only caller refused a pane stream"
+        );
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(ws.on_upgrade(move |socket| handle_pane_stream(socket, pane_id, ctx, auth)))
 }
 
-async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext>) {
+async fn handle_pane_stream(
+    socket: WebSocket,
+    pane_id: i32,
+    ctx: Arc<AppContext>,
+    auth: AuthUser,
+) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<WsSend>(256);
 
@@ -287,7 +329,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
 
     // Output relay: addon output -> WebSocket
     let tx_clone = tx.clone();
-    let output_relay = tokio::spawn(async move {
+    let mut output_relay = tokio::spawn(async move {
         while let Some(output_event) = output_rx.recv().await {
             match output_event {
                 crate::PaneOutputEvent::Data(data) => {
@@ -329,15 +371,25 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     let cleanup_pane_kind = pane_kind_clone.clone();
 
     // Input reader: WebSocket -> addon
-    let input_reader = tokio::spawn(async move {
+    let mut input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
             if let Ok(input) = serde_json::from_str::<super::api_types::WsPaneInput>(&data) {
                 match input.kind.as_str() {
                     "input" => {
-                        if let Err(e) = input_reader_addon_mgr
+                        let started = std::time::Instant::now();
+                        let result = input_reader_addon_mgr
                             .write_input(&input_reader_pane_kind, pane_id, &input.data)
-                            .await
-                        {
+                            .await;
+                        let took = started.elapsed();
+                        if took > std::time::Duration::from_millis(20) {
+                            tracing::warn!(
+                                pane = pane_id,
+                                bytes = input.data.len(),
+                                rpc_ms = took.as_millis(),
+                                "trace: slow write_input rpc"
+                            );
+                        }
+                        if let Err(e) = result {
                             tracing::warn!("write_input failed for pane {}: {}", pane_id, e);
                         }
                     }
@@ -410,7 +462,7 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     });
 
     // Forward messages from tx channel to WebSocket
-    let ws_sender = tokio::spawn(async move {
+    let mut ws_sender = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
             let result = match msg {
                 WsSend::Binary(data) => sender.send(Message::Binary(data.into())).await,
@@ -422,11 +474,31 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         }
     });
 
+    // A stream that is already open outlives the request that authorised it, so
+    // it re-checks the identity it was opened with: revoking the device or
+    // removing the user has to stop the keystrokes, not just the next handshake.
+    let mut watchdog = spawn_stream_watchdog(ctx.db.clone(), &auth);
+    let mut revoked = false;
+
     // Wait for either task to complete (WebSocket disconnect)
     tokio::select! {
-        _ = output_relay => {},
-        _ = input_reader => {},
-        _ = ws_sender => {},
+        _ = &mut output_relay => {},
+        _ = &mut input_reader => {},
+        _ = &mut ws_sender => {},
+        _ = &mut watchdog => { revoked = true; },
+    }
+
+    watchdog.abort();
+
+    // The socket halves are owned by these tasks, and dropping a JoinHandle only
+    // detaches its task: on revocation, without an explicit abort the connection
+    // would stay open and the detached reader would keep feeding keystrokes into
+    // the PTY. An ordinary disconnect is left alone so output already queued for
+    // the client still drains.
+    if revoked {
+        output_relay.abort();
+        input_reader.abort();
+        ws_sender.abort();
     }
 
     // Unregister this client's stream before handing the connection back.
@@ -467,14 +539,25 @@ async fn ws_task_stream(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    Ok(ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth.uuid)))
+    // Starting a task runs its script as the server user, so the stream that
+    // starts one is a write surface. `allowed_runners` still decides whose run
+    // it may be; this decides who may ask at all.
+    if !role_has_permission(&auth.role, &Permission::Write) {
+        tracing::warn!(
+            user = %auth.username,
+            "read-only caller refused a task stream"
+        );
+        return Err(StatusCode::FORBIDDEN);
+    }
+
+    Ok(ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth)))
 }
 
 async fn handle_task_stream(
     socket: WebSocket,
     _run_id: i32,
     ctx: Arc<AppContext>,
-    authenticated_user_id: String,
+    auth: AuthUser,
 ) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<String>(128);
@@ -498,7 +581,7 @@ async fn handle_task_stream(
     let db = ctx.db.clone();
     let task_name = init.task_name.clone();
     let task_name_cancel = init.task_name.clone();
-    let user_id = authenticated_user_id;
+    let user_id = auth.uuid.clone();
     let session_id = init.session_id;
     let tx_clone = tx.clone();
 
@@ -540,7 +623,7 @@ async fn handle_task_stream(
 
     // Output relay
     let task_name_clone = init.task_name.clone();
-    let output_relay = tokio::spawn(async move {
+    let mut output_relay = tokio::spawn(async move {
         while let Some(line) = output_rx.recv().await {
             let msg = super::api_types::WsTaskOutput {
                 session_id,
@@ -560,7 +643,7 @@ async fn handle_task_stream(
     let cancel_ctx = ctx.clone();
     let cancel_task_name = init.task_name.clone();
     let cancel_session_id = init.session_id;
-    let input_reader = tokio::spawn(async move {
+    let mut input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
             if let Ok(input) = serde_json::from_str::<super::api_types::WsTaskInput>(&data) {
                 if input.kind == "cancel" {
@@ -575,7 +658,7 @@ async fn handle_task_stream(
     });
 
     // Forward to WebSocket
-    let ws_sender = tokio::spawn(async move {
+    let mut ws_sender = tokio::spawn(async move {
         while let Some(data) = rx.recv().await {
             if sender.send(Message::Text(data.into())).await.is_err() {
                 break;
@@ -583,10 +666,27 @@ async fn handle_task_stream(
         }
     });
 
+    // As with the pane stream: an open run keeps its authority until the socket
+    // closes, so the identity behind it is re-checked while it runs.
+    let mut watchdog = spawn_stream_watchdog(ctx.db.clone(), &auth);
+    let mut revoked = false;
+
     tokio::select! {
-        _ = output_relay => {},
-        _ = input_reader => {},
-        _ = ws_sender => {},
+        _ = &mut output_relay => {},
+        _ = &mut input_reader => {},
+        _ = &mut ws_sender => {},
+        _ = &mut watchdog => { revoked = true; },
+    }
+
+    watchdog.abort();
+
+    // Same reason as the pane stream: the socket halves live in these tasks, so
+    // on revocation they have to be aborted for the connection to close. A
+    // finished run is left alone so the exit message still reaches the client.
+    if revoked {
+        output_relay.abort();
+        input_reader.abort();
+        ws_sender.abort();
     }
 
     // Cancel task when WebSocket disconnects

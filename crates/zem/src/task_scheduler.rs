@@ -4,6 +4,15 @@ use chrono::{DateTime, Utc};
 
 use crate::{api::AppContext, TaskSchedule};
 
+/// How many intervals an overdue schedule may catch up in one pass.
+///
+/// The catch-up loop advances `next_run_at` by the interval until it is in the
+/// future. A caller-supplied `next_run_at` far in the past made that loop spin
+/// without yielding, and this task is the only thing driving every schedule, so
+/// one bad row stalled all of them. Past the bound the schedule simply restarts
+/// from now.
+const MAX_CATCH_UP_STEPS: u32 = 1_000;
+
 pub async fn run(ctx: Arc<AppContext>) {
     let mut tick = tokio::time::interval(Duration::from_secs(10));
     loop {
@@ -17,6 +26,30 @@ pub async fn run(ctx: Arc<AppContext>) {
         };
         let now = Utc::now();
         for task in tasks {
+            // A schedule carries the authority of the user it was created by.
+            // When that account is gone — removed, or detached by denying its
+            // tailnet login — the run must not happen at all: the identity it
+            // would execute as no longer exists to authorise it.
+            let owner_exists = !task.schedule_user_id.is_empty()
+                && ctx
+                    .db
+                    .get_user(&task.schedule_user_id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+            if !owner_exists {
+                tracing::warn!(
+                    task = %task.name,
+                    "scheduled task disabled: the user it runs as no longer exists"
+                );
+                let _ = ctx
+                    .db
+                    .replace_task_schedule(&task, &TaskSchedule::Manual)
+                    .await;
+                continue;
+            }
+
             let due = match &task.schedule {
                 TaskSchedule::Manual => None,
                 TaskSchedule::Once { run_at } => parse(run_at),
@@ -35,8 +68,13 @@ pub async fn run(ctx: Arc<AppContext>) {
                     let interval =
                         chrono::Duration::seconds((*every_seconds).min(i64::MAX as u64) as i64);
                     let mut next = parse(next_run_at).unwrap_or(now) + interval;
-                    while next <= now {
+                    let mut steps = 0;
+                    while next <= now && steps < MAX_CATCH_UP_STEPS {
                         next += interval;
+                        steps += 1;
+                    }
+                    if next <= now {
+                        next = now + interval;
                     }
                     TaskSchedule::Interval {
                         every_seconds: *every_seconds,

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
-use super::api_types::ApiResponse;
+use super::api_types::{ApiResponse, MAX_NAME_LEN};
 use super::context::AppContext;
 use super::helpers::Result;
 use super::middleware::{bearer_token, AuthUser};
@@ -127,6 +127,19 @@ pub async fn pair(
                 .into_response();
         }
     };
+
+    // The label is stored, logged and broadcast to every connected client, and
+    // this route is reachable without a credential (the code is the credential),
+    // so it gets the same bound as any other stored name.
+    if let Some(label) = body.label.as_deref() {
+        if label.len() > MAX_NAME_LEN {
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("label exceeds maximum length of {MAX_NAME_LEN}"),
+            )
+                .into_response();
+        }
+    }
 
     let label = body
         .label

@@ -11,6 +11,7 @@ use super::api_types::{
     ListResponse, RunTaskBody, UpdateTaskBody, MAX_DESCRIPTION_LEN,
 };
 use super::context::AppContext;
+use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, too_many_requests, Result};
 use super::middleware::AuthUser;
 
@@ -119,6 +120,9 @@ pub async fn add_task(
     auth: AuthUser,
     Json(body): Json<AddTaskBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Task>>)> {
+    // A task is a shell script the server runs as its own user, so creating one
+    // is command execution. Reading task output stays open to every role.
+    check_access(&auth, &Permission::Write)?;
     validate_schedule(&body.schedule).map_err(bad_request)?;
     validate_name(&body.name).map_err(bad_request)?;
     validate_script(&body.script).map_err(bad_request)?;
@@ -175,6 +179,7 @@ pub async fn update_task(
     auth: AuthUser,
     Json(body): Json<UpdateTaskBody>,
 ) -> Result<Json<ApiResponse<Task>>> {
+    check_access(&auth, &Permission::Write)?;
     if let Some(schedule) = body.schedule.as_ref() {
         validate_schedule(schedule).map_err(bad_request)?;
     }
@@ -230,6 +235,7 @@ pub async fn run_task(
     Query(params): Query<RunTaskQuery>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    check_access(&auth, &Permission::Write)?;
     let _permit = ctx
         .task_semaphore
         .try_acquire()
@@ -290,7 +296,9 @@ pub async fn list_task_runs(
 pub async fn clear_task_runs(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<ListTaskRunsQuery>,
+    auth: AuthUser,
 ) -> Result<StatusCode> {
+    check_access(&auth, &Permission::Write)?;
     let pid = params.pid.unwrap_or(0);
     ctx.db.clear_task_runs(pid).await?;
     ctx.db.clear_task_notifications(pid).await?;
@@ -319,7 +327,9 @@ pub async fn get_task_run(
 pub async fn remove_task(
     Extension(ctx): Extension<Arc<AppContext>>,
     Query(params): Query<RemoveTaskQuery>,
+    auth: AuthUser,
 ) -> Result<StatusCode> {
+    check_access(&auth, &Permission::Write)?;
     let session_id = params.pid.unwrap_or(0);
     let name = params.name.unwrap_or_default();
     ctx.db.remove_task(session_id, &name).await?;

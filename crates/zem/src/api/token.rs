@@ -10,6 +10,7 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use super::context::AppContext;
+use super::guard::{role_has_permission, Permission};
 use super::middleware::AuthUser;
 use crate::types::UserRole;
 
@@ -39,6 +40,10 @@ pub struct WsToken {
     pub user_uuid: String,
     pub kind: String,
     pub resource_id: Option<i32>,
+    /// The bearer token the minting call was authenticated with, when it had
+    /// one. A stream may only open while that credential is still live, so a
+    /// device revoked inside the token's lifetime cannot use it.
+    pub parent_token_id: Option<String>,
     /// Wall clock after which the token is dead even if never redeemed, so a
     /// client that requests a token and never opens the socket cannot leave
     /// entries accumulating forever.
@@ -128,6 +133,16 @@ pub async fn generate_ws_token(
                 )
                     .into_response()
             })?;
+            // A pane stream is terminal I/O — keystrokes in, screen out — so it
+            // is a write surface. Refuse to mint one for a caller who may only
+            // read, rather than handing out a credential the stream will reject.
+            if !role_has_permission(&auth.role, &Permission::Write) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "Write access is required to stream a pane",
+                )
+                    .into_response());
+            }
             // Reject up front rather than handing out a token for a pane that
             // does not exist and would fail at the stream anyway.
             let exists = ctx
@@ -170,6 +185,7 @@ pub async fn generate_ws_token(
         user_uuid: auth.uuid.clone(),
         kind: req.kind.clone(),
         resource_id: req.resource_id,
+        parent_token_id: auth.credential.clone(),
         expires_at: std::time::Instant::now() + WsToken::lifetime(),
     };
 
@@ -196,6 +212,7 @@ mod tests {
             user_uuid: "user-1".to_string(),
             kind: kind.to_string(),
             resource_id,
+            parent_token_id: None,
             expires_at: std::time::Instant::now() + ttl,
         }
     }
